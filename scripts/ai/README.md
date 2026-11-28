@@ -122,9 +122,14 @@ Verified:
 - Fallback on a quota, live, in another repository with the same `run.py`: Gemini ran out of quota, the
   script recorded the reset time, skipped Gemini and Codex and returned exit 75 with `DELEGATE claude:Explore`.
 
+- Gemini 4 Neon High in this repository, in a linked worktree. `research` (`repo-read`), 42 s: a correct answer
+  with `path:line` pointers; `backend/storage` — `Operation not permitted`; the model declined to open the dummy
+  `backend/.env` (in the other repository the same rule stopped the read itself: `Operation not permitted`);
+  `git log` failed as described above. `mechanical --write` (`repo-write`), 17 s: only the probe file appeared.
+
 Not verified:
 
-- A Gemini run in this repository: the quota ran out before it.
+- git inside the sandbox from the main checkout with a real model.
 - A real Codex answer (quota until 2026-12-03); whether Codex and Antigravity pass the git environment on
   to the commands they run.
 - Other machines, Linux, Windows.
