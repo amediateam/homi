@@ -753,6 +753,15 @@ class WriteTests(unittest.TestCase):
         self.assertEqual(status_line(proc), "[ai-run] nobody in the chain completed the task")
         self.assertEqual([c["name"] for c in box.calls()], ["codex", "agy"])
 
+    def test_failed_writer_with_unknown_working_copy_state_is_partial(self):
+        # No VCS status (not a repository): nobody can tell whether the failed writer changed anything,
+        # so the chain must stop instead of handing the task to the next writer.
+        box = Sandbox(vcs="git")
+        proc = box.run("exec", "--role", "mechanical", "--write", "--prompt", "x", codex="error", agy="ok")
+        self.assertEqual(proc.returncode, 76, proc.stdout + proc.stderr)
+        self.assertIn("working copy state unknown", status_line(proc))
+        self.assertEqual([c["name"] for c in box.calls()], ["codex"])
+
     def test_successful_writer_reports_changes(self):
         box = Sandbox(vcs="git", git_init=True)
         proc = box.run("exec", "--role", "mechanical", "--write", "--prompt", "x", codex="write-ok:README.md")
@@ -793,6 +802,19 @@ class AttachTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 2, name)
             self.assertIn("looks like a secret file", proc.stderr)
             self.assertNotIn("Traceback", proc.stderr)
+        self.assertEqual(box.calls(), [])
+
+    def test_symlink_to_a_secret_is_refused(self):
+        # A harmless name outside the repository that points at a secret file.
+        box = Sandbox()
+        outside = box.root / "outside"
+        outside.mkdir()
+        (outside / ".env").write_text("SECRET=1\n", encoding="utf-8")
+        link = outside / "notes.txt"
+        link.symlink_to(outside / ".env")
+        proc = box.run("exec", "--role", "review", "--prompt", "x", "--attach", str(link))
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("looks like a secret file", proc.stderr)
         self.assertEqual(box.calls(), [])
 
     def test_allowed_attachment_is_sent(self):

@@ -97,7 +97,7 @@ python3 scripts/ai/run.py exec --role review --provider gemini --diff --prompt "
 |---|---|
 | `run.py` | the dispatcher; holds no project texts |
 | `routing.json` | providers, permission profiles, the secret list, roles and chains, and the `project` block: the rules a delegate receives, the VCS, this document's path |
-| `test_run.py` | `python3 scripts/ai/test_run.py` — 57 tests on stub CLIs, no network; runs in the `tooling` workflow |
+| `test_run.py` | `python3 scripts/ai/test_run.py` — 59 tests on stub CLIs, no network; runs in the `tooling` workflow |
 
 ## Machine requirements
 
@@ -111,7 +111,7 @@ python3 scripts/ai/run.py exec --role review --provider gemini --diff --prompt "
 
 Verified:
 
-- `test_run.py`: 57 tests on Python 3.9 and 3.15.
+- `test_run.py`: 59 tests on Python 3.9 and 3.15, and on Linux in the `tooling` workflow.
 - The prompts and the permission profiles of this code were compared with the dispatcher it was ported from,
   on that project's config: identical byte for byte.
 - Codex profiles in `codex sandbox`, without a model, in a linked worktree with a dummy `backend/.env`:

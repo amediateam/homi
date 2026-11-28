@@ -420,11 +420,13 @@ def read_attachment(raw: str, routing: dict) -> str:
     path = Path(raw).expanduser()
     if not path.is_absolute():
         path = REPO / path
+    resolved = path.resolve()
     try:
-        shown = str(path.resolve().relative_to(REPO))
+        shown = str(resolved.relative_to(REPO))
     except ValueError:
         shown = str(path)
-    if is_secret(shown, routing):
+    # The real target is checked too: a harmless name may be a symlink to a secret file.
+    if is_secret(shown, routing) or is_secret(str(resolved), routing):
         fail(f"--attach {shown}: looks like a secret file, not sending it to an external service")
     try:
         body = path.read_text(encoding="utf-8", errors="replace")
@@ -822,7 +824,10 @@ def cmd_exec(args) -> int:
             if access == "isolated":
                 shutil.rmtree(cwd, ignore_errors=True)
         seconds = int(time.time() - started)
-        changed = wc_changed(before, wc_snapshot(routing)) if write else []
+        after = wc_snapshot(routing) if write else None
+        changed = wc_changed(before, after) if write else []
+        # Without a VCS status nobody can tell whether a failed writer left changes behind.
+        unknown = write and (before is None or after is None)
 
         if result["status"] == "quota":
             state["cooldowns"][entry] = {"until": result["until"], "seen": time.time()}
@@ -837,9 +842,10 @@ def cmd_exec(args) -> int:
             break
 
         attempts.append(f"{entry}: {result['detail']}")
-        if changed:
+        if changed or unknown:
+            what = "working copy changed" if changed else "working copy state unknown (VCS status unavailable)"
             outcome = {"code": EXIT_PARTIAL, "changed": changed,
-                       "line": f"PARTIAL provider={entry} ({result['detail']}) — working copy changed, "
+                       "line": f"PARTIAL provider={entry} ({result['detail']}) — {what}, "
                                f"automatic fallback disabled; brief={task_dir / 'brief.md'}"}
             break
 
