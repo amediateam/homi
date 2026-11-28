@@ -17,10 +17,12 @@ use App\Services\Radar\ChatReachability;
 use App\Services\Radar\RadarHideRuleService;
 use App\Services\Sources\Data\ListingSummary;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Hands one new listing of a filter set to the delivery planner for every user whose active radar holds the set
@@ -45,6 +47,12 @@ use Illuminate\Support\Facades\Log;
  *    pause committed meanwhile is skipped, and one under way waits for the plan, after which `RadarDeleted` and
  *    `RadarSaved` drop its rows), the ledger read again, then `DeliveryPlanner::plan()` at one moment for the whole
  *    fan-out. The locks are taken in one order — pair, user, radar — as an erasure takes user then radars.
+ *
+ * One pair never stops the others: an exception of a pair — its radar's stored filters that do not read in
+ * `RadarFilterSet::holds()`, a settings row the planner cannot read, a lost lock — is logged as an error with the set
+ * key, the listing number, the user and radar ids and the exception's class (never its message, which may quote
+ * values), and the fan-out goes on with the next pair; the listing still counts as fanned out, so the poll records it
+ * in the ring and the set never sticks on it.
  *
  * One listing in two sets of one user is one outbox row: the planner's insert ignores the unique pair and upgrades a
  * pending `digest` row when the second radar is `instant`. A replay plans nothing new (every write is on the unique
@@ -85,7 +93,7 @@ final readonly class RadarMatcher
             $chunk = $set->activeRadars()->where('id', '>', $after)->orderBy('id')->limit($size)->with('user.settings')->get();
             $last = $chunk->last();
             $after = $last instanceof Radar ? $last->id : $after;
-            $radars = $chunk->filter(fn (Radar $radar): bool => $set->holds($radar))->values();
+            $radars = $chunk->filter(fn (Radar $radar): bool => $this->isolated($set, $radar, $listing->number, fn (): bool => $set->holds($radar)))->values();
             $reached += $radars->count();
             $planned += $this->planChunk($set, $radars, $pointer, $target, $now);
         } while ($chunk->count() === $size);
@@ -125,7 +133,7 @@ final readonly class RadarMatcher
                 continue;
             }
 
-            if ($this->planPair($set, $radar, $pointer, $now)) {
+            if ($this->isolated($set, $radar, $pointer->number, fn (): bool => $this->planPair($set, $radar, $pointer, $now))) {
                 $planned++;
             }
         }
@@ -173,6 +181,25 @@ final readonly class RadarMatcher
         }
 
         return $excluded;
+    }
+
+    /**
+     * The step of one pair, or false when it threw: the exception is logged with ids only (see the class) and the
+     * fan-out goes on.
+     *
+     * @param  Closure(): bool  $step
+     */
+    private function isolated(RadarFilterSet $set, Radar $radar, int $number, Closure $step): bool
+    {
+        try {
+            return $step();
+        } catch (Throwable $failure) {
+            Log::error('A radar pair failed in the fan-out; the other pairs went on.', [
+                'set' => $set->key, 'listing' => $number, 'user' => $radar->user_id, 'radar' => $radar->id, 'exception' => $failure::class,
+            ]);
+
+            return false;
+        }
     }
 
     /** Plans the pair in a transaction of its own, after the reads that close the race (see the class): whether it did. */

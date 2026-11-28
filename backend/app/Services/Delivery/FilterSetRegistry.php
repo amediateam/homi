@@ -5,6 +5,8 @@ namespace App\Services\Delivery;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
+use UnexpectedValueException;
 
 /**
  * The distinct searches of the active radars (WP-46, `25` §5, RK-25): one `radar_filter_sets` row per search, so the
@@ -55,16 +57,29 @@ final readonly class FilterSetRegistry
         return RadarFilterSet::query()->find($row->key);
     }
 
-    /** Whether an active radar has the set's search, its polygon as drawn included. */
+    /**
+     * Whether an active radar has the set's search, its polygon as drawn included. A radar whose stored filters do not
+     * read holds no set (the matcher logs it when it fans out).
+     */
     public function hasActiveRadar(RadarFilterSet $set): bool
     {
         foreach ($set->activeRadars()->lazyById(200) as $radar) {
-            if ($set->holds($radar)) {
+            if (self::holds($set, $radar)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** `RadarFilterSet::holds()`, false for a radar whose stored filters do not read. */
+    public static function holds(RadarFilterSet $set, Radar $radar): bool
+    {
+        try {
+            return $set->holds($radar);
+        } catch (UnexpectedValueException|InvalidArgumentException) {
+            return false;
+        }
     }
 
     /** Deletes the sets without an active radar that were not written in the last hour before the moment: how many. */

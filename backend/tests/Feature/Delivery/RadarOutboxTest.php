@@ -482,6 +482,12 @@ it('fails the item as ineligible when the card source does not know an unfiled l
         ->and($row->fresh()?->fail_reason)->toBe('ineligible');
 });
 
+it('claims an instant item of a user whose stored quiet window has equal ends: 24 hours count as off', function (): void {
+    UserSetting::factory()->for($this->user)->create(['quiet_start' => '10:00:00', 'quiet_end' => '10:00:00']);
+
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar))))->toBeTrue();
+});
+
 it('refuses an ineligible item and fails it as ineligible, one case at a time', function (string $case): void {
     $row = outboxRow($this->radar);
     $reason = makeIneligible($case, $this->user, $this->radar, $row);

@@ -30,8 +30,8 @@ use Illuminate\Support\Facades\DB;
  * | `instant`  | inside quiet hours  | `quiet_hold` | the end of the window («всё, что появилось за ночь, — одной подборкой утром») |
  * | `digest`   | any                 | `digest`     | the next digest hour at or after the moment; the window's end when that hour is quiet |
  *
- * The window is half-open (its first hour is quiet, its end hour is not); `QuietWindow` cannot hold a window of 24
- * hours, so none counts as one. A user without digest hours uses `delivery.default_digest_hours`; when that is empty
+ * The window is half-open (its first hour is quiet, its end hour is not); a stored window of 24 hours (equal ends)
+ * counts as off — `UserSettingsData` reads it as such, here and at the claim. A user without digest hours uses `delivery.default_digest_hours`; when that is empty
  * too, a digest match leaves at the moment. The instant cap of DEC-20 (`delivery.instant_cap_per_radar_per_hour`) is
  * undecided and not applied. Starter listings are not planned here: the bot's wizard (WP-54) sends them and claims
  * them in the ledger.

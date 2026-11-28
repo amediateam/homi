@@ -16,6 +16,7 @@ use App\Models\RadarFilterSet;
 use App\Models\RadarHideRule;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
+use App\Models\UserSetting;
 use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\OutboxItem;
@@ -252,6 +253,23 @@ it('logs a warning, with ids only, when one listing reaches more users than rada
 })->with([
     'three users' => [3, true],
     'two users' => [2, false],
+]);
+
+it('reports a pair that throws, with ids only, and plans every other user of the set', function (Closure $poison): void {
+    Log::spy();
+    $first = matcherRadar();
+    $bad = matcherRadar();
+    $poison($bad);
+    $last = matcherRadar();
+
+    expect($this->matcher->fanOut($this->set, matcherListing()))->toBe(2)
+        ->and(plannedUsers())->toBe([$first->user_id, $last->user_id]);
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => array_keys($context) === ['set', 'listing', 'user', 'radar', 'exception']
+        && $context['set'] === $this->set->key && $context['listing'] === 100001 && $context['user'] === $bad->user_id && $context['radar'] === $bad->id
+        && is_string($context['exception']) && class_exists($context['exception']));
+})->with([
+    'a stored quiet hour that is not a whole hour' => [fn (Radar $radar) => UserSetting::factory()->for($radar->user)->create(['quiet_start' => '08:30:00', 'quiet_end' => '09:00:00'])],
+    'stored filters that do not read' => [fn (Radar $radar) => DB::table('radars')->where('id', $radar->id)->update(['filters' => json_encode(['city' => 'tashkent'])])],
 ]);
 
 it('changes nothing when the same listing is fanned out again', function (): void {

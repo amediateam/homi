@@ -9,6 +9,7 @@ use App\Jobs\Radar\PollFilterSet;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
+use App\Models\UserSetting;
 use App\Services\Delivery\FilterSetRegistry;
 use App\Services\Search\ListingQuery;
 use App\Services\Sources\Legacy\LegacyLimiter;
@@ -212,10 +213,10 @@ it('reads no next page once a listing is older than the watermark, as once a num
 it('moves the watermark only when the poll is done, so a poll that died leaves the rest new for the next one', function (): void {
     baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:40:00'])->save();
     $this->source->withPages([100003 => postedAt('2026-11-27T04:50:00+00:00'), 100002 => postedAt('2026-11-27T04:45:00+00:00'), 100001 => postedAt('2026-11-27T04:40:00+00:00')]);
-    $inserts = 0;
-    DB::listen(function (QueryExecuted $query) use (&$inserts): void {
-        if (preg_match('/^insert .*into "radar_outbox"/', $query->sql) === 1 && ++$inserts === 2) {
-            throw new RuntimeException('the worker died');
+    $reads = 0;
+    DB::listen(function (QueryExecuted $query) use (&$reads): void {
+        if (str_contains($query->sql, 'from "listing_refs"') && ++$reads === 2) {
+            throw new RuntimeException('the worker died before the second listing');
         }
     });
 
@@ -268,6 +269,20 @@ it('keeps the ring of a live set whose only radar was saved again within the int
     'polled 5 minutes ago' => [['last_polled_at' => '2026-11-27 04:55:00']],
     'failing for an hour' => [['last_polled_at' => '2026-11-27 04:00:00', 'failures' => 4]],
 ]);
+
+it('fans a listing out past a user whose pair throws and records it in the ring, so the set never sticks on it', function (): void {
+    $bad = Radar::factory()->filters(['price_max' => 700])->create();
+    UserSetting::factory()->for($bad->user)->create(['quiet_start' => '08:30:00', 'quiet_end' => '09:00:00']);
+    $good = Radar::factory()->filters(['price_max' => 700])->create();
+    baselined($this->set, [100001]);
+    $this->source->withPages([100003, 100002, 100001]);
+
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->seen_numbers)->toBe([100003, 100002, 100001])
+        ->and(RadarOutboxItem::query()->where('user_id', $good->user_id)->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100002, 100003])
+        ->and(RadarOutboxItem::query()->where('user_id', $bad->user_id)->count())->toBe(0);
+});
 
 it('backs off while the source is unavailable, without a failed job, and a success resets the count', function (): void {
     baselined($this->set, [100001]);
@@ -354,10 +369,10 @@ it('backs off and plans nothing when a later page fails, leaving the ring as it 
 it('keeps the ring of the listings fanned out before a poll died, so the next poll fans out only the rest', function (): void {
     baselined($this->set, [100001]);
     $this->source->withPages([100003, 100002, 100001]);
-    $inserts = 0;
-    DB::listen(function (QueryExecuted $query) use (&$inserts): void {
-        if (preg_match('/^insert .*into "radar_outbox"/', $query->sql) === 1 && ++$inserts === 2) {
-            throw new RuntimeException('the worker died');
+    $reads = 0;
+    DB::listen(function (QueryExecuted $query) use (&$reads): void {
+        if (str_contains($query->sql, 'from "listing_refs"') && ++$reads === 2) {
+            throw new RuntimeException('the worker died before the second listing');
         }
     });
 

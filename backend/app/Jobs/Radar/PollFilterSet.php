@@ -205,7 +205,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
         $held = false;
 
         foreach ($set->activeRadars()->lazyById(200) as $radar) {
-            if (! $set->holds($radar)) {
+            if (! FilterSetRegistry::holds($set, $radar)) {
                 continue;
             }
 

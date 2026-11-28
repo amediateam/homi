@@ -39,7 +39,7 @@ final readonly class UserSettingsData
             theme: $settings->theme,
             city: $settings->city,
             cityChosen: $settings->city_chosen_at !== null,
-            quietHours: QuietWindow::fromHours(self::hourOf($settings->quiet_start), self::hourOf($settings->quiet_end)),
+            quietHours: self::quietOf(self::hourOf($settings->quiet_start), self::hourOf($settings->quiet_end)),
             digestHours: DigestSchedule::fromHours($settings->digest_hours),
             cardStyle: $settings->card_style,
         );
@@ -67,6 +67,15 @@ final readonly class UserSettingsData
             'digest_hours' => $this->digestHours->hours,
             'card_style' => $this->cardStyle->value,
         ];
+    }
+
+    /**
+     * The stored window; one whose ends are equal — 24 hours, which `QuietWindow` cannot hold and the API never writes,
+     * but a direct write or an import may store — counts as off (WP-46, `KV-BE-110`), so a reader never throws on it.
+     */
+    private static function quietOf(?int $from, ?int $to): QuietWindow
+    {
+        return $from !== null && $from === $to ? QuietWindow::off() : QuietWindow::fromHours($from, $to);
     }
 
     /** The whole hour of a `time` column (`HH:MM:SS` on PostgreSQL, as written on SQLite). */

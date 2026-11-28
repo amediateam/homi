@@ -113,6 +113,18 @@ it('plans a digest match of a user without digest hours at the configured defaul
     expect(storedReleaseAt($user, 100001))->toBe('2026-11-27 07:00:00');
 });
 
+it('counts a stored quiet window whose ends are equal, 24 hours, as off', function (): void {
+    $user = User::factory()->create();
+    UserSetting::factory()->for($user)->create(['quiet_start' => '08:00:00', 'quiet_end' => '08:00:00']);
+    $radar = Radar::factory()->for($user)->create();
+
+    $row = $this->planner->plan($user->fresh() ?? $user, $radar, new ListingPointer(100001, null, null), now());
+
+    expect($row?->kind)->toBe(OutboxKind::Instant)
+        ->and($row?->release_at->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and(app(SettingsService::class)->get($user->fresh() ?? $user)->quietHours->isOff())->toBeTrue();
+});
+
 it('reads the default settings of a user who has no settings row', function (): void {
     $user = User::factory()->create();
 
