@@ -53,7 +53,13 @@ use Illuminate\Support\Facades\DB;
  * - a future `digest` row: the next slot of the new hours at or after the moment, the window's end when it is quiet;
  * - a future `instant` or `quiet_hold` row, when the moment is inside the new window: `quiet_hold` until its end;
  * - a future `quiet_hold` row, when the moment is outside the new window: due at the moment, still one digest;
- * - a future `instant` row (a back-off or a deferral) outside the new window stays as it is.
+ * - a future `instant` row (a back-off or a deferral) outside the new window stays as it is;
+ * - a row in a back-off — an attempt counted and its release no further off than the longest back-off
+ *   (`delivery.retry_minutes`, 15 minutes) — keeps its retry time, whatever its kind: a digest slot or a morning
+ *   release recomputed from the moment would skip or stretch the back-off. When the new window holds that time (or the
+ *   moment, for a row due already) it waits for the window's end, an `instant` row as `quiet_hold`. A row with attempts
+ *   released later than that waits for a window's end or a slot, and is replanned like any other; a deferral counts
+ *   no attempt, so a deferred row is replanned like a fresh one.
  *
  * A replay of the same settings therefore moves nothing and raises nothing.
  *
@@ -145,10 +151,12 @@ final readonly class DeliveryPlanner
         $groups = DB::transaction(function () use ($user, $hours, $now): array {
             /** @var array<string, array{kind: OutboxKind, release_at: CarbonImmutable, ids: list<int>}> $groups */
             $groups = [];
-            $rows = RadarOutboxItem::query()->where('user_id', $user->id)->pending($now)->orderBy('id')->lockForUpdate()->get(['id', 'kind', 'release_at']);
+            $rows = RadarOutboxItem::query()->where('user_id', $user->id)->pending($now)->orderBy('id')->lockForUpdate()->get(['id', 'kind', 'release_at', 'attempts']);
 
             foreach ($rows as $row) {
-                $next = self::replanned($row->kind, $row->release_at, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
+                $next = $row->attempts > 0 && $row->release_at->lessThanOrEqualTo($now->addMinutes(self::longestBackOff()))
+                    ? self::retried($row->kind, $row->release_at, $hours['quiet'], $now)
+                    : self::replanned($row->kind, $row->release_at, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
 
                 if ($next === null || ($next['kind'] === $row->kind && $next['release_at']->equalTo($row->release_at))) {
                     continue;
@@ -198,6 +206,34 @@ final readonly class DeliveryPlanner
         }
 
         return $kind === OutboxKind::QuietHold ? ['kind' => OutboxKind::QuietHold, 'release_at' => $now] : null;
+    }
+
+    /** The longest back-off of a transient failure, in minutes (`delivery.retry_minutes`). */
+    private static function longestBackOff(): int
+    {
+        $minutes = array_filter(Config::array('delivery.retry_minutes'), is_int(...));
+
+        return $minutes === [] ? 1 : max($minutes);
+    }
+
+    /**
+     * The new kind and release time of a pending row in a back-off, or null when it keeps its retry time: the end of the
+     * new quiet window when that window holds the retry time (or the moment, for a row due already).
+     *
+     * @return array{kind: OutboxKind, release_at: CarbonImmutable}|null
+     */
+    private static function retried(OutboxKind $kind, CarbonImmutable $releaseAt, QuietWindow $quiet, CarbonImmutable $now): ?array
+    {
+        $moment = $releaseAt->greaterThan($now) ? $releaseAt->utc() : $now;
+
+        if (! $quiet->contains($moment)) {
+            return null;
+        }
+
+        return [
+            'kind' => $kind === OutboxKind::Instant ? OutboxKind::QuietHold : $kind,
+            'release_at' => ($quiet->endAfter($moment) ?? $moment)->utc(),
+        ];
     }
 
     /**
