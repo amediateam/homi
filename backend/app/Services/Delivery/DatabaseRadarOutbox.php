@@ -26,24 +26,29 @@ use Illuminate\Support\LazyCollection;
  *   holds it (`RadarOutboxItem::scopePending()`); it is due once `release_at` has come.
  * - `dueUsers()` pages the user ids by key, so rows that leave while it pages skip nobody; the caller passes the
  *   database's clock (`DatabaseClock`), the other methods use the worker's.
- * - `claim()`, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL): refuses a row that is gone, sent,
- *   failed, freshly claimed or not due yet (the planner may have moved it after the list was read) and changes
- *   nothing; settles a stale claim (below); reads the row's radar `FOR SHARE`, so a delete or a pause of it waits for
- *   the claim and a claim waits for one under way; asks `DeliveryEligibility` (whose switches `prepare()` read before
- *   the transaction) — an ineligible row is failed as `ineligible`; for a user who blocked an author, the listing's
- *   card is read first when HOMI never filed its author (`DeliveryEligibility::fileAuthor()`, before the transaction),
- *   so the block applies to a listing seconds old: a card the source does not know fails the row as `ineligible`, one
- *   that cannot be read now defers it by 60 s without an attempt; holds a row while the user's quiet hours
- *   (`SettingsService`, read before the transaction: a user without settings gets his default row there) hold the
- *   moment — until the window's end, an `instant` row as `quiet_hold`, neither failed nor claimed, its attempts kept —
- *   so a back-off, a deferral or a late run never sends inside quiet hours. Before both, a user the access gate
- *   (`AccessGate::decide()`, the one of the API middleware, asked before the transaction: it may admit a seat) does not
- *   admit — the service paused (DEC-60, team accounts aside), a closed mode without admission, no seat left, no chat
- *   while the gate requires one — gets his item back 15 minutes later, without an attempt; a blocked user is the
- *   eligibility's `access_blocked`, read fresh. Then it claims the listing in the ledger with the origin of the
- *   row's kind (`instant` → `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is
- *   failed as `duplicate` and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two
- *   workers claiming one row: the second waits for the lock and finds it claimed.
+ * - `claim()` first reads, outside any transaction, what may write or call out: the switches of `DeliveryEligibility`
+ *   (`prepare()`), the user's quiet window (`SettingsService`: a user without settings gets his default row), the
+ *   access gate's decision (`AccessGate::decide()`, the gate of the API middleware: it may admit a seat) and, for a user
+ *   who blocked an author, the card of a listing HOMI never filed (`DeliveryEligibility::fileAuthor()`), so the block
+ *   applies to a listing seconds old. Then, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL):
+ *   1. it refuses a row that is gone, sent, failed, freshly claimed or not due yet (the planner may have moved it
+ *      after the list was read) and changes nothing;
+ *   2. it settles a stale claim (below);
+ *   3. it reads the row's radar `FOR SHARE`, so a delete or a pause of it and the claim wait for each other;
+ *   4. an ineligible row (`DeliveryEligibility::check()`, or a card the source does not know) is failed as
+ *      `ineligible`;
+ *   5. a row whose unfiled card could not be read now waits 60 s, and a row of a user the gate does not admit — the
+ *      service paused (DEC-60, team accounts aside), a closed mode without admission, no seat left, no chat while the
+ *      gate requires one — 15 minutes, both without an attempt; a blocked user is the eligibility's `access_blocked`,
+ *      read fresh;
+ *   6. while the user's quiet hours hold the moment, the row is held until the window's end — an `instant` row as
+ *      `quiet_hold`, neither failed nor claimed, its attempts kept — so a back-off, a deferral or a late run never
+ *      sends inside quiet hours;
+ *   7. it claims the listing in the ledger with the origin of the row's kind (`instant` → `instant`, `quiet_hold` and
+ *      `digest` → `digest`) — a listing the user received already is failed as `duplicate` and the ledger row that
+ *      holds it is left alone; else it sets `claimed_at` and answers true.
+ *
+ *   Two workers claiming one row: the second waits for the lock and finds it claimed.
  * - At most once (DEC-114): the delivery job calls `markSending()` for the items of a send right before it hands them
  *   to the sender, so `sending_at` tells a run that died before its send from one that died during or after it. A
  *   stale claim without `sending_at` sent nothing: its ledger row is its own (the outbox and the ledger are unique on

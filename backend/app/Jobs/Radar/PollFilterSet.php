@@ -209,7 +209,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
                 continue;
             }
 
-            if ($radar->updated_at === null || ! $radar->updated_at->greaterThan($gapEnd)) {
+            if (! $radar->updated_at->greaterThan($gapEnd)) {
                 return false;
             }
 

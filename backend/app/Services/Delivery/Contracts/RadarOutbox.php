@@ -32,9 +32,10 @@ interface RadarOutbox
 
     /**
      * Claims the item for a send: true when the caller may send it now. Refuses an item that is sent, failed, freshly
-     * claimed or not due; fails an item that is no longer eligible (`ineligible`) or that the user received already
-     * (`duplicate`), and one whose earlier claim went stale while it was handed to the sender (`unknown_outcome`: it
-     * may have left, so it is never sent again).
+     * claimed or not due; moves an item that may not leave yet without failing it or counting an attempt (the user's
+     * quiet hours, the access gate, an author that cannot be checked now); fails an item that is no longer eligible
+     * (`ineligible`) or that the user received already (`duplicate`), and one whose earlier claim went stale while it
+     * was handed to the sender (`unknown_outcome`: it may have left, so it is never sent again).
      */
     public function claim(OutboxItem $item): bool;
 
