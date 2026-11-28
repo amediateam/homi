@@ -9,6 +9,7 @@ use App\Jobs\Radar\PollFilterSet;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
+use App\Services\Delivery\FilterSetRegistry;
 use App\Services\Search\ListingQuery;
 use App\Services\Sources\Legacy\LegacyLimiter;
 use App\Services\Sources\Legacy\LegacyListingSource;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeListingSource;
 
 /*
@@ -221,6 +223,51 @@ it('moves the watermark only when the poll is done, so a poll that died leaves t
         ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:40:00')
         ->and($this->set->fresh()?->seen_numbers)->toBe([100002, 100001]);
 });
+
+it('baselines again a set whose radars were all switched on or saved after it was last polled, though radar:poll moved it first', function (): void {
+    Queue::fake([PollFilterSet::class]);
+    $this->radar->forceFill(['active' => false, 'paused_at' => '2026-11-26 23:30:00', 'updated_at' => '2026-11-26 23:30:00'])->save();
+    $this->set->forceFill(['seen_numbers' => [100001], 'baseline_at' => '2026-11-20 00:00:00', 'last_polled_at' => '2026-11-26 23:28:00', 'next_poll_at' => '2026-11-26 23:33:00'])->save();
+
+    $this->radar->forceFill(['active' => true, 'paused_at' => null, 'updated_at' => '2026-11-27 05:00:00'])->save();
+    $this->artisan('radar:poll')->assertSuccessful();
+    app(FilterSetRegistry::class)->sync($this->radar->fresh() ?? $this->radar);
+    $this->source->withPages([100060, 100059, 100058], [100057, 100056, 100055], [100054, 100053, 100052]);
+    pollSet($this->set);
+
+    expect(RadarOutboxItem::query()->count())->toBe(0)
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100060, 100059, 100058])
+        ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and(count($this->source->callsOf('feed')))->toBe(1);
+});
+
+it('keeps the ring of a set one of whose radars stayed active through the gap, though another was saved now', function (string $case): void {
+    $this->radar->forceFill(['updated_at' => '2026-11-20 00:00:00'])->save();
+    baselined($this->set, [100001])->forceFill(['last_polled_at' => '2026-11-27 04:40:00'])->save();
+
+    if ($case === 'a second radar saved now') {
+        Radar::factory()->filters(['price_max' => 700])->create(['created_at' => now(), 'updated_at' => now()]);
+    }
+
+    $this->source->withPages([100003, 100002, 100001]);
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toHaveCount($case === 'a second radar saved now' ? 4 : 2)
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100003, 100002, 100001]);
+})->with(['a second radar saved now', 'a set the budget starved']);
+
+it('keeps the ring of a live set whose only radar was saved again within the interval, and catches a failing set up', function (array $state): void {
+    $this->radar->forceFill(['updated_at' => '2026-11-27 04:58:00'])->save();
+    baselined($this->set, [100001])->forceFill($state)->save();
+    $this->source->withPages([100003, 100002, 100001]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002, 100003]);
+})->with([
+    'polled 5 minutes ago' => [['last_polled_at' => '2026-11-27 04:55:00']],
+    'failing for an hour' => [['last_polled_at' => '2026-11-27 04:00:00', 'failures' => 4]],
+]);
 
 it('backs off while the source is unavailable, without a failed job, and a success resets the count', function (): void {
     baselined($this->set, [100001]);

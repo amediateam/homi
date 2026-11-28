@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Date;
  * WP-46, step 6: `FilterSetRegistry` keeps one row of `radar_filter_sets` per distinct search of the active radars, so
  * the poller asks the source once per search, whoever holds it (RK-25). A save inserts the set of the radar's present
  * search when it is missing and leaves an existing one as it is — its ring, baseline and failures belong to every user
- * of the set — except a set that no other active radar holds and that was not polled since this radar's write: its
- * ring is stale, so it is baselined again. `RadarSaved` carries no old hash, so the set of a replaced search is left
+ * of the set; whether a set that was idle needs a new baseline is the poll's to decide (`PollFilterSetTest`), since
+ * `radar:poll` may move the set before the save's listener runs. `RadarSaved` carries no old hash, so the set of a replaced search is left
  * behind; the poller takes only sets with an active radar, and `prune()` removes the others an hour after their last
  * write.
  */
@@ -80,18 +80,15 @@ it('makes two sets for two areas drawn through the same vertices', function (): 
         ])->sort()->values()->all());
 });
 
-it('baselines a set again that no other active radar holds and that was not polled since the radar was written', function (): void {
+it('leaves the ring of a set kept while its radars were paused: the poll decides whether it needs a new baseline', function (): void {
     $old = Radar::factory()->filters(['price_max' => 700])->create();
     $this->registry->sync($old);
-    RadarFilterSet::query()->update(['seen_numbers' => '[100002,100001]', 'baseline_at' => '2026-11-28 09:00:00', 'last_polled_at' => '2026-11-28 20:00:00', 'next_poll_at' => '2026-11-28 20:05:00', 'failures' => 3]);
+    RadarFilterSet::query()->update(['seen_numbers' => '[100002,100001]', 'baseline_at' => '2026-11-28 09:00:00', 'last_polled_at' => '2026-11-28 20:00:00', 'next_poll_at' => '2026-11-28 20:05:00']);
+    $before = RadarFilterSet::query()->sole()->toArray();
     $old->forceFill(['active' => false, 'paused_at' => '2026-11-28 20:01:00'])->save();
     $new = Radar::factory()->filters(['price_max' => 700])->create(['created_at' => now(), 'updated_at' => now()]);
 
-    $set = $this->registry->sync($new);
-
-    expect($set?->seen_numbers)->toBe([])
-        ->and([$set?->baseline_at, $set?->failures])->toBe([null, 0])
-        ->and($set?->next_poll_at->toDateTimeString())->toBe('2026-11-29 10:00:00');
+    expect($this->registry->sync($new)?->toArray())->toBe($before);
 });
 
 it('keeps the ring of a live set when its only radar is saved again with another posted_days, the same search', function (): void {

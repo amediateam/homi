@@ -36,7 +36,14 @@ use Illuminate\Support\Facades\Config;
  *    `SourceContext::system()`: no user, so nothing personal is read, and the legacy client takes it as a background
  *    call with only its share of the outbound budget (WP-41).
  * 3. First poll (`baseline_at` null): the page's numbers become the ring, newest first, and its newest posting time
- *    the watermark (`watermark_at`); nothing is matched — the past is the starter's (WP-45).
+ *    the watermark (`watermark_at`); nothing is matched — the past is the starter's (WP-45). A set that was idle is
+ *    baselined again the same way: kept while none of its radars was active (paused overnight, before `radar:prune`
+ *    came), its ring and watermark are stale, and a catch-up would send up to three pages published meanwhile. Idle
+ *    means: no failure counted (a failing set catches up), and every active radar of the set written (switched on,
+ *    saved) more than two intervals after the last poll — no radar of it stayed active through the gap. Decided here,
+ *    from the radars' own writes, and not when the radar is saved: `radar:poll` may move the set before the listener of
+ *    the save runs. A set the budget starved or a stop of `radar:poll` held back keeps its ring: its radars were not
+ *    written; so does a live set whose radar is saved again within the interval, or one whose other radar stayed on.
  * 4. Later polls: a listing is new when its number is not in the ring (`seen_numbers`) and it was posted after the
  *    watermark less 60 s of tolerance — or either time is unknown. The ring alone holds only what was ever on page one,
  *    so an older listing that moves up into page one when newer ones are withdrawn, rented or edited out of the search
@@ -142,7 +149,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
 
             $first = $this->page($resolved->source, $set, null, $context);
 
-            if ($set->baseline_at === null) {
+            if ($set->baseline_at === null || $this->wasIdle($set, $now)) {
                 $set->forceFill([
                     'seen_numbers' => $this->ring(array_map(fn (ListingSummary $item): int => $item->number, $first->items), []),
                     'watermark_at' => self::newest($first->items, null),
@@ -180,6 +187,36 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
         }
 
         $set->forceFill(['seen_numbers' => $this->ring($newest, $seen), 'watermark_at' => $watermark, 'last_polled_at' => $now, 'failures' => 0])->save();
+    }
+
+    /** Whether no radar of the set stayed active since its last poll (see the class): every one was written after the gap. */
+    private function wasIdle(RadarFilterSet $set, CarbonImmutable $now): bool
+    {
+        if ($set->failures !== 0 || $set->last_polled_at === null) {
+            return false;
+        }
+
+        $gapEnd = $set->last_polled_at->utc()->addSeconds(2 * Config::integer('radar.poll_interval'));
+
+        if (! $now->greaterThan($gapEnd)) {
+            return false;
+        }
+
+        $held = false;
+
+        foreach ($set->activeRadars()->lazyById(200) as $radar) {
+            if (! $set->holds($radar)) {
+                continue;
+            }
+
+            if ($radar->updated_at === null || ! $radar->updated_at->greaterThan($gapEnd)) {
+                return false;
+            }
+
+            $held = true;
+        }
+
+        return $held;
     }
 
     /**

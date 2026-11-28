@@ -12,8 +12,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
  * radar as it is stored when the listener runs — gone or paused, nothing; active, the set of its present search is
  * inserted when missing. The event names no old search, so the set a replaced search leaves stays until `radar:prune`;
  * `RadarDeleted` names none at all and has no listener here. Queued on `default`, not behind the polls of `radar`: a
- * user's change must not wait for them; a replay finds the set and changes nothing (the registry baselines an idle set
- * again only when no poll came since the radar's write).
+ * user's change must not wait for them; a replay finds the set and changes nothing. Whether a set kept while its radars
+ * were paused needs a new baseline is `PollFilterSet`'s to decide.
  */
 final class SyncFilterSet implements ShouldQueue
 {
