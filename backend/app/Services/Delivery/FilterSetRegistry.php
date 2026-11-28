@@ -6,6 +6,7 @@ use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,12 +15,16 @@ use Illuminate\Support\Facades\DB;
  *
  * - `sync()` (the listener of `RadarSaved`, any kind): the set of the radar's present search, when the radar is
  *   active, inserted with an insert that ignores the key — due at once, an empty ring, no baseline. An existing set is
- *   left as it is: its ring, baseline and failures serve every user of the search. One exception: a set that no other
- *   active radar of its hash holds and that was not polled since the radar's own write (`last_polled_at` before
- *   `radars.updated_at`, or never) was idle while it had no active radar — kept by a radar paused, deleted or given
- *   other filters, before `prune()` came — so its ring is stale and its next poll would take a day's listings for
- *   new; it is reset to be baselined again at once. The condition is one statement, and a replay of the save after the
- *   poll finds the set polled and changes nothing.
+ *   left as it is: its ring, baseline and failures serve every user of the search. One exception: a set that was idle
+ *   — kept after its radars were paused, deleted or given other filters, before `prune()` came — has a stale ring, and
+ *   its next poll would take up to three pages of old listings for new; it is reset to be baselined again at once. Idle
+ *   means, in one statement: no other active radar of its hash, `next_poll_at` more than `radar.poll_interval` in the
+ *   past (`radar:poll` moves a live set forward every interval and a failing one into its back-off, but never touches
+ *   a set without an active radar), and not polled since the radar's own write (`last_polled_at` before
+ *   `radars.updated_at`, or never). So a live set keeps its ring when its only radar is saved again with the same
+ *   search (another `posted_days`) and a replay of the save after the poll changes nothing. Sets also fall overdue
+ *   while `radar:poll` stops (matching off, the stub driver, the breaker open): a radar saved then as its set's only one
+ *   gets a new baseline, and what was published during the stop is not matched for it.
  * - `RadarSaved` names no old search and `RadarDeleted` names none at all, so the set a radar leaves is not removed
  *   here: the poller takes only sets with an active radar (`hasActiveRadar()`, `RadarFilterSet::withActiveRadar()`),
  *   and `prune()` removes the others.
@@ -91,6 +96,7 @@ final readonly class FilterSetRegistry
     private function baselineIfIdle(string $key, Radar $radar, CarbonImmutable $now): void
     {
         RadarFilterSet::query()->whereKey($key)
+            ->where('next_poll_at', '<', $now->subSeconds(Config::integer('radar.poll_interval')))
             ->where(fn ($polled) => $polled->whereNull('last_polled_at')->orWhere('last_polled_at', '<', $radar->updated_at->utc()))
             ->whereNotExists(fn (QueryBuilder $others) => $others->select(DB::raw(1))->from('radars')
                 ->whereColumn('radars.filters_hash', 'radar_filter_sets.filters_hash')

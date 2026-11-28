@@ -93,6 +93,8 @@ it('lets one of eight workers claiming one item win, and fails none of the other
 function radarChangeTask(string $radarId, string $change, float $startAt): Closure
 {
     return static function () use ($radarId, $change, $startAt): bool {
+        Radar::query()->findOrFail($radarId);
+
         if ($startAt > microtime(true)) {
             time_sleep_until($startAt);
         }

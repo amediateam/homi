@@ -83,7 +83,7 @@ it('makes two sets for two areas drawn through the same vertices', function (): 
 it('baselines a set again that no other active radar holds and that was not polled since the radar was written', function (): void {
     $old = Radar::factory()->filters(['price_max' => 700])->create();
     $this->registry->sync($old);
-    RadarFilterSet::query()->update(['seen_numbers' => '[100002,100001]', 'baseline_at' => '2026-11-28 09:00:00', 'last_polled_at' => '2026-11-28 20:00:00', 'next_poll_at' => '2026-11-29 11:00:00', 'failures' => 3]);
+    RadarFilterSet::query()->update(['seen_numbers' => '[100002,100001]', 'baseline_at' => '2026-11-28 09:00:00', 'last_polled_at' => '2026-11-28 20:00:00', 'next_poll_at' => '2026-11-28 20:05:00', 'failures' => 3]);
     $old->forceFill(['active' => false, 'paused_at' => '2026-11-28 20:01:00'])->save();
     $new = Radar::factory()->filters(['price_max' => 700])->create(['created_at' => now(), 'updated_at' => now()]);
 
@@ -92,6 +92,28 @@ it('baselines a set again that no other active radar holds and that was not poll
     expect($set?->seen_numbers)->toBe([])
         ->and([$set?->baseline_at, $set?->failures])->toBe([null, 0])
         ->and($set?->next_poll_at->toDateTimeString())->toBe('2026-11-29 10:00:00');
+});
+
+it('keeps the ring of a live set when its only radar is saved again with another posted_days, the same search', function (): void {
+    $radar = Radar::factory()->filters(['price_max' => 700, 'posted_days' => 3])->create();
+    $this->registry->sync($radar);
+    RadarFilterSet::query()->update(['seen_numbers' => '[100002,100001]', 'baseline_at' => '2026-11-29 08:00:00', 'last_polled_at' => '2026-11-29 09:56:00', 'next_poll_at' => '2026-11-29 10:01:10']);
+    $before = RadarFilterSet::query()->sole()->toArray();
+    $radar->forceFill(['filters' => [...$radar->filters, 'posted_days' => 7], 'updated_at' => now()])->save();
+
+    $set = $this->registry->sync($radar);
+
+    expect($set?->key)->toBe($before['key'])
+        ->and($set?->toArray())->toBe($before);
+});
+
+it('keeps the ring of a set backing off after a source failure when its only radar is saved again', function (): void {
+    $radar = Radar::factory()->filters(['price_max' => 700])->create(['updated_at' => now()]);
+    $this->registry->sync($radar);
+    RadarFilterSet::query()->update(['seen_numbers' => '[100001]', 'baseline_at' => '2026-11-29 08:00:00', 'last_polled_at' => '2026-11-29 09:20:00', 'next_poll_at' => '2026-11-29 10:30:00', 'failures' => 3]);
+    $before = RadarFilterSet::query()->sole()->toArray();
+
+    expect($this->registry->sync($radar)?->toArray())->toBe($before);
 });
 
 it('does not baseline the set again when the save is replayed after a poll', function (): void {
