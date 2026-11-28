@@ -263,7 +263,7 @@ final readonly class RadarService
         /** @var Radar */
         return $this->locked($user, function () use ($user, $radar): Radar {
             $current = $this->stored($user, $radar);
-            $this->hideRules->clearAll($current);
+            $this->hideRules->clearAll($user, $current);
 
             return $current;
         });

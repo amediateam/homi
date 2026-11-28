@@ -168,13 +168,31 @@ it('clears every rule of the radar and zeroes its counter, and leaves the other 
     RadarHideRule::factory()->count(3)->for($radar)->create();
     RadarHideRule::factory()->for($other)->create();
 
-    $this->service->clearAll($radar);
+    $this->service->clearAll($this->user, $radar);
 
     expect($radar->fresh()?->hidden_count)->toBe(0)
         ->and($radar->hideRules()->count())->toBe(0)
         ->and($other->fresh()?->hidden_count)->toBe(2)
         ->and($other->hideRules()->count())->toBe(1);
 });
+
+it('clears nothing for a radar of another user, as unknown, or while radars are switched off, before any query', function (bool $foreign, string $error): void {
+    $radar = Radar::factory()->for($foreign ? User::factory()->create() : $this->user)->create(['hidden_count' => 2]);
+    RadarHideRule::factory()->for($radar)->create();
+    config(['radar.creation_enabled' => $foreign]);
+    $statements = new ArrayObject;
+    DB::listen(function (QueryExecuted $query) use ($statements): void {
+        $statements[] = $query->sql;
+    });
+
+    expect(fn () => $this->service->clearAll($this->user, $radar))->toThrow($error)
+        ->and($statements->getArrayCopy())->toBe([])
+        ->and($radar->fresh()?->hidden_count)->toBe(2)
+        ->and(RadarHideRule::query()->count())->toBe(1);
+})->with([
+    'another user\'s radar' => [true, ModelNotFoundException::class],
+    'switched off' => [false, RadarsDisabled::class],
+]);
 
 it('reads the rules of one radar into a set that excludes per kind', function (): void {
     $radar = Radar::factory()->for($this->user)->create();

@@ -25,8 +25,8 @@ use Illuminate\Support\Facades\DB;
  *   survivor (`ListingResolver::survivor()`): its channel, district code or author key — no source call, so the stub
  *   driver, which files nothing, adds nothing. With the card's radar the rule goes there; without one, to every active
  *   radar of the user (Q-BOT-028). `false` when there is no target or no radar to take it.
- * - `clearAll()`: deletes the radar's rules and sets `hidden_count` to 0, for `RadarService::unhide()` only, which
- *   checks the switch and the owner and holds the user's lock (`PATCH {"unhide": true}`).
+ * - `clearAll()`: deletes the radar's rules and sets `hidden_count` to 0, for `RadarService::unhide()` (`PATCH
+ *   {"unhide": true}`), which holds the user's lock; it checks the switch and the owner itself as well.
  * - `rulesFor()`: one query, the `HideRuleSet` of the starter, the previews and WP-46's matcher.
  *
  * The target of an `author` rule is personal data (an author key): nothing here logs a target.
@@ -67,11 +67,20 @@ final readonly class RadarHideRuleService
     }
 
     /**
-     * @internal callers go through `RadarService::unhide()`, which checks the switch and the owner and holds the user's
-     *           lock; this method checks none of them.
+     * Deletes the radar's rules and sets `hidden_count` to 0. It refuses on its own while radars are switched off
+     * (`RadarsDisabled`) and for a radar of another user (`ModelNotFoundException`, an attribute comparison), both
+     * before any query; callers go through `RadarService::unhide()`, which also holds the user's lock.
+     *
+     * @internal
      */
-    public function clearAll(Radar $radar): void
+    public function clearAll(User $user, Radar $radar): void
     {
+        $this->ensureEnabled();
+
+        if ($radar->user_id !== $user->id) {
+            throw (new ModelNotFoundException)->setModel(Radar::class, [(string) $radar->getKey()]);
+        }
+
         DB::transaction(function () use ($radar): void {
             $radar->hideRules()->delete();
             Radar::query()->whereKey($radar->getKey())->update(['hidden_count' => 0]);
