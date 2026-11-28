@@ -6,11 +6,13 @@ on:
     paths:
       - '.ai/hooks/**'
       - '.claude/settings.json'
+      - 'scripts/ai/**'
       - '.github/workflows/tooling.yml'
   pull_request:
     paths:
       - '.ai/hooks/**'
       - '.claude/settings.json'
+      - 'scripts/ai/**'
       - '.github/workflows/tooling.yml'
 
 jobs:
@@ -23,6 +25,9 @@ jobs:
 
       - name: Hook unit tests (system python, standard library only)
         run: python3 -m unittest discover -s .ai/hooks/tests -v
+
+      - name: External model dispatcher tests (stub CLIs, no network)
+        run: python3 scripts/ai/test_run.py
 
       - name: settings.json is valid JSON and every hook script exists
         run: |
