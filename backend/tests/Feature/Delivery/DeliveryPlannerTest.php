@@ -9,6 +9,7 @@ use App\Models\UserSetting;
 use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Identity\SettingsService;
 use App\Services\Listings\ListingPointer;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -45,10 +46,16 @@ function plannerUser(?array $quiet = [23, 8], array $digest = [9]): User
     return $user->fresh() ?? throw new LogicException('The user is gone.');
 }
 
-/** The stored release time, as the database holds it. */
-function storedReleaseAt(User $user, int $number): mixed
+/**
+ * The stored release time as UTC wall clock (`Y-m-d H:i:s`), read from the raw column: SQLite holds the string the
+ * application wrote, PostgreSQL's `timestamptz` answers it with its offset (`+00`). A value written without an offset is
+ * read as UTC, so a Tashkent wall-clock time stored by mistake still fails the assertion.
+ */
+function storedReleaseAt(User $user, int $number): ?string
 {
-    return DB::table('radar_outbox')->where('user_id', $user->id)->where('listing_number', $number)->value('release_at');
+    $value = DB::table('radar_outbox')->where('user_id', $user->id)->where('listing_number', $number)->value('release_at');
+
+    return $value === null ? null : CarbonImmutable::parse((string) $value, 'UTC')->utc()->format('Y-m-d H:i:s');
 }
 
 it('plans an instant match outside quiet hours to leave at once, and says it is due', function (): void {
@@ -88,7 +95,7 @@ it('stores the release time in UTC: quiet 22–08 with a digest at 20 leaves at 
     $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => 'digest']), new ListingPointer(100001, null, null), now()->setTimezone('Asia/Tashkent'));
 
     expect(storedReleaseAt($user, 100001))->toBe('2026-11-27 15:00:00')
-        ->and(DB::table('radar_outbox')->value('matched_at'))->toBe('2026-11-27 05:00:00')
+        ->and(CarbonImmutable::parse((string) DB::table('radar_outbox')->value('matched_at'), 'UTC')->utc()->format('Y-m-d H:i:s'))->toBe('2026-11-27 05:00:00')
         ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::Digest);
     Event::assertNotDispatched(DeliveryDue::class);
 });
