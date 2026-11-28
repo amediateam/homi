@@ -64,6 +64,8 @@
     "names": [
       ".env",
       ".env.*",
+      "*.env",
+      "envprod*",
       "settings.local.json",
       "auth.json",
       "oauth_creds.json",
@@ -71,7 +73,9 @@
       "*.key",
       "*.p12",
       "*.pfx",
-      "envprod*",
+      ".npmrc",
+      "*.dump",
+      "*.sql.gz",
       "key.md"
     ],
     "allow_names": [

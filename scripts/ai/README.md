@@ -48,9 +48,10 @@ CLI bypass flags (`--dangerously-*`) are never used.
 | `repo-read` (also `review --repo`) | reading the repository, read-only commands | writes, the network, the home directory, secret files |
 | `repo-write` (only with `--write`) | reading and writing in the checkout | the network (so no push, ssh, deploy), the home directory, secret files |
 
-Secret files are one list in `routing.json` → `secrets`: `.env`, `.env.*` (except `.env.example`), `envprod*`,
-`key.md`, `settings.local.json`, `auth.json`, keys and certificates, plus `backend/storage` and Laravel's
-config cache. The same list cuts such files out of `--diff` and refuses them in `--attach`. It covers only what
+Secret files are one list in `routing.json` → `secrets`: `.env`, `.env.*` (except `.env.example`), any `*.env`
+(`.ai/local.env` too), `envprod*`, `key.md`, `.npmrc`, `settings.local.json`, `auth.json`, keys and certificates,
+database dumps (`*.dump`, `*.sql.gz`), plus `backend/storage` and Laravel's config cache. The list was compared
+with the file names of the main checkout on 2026-11-29: nothing secret-looking is left outside it. The same list cuts such files out of `--diff` and refuses them in `--attach`. It covers only what
 is listed: a secret written into another file is not caught.
 
 `--diff` is the working tree against the merge-base with `main`, so it shows the whole branch including
