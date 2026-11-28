@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-29
-- Deciders: first developer (request of 2026-11-28); the second developer's review of the pull request is the gate
+- Deciders: first developer (request of 2026-11-28; merged on his instruction on 2026-11-29, before the second developer reviewed it)
 - Source: the pull request that adds `scripts/ai/`; `scripts/ai/README.md`
 
 ## Context
