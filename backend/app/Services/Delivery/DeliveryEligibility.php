@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Config;
  * | `author_blocked`   | the user blocked the listing's author (`blocked_authors` against the key of `listing_refs`) |
  * | `hide_rule`        | a hide rule of the radar keeps the listing out (`HideRuleSet::excludes()`)                 |
  * | `listing_rented`   | HOMI's votes mark the listing as rented (`OverlayData::rentedByVotes()`, its kill switch included) |
+ * | `listing_gone`     | `listing_refs` marks the listing withdrawn (`gone_at`: legacy answered `404` for it)       |
+ * | `listing_merged`   | `listing_refs` marks the listing merged into another (`merged_into`): a duplicate          |
  *
  * The item carries only the listing's number, channel and post, so the district code and the author key come from
  * `listing_refs` (and the channel too when the item has none): a listing HOMI never filed has neither, and only a
@@ -84,6 +86,14 @@ final readonly class DeliveryEligibility
         }
 
         $ref = ListingRef::query()->find($listing->number);
+
+        if ($ref?->gone_at !== null) {
+            return 'listing_gone';
+        }
+
+        if ($ref?->merged_into !== null) {
+            return 'listing_merged';
+        }
 
         if ($ref?->author_key !== null && BlockedAuthor::query()->where('user_id', $user->id)->where('author_key', $ref->author_key)->exists()) {
             return 'author_blocked';

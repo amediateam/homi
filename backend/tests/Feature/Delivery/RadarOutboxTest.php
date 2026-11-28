@@ -116,6 +116,14 @@ function makeIneligible(string $case, User $user, Radar $radar, RadarOutboxItem 
             ListingMark::factory()->create(['listing_number' => 100001]);
 
             return 'listing_rented';
+        case 'listing withdrawn':
+            ListingRef::factory()->gone()->create(['listing_number' => 100001]);
+
+            return 'listing_gone';
+        case 'listing merged into another':
+            ListingRef::factory()->create(['listing_number' => 100001, 'merged_into' => 100005]);
+
+            return 'listing_merged';
     }
 
     throw new LogicException("Unknown case {$case}.");
@@ -357,7 +365,7 @@ it('refuses an ineligible item and fails it as ineligible, one case at a time', 
 })->with([
     'radar deleted', 'no radar', 'radar of another user', 'radar paused', 'user blocked', 'chat unreachable',
     'listing hidden', 'author blocked', 'hide rule on the channel', 'hide rule on the district',
-    'hide rule on the author', 'rented by votes',
+    'hide rule on the author', 'rented by votes', 'listing withdrawn', 'listing merged into another',
 ]);
 
 it('resolves the vote detector\'s switch before the claim\'s transaction, where a first insert of Pennant could abort it', function (): void {

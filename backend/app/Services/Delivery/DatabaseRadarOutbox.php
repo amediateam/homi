@@ -23,8 +23,9 @@ use Illuminate\Support\LazyCollection;
  *   database's clock (`DatabaseClock`), the other methods use the worker's.
  * - `claim()`, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL): refuses a row that is gone, sent,
  *   failed, freshly claimed or not due yet (the planner may have moved it after the list was read) and changes
- *   nothing; settles a stale claim (below); asks `DeliveryEligibility` (whose switches `prepare()` read before the
- *   transaction) — an ineligible row is failed as `ineligible`; claims the listing in the ledger with the origin of the
+ *   nothing; settles a stale claim (below); reads the row's radar `FOR SHARE`, so a delete or a pause of it waits for
+ *   the claim and a claim waits for one under way; asks `DeliveryEligibility` (whose switches `prepare()` read before
+ *   the transaction) — an ineligible row is failed as `ineligible`; claims the listing in the ledger with the origin of the
  *   row's kind (`instant` → `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is
  *   failed as `duplicate` and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two
  *   workers claiming one row: the second waits for the lock and finds it claimed.
@@ -115,7 +116,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                 $this->ledger->release($user, $row->listing_number);
             }
 
-            $radar = $row->radar_id === null ? null : Radar::query()->find($row->radar_id);
+            $radar = $row->radar_id === null ? null : Radar::query()->whereKey($row->radar_id)->sharedLock()->first();
             $listing = new ListingPointer($row->listing_number, $row->source_channel, $row->source_post_id);
 
             if ($this->eligibility->check($user, $radar, $listing) !== null) {
