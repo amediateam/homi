@@ -24,6 +24,7 @@ use App\Services\Delivery\RadarMatcher;
 use App\Services\Listings\ListingPointer;
 use App\Services\Sources\Data\ListingSummary;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -271,6 +272,26 @@ it('reports a pair that throws, with ids only, and plans every other user of the
     'a stored quiet hour that is not a whole hour' => [fn (Radar $radar) => UserSetting::factory()->for($radar->user)->create(['quiet_start' => '08:30:00', 'quiet_end' => '09:00:00'])],
     'stored filters that do not read' => [fn (Radar $radar) => DB::table('radars')->where('id', $radar->id)->update(['filters' => json_encode(['city' => 'tashkent'])])],
 ]);
+
+it('logs the fanout_warn warning from a count before it plans the first pair, so a fan-out that runs long is still reported', function (): void {
+    config(['radar.fanout_warn' => 2]);
+    matcherRadar();
+    matcherRadar();
+    matcherRadar();
+    $order = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$order): void {
+        $order[] = 'warning';
+    });
+    DB::listen(function (QueryExecuted $query) use (&$order): void {
+        if (preg_match('/^insert .*into "radar_outbox"/', $query->sql) === 1) {
+            $order[] = 'plan';
+        }
+    });
+
+    $this->matcher->fanOut($this->set, matcherListing());
+
+    expect($order)->toBe(['warning', 'plan', 'plan', 'plan']);
+});
 
 it('changes nothing when the same listing is fanned out again', function (): void {
     matcherRadar();

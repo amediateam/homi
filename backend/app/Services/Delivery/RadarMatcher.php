@@ -56,8 +56,10 @@ use Throwable;
  *
  * One listing in two sets of one user is one outbox row: the planner's insert ignores the unique pair and upgrades a
  * pending `digest` row when the second radar is `instant`. A replay plans nothing new (every write is on the unique
- * pair) but counts a hide rule again: `hidden_count` is a display count. When the listing reaches more users than
- * `radar.fanout_warn` (5 000), a warning names the set key, the listing number and the count — ids only (SEC-REQ-047).
+ * pair) but counts a hide rule again: `hidden_count` is a display count. When the users of the set's active radars
+ * (counted once, before the first pair, its polygon twins included) are more than `radar.fanout_warn` (5 000), a warning
+ * names the set key, the listing number and the count — ids only (SEC-REQ-047) — so a fan-out that then runs past the
+ * poll's timeout is reported all the same.
  */
 final readonly class RadarMatcher
 {
@@ -84,23 +86,23 @@ final readonly class RadarMatcher
         $pointer = $listing->sourceRef !== null
             ? new ListingPointer($listing->number, $listing->sourceRef->channel, $listing->sourceRef->postId, $ref !== null)
             : new ListingPointer($listing->number, $ref?->source_channel, $ref?->source_post_id, $ref !== null);
+        $users = $set->activeRadars()->distinct()->count('user_id');
+
+        if ($users > Config::integer('radar.fanout_warn')) {
+            Log::warning('A radar listing reaches more users than radar.fanout_warn.', ['set' => $set->key, 'listing' => $listing->number, 'users' => $users]);
+        }
+
         $size = max(1, Config::integer('radar.fanout_chunk'));
         $after = '';
         $planned = 0;
-        $reached = 0;
 
         do {
             $chunk = $set->activeRadars()->where('id', '>', $after)->orderBy('id')->limit($size)->with('user.settings')->get();
             $last = $chunk->last();
             $after = $last instanceof Radar ? $last->id : $after;
             $radars = $chunk->filter(fn (Radar $radar): bool => $this->isolated($set, $radar, $listing->number, fn (): bool => $set->holds($radar)))->values();
-            $reached += $radars->count();
             $planned += $this->planChunk($set, $radars, $pointer, $target, $now);
         } while ($chunk->count() === $size);
-
-        if ($reached > Config::integer('radar.fanout_warn')) {
-            Log::warning('A radar listing reached more users than radar.fanout_warn.', ['set' => $set->key, 'listing' => $listing->number, 'users' => $reached]);
-        }
 
         return $planned;
     }
