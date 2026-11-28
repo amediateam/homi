@@ -14,14 +14,15 @@ use Database\Factories\RadarFactory;
  * in its own PostgreSQL connection, after a shared start time. The per-user advisory lock serialises them, the twin and
  * the limit are read after it, and the unique (`user_id`, `filters_hash`) is the backstop: ten identical creates make
  * one radar and every answer names it; twenty creates at nine active radars make exactly one more; a resume racing a
- * create at the limit lets only one through.
+ * create at the limit lets only one through; five creates at forty-nine radars make exactly the fiftieth, the total
+ * cap of DEC-113.
  */
 
-/** The answer of a child: `['ok', radar id, kind]` or `['error', code]`. */
+/** The answer of a child: `['ok', radar id, kind]` or `['error', code, message]`. */
 function radarRaceTask(int $userId, string $write, array $filters, ?string $radarId, float $startAt): Closure
 {
     return static function () use ($userId, $write, $filters, $radarId, $startAt): array {
-        config(['radar.creation_enabled' => true, 'radar.max' => 10, 'radar.require_chat' => false, 'radar.starter_enabled' => false]);
+        config(['radar.creation_enabled' => true, 'radar.max' => 10, 'radar.max_total' => 50, 'radar.require_chat' => false, 'radar.starter_enabled' => false]);
         $user = User::query()->findOrFail($userId);
         $service = app(RadarService::class);
 
@@ -36,7 +37,7 @@ function radarRaceTask(int $userId, string $write, array $filters, ?string $rada
 
             return ['ok', $mutation->radar->id, $mutation->kind->value];
         } catch (ApiException $e) {
-            return ['error', $e->errorCode];
+            return ['error', $e->errorCode, $e->getMessage()];
         }
     };
 }
@@ -107,4 +108,19 @@ it('lets only one through when a resume races a create at the limit', function (
 
     expect($outcomes)->toBeIn([['radar_limit', 'resumed'], ['created', 'radar_limit']])
         ->and($user->radars()->where('active', true)->count())->toBe(10);
+});
+
+it('makes exactly the fiftieth radar when five creates of other searches run at once at forty-nine radars, the others the total cap', function (): void {
+    $user = User::factory()->create();
+    Radar::factory()->count(5)->for($user)->create();
+    Radar::factory()->count(44)->for($user)->paused()->create();
+
+    $answers = concurrently(radarCreateRaceTasks($user->id, array_map(radarRaceFilters(...), range(80, 84))));
+
+    $outcomes = array_count_values(array_map(fn (array $answer): string => $answer[0] === 'ok' ? $answer[2] : "{$answer[1]}: {$answer[2]}", $answers));
+    ksort($outcomes);
+
+    expect($outcomes)->toBe(['created' => 1, 'radar_limit: You can have at most 50 radars.' => 4])
+        ->and($user->radars()->count())->toBe(50)
+        ->and($user->radars()->where('active', true)->count())->toBe(6);
 });
