@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $city
  * @property string $deal
  * @property list<int> $seen_numbers
+ * @property CarbonImmutable|null $watermark_at
  * @property CarbonImmutable|null $baseline_at
  * @property CarbonImmutable|null $last_polled_at
  * @property CarbonImmutable $next_poll_at
@@ -49,8 +50,8 @@ class RadarFilterSet extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'key', 'filters_hash', 'filters', 'city', 'deal', 'seen_numbers', 'baseline_at', 'last_polled_at', 'next_poll_at',
-        'failures',
+        'key', 'filters_hash', 'filters', 'city', 'deal', 'seen_numbers', 'watermark_at', 'baseline_at', 'last_polled_at',
+        'next_poll_at', 'failures',
     ];
 
     /**
@@ -144,6 +145,7 @@ class RadarFilterSet extends Model
         return [
             'filters' => 'array',
             'seen_numbers' => 'array',
+            'watermark_at' => 'datetime',
             'baseline_at' => 'datetime',
             'last_polled_at' => 'datetime',
             'next_poll_at' => 'datetime',

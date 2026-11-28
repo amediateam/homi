@@ -17,6 +17,7 @@ use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -34,15 +35,21 @@ use Illuminate\Support\Facades\Config;
  * 2. The first page of the feed by `new` (20) for the set's filters (`posted_days` null), in a new
  *    `SourceContext::system()`: no user, so nothing personal is read, and the legacy client takes it as a background
  *    call with only its share of the outbound budget (WP-41).
- * 3. First poll (`baseline_at` null): the page's numbers become the ring, newest first; nothing is matched — the past
- *    is the starter's (WP-45).
- * 4. Later polls: the numbers not in the ring (`seen_numbers`) are new. While every number of a page is new and a next
- *    page exists, the next page is read, up to `radar.poll_max_pages` (3) pages; older listings beyond them are not
- *    matched. Only new listings are matched; a changed price of a seen one is not (Q-API-027).
+ * 3. First poll (`baseline_at` null): the page's numbers become the ring, newest first, and its newest posting time
+ *    the watermark (`watermark_at`); nothing is matched — the past is the starter's (WP-45).
+ * 4. Later polls: a listing is new when its number is not in the ring (`seen_numbers`) and it was posted after the
+ *    watermark less 60 s of tolerance — or either time is unknown. The ring alone holds only what was ever on page one,
+ *    so an older listing that moves up into page one when newer ones are withdrawn, rented or edited out of the search
+ *    would otherwise be taken for new and sent to every user of the set, weeks old. While every listing of a page is
+ *    new and a next page exists, the next page is read, up to `radar.poll_max_pages` (3) pages; a seen or an old
+ *    listing ends the paging, and older listings beyond the pages are not matched. Only new listings are matched; a
+ *    changed price of a seen one is not (Q-API-027). The cost of the tolerance: a listing the source files more than
+ *    60 s behind a newer one it filed before (a late import) is not matched.
  * 5. The new listings are fanned out oldest first. After each one the ring is saved with it at the head (cut to
  *    `radar.seen_ring`, 200), so a poll that dies midway — one try, 60 s — has its fanned-out listings in the ring and
  *    the next poll fans out only the rest (a fan-out replayed after a death is harmless: every write is on a unique
- *    pair). Then `last_polled_at` and `failures` 0.
+ *    pair). Then `last_polled_at`, `failures` 0 and the watermark: the newest posting time the poll read, never earlier
+ *    than it was — moved only now, so a poll that died midway leaves its unfanned listings new for the next one.
  * 6. `SourceUnavailable` on any page (the legacy breaker included), or legacy's answer that it is paused
  *    (`AccessDenied`, which the breaker counts as no failure): nothing is matched, the ring stays, `failures` + 1 and
  *    the next poll after `poll_interval × 2^failures` seconds, at most an hour; the job ends normally, so no failed job
@@ -70,6 +77,9 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
 
     /** How long the lock of one set's poll may outlive a run that died (s): longer than the job's timeout. */
     private const int LOCK_SECONDS = 90;
+
+    /** How much older than the watermark a listing may be posted and still count as new (s). */
+    private const int WATERMARK_TOLERANCE = 60;
 
     /** The longest back-off of a failing set (s). */
     private const int MAX_BACK_OFF = 3600;
@@ -135,6 +145,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
             if ($set->baseline_at === null) {
                 $set->forceFill([
                     'seen_numbers' => $this->ring(array_map(fn (ListingSummary $item): int => $item->number, $first->items), []),
+                    'watermark_at' => self::newest($first->items, null),
                     'baseline_at' => $now,
                     'last_polled_at' => $now,
                     'failures' => 0,
@@ -143,7 +154,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            $new = $this->newListings($resolved->source, $set, $first, $context);
+            ['new' => $new, 'newest' => $watermark] = $this->newListings($resolved->source, $set, $first, $context);
         } catch (LegacyBusy) {
             $set->forceFill(['next_poll_at' => $now->addSeconds(random_int(self::BUSY_RETRY_MIN, self::BUSY_RETRY_MAX))])->save();
 
@@ -168,28 +179,33 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
             $set->forceFill(['seen_numbers' => $this->ring(array_values(array_filter($newest, fn (int $n): bool => isset($done[$n]))), $seen)])->save();
         }
 
-        $set->forceFill(['seen_numbers' => $this->ring($newest, $seen), 'last_polled_at' => $now, 'failures' => 0])->save();
+        $set->forceFill(['seen_numbers' => $this->ring($newest, $seen), 'watermark_at' => $watermark, 'last_polled_at' => $now, 'failures' => 0])->save();
     }
 
     /**
-     * The listings of the pages not in the set's ring, newest first, each once: the first page, and the next ones while a
-     * whole page is new.
+     * The new listings of the pages (see the class), newest first, each once — the first page, and the next ones while a
+     * whole page is new — and the newest posting time read, never earlier than the set's watermark.
      *
-     * @return array<int, ListingSummary> by number
+     * @return array{new: array<int, ListingSummary>, newest: CarbonImmutable|null} the new listings by number
      *
      * @throws SourceUnavailable|AccessDenied
      */
     private function newListings(ListingSource $source, RadarFilterSet $set, ListingPage $page, SourceContext $context): array
     {
         $seen = array_flip($set->seen_numbers);
+        $after = $set->watermark_at?->utc()->subSeconds(self::WATERMARK_TOLERANCE);
+        $newest = $set->watermark_at?->utc();
         $new = [];
         $pages = 1;
 
         while (true) {
             $whole = $page->items !== [];
+            $newest = self::newest($page->items, $newest);
 
             foreach ($page->items as $item) {
-                if (isset($seen[$item->number])) {
+                $posted = self::postedAt($item);
+
+                if (isset($seen[$item->number]) || ($after !== null && $posted !== null && ! $posted->greaterThan($after))) {
                     $whole = false;
                 } else {
                     $new[$item->number] ??= $item;
@@ -197,11 +213,43 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
             }
 
             if (! $whole || $page->nextCursor === null || $pages >= Config::integer('radar.poll_max_pages')) {
-                return $new;
+                return ['new' => $new, 'newest' => $newest];
             }
 
             $page = $this->page($source, $set, $page->nextCursor, $context);
             $pages++;
+        }
+    }
+
+    /**
+     * The newest posting time of the items and the given one, or null when none is known.
+     *
+     * @param  list<ListingSummary>  $items
+     */
+    private static function newest(array $items, ?CarbonImmutable $newest): ?CarbonImmutable
+    {
+        foreach ($items as $item) {
+            $posted = self::postedAt($item);
+
+            if ($posted !== null && ($newest === null || $posted->greaterThan($newest))) {
+                $newest = $posted;
+            }
+        }
+
+        return $newest;
+    }
+
+    /** The listing's posting time in UTC, or null when the source gave none it could read. */
+    private static function postedAt(ListingSummary $item): ?CarbonImmutable
+    {
+        if ($item->postedAt === null) {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($item->postedAt)->utc();
+        } catch (InvalidFormatException) {
+            return null;
         }
     }
 

@@ -65,6 +65,16 @@ function plannedNumbers(): array
     return RadarOutboxItem::query()->orderBy('id')->pluck('listing_number')->map(fn (mixed $number): int => (int) $number)->all();
 }
 
+/**
+ * A feed page item posted at the time (`posted.at`, ISO 8601), or with no time (null).
+ *
+ * @return array<string, mixed>
+ */
+function postedAt(?string $at): array
+{
+    return ['posted' => ['label' => 'Опубликовано', 'when' => 'сегодня', 'at' => $at]];
+}
+
 it('is a job of the radar queue that carries the set key, unique per key for 300 s, with one try and 60 s', function (): void {
     $job = new PollFilterSet($this->set->key);
 
@@ -143,6 +153,73 @@ it('cuts the ring to the newest 200 numbers', function (): void {
         ->and(array_slice($ring, 0, 4))->toBe([100203, 100202, 100201, 100200])
         ->and($ring[199])->toBe(100004)
         ->and(plannedNumbers())->toBe([100201, 100202, 100203]);
+});
+
+it('remembers the newest posting time of the baseline page as the set\'s watermark', function (): void {
+    $this->source->withPages([100003 => postedAt('2026-11-27T04:50:00+00:00'), 100002 => postedAt(null), 100001 => postedAt('2026-11-27T09:40:00+05:00')]);
+
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:50:00');
+});
+
+it('takes no old listing for new when a withdrawn one lets it move up into page one', function (): void {
+    $this->source->withPages([100005 => postedAt('2026-11-27T04:50:00+00:00'), 100004 => postedAt('2026-11-27T04:40:00+00:00'), 100003 => postedAt('2026-11-27T04:30:00+00:00')]);
+    pollSet($this->set);
+    expect($this->set->fresh()?->seen_numbers)->toBe([100005, 100004, 100003]);
+
+    $this->source->withPages([
+        100006 => postedAt('2026-11-27T04:58:00+00:00'),
+        100005 => postedAt('2026-11-27T04:50:00+00:00'),
+        100003 => postedAt('2026-11-27T04:30:00+00:00'),
+        100002 => postedAt('2026-11-27T04:20:00+00:00'),
+    ]);
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100006])
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100006, 100005, 100004, 100003])
+        ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:58:00');
+});
+
+it('takes a listing up to 60 s older than the watermark, or one without a posting time, for new', function (): void {
+    baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:50:00'])->save();
+    $this->source->withPages([
+        100005 => postedAt('2026-11-27T04:49:01+00:00'),
+        100004 => postedAt(null),
+        100003 => postedAt('2026-11-27T04:48:59+00:00'),
+        100001 => postedAt('2026-11-27T04:40:00+00:00'),
+    ]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100004, 100005])
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100005, 100004, 100001])
+        ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:50:00');
+});
+
+it('reads no next page once a listing is older than the watermark, as once a number is seen', function (): void {
+    baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:50:00'])->save();
+    $this->source->withPages([100003 => postedAt('2026-11-27T04:55:00+00:00'), 100002 => postedAt('2026-11-27T04:30:00+00:00')], [100001]);
+
+    pollSet($this->set);
+
+    expect(count($this->source->callsOf('feed')))->toBe(1)
+        ->and(plannedNumbers())->toBe([100003]);
+});
+
+it('moves the watermark only when the poll is done, so a poll that died leaves the rest new for the next one', function (): void {
+    baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:40:00'])->save();
+    $this->source->withPages([100003 => postedAt('2026-11-27T04:50:00+00:00'), 100002 => postedAt('2026-11-27T04:45:00+00:00'), 100001 => postedAt('2026-11-27T04:40:00+00:00')]);
+    $inserts = 0;
+    DB::listen(function (QueryExecuted $query) use (&$inserts): void {
+        if (preg_match('/^insert .*into "radar_outbox"/', $query->sql) === 1 && ++$inserts === 2) {
+            throw new RuntimeException('the worker died');
+        }
+    });
+
+    expect(fn () => pollSet($this->set))->toThrow(RuntimeException::class)
+        ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:40:00')
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100002, 100001]);
 });
 
 it('backs off while the source is unavailable, without a failed job, and a success resets the count', function (): void {

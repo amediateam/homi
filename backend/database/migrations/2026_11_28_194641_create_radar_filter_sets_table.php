@@ -10,8 +10,10 @@ use Illuminate\Support\Facades\Schema;
  * canonical `filters_hash` and the polygon as drawn — because the hash sorts the polygon's vertices and two areas
  * through the same vertices would share it; `filters_hash` has its own index for the radars that carry it. `filters`
  * is the 25-key object with `posted_days` null; `city` and `deal` repeat it. `seen_numbers` is the ring of the newest
- * listing numbers seen (`radar.seen_ring`), `baseline_at` the first poll, `next_poll_at` when the poller takes the set
- * next, `failures` the source failures in a row (the back-off). No user link: a set holds no personal data.
+ * listing numbers seen (`radar.seen_ring`), `watermark_at` the newest posting time a poll has read (a listing posted
+ * well before it is not new, even when its number is not in the ring), `baseline_at` the first poll, `next_poll_at`
+ * when the poller takes the set next, `failures` the source failures in a row (the back-off). No user link: a set
+ * holds no personal data.
  */
 return new class extends Migration
 {
@@ -24,6 +26,7 @@ return new class extends Migration
             $table->string('city', 64);
             $table->string('deal', 16);
             $table->json('seen_numbers');
+            $table->timestampTz('watermark_at')->nullable();
             $table->timestampTz('baseline_at')->nullable();
             $table->timestampTz('last_polled_at')->nullable();
             $table->timestampTz('next_poll_at')->index();

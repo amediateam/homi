@@ -51,6 +51,7 @@ final readonly class FilterSetRegistry
         $row = new RadarFilterSet([
             ...RadarFilterSet::filterAttributes($radar->searchFilters()),
             'seen_numbers' => [],
+            'watermark_at' => null,
             'baseline_at' => null,
             'last_polled_at' => null,
             'next_poll_at' => $now,
@@ -102,6 +103,6 @@ final readonly class FilterSetRegistry
                 ->whereColumn('radars.filters_hash', 'radar_filter_sets.filters_hash')
                 ->where('radars.active', true)
                 ->where('radars.id', '<>', $radar->id))
-            ->update(['seen_numbers' => '[]', 'baseline_at' => null, 'failures' => 0, 'next_poll_at' => $now, 'updated_at' => $now]);
+            ->update(['seen_numbers' => '[]', 'watermark_at' => null, 'baseline_at' => null, 'failures' => 0, 'next_poll_at' => $now, 'updated_at' => $now]);
     }
 }
