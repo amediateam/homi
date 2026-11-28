@@ -22,10 +22,11 @@ use Illuminate\Support\LazyCollection;
  *   database's clock (`DatabaseClock`), the other methods use the worker's.
  * - `claim()`, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL): refuses a row that is gone, sent,
  *   failed, freshly claimed or not due yet (the planner may have moved it after the list was read) and changes
- *   nothing; asks `DeliveryEligibility` — an ineligible row is failed as `ineligible`; claims the listing in the
- *   ledger with the origin of the row's kind (`instant` → `instant`, `quiet_hold` and `digest` → `digest`) — a listing
- *   the user received already is failed as `duplicate` and the ledger row that holds it is left alone; else sets
- *   `claimed_at` and answers true. Two workers claiming one row: the second waits for the lock and finds it claimed.
+ *   nothing; asks `DeliveryEligibility` (whose switches `prepare()` read before the transaction) — an ineligible row
+ *   is failed as `ineligible`; claims the listing in the ledger with the origin of the row's kind (`instant` →
+ *   `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is failed as `duplicate`
+ *   and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two workers claiming one
+ *   row: the second waits for the lock and finds it claimed.
  * - A stale claim is re-claimed: the run that held it died between its claim and its mark. Its ledger row is its own
  *   (the outbox and the ledger are unique on the same user and listing, and a claimed row's claim inserted it), so the
  *   re-claim releases it first and claims again; otherwise it would fail as `duplicate`. When that run died after the
@@ -79,6 +80,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     public function claim(OutboxItem $item): bool
     {
         $now = CarbonImmutable::now()->utc();
+        $this->eligibility->prepare();
 
         return DB::transaction(function () use ($item, $now): bool {
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();

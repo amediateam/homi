@@ -23,7 +23,9 @@ use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Listings\ListingPointer;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 
 /*
  * WP-46, step 4 (tasks `KV-BE-109`, `KV-BE-110`; `15` §3.6 rows 6–8): the outbox the bot's sender works off.
@@ -258,6 +260,21 @@ it('refuses an ineligible item and fails it as ineligible, one case at a time', 
     'listing hidden', 'author blocked', 'hide rule on the channel', 'hide rule on the district',
     'hide rule on the author', 'rented by votes',
 ]);
+
+it('resolves the vote detector\'s switch before the claim\'s transaction, where a first insert of Pennant could abort it', function (): void {
+    $row = outboxRow($this->radar);
+    $base = DB::transactionLevel();
+    $levels = [];
+    DB::listen(function (QueryExecuted $query) use (&$levels): void {
+        if (str_starts_with(strtolower(ltrim($query->sql)), 'insert') && str_contains($query->sql, 'features')) {
+            $levels[] = DB::transactionLevel();
+        }
+    });
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and($levels)->not->toBe([])
+        ->and(array_unique($levels))->toBe([$base]);
+});
 
 it('finds an eligible item eligible, with a chat that is not active while no chat is required', function (): void {
     $this->user->forceFill(['bot_chat_state' => BotChatState::Never])->save();

@@ -325,3 +325,40 @@ it('replans a row whose claim went stale, as a row nobody holds', function (): v
     expect($this->planner->replanForUser($user))->toBe(1)
         ->and(RadarOutboxItem::query()->sole()->release_at->toDateTimeString())->toBe('2026-11-27 21:00:00');
 });
+
+it('changes nothing when the same settings are replanned again: a replay moves no row and raises nothing', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser([23, 8]);
+    $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
+    app(SettingsService::class)->patch($user, ['quiet_hours' => null]);
+    expect($this->planner->replanForUser($user))->toBe(1);
+    Event::fake([DeliveryDue::class]);
+
+    Date::setTestNow('2026-11-27 20:00:30');
+
+    expect($this->planner->replanForUser($user))->toBe(0)
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-27 20:00:00');
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('leaves a due digest row due when the new settings keep the present moment out of quiet hours', function (): void {
+    $user = plannerUser(null, [9]);
+    RadarOutboxItem::factory()->held(OutboxKind::Digest, '2026-11-27 04:00:00')->create(['user_id' => $user->id]);
+
+    app(SettingsService::class)->patch($user, ['digest_hours' => [19]]);
+
+    expect($this->planner->replanForUser($user))->toBe(0)
+        ->and(RadarOutboxItem::query()->sole()->release_at->toDateTimeString())->toBe('2026-11-27 04:00:00');
+});
+
+it('moves a due digest row to the window end when the new quiet hours hold the present moment', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser(null, [9]);
+    RadarOutboxItem::factory()->held(OutboxKind::Digest, '2026-11-27 19:00:00')->create(['user_id' => $user->id]);
+
+    app(SettingsService::class)->patch($user, ['quiet_hours' => ['from' => 23, 'to' => 8]]);
+
+    expect($this->planner->replanForUser($user))->toBe(1)
+        ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::Digest)
+        ->and(storedReleaseAt($user, RadarOutboxItem::query()->sole()->listing_number))->toBe('2026-11-28 03:00:00');
+});

@@ -63,8 +63,10 @@ it('lets one of eight workers claiming one item win, and fails none of the other
     $row = RadarOutboxItem::factory()->radar(Radar::factory()->for($user)->create())->create(['listing_number' => 100001]);
 
     $answers = concurrently(deliveryClaimTasks($row->id, 8));
+    $outcomes = array_count_values(array_map(fn (bool $won): string => $won ? 'won' : 'refused', $answers));
+    ksort($outcomes);
 
-    expect(array_count_values(array_map(fn (bool $won): string => $won ? 'won' : 'refused', $answers)))->toBe(['refused' => 7, 'won' => 1])
+    expect($outcomes)->toBe(['refused' => 7, 'won' => 1])
         ->and($row->fresh()?->fail_reason)->toBeNull()
         ->and(RadarDelivery::query()->where('user_id', $user->id)->count())->toBe(1);
 });

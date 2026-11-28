@@ -11,6 +11,7 @@ use App\Models\Radar;
 use App\Models\User;
 use App\Services\Listings\Contracts\OverlayData;
 use App\Services\Listings\ListingPointer;
+use App\Services\Personal\VoteDetectors;
 use App\Services\Radar\ChatReachability;
 use App\Services\Radar\RadarHideRuleService;
 use Illuminate\Support\Facades\Config;
@@ -38,6 +39,11 @@ use Illuminate\Support\Facades\Config;
  * The vote-marked rule is not in the claim paragraph of the design but in its acceptance list ("excluded at match and
  * at claim"), which this follows. Every query reads the given user's rows only; nothing is logged (author keys are
  * personal data).
+ *
+ * The rented rule reads the switch of HOMI's `rented` detector (Pennant), whose first read stores its default row; on
+ * PostgreSQL a lost race of that insert would abort the transaction it runs in. `prepare()` reads the switch, and the
+ * outbox calls it before its claim transaction, so `check()` inside the transaction only reads (as `VoteDetectors`
+ * asks of its callers).
  */
 final readonly class DeliveryEligibility
 {
@@ -45,7 +51,14 @@ final readonly class DeliveryEligibility
         private ChatReachability $chat,
         private RadarHideRuleService $hideRules,
         private OverlayData $overlay,
+        private VoteDetectors $detectors,
     ) {}
+
+    /** Reads the switches `check()` depends on, outside any transaction, so their first read stores its row there. */
+    public function prepare(): void
+    {
+        $this->detectors->rentedOn();
+    }
 
     /** Why the user's delivery of the listing through the radar may no longer leave, or null when it may. */
     public function check(User $user, ?Radar $radar, ListingPointer $listing): ?string

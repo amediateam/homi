@@ -44,11 +44,14 @@ use Illuminate\Support\Facades\DB;
  * user's pending rows after his quiet or digest hours changed, all from one moment, so rows held for one window keep
  * one release time (the digest group of the delivery job):
  *
- * - `digest` rows: the next slot of the new hours at or after the moment, the window's end when it is quiet;
- * - `instant` and `quiet_hold` rows, when the moment is inside the new window: `quiet_hold` until its end, so due
- *   instant cards wait for the morning digest;
- * - `quiet_hold` rows, when the moment is outside the new window: due at the moment, still one digest;
- * - `instant` rows outside the new window stay as they are.
+ * - a row that is due already stays due, unless the new window holds the moment: then it waits for the window's end,
+ *   an `instant` row as `quiet_hold` (due instant cards wait for the morning digest), a `digest` row as `digest`;
+ * - a future `digest` row: the next slot of the new hours at or after the moment, the window's end when it is quiet;
+ * - a future `instant` or `quiet_hold` row, when the moment is inside the new window: `quiet_hold` until its end;
+ * - a future `quiet_hold` row, when the moment is outside the new window: due at the moment, still one digest;
+ * - a future `instant` row (a back-off or a deferral) outside the new window stays as it is.
+ *
+ * A replay of the same settings therefore moves nothing and raises nothing.
  *
  * A row held by a fresh claim (a send in progress), a sent and a failed row are never touched. When a planned or
  * moved row is due at the moment, `DeliveryDue` is raised for the user, after the commit of any open transaction.
@@ -135,7 +138,7 @@ final readonly class DeliveryPlanner
             $rows = RadarOutboxItem::query()->where('user_id', $user->id)->pending($now)->lockForUpdate()->get(['id', 'kind', 'release_at']);
 
             foreach ($rows as $row) {
-                $next = self::replanned($row->kind, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
+                $next = self::replanned($row->kind, $row->release_at, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
 
                 if ($next === null || ($next['kind'] === $row->kind && $next['release_at']->equalTo($row->release_at))) {
                     continue;
@@ -161,13 +164,19 @@ final readonly class DeliveryPlanner
     }
 
     /**
-     * The new kind and release time of a pending row of the kind, or null when it stays as it is.
+     * The new kind and release time of a pending row of the kind and release time, or null when it stays as it is.
      *
      * @param  list<int>  $defaultDigestHours
      * @return array{kind: OutboxKind, release_at: CarbonImmutable}|null
      */
-    private static function replanned(OutboxKind $kind, QuietWindow $quiet, DigestSchedule $digest, array $defaultDigestHours, CarbonImmutable $now): ?array
+    private static function replanned(OutboxKind $kind, CarbonImmutable $releaseAt, QuietWindow $quiet, DigestSchedule $digest, array $defaultDigestHours, CarbonImmutable $now): ?array
     {
+        if ($releaseAt->lessThanOrEqualTo($now)) {
+            return $quiet->contains($now)
+                ? ['kind' => $kind === OutboxKind::Digest ? OutboxKind::Digest : OutboxKind::QuietHold, 'release_at' => ($quiet->endAfter($now) ?? $now)->utc()]
+                : null;
+        }
+
         if ($kind === OutboxKind::Digest) {
             return self::release(RadarMode::Digest, $quiet, $digest, $defaultDigestHours, $now);
         }
