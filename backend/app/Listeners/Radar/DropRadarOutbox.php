@@ -17,9 +17,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
  * morning and failed rows too. A sent row stays for the delivered history until `radar:prune`, and a row held by a
  * fresh claim is a send under way that marks its own row. The drop goes through `DatabaseRadarOutbox::drop()`: a stale
  * claim never handed to the sender releases its ledger row, so the listing can still reach the user through another
- * radar, and one handed to it keeps the row (at most once). A pause handled after the radar was switched on again
- * (a late or replayed event) drops nothing, so the matches since the resume stay. Queued on `radar`; a replay finds
- * nothing left to drop.
+ * radar, and one handed to it keeps the row (at most once). A pause handled after the radar was switched on again (a
+ * late or replayed event) drops nothing, so the matches since the resume stay. Queued on `default`, not behind the
+ * polls of `radar`: a user's change must not wait for them; a replay finds nothing left to drop.
  */
 final class DropRadarOutbox implements ShouldQueue
 {
@@ -27,7 +27,7 @@ final class DropRadarOutbox implements ShouldQueue
 
     public function viaQueue(): string
     {
-        return 'radar';
+        return 'default';
     }
 
     public function handleSaved(RadarSaved $event): void

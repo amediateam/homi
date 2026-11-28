@@ -80,7 +80,7 @@ function outboxNumbers(): array
     return RadarOutboxItem::query()->orderBy('listing_number')->pluck('listing_number')->map(fn (mixed $number): int => (int) $number)->all();
 }
 
-it('runs every listener on the radar queue', function (): void {
+it('runs every listener on the default queue, never behind the polls of the radar queue', function (): void {
     Queue::fake();
 
     RadarSaved::dispatch($this->radar->id, $this->user->id, RadarMutationKind::Paused, []);
@@ -89,7 +89,7 @@ it('runs every listener on the radar queue', function (): void {
     ChatUnreachable::dispatch($this->user->id);
 
     foreach ([SyncFilterSet::class, DropRadarOutbox::class, ReplanOnSettingsChanged::class, DropOutboxOnChatUnreachable::class] as $listener) {
-        Queue::assertPushedOn('radar', CallQueuedListener::class, fn (CallQueuedListener $job): bool => $job->class === $listener);
+        Queue::assertPushedOn('default', CallQueuedListener::class, fn (CallQueuedListener $job): bool => $job->class === $listener);
     }
 });
 

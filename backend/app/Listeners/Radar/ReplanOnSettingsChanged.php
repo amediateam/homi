@@ -9,9 +9,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
  * Moves a user's pending outbox rows when his quiet or digest hours changed (WP-46; task `KV-BE-110`): on
- * `SettingsChanged` naming `quiet_hours` or `digest_hours`, `DeliveryPlanner::replanForUser()` with the settings as they
- * are stored when the listener runs. Other keys change nothing; a user who is gone is skipped. Queued on `radar`; a
- * replay of the same settings moves no row (the planner's rule).
+ * `SettingsChanged` naming `quiet_hours` or `digest_hours`, `DeliveryPlanner::replanForUser()` with the settings as
+ * they are stored when the listener runs. Other keys change nothing; a user who is gone is skipped. Queued on
+ * `default`, not behind the polls of `radar`: a user's change must not wait for them; a replay of the same settings
+ * moves no row (the planner's rule).
  */
 final class ReplanOnSettingsChanged implements ShouldQueue
 {
@@ -22,7 +23,7 @@ final class ReplanOnSettingsChanged implements ShouldQueue
 
     public function viaQueue(): string
     {
-        return 'radar';
+        return 'default';
     }
 
     public function handle(SettingsChanged $event): void

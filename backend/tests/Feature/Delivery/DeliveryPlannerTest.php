@@ -11,6 +11,7 @@ use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Identity\SettingsService;
 use App\Services\Listings\ListingPointer;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -384,6 +385,23 @@ it('replans a row whose claim went stale, as a row nobody holds', function (): v
 
     expect($this->planner->replanForUser($user))->toBe(1)
         ->and(RadarOutboxItem::query()->sole()->release_at->toDateTimeString())->toBe('2026-11-27 21:00:00');
+});
+
+it('reads the rows it replans in id order, the order every drop of the user locks them in', function (): void {
+    $user = plannerUser([23, 8]);
+    $radar = Radar::factory()->for($user)->create();
+    RadarOutboxItem::factory()->radar($radar)->held(OutboxKind::QuietHold, '2026-11-28 03:00:00')->create(['listing_number' => 100001]);
+    $selects = [];
+    DB::listen(function (QueryExecuted $query) use (&$selects): void {
+        if (str_contains($query->sql, 'from "radar_outbox"') && str_starts_with($query->sql, 'select')) {
+            $selects[] = $query->sql;
+        }
+    });
+
+    app(DeliveryPlanner::class)->replanForUser($user);
+
+    expect($selects)->toHaveCount(1)
+        ->and($selects[0])->toEndWith('order by "id" asc');
 });
 
 it('changes nothing when the same settings are replanned again: a replay moves no row and raises nothing', function (): void {

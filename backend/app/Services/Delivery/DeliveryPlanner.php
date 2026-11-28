@@ -57,6 +57,9 @@ use Illuminate\Support\Facades\DB;
  *
  * A replay of the same settings therefore moves nothing and raises nothing.
  *
+ * `replanForUser()` locks the user's rows in id order, the order `DatabaseRadarOutbox::drop()` locks them in, so a replan
+ * and a drop of one user wait for each other instead of deadlocking.
+ *
  * Neither method touches a row held by a fresh claim (a send in progress) or a sent row, and `replanForUser()` no failed
  * row either. When a planned, reset or moved row is due at the moment, `DeliveryDue` is raised for the user, after the
  * commit of any open transaction.
@@ -142,7 +145,7 @@ final readonly class DeliveryPlanner
         $groups = DB::transaction(function () use ($user, $hours, $now): array {
             /** @var array<string, array{kind: OutboxKind, release_at: CarbonImmutable, ids: list<int>}> $groups */
             $groups = [];
-            $rows = RadarOutboxItem::query()->where('user_id', $user->id)->pending($now)->lockForUpdate()->get(['id', 'kind', 'release_at']);
+            $rows = RadarOutboxItem::query()->where('user_id', $user->id)->pending($now)->orderBy('id')->lockForUpdate()->get(['id', 'kind', 'release_at']);
 
             foreach ($rows as $row) {
                 $next = self::replanned($row->kind, $row->release_at, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);

@@ -11,8 +11,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
  * Keeps the filter set of a saved radar (WP-46): on `RadarSaved` of any kind, `FilterSetRegistry::sync()` with the
  * radar as it is stored when the listener runs — gone or paused, nothing; active, the set of its present search is
  * inserted when missing. The event names no old search, so the set a replaced search leaves stays until `radar:prune`;
- * `RadarDeleted` names none at all and has no listener here. Queued on `radar`; a replay finds the set and changes
- * nothing (the registry baselines an idle set again only when no poll came since the radar's write).
+ * `RadarDeleted` names none at all and has no listener here. Queued on `default`, not behind the polls of `radar`: a
+ * user's change must not wait for them; a replay finds the set and changes nothing (the registry baselines an idle set
+ * again only when no poll came since the radar's write).
  */
 final class SyncFilterSet implements ShouldQueue
 {
@@ -20,7 +21,7 @@ final class SyncFilterSet implements ShouldQueue
 
     public function viaQueue(): string
     {
-        return 'radar';
+        return 'default';
     }
 
     public function handle(RadarSaved $event): void
