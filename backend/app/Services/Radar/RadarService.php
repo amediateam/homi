@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -41,9 +42,11 @@ use Throwable;
  *    Pause, mode, unhide and delete are never checked.
  * 2. The lock: one per user for the transaction — `pg_advisory_xact_lock(hashtext('radar:' || <user id>))` on
  *    PostgreSQL, `Cache::lock("radar:<user id>", 5)->block(3)` elsewhere. Inside it the radar is read again through
- *    the user's radars (one deleted meanwhile is `ModelNotFoundException`, as unknown); `relax` resolves its code
- *    against that copy (`RadarRelaxOptions::filtersFor()`: the remembered set, else one source round under the lock;
- *    `422` on `code` otherwise).
+ *    the user's radars (one deleted meanwhile is `ModelNotFoundException`, as unknown). `relax` resolves its code
+ *    before the lock, outside any transaction, from the radar read again (`RadarRelaxOptions::filtersFor()`: the set
+ *    remembered for that search, else one source round; `422` on `code` otherwise), and writes under the lock only
+ *    when the radar is still that search — else it resolves once more, and a second change meanwhile is `422` on
+ *    `code`. No source call runs under the lock.
  * 3. The twin: the canonical hash of the filters (`posted_days`, key order and list order ignored) among the user's
  *    radars. `create`: an active twin is `existing` and nothing is written; a paused one is switched on as
  *    `reactivated`, keeps the new `entry` and `relax_code`, and stores the body's filters when they are not the
@@ -64,7 +67,8 @@ use Throwable;
  * 6. The options (`RadarRelaxOptions::offer()`): a create (`created`, `reactivated`) or a replace that stored new
  *    filters, whose starter is empty, carries the source's ways to widen the radar and the `relaxed` hints — one flow
  *    call after the transaction, outside the lock; `existing`, an unchanged replace, a relax, a switch and a mode
- *    change carry none. New filters and a relax forget the radar's remembered set inside the lock, a delete after it.
+ *    change carry none. New filters and a relax forget the radar's remembered set inside the lock, a delete after it;
+ *    a set is applied only for the search it was offered for (`RadarRelaxOptions::searchKey()`).
  *
  * `update` replaces the filters and keeps `active`; `setActive(false)` sets `paused_at`. The locale and currency of a
  * starter and of the options are the write's, else the user's settings, else `ru` and `USD`. Whatever fails after the
@@ -78,6 +82,9 @@ final readonly class RadarService
     private const int LOCK_SECONDS = 5;
 
     private const int LOCK_WAIT_SECONDS = 3;
+
+    /** How often a relax resolves its code when the radar keeps changing meanwhile, before it answers `422`. */
+    private const int RELAX_ATTEMPTS = 2;
 
     public function __construct(
         private ChatReachability $chat,
@@ -165,10 +172,13 @@ final readonly class RadarService
     /**
      * Widens the radar by a code its options offered (`RadarRelaxOptions::filtersFor()`; any other code is `422` on
      * `code`) by the rules of `update`, the code stored as `relax_code`; the answer carries the new starter
-     * (`forRelax`). The code is resolved under the user's lock against the radar as stored then, not against the copy
-     * given, so two relaxes in a row — or overlapping, or one from a copy loaded before another write — relax twice,
-     * each from the then-current filters. A remembered set costs a cache read; only when it is missing is it computed
-     * again, and that source round runs under the lock.
+     * (`forRelax`). The code is resolved before the lock and outside any transaction, from the radar read again through
+     * the user's radars — not from the copy given — with a set remembered for that search, else one source round. Under
+     * the lock the write is made only when the radar as stored is still that search (`RadarRelaxOptions::searchKey()`);
+     * otherwise the lock is left and the code resolved once more from the radar as stored then, and a second change
+     * meanwhile is `422` on `code`. So no source call runs under the lock, a set offered for replaced filters is never
+     * applied, and two relaxes in a row — or overlapping, or one from a stale copy — relax twice, each from the
+     * then-current filters.
      */
     public function relax(User $user, Radar $radar, string $code, ?string $locale = null, ?string $currency = null): RadarMutation
     {
@@ -177,7 +187,7 @@ final readonly class RadarService
         $this->ensureChat($user);
 
         $context = $this->context($user, $locale, $currency);
-        [$current, $written] = $this->replaced($user, $radar, fn (Radar $stored): SearchFilters => $this->options->filtersFor($stored, $code, $context), $code);
+        [$current, $written] = $this->relaxed($user, $radar, $code, $context);
         $starter = $this->replacedStarter($current, $written, fn (): Starter => $this->starters->forRelax($user, $current, $context->locale, $context->currency));
 
         return $this->announced($user, new RadarMutation($current, RadarMutationKind::Updated, $starter, changed: $written));
@@ -272,41 +282,74 @@ final readonly class RadarService
     }
 
     /**
-     * The replace of `update` and `relax` under the lock (steps 2 and 3): the radar as stored now and whether new
-     * filters were written. `$next` is the new filters, or (for `relax`) how to compute them from the radar as stored
-     * under the lock. A write forgets the radar's remembered options inside the lock, before it commits, so a relax
-     * waiting for the lock never reads a set offered for the filters replaced; a cache failure there is reported and
-     * keeps the write.
+     * The replace of `update` under the lock (steps 2 and 3): the radar as stored now and whether new filters were
+     * written.
      *
-     * @param  SearchFilters|Closure(Radar): SearchFilters  $next
      * @return array{0: Radar, 1: bool}
      */
-    private function replaced(User $user, Radar $radar, SearchFilters|Closure $next, ?string $relaxCode): array
+    private function replaced(User $user, Radar $radar, SearchFilters $filters, ?string $relaxCode): array
     {
         /** @var array{0: Radar, 1: bool} */
-        return $this->locked($user, function () use ($user, $radar, $next, $relaxCode): array {
-            $current = $this->stored($user, $radar);
-            $filters = $next instanceof Closure ? $next($current) : $next;
-            $hash = $filters->canonicalHash();
+        return $this->locked($user, fn (): array => $this->replace($user, $this->stored($user, $radar), $filters, $relaxCode));
+    }
 
-            if (self::unchanged($current, $filters)) {
-                return [$current, false];
+    /**
+     * The write of `relax` (see there): the code resolved outside the lock from the radar read again, written under the
+     * lock only onto the same search; at most `RELAX_ATTEMPTS` resolutions, then `422` on `code`.
+     *
+     * @return array{0: Radar, 1: bool}
+     */
+    private function relaxed(User $user, Radar $radar, string $code, SourceContext $context): array
+    {
+        for ($attempt = 1; $attempt <= self::RELAX_ATTEMPTS; $attempt++) {
+            $read = $this->stored($user, $radar);
+            $filters = $this->options->filtersFor($read, $code, $context);
+            $search = RadarRelaxOptions::searchKey($read);
+
+            /** @var array{0: Radar, 1: bool}|null $result */
+            $result = $this->locked($user, function () use ($user, $radar, $filters, $code, $search): ?array {
+                $current = $this->stored($user, $radar);
+
+                return RadarRelaxOptions::searchKey($current) === $search ? $this->replace($user, $current, $filters, $code) : null;
+            });
+
+            if ($result !== null) {
+                return $result;
             }
+        }
 
-            if ($user->radars()->where('filters_hash', $hash)->whereKeyNot($current->getKey())->exists()) {
-                throw new RadarDuplicate;
-            }
+        throw ValidationException::withMessages(['code' => 'The radar changed while it was being widened; try again.']);
+    }
 
-            try {
-                $current->forceFill([...Radar::filterAttributes($filters), 'relax_code' => $relaxCode])->save();
-            } catch (UniqueConstraintViolationException $e) {
-                throw new RadarDuplicate(previous: $e);
-            }
+    /**
+     * One replace inside the lock, on the radar as stored: nothing for the stored search (`unchanged()`),
+     * `RadarDuplicate` for another radar's, else the new filters with the relax code. A write also forgets the radar's
+     * remembered options before it commits (tidying: the set's `for` tag is what keeps a stale set from being
+     * applied); a cache failure there is reported and keeps the write.
+     *
+     * @return array{0: Radar, 1: bool}
+     */
+    private function replace(User $user, Radar $current, SearchFilters $filters, ?string $relaxCode): array
+    {
+        $hash = $filters->canonicalHash();
 
-            $this->forgetOptions($current);
+        if (self::unchanged($current, $filters)) {
+            return [$current, false];
+        }
 
-            return [$current, true];
-        });
+        if ($user->radars()->where('filters_hash', $hash)->whereKeyNot($current->getKey())->exists()) {
+            throw new RadarDuplicate;
+        }
+
+        try {
+            $current->forceFill([...Radar::filterAttributes($filters), 'relax_code' => $relaxCode])->save();
+        } catch (UniqueConstraintViolationException $e) {
+            throw new RadarDuplicate(previous: $e);
+        }
+
+        $this->forgetOptions($current);
+
+        return [$current, true];
     }
 
     /**

@@ -134,14 +134,18 @@ describe('the options', function (): void {
         expect(array_map(fn (FlowOption $option): array => [$option->code, $option->filters->priceMax], $mutation->options))->toBe([['a', 801], ['b', 803]]);
     });
 
-    it('remembers the offered set for 15 minutes under radar:<id>:options, as arrays', function (): void {
+    it('remembers the offered set for 15 minutes under radar:<id>:options, as arrays, with the search it was offered for', function (): void {
         $radar = relaxRadar($this->user);
 
         expect(Cache::get("radar:{$radar->id}:options"))->toBe([
-            'price_more' => FilterArrays::defaults(['price_max' => 900]),
-            'districts' => FilterArrays::defaults(),
+            'for' => "{$radar->filters_hash}:all:none",
+            'options' => [
+                'price_more' => FilterArrays::defaults(['price_max' => 900]),
+                'districts' => FilterArrays::defaults(),
+            ],
         ])
-            ->and(RadarRelaxOptions::key($radar))->toBe("radar:{$radar->id}:options");
+            ->and(RadarRelaxOptions::key($radar))->toBe("radar:{$radar->id}:options")
+            ->and(RadarRelaxOptions::searchKey($radar))->toBe("{$radar->filters_hash}:all:none");
 
         $this->travel(15 * 60 - 1)->seconds();
         expect(Cache::has("radar:{$radar->id}:options"))->toBeTrue();
@@ -313,6 +317,128 @@ describe('relax', function (): void {
         $this->service->relax($this->user, $radar, 'price_more');
 
         expect($remembered)->toBeFalse();
+    });
+
+    it('resolves the code with no source call inside the transaction or under the user\'s lock', function (): void {
+        $radar = relaxRadar($this->user);
+        Cache::forget(RadarRelaxOptions::key($radar));
+        $level = DB::transactionLevel();
+        $seen = [];
+        $this->source->before = function (string $method) use ($level, &$seen): void {
+            $lock = Cache::lock("radar:{$this->user->id}", 5);
+            $free = $lock->get();
+
+            if ($free) {
+                $lock->release();
+            }
+
+            $seen[] = [$method, DB::transactionLevel() === $level, $free];
+        };
+
+        $this->service->relax($this->user, $radar, 'price_more');
+
+        expect(array_column($seen, 0))->toContain('flow')
+            ->and(array_values(array_filter($seen, fn (array $call): bool => ! $call[1] || ! $call[2])))->toBe([])
+            ->and($radar->fresh()?->filters['price_max'])->toBe(900);
+    });
+
+    it('relaxes twice when another relax of the same code commits between this one\'s resolution and its write', function (): void {
+        $this->travelBack();
+        $this->source->flow = fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(0, 7, [
+            relaxOption('price_more', ['price_max' => (int) $filters->priceMax + 200], 3),
+        ]);
+        $radar = relaxRadar($this->user, ['price_max' => 700]);
+        Cache::forget(RadarRelaxOptions::key($radar));
+        $overlapped = false;
+        $this->source->before = function (string $method) use (&$overlapped, $radar): void {
+            if ($method === 'flow' && ! $overlapped) {
+                $overlapped = true;
+                app(RadarService::class)->relax($this->user, Radar::query()->findOrFail($radar->id), 'price_more');
+            }
+        };
+
+        $this->service->relax($this->user, $radar, 'price_more');
+
+        expect($radar->fresh()?->filters['price_max'])->toBe(1100);
+    });
+
+    it('never applies a set that an earlier write\'s late offer remembered for filters replaced meanwhile', function (): void {
+        $widen = fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(0, 7, [
+            new FlowOption('price_more', 'l', 'r', 3, SearchFilters::fromNormalised([...$filters->toArray(), 'price_max' => (int) $filters->priceMax + 200])),
+        ]);
+        $radar = Radar::factory()->for($this->user)->filters(['price_max' => 700, 'districts' => ['yunusobod']])->create();
+        $reentered = false;
+        $this->source->flow = function (SearchFilters $filters) use (&$reentered, $widen, $radar): FlowEstimate {
+            if ($filters->priceMax === 800 && ! $reentered) {
+                $reentered = true;
+                app(RadarService::class)->update($this->user, Radar::query()->findOrFail($radar->id), relaxFilters(['price_max' => 850, 'districts' => ['mirobod']]), null);
+            }
+
+            return $widen($filters);
+        };
+        $this->service->update($this->user, $radar, relaxFilters(['price_max' => 800, 'districts' => ['yunusobod']]), null);
+        expect([$radar->fresh()?->filters['price_max'], $radar->fresh()?->filters['districts']])->toBe([850, ['mirobod']]);
+
+        $this->service->relax($this->user, $radar, 'price_more');
+        $after = $radar->fresh()?->filters;
+
+        expect([$after['price_max'] ?? null, $after['districts'] ?? null])->toBe([1050, ['mirobod']]);
+    });
+
+    it('computes the set again when the remembered one names another search or none, and never applies it', function (Closure $planted): void {
+        $radar = relaxRadar($this->user);
+        $flows = count($this->source->callsOf('flow'));
+        Cache::put(RadarRelaxOptions::key($radar), $planted($radar), RadarRelaxOptions::REMEMBER_SECONDS);
+
+        $this->service->relax($this->user, $radar, 'price_more');
+
+        expect($radar->fresh()?->filters['price_max'])->toBe(900)
+            ->and($this->source->callsOf('flow'))->toHaveCount($flows + 1);
+    })->with([
+        'another search' => [fn (Radar $radar): array => ['for' => 'another:search:none', 'options' => ['price_more' => FilterArrays::defaults(['price_max' => 5555])]]],
+        'no search' => [fn (Radar $radar): array => ['price_more' => FilterArrays::defaults(['price_max' => 5555])]],
+    ]);
+
+    it('relaxes a radar switched back on with a new window from that window', function (): void {
+        config(['radar.starter_enabled' => true]);
+        $this->source->flow = fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(0, 7, [
+            new FlowOption('price_more', 'l', 'r', 3, SearchFilters::fromNormalised([...$filters->toArray(), 'price_max' => (int) $filters->priceMax + 200])),
+        ]);
+        $this->source->items = [];
+        $radar = relaxRadar($this->user, ['price_max' => 700, 'posted_days' => 3]);
+        $this->service->setActive($this->user, $radar, false);
+        $this->source->withItems([100001 => []]);
+        $reactivated = $this->service->create($this->user, relaxFilters(['price_max' => 700, 'posted_days' => 7]), new RadarCreateContext('return'));
+        expect([$reactivated->kind, $reactivated->starter->count])->toBe([RadarMutationKind::Reactivated, 1]);
+
+        $this->service->relax($this->user, $radar, 'price_more');
+
+        expect($radar->fresh()?->filters['posted_days'])->toBe(7)
+            ->and($radar->fresh()?->filters['price_max'])->toBe(900);
+    });
+
+    it('answers 422 on code when the radar changes again while it is resolved a second time, writing nothing', function (): void {
+        $radar = relaxRadar($this->user);
+        $level = DB::transactionLevel();
+        $changes = 0;
+        DB::listen(function (QueryExecuted $query) use ($level, &$changes, $radar): void {
+            if ($changes < 2 && DB::transactionLevel() === $level && str_starts_with($query->sql, 'select * from "radars"')) {
+                $changes++;
+                DB::table('radars')->where('id', $radar->id)->update(['filters' => json_encode([...$radar->filters, 'posted_days' => 10 + $changes])]);
+            }
+        });
+
+        try {
+            $this->service->relax($this->user, $radar, 'price_more');
+            $this->fail('A relax applied its code to a radar that changed twice meanwhile.');
+        } catch (ValidationException $e) {
+            expect(array_keys($e->errors()))->toBe(['code']);
+        }
+
+        expect($changes)->toBe(2)
+            ->and($radar->fresh()?->filters['price_max'])->toBe(700)
+            ->and($radar->fresh()?->filters['posted_days'])->toBe(12)
+            ->and($radar->fresh()?->relax_code)->toBeNull();
     });
 
     it('refuses the filters of another radar of the user with RadarDuplicate and changes nothing', function (): void {

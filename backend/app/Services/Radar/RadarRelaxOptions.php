@@ -22,20 +22,23 @@ use Illuminate\Validation\ValidationException;
  * - `offer()`, for a write whose starter is empty: at most `radar.options_max` options of one `flow()` call, each code
  *   once, an option whose filters are the radar's (the canonical hash, `posted_days` aside) left out; a missing `count`
  *   is the count (`source.listings.count`) of the option's filters over the starter's window
- *   (`radar.starter_window_days`). The offered set — code → filters, as arrays — is remembered for 15 minutes under
- *   `radar:<id>:options` (`key()`). Without an option, `relaxed` is one hint of the radar's own flow when `week > 0`:
- *   «≈N в день» from one a day (N rounded), else «N за неделю» (BR-APP-044, `lang/*\/radar.php`), in the context's
- *   locale; otherwise it is empty.
- * - `filtersFor()`, for `RadarService::relax()`, which calls it under the user's lock with the radar as stored: the
- *   filters of a remembered code, or of a code of a set computed again from that radar when the remembered one has
- *   expired (and remembered again; this source round runs under the lock), normalised once more for a radar
- *   (`forRadar`); any other code, or one whose filters the reference no longer accepts, is `422` on `code`.
- * - `forget()`: the radar's filters changed (forgotten inside the lock, before the write commits) or it was deleted,
- *   so its set no longer applies — the next relax computes one from the then-current filters (two quick relaxes relax
- *   twice).
+ *   (`radar.starter_window_days`). The offered set is remembered for 15 minutes under `radar:<id>:options` (`key()`)
+ *   as `{for, options}`: `options` is code → filters, as arrays, and `for` the search they were computed from
+ *   (`searchKey()` of the radar given, whose filters the source was asked for). Without an option, `relaxed` is one
+ *   hint of the radar's own flow when `week > 0`: «≈N в день» from one a day (N rounded), else «N за неделю»
+ *   (BR-APP-044, `lang/*\/radar.php`), in the context's locale; otherwise it is empty.
+ * - `filtersFor()`, for `RadarService::relax()`, which calls it before the lock and outside any transaction with the
+ *   radar read again: the filters of a code of the remembered set when that set was offered for this radar's search
+ *   (`for` equals its `searchKey()`), else — missing, of another shape, or offered for filters replaced since (a late
+ *   post-commit offer of an earlier write, a twin switched back on with new filters) — of a set computed again from
+ *   this radar and remembered; normalised once more for a radar (`forRadar`). Any other code, or one whose filters the
+ *   reference no longer accepts, is `422` on `code`.
+ * - `forget()`: the radar's filters changed or it was deleted; the next relax computes a set from the then-current
+ *   filters. The `for` tag, not the forget, is what keeps a stale set from being applied.
  *
- * A source failure is the caller's to handle (`SourceUnavailable`); nothing is remembered then. The cache key holds the
- * radar id only (WP-47's erasure registry lists it); the set holds filters, never an author key.
+ * Every public method takes the user's own radar: the caller found it through `RadarService::find()` or the user's
+ * relation. A source failure is the caller's to handle (`SourceUnavailable`); nothing is remembered then. The cache key
+ * holds the radar id only (WP-47's erasure registry lists it); the set holds filters, never an author key.
  */
 final readonly class RadarRelaxOptions
 {
@@ -47,6 +50,17 @@ final readonly class RadarRelaxOptions
     public static function key(Radar $radar): string
     {
         return "radar:{$radar->id}:options";
+    }
+
+    /**
+     * The search a set is offered for: the canonical hash, `posted_days` (`all` without one) and the polygon as drawn
+     * (`SearchFilters::polygonDigest()`) of the radar's stored filters — what the source's options depend on.
+     */
+    public static function searchKey(Radar $radar): string
+    {
+        $filters = $radar->searchFilters();
+
+        return implode(':', [$radar->filters_hash, $filters->postedDays === null ? 'all' : (string) $filters->postedDays, $filters->polygonDigest()]);
     }
 
     /**
@@ -76,13 +90,16 @@ final readonly class RadarRelaxOptions
                 : $option;
         }
 
-        Cache::put(self::key($radar), array_map(fn (FlowOption $option): array => $option->filters->toArray(), $options), self::REMEMBER_SECONDS);
+        Cache::put(self::key($radar), [
+            'for' => self::searchKey($radar),
+            'options' => array_map(fn (FlowOption $option): array => $option->filters->toArray(), $options),
+        ], self::REMEMBER_SECONDS);
         $options = array_values($options);
 
         return [$options, $options === [] ? $this->hint($flow, $context->locale) : []];
     }
 
-    /** The filters a code widens the radar to: of the remembered set, else of a set computed again. */
+    /** The filters a code widens the radar to: of the set remembered for its search, else of a set computed again. */
     public function filtersFor(Radar $radar, string $code, SourceContext $context): SearchFilters
     {
         $remembered = $this->remembered($radar);
@@ -113,7 +130,8 @@ final readonly class RadarRelaxOptions
     }
 
     /**
-     * The remembered set, or null when it expired or no longer reads as one.
+     * The options of the set remembered for the radar's search, or null when it expired, no longer reads as one or was
+     * offered for other filters.
      *
      * @return array<string, array<array-key, mixed>>|null
      */
@@ -121,18 +139,18 @@ final readonly class RadarRelaxOptions
     {
         $set = Cache::get(self::key($radar));
 
-        if (! is_array($set)) {
+        if (! is_array($set) || ($set['for'] ?? null) !== self::searchKey($radar) || ! is_array($set['options'] ?? null)) {
             return null;
         }
 
-        foreach ($set as $code => $filters) {
+        foreach ($set['options'] as $code => $filters) {
             if (! is_string($code) || ! is_array($filters)) {
                 return null;
             }
         }
 
-        /** @var array<string, array<array-key, mixed>> $set */
-        return $set;
+        /** @var array<string, array<array-key, mixed>> */
+        return $set['options'];
     }
 
     private function countOf(SearchFilters $filters, SourceContext $context): int

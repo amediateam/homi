@@ -171,12 +171,11 @@ describe('the total cap (DEC-113)', function (): void {
     it('keeps the radars above a lowered cap and checks no resume, replace, mode or relax against it', function (): void {
         config(['radar.max_total' => 1]);
         $active = $this->user->radars()->where('active', true)->firstOrFail();
-        Cache::put(RadarRelaxOptions::key($active), ['price_more' => FilterArrays::defaults(['price_max' => 12_345])], 900);
 
         $this->patchJson("/api/v1/radars/{$this->paused->id}", ['active' => true])->assertOk()->assertJsonPath('data.radar.active', true);
         $this->putJson("/api/v1/radars/{$active->id}", RadarApi::body(['price_max' => 798]))->assertOk()->assertJsonPath('data.kind', 'updated');
         $this->patchJson("/api/v1/radars/{$active->id}", ['mode' => 'digest'])->assertOk();
-        Cache::put(RadarRelaxOptions::key($active), ['price_more' => FilterArrays::defaults(['price_max' => 12_345])], 900);
+        Cache::put(RadarRelaxOptions::key($active), ['for' => RadarRelaxOptions::searchKey($active->refresh()), 'options' => ['price_more' => FilterArrays::defaults(['price_max' => 12_345])]], 900);
         $this->postJson("/api/v1/radars/{$active->id}/relax", ['code' => 'price_more'])->assertOk()->assertJsonPath('data.radar.filters.price_max', 12_345);
 
         expect(Radar::query()->count())->toBe(3);
