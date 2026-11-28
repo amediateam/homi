@@ -26,8 +26,8 @@ use Illuminate\Support\Facades\Config;
  *
  * 1. It polls nothing while `radar.matching_enabled` is off, for a set that is gone or that no active radar holds any
  *    more (`FilterSetRegistry::hasActiveRadar()`; a set left by a replaced or deleted search waits for `radar:prune`),
- *    or when `source.listings.feed` resolves to `stub` — checked again here, since the driver can change between the
- *    dispatch and the run: real users never get demo listings (RK-27).
+ *    or when `source.listings.feed` resolves to `stub` or to legacy on its fixtures (`legacy.fake`) — checked again
+ *    here, since the driver can change between the dispatch and the run: real users never get demo listings (RK-27).
  * 2. The first page of the feed by `new` (20) for the set's filters (`posted_days` null), in a new
  *    `SourceContext::system()`: no user, so nothing personal is read, and the legacy client takes it as a background
  *    call with only its share of the outbound budget (WP-41).
@@ -94,7 +94,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
         try {
             $resolved = $sources->listings('source.listings.feed', $context);
 
-            if ($resolved->driver === SourceDriver::Stub) {
+            if ($resolved->driver === SourceDriver::Stub || ($resolved->driver === SourceDriver::Legacy && Config::boolean('legacy.fake'))) {
                 return;
             }
 

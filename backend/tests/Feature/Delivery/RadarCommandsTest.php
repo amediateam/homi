@@ -115,7 +115,7 @@ it('is scheduled every minute, without overlapping, on one server', function ():
 /** Points the feed at a fake legacy source and switches matching on; the fake is returned. */
 function pollOnLegacy(): FakeListingSource
 {
-    config(['radar.matching_enabled' => true, 'radar.require_chat' => false]);
+    config(['radar.matching_enabled' => true, 'radar.require_chat' => false, 'legacy.fake' => false]);
     $source = new FakeListingSource;
     app()->instance(LegacyListingSource::class, $source);
     $features = config('sources.features');
@@ -191,6 +191,18 @@ it('polls nothing while the feed resolves to the stub driver, the default here',
     dueSet(700, '2026-11-29 09:00:00');
 
     $this->artisan('radar:poll')->expectsOutputToContain('stub')->assertSuccessful();
+
+    Queue::assertNotPushed(PollFilterSet::class);
+});
+
+it('polls nothing while the legacy driver answers from its fixtures (legacy.fake)', function (): void {
+    pollOnLegacy();
+    config(['legacy.fake' => true]);
+    dueSet(700, '2026-11-27 04:00:00');
+
+    $this->artisan('radar:poll')
+        ->expectsOutputToContain('fixtures')
+        ->assertSuccessful();
 
     Queue::assertNotPushed(PollFilterSet::class);
 });

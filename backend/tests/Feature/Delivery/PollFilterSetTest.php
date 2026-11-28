@@ -31,7 +31,7 @@ use Tests\Support\FakeListingSource;
 beforeEach(function (): void {
     Date::setTestNow('2026-11-27 05:00:00');
     Event::fake([DeliveryDue::class]);
-    config(['radar.matching_enabled' => true, 'radar.require_chat' => false]);
+    config(['radar.matching_enabled' => true, 'radar.require_chat' => false, 'legacy.fake' => false]);
     $this->source = new FakeListingSource;
     app()->instance(LegacyListingSource::class, $this->source);
     $features = config('sources.features');
@@ -208,6 +208,16 @@ it('polls nothing on the stub driver, whatever its fixtures hold', function (): 
     expect($this->set->fresh()?->baseline_at)->toBeNull()
         ->and($this->set->fresh()?->seen_numbers)->toBe([])
         ->and($this->source->calls)->toBe([])
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+});
+
+it('polls nothing while the legacy driver answers from its fixtures (legacy.fake), so no fixture listing reaches a chat', function (): void {
+    config(['legacy.fake' => true]);
+
+    pollSet($this->set);
+
+    expect($this->source->calls)->toBe([])
+        ->and($this->set->fresh()?->baseline_at)->toBeNull()
         ->and(RadarOutboxItem::query()->count())->toBe(0);
 });
 

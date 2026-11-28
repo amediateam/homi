@@ -20,7 +20,9 @@ use Illuminate\Support\Facades\Config;
  *
  * 1. It stops — writes nothing, dispatches nothing, exits successfully — while `radar.matching_enabled` is off, while
  *    `source.listings.feed` resolves to `stub` for a system context (no user) or to no usable driver at all (the
- *    matcher never runs on stub data, RK-27), and while the feed is legacy's and the legacy breaker is open
+ *    matcher never runs on stub data, RK-27), while the feed is legacy's on its fixtures (`legacy.fake`, which the
+ *    local and test environments default to: fixture listings are demo data too, and their numbers would stay in the
+ *    rings and the ledger of real users), and while the feed is legacy's and the legacy breaker is open
  *    (`LegacyBreaker::isOpen()`, which only reads; once its time is up the polls go on and one of them can be the probe).
  * 2. The sets with `next_poll_at` at or before now whose hash an active radar carries
  *    (`RadarFilterSet::withActiveRadar()`), the longest due first, at most `radar.poll_budget_per_minute` (60). A set
@@ -77,6 +79,10 @@ class PollRadars extends Command
 
         if ($driver === SourceDriver::Stub) {
             return 'The listing feed answers from the stub driver: radars are never matched on stub data.';
+        }
+
+        if ($driver === SourceDriver::Legacy && Config::boolean('legacy.fake')) {
+            return 'The listing feed answers from the legacy fixtures (LEGACY_FAKE): radars are never matched on them.';
         }
 
         if ($driver === SourceDriver::Legacy && $breaker->isOpen()) {
