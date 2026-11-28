@@ -2314,4 +2314,23 @@ ASSUMPTION_MISMATCH AM-132 (2026-11-28, WP-45):
 WP-45 reviews: a security review (3 medium, 4 low, 5 info) and a specification review (1 bug, 5 gaps, 3 nits) of the
 whole package on one snapshot, each with its own probes; a fix round of 13 commits, a narrow re-review of the fixes
 (10 closed, 3 partly, 4 low and 1 info new) and a second round of 6 commits, each fix with a test that failed before it; the developer's DEC-113 (a total of 50 radars per user) answered the one finding that needed a decision;
-what was left is in the spec's "Handoff". Next ids: AM-133, KI-73, DEC-114.
+what was left is in the spec's "Handoff". Next ids then: AM-133, KI-73, DEC-114.
+
+ASSUMPTION_MISMATCH AM-133 (2026-11-29, WP-46):
+- **Assumption.** WP-46 "Filter sets and polling": one `radar_filter_sets` row per `radars.filters_hash`, so identical
+  filters of many users cost one poll.
+- **What was found.** `SearchFilters::canonicalHash()` sorts the polygon's vertices (WP-12, mirrored by `@homi/search`),
+  so two areas drawn with the same vertices in another order share a hash (the security review of WP-45): one poll
+  would serve both, with one of the two areas, and its matches would reach users of the other.
+- **Resolution.** The set's key is `RadarFilterSet::keyFor()` = sha256(`filters_hash` . `:` . `polygonDigest()`, the
+  polygon as drawn), with `filters_hash` kept as an indexed column; a set's radars are the active radars of that hash
+  whose own key matches. `canonicalHash()` and the radars' unique key are unchanged.
+
+ASSUMPTION_MISMATCH AM-134 (2026-11-29, WP-46):
+- **Assumption.** WP-46 "Outbox": `claim()` refuses a row claimed less than `claim_timeout` ago and "re-claims a stale
+  one", and a ledger row already present fails the item as `duplicate`.
+- **What was found.** A stale row's own earlier claim left its ledger row, so every stale re-claim would fail as
+  `duplicate` and a stuck item would never leave.
+- **Resolution.** A stale re-claim first releases the ledger row that item's own earlier claim wrote, then claims
+  again. A worker that dies after Telegram accepted the message and before `markSent()` can thus deliver one listing
+  twice (rather than never); WP-57's sender can narrow that window.
