@@ -30,7 +30,10 @@ use Illuminate\Support\LazyCollection;
  *   failed, freshly claimed or not due yet (the planner may have moved it after the list was read) and changes
  *   nothing; settles a stale claim (below); reads the row's radar `FOR SHARE`, so a delete or a pause of it waits for
  *   the claim and a claim waits for one under way; asks `DeliveryEligibility` (whose switches `prepare()` read before
- *   the transaction) — an ineligible row is failed as `ineligible`; holds a row while the user's quiet hours
+ *   the transaction) — an ineligible row is failed as `ineligible`; for a user who blocked an author, the listing's
+ *   card is read first when HOMI never filed its author (`DeliveryEligibility::fileAuthor()`, before the transaction),
+ *   so the block applies to a listing seconds old: a card the source does not know fails the row as `ineligible`, one
+ *   that cannot be read now defers it by 60 s without an attempt; holds a row while the user's quiet hours
  *   (`SettingsService`, read before the transaction: a user without settings gets his default row there) hold the
  *   moment — until the window's end, an `instant` row as `quiet_hold`, neither failed nor claimed, its attempts kept —
  *   so a back-off, a deferral or a late run never sends inside quiet hours. Before both, a user the access gate
@@ -67,6 +70,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 {
     /** The width of `radar_outbox.fail_reason`. */
     private const int MAX_REASON = 32;
+
+    /** How long an item waits whose author could not be checked: its card could not be read now. */
+    private const int AUTHOR_DEFER_SECONDS = 60;
 
     /** How long an item of a user the access gate does not admit (paused, closed mode, no seat) waits. */
     private const int ACCESS_DEFER_SECONDS = 900;
@@ -121,8 +127,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         $this->eligibility->prepare();
         $quiet = $this->settings->get($user)->quietHours;
         $access = $this->gate->decide($user)->state;
+        $author = $this->eligibility->fileAuthor($user, $item->listing->number);
 
-        return DB::transaction(function () use ($item, $user, $quiet, $access, $now): bool {
+        return DB::transaction(function () use ($item, $user, $quiet, $access, $author, $now): bool {
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();
 
             if ($row === null || $row->user_id !== $user->id || $row->sent_at !== null || $row->failed_at !== null || $row->isFreshlyClaimed($now) || $row->release_at->greaterThan($now)) {
@@ -142,8 +149,14 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
             $radar = $row->radar_id === null ? null : Radar::query()->whereKey($row->radar_id)->sharedLock()->first();
             $listing = new ListingPointer($row->listing_number, $row->source_channel, $row->source_post_id);
 
-            if ($this->eligibility->check($user, $radar, $listing) !== null) {
+            if ($author === 'listing_gone' || $this->eligibility->check($user, $radar, $listing) !== null) {
                 $this->fail($row, 'ineligible', $now);
+
+                return false;
+            }
+
+            if ($author === 'unavailable') {
+                $this->postpone($row, self::AUTHOR_DEFER_SECONDS, $now);
 
                 return false;
             }

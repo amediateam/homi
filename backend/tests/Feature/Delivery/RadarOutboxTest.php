@@ -1,9 +1,14 @@
 <?php
 
+use App\Enums\AccessReason;
 use App\Enums\Delivery\DeliveryOrigin;
 use App\Enums\Delivery\OutboxKind;
 use App\Enums\Identity\BotChatState;
 use App\Enums\Radar\HideRuleKind;
+use App\Exceptions\AccessDenied;
+use App\Exceptions\Listings\DailyLimitReached;
+use App\Exceptions\Sources\SourceNotFound;
+use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\AccessGrant;
 use App\Models\BlockedAuthor;
 use App\Models\HiddenListing;
@@ -25,10 +30,14 @@ use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Listings\ListingPointer;
+use App\Services\Sources\Data\ListingDetails;
+use App\Services\Sources\Legacy\LegacyListingSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\FakeListingSource;
+use Tests\Support\ListingArrays;
 
 /*
  * WP-46, step 4 (tasks `KV-BE-109`, `KV-BE-110`; `15` §3.6 rows 6–8): the outbox the bot's sender works off.
@@ -399,6 +408,78 @@ it('claims an item of an admitted user in private mode, and of a team account wh
     $radar = Radar::factory()->for($team)->create();
 
     expect($this->outbox->claim(outboxItem(outboxRow($radar, ['listing_number' => 100002]))))->toBeTrue();
+});
+
+/** Points the card feature at a fake legacy source whose card read files the listing's author, as the legacy driver does. */
+function cardOnLegacy(?string $authorKey): FakeListingSource
+{
+    $source = new FakeListingSource;
+    app()->instance(LegacyListingSource::class, $source);
+    $features = config('sources.features');
+    $features['source.listings.card']['default'] = ['*' => 'legacy'];
+    config(['sources.features' => $features]);
+    $source->details = function (int $number) use ($authorKey): ListingDetails {
+        ListingRef::factory()->ofAuthor((string) $authorKey)->create(['listing_number' => $number, 'author_key' => $authorKey]);
+
+        return ListingDetails::fromArray(ListingArrays::details(['number' => $number]));
+    };
+
+    return $source;
+}
+
+it('reads the card of a listing HOMI never filed, for a user who blocked an author, and refuses that author\'s listing', function (): void {
+    $source = cardOnLegacy('phone:'.str_repeat('a', 32));
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->fail_reason)->toBe('ineligible')
+        ->and($source->callsOf('details'))->toHaveCount(1)
+        ->and($source->callsOf('details')[0][2]->user)->toBeNull()
+        ->and(RadarDelivery::query()->count())->toBe(0);
+});
+
+it('claims the listing of another author after the card read, and reads no card for a user who blocked nobody or a listing filed already', function (): void {
+    $source = cardOnLegacy('phone:'.str_repeat('c', 32));
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar))))->toBeTrue()
+        ->and($source->callsOf('details'))->toHaveCount(1);
+
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar, ['listing_number' => 100001 + 1]))))->toBeTrue();
+    ListingRef::factory()->ofAuthor('phone:'.str_repeat('d', 32))->create(['listing_number' => 100003]);
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar, ['listing_number' => 100003]))))->toBeTrue()
+        ->and($source->callsOf('details'))->toHaveCount(2);
+
+    $other = User::factory()->create();
+    expect($this->outbox->claim(outboxItem(outboxRow(Radar::factory()->for($other)->create(), ['listing_number' => 100004]))))->toBeTrue()
+        ->and($source->callsOf('details'))->toHaveCount(2);
+});
+
+it('defers the item by 60 s, without an attempt, when the card of an unfiled listing cannot be read now', function (Closure $failure): void {
+    $source = cardOnLegacy(null);
+    $source->failure = $failure();
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 05:01:00')
+        ->and($row->fresh()?->failed_at)->toBeNull()
+        ->and($row->fresh()?->attempts)->toBe(0)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+})->with([
+    'source unavailable' => [fn (): Throwable => new SourceUnavailable],
+    'legacy paused' => [fn (): Throwable => new AccessDenied(AccessReason::Paused)],
+    'daily limit' => [fn (): Throwable => new DailyLimitReached(3600)],
+]);
+
+it('fails the item as ineligible when the card source does not know an unfiled listing', function (): void {
+    $source = cardOnLegacy(null);
+    $source->failure = new SourceNotFound;
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->fail_reason)->toBe('ineligible');
 });
 
 it('refuses an ineligible item and fails it as ineligible, one case at a time', function (string $case): void {

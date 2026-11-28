@@ -3,6 +3,9 @@
 namespace App\Services\Delivery;
 
 use App\Enums\Access\AccessGrantState;
+use App\Enums\SourceDriver;
+use App\Exceptions\ApiException;
+use App\Exceptions\Sources\SourceNotFound;
 use App\Models\AccessGrant;
 use App\Models\BlockedAuthor;
 use App\Models\HiddenListing;
@@ -10,10 +13,13 @@ use App\Models\ListingRef;
 use App\Models\Radar;
 use App\Models\User;
 use App\Services\Listings\Contracts\OverlayData;
+use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Radar\ChatReachability;
 use App\Services\Radar\RadarHideRuleService;
+use App\Services\Sources\SourceContext;
+use App\Services\Sources\SourceManager;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -36,8 +42,17 @@ use Illuminate\Support\Facades\Config;
  * | `listing_merged`   | `listing_refs` marks the listing merged into another (`merged_into`): a duplicate          |
  *
  * The item carries only the listing's number, channel and post, so the district code and the author key come from
- * `listing_refs` (and the channel too when the item has none): a listing HOMI never filed has neither, and only a
- * channel rule can hold it back at the claim. The matcher (stage B) applies the same rules with the listing's summary.
+ * `listing_refs` (and the channel too when the item has none). A listing seconds old usually has no row there yet (the
+ * poller files none, and a summary carries no author key, DEC-52), so `fileAuthor()` makes sure of the author before
+ * the claim of a user who blocked at least one author: outside any transaction, it reads the listing's card through
+ * the card source (`source.listings.card`) in `SourceContext::system()` — the legacy driver files `listing_refs`, the
+ * author key included, on a full card read, and caches the card per number — so `check()` then sees the key. Users
+ * who blocked nobody, a listing filed with its author already, a native listing (WP-86 files its own) and the stub
+ * driver cost no read. It answers why the claim may not go on now: `listing_gone` when the card source does not know
+ * the listing (the claim fails it as ineligible), `unavailable` when the card could not be read now (unavailable,
+ * legacy's pause or daily limit: the claim defers the item rather than send it unchecked), else null — also when the
+ * read files no author key, which leaves nothing more to check. The matcher (stage B) applies the same rules with the
+ * listing's summary, and its author rule still reaches only a listing filed before the match.
  * The vote-marked rule is not in the claim paragraph of the design but in its acceptance list ("excluded at match and
  * at claim"), which this follows. Every query reads the given user's rows only; nothing is logged (author keys are
  * personal data).
@@ -54,12 +69,44 @@ final readonly class DeliveryEligibility
         private RadarHideRuleService $hideRules,
         private OverlayData $overlay,
         private VoteDetectors $detectors,
+        private SourceManager $sources,
     ) {}
 
     /** Reads the switches `check()` depends on, outside any transaction, so their first read stores its row there. */
     public function prepare(): void
     {
         $this->detectors->rentedOn();
+    }
+
+    /**
+     * Makes sure `listing_refs` holds the listing's author key before the claim of a user who blocked an author (see
+     * the class); outside any transaction. Null when the claim may go on, `listing_gone` or `unavailable` when not.
+     */
+    public function fileAuthor(User $user, int $number): ?string
+    {
+        if (ListingNumber::isNative($number) || ! BlockedAuthor::query()->where('user_id', $user->id)->exists()) {
+            return null;
+        }
+
+        if (ListingRef::query()->whereKey($number)->whereNotNull('author_key')->exists()) {
+            return null;
+        }
+
+        $context = SourceContext::system();
+
+        try {
+            $card = $this->sources->listings('source.listings.card', $context);
+
+            if ($card->driver !== SourceDriver::Stub) {
+                $card->source->details($number, $context);
+            }
+        } catch (SourceNotFound) {
+            return 'listing_gone';
+        } catch (ApiException) {
+            return 'unavailable';
+        }
+
+        return null;
     }
 
     /** Why the user's delivery of the listing through the radar may no longer leave, or null when it may. */
