@@ -15,6 +15,7 @@ use App\Services\Listings\ListingPointer;
 use App\Services\Sources\Data\ListingSummary;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ListingArrays;
+use Tests\Support\PairFailureGuard;
 
 /*
  * WP-46 (`15` §3.5 row 1, §3.6 rows 6 and 7; SEC-REQ-015): races of the delivery, each child process in its own
@@ -135,10 +136,14 @@ function starterClaimTask(int $userId, string $radarId, int $number, float $star
     };
 }
 
-/** A child that fans the listing out for the set after the start time: how many pairs it planned. */
+/**
+ * A child that fans the listing out for the set after the start time: how many pairs it planned. The parent's guard
+ * does not reach a child, so it installs its own: a pair that threw fails the child, and the test with it.
+ */
 function fanOutTask(string $setKey, int $number, float $startAt): Closure
 {
     return static function () use ($setKey, $number, $startAt): int {
+        PairFailureGuard::install();
         config(['radar.require_chat' => false, 'radar.fanout_chunk' => 500]);
         $set = RadarFilterSet::query()->findOrFail($setKey);
         $listing = ListingSummary::fromArray(ListingArrays::preview(['number' => $number, 'source_ref' => ['channel' => 'kvartiry_tashkent', 'post_id' => 501]]));

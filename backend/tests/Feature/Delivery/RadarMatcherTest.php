@@ -252,12 +252,16 @@ it('logs a warning, with ids only, when one listing reaches more users than rada
     } else {
         Log::shouldNotHaveReceived('warning');
     }
+
+    Log::shouldNotHaveReceived('error');
+    expect(RadarOutboxItem::query()->count())->toBe($radars);
 })->with([
     'three users' => [3, true],
     'two users' => [2, false],
 ]);
 
 it('reports a pair that throws, with ids only, and plans every other user of the set', function (Closure $poison): void {
+    $this->allowPairFailures = true;
     Log::spy();
     $first = matcherRadar();
     $bad = matcherRadar();
@@ -306,6 +310,7 @@ it('stops the fan-out on a lost connection, an exhausted resource or a second de
 ]);
 
 it('isolates a pair whose query fails for a reason of its own, as any other exception of a pair', function (): void {
+    $this->allowPairFailures = true;
     Log::spy();
     $first = matcherRadar();
     $last = matcherRadar();

@@ -272,6 +272,7 @@ it('keeps the ring of a live set whose only radar was saved again within the int
 ]);
 
 it('fans a listing out past a user whose pair throws and records it in the ring, so the set never sticks on it', function (): void {
+    $this->allowPairFailures = true;
     $bad = Radar::factory()->filters(['price_max' => 700])->create();
     UserSetting::factory()->for($bad->user)->create(['quiet_start' => '08:30:00', 'quiet_end' => '09:00:00']);
     $good = Radar::factory()->filters(['price_max' => 700])->create();
