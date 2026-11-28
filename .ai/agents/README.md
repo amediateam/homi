@@ -12,10 +12,13 @@ Russian trigger words in each description because the developer writes Russian.
 | `listing-matching-engineer` | duplicate detection and merging of listings, review queue, shadow log, benchmarks | same | `catalog-matching-engineer.md`, adapted to housing; tier-2 auto-merge contradiction fixed |
 | `postgis-geo-engineer` | migrations, indexes, partitioning, EXPLAIN, PostGIS for the map | same | `postgres-architect.md` (PostgreSQL rules); PostGIS rules are HOMI's own and marked "verify" |
 | `security-reviewer` | reviews auth, personal data, uploads, detectors; STRIDE; ЗРУ-547 checklist | Read, Grep, Glob, Bash (no edits) | `security-engineer.md`, adapted; law section marked "verify with a lawyer" |
+| `executor` | a complex task that fits no domain agent: design decisions, multi-file changes, hard debugging, an independent review of a diff | Read, Edit, Write, Bash, Grep, Glob, Skill | HOMI (model tiers, 2026-11-28) |
+| `mechanic` | a mechanical task with an unambiguous brief: edits by a sample, tests by a template, renames, moves, documentation, re-running checks | Read, Edit, Write, Bash, Grep, Glob | HOMI (model tiers, 2026-11-28) |
 
 Conventions
 - Frontmatter: `name`, `description` ("Use when …" + boundaries + Russian triggers), `tools`, `model`
-  (`inherit` for engineering agents, `sonnet` for the reader). The frontmatter must be strict YAML: a
+  (`opus` for the engineering agents and `executor`, `sonnet` for the reader and `mechanic`) and `effort`
+  (`high` everywhere). The frontmatter must be strict YAML: a
   `description` that contains ": " (for example `Триггеры: …`) goes in double quotes, with `\` and `"`
   escaped. Claude Code tolerates the unquoted form, but Grok silently drops such an agent (`grok inspect`
   listed 1 of 6 project agents until 2026-11-16). Supported fields per the Claude Code docs:
@@ -30,3 +33,15 @@ Conventions
   (`docs/reference-codebase/c-agent-config.md`, C4); no text was copied verbatim, only rules and
   thresholds. The source's e-commerce content, R-rule labels, Octane rationale and evasion techniques
   were dropped on purpose.
+
+Model tiers (2026-11-28)
+- The main session is the lead: it plans, splits the work, accepts results and commits. It hands the work
+  itself to a cheaper model: a domain agent or `executor` on Opus 5.5 for anything that needs decisions,
+  `mechanic` on Sonnet 5.5 for work that follows a sample, `reference-reader` on Sonnet 5.5 for reads.
+- Every agent names its model. `model: inherit` runs an agent on the lead's model: a one-shot session
+  on 2026-11-28 ran `security-reviewer` (then `inherit`) on the session's own model although
+  `.claude/settings.json` sets `CLAUDE_CODE_SUBAGENT_MODEL`. That variable is only the default for agents
+  with no `model` line (the built-in `general-purpose`, for example); `CLAUDE_CODE_SUBAGENT_EFFORT` is the
+  default effort. The same session returned `effort=high` from `mechanic`, `executor` and `security-reviewer`.
+- `effort: xhigh` is passed in the Agent call, per task, only for a critical or stuck one.
+- Not verified: how Grok and Codex treat the `effort` key when they read these files.

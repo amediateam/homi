@@ -1,5 +1,23 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "opus",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "high"
+  },
+  "enabledPlugins": {
+    "sales@synced": false,
+    "legal@synced": false,
+    "finance@synced": false,
+    "human-resources@synced": false,
+    "marketing@synced": false,
+    "customer-support@synced": false,
+    "operations@synced": false,
+    "productivity@synced": false,
+    "cowork-plugin-management@synced": false,
+    "design@synced": false,
+    "data@synced": false,
+    "product-management@synced": false
+  },
   "permissions": {
     "allow": [
       "Bash(make dev-check*)",
