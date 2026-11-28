@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28 (WP-44 personal lists, reports, surveys on `feat/wp-44-personal-lists`; WP-43 merged as #133 `d3c96aa`, env #132 `86a1a95`; DEC-112)
+updated: 2026-11-28 (WP-45 radars merged as #136 `77a2e97`, env #135 `7d83353`; DEC-113; WP-44 merged as #134 `05d4b35`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -127,8 +127,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   - **Tests:** `php artisan test --compact` → 3 071 tests, 3 051 passed, 20 skipped; on PostgreSQL 3 071 passed; the Pgsql
     suite 20 passed (on `9cfb247`, the integrator's run).
 
-- **WP-44 (branch `feat/wp-44-personal-lists`; not merged at the time of writing, not deployed — its eight migrations
-  run before the code):**
+- **WP-44 (merged as #134 `05d4b35`; not deployed — its eight migrations run before the code):**
   - **Eight tables** `favorites`, `hidden_listings`, `blocked_authors`, `listing_votes`, `vote_decisions`,
     `listing_marks`, `author_marks`, `found_answers` with models and factories; `EloquentOverlayData` is bound in place
     of `NullOverlayData` (deleted).
@@ -144,6 +143,21 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   - While `sources.native_stubs` is on, the 16 routes answer their WP-13 fixtures and no query touches the eight tables.
   - **Tests:** `php artisan test --compact` → 3 636 tests, 3 610 passed, 26 skipped; on PostgreSQL 3 636 passed; the Pgsql
     suite 26 passed (on `1c0f321`, the integrator's run).
+
+- **WP-45 (merged as #136 `77a2e97`, env keys #135 `7d83353`; not deployed — its two migrations run before the code):**
+  - **Two tables** `radars` (upper-case ULID, the 25-key filters, `filters_hash`, unique `user_id` + `filters_hash`) and
+    `radar_hide_rules`, both cascading; `config/radar.php` with `max` 10, `max_total` 50 (DEC-113),
+    `preview_max_rounds` 10 and the switches `creation_enabled`, `require_chat`, `starter_enabled` (blank = off).
+  - **`App\Services\Radar`:** `RadarService` (switch → owner → `no_chat` → per-user lock → twin → limits; `find()` is
+    the one lookup; `RadarSaved` / `RadarDeleted` after commit), `StarterSelector` (null `DeliveredSet` until WP-46),
+    `RadarRelaxOptions` (the remembered set `{for, options}` under `radar:<id>:options`), `RadarHideRuleService`,
+    `RadarPreviews` (shared part per filters, `posted_days`, polygon, locale, currency, 120 s), `FoundAskPolicy`;
+    `RadarPolicy`; `ListingSummary::toArray()` and `SearchFilters::polygonDigest()`; hint texts in `backend/lang/*/radar.php`.
+  - The six radar methods answer `meta.source = native`; while `sources.native_stubs` is on, `NativeStubs` answers the
+    WP-13 fixtures and no query touches the two tables. While `radar.creation_enabled` is off the list is `[]` and
+    every write but delete refuses, in the middleware and in the service.
+  - **Tests:** `php artisan test --compact` → 3 977 tests, 3 947 passed, 30 skipped; on PostgreSQL 3 977 passed; the
+    Pgsql suite 30 passed (on `206a5d5`, the integrator's run); CI #136 green (e2e attempt 2 after KI-63).
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.4.5 × 3 apps on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
