@@ -30,7 +30,8 @@ use Throwable;
  *   without an attempt, stop the loop for this user and dispatch the job again with that delay, so pacing never uses
  *   up attempts;
  * - both mark the items of one send from one moment, read once, so a digest that failed or was deferred keeps one
- *   release time and leaves again as one digest, even when its marks straddle a second;
+ *   release time and leaves again as one digest, even when its marks straddle a second; the claims of one send share
+ *   one moment too, so items a claim defers or holds stay one group;
  * - any other exception of the sender does not say whether the message left: every item of the send is failed as
  *   `unknown_outcome` with its ledger row kept, so it never leaves twice (at most once, DEC-114), and the exception
  *   fails the job (one try) for the failed-jobs record.
@@ -98,7 +99,8 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         foreach ($sends as $items) {
-            $claimed = array_values(array_filter($items, fn (OutboxItem $item): bool => $outbox->claim($item)));
+            $moment = CarbonImmutable::now();
+            $claimed = array_values(array_filter($items, fn (OutboxItem $item): bool => $outbox->claim($item, $moment)));
 
             if ($claimed === []) {
                 continue;

@@ -21,7 +21,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeRadarSender;
 
@@ -330,6 +332,23 @@ it('puts at most 50 items in one digest; the rest of the slot leave in the next 
     deliverRadarItems($this->user->id);
 
     expect($this->sender->sent()[1] ?? null)->toBe(['digest', $this->user->id, [$rows[50]->id]]);
+});
+
+it('gives every item of a digest group that its claims move one release time, though the claims straddle a second', function (): void {
+    config(['access.mode' => 'private']);
+    $rows = heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 04:00:00');
+    $moved = false;
+    DB::listen(function (QueryExecuted $query) use (&$moved): void {
+        if (! $moved && str_starts_with($query->sql, 'update "radar_outbox"')) {
+            $moved = true;
+            Date::setTestNow(now()->addSecond());
+        }
+    });
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->calls)->toBe([])
+        ->and(array_values(array_unique(array_map(fn (RadarOutboxItem $row): ?string => $row->fresh()?->release_at->toDateTimeString(), $rows))))->toBe(['2026-11-27 05:15:00']);
 });
 
 it('claims nothing while matching is off, so the items wait untouched', function (): void {

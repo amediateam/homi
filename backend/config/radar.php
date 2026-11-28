@@ -31,8 +31,10 @@
 |
 | Matching (WP-46; `25` §5): HOMI polls the listing source once per distinct filter set and fans each new listing out
 | to the users whose active radar has that set.
-| - `matching_enabled` (RADAR_MATCHING_ENABLED): `radar:poll` polls nothing while it is off. Staging and production keep
-|   it false until the bot's sending package (WP-57), which switches it on together with `creation_enabled` (DEC-51).
+| - `matching_enabled` (RADAR_MATCHING_ENABLED): the one switch of the radars: while it is off `radar:poll` polls
+|   nothing, `radar:release` releases nothing and `DeliverRadarItems` sends nothing (the outbox waits untouched), so
+|   switching it off stops every radar message at once. Staging and production keep it false until the bot's sending
+|   package (WP-57), which switches it on together with `creation_enabled` (DEC-51).
 | - `poll_interval` (RADAR_POLL_INTERVAL): seconds between two polls of one filter set, before up to 30 s of jitter. A
 |   positive whole number; blank or anything else means 300.
 | - `poll_budget_per_minute` (RADAR_POLL_BUDGET_PER_MINUTE): how many filter sets one run of `radar:poll` (every

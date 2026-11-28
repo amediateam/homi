@@ -48,7 +48,9 @@ use Illuminate\Support\LazyCollection;
  *      `digest` → `digest`) — a listing the user received already is failed as `duplicate` and the ledger row that
  *      holds it is left alone; else it sets `claimed_at` and answers true.
  *
- *   Two workers claiming one row: the second waits for the lock and finds it claimed.
+ *   Two workers claiming one row: the second waits for the lock and finds it claimed. The moment of the claim is the
+ *   caller's, else now: the delivery job passes one for all items of a send, so the items of a digest that a claim
+ *   moves (a deferral, a quiet hold) keep one release time, their group key, though their claims straddle a second.
  * - At most once (DEC-114): the delivery job calls `markSending()` for the items of a send right before it hands them
  *   to the sender, so `sending_at` tells a run that died before its send from one that died during or after it. A
  *   stale claim without `sending_at` sent nothing: its ledger row is its own (the outbox and the ledger are unique on
@@ -120,9 +122,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
             ->toBase()->map(fn (RadarOutboxItem $row): OutboxItem => OutboxItem::fromModel($row))->values();
     }
 
-    public function claim(OutboxItem $item): bool
+    public function claim(OutboxItem $item, ?CarbonImmutable $now = null): bool
     {
-        $now = CarbonImmutable::now()->utc();
+        $now = ($now ?? CarbonImmutable::now())->utc();
         $user = User::query()->find($item->userId);
 
         if ($user === null) {

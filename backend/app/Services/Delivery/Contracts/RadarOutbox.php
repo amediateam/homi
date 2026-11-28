@@ -35,9 +35,11 @@ interface RadarOutbox
      * claimed or not due; moves an item that may not leave yet without failing it or counting an attempt (the user's
      * quiet hours, the access gate, an author that cannot be checked now); fails an item that is no longer eligible
      * (`ineligible`) or that the user received already (`duplicate`), and one whose earlier claim went stale while it
-     * was handed to the sender (`unknown_outcome`: it may have left, so it is never sent again).
+     * was handed to the sender (`unknown_outcome`: it may have left, so it is never sent again). `$now` is the moment
+     * of the claim, now by default; the items of one digest pass one moment, so an item the claim moves keeps one release
+     * time with the others.
      */
-    public function claim(OutboxItem $item): bool;
+    public function claim(OutboxItem $item, ?CarbonImmutable $now = null): bool;
 
     /**
      * The claimed items are handed to the sender now: called right before `sendCard()` or `sendDigest()`, for every

@@ -14,7 +14,8 @@
 |   may claim it (the run that claimed it died). It must exceed the delivery job's timeout.
 | - `retry_minutes`: the back-off of a transient send failure, by attempt: 1, 5, then 15 minutes for every later one.
 | - `max_attempts`: the failed attempt that makes a transient failure permanent (the fifth).
-| - `outbox_retention_days`: `radar:prune` deletes outbox rows this many days after they were sent or failed.
+| - `outbox_retention_days`: `radar:prune` deletes outbox rows this many days after they were sent, failed or — when
+|   still unsent — matched, and forgets the chat and message of deliveries as old (their numbers stay).
 | - `sends_per_run`: the most sends (one card or one digest each) one run of the delivery job makes; with more due it
 |   dispatches itself again a second later, so a run stays far inside its timeout.
 | - `digest_max_items`: the most items of one digest; the rest of its slot stay due and leave with the next run.
