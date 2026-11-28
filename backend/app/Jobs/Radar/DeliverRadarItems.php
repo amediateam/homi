@@ -14,6 +14,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
+use Throwable;
 
 /**
  * Sends one user's due radar items through the bound `RadarSender` (WP-46; the sender is WP-57's). It reads
@@ -29,8 +30,13 @@ use Illuminate\Support\Collection;
  *   up attempts;
  * - both mark the items of one send from one moment, read once, so a digest that failed or was deferred keeps one
  *   release time and leaves again as one digest, even when its marks straddle a second;
- * - any other exception fails the job (one try); the items it claimed are re-claimed by a later run once their claim
- *   has gone stale (`delivery.claim_timeout`).
+ * - any other exception of the sender does not say whether the message left: every item of the send is failed as
+ *   `unknown_outcome` with its ledger row kept, so it never leaves twice (at most once, DEC-114), and the exception
+ *   fails the job (one try) for the failed-jobs record.
+ *
+ * Right before the sender is called, `markSending()` stamps every item of the send in one statement. A run that dies
+ * before that leaves stale claims without the stamp, which a later run claims again; one that dies during or after the
+ * send (killed, or `markSent()` failing) leaves them stamped, and the next claim fails them as `unknown_outcome`.
  *
  * With `NullRadarSender` bound (until WP-57) it returns before reading anything, so nothing is claimed and the items
  * wait untouched. It carries the internal user id, not the model, and stops when the user is gone (an erased user
@@ -82,6 +88,8 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 continue;
             }
 
+            $outbox->markSending($claimed);
+
             try {
                 $message = $claimed[0]->kind->isHeld() ? $sender->sendDigest($user, $claimed) : $sender->sendCard($user, $claimed[0]);
             } catch (SendDeferred $deferred) {
@@ -102,6 +110,14 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 }
 
                 continue;
+            } catch (Throwable $unknown) {
+                $now = CarbonImmutable::now();
+
+                foreach ($claimed as $item) {
+                    $outbox->markUnknownOutcome($item, $now);
+                }
+
+                throw $unknown;
             }
 
             foreach ($claimed as $item) {

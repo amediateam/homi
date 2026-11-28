@@ -238,6 +238,43 @@ it('gives every item of a failed or deferred digest group one release time, thou
     'a deferral by 30 s' => [fn (): SendFailed => new SendDeferred(30), 30],
 ]);
 
+it('sends an item at most once when the sender breaks after the message may have left: an unknown outcome, the ledger kept', function (): void {
+    $row = deliveryRow($this->radar, 100001, '2026-11-27 04:59:00');
+    $runs = 0;
+
+    foreach (range(1, 6) as $run) {
+        $this->sender->failNext(new RuntimeException('the answer could not be read after Telegram took the message'));
+
+        try {
+            deliverRadarItems($this->user->id);
+        } catch (RuntimeException) {
+            $runs++;
+        }
+
+        Date::setTestNow(now()->addSeconds(301));
+    }
+
+    expect(count($this->sender->calls))->toBe(1)
+        ->and($runs)->toBe(1)
+        ->and($row->fresh()?->fail_reason)->toBe('unknown_outcome')
+        ->and($row->fresh()?->failed_at)->not->toBeNull()
+        ->and(RadarDelivery::query()->where('user_id', $this->user->id)->pluck('listing_number')->all())->toBe([100001]);
+});
+
+it('marks every item of a digest as a send under way before the call, and fails each as an unknown outcome when it breaks', function (): void {
+    $rows = heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 04:00:00');
+    $this->sender->failNext(new RuntimeException('broken'));
+
+    expect(fn () => deliverRadarItems($this->user->id))->toThrow(RuntimeException::class);
+
+    foreach ($rows as $row) {
+        expect($row->fresh()?->sending_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+            ->and($row->fresh()?->fail_reason)->toBe('unknown_outcome');
+    }
+
+    expect(RadarDelivery::query()->count())->toBe(3);
+});
+
 it('claims nothing while the null sender is bound', function (): void {
     app()->instance(RadarSender::class, new NullRadarSender);
     $row = deliveryRow($this->radar, 100001, '2026-11-27 04:40:00');

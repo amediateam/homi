@@ -2,17 +2,17 @@
 
 namespace Tests\Support;
 
-use App\Exceptions\Delivery\SendFailed;
 use App\Models\User;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\SentMessage;
+use Throwable;
 
 /**
  * A radar sender for the tests of WP-46, standing in for the bot's sender of WP-57: it records every call — a card or
  * a digest, the user and the outbox ids it was given — and answers a message in the user's chat (the chat id is
- * `CHAT_BASE` + the user id) with increasing message ids. `failNext()` queues a `SendFailed` or `SendDeferred` that the
- * next call throws instead.
+ * `CHAT_BASE` + the user id) with increasing message ids. `failNext()` queues a `SendFailed`, a `SendDeferred` or any
+ * other exception (a sender that broke after the message may have left) that the next call throws instead.
  */
 final class FakeRadarSender implements RadarSender
 {
@@ -21,7 +21,7 @@ final class FakeRadarSender implements RadarSender
     /** @var list<array{type: string, user: int, items: list<int>, sent: bool}> */
     public array $calls = [];
 
-    /** @var list<SendFailed> */
+    /** @var list<Throwable> */
     private array $failures = [];
 
     private int $messageId = 1000;
@@ -36,7 +36,7 @@ final class FakeRadarSender implements RadarSender
     }
 
     /** The next call throws the failure; several queue up in order. */
-    public function failNext(SendFailed $failure): self
+    public function failNext(Throwable $failure): self
     {
         $this->failures[] = $failure;
 

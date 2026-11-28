@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Delivery\DeliveryOrigin;
 use App\Enums\Delivery\OutboxKind;
 use App\Enums\Identity\BotChatState;
 use App\Enums\Radar\RadarMutationKind;
@@ -17,7 +18,11 @@ use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Models\UserSetting;
+use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Delivery\DeliveryLedger;
+use App\Services\Delivery\OutboxItem;
 use App\Services\Identity\SettingsService;
+use App\Services\Listings\ListingPointer;
 use App\Services\Radar\RadarCreateContext;
 use App\Services\Radar\RadarService;
 use App\Services\Search\SearchFilters;
@@ -104,6 +109,38 @@ it('drops the unsent rows of a deleted radar', function (): void {
     app(RadarService::class)->delete($this->user, $this->radar);
 
     expect(outboxNumbers())->toBe([$rows['sent']->listing_number, $rows['fresh claim']->listing_number, 100100]);
+});
+
+it('releases the ledger row of a stale claim it drops when no send was under way, and keeps it when one was', function (string $how, bool $sending): void {
+    $row = RadarOutboxItem::factory()->radar($this->radar)->create(['listing_number' => 100001]);
+    $outbox = app(RadarOutbox::class);
+    expect($outbox->claim(OutboxItem::fromModel($row->fresh() ?? $row)))->toBeTrue();
+
+    if ($sending) {
+        $outbox->markSending([OutboxItem::fromModel($row->fresh() ?? $row)]);
+    }
+
+    Date::setTestNow('2026-11-27 05:06:00');
+
+    if ($how === 'radar deleted') {
+        app(DropRadarOutbox::class)->handleDeleted(new RadarDeleted($this->radar->id, $this->user->id));
+    } else {
+        $this->user->forceFill(['bot_chat_state' => BotChatState::Blocked])->save();
+        app(DropOutboxOnChatUnreachable::class)->handle(new ChatUnreachable($this->user->id));
+    }
+
+    expect(RadarOutboxItem::query()->count())->toBe(0)
+        ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe($sending ? [100001] : []);
+})->with(['radar deleted', 'chat unreachable'])->with(['no send under way' => false, 'a send under way' => true]);
+
+it('never releases a ledger row of another sender when it drops an unclaimed row', function (): void {
+    RadarOutboxItem::factory()->radar($this->radar)->create(['listing_number' => 100001]);
+    app(DeliveryLedger::class)->claim($this->user, new ListingPointer(100001, null, null), null, DeliveryOrigin::Starter);
+
+    app(DropRadarOutbox::class)->handleDeleted(new RadarDeleted($this->radar->id, $this->user->id));
+
+    expect(RadarOutboxItem::query()->count())->toBe(0)
+        ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe([100001]);
 });
 
 it('drops nothing for a pause handled after the radar was switched on again', function (): void {

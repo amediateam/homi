@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Config;
  * @property CarbonImmutable $matched_at
  * @property CarbonImmutable $release_at
  * @property CarbonImmutable|null $claimed_at
+ * @property CarbonImmutable|null $sending_at
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $failed_at
  * @property string|null $fail_reason
@@ -44,7 +45,7 @@ class RadarOutboxItem extends Model
     /** No `user_id`: the planner inserts its rows with the user explicitly. */
     protected $fillable = [
         'radar_id', 'listing_number', 'source_channel', 'source_post_id', 'kind', 'matched_at', 'release_at', 'claimed_at',
-        'sent_at', 'failed_at', 'fail_reason', 'attempts',
+        'sending_at', 'sent_at', 'failed_at', 'fail_reason', 'attempts',
     ];
 
     /**
@@ -69,6 +70,7 @@ class RadarOutboxItem extends Model
             'matched_at' => 'datetime',
             'release_at' => 'datetime',
             'claimed_at' => 'datetime',
+            'sending_at' => 'datetime',
             'sent_at' => 'datetime',
             'failed_at' => 'datetime',
             'attempts' => 'integer',

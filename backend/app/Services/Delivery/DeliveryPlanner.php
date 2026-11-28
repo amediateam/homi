@@ -43,7 +43,7 @@ use Illuminate\Support\Facades\DB;
  * stays until `radar:prune`, so a pair is not planned again before that (the ledger holds it anyway). A failed row
  * (neither sent nor sendable; its ledger claim was released) does not block a later match for its 30 days: the match
  * resets it to a new pending row of its own — its radar, kind, match and release time and pointer, no attempt, no
- * claim, no failure — in one conditional update on the unique pair, so of two matches racing on it only the first
+ * claim, no send under way, no failure — in one conditional update on the unique pair, so of two matches racing on it only the first
  * resets it and the second is a plan of a pending row like any other. `replanForUser()` moves the
  * user's pending rows after his quiet or digest hours changed, all from one moment, so rows held for one window keep
  * one release time (the digest group of the delivery job):
@@ -207,7 +207,7 @@ final readonly class DeliveryPlanner
     {
         return RadarOutboxItem::query()
             ->where('user_id', $user->id)->where('listing_number', $number)->whereNotNull('failed_at')->whereNull('sent_at')
-            ->update([...$match, 'claimed_at' => null, 'failed_at' => null, 'fail_reason' => null]) === 1;
+            ->update([...$match, 'claimed_at' => null, 'sending_at' => null, 'failed_at' => null, 'fail_reason' => null]) === 1;
     }
 
     /**

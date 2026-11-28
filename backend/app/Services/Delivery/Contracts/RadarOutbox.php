@@ -33,9 +33,24 @@ interface RadarOutbox
     /**
      * Claims the item for a send: true when the caller may send it now. Refuses an item that is sent, failed, freshly
      * claimed or not due; fails an item that is no longer eligible (`ineligible`) or that the user received already
-     * (`duplicate`).
+     * (`duplicate`), and one whose earlier claim went stale while it was handed to the sender (`unknown_outcome`: it
+     * may have left, so it is never sent again).
      */
     public function claim(OutboxItem $item): bool;
+
+    /**
+     * The claimed items are handed to the sender now: called right before `sendCard()` or `sendDigest()`, for every
+     * item of the send in one statement. From then on a claim that goes stale has an unknown outcome.
+     *
+     * @param  list<OutboxItem>  $items
+     */
+    public function markSending(array $items): void;
+
+    /**
+     * The send of the claimed item ended in a way that does not say whether the message left (an exception other than
+     * `SendFailed`): it fails for good as `unknown_outcome` and keeps its claim in the ledger, so it never leaves twice.
+     */
+    public function markUnknownOutcome(OutboxItem $item, ?CarbonImmutable $now = null): void;
 
     /** The claimed item was sent as the message. */
     public function markSent(OutboxItem $item, int $chatId, int $messageId): void;

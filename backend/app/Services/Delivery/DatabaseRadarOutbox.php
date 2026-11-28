@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Listings\ListingPointer;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -22,15 +23,19 @@ use Illuminate\Support\LazyCollection;
  *   database's clock (`DatabaseClock`), the other methods use the worker's.
  * - `claim()`, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL): refuses a row that is gone, sent,
  *   failed, freshly claimed or not due yet (the planner may have moved it after the list was read) and changes
- *   nothing; asks `DeliveryEligibility` (whose switches `prepare()` read before the transaction) — an ineligible row
- *   is failed as `ineligible`; claims the listing in the ledger with the origin of the row's kind (`instant` →
- *   `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is failed as `duplicate`
- *   and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two workers claiming one
- *   row: the second waits for the lock and finds it claimed.
- * - A stale claim is re-claimed: the run that held it died between its claim and its mark. Its ledger row is its own
- *   (the outbox and the ledger are unique on the same user and listing, and a claimed row's claim inserted it), so the
- *   re-claim releases it first and claims again; otherwise it would fail as `duplicate`. When that run died after the
- *   message went out, the listing arrives twice — preferred over never.
+ *   nothing; settles a stale claim (below); asks `DeliveryEligibility` (whose switches `prepare()` read before the
+ *   transaction) — an ineligible row is failed as `ineligible`; claims the listing in the ledger with the origin of the
+ *   row's kind (`instant` → `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is
+ *   failed as `duplicate` and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two
+ *   workers claiming one row: the second waits for the lock and finds it claimed.
+ * - At most once (DEC-114): the delivery job calls `markSending()` for the items of a send right before it hands them
+ *   to the sender, so `sending_at` tells a run that died before its send from one that died during or after it. A
+ *   stale claim without `sending_at` sent nothing: its ledger row is its own (the outbox and the ledger are unique on
+ *   the same user and listing, and the claim inserted it), so it is released first — before the eligibility check, so
+ *   an item that is ineligible now does not leave its ledger row behind — and the row is claimed again like any other.
+ *   A stale claim with `sending_at` may have left: it is failed as `unknown_outcome`, its ledger row stays (the listing
+ *   counts as delivered) and it is never sent again. `markUnknownOutcome()` does the same for a send that ended in an
+ *   exception the sender gives no meaning to.
  * - `markSent()` sets `sent_at` and stores the chat and message on the ledger row. `markFailed()`: permanent sets
  *   `failed_at`; transient clears the claim, counts an attempt and moves `release_at` from now by
  *   `delivery.retry_minutes` (1, 5, then 15 minutes), and the attempt `delivery.max_attempts` (the fifth) is permanent.
@@ -40,7 +45,10 @@ use Illuminate\Support\LazyCollection;
  *   claim (`DeliveryLedger::release()`, only while no message exists), so the next claim of the row is no duplicate,
  *   and keep the reason in `fail_reason` (32 characters). They act only on a row this outbox claimed (`claimed_at`
  *   set, neither sent nor failed), so a call for an unclaimed row never releases another sender's claim — a starter of
- *   WP-54 — of the same listing.
+ *   WP-54 — of the same listing. Every write that sets or clears a claim clears `sending_at` too, except the unknown
+ *   outcome, which keeps it as the moment the send began.
+ * - `drop()` deletes the unsent rows a lifecycle listener or `radar:prune` gives up, locked in id order; a stale claim
+ *   among them without `sending_at` releases its ledger row first, one with it keeps the row (at most once).
  */
 final readonly class DatabaseRadarOutbox implements RadarOutbox
 {
@@ -97,6 +105,16 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                 return false;
             }
 
+            if ($row->claimed_at !== null) {
+                if ($row->sending_at !== null) {
+                    $this->failUnknown($row, $now);
+
+                    return false;
+                }
+
+                $this->ledger->release($user, $row->listing_number);
+            }
+
             $radar = $row->radar_id === null ? null : Radar::query()->find($row->radar_id);
             $listing = new ListingPointer($row->listing_number, $row->source_channel, $row->source_post_id);
 
@@ -106,19 +124,33 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                 return false;
             }
 
-            if ($row->claimed_at !== null) {
-                $this->ledger->release($user, $row->listing_number);
-            }
-
             if (! $this->ledger->claim($user, $listing, $radar, $row->kind->origin())) {
                 $this->fail($row, 'duplicate', $now);
 
                 return false;
             }
 
-            $row->forceFill(['claimed_at' => $now])->save();
+            $row->forceFill(['claimed_at' => $now, 'sending_at' => null])->save();
 
             return true;
+        });
+    }
+
+    public function markSending(array $items): void
+    {
+        if ($items === []) {
+            return;
+        }
+
+        RadarOutboxItem::query()->whereKey(array_map(fn (OutboxItem $item): int => $item->id, $items))
+            ->whereNotNull('claimed_at')->whereNull('sent_at')->whereNull('failed_at')
+            ->update(['sending_at' => CarbonImmutable::now()->utc()]);
+    }
+
+    public function markUnknownOutcome(OutboxItem $item, ?CarbonImmutable $now = null): void
+    {
+        $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now): void {
+            $this->failUnknown($row, $now);
         });
     }
 
@@ -137,10 +169,11 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
             $reason = mb_substr($reason, 0, self::MAX_REASON);
 
             if ($permanent || $attempts >= Config::integer('delivery.max_attempts')) {
-                $row->forceFill(['failed_at' => $now, 'fail_reason' => $reason, 'claimed_at' => null, 'attempts' => $attempts])->save();
+                $row->forceFill(['failed_at' => $now, 'fail_reason' => $reason, 'claimed_at' => null, 'sending_at' => null, 'attempts' => $attempts])->save();
             } else {
                 $row->forceFill([
                     'claimed_at' => null,
+                    'sending_at' => null,
                     'attempts' => $attempts,
                     'fail_reason' => $reason,
                     'release_at' => $now->addMinutes(self::retryMinutes($attempts)),
@@ -154,7 +187,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     public function defer(OutboxItem $item, int $seconds, ?CarbonImmutable $now = null): void
     {
         $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($seconds): void {
-            $row->forceFill(['claimed_at' => null, 'release_at' => $now->addSeconds(max(1, $seconds))])->save();
+            $row->forceFill(['claimed_at' => null, 'sending_at' => null, 'release_at' => $now->addSeconds(max(1, $seconds))])->save();
             $this->ledger->release($user, $row->listing_number);
         });
     }
@@ -184,9 +217,49 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
+    /**
+     * Deletes the rows of the query that are not sent and not held by a fresh claim — the caller scopes it with
+     * `RadarOutboxItem::scopeUnsent()` — locked in id order, so two drops of one user take their locks in one order. A
+     * stale claim among them that was never handed to the sender (`sending_at` null) releases its ledger row first, so
+     * the listing is not counted as delivered; one that was keeps it (an unknown outcome, at most once). An unclaimed
+     * row has no ledger row of its own and releases nothing: a row on the listing is another sender's. How many rows
+     * went.
+     *
+     * @param  Builder<RadarOutboxItem>  $rows
+     */
+    public function drop(Builder $rows): int
+    {
+        return DB::transaction(function () use ($rows): int {
+            $locked = (clone $rows)->orderBy('id')->lockForUpdate()->get(['id', 'user_id', 'listing_number', 'claimed_at', 'sending_at']);
+
+            if ($locked->isEmpty()) {
+                return 0;
+            }
+
+            $unsent = $locked->filter(fn (RadarOutboxItem $row): bool => $row->claimed_at !== null && $row->sending_at === null);
+            $users = User::query()->whereKey($unsent->pluck('user_id')->unique()->values()->all())->get()->keyBy('id');
+
+            foreach ($unsent as $row) {
+                $user = $users->get($row->user_id);
+
+                if ($user instanceof User) {
+                    $this->ledger->release($user, $row->listing_number);
+                }
+            }
+
+            return (int) RadarOutboxItem::query()->whereKey($locked->modelKeys())->delete();
+        });
+    }
+
     private function fail(RadarOutboxItem $row, string $reason, CarbonImmutable $now): void
     {
-        $row->forceFill(['failed_at' => $now, 'fail_reason' => $reason, 'claimed_at' => null])->save();
+        $row->forceFill(['failed_at' => $now, 'fail_reason' => $reason, 'claimed_at' => null, 'sending_at' => null])->save();
+    }
+
+    /** Fails the row for good as `unknown_outcome`, its ledger row kept and its `sending_at` too (when the send began). */
+    private function failUnknown(RadarOutboxItem $row, CarbonImmutable $now): void
+    {
+        $row->forceFill(['failed_at' => $now, 'fail_reason' => 'unknown_outcome', 'claimed_at' => null, 'attempts' => $row->attempts + 1])->save();
     }
 
     /** The back-off of the attempt (1-based): its entry of `delivery.retry_minutes`, the last one for every later attempt. */

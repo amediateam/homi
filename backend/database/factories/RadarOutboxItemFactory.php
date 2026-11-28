@@ -31,6 +31,7 @@ class RadarOutboxItemFactory extends Factory
             'matched_at' => now()->subMinute(),
             'release_at' => now()->subMinute(),
             'claimed_at' => null,
+            'sending_at' => null,
             'sent_at' => null,
             'failed_at' => null,
             'fail_reason' => null,

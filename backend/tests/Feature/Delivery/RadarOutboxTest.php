@@ -14,15 +14,18 @@ use App\Models\RadarDelivery;
 use App\Models\RadarHideRule;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
+use App\Models\UserSetting;
 use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DatabaseClock;
 use App\Services\Delivery\DatabaseRadarOutbox;
 use App\Services\Delivery\DeliveryEligibility;
 use App\Services\Delivery\DeliveryLedger;
+use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Listings\ListingPointer;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -239,6 +242,102 @@ it('claims again an item whose claim went stale, the run that held it having die
         ->and($row->fresh()?->claimed_at?->toDateTimeString())->toBe('2026-11-27 05:05:00')
         ->and($row->fresh()?->failed_at)->toBeNull()
         ->and(RadarDelivery::query()->sole()->delivered_at->toDateTimeString())->toBe('2026-11-27 05:05:00');
+});
+
+it('releases the ledger row of a stale claim without a send under way before it checks the item, so an ineligible one is not delivered for good', function (): void {
+    $row = outboxRow($this->radar);
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+    Date::setTestNow('2026-11-27 05:05:00');
+    HiddenListing::factory()->create(['user_id' => $this->user->id, 'listing_number' => 100001]);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->fail_reason)->toBe('ineligible')
+        ->and(RadarDelivery::query()->count())->toBe(0)
+        ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe([]);
+});
+
+it('fails a stale claim whose send was under way as an unknown outcome and keeps its ledger row, so it never leaves twice', function (): void {
+    $row = outboxRow($this->radar);
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+    $this->outbox->markSending([outboxItem($row)]);
+    expect($row->fresh()?->sending_at?->toDateTimeString())->toBe('2026-11-27 05:00:00');
+    Date::setTestNow('2026-11-27 05:05:00');
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->failed_at?->toDateTimeString())->toBe('2026-11-27 05:05:00')
+        ->and($row->fresh()?->fail_reason)->toBe('unknown_outcome')
+        ->and($row->fresh()?->claimed_at)->toBeNull()
+        ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe([100001])
+        ->and($this->outbox->dueFor($this->user, CarbonImmutable::now()))->toHaveCount(0);
+});
+
+it('marks a send under way only on the rows it holds a claim on, in one statement', function (): void {
+    $claimed = [outboxRow($this->radar), outboxRow($this->radar, ['listing_number' => 100002])];
+    $unclaimed = outboxRow($this->radar, ['listing_number' => 100003]);
+    $sent = outboxRow($this->radar, ['listing_number' => 100004, 'claimed_at' => '2026-11-27 04:59:00', 'sent_at' => '2026-11-27 04:59:30']);
+    foreach ($claimed as $row) {
+        expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+    }
+    $writes = 0;
+    DB::listen(function (QueryExecuted $query) use (&$writes): void {
+        $writes += str_starts_with(strtolower($query->sql), 'update') ? 1 : 0;
+    });
+
+    $this->outbox->markSending([...array_map(outboxItem(...), $claimed), outboxItem($unclaimed), outboxItem($sent)]);
+
+    expect($writes)->toBe(1)
+        ->and(array_map(fn (RadarOutboxItem $row): ?string => $row->fresh()?->sending_at?->toDateTimeString(), $claimed))->toBe(['2026-11-27 05:00:00', '2026-11-27 05:00:00'])
+        ->and($unclaimed->fresh()?->sending_at)->toBeNull()
+        ->and($sent->fresh()?->sending_at)->toBeNull();
+});
+
+it('clears the mark of a send under way when the item is backed off, deferred or claimed again, so a later stale claim is no unknown outcome', function (Closure $retry): void {
+    $row = outboxRow($this->radar);
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+    $this->outbox->markSending([outboxItem($row)]);
+    $retry($this->outbox, outboxItem($row));
+
+    expect($row->fresh()?->sending_at)->toBeNull();
+
+    Date::setTestNow('2026-11-27 05:01:00');
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and($row->fresh()?->sending_at)->toBeNull();
+
+    Date::setTestNow('2026-11-27 05:06:00');
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and($row->fresh()?->failed_at)->toBeNull();
+})->with([
+    'transient failure' => [fn (RadarOutbox $outbox, OutboxItem $item) => $outbox->markFailed($item, 'timeout', false)],
+    'deferral' => [fn (RadarOutbox $outbox, OutboxItem $item) => $outbox->defer($item, 30)],
+]);
+
+it('claims a stale instant row again after a replan held it over quiet hours, its instant ledger row released', function (): void {
+    UserSetting::factory()->for($this->user)->create(['quiet_start' => '10:00:00', 'quiet_end' => '11:00:00']);
+    $row = outboxRow($this->radar);
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Instant);
+
+    Date::setTestNow('2026-11-27 05:06:00');
+    app(DeliveryPlanner::class)->replanForUser($this->user->fresh() ?? $this->user);
+    expect($row->fresh()?->kind)->toBe(OutboxKind::QuietHold)
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 06:00:00');
+
+    Date::setTestNow('2026-11-27 06:00:00');
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Digest);
+});
+
+it('fails an item whose send ended in an unknown outcome and keeps its ledger row', function (): void {
+    $row = outboxRow($this->radar);
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+    $this->outbox->markSending([outboxItem($row)]);
+
+    $this->outbox->markUnknownOutcome(outboxItem($row));
+
+    expect($row->fresh()?->failed_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($row->fresh()?->fail_reason)->toBe('unknown_outcome')
+        ->and($row->fresh()?->attempts)->toBe(1)
+        ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe([100001]);
 });
 
 it('refuses an ineligible item and fails it as ineligible, one case at a time', function (string $case): void {
