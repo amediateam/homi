@@ -88,6 +88,17 @@ it('releases a claim while no message exists, so a later match can deliver', fun
         ->and($this->ledger->release($this->user, 100009))->toBeFalse();
 });
 
+it('never releases a starter claim: only the claims of the radar origins are released', function (DeliveryOrigin $origin, bool $released): void {
+    $this->ledger->claim($this->user, new ListingPointer(100001, null, null), $this->radar, $origin);
+
+    expect($this->ledger->release($this->user, 100001))->toBe($released)
+        ->and($this->ledger->delivered($this->user, [100001]))->toBe($released ? [] : [100001]);
+})->with([
+    'instant' => [DeliveryOrigin::Instant, true],
+    'digest' => [DeliveryOrigin::Digest, true],
+    'starter' => [DeliveryOrigin::Starter, false],
+]);
+
 it('attaches the chat and message of the send and keeps the claim once a message exists', function (): void {
     $this->ledger->claim($this->user, new ListingPointer(100001, null, null), $this->radar, DeliveryOrigin::Instant);
     $this->ledger->attachMessage($this->user, 100001, -1009876543210, 4711);

@@ -23,8 +23,12 @@ use Illuminate\Support\Facades\DB;
  *   plan of the pair: a poll that meets a starter claim not yet committed waits for it, finds the row and plans
  *   nothing. The outbox's own claim takes no such lock: it holds the outbox row, which a plan of the same pair waits
  *   for, so taking the lock too could deadlock; and its pair is planned already.
- * - `release()` removes a claim while no message exists for it (the send failed before any message, or is retried
- *   later), so a later claim can deliver; a row with a message is never released.
+ * - `release()` removes a claim of a radar origin (`instant`, `digest`: the outbox's own) while no message exists for
+ *   it (the send failed before any message, or is retried later), so a later claim can deliver. A row with a message
+ *   is never released, nor a `starter` row: the outbox releases only what its claim inserted, and a caller that did not
+ *   check its own claim won could otherwise remove a starter's claim of the same listing and open a second send. It
+ *   takes both radar origins, not the one of the row's present kind: a replan or a quiet hold turns a stale-claimed
+ *   `instant` row into `quiet_hold` while its ledger row stays `instant`.
  * - `attachMessage()` stores the chat and message of the send on the claim.
  * - `delivered()` answers the subset of the asked numbers the user has received, the `DeliveredSet` of WP-45's starter.
  *
@@ -89,10 +93,14 @@ final readonly class DeliveryLedger implements DeliveredSet
             ->update(['chat_id' => $chatId, 'message_id' => $messageId]);
     }
 
-    /** Removes the user's claim of the listing while no message exists for it; whether a claim was removed. */
+    /**
+     * Removes the user's claim of the listing while no message exists for it and its origin is a radar's (`instant`,
+     * `digest`), never a `starter` claim; whether a claim was removed.
+     */
     public function release(User $user, int $number): bool
     {
-        return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')->delete() > 0;
+        return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
+            ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])->delete() > 0;
     }
 
     private function insert(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool
