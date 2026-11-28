@@ -39,8 +39,12 @@ use Illuminate\Support\Facades\DB;
  * `plan()` writes the row with an insert that ignores the unique (`user_id`, `listing_number`), so a retried or
  * duplicated match writes nothing. A second radar of the user matching the same listing changes the row only when the
  * row is a pending `digest` row (unclaimed, unsent, unfailed) and the new radar is `instant`: then the row takes the
- * instant radar and its release (an instant radar wins, then the older one), in one conditional update. A row that was
- * sent or failed stays until `radar:prune`, so a pair is not planned again before that. `replanForUser()` moves the
+ * instant radar and its release (an instant radar wins, then the older one), in one conditional update. A sent row
+ * stays until `radar:prune`, so a pair is not planned again before that (the ledger holds it anyway). A failed row
+ * (neither sent nor sendable; its ledger claim was released) does not block a later match for its 30 days: the match
+ * resets it to a new pending row of its own — its radar, kind, match and release time and pointer, no attempt, no
+ * claim, no failure — in one conditional update on the unique pair, so of two matches racing on it only the first
+ * resets it and the second is a plan of a pending row like any other. `replanForUser()` moves the
  * user's pending rows after his quiet or digest hours changed, all from one moment, so rows held for one window keep
  * one release time (the digest group of the delivery job):
  *
@@ -53,8 +57,9 @@ use Illuminate\Support\Facades\DB;
  *
  * A replay of the same settings therefore moves nothing and raises nothing.
  *
- * A row held by a fresh claim (a send in progress), a sent and a failed row are never touched. When a planned or
- * moved row is due at the moment, `DeliveryDue` is raised for the user, after the commit of any open transaction.
+ * Neither method touches a row held by a fresh claim (a send in progress) or a sent row, and `replanForUser()` no failed
+ * row either. When a planned, reset or moved row is due at the moment, `DeliveryDue` is raised for the user, after the
+ * commit of any open transaction.
  */
 final readonly class DeliveryPlanner
 {
@@ -90,7 +95,7 @@ final readonly class DeliveryPlanner
     }
 
     /**
-     * Plans the radar's match of the listing for the user (the radar's own user): the row written or upgraded, or null
+     * Plans the radar's match of the listing for the user (the radar's own user): the row written, reset or upgraded, or null
      * when the user's row for the listing stays as it was.
      */
     public function plan(User $user, Radar $radar, ListingPointer $listing, CarbonImmutable $now): ?RadarOutboxItem
@@ -100,17 +105,19 @@ final readonly class DeliveryPlanner
         $release = self::release($radar->mode, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
         $channel = $listing->channel !== null && mb_strlen($listing->channel) <= self::MAX_CHANNEL ? $listing->channel : null;
 
-        $planned = RadarOutboxItem::query()->insertOrIgnore([
-            'user_id' => $user->id,
+        $match = [
             'radar_id' => $radar->id,
-            'listing_number' => $listing->number,
             'source_channel' => $channel,
             'source_post_id' => $channel === null ? null : $listing->postId,
             'kind' => $release['kind']->value,
             'matched_at' => $now,
             'release_at' => $release['release_at'],
             'attempts' => 0,
-        ]) === 1 || ($radar->mode === RadarMode::Instant && $this->upgrade($user, $radar, $listing->number, $release));
+        ];
+
+        $planned = RadarOutboxItem::query()->insertOrIgnore(['user_id' => $user->id, 'listing_number' => $listing->number, ...$match]) === 1
+            || $this->reset($user, $listing->number, $match)
+            || ($radar->mode === RadarMode::Instant && $this->upgrade($user, $radar, $listing->number, $release));
 
         if (! $planned) {
             return null;
@@ -188,6 +195,19 @@ final readonly class DeliveryPlanner
         }
 
         return $kind === OutboxKind::QuietHold ? ['kind' => OutboxKind::QuietHold, 'release_at' => $now] : null;
+    }
+
+    /**
+     * Turns the user's failed and unsent row of the listing into a new pending row of the match; whether it did. One
+     * conditional update: of two matches racing on the row, only the first finds it failed.
+     *
+     * @param  array{radar_id: string, source_channel: string|null, source_post_id: int|null, kind: string, matched_at: CarbonImmutable, release_at: CarbonImmutable, attempts: int}  $match
+     */
+    private function reset(User $user, int $number, array $match): bool
+    {
+        return RadarOutboxItem::query()
+            ->where('user_id', $user->id)->where('listing_number', $number)->whereNotNull('failed_at')->whereNull('sent_at')
+            ->update([...$match, 'claimed_at' => null, 'failed_at' => null, 'fail_reason' => null]) === 1;
     }
 
     /**

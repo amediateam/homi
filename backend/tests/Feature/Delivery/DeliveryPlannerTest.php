@@ -184,7 +184,7 @@ it('keeps the row of the first radar when the second one does not win', function
     'digest, then digest' => ['digest', 'digest'],
 ]);
 
-it('does not upgrade a digest row that is claimed, sent or failed', function (array $state): void {
+it('does not upgrade a digest row that is claimed or sent', function (array $state): void {
     $user = plannerUser();
     $digest = Radar::factory()->for($user)->create(['mode' => 'digest']);
     RadarOutboxItem::factory()->radar($digest)->held(OutboxKind::Digest, now()->addHour())->create(['listing_number' => 100001, ...$state]);
@@ -198,16 +198,66 @@ it('does not upgrade a digest row that is claimed, sent or failed', function (ar
 })->with([
     'claimed' => [['claimed_at' => '2026-11-27 04:59:00']],
     'sent' => [['sent_at' => '2026-11-27 04:59:00']],
-    'failed' => [['failed_at' => '2026-11-27 04:59:00', 'fail_reason' => 'blocked']],
 ]);
 
-it('plans nothing for a pair whose row failed, until radar:prune removes the row', function (): void {
+it('plans nothing for a pair whose row was sent, until radar:prune removes the row', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+    RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001, 'claimed_at' => now()->subDay(), 'sent_at' => now()->subDay()]);
+    $before = RadarOutboxItem::query()->sole()->toArray();
+
+    expect($this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now()))->toBeNull()
+        ->and(RadarOutboxItem::query()->sole()->toArray())->toBe($before);
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('resets a failed row to a new pending row of the new match: its radar, kind, times, no attempt and no failure', function (): void {
+    $user = plannerUser();
+    $digest = Radar::factory()->for($user)->create(['mode' => 'digest']);
+    $instant = Radar::factory()->for($user)->create();
+    RadarOutboxItem::factory()->radar($digest)->held(OutboxKind::Digest, '2026-11-20 04:00:00')->create([
+        'listing_number' => 100001, 'matched_at' => '2026-11-19 10:00:00', 'attempts' => 5,
+        'failed_at' => '2026-11-20 04:20:00', 'fail_reason' => 'server_error',
+    ]);
+
+    $row = $this->planner->plan($user, $instant, new ListingPointer(100001, 'kvartiry_tashkent', 501), now());
+
+    expect(RadarOutboxItem::query()->count())->toBe(1)
+        ->and($row?->radar_id)->toBe($instant->id)
+        ->and($row?->kind)->toBe(OutboxKind::Instant)
+        ->and($row?->matched_at->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($row?->release_at->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and([$row?->attempts, $row?->failed_at, $row?->fail_reason, $row?->claimed_at, $row?->sent_at])->toBe([0, null, null, null, null])
+        ->and([$row?->source_channel, $row?->source_post_id])->toBe(['kvartiry_tashkent', 501]);
+    Event::assertDispatchedTimes(DeliveryDue::class, 1);
+});
+
+it('resets a failed row with the release of the matching radar: a digest match waits for the next digest hour', function (): void {
+    $user = plannerUser([23, 8], [12]);
+    $radar = Radar::factory()->for($user)->create(['mode' => 'digest']);
+    RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001, 'failed_at' => now()->subDay(), 'fail_reason' => 'blocked']);
+
+    $row = $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+
+    expect($row?->kind)->toBe(OutboxKind::Digest)
+        ->and($row?->failed_at)->toBeNull()
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-27 07:00:00');
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('resets a failed row once: a second match of the pair finds the row pending and changes nothing', function (): void {
     $user = plannerUser();
     $radar = Radar::factory()->for($user)->create();
     RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001, 'failed_at' => now()->subDay(), 'fail_reason' => 'blocked']);
 
-    expect($this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now()))->toBeNull()
-        ->and(RadarOutboxItem::query()->sole()->failed_at)->not->toBeNull();
+    $first = $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+    $after = RadarOutboxItem::query()->sole()->toArray();
+    $second = $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now()->addMinute());
+
+    expect($first)->not->toBeNull()
+        ->and($second)->toBeNull()
+        ->and(RadarOutboxItem::query()->sole()->toArray())->toBe($after);
+    Event::assertDispatchedTimes(DeliveryDue::class, 1);
 });
 
 it('raises DeliveryDue only after the transaction commits', function (): void {
