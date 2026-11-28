@@ -1,0 +1,288 @@
+{
+  "//": "Shared (versioned) routing of tasks to external AI CLIs and their permissions. Personal overrides and quotas are NOT here but in ~/.ai-run/state.json (commands `run.py provider|chain`). Documentation: scripts/ai/README.md.",
+  "version": 3,
+  "project": {
+    "doc": "scripts/ai/README.md",
+    "vcs": "git",
+    "diff_base": "main",
+    "prompts": {
+      "rules_common": [
+        "## Delegate rules",
+        "You are a delegated executor in the HOMI repository (Laravel 13 / PHP 8.6 backend in `backend/`, Next.js apps in `frontend/`, PostgreSQL with PostGIS).",
+        "The lead set the task. Do only that; do not widen the scope.",
+        "- Do not delegate further and do not start other AI CLIs.",
+        "- The network, the home directory and secret files (`.env*`, `envprod*`, `key.md`, `settings.local.json`, keys)",
+        "  are closed technically. Do not work around it: if a command or a test needs such a file or the network,",
+        "  do not run it and write \"not run\" with the reason in the report.",
+        "- The reference codebases (`app.uz` and the others) are not available here; do not look for them.",
+        "- Answer in English, compactly, without retelling the task."
+      ],
+      "rules_repo": [
+        "- The repository is under git. Read-only git commands are fine; never commit, push, pull, fetch, stash,",
+        "  reset, rebase, merge, switch or create branches, and never touch other worktrees.",
+        "- Forbidden: deploys, `ssh`, `migrate:fresh|reset|rollback`, `db:wipe`, `rm -rf`, `php artisan serve`,",
+        "  dependency changes (`composer require|update|remove`, `pnpm|npm add|remove|update|install`).",
+        "- Tests that need PostgreSQL, Redis or the network cannot run in this sandbox: do not try, write \"not run\"",
+        "  with the reason — the lead runs them."
+      ],
+      "rules_read": [
+        "- Read-only mode: do not create or change files."
+      ],
+      "rules_write": [
+        "- Change only what the task needs. Never edit generated files (`backend/AGENTS.md`, `.claude/skills/**`,",
+        "  `.agents/skills/**`, `.grok/skills/**`, Wayfinder output, the package registry).",
+        "- After editing PHP: `vendor/bin/pint --dirty --format agent` in `backend/`.",
+        "- If you did not finish, list honestly what is done and what is left."
+      ],
+      "report_review": [
+        "## Answer format",
+        "Findings in descending severity, each: `path:line` — defect — failure scenario — fix.",
+        "Do not retell or praise the diff. No defects — say so in one line."
+      ],
+      "report_research": [
+        "## Answer format",
+        "The conclusion in 1–3 lines, then facts with `path:line` pointers. Only what you verified in the code;",
+        "mark assumptions with the word \"assumption\"."
+      ],
+      "report_write": [
+        "## Answer format",
+        "1. Result: 1–3 lines.",
+        "2. Changed: `path:line` — what and why.",
+        "3. Checks: command → the actual result (red ones and \"not run\" included).",
+        "4. Open: questions, risks, what is not done."
+      ],
+      "task_heading": [
+        "## Task"
+      ],
+      "diff_heading": [
+        "## Diff (git diff)"
+      ]
+    }
+  },
+  "secrets": {
+    "//": "What never goes to an external service: cut out of --diff, refused in --attach and closed in the profiles of both CLIs. names — patterns by file name (case-insensitive); paths — files and directories from the repository root (counted if they exist). The protection covers only what is listed: a secret written into another file is not caught. For Codex the allow_names exception does not work: its pattern cannot be narrowed, so .env.example is closed for it too.",
+    "names": [
+      ".env",
+      ".env.*",
+      "settings.local.json",
+      "auth.json",
+      "oauth_creds.json",
+      "*.pem",
+      "*.key",
+      "*.p12",
+      "*.pfx",
+      "envprod*",
+      "key.md"
+    ],
+    "allow_names": [
+      ".env.example"
+    ],
+    "paths": [
+      "backend/bootstrap/cache/config.php",
+      "backend/storage"
+    ]
+  },
+  "toolchains": {
+    "//": "Directories with PHP, Node, git and other tools that the external CLIs need to read. Only those that exist on the machine get into the profile. Tools live elsewhere — add the path here.",
+    "paths": [
+      "/opt/homebrew",
+      "/usr/local",
+      "/opt/local"
+    ]
+  },
+  "providers": {
+    "codex": {
+      "kind": "codex",
+      "bin": [
+        "codex"
+      ],
+      "label": "Codex GPT-6.2 Sol",
+      "model": "gpt-6.2-sol",
+      "efforts": [
+        "high",
+        "xhigh"
+      ],
+      "//profiles": "Codex permission profiles (passed with -c; the -s flag is not used). Built as an allow list: no rights on the home directory (an explicit deny of \"~\" breaks cd into project subdirectories); the exception is Codex's own install directory when it is outside toolchains — run.py adds it for reading itself (codex_launch). \"@toolchains\" expands to the existing directories of toolchains.paths, \"@secrets\" to the patterns **/<name> of secrets.names. The network is off in every profile.",
+      "profiles": {
+        "isolated": {
+          "filesystem": {
+            ":minimal": "read",
+            "@toolchains": "read",
+            ":workspace_roots": {
+              ".": "read"
+            }
+          },
+          "network": {
+            "enabled": false
+          }
+        },
+        "repo-read": {
+          "filesystem": {
+            ":minimal": "read",
+            "@toolchains": "read",
+            ":tmpdir": "write",
+            ":workspace_roots": {
+              ".": "read",
+              "@secrets": "deny"
+            }
+          },
+          "network": {
+            "enabled": false
+          }
+        },
+        "repo-write": {
+          "filesystem": {
+            ":minimal": "read",
+            "@toolchains": "read",
+            ":tmpdir": "write",
+            ":workspace_roots": {
+              ".": "write",
+              "@secrets": "deny"
+            }
+          },
+          "network": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    "gemini": {
+      "kind": "agy",
+      "bin": [
+        "agy",
+        "~/.gemini/bin/agy"
+      ],
+      "label": "Gemini 4 Neon",
+      "models": {
+        "high": "gemini-4-neon-high",
+        "xhigh": "gemini-4-neon-xhigh"
+      },
+      "//profiles": "Antigravity CLI permission profiles: always the --sandbox flag and session settings (--settings). Substitutions: {CWD} — the working directory of the run, {HOME} — the home directory, \"read_file({SECRETS})\" — one rule per secret file found by secrets.names. mode=null — the default mode (plan mode does not fit: it writes a plan file instead of an answer).",
+      "profiles": {
+        "isolated": {
+          "mode": null,
+          "settings": {
+            "toolPermission": "proceed-in-sandbox",
+            "enableTerminalSandbox": true,
+            "allowNonWorkspaceAccess": false,
+            "permissions": {
+              "deny": [
+                "write_file({CWD})"
+              ]
+            }
+          }
+        },
+        "repo-read": {
+          "mode": null,
+          "settings": {
+            "toolPermission": "proceed-in-sandbox",
+            "enableTerminalSandbox": true,
+            "allowNonWorkspaceAccess": false,
+            "permissions": {
+              "deny": [
+                "write_file({CWD})",
+                "read_file({SECRETS})"
+              ]
+            }
+          }
+        },
+        "repo-write": {
+          "mode": "accept-edits",
+          "settings": {
+            "toolPermission": "proceed-in-sandbox",
+            "enableTerminalSandbox": true,
+            "allowNonWorkspaceAccess": false,
+            "permissions": {
+              "deny": [
+                "read_file({SECRETS})",
+                "write_file({SECRETS})",
+                "command(git commit)",
+                "command(git push)",
+                "command(git pull)",
+                "command(git fetch)",
+                "command(git reset)",
+                "command(git checkout)",
+                "command(git switch)",
+                "command(git restore)",
+                "command(git rebase)",
+                "command(git merge)",
+                "command(git stash)",
+                "command(git clean)",
+                "command(git branch)",
+                "command(git tag)",
+                "command(git worktree)",
+                "command(git cherry-pick)",
+                "command(ssh)",
+                "command(scp)",
+                "command(rsync)",
+                "command(rm -rf)",
+                "command(rm -fr)",
+                "command(rm -r)",
+                "command(regex:.*migrate:fresh.*)",
+                "command(regex:.*migrate:reset.*)",
+                "command(regex:.*migrate:rollback.*)",
+                "command(regex:.*db:wipe.*)",
+                "command(composer require)",
+                "command(composer update)",
+                "command(composer remove)",
+                "command(pnpm add)",
+                "command(pnpm install)",
+                "command(pnpm remove)",
+                "command(pnpm update)",
+                "command(npm install)",
+                "command(npm uninstall)",
+                "command(php artisan serve)"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "roles": {
+    "review": {
+      "about": "An independent review of a diff or a second opinion on a plan. The repository is technically unavailable: an empty temporary directory, the input is only the brief, --diff and --attach.",
+      "chain": [
+        "codex",
+        "gemini",
+        "claude:executor"
+      ],
+      "effort": "high",
+      "access": "isolated"
+    },
+    "research": {
+      "about": "Reading and analysing a large amount of code: the repository is read-only, no network, no secret files.",
+      "chain": [
+        "gemini",
+        "codex",
+        "claude:Explore"
+      ],
+      "effort": "high",
+      "access": "repo-read"
+    },
+    "mechanical": {
+      "about": "A mechanical implementation that follows a sample. The external CLI writes to the working tree only with --write; the network and secrets are closed.",
+      "chain": [
+        "claude:mechanic",
+        "codex",
+        "gemini"
+      ],
+      "effort": "high",
+      "access": "repo-write"
+    },
+    "complex": {
+      "about": "A complex implementation. The external CLI writes to the working tree only with --write; the network and secrets are closed.",
+      "chain": [
+        "claude:executor",
+        "codex",
+        "gemini"
+      ],
+      "effort": "xhigh",
+      "access": "repo-write"
+    }
+  },
+  "timeouts": {
+    "high": 540,
+    "xhigh": 1500
+  }
+}
