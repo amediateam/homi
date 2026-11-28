@@ -1,19 +1,37 @@
 <?php
 
+use App\Enums\Delivery\DeliveryOrigin;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
+use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\OutboxItem;
+use App\Services\Delivery\RadarMatcher;
+use App\Services\Listings\ListingPointer;
+use App\Services\Sources\Data\ListingSummary;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\ListingArrays;
 
 /*
- * WP-46 (`15` §3.5 row 1, §3.6; SEC-REQ-015): two delivery runs of one user overlap — `DeliverRadarItems` is unique
- * only until it starts processing, so a run re-dispatched after a deferral and a run of `radar:release` may claim the
- * same outbox row at once. Each child process rebuilds the item from its row id and calls `RadarOutbox::claim()` in its
- * own PostgreSQL connection, after a shared start time. `claim()` locks the row (`FOR UPDATE`) in its transaction, so
- * the second claim waits, reads the committed claim and refuses: exactly one run may send, and the ledger holds one
- * row.
+ * WP-46 (`15` §3.5 row 1, §3.6 rows 6 and 7; SEC-REQ-015): races of the delivery, each child process in its own
+ * PostgreSQL connection after a shared start time.
+ *
+ * - Two delivery runs of one user overlap — `DeliverRadarItems` is unique only until it starts processing, so a run
+ *   re-dispatched after a deferral and a run of `radar:release` may claim the same outbox row at once. Each child
+ *   rebuilds the item from its row id and calls `RadarOutbox::claim()`. `claim()` locks the row (`FOR UPDATE`) in its
+ *   transaction, so the second claim waits, reads the committed claim and refuses: exactly one run may send, and the
+ *   ledger holds one row.
+ * - A radar deleted or paused while a poll fans a listing out: one child holds the delete (or the pause) open in its
+ *   transaction for 1.5 s; the other fans out 0.3 s later, so it read the radar in its chunk before the change
+ *   committed. Its plan of the pair reads the radar again `FOR SHARE`, waits for the change and finds the radar gone or
+ *   paused: nothing is planned after the change commits — without the listener, which these children do not raise.
+ * - A starter claim racing a poll of the same listing: one child claims the listing in the ledger with origin
+ *   `starter` and holds its transaction open for 1.5 s; the other fans the listing out 0.3 s later, so its read of the
+ *   delivered set missed the uncommitted claim. Its plan takes the pair's lock (`DeliveryLedger::lockPair()`), which the
+ *   starter claim holds, waits, reads the ledger again and plans nothing.
  */
 
 /** A child that claims the outbox row after the start time and answers whether it may send. */
@@ -69,4 +87,92 @@ it('lets one of eight workers claiming one item win, and fails none of the other
     expect($outcomes)->toBe(['refused' => 7, 'won' => 1])
         ->and($row->fresh()?->fail_reason)->toBeNull()
         ->and(RadarDelivery::query()->where('user_id', $user->id)->count())->toBe(1);
+});
+
+/** A child that changes the radar (`delete` or `pause`) in a transaction it holds open for 1.5 s. */
+function radarChangeTask(string $radarId, string $change, float $startAt): Closure
+{
+    return static function () use ($radarId, $change, $startAt): bool {
+        if ($startAt > microtime(true)) {
+            time_sleep_until($startAt);
+        }
+
+        return DB::transaction(function () use ($radarId, $change): bool {
+            $changed = $change === 'delete'
+                ? Radar::query()->whereKey($radarId)->delete() === 1
+                : Radar::query()->whereKey($radarId)->update(['active' => false, 'paused_at' => now()]) === 1;
+            usleep(1_500_000);
+
+            return $changed;
+        });
+    };
+}
+
+/** A child that claims the listing as a starter in a transaction it holds open for 1.5 s. */
+function starterClaimTask(int $userId, string $radarId, int $number, float $startAt): Closure
+{
+    return static function () use ($userId, $radarId, $number, $startAt): bool {
+        $user = User::query()->findOrFail($userId);
+        $radar = Radar::query()->findOrFail($radarId);
+        $ledger = app(DeliveryLedger::class);
+
+        if ($startAt > microtime(true)) {
+            time_sleep_until($startAt);
+        }
+
+        return DB::transaction(function () use ($ledger, $user, $radar, $number): bool {
+            $claimed = $ledger->claim($user, new ListingPointer($number, 'kvartiry_tashkent', 501), $radar, DeliveryOrigin::Starter);
+            usleep(1_500_000);
+
+            return $claimed;
+        });
+    };
+}
+
+/** A child that fans the listing out for the set after the start time: how many pairs it planned. */
+function fanOutTask(string $setKey, int $number, float $startAt): Closure
+{
+    return static function () use ($setKey, $number, $startAt): int {
+        config(['radar.require_chat' => false, 'radar.fanout_chunk' => 500]);
+        $set = RadarFilterSet::query()->findOrFail($setKey);
+        $listing = ListingSummary::fromArray(ListingArrays::preview(['number' => $number, 'source_ref' => ['channel' => 'kvartiry_tashkent', 'post_id' => 501]]));
+        $matcher = app(RadarMatcher::class);
+
+        if ($startAt > microtime(true)) {
+            time_sleep_until($startAt);
+        }
+
+        return $matcher->fanOut($set, $listing);
+    };
+}
+
+it('plans nothing for a radar deleted or paused while its poll fans a listing out, once the change commits', function (string $change): void {
+    $radar = Radar::factory()->filters(['price_max' => 700])->create();
+    $set = RadarFilterSet::factory()->filters(['price_max' => 700])->create();
+    $startAt = microtime(true) + 2.0;
+
+    [$changed, $planned] = concurrently([
+        radarChangeTask($radar->id, $change, $startAt),
+        fanOutTask($set->key, 100001, $startAt + 0.3),
+    ]);
+
+    expect($changed)->toBeTrue()
+        ->and($planned)->toBe(0)
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+})->with(['delete', 'pause']);
+
+it('plans nothing for a listing a starter claim holds while a poll of the same listing runs', function (): void {
+    $radar = Radar::factory()->filters(['price_max' => 700])->create();
+    $set = RadarFilterSet::factory()->filters(['price_max' => 700])->create();
+    $startAt = microtime(true) + 2.0;
+
+    [$claimed, $planned] = concurrently([
+        starterClaimTask($radar->user_id, $radar->id, 100001, $startAt),
+        fanOutTask($set->key, 100001, $startAt + 0.3),
+    ]);
+
+    expect($claimed)->toBeTrue()
+        ->and($planned)->toBe(0)
+        ->and(RadarOutboxItem::query()->count())->toBe(0)
+        ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Starter);
 });
