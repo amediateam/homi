@@ -5,12 +5,17 @@ namespace App\Models;
 use App\Services\Search\SearchFilters;
 use Carbon\CarbonImmutable;
 use Database\Factories\RadarFilterSetFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One distinct filter set of the active radars (WP-46, `25` §5): the poller reads the listing source once per set and
- * remembers the newest numbers it saw. Stage B's registry writes it from the radars, stage B's poller polls it.
+ * remembers the newest numbers it saw. `App\Services\Delivery\FilterSetRegistry` writes it from the radars,
+ * `App\Jobs\Radar\PollFilterSet` polls it, and `App\Services\Delivery\RadarMatcher` fans its new listings out to the
+ * radars it `holds()`.
  *
  * The key is not `filters_hash` alone (decision of the integrator after the WP-45 security review):
  * `SearchFilters::canonicalHash()` sorts the polygon's vertices, so two different areas drawn through the same
@@ -85,6 +90,50 @@ class RadarFilterSet extends Model
     public function searchFilters(): SearchFilters
     {
         return SearchFilters::fromNormalised($this->filters);
+    }
+
+    /**
+     * The active radars of the set's hash (served by the index on `radars` (`active`, `filters_hash`)). A radar with
+     * another area through the same vertices shares the hash: `holds()` tells it apart.
+     *
+     * @return Builder<Radar>
+     */
+    public function activeRadars(): Builder
+    {
+        return Radar::query()->where('filters_hash', $this->filters_hash)->where('active', true);
+    }
+
+    /** Whether the radar's present filters are this set's search: its hash, and its key with the polygon as drawn. */
+    public function holds(Radar $radar): bool
+    {
+        return $radar->filters_hash === $this->filters_hash && self::keyFor($radar->searchFilters()) === $this->key;
+    }
+
+    /**
+     * Only sets whose hash an active radar carries, in SQL. A polygon twin passes too; `holds()` decides it.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithActiveRadar(Builder $query): void
+    {
+        $query->whereExists(self::activeRadarOfHash(...));
+    }
+
+    /**
+     * Only sets whose hash no active radar carries.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithoutActiveRadar(Builder $query): void
+    {
+        $query->whereNotExists(self::activeRadarOfHash(...));
+    }
+
+    private static function activeRadarOfHash(QueryBuilder $radars): void
+    {
+        $radars->select(DB::raw(1))->from('radars')
+            ->whereColumn('radars.filters_hash', 'radar_filter_sets.filters_hash')
+            ->where('radars.active', true);
     }
 
     /**
