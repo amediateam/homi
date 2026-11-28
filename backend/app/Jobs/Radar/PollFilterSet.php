@@ -20,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -51,7 +52,9 @@ use Illuminate\Support\Facades\Config;
  *    `failures` is left as it is and the set is due again 15 to 60 s later, so `radar:poll` takes it within a minute.
  *
  * It carries the set's key, not the model, and reads the set when it runs. Queue `radar`; unique per key for 300 s
- * (`ShouldBeUnique`: a dispatch while the set's last poll waits or runs is dropped); one try; 60 s.
+ * (`ShouldBeUnique`: a dispatch while the set's last poll waits or runs is dropped); one try; 60 s. Two polls of one set
+ * never run at once: a poll that waited past the unique lock (a backlog, a restart) may meet the next one, so each run
+ * takes the cache lock `radar:poll:<key>` (90 s, longer than its timeout) and one that finds it taken polls nothing.
  */
 class PollFilterSet implements ShouldBeUnique, ShouldQueue
 {
@@ -64,6 +67,9 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
     private const int BUSY_RETRY_MIN = 15;
 
     private const int BUSY_RETRY_MAX = 60;
+
+    /** How long the lock of one set's poll may outlive a run that died (s): longer than the job's timeout. */
+    private const int LOCK_SECONDS = 90;
 
     /** The longest back-off of a failing set (s). */
     private const int MAX_BACK_OFF = 3600;
@@ -93,6 +99,21 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $lock = Cache::lock('radar:poll:'.$this->setKey, self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->poll($sources, $matcher, $registry);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function poll(SourceManager $sources, RadarMatcher $matcher, FilterSetRegistry $registry): void
+    {
         $set = RadarFilterSet::query()->find($this->setKey);
 
         if ($set === null || ! $registry->hasActiveRadar($set)) {

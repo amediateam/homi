@@ -17,6 +17,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -240,6 +241,24 @@ it('keeps the ring of the listings fanned out before a poll died, so the next po
 
     expect($this->set->fresh()?->seen_numbers)->toBe([100002, 100001])
         ->and(plannedNumbers())->toBe([100002]);
+});
+
+it('polls nothing while another poll of the same set runs, and releases its own lock when done', function (): void {
+    baselined($this->set, [100001]);
+    $this->source->withPages([100002, 100001]);
+    $other = Cache::lock('radar:poll:'.$this->set->key, 90);
+    expect($other->get())->toBeTrue();
+
+    pollSet($this->set);
+
+    expect($this->source->calls)->toBe([])
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+
+    $other->release();
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002])
+        ->and(Cache::lock('radar:poll:'.$this->set->key, 90)->get())->toBeTrue();
 });
 
 it('polls nothing on the stub driver, whatever its fixtures hold', function (): void {
