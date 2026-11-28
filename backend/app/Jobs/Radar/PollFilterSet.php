@@ -4,6 +4,8 @@ namespace App\Jobs\Radar;
 
 use App\Enums\ListingSort;
 use App\Enums\SourceDriver;
+use App\Exceptions\AccessDenied;
+use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\RadarFilterSet;
 use App\Services\Delivery\FilterSetRegistry;
@@ -40,9 +42,13 @@ use Illuminate\Support\Facades\Config;
  *    `radar.seen_ring`, 200), so a poll that dies midway — one try, 60 s — has its fanned-out listings in the ring and
  *    the next poll fans out only the rest (a fan-out replayed after a death is harmless: every write is on a unique
  *    pair). Then `last_polled_at` and `failures` 0.
- * 6. `SourceUnavailable` on any page (the legacy breaker included): nothing is matched, the ring stays, `failures` + 1
- *    and the next poll after `poll_interval × 2^failures` seconds, at most an hour; the job ends normally, so no failed
- *    job is left. `radar:poll` has already moved `next_poll_at` by the interval for a run that succeeds.
+ * 6. `SourceUnavailable` on any page (the legacy breaker included), or legacy's answer that it is paused
+ *    (`AccessDenied`, which the breaker counts as no failure): nothing is matched, the ring stays, `failures` + 1 and
+ *    the next poll after `poll_interval × 2^failures` seconds, at most an hour; the job ends normally, so no failed job
+ *    is left. `radar:poll` has already moved `next_poll_at` by the interval for a run that succeeds.
+ * 7. `LegacyBusy` — the outbound limiter had no place for a read, a background call's share of the second being taken
+ *    (by other polls, previews, card reads) — is contention, not an outage: nothing is matched, the ring stays,
+ *    `failures` is left as it is and the set is due again 15 to 60 s later, so `radar:poll` takes it within a minute.
  *
  * It carries the set's key, not the model, and reads the set when it runs. Queue `radar`; unique per key for 300 s
  * (`ShouldBeUnique`: a dispatch while the set's last poll waits or runs is dropped); one try; 60 s.
@@ -53,6 +59,11 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
 
     /** The feed page the poll reads (`25` §5: one page of 20). */
     private const int PAGE = 20;
+
+    /** The soonest and latest retry after the legacy limiter had no place for a read (s). */
+    private const int BUSY_RETRY_MIN = 15;
+
+    private const int BUSY_RETRY_MAX = 60;
 
     /** The longest back-off of a failing set (s). */
     private const int MAX_BACK_OFF = 3600;
@@ -112,7 +123,11 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
             }
 
             $new = $this->newListings($resolved->source, $set, $first, $context);
-        } catch (SourceUnavailable) {
+        } catch (LegacyBusy) {
+            $set->forceFill(['next_poll_at' => $now->addSeconds(random_int(self::BUSY_RETRY_MIN, self::BUSY_RETRY_MAX))])->save();
+
+            return;
+        } catch (SourceUnavailable|AccessDenied) {
             $failures = min($set->failures + 1, self::MAX_FAILURES);
             $set->forceFill([
                 'failures' => $failures,
@@ -141,7 +156,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
      *
      * @return array<int, ListingSummary> by number
      *
-     * @throws SourceUnavailable
+     * @throws SourceUnavailable|AccessDenied
      */
     private function newListings(ListingSource $source, RadarFilterSet $set, ListingPage $page, SourceContext $context): array
     {
@@ -169,7 +184,7 @@ class PollFilterSet implements ShouldBeUnique, ShouldQueue
         }
     }
 
-    /** @throws SourceUnavailable */
+    /** @throws SourceUnavailable|AccessDenied */
     private function page(ListingSource $source, RadarFilterSet $set, ?string $cursor, SourceContext $context): ListingPage
     {
         return $source->feed(new ListingQuery($set->searchFilters(), ListingSort::New, $cursor, self::PAGE), $context);

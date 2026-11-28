@@ -29,8 +29,9 @@ use Illuminate\Support\Facades\Config;
  *    without an active radar is not taken and waits for `radar:prune`; a polygon twin of an active radar's search is
  *    taken and its job finds no radar of its own (`FilterSetRegistry::hasActiveRadar()`).
  * 3. Each set's `next_poll_at` moves to now + `radar.poll_interval` (300 s) + up to 30 s of jitter, so polls spread
- *    out; then its job is dispatched on the queue `radar`, unique per set for 300 s. A failing poll sets its own
- *    back-off.
+ *    out; then its job is dispatched on the queue `radar`, unique per set for 300 s, delayed by its place in the run ×
+ *    60 / the budget seconds: the run's polls spread over the minute instead of arriving at once, so they stay inside
+ *    the background share of the legacy limiter (2 calls a second by default). A failing poll sets its own back-off.
  */
 #[Signature('radar:poll')]
 #[Description('Dispatch the poll of every due radar filter set, within the budget, unless matching cannot run')]
@@ -54,9 +55,11 @@ class PollRadars extends Command
         $sets = RadarFilterSet::query()->withActiveRadar()->where('next_poll_at', '<=', $now)
             ->orderBy('next_poll_at')->orderBy('key')->limit(max(0, Config::integer('radar.poll_budget_per_minute')))->get();
 
-        foreach ($sets as $set) {
+        $budget = max(1, Config::integer('radar.poll_budget_per_minute'));
+
+        foreach ($sets->values() as $index => $set) {
             $set->forceFill(['next_poll_at' => $now->addSeconds($interval + random_int(0, self::JITTER))])->save();
-            PollFilterSet::dispatch($set->key);
+            PollFilterSet::dispatch($set->key)->delay(intdiv($index * 60, $budget));
         }
 
         $this->components->info("Radar polls dispatched for {$sets->count()} filter sets.");

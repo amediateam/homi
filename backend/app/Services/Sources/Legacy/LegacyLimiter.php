@@ -2,7 +2,7 @@
 
 namespace App\Services\Sources\Legacy;
 
-use App\Exceptions\Sources\SourceUnavailable;
+use App\Exceptions\Sources\LegacyBusy;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Sleep;
@@ -13,8 +13,8 @@ use Illuminate\Support\Sleep;
  *
  * A user's call takes a place in the current second's bucket; when it is full, the call sleeps to the next second
  * and tries that bucket, as long as its total wait stays within `max_wait_ms` (or within what is left of a
- * `LegacyWaitBudget` several calls share, DEC-110); otherwise it fails at once with `SourceUnavailable`, so nothing
- * queues behind legacy. A background call (`LegacyCall::$background`) may fill only `background_share` of a bucket,
+ * `LegacyWaitBudget` several calls share, DEC-110); otherwise it fails at once with `LegacyBusy` (a
+ * `SourceUnavailable` that tells contention from an outage), so nothing queues behind legacy. A background call (`LegacyCall::$background`) may fill only `background_share` of a bucket,
  * at least one place, and never waits in `acquire()`. `RateLimiter` is not used: it reports availability in whole
  * seconds, and this limiter waits in milliseconds.
  *
@@ -31,13 +31,13 @@ final class LegacyLimiter
     /**
      * @param  LegacyWaitBudget|null  $shared  the wait a batch of calls shares; without one, each call may wait `max_wait_ms`
      *
-     * @throws SourceUnavailable when no place is free within the wait the caller may spend
+     * @throws LegacyBusy when no place is free within the wait the caller may spend
      */
     public function acquire(bool $background, ?LegacyWaitBudget $shared = null): void
     {
         if ($background) {
             if (! $this->tryAcquire(true)) {
-                throw new SourceUnavailable;
+                throw new LegacyBusy;
             }
 
             return;
@@ -47,7 +47,7 @@ final class LegacyLimiter
 
         while (! $this->tryAcquire(false)) {
             if (! $this->waitForNextSecond($budget)) {
-                throw new SourceUnavailable;
+                throw new LegacyBusy;
             }
         }
     }

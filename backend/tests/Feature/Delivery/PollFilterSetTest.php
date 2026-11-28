@@ -1,13 +1,16 @@
 <?php
 
+use App\Enums\AccessReason;
 use App\Enums\ListingSort;
 use App\Events\Delivery\DeliveryDue;
+use App\Exceptions\AccessDenied;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Jobs\Radar\PollFilterSet;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Services\Search\ListingQuery;
+use App\Services\Sources\Legacy\LegacyLimiter;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Sources\SourceContext;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -164,6 +167,47 @@ it('backs off while the source is unavailable, without a failed job, and a succe
 
     expect($this->set->fresh()?->failures)->toBe(0)
         ->and(plannedNumbers())->toBe([100002]);
+});
+
+it('polls again within a minute, without counting a failure, when the legacy limiter has no place for a burst of polls', function (): void {
+    config(['legacy.rate.per_second' => 5, 'legacy.rate.background_share' => 0.4]);
+    $limiter = app(LegacyLimiter::class);
+    $this->source->before = function () use ($limiter): void {
+        $limiter->acquire(true);
+    };
+    $this->source->withPages([100002, 100001]);
+    $sets = array_map(function (int $i): RadarFilterSet {
+        Radar::factory()->filters(['price_max' => 700 + $i])->create();
+
+        return baselined(RadarFilterSet::factory()->filters(['price_max' => 700 + $i])->create(), [100001]);
+    }, range(1, 10));
+
+    foreach ($sets as $set) {
+        pollSet($set);
+    }
+
+    $sets = array_map(fn (RadarFilterSet $set): RadarFilterSet => $set->fresh() ?? $set, $sets);
+    $refused = array_values(array_filter($sets, fn (RadarFilterSet $set): bool => $set->last_polled_at?->toDateTimeString() === '2026-11-27 04:55:00'));
+
+    expect(array_map(fn (RadarFilterSet $set): int => $set->failures, $sets))->toBe(array_fill(0, 10, 0))
+        ->and($refused)->toHaveCount(8);
+
+    foreach ($refused as $set) {
+        expect((int) now()->diffInSeconds($set->next_poll_at))->toBeGreaterThanOrEqual(15)->toBeLessThanOrEqual(60)
+            ->and($set->seen_numbers)->toBe([100001]);
+    }
+});
+
+it('backs off while legacy answers that it is paused, as from an unavailable source', function (): void {
+    baselined($this->set, [100001]);
+    $this->source->withPages([100002, 100001]);
+    $this->source->failure = new AccessDenied(AccessReason::Paused);
+
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->failures)->toBe(1)
+        ->and((int) now()->diffInSeconds($this->set->fresh()?->next_poll_at))->toBe(600)
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
 });
 
 it('backs off and plans nothing when a later page fails, leaving the ring as it was', function (): void {

@@ -176,6 +176,23 @@ it('dispatches at most the budget of polls in one run, the longest due first', f
         ->and($third->fresh()?->next_poll_at->toDateTimeString())->toBe('2026-11-29 09:20:00');
 });
 
+it('spreads the polls it dispatches over the minute, so they stay inside the background share of the legacy limiter', function (int $budget, array $delays): void {
+    pollOnLegacy();
+    config(['radar.poll_budget_per_minute' => $budget]);
+    dueSet(700, '2026-11-29 09:00:00');
+    dueSet(800, '2026-11-29 09:10:00');
+    dueSet(900, '2026-11-29 09:20:00');
+    Date::setTestNow('2026-11-29 10:00:00');
+
+    $this->artisan('radar:poll')->assertSuccessful();
+
+    expect(Queue::pushed(PollFilterSet::class)->map(fn (PollFilterSet $job): mixed => $job->delay)->values()->all())->toBe($delays);
+})->with([
+    'the default budget of 60' => [60, [0, 1, 2]],
+    'a budget of 4' => [4, [0, 15, 30]],
+    'a budget of 7' => [7, [0, 8, 17]],
+]);
+
 it('polls nothing while matching is off', function (): void {
     pollOnLegacy();
     config(['radar.matching_enabled' => false]);

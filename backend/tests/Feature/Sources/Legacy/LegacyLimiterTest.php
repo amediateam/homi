@@ -1,10 +1,17 @@
 <?php
 
+use App\Enums\ListingSort;
+use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Services\Search\ListingQuery;
+use App\Services\Search\SearchFilters;
 use App\Services\Sources\Legacy\LegacyCall;
 use App\Services\Sources\Legacy\LegacyClient;
 use App\Services\Sources\Legacy\LegacyLimiter;
+use App\Services\Sources\Legacy\LegacyListingSource;
+use App\Services\Sources\SourceContext;
 use Carbon\CarbonImmutable;
+use Database\Factories\RadarFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
@@ -97,6 +104,25 @@ it('answers unavailable through the client without sending when no place is free
 
     expect(fn () => app(LegacyClient::class)->get('/api/cities', [], new LegacyCall(background: true)))->toThrow(SourceUnavailable::class);
     Http::assertSentCount(5);
+});
+
+it('refuses with LegacyBusy, a SourceUnavailable that tells a full second from an outage', function (bool $background): void {
+    atMillisecond(100);
+    array_map(fn (): bool => place(), range(1, 5));
+    config(['legacy.rate.max_wait_ms' => 0]);
+
+    expect(fn () => limiter()->acquire($background))->toThrow(LegacyBusy::class);
+})->with(['background' => true, 'a user\'s call' => false]);
+
+it('lets LegacyBusy reach the caller of a system-context feed through the client and the listing source', function (): void {
+    config(['legacy.fake' => true]);
+    atMillisecond(100);
+    array_map(fn (): bool => place(), range(1, 5));
+
+    expect(fn () => app(LegacyListingSource::class)->feed(
+        new ListingQuery(SearchFilters::fromNormalised(RadarFactory::DEFAULT_FILTERS), ListingSort::New, null, 20),
+        SourceContext::system(),
+    ))->toThrow(LegacyBusy::class);
 });
 
 it('gives background calls at least one place when the rate is low', function (): void {
