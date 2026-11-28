@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Services\Delivery;
+
+use App\Enums\Delivery\OutboxKind;
+use App\Enums\RadarMode;
+use App\Events\Delivery\DeliveryDue;
+use App\Models\Radar;
+use App\Models\RadarOutboxItem;
+use App\Models\User;
+use App\Services\Identity\DigestSchedule;
+use App\Services\Identity\QuietWindow;
+use App\Services\Identity\SettingsService;
+use App\Services\Identity\UserSettingsData;
+use App\Services\Listings\ListingPointer;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * When a radar's match leaves for the user's chat (WP-46; task `KV-BE-110`, `25` §5): one release time per outbox row,
+ * from the user's quiet hours and digest hours (`QuietWindow`, `DigestSchedule` of WP-40, through `SettingsService`).
+ *
+ * The time rule (`release()`, a pure function of its arguments; Asia/Tashkent wall clock through the zone name, the
+ * answer in UTC, ADR-0006):
+ *
+ * | Radar mode | The moment is       | `kind`       | `release_at`                                                          |
+ * | ---------- | ------------------- | ------------ | --------------------------------------------------------------------- |
+ * | `instant`  | outside quiet hours | `instant`    | the moment                                                            |
+ * | `instant`  | inside quiet hours  | `quiet_hold` | the end of the window («всё, что появилось за ночь, — одной подборкой утром») |
+ * | `digest`   | any                 | `digest`     | the next digest hour at or after the moment; the window's end when that hour is quiet |
+ *
+ * The window is half-open (its first hour is quiet, its end hour is not); `QuietWindow` cannot hold a window of 24
+ * hours, so none counts as one. A user without digest hours uses `delivery.default_digest_hours`; when that is empty
+ * too, a digest match leaves at the moment. The instant cap of DEC-20 (`delivery.instant_cap_per_radar_per_hour`) is
+ * undecided and not applied. Starter listings are not planned here: the bot's wizard (WP-54) sends them and claims
+ * them in the ledger.
+ *
+ * `plan()` writes the row with an insert that ignores the unique (`user_id`, `listing_number`), so a retried or
+ * duplicated match writes nothing. A second radar of the user matching the same listing changes the row only when the
+ * row is a pending `digest` row (unclaimed, unsent, unfailed) and the new radar is `instant`: then the row takes the
+ * instant radar and its release (an instant radar wins, then the older one), in one conditional update. A row that was
+ * sent or failed stays until `radar:prune`, so a pair is not planned again before that. `replanForUser()` moves the
+ * user's pending rows after his quiet or digest hours changed, all from one moment, so rows held for one window keep
+ * one release time (the digest group of the delivery job):
+ *
+ * - `digest` rows: the next slot of the new hours at or after the moment, the window's end when it is quiet;
+ * - `instant` and `quiet_hold` rows, when the moment is inside the new window: `quiet_hold` until its end, so due
+ *   instant cards wait for the morning digest;
+ * - `quiet_hold` rows, when the moment is outside the new window: due at the moment, still one digest;
+ * - `instant` rows outside the new window stay as they are.
+ *
+ * A row held by a fresh claim (a send in progress), a sent and a failed row are never touched. When a planned or
+ * moved row is due at the moment, `DeliveryDue` is raised for the user, after the commit of any open transaction.
+ */
+final readonly class DeliveryPlanner
+{
+    /** The width of `radar_outbox.source_channel`. */
+    private const int MAX_CHANNEL = 64;
+
+    public function __construct(private SettingsService $settings) {}
+
+    /**
+     * The kind and UTC release time of a match at the moment. Pure: reads neither the clock nor the configuration.
+     *
+     * @param  list<int>  $defaultDigestHours  the digest hours of a user who has none
+     * @return array{kind: OutboxKind, release_at: CarbonImmutable}
+     */
+    public static function release(RadarMode $mode, QuietWindow $quiet, DigestSchedule $digest, array $defaultDigestHours, CarbonImmutable $now): array
+    {
+        $now = $now->utc();
+
+        if ($mode === RadarMode::Instant) {
+            return $quiet->contains($now)
+                ? ['kind' => OutboxKind::QuietHold, 'release_at' => ($quiet->endAfter($now) ?? $now)->utc()]
+                : ['kind' => OutboxKind::Instant, 'release_at' => $now];
+        }
+
+        $schedule = $digest->hours === [] ? DigestSchedule::fromHours($defaultDigestHours) : $digest;
+        $slot = $schedule->nextSlotAtOrAfter($now) ?? $now;
+
+        if ($quiet->contains($slot)) {
+            $slot = $quiet->endAfter($slot) ?? $slot;
+        }
+
+        return ['kind' => OutboxKind::Digest, 'release_at' => $slot->utc()];
+    }
+
+    /**
+     * Plans the radar's match of the listing for the user (the radar's own user): the row written or upgraded, or null
+     * when the user's row for the listing stays as it was.
+     */
+    public function plan(User $user, Radar $radar, ListingPointer $listing, CarbonImmutable $now): ?RadarOutboxItem
+    {
+        $now = $now->utc();
+        $hours = $this->hoursOf($this->settings->get($user));
+        $release = self::release($radar->mode, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
+        $channel = $listing->channel !== null && mb_strlen($listing->channel) <= self::MAX_CHANNEL ? $listing->channel : null;
+
+        $planned = RadarOutboxItem::query()->insertOrIgnore([
+            'user_id' => $user->id,
+            'radar_id' => $radar->id,
+            'listing_number' => $listing->number,
+            'source_channel' => $channel,
+            'source_post_id' => $channel === null ? null : $listing->postId,
+            'kind' => $release['kind']->value,
+            'matched_at' => $now,
+            'release_at' => $release['release_at'],
+            'attempts' => 0,
+        ]) === 1 || ($radar->mode === RadarMode::Instant && $this->upgrade($user, $radar, $listing->number, $release));
+
+        if (! $planned) {
+            return null;
+        }
+
+        if ($release['release_at']->lessThanOrEqualTo($now)) {
+            DeliveryDue::dispatch($user->id);
+        }
+
+        return RadarOutboxItem::query()->where('user_id', $user->id)->where('listing_number', $listing->number)->first();
+    }
+
+    /**
+     * Moves the user's pending rows to the release times of his present settings, from the moment (now by default):
+     * how many rows moved.
+     */
+    public function replanForUser(User $user, ?CarbonImmutable $now = null): int
+    {
+        $now = ($now ?? CarbonImmutable::now())->utc();
+        $hours = $this->hoursOf($this->settings->get($user->unsetRelation('settings')));
+
+        $groups = DB::transaction(function () use ($user, $hours, $now): array {
+            /** @var array<string, array{kind: OutboxKind, release_at: CarbonImmutable, ids: list<int>}> $groups */
+            $groups = [];
+            $rows = RadarOutboxItem::query()->where('user_id', $user->id)->pending($now)->lockForUpdate()->get(['id', 'kind', 'release_at']);
+
+            foreach ($rows as $row) {
+                $next = self::replanned($row->kind, $hours['quiet'], $hours['digest'], $hours['defaultDigestHours'], $now);
+
+                if ($next === null || ($next['kind'] === $row->kind && $next['release_at']->equalTo($row->release_at))) {
+                    continue;
+                }
+
+                $key = $next['kind']->value.'|'.$next['release_at']->toIso8601String();
+                $groups[$key] ??= [...$next, 'ids' => []];
+                $groups[$key]['ids'][] = $row->id;
+            }
+
+            foreach ($groups as $group) {
+                RadarOutboxItem::query()->whereKey($group['ids'])->update(['kind' => $group['kind']->value, 'release_at' => $group['release_at']]);
+            }
+
+            return $groups;
+        });
+
+        if (array_filter($groups, fn (array $group): bool => $group['release_at']->lessThanOrEqualTo($now)) !== []) {
+            DeliveryDue::dispatch($user->id);
+        }
+
+        return array_sum(array_map(fn (array $group): int => count($group['ids']), $groups));
+    }
+
+    /**
+     * The new kind and release time of a pending row of the kind, or null when it stays as it is.
+     *
+     * @param  list<int>  $defaultDigestHours
+     * @return array{kind: OutboxKind, release_at: CarbonImmutable}|null
+     */
+    private static function replanned(OutboxKind $kind, QuietWindow $quiet, DigestSchedule $digest, array $defaultDigestHours, CarbonImmutable $now): ?array
+    {
+        if ($kind === OutboxKind::Digest) {
+            return self::release(RadarMode::Digest, $quiet, $digest, $defaultDigestHours, $now);
+        }
+
+        $release = self::release(RadarMode::Instant, $quiet, $digest, $defaultDigestHours, $now);
+
+        if ($release['kind'] === OutboxKind::QuietHold) {
+            return $release;
+        }
+
+        return $kind === OutboxKind::QuietHold ? ['kind' => OutboxKind::QuietHold, 'release_at' => $now] : null;
+    }
+
+    /**
+     * Upgrades the user's pending `digest` row of the listing to the instant radar's release; whether it did.
+     *
+     * @param  array{kind: OutboxKind, release_at: CarbonImmutable}  $release
+     */
+    private function upgrade(User $user, Radar $radar, int $number, array $release): bool
+    {
+        return RadarOutboxItem::query()
+            ->where('user_id', $user->id)->where('listing_number', $number)->where('kind', OutboxKind::Digest->value)
+            ->whereNull('claimed_at')->whereNull('sent_at')->whereNull('failed_at')
+            ->update(['radar_id' => $radar->id, 'kind' => $release['kind']->value, 'release_at' => $release['release_at']]) === 1;
+    }
+
+    /**
+     * The quiet window and digest hours of the settings, with the configured default digest hours.
+     *
+     * @return array{quiet: QuietWindow, digest: DigestSchedule, defaultDigestHours: list<int>}
+     */
+    private function hoursOf(UserSettingsData $settings): array
+    {
+        return [
+            'quiet' => $settings->quietHours,
+            'digest' => $settings->digestHours,
+            'defaultDigestHours' => array_values(array_filter(Config::array('delivery.default_digest_hours'), is_int(...))),
+        ];
+    }
+}

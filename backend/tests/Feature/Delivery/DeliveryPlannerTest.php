@@ -1,0 +1,327 @@
+<?php
+
+use App\Enums\Delivery\OutboxKind;
+use App\Events\Delivery\DeliveryDue;
+use App\Models\Radar;
+use App\Models\RadarOutboxItem;
+use App\Models\User;
+use App\Models\UserSetting;
+use App\Services\Delivery\DeliveryPlanner;
+use App\Services\Identity\SettingsService;
+use App\Services\Listings\ListingPointer;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+
+/*
+ * WP-46, step 3 (task `KV-BE-110`): `DeliveryPlanner::plan()` writes one outbox row per user and listing with the
+ * release time of the user's quiet and digest hours (the time rule itself is `DeliveryPlannerTimeTest`), in UTC; a
+ * second plan of the pair writes nothing, except that an instant radar upgrades a pending digest row. A row due at
+ * once raises `DeliveryDue` after the commit. `replanForUser()` moves the user's pending rows after a change of his
+ * quiet or digest hours, from one moment, and leaves claimed, sent and failed rows alone.
+ */
+
+beforeEach(function (): void {
+    Date::setTestNow('2026-11-27 05:00:00');
+    Event::fake([DeliveryDue::class]);
+    $this->planner = app(DeliveryPlanner::class);
+});
+
+/**
+ * A user with quiet hours (`[from, to]` or null) and digest hours.
+ *
+ * @param  array{0: int, 1: int}|null  $quiet
+ * @param  list<int>  $digest
+ */
+function plannerUser(?array $quiet = [23, 8], array $digest = [9]): User
+{
+    $user = User::factory()->create();
+    UserSetting::factory()->for($user)->create([
+        'quiet_start' => $quiet === null ? null : sprintf('%02d:00:00', $quiet[0]),
+        'quiet_end' => $quiet === null ? null : sprintf('%02d:00:00', $quiet[1]),
+        'digest_hours' => $digest,
+    ]);
+
+    return $user->fresh() ?? throw new LogicException('The user is gone.');
+}
+
+/** The stored release time, as the database holds it. */
+function storedReleaseAt(User $user, int $number): mixed
+{
+    return DB::table('radar_outbox')->where('user_id', $user->id)->where('listing_number', $number)->value('release_at');
+}
+
+it('plans an instant match outside quiet hours to leave at once, and says it is due', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+
+    $row = $this->planner->plan($user, $radar, new ListingPointer(100001, 'kvartiry_tashkent', 501), now());
+
+    expect($row)->toBeInstanceOf(RadarOutboxItem::class)
+        ->and($row?->user_id)->toBe($user->id)
+        ->and($row?->radar_id)->toBe($radar->id)
+        ->and($row?->listing_number)->toBe(100001)
+        ->and($row?->source_channel)->toBe('kvartiry_tashkent')
+        ->and($row?->source_post_id)->toBe(501)
+        ->and($row?->kind)->toBe(OutboxKind::Instant)
+        ->and($row?->matched_at->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($row?->release_at->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($row?->claimed_at)->toBeNull()
+        ->and($row?->attempts)->toBe(0);
+    Event::assertDispatched(DeliveryDue::class, fn (DeliveryDue $event): bool => $event->userId === $user->id);
+});
+
+it('holds an instant match in quiet hours until their end, without saying it is due', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser([23, 8]);
+
+    $row = $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
+
+    expect($row?->kind)->toBe(OutboxKind::QuietHold)
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-28 03:00:00');
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('stores the release time in UTC: quiet 22–08 with a digest at 20 leaves at 15:00 UTC', function (): void {
+    $user = plannerUser([22, 8], [20]);
+
+    $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => 'digest']), new ListingPointer(100001, null, null), now()->setTimezone('Asia/Tashkent'));
+
+    expect(storedReleaseAt($user, 100001))->toBe('2026-11-27 15:00:00')
+        ->and(DB::table('radar_outbox')->value('matched_at'))->toBe('2026-11-27 05:00:00')
+        ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::Digest);
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('plans a digest match of a user without digest hours at the configured default', function (): void {
+    config(['delivery.default_digest_hours' => [12]]);
+    $user = plannerUser(null, []);
+
+    $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => 'digest']), new ListingPointer(100001, null, null), now());
+
+    expect(storedReleaseAt($user, 100001))->toBe('2026-11-27 07:00:00');
+});
+
+it('reads the default settings of a user who has no settings row', function (): void {
+    $user = User::factory()->create();
+
+    $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => 'digest']), new ListingPointer(100001, null, null), now());
+
+    expect(storedReleaseAt($user, 100001))->toBe('2026-11-28 04:00:00');
+});
+
+it('keeps a channel the column cannot hold out of the row, with its post', function (): void {
+    $user = plannerUser();
+
+    $row = $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, str_repeat('c', 65), 9), now());
+
+    expect($row?->source_channel)->toBeNull()
+        ->and($row?->source_post_id)->toBeNull();
+});
+
+it('writes one row when the same match is planned twice', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+
+    $first = $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+    $second = $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+
+    expect($first)->not->toBeNull()
+        ->and($second)->toBeNull()
+        ->and(RadarOutboxItem::query()->count())->toBe(1);
+    Event::assertDispatchedTimes(DeliveryDue::class, 1);
+});
+
+it('upgrades a pending digest row when an instant radar of the user matches the listing too', function (): void {
+    $user = plannerUser();
+    $digest = Radar::factory()->for($user)->create(['mode' => 'digest']);
+    $instant = Radar::factory()->for($user)->create();
+    $this->planner->plan($user, $digest, new ListingPointer(100001, null, null), now());
+
+    Date::setTestNow('2026-11-27 05:10:00');
+    $row = $this->planner->plan($user, $instant, new ListingPointer(100001, null, null), now());
+
+    expect(RadarOutboxItem::query()->count())->toBe(1)
+        ->and($row?->radar_id)->toBe($instant->id)
+        ->and($row?->kind)->toBe(OutboxKind::Instant)
+        ->and($row?->matched_at->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($row?->release_at->toDateTimeString())->toBe('2026-11-27 05:10:00');
+    Event::assertDispatchedTimes(DeliveryDue::class, 1);
+});
+
+it('upgrades a pending digest row in quiet hours to be held until their end', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser([23, 8], [9]);
+    $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => 'digest']), new ListingPointer(100001, null, null), now());
+
+    $row = $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
+
+    expect($row?->kind)->toBe(OutboxKind::QuietHold)
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-28 03:00:00');
+});
+
+it('keeps the row of the first radar when the second one does not win', function (string $first, string $second): void {
+    $user = plannerUser();
+    $older = Radar::factory()->for($user)->create(['mode' => $first]);
+    $this->planner->plan($user, $older, new ListingPointer(100001, null, null), now());
+    $before = RadarOutboxItem::query()->sole()->toArray();
+
+    $row = $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => $second]), new ListingPointer(100001, null, null), now()->addMinute());
+
+    expect($row)->toBeNull()
+        ->and(RadarOutboxItem::query()->sole()->toArray())->toBe($before)
+        ->and($before['radar_id'])->toBe($older->id);
+})->with([
+    'instant, then digest' => ['instant', 'digest'],
+    'instant, then instant' => ['instant', 'instant'],
+    'digest, then digest' => ['digest', 'digest'],
+]);
+
+it('does not upgrade a digest row that is claimed, sent or failed', function (array $state): void {
+    $user = plannerUser();
+    $digest = Radar::factory()->for($user)->create(['mode' => 'digest']);
+    RadarOutboxItem::factory()->radar($digest)->held(OutboxKind::Digest, now()->addHour())->create(['listing_number' => 100001, ...$state]);
+
+    $row = $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
+
+    expect($row)->toBeNull()
+        ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::Digest)
+        ->and(RadarOutboxItem::query()->sole()->radar_id)->toBe($digest->id);
+    Event::assertNotDispatched(DeliveryDue::class);
+})->with([
+    'claimed' => [['claimed_at' => '2026-11-27 04:59:00']],
+    'sent' => [['sent_at' => '2026-11-27 04:59:00']],
+    'failed' => [['failed_at' => '2026-11-27 04:59:00', 'fail_reason' => 'blocked']],
+]);
+
+it('plans nothing for a pair whose row failed, until radar:prune removes the row', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+    RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001, 'failed_at' => now()->subDay(), 'fail_reason' => 'blocked']);
+
+    expect($this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now()))->toBeNull()
+        ->and(RadarOutboxItem::query()->sole()->failed_at)->not->toBeNull();
+});
+
+it('raises DeliveryDue only after the transaction commits', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+
+    DB::transaction(function () use ($user, $radar): void {
+        $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+
+        Event::assertNotDispatched(DeliveryDue::class);
+    });
+
+    Event::assertDispatched(DeliveryDue::class, fn (DeliveryDue $event): bool => $event->userId === $user->id);
+});
+
+it('raises no DeliveryDue when the transaction rolls back', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+
+    try {
+        DB::transaction(function () use ($user, $radar): void {
+            $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+
+            throw new RuntimeException('rolled back');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect(RadarOutboxItem::query()->count())->toBe(0);
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('gives every match held over one night the same release time, the key of one digest', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser([23, 8]);
+    $radar = Radar::factory()->for($user)->create();
+    $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+
+    Date::setTestNow('2026-11-28 01:30:00');
+    $this->planner->plan($user, $radar, new ListingPointer(100002, null, null), now());
+
+    expect(RadarOutboxItem::query()->pluck('release_at')->map(fn ($at): string => $at->toDateTimeString())->unique()->values()->all())
+        ->toBe(['2026-11-28 03:00:00']);
+});
+
+it('replans held rows to leave at once when quiet hours are switched off, and says they are due', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser([23, 8]);
+    $radar = Radar::factory()->for($user)->create();
+    $this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now());
+    $this->planner->plan($user, $radar, new ListingPointer(100002, null, null), now());
+
+    Date::setTestNow('2026-11-27 21:00:00');
+    app(SettingsService::class)->patch($user, ['quiet_hours' => null]);
+
+    expect($this->planner->replanForUser($user))->toBe(2)
+        ->and(RadarOutboxItem::query()->pluck('kind')->all())->toBe([OutboxKind::QuietHold, OutboxKind::QuietHold])
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-27 21:00:00')
+        ->and(storedReleaseAt($user, 100002))->toBe('2026-11-27 21:00:00');
+    Event::assertDispatched(DeliveryDue::class, fn (DeliveryDue $event): bool => $event->userId === $user->id);
+});
+
+it('moves due instant rows to the window end when the new quiet hours hold the present moment', function (): void {
+    Date::setTestNow('2026-11-27 20:00:00');
+    $user = plannerUser(null);
+    $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
+    Event::fake([DeliveryDue::class]);
+
+    app(SettingsService::class)->patch($user, ['quiet_hours' => ['from' => 23, 'to' => 8]]);
+
+    expect($this->planner->replanForUser($user))->toBe(1)
+        ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::QuietHold)
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-28 03:00:00');
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('replans digest rows to the next slot of the new digest hours', function (): void {
+    $user = plannerUser([23, 8], [9]);
+    $this->planner->plan($user, Radar::factory()->for($user)->create(['mode' => 'digest']), new ListingPointer(100001, null, null), now());
+    expect(storedReleaseAt($user, 100001))->toBe('2026-11-28 04:00:00');
+
+    app(SettingsService::class)->patch($user, ['digest_hours' => [12, 20]]);
+
+    expect($this->planner->replanForUser($user))->toBe(1)
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-27 07:00:00')
+        ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::Digest);
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('leaves instant rows outside the new quiet hours as they are', function (): void {
+    $user = plannerUser(null);
+    $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
+    Event::fake([DeliveryDue::class]);
+
+    app(SettingsService::class)->patch($user, ['quiet_hours' => ['from' => 23, 'to' => 8]]);
+
+    expect($this->planner->replanForUser($user))->toBe(0)
+        ->and(RadarOutboxItem::query()->sole()->kind)->toBe(OutboxKind::Instant)
+        ->and(storedReleaseAt($user, 100001))->toBe('2026-11-27 05:00:00');
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
+it('leaves fresh claimed, sent and failed rows and the rows of other users alone when replanning', function (): void {
+    Date::setTestNow('2026-11-27 21:00:00');
+    $user = plannerUser(null);
+    $other = plannerUser([23, 8]);
+    $held = now()->addHours(6);
+    foreach ([['claimed_at' => now()->subMinute()], ['sent_at' => now()->subMinute()], ['failed_at' => now()->subMinute(), 'fail_reason' => 'blocked']] as $state) {
+        RadarOutboxItem::factory()->held(OutboxKind::QuietHold, $held)->create(['user_id' => $user->id, ...$state]);
+    }
+    RadarOutboxItem::factory()->held(OutboxKind::QuietHold, $held)->create(['user_id' => $other->id]);
+
+    expect($this->planner->replanForUser($user))->toBe(0)
+        ->and(RadarOutboxItem::query()->pluck('release_at')->map(fn ($at): string => $at->toDateTimeString())->unique()->all())->toBe([$held->toDateTimeString()]);
+});
+
+it('replans a row whose claim went stale, as a row nobody holds', function (): void {
+    Date::setTestNow('2026-11-27 21:00:00');
+    $user = plannerUser(null);
+    RadarOutboxItem::factory()->held(OutboxKind::QuietHold, now()->addHours(6))->create(['user_id' => $user->id, 'claimed_at' => now()->subMinutes(6)]);
+
+    expect($this->planner->replanForUser($user))->toBe(1)
+        ->and(RadarOutboxItem::query()->sole()->release_at->toDateTimeString())->toBe('2026-11-27 21:00:00');
+});

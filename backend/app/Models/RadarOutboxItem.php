@@ -5,9 +5,11 @@ namespace App\Models;
 use App\Enums\Delivery\OutboxKind;
 use Carbon\CarbonImmutable;
 use Database\Factories\RadarOutboxItemFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Config;
 
 /**
  * A row of the radar outbox (WP-46): written by `App\Services\Delivery\DeliveryPlanner` and
@@ -71,6 +73,31 @@ class RadarOutboxItem extends Model
             'failed_at' => 'datetime',
             'attempts' => 'integer',
         ];
+    }
+
+    /**
+     * Only rows still to send: neither sent nor failed, and not held by a claim younger than `delivery.claim_timeout`
+     * at the moment — a claim older than that is the claim of a run that died, and counts as none.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopePending(Builder $query, CarbonImmutable $now): void
+    {
+        $query->whereNull('sent_at')->whereNull('failed_at')->where(function (Builder $claims) use ($now): void {
+            $claims->whereNull('claimed_at')->orWhere('claimed_at', '<=', self::staleBefore($now));
+        });
+    }
+
+    /** Whether the row holds a claim younger than `delivery.claim_timeout` at the moment. */
+    public function isFreshlyClaimed(CarbonImmutable $now): bool
+    {
+        return $this->claimed_at !== null && $this->claimed_at->greaterThan(self::staleBefore($now));
+    }
+
+    /** The moment at or before which a claim has gone stale. */
+    private static function staleBefore(CarbonImmutable $now): CarbonImmutable
+    {
+        return $now->utc()->subSeconds(Config::integer('delivery.claim_timeout'));
     }
 
     /**
