@@ -286,8 +286,9 @@ The package is built as designed, with these points decided in the code (rule 6)
 design above; the AM row is in `docs/ai/reports/phase-3-notes.md` §AM, the developer's decision DEC-113 in
 `docs/migration/decisions/2026-11-28-developer-answers.md`. Two reviews read the whole package on a snapshot with their
 own probes — a security review (3 medium, 4 low, 5 info) and a specification review (1 bug, 5 gaps, 3 nits; 44 of the
-46 test cases of "Tests" covered, the other two added) — and one fix round followed, each fix with a test that failed
-before it; what was not fixed is in the Handoff.
+46 test cases of "Tests" covered, the other two added) — then a fix round, a narrow re-review of every fix (10 closed,
+3 partly; 4 low and 1 info new) and a second fix round; each fix has a test that failed before it, and what was not
+fixed is in the Handoff. The `pgsql` group has a fourth race: five creates at 49 radars make exactly the fiftieth.
 
 **Tables, models and configuration**
 
@@ -327,7 +328,8 @@ before it; what was not fixed is in the Handoff.
   `RadarDeleted` is dispatched inside the delete's transaction (it fires on commit), and forgetting the remembered
   options is guarded the same way.
 - `unhide` goes through `RadarService::unhide()`: the switch, the owner, the per-user lock, the radar as stored, then
-  `RadarHideRuleService::clearAll()` (now internal). `add()` and `addFromListing()` throw `RadarsDisabled` while radars
+  `RadarHideRuleService::clearAll(User, Radar)`, which itself refuses (`RadarsDisabled` while switched off, not found
+  for another user's radar) before any query. `add()` and `addFromListing()` throw `RadarsDisabled` while radars
   are switched off, so no radar row or rule is written then by any caller.
 - A pause of a radar that is already paused answers `ask_found: false` and spends no 24-hour mark (`RadarMutation`'s
   `changed`).
@@ -337,11 +339,16 @@ before it; what was not fixed is in the Handoff.
 - `StarterSelector` reads one page of 20 in a new context with the user (the write's locale and currency, else his
   settings) and runs HOMI's overlay on every driver; each listing a hide rule holds back adds 1 to `hidden_count`,
   counted after the overlay and the delivered set.
-- `RadarRelaxOptions` remembers the offered set (code → filters, as arrays) under `radar:<id>:options`; a filters change
-  forgets it inside the lock, before the commit, and a delete after it. `relax()` resolves the code under the user's
-  lock against the radar as stored, so two overlapping relaxes relax twice, each from the then-current filters; a
-  remembered set costs nothing, and only an expired one is computed again — a source call under the lock. A code whose
-  filters the reference no longer accepts is `422` on `code` like an unknown one.
+- `RadarRelaxOptions` remembers the offered set under `radar:<id>:options` as `{for, options}`: `options` maps code →
+  filters (arrays), `for` names the search it was computed for (`searchKey()`: `filters_hash`, `posted_days`, the
+  polygon digest). A set whose `for` is not the radar's search — written late by an earlier write, kept across a
+  reactivation with new filters, or of an older shape — is never applied: it is computed again. `relax()` reads the
+  radar again and resolves the code outside the lock and any transaction (the only place it may call the source);
+  under the lock it writes only when the stored radar is still the search it resolved from, else it leaves the lock
+  and resolves once more, and a second change meanwhile is `422` on `code`. So two overlapping relaxes relax twice,
+  each from the then-current filters, and no source call runs under the user's lock. A filters change still forgets
+  the set inside the lock, as tidying. A code whose filters the reference no longer accepts is `422` on `code` like an
+  unknown one.
 - A channel rule is stored without `@`, in lower case; `addFromListing()` takes the target `listing_refs` files for the
   listing's survivor.
 
@@ -353,19 +360,27 @@ before it; what was not fixed is in the Handoff.
 - The cache key is
   `radar:previews:v1:<feed>-<count>-<flow drivers>:<filters_hash>:<posted_days>:<polygon digest>:<locale>:<currency>`:
   `filters_hash` leaves `posted_days` out and sorts the polygon's vertices, but the feed, count and flow depend on both
-  (AM-132). The stub scenario is never part of it: off the stub the shared part is asked without one, and with a
-  scenario on a stub driver the cache is neither read nor written, so a client cannot bypass the cache with the
-  header. The entry holds arrays only through the new `ListingSummary::toArray()` (with `toArray()` on `PriceInfo`,
+  (AM-132). The stub scenario is never part of it: the shared part is asked without one unless all three drivers are
+  `stub`, and then, with a scenario set, the cache is neither read nor written — so a client cannot bypass the cache
+  with the header on any driver set that reaches legacy. The entry holds arrays only through the new `ListingSummary::toArray()` (with `toArray()` on `PriceInfo`,
   `GeoPoint` and `SourceRef`), the exact inverse of `fromArray()`, checked over the whole stub catalogue; an entry of
   another shape is a miss, and a failure is never cached. There is no fill lock: the feed page costs what `GET
   /listings` costs on every visit, and the legacy count and flow are single-flight in the driver's own cache (WP-42).
 - A read never moves `hidden_count`: only a starter counts what the rules hold back.
+- `RadarService::find(User, $id)` is the one radar lookup of the API (and of the bot's packages): the radar through
+  the user's relation, a foreign id the `404` of an unknown one in the same single query. The public helpers
+  (`StarterSelector`, `RadarRelaxOptions`, `RadarPreviews::forRadars()`, `rulesFor()`) say they take the user's own
+  radar.
 - At most `radar.preview_max_rounds` (10) source rounds per list, active radars first (the answer keeps creation
   order); a cache hit is no round. The budget is measured on the application clock and checked before each round;
   after a failure, the round cap or the spent budget, every remaining radar that is not cached gets `preview: null`.
   Any error of a round or of one radar's own part (its stored filters, its overlay) is caught there and gives that
   radar `null` (a `SourceUnavailable` silently, any other reported). The drivers are resolved once per list
   (`PreviewRound`).
+
+- **Active twin, by the specification:** a `POST` of a search the user has switched on answers `existing` and
+  writes nothing, also when its `posted_days` or polygon order differs (BR-APP-041, "changes nothing and says so");
+  a paused twin stores the body's filters (re-review N5).
 
 **Controllers and authorisation**
 
@@ -394,7 +409,8 @@ planning) is next in queue order.
    switched to `true` with the bot's radar wizard (WP-54). `RADAR_CREATION_ENABLED` stays **unset** on staging and
    production until WP-57 (DEC-51): until then the list is `[]`, the four writes answer `403 radars_disabled`, and
    `DELETE` works.
-3. **Cache keys** (Redis): `radar:<id>:options` (15 minutes), `radar:previews:v1:…` (`radar.preview_ttl`, 120 s),
+3. **Cache keys** (Redis): `radar:<id>:options` (`{for, options}`, 15 minutes; an entry of the old shape after the
+   deploy is computed again), `radar:previews:v1:…` (`radar.preview_ttl`, 120 s),
    `found:asked:<user id>` (24 hours), and the lock `radar:<user id>` outside PostgreSQL.
 4. **Before WP-57 switches radars on** (from the security review; none can be reached while
    `RADAR_CREATION_ENABLED` is unset): a per-user limiter of preview misses and of the relax options' source calls — a

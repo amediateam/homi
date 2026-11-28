@@ -2312,6 +2312,6 @@ ASSUMPTION_MISMATCH AM-132 (2026-11-28, WP-45):
   vertices) and took the stub scenario out of it (`…:<posted_days>:<polygon digest>:<locale>:<currency>`).
 
 WP-45 reviews: a security review (3 medium, 4 low, 5 info) and a specification review (1 bug, 5 gaps, 3 nits) of the
-whole package on one snapshot, each with its own probes; one fix round of 13 commits, each fix with a test that failed
-before it; the developer's DEC-113 (a total of 50 radars per user) answered the one finding that needed a decision;
+whole package on one snapshot, each with its own probes; a fix round of 13 commits, a narrow re-review of the fixes
+(10 closed, 3 partly, 4 low and 1 info new) and a second round of 6 commits, each fix with a test that failed before it; the developer's DEC-113 (a total of 50 radars per user) answered the one finding that needed a decision;
 what was left is in the spec's "Handoff". Next ids: AM-133, KI-73, DEC-114.
