@@ -299,6 +299,39 @@ it('sends nothing inside quiet hours when a back-off or a late run reaches them,
     expect($this->sender->sent())->toBe([['digest', $this->user->id, [$backedOff->id, $late->id]]]);
 });
 
+it('sends at most 20 messages in one run and runs again a second later for the rest', function (): void {
+    $rows = array_map(fn (int $n): RadarOutboxItem => deliveryRow($this->radar, 100000 + $n, '2026-11-27 04:'.str_pad((string) $n, 2, '0', STR_PAD_LEFT).':00'), range(1, 21));
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toHaveCount(20)
+        ->and($rows[20]->fresh()?->sent_at)->toBeNull();
+    Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 1);
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toHaveCount(21)
+        ->and($rows[20]->fresh()?->sent_at)->not->toBeNull();
+    Queue::assertPushed(DeliverRadarItems::class, 1);
+});
+
+it('puts at most 50 items in one digest; the rest of the slot leave in the next run, a second later', function (): void {
+    $rows = array_map(fn (int $n): RadarOutboxItem => deliveryRow($this->radar, 100000 + $n, CarbonImmutable::parse('2026-11-26 20:00:00')->addSeconds($n)->toDateTimeString(), [
+        'kind' => OutboxKind::QuietHold, 'release_at' => '2026-11-27 04:00:00',
+    ]), range(1, 51));
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, array_slice(rowIds($rows), 0, 50)]])
+        ->and($rows[50]->fresh()?->claimed_at)->toBeNull()
+        ->and($rows[50]->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 04:00:00');
+    Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 1);
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent()[1] ?? null)->toBe(['digest', $this->user->id, [$rows[50]->id]]);
+});
+
 it('claims nothing while matching is off, so the items wait untouched', function (): void {
     config(['radar.matching_enabled' => false]);
     $row = deliveryRow($this->radar, 100001, '2026-11-27 04:59:00');

@@ -35,6 +35,12 @@ use Throwable;
  *   `unknown_outcome` with its ledger row kept, so it never leaves twice (at most once, DEC-114), and the exception
  *   fails the job (one try) for the failed-jobs record.
  *
+ * A run is bounded: at most `delivery.sends_per_run` (20) sends, each one card or one digest of at most
+ * `delivery.digest_max_items` (50) items, the oldest matches first. When more is due than one run takes — further sends,
+ * or the rest of a large slot, which stays due as it is — the job dispatches itself again with a delay of a second,
+ * so a user's backlog never runs into the timeout (a run killed there would leave claims to settle as unknown
+ * outcomes).
+ *
  * Right before the sender is called, `markSending()` stamps every item of the send in one statement. A run that dies
  * before that leaves stale claims without the stamp, which a later run claims again; one that dies during or after the
  * send (killed, or `markSent()` failing) leaves them stamped, and the next claim fails them as `unknown_outcome`.
@@ -83,7 +89,15 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        foreach (self::sends($outbox->dueFor($user, CarbonImmutable::now())) as $items) {
+        ['sends' => $sends, 'more' => $more] = self::sends($outbox->dueFor($user, CarbonImmutable::now()), max(1, Config::integer('delivery.digest_max_items')));
+        $budget = max(1, Config::integer('delivery.sends_per_run'));
+
+        if (count($sends) > $budget) {
+            $sends = array_slice($sends, 0, $budget);
+            $more = true;
+        }
+
+        foreach ($sends as $items) {
             $claimed = array_values(array_filter($items, fn (OutboxItem $item): bool => $outbox->claim($item)));
 
             if ($claimed === []) {
@@ -126,19 +140,24 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $outbox->markSent($item, $message->chatId, $message->messageId);
             }
         }
+
+        if ($more) {
+            self::dispatch($this->userId)->delay(1);
+        }
     }
 
     /**
      * The sends of the due items, in the order of their first match: one per instant item, one per release time of the
-     * held and digest items.
+     * held and digest items with at most `$digestMax` of them; `more` when a slot had more items than that.
      *
      * @param  Collection<int, OutboxItem>  $items  in the order of their match
-     * @return list<list<OutboxItem>>
+     * @return array{sends: list<list<OutboxItem>>, more: bool}
      */
-    private static function sends(Collection $items): array
+    private static function sends(Collection $items, int $digestMax): array
     {
         $sends = [];
         $slots = [];
+        $more = false;
 
         foreach ($items as $item) {
             if (! $item->kind->isHeld()) {
@@ -154,9 +173,15 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $sends[] = [];
             }
 
+            if (count($sends[$slots[$slot]]) >= $digestMax) {
+                $more = true;
+
+                continue;
+            }
+
             $sends[$slots[$slot]][] = $item;
         }
 
-        return $sends;
+        return ['sends' => $sends, 'more' => $more];
     }
 }

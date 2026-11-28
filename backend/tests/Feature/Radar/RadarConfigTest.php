@@ -107,5 +107,7 @@ it('has every key of the delivery design with its value (WP-46)', function (): v
         'retry_minutes' => [1, 5, 15],
         'max_attempts' => 5,
         'outbox_retention_days' => 30,
+        'sends_per_run' => 20,
+        'digest_max_items' => 50,
     ]);
 });
