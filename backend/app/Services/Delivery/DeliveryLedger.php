@@ -8,6 +8,7 @@ use App\Models\RadarDelivery;
 use App\Models\User;
 use App\Services\Delivery\Contracts\DeliveredSet;
 use App\Services\Listings\ListingPointer;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The delivered set (WP-46; task `KV-BE-109`, BR-DATA-016): which listings a user has received in the chat from any of
@@ -17,6 +18,11 @@ use App\Services\Listings\ListingPointer;
  *
  * - `claim()` is the atomic "send it now": an insert that ignores the unique (`user_id`, `listing_number`), true only
  *   for the caller whose row went in. A retry, a duplicate job or a second radar finds the row and gets false.
+ * - A starter claim (origin `starter`, the bot's wizard, WP-54) takes the pair's lock first (`lockPair()`, a
+ *   transaction-scoped advisory lock on PostgreSQL), which `RadarMatcher` takes around its read of this set and its
+ *   plan of the pair: a poll that meets a starter claim not yet committed waits for it, finds the row and plans
+ *   nothing. The outbox's own claim takes no such lock: it holds the outbox row, which a plan of the same pair waits
+ *   for, so taking the lock too could deadlock; and its pair is planned already.
  * - `release()` removes a claim while no message exists for it (the send failed before any message, or is retried
  *   later), so a later claim can deliver; a row with a message is never released.
  * - `attachMessage()` stores the chat and message of the send on the claim.
@@ -53,19 +59,27 @@ final readonly class DeliveryLedger implements DeliveredSet
      */
     public function claim(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool
     {
-        $channel = $listing->channel !== null && mb_strlen($listing->channel) <= self::MAX_CHANNEL ? $listing->channel : null;
+        if ($origin === DeliveryOrigin::Starter) {
+            return DB::transaction(function () use ($user, $listing, $radar, $origin): bool {
+                self::lockPair($user->id, $listing->number);
 
-        return RadarDelivery::query()->insertOrIgnore([
-            'user_id' => $user->id,
-            'listing_number' => $listing->number,
-            'source_channel' => $channel,
-            'source_post_id' => $channel === null ? null : $listing->postId,
-            'first_radar_id' => $radar?->id,
-            'origin' => $origin->value,
-            'chat_id' => null,
-            'message_id' => null,
-            'delivered_at' => now()->utc(),
-        ]) === 1;
+                return $this->insert($user, $listing, $radar, $origin);
+            });
+        }
+
+        return $this->insert($user, $listing, $radar, $origin);
+    }
+
+    /**
+     * Serialises the planning and the starter claim of one user's listing until the open transaction ends: an
+     * advisory transaction lock on PostgreSQL; nothing elsewhere (the SQLite tests run in one process). Called inside a
+     * transaction only.
+     */
+    public static function lockPair(int $userId, int $number): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ["delivery:{$userId}:{$number}"]);
+        }
     }
 
     /** Stores the message of the send on the user's claim of the listing; nothing when he has none. */
@@ -79,5 +93,22 @@ final readonly class DeliveryLedger implements DeliveredSet
     public function release(User $user, int $number): bool
     {
         return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')->delete() > 0;
+    }
+
+    private function insert(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool
+    {
+        $channel = $listing->channel !== null && mb_strlen($listing->channel) <= self::MAX_CHANNEL ? $listing->channel : null;
+
+        return RadarDelivery::query()->insertOrIgnore([
+            'user_id' => $user->id,
+            'listing_number' => $listing->number,
+            'source_channel' => $channel,
+            'source_post_id' => $channel === null ? null : $listing->postId,
+            'first_radar_id' => $radar?->id,
+            'origin' => $origin->value,
+            'chat_id' => null,
+            'message_id' => null,
+            'delivered_at' => now()->utc(),
+        ]) === 1;
     }
 }
