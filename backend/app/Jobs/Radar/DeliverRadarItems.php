@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Jobs\Radar;
+
+use App\Exceptions\Delivery\SendDeferred;
+use App\Exceptions\Delivery\SendFailed;
+use App\Models\User;
+use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Delivery\Contracts\RadarSender;
+use App\Services\Delivery\NullRadarSender;
+use App\Services\Delivery\OutboxItem;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Collection;
+
+/**
+ * Sends one user's due radar items through the bound `RadarSender` (WP-46; the sender is WP-57's). It reads
+ * `RadarOutbox::dueFor()` and goes through the sends in the order of their first match: each `instant` item is one
+ * card (`sendCard()`); the `quiet_hold` and `digest` items that share a release time are one digest
+ * (`sendDigest()`) — one digest per user and slot. Every item is claimed right before its send (an item the claim
+ * refuses, ineligible or a duplicate, is left out; a send with no item left is skipped) and marked after it:
+ *
+ * - success: `markSent()` with the message, for every item of the send;
+ * - `SendFailed`: `markFailed()` with its reason and permanence for every item of the send; the loop goes on;
+ * - `SendDeferred` (caught before `SendFailed`, its parent): `defer()` every item of the send by `retryIn` seconds
+ *   without an attempt, stop the loop for this user and dispatch the job again with that delay, so pacing never uses
+ *   up attempts;
+ * - any other exception fails the job (one try); the items it claimed are re-claimed by a later run once their claim
+ *   has gone stale (`delivery.claim_timeout`).
+ *
+ * With `NullRadarSender` bound (until WP-57) it returns before reading anything, so nothing is claimed and the items
+ * wait untouched. It carries the internal user id, not the model, and stops when the user is gone (an erased user
+ * leaves no job that recreates rows, `15` §3.6 row 9). Queue `notifications`: outbound sends must not wait behind
+ * incoming updates on `telegram`. Unique per user only until it is processed (`ShouldBeUniqueUntilProcessing`): with
+ * plain `ShouldBeUnique` the lock would be held until `handle()` returns (`CallQueuedHandler`), so the job's own
+ * re-dispatch after a deferral would be dropped silently. Two runs for one user may then overlap — one re-dispatched,
+ * one of `radar:release` — and the claim per item makes that harmless. The timeout (50 s) stays below the 60 s of the
+ * `notifications` supervisor and the 90 s `retry_after` of the connection, and far below `delivery.claim_timeout`, so a
+ * claim only goes stale once its run is surely gone.
+ */
+class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 1;
+
+    public int $timeout = 50;
+
+    /** How long the lock of a waiting job may outlive a job that was never processed. */
+    public int $uniqueFor = 600;
+
+    public function __construct(public readonly int $userId)
+    {
+        $this->onQueue('notifications');
+    }
+
+    public function uniqueId(): string
+    {
+        return (string) $this->userId;
+    }
+
+    public function handle(RadarOutbox $outbox, RadarSender $sender): void
+    {
+        if ($sender instanceof NullRadarSender) {
+            return;
+        }
+
+        $user = User::query()->find($this->userId);
+
+        if ($user === null) {
+            return;
+        }
+
+        foreach (self::sends($outbox->dueFor($user, CarbonImmutable::now())) as $items) {
+            $claimed = array_values(array_filter($items, fn (OutboxItem $item): bool => $outbox->claim($item)));
+
+            if ($claimed === []) {
+                continue;
+            }
+
+            try {
+                $message = $claimed[0]->kind->isHeld() ? $sender->sendDigest($user, $claimed) : $sender->sendCard($user, $claimed[0]);
+            } catch (SendDeferred $deferred) {
+                foreach ($claimed as $item) {
+                    $outbox->defer($item, $deferred->retryIn);
+                }
+
+                self::dispatch($this->userId)->delay(max(1, $deferred->retryIn));
+
+                return;
+            } catch (SendFailed $failed) {
+                foreach ($claimed as $item) {
+                    $outbox->markFailed($item, $failed->reason, $failed->permanent);
+                }
+
+                continue;
+            }
+
+            foreach ($claimed as $item) {
+                $outbox->markSent($item, $message->chatId, $message->messageId);
+            }
+        }
+    }
+
+    /**
+     * The sends of the due items, in the order of their first match: one per instant item, one per release time of the
+     * held and digest items.
+     *
+     * @param  Collection<int, OutboxItem>  $items  in the order of their match
+     * @return list<list<OutboxItem>>
+     */
+    private static function sends(Collection $items): array
+    {
+        $sends = [];
+        $slots = [];
+
+        foreach ($items as $item) {
+            if (! $item->kind->isHeld()) {
+                $sends[] = [$item];
+
+                continue;
+            }
+
+            $slot = $item->releaseAt->getTimestamp();
+
+            if (! isset($slots[$slot])) {
+                $slots[$slot] = count($sends);
+                $sends[] = [];
+            }
+
+            $sends[$slots[$slot]][] = $item;
+        }
+
+        return $sends;
+    }
+}

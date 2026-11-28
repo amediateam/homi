@@ -1,0 +1,258 @@
+<?php
+
+use App\Enums\Delivery\DeliveryOrigin;
+use App\Enums\Delivery\OutboxKind;
+use App\Events\Delivery\DeliveryDue;
+use App\Exceptions\Delivery\SendDeferred;
+use App\Exceptions\Delivery\SendFailed;
+use App\Jobs\Listings\ResolveListingRef;
+use App\Jobs\Radar\DeliverRadarItems;
+use App\Models\HiddenListing;
+use App\Models\Radar;
+use App\Models\RadarDelivery;
+use App\Models\RadarOutboxItem;
+use App\Models\User;
+use App\Models\UserSetting;
+use App\Services\Delivery\Contracts\RadarSender;
+use App\Services\Delivery\DeliveryPlanner;
+use App\Services\Delivery\NullRadarSender;
+use App\Services\Listings\ListingPointer;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeRadarSender;
+
+/*
+ * WP-46, step 5: `DeliverRadarItems` works off one user's due outbox items through the bound `RadarSender` — instant
+ * items one card each, the held and digest items of one release time one digest — claiming each item right before its
+ * send and marking it after. `SendFailed` fails or backs off the items of that send and the loop goes on;
+ * `SendDeferred` defers them without an attempt, stops the loop and dispatches the job again after the delay. With the
+ * null sender of this package it claims nothing. `DeliveryDue` dispatches it through `DispatchDeliveryOnDue`.
+ */
+
+beforeEach(function (): void {
+    Date::setTestNow('2026-11-27 05:00:00');
+    config(['radar.require_chat' => false]);
+    Queue::fake();
+    $this->sender = FakeRadarSender::bind();
+    $this->user = User::factory()->create();
+    $this->radar = Radar::factory()->for($this->user)->create();
+});
+
+/** Runs the job of the user as a worker would, after the queue handed it over. */
+function deliverRadarItems(int $userId): void
+{
+    app()->call([new DeliverRadarItems($userId), 'handle']);
+}
+
+/** @param  array<string, mixed>  $attributes */
+function deliveryRow(Radar $radar, int $number, string $matchedAt, array $attributes = []): RadarOutboxItem
+{
+    return RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => $number, 'matched_at' => $matchedAt, ...$attributes]);
+}
+
+/** @param  list<RadarOutboxItem>  $rows */
+function heldRows(Radar $radar, array $numbers, string $releaseAt, OutboxKind $kind = OutboxKind::QuietHold): array
+{
+    return array_map(fn (int $number): RadarOutboxItem => deliveryRow($radar, $number, '2026-11-26 20:'.str_pad((string) ($number % 60), 2, '0', STR_PAD_LEFT).':00', ['kind' => $kind, 'release_at' => $releaseAt]), $numbers);
+}
+
+/** @param  list<RadarOutboxItem>  $rows */
+function rowIds(array $rows): array
+{
+    return array_map(fn (RadarOutboxItem $row): int => $row->id, $rows);
+}
+
+it('is a job of the notifications queue that carries the user id and is unique until it is processed', function (): void {
+    $job = new DeliverRadarItems($this->user->id);
+
+    expect($job)->toBeInstanceOf(ShouldQueue::class)
+        ->and($job)->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class)
+        ->and($job)->toBeInstanceOf(ShouldBeUnique::class)
+        ->and($job->queue)->toBe('notifications')
+        ->and($job->userId)->toBe($this->user->id)
+        ->and($job->uniqueId())->toBe((string) $this->user->id)
+        ->and($job->tries)->toBe(1)
+        ->and($job->timeout)->toBeLessThan(60)
+        ->and($job->uniqueFor)->toBeGreaterThan(0)
+        ->and(serialize($job))->not->toContain('App\\Models\\User');
+});
+
+it('sends two instant items as two cards, in the order of their match, and marks them sent', function (): void {
+    $later = deliveryRow($this->radar, 100001, '2026-11-27 04:50:00');
+    $earlier = deliveryRow($this->radar, 100002, '2026-11-27 04:40:00');
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([
+        ['card', $this->user->id, [$earlier->id]],
+        ['card', $this->user->id, [$later->id]],
+    ])
+        ->and(RadarOutboxItem::query()->whereNull('sent_at')->count())->toBe(0)
+        ->and(RadarDelivery::query()->orderBy('message_id')->pluck('listing_number')->all())->toBe([100002, 100001])
+        ->and(RadarDelivery::query()->pluck('chat_id')->unique()->all())->toBe([FakeRadarSender::CHAT_BASE + $this->user->id])
+        ->and(RadarDelivery::query()->pluck('origin')->unique()->all())->toBe([DeliveryOrigin::Instant]);
+});
+
+it('sends the three held items of one release time as one digest with the three items', function (): void {
+    $rows = heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 03:00:00');
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, rowIds($rows)]])
+        ->and(RadarOutboxItem::query()->whereNotNull('sent_at')->count())->toBe(3)
+        ->and(RadarDelivery::query()->pluck('message_id')->unique()->count())->toBe(1)
+        ->and(RadarDelivery::query()->pluck('origin')->unique()->all())->toBe([DeliveryOrigin::Digest]);
+});
+
+it('sends one digest per release time, held and digest items together, and the cards between them in the order of their match', function (): void {
+    $night = heldRows($this->radar, [100001, 100002], '2026-11-27 03:00:00');
+    $nightDigest = deliveryRow($this->radar, 100003, '2026-11-26 20:50:00', ['kind' => OutboxKind::Digest, 'release_at' => '2026-11-27 03:00:00']);
+    $card = deliveryRow($this->radar, 100004, '2026-11-27 03:30:00');
+    $morning = deliveryRow($this->radar, 100005, '2026-11-27 03:40:00', ['kind' => OutboxKind::Digest, 'release_at' => '2026-11-27 04:00:00']);
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([
+        ['digest', $this->user->id, [...rowIds($night), $nightDigest->id]],
+        ['card', $this->user->id, [$card->id]],
+        ['digest', $this->user->id, [$morning->id]],
+    ]);
+});
+
+it('leaves an ineligible item out of its digest and fails it as ineligible', function (): void {
+    $rows = heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 03:00:00');
+    HiddenListing::factory()->create(['user_id' => $this->user->id, 'listing_number' => 100002]);
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, [$rows[0]->id, $rows[2]->id]]])
+        ->and($rows[1]->fresh()?->fail_reason)->toBe('ineligible');
+});
+
+it('sends nothing for a send whose items are all refused', function (): void {
+    deliveryRow($this->radar, 100001, '2026-11-27 04:50:00');
+    HiddenListing::factory()->create(['user_id' => $this->user->id, 'listing_number' => 100001]);
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->calls)->toBe([]);
+});
+
+it('backs off a transient failure and goes on with the next item', function (): void {
+    $first = deliveryRow($this->radar, 100001, '2026-11-27 04:40:00');
+    $second = deliveryRow($this->radar, 100002, '2026-11-27 04:50:00');
+    $this->sender->failNext(new SendFailed('timeout', permanent: false));
+
+    deliverRadarItems($this->user->id);
+
+    expect($first->fresh()?->attempts)->toBe(1)
+        ->and($first->fresh()?->release_at?->toDateTimeString())->toBe('2026-11-27 05:01:00')
+        ->and($first->fresh()?->sent_at)->toBeNull()
+        ->and($first->fresh()?->failed_at)->toBeNull()
+        ->and($second->fresh()?->sent_at)->not->toBeNull()
+        ->and($this->sender->sent())->toBe([['card', $this->user->id, [$second->id]]])
+        ->and(RadarDelivery::query()->pluck('listing_number')->all())->toBe([100002]);
+});
+
+it('fails a permanent failure and goes on with the next item', function (): void {
+    $first = deliveryRow($this->radar, 100001, '2026-11-27 04:40:00');
+    $second = deliveryRow($this->radar, 100002, '2026-11-27 04:50:00');
+    $this->sender->failNext(new SendFailed('bot_blocked', permanent: true));
+
+    deliverRadarItems($this->user->id);
+
+    expect($first->fresh()?->failed_at)->not->toBeNull()
+        ->and($first->fresh()?->fail_reason)->toBe('bot_blocked')
+        ->and($second->fresh()?->sent_at)->not->toBeNull()
+        ->and(RadarDelivery::query()->pluck('listing_number')->all())->toBe([100002]);
+});
+
+it('fails or backs off every item of a digest whose send failed', function (bool $permanent): void {
+    heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 03:00:00');
+    $this->sender->failNext(new SendFailed('server_error', $permanent));
+
+    deliverRadarItems($this->user->id);
+
+    expect(RadarOutboxItem::query()->pluck('attempts')->all())->toBe([1, 1, 1])
+        ->and(RadarOutboxItem::query()->whereNotNull('failed_at')->count())->toBe($permanent ? 3 : 0)
+        ->and(RadarOutboxItem::query()->whereNotNull('sent_at')->count())->toBe(0)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+})->with(['transient' => false, 'permanent' => true]);
+
+it('defers a card on SendDeferred without an attempt, stops for the user and runs again after the delay', function (): void {
+    $first = deliveryRow($this->radar, 100001, '2026-11-27 04:40:00');
+    $second = deliveryRow($this->radar, 100002, '2026-11-27 04:50:00');
+    $this->sender->failNext(new SendDeferred(30));
+
+    deliverRadarItems($this->user->id);
+
+    expect($first->fresh()?->release_at?->toDateTimeString())->toBe('2026-11-27 05:00:30')
+        ->and($first->fresh()?->attempts)->toBe(0)
+        ->and($first->fresh()?->claimed_at)->toBeNull()
+        ->and($first->fresh()?->failed_at)->toBeNull()
+        ->and($second->fresh()?->claimed_at)->toBeNull()
+        ->and($second->fresh()?->sent_at)->toBeNull()
+        ->and(count($this->sender->calls))->toBe(1)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+    Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 30);
+});
+
+it('defers every item of a digest group on SendDeferred', function (): void {
+    heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 03:00:00');
+    $this->sender->failNext(new SendDeferred(120, 'flood_wait'));
+
+    deliverRadarItems($this->user->id);
+
+    expect(RadarOutboxItem::query()->pluck('release_at')->map(fn ($at): string => $at->toDateTimeString())->unique()->all())->toBe(['2026-11-27 05:02:00'])
+        ->and(RadarOutboxItem::query()->pluck('attempts')->all())->toBe([0, 0, 0])
+        ->and(RadarOutboxItem::query()->whereNotNull('claimed_at')->count())->toBe(0)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+    Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 120);
+});
+
+it('claims nothing while the null sender is bound', function (): void {
+    app()->instance(RadarSender::class, new NullRadarSender);
+    $row = deliveryRow($this->radar, 100001, '2026-11-27 04:40:00');
+    $before = $row->fresh()?->toArray();
+
+    deliverRadarItems($this->user->id);
+
+    expect($row->fresh()?->toArray())->toBe($before)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+});
+
+it('stops when the user is gone', function (): void {
+    deliverRadarItems($this->user->id + 1000);
+
+    expect($this->sender->calls)->toBe([]);
+});
+
+it('sends only the items of its own user', function (): void {
+    $other = Radar::factory()->create();
+    deliveryRow($other, 100001, '2026-11-27 04:40:00');
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->calls)->toBe([]);
+});
+
+it('answers DeliveryDue with the delivery job of the user, once while one is waiting', function (): void {
+    DeliveryDue::dispatch($this->user->id);
+    DeliveryDue::dispatch($this->user->id);
+
+    Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id);
+    Queue::assertPushed(DeliverRadarItems::class, 1);
+});
+
+it('delivers a planned instant match through DeliveryDue, the queue and the sender', function (): void {
+    Queue::fake([ResolveListingRef::class]);
+    UserSetting::factory()->for($this->user)->create(['quiet_start' => null, 'quiet_end' => null]);
+
+    $row = app(DeliveryPlanner::class)->plan($this->user, $this->radar, new ListingPointer(100001, 'kvartiry_tashkent', 501), now());
+
+    expect($this->sender->sent())->toBe([['card', $this->user->id, [$row?->id]]])
+        ->and($row?->fresh()?->sent_at)->not->toBeNull();
+});

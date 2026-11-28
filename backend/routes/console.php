@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Mini App tokens expire after a day (WP-40, config/access.php); their rows go a day after that.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+// Radar delivery (WP-46): the users with outbox items due by the database clock get their delivery job.
+Schedule::command('radar:release')->everyMinute()->withoutOverlapping()->onOneServer();
