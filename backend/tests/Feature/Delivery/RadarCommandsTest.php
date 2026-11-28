@@ -109,6 +109,7 @@ it('is scheduled every minute, without overlapping, on one server', function ():
     expect($event)->not->toBeNull()
         ->and($event?->expression)->toBe('* * * * *')
         ->and($event?->withoutOverlapping)->toBeTrue()
+        ->and($event?->expiresAt)->toBe(10)
         ->and($event?->onOneServer)->toBeTrue();
 });
 
@@ -272,6 +273,7 @@ it('schedules radar:poll every minute, without overlapping, on one server', func
     expect($event)->not->toBeNull()
         ->and($event?->expression)->toBe('* * * * *')
         ->and($event?->withoutOverlapping)->toBeTrue()
+        ->and($event?->expiresAt)->toBe(10)
         ->and($event?->onOneServer)->toBeTrue();
 });
 
@@ -356,5 +358,6 @@ it('schedules radar:prune daily at 04:10 Tashkent time, without overlapping, on 
         ->and($event?->expression)->toBe('10 4 * * *')
         ->and($event?->timezone)->toBe('Asia/Tashkent')
         ->and($event?->withoutOverlapping)->toBeTrue()
+        ->and($event?->expiresAt)->toBe(60)
         ->and($event?->onOneServer)->toBeTrue();
 });
