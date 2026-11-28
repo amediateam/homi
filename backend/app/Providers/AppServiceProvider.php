@@ -9,7 +9,11 @@ use App\Http\OpenApi\RelativeServer;
 use App\Models\User;
 use App\Services\Access\RateLimits;
 use App\Services\Delivery\Contracts\DeliveredSet;
+use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Delivery\Contracts\RadarSender;
+use App\Services\Delivery\DatabaseRadarOutbox;
 use App\Services\Delivery\DeliveryLedger;
+use App\Services\Delivery\NullRadarSender;
 use App\Services\Identity\TelegramInitDataVerifier;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Sources\SourceContext;
@@ -46,6 +50,10 @@ class AppServiceProvider extends ServiceProvider
 
         // The starter of WP-45 asks the delivered set of WP-46.
         $this->app->bind(DeliveredSet::class, DeliveryLedger::class);
+
+        // The radar outbox (WP-46); no sender until the bot's sending package (WP-57) binds its own here.
+        $this->app->bind(RadarOutbox::class, DatabaseRadarOutbox::class);
+        $this->app->bind(RadarSender::class, NullRadarSender::class);
 
         // Built on each resolution, so the token and the window are read from the configuration of the moment.
         $this->app->bind(TelegramInitDataVerifier::class, fn (Application $app): TelegramInitDataVerifier => new TelegramInitDataVerifier(

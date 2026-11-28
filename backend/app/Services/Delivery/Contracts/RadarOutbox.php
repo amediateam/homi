@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Services\Delivery\Contracts;
+
+use App\Models\User;
+use App\Services\Delivery\OutboxItem;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
+
+/**
+ * The radar outbox as the delivery job sees it (WP-46): the seam between HOMI's planning and the bot's sender (WP-57).
+ * An item is "pending" while it is neither sent nor failed and no claim younger than `delivery.claim_timeout` holds
+ * it; it is due once its release time has come. Bound to `App\Services\Delivery\DatabaseRadarOutbox`.
+ */
+interface RadarOutbox
+{
+    /**
+     * The users with a due item, each once, by user id. `$now` is the database's clock (`DatabaseClock`), which the
+     * caller reads, so workers whose clocks drift agree on what is due.
+     *
+     * @return LazyCollection<int, int>
+     */
+    public function dueUsers(CarbonImmutable $now): LazyCollection;
+
+    /**
+     * The user's due items, in the order of their match.
+     *
+     * @return Collection<int, OutboxItem>
+     */
+    public function dueFor(User $user, CarbonImmutable $now): Collection;
+
+    /**
+     * Claims the item for a send: true when the caller may send it now. Refuses an item that is sent, failed, freshly
+     * claimed or not due; fails an item that is no longer eligible (`ineligible`) or that the user received already
+     * (`duplicate`).
+     */
+    public function claim(OutboxItem $item): bool;
+
+    /** The claimed item was sent as the message. */
+    public function markSent(OutboxItem $item, int $chatId, int $messageId): void;
+
+    /** The send of the claimed item failed: for good, or for now, with a back-off and an attempt counted. */
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent): void;
+
+    /** Pacing: release the claimed item again after `$seconds`; no attempt is counted. */
+    public function defer(OutboxItem $item, int $seconds): void;
+}
