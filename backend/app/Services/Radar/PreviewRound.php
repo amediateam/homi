@@ -9,7 +9,8 @@ use App\Services\Sources\SourceContext;
 /**
  * How the shared part of the previews of one `GET /radars?include=previews` is asked (`RadarPreviews`): the three
  * resolved drivers (feed, count, flow), the context without a user they are asked in, and whether the shared cache is
- * read and written (`cached`: false only when a driver is `stub` and a stub scenario is set).
+ * read and written (`cached`: false only when all three drivers are `stub` and a stub scenario is set; the context
+ * carries the scenario only then).
  */
 final readonly class PreviewRound
 {

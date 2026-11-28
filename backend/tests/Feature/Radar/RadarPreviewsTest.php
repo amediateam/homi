@@ -190,6 +190,26 @@ it('leaves the stub scenario out of the shared part when no driver is the stub: 
         ->and($this->source->calls)->toBe([]);
 });
 
+it('ignores the stub scenario unless all three drivers are the stub: a legacy feed with a stub count and flow is served from one round', function (): void {
+    $this->source->count = 2;
+    $this->source->flow = new FlowEstimate(1, 7, []);
+    $legacy = (new FakeListingSource)->withItems([100001 => []]);
+    app()->instance(LegacyListingSource::class, $legacy);
+    $features = config('sources.features');
+    $features['source.listings.feed']['default'] = ['*' => 'legacy'];
+    config(['sources.features' => $features]);
+    $radar = Radar::factory()->for($this->user)->create();
+
+    foreach (['a1', 'a2', 'a3', 'a4', 'a5'] as $scenario) {
+        expect(previewNumbers(previewsOf($this->user, new SourceContext('ru', 'USD', $this->user, $scenario))[$radar->id]))->toBe([100001]);
+    }
+
+    expect(count($legacy->callsOf('feed')))->toBe(1)
+        ->and(count($this->source->callsOf('count')))->toBe(1)
+        ->and(count($this->source->callsOf('flow')))->toBe(1)
+        ->and(array_map(fn (array $call): ?string => $call[2]->scenario, [...$legacy->calls, ...$this->source->calls]))->toBe([null, null, null]);
+});
+
 it('neither reads nor writes the shared cache for a stub scenario, which the stub answers itself', function (): void {
     $radar = Radar::factory()->for($this->user)->create();
     $scenario = new SourceContext('ru', 'USD', $this->user, 'empty_feed');

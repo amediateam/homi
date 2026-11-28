@@ -37,9 +37,10 @@ use Throwable;
  *    user with the same search (RK-25). The key carries what `filters_hash` leaves out but the source reads:
  *    `posted_days` (two radars of one hash with other windows find other listings) and the polygon as drawn
  *    (`<polygon>` is `SearchFilters::polygonDigest()`: the SHA-1 of its vertices in order, or `none`; the hash sorts them). The stub scenario (`X-Stub-Scenario`) is never part of the key, as in
- *    `TranslationService` and `ShareService`: when none of the three drivers is `stub` the shared part is asked
- *    without it, so a client cannot defeat the cache by changing the header; when one is `stub` and a scenario is set,
- *    the cache is neither read nor written and the stub answers the scenario. The entry holds arrays only
+ *    `TranslationService` and `ShareService`: unless all three drivers are `stub` the shared part is asked without
+ *    it, so a client cannot defeat the cache by changing the header (a mixed set's stub methods answer their default
+ *    fixture); when all three are `stub` and a scenario is set, the cache is neither read nor written and the stub
+ *    answers the scenario. The entry holds arrays only
  *    (`ListingSummary::toArray()`, AM-120) and is read back through `fromArray()`; an entry of another shape is a
  *    miss, and a failure is never cached. The drivers are resolved once per list, without a user.
  *    There is no fill lock: the feed page is no more than `GET /listings` asks on every visit, and the legacy count
@@ -101,7 +102,7 @@ final readonly class RadarPreviews
             return array_fill_keys($ids, null);
         }
 
-        $stub = in_array(SourceDriver::Stub, [$feed->driver, $count->driver, $flow->driver], true);
+        $stub = $feed->driver === SourceDriver::Stub && $count->driver === SourceDriver::Stub && $flow->driver === SourceDriver::Stub;
         $round = new PreviewRound(
             $feed,
             $count,
