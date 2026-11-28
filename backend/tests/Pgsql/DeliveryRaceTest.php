@@ -6,6 +6,7 @@ use App\Models\RadarDelivery;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
+use App\Models\UserSetting;
 use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\OutboxItem;
@@ -23,7 +24,8 @@ use Tests\Support\ListingArrays;
  *   re-dispatched after a deferral and a run of `radar:release` may claim the same outbox row at once. Each child
  *   rebuilds the item from its row id and calls `RadarOutbox::claim()`. `claim()` locks the row (`FOR UPDATE`) in its
  *   transaction, so the second claim waits, reads the committed claim and refuses: exactly one run may send, and the
- *   ledger holds one row.
+ *   ledger holds one row. The user has no quiet hours: the claim holds an item inside them, and these children run
+ *   on the real clock.
  * - A radar deleted or paused while a poll fans a listing out: one child holds the delete (or the pause) open in its
  *   transaction for 1.5 s; the other fans out 0.3 s later, so it read the radar in its chunk before the change
  *   committed. Its plan of the pair reads the radar again `FOR SHARE`, waits for the change and finds the radar gone or
@@ -65,6 +67,7 @@ function deliveryClaimTasks(int $rowId, int $count): array
 
 it('lets one of two workers claiming one item win', function (): void {
     $user = User::factory()->create();
+    UserSetting::factory()->for($user)->create(['quiet_start' => null, 'quiet_end' => null]);
     $row = RadarOutboxItem::factory()->radar(Radar::factory()->for($user)->create())->create(['listing_number' => 100001]);
 
     $answers = concurrently(deliveryClaimTasks($row->id, 2));
@@ -78,6 +81,7 @@ it('lets one of two workers claiming one item win', function (): void {
 
 it('lets one of eight workers claiming one item win, and fails none of the others as a duplicate', function (): void {
     $user = User::factory()->create();
+    UserSetting::factory()->for($user)->create(['quiet_start' => null, 'quiet_end' => null]);
     $row = RadarOutboxItem::factory()->radar(Radar::factory()->for($user)->create())->create(['listing_number' => 100001]);
 
     $answers = concurrently(deliveryClaimTasks($row->id, 8));

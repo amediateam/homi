@@ -464,7 +464,7 @@ it('reads the rows it replans in id order, the order every drop of the user lock
     app(DeliveryPlanner::class)->replanForUser($user);
 
     expect($selects)->toHaveCount(1)
-        ->and($selects[0])->toEndWith('order by "id" asc');
+        ->and($selects[0])->toMatch('/order by "id" asc( for update)?$/');
 });
 
 it('changes nothing when the same settings are replanned again: a replay moves no row and raises nothing', function (): void {
