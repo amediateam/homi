@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Jobs\Radar;
+
+use App\Enums\ListingSort;
+use App\Enums\SourceDriver;
+use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\RadarFilterSet;
+use App\Services\Delivery\FilterSetRegistry;
+use App\Services\Delivery\RadarMatcher;
+use App\Services\Search\ListingQuery;
+use App\Services\Sources\Contracts\ListingSource;
+use App\Services\Sources\Data\ListingPage;
+use App\Services\Sources\Data\ListingSummary;
+use App\Services\Sources\SourceContext;
+use App\Services\Sources\SourceManager;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Config;
+
+/**
+ * One poll of one filter set (WP-46, `25` §5): what is new in the listing source for the search, handed to
+ * `RadarMatcher::fanOut()`. Dispatched by `radar:poll`.
+ *
+ * 1. It polls nothing while `radar.matching_enabled` is off, for a set that is gone or that no active radar holds any
+ *    more (`FilterSetRegistry::hasActiveRadar()`; a set left by a replaced or deleted search waits for `radar:prune`),
+ *    or when `source.listings.feed` resolves to `stub` — checked again here, since the driver can change between the
+ *    dispatch and the run: real users never get demo listings (RK-27).
+ * 2. The first page of the feed by `new` (20) for the set's filters (`posted_days` null), in a new
+ *    `SourceContext::system()`: no user, so nothing personal is read, and the legacy client takes it as a background
+ *    call with only its share of the outbound budget (WP-41).
+ * 3. First poll (`baseline_at` null): the page's numbers become the ring, newest first; nothing is matched — the past
+ *    is the starter's (WP-45).
+ * 4. Later polls: the numbers not in the ring (`seen_numbers`) are new. While every number of a page is new and a next
+ *    page exists, the next page is read, up to `radar.poll_max_pages` (3) pages; older listings beyond them are not
+ *    matched. Only new listings are matched; a changed price of a seen one is not (Q-API-027).
+ * 5. The new listings are fanned out oldest first. After each one the ring is saved with it at the head (cut to
+ *    `radar.seen_ring`, 200), so a poll that dies midway — one try, 60 s — has its fanned-out listings in the ring and
+ *    the next poll fans out only the rest (a fan-out replayed after a death is harmless: every write is on a unique
+ *    pair). Then `last_polled_at` and `failures` 0.
+ * 6. `SourceUnavailable` on any page (the legacy breaker included): nothing is matched, the ring stays, `failures` + 1
+ *    and the next poll after `poll_interval × 2^failures` seconds, at most an hour; the job ends normally, so no failed
+ *    job is left. `radar:poll` has already moved `next_poll_at` by the interval for a run that succeeds.
+ *
+ * It carries the set's key, not the model, and reads the set when it runs. Queue `radar`; unique per key for 300 s
+ * (`ShouldBeUnique`: a dispatch while the set's last poll waits or runs is dropped); one try; 60 s.
+ */
+class PollFilterSet implements ShouldBeUnique, ShouldQueue
+{
+    use Queueable;
+
+    /** The feed page the poll reads (`25` §5: one page of 20). */
+    private const int PAGE = 20;
+
+    /** The longest back-off of a failing set (s). */
+    private const int MAX_BACK_OFF = 3600;
+
+    /** The largest stored failure count (`radar_filter_sets.failures`, a small integer). */
+    private const int MAX_FAILURES = 32767;
+
+    public int $tries = 1;
+
+    public int $timeout = 60;
+
+    public int $uniqueFor = 300;
+
+    public function __construct(public readonly string $setKey)
+    {
+        $this->onQueue('radar');
+    }
+
+    public function uniqueId(): string
+    {
+        return $this->setKey;
+    }
+
+    public function handle(SourceManager $sources, RadarMatcher $matcher, FilterSetRegistry $registry): void
+    {
+        if (! Config::boolean('radar.matching_enabled')) {
+            return;
+        }
+
+        $set = RadarFilterSet::query()->find($this->setKey);
+
+        if ($set === null || ! $registry->hasActiveRadar($set)) {
+            return;
+        }
+
+        $now = CarbonImmutable::now()->utc();
+        $context = SourceContext::system();
+
+        try {
+            $resolved = $sources->listings('source.listings.feed', $context);
+
+            if ($resolved->driver === SourceDriver::Stub) {
+                return;
+            }
+
+            $first = $this->page($resolved->source, $set, null, $context);
+
+            if ($set->baseline_at === null) {
+                $set->forceFill([
+                    'seen_numbers' => $this->ring(array_map(fn (ListingSummary $item): int => $item->number, $first->items), []),
+                    'baseline_at' => $now,
+                    'last_polled_at' => $now,
+                    'failures' => 0,
+                ])->save();
+
+                return;
+            }
+
+            $new = $this->newListings($resolved->source, $set, $first, $context);
+        } catch (SourceUnavailable) {
+            $failures = min($set->failures + 1, self::MAX_FAILURES);
+            $set->forceFill([
+                'failures' => $failures,
+                'next_poll_at' => $now->addSeconds(min(Config::integer('radar.poll_interval') * 2 ** min($failures, 12), self::MAX_BACK_OFF)),
+            ])->save();
+
+            return;
+        }
+
+        $seen = $set->seen_numbers;
+        $newest = array_keys($new);
+        $done = [];
+
+        foreach (array_reverse($new, true) as $number => $listing) {
+            $matcher->fanOut($set, $listing);
+            $done[$number] = true;
+            $set->forceFill(['seen_numbers' => $this->ring(array_values(array_filter($newest, fn (int $n): bool => isset($done[$n]))), $seen)])->save();
+        }
+
+        $set->forceFill(['seen_numbers' => $this->ring($newest, $seen), 'last_polled_at' => $now, 'failures' => 0])->save();
+    }
+
+    /**
+     * The listings of the pages not in the set's ring, newest first, each once: the first page, and the next ones while a
+     * whole page is new.
+     *
+     * @return array<int, ListingSummary> by number
+     *
+     * @throws SourceUnavailable
+     */
+    private function newListings(ListingSource $source, RadarFilterSet $set, ListingPage $page, SourceContext $context): array
+    {
+        $seen = array_flip($set->seen_numbers);
+        $new = [];
+        $pages = 1;
+
+        while (true) {
+            $whole = $page->items !== [];
+
+            foreach ($page->items as $item) {
+                if (isset($seen[$item->number])) {
+                    $whole = false;
+                } else {
+                    $new[$item->number] ??= $item;
+                }
+            }
+
+            if (! $whole || $page->nextCursor === null || $pages >= Config::integer('radar.poll_max_pages')) {
+                return $new;
+            }
+
+            $page = $this->page($source, $set, $page->nextCursor, $context);
+            $pages++;
+        }
+    }
+
+    /** @throws SourceUnavailable */
+    private function page(ListingSource $source, RadarFilterSet $set, ?string $cursor, SourceContext $context): ListingPage
+    {
+        return $source->feed(new ListingQuery($set->searchFilters(), ListingSort::New, $cursor, self::PAGE), $context);
+    }
+
+    /**
+     * The ring with the numbers at its head, each once, cut to `radar.seen_ring`.
+     *
+     * @param  list<int>  $head  newest first
+     * @param  list<int>  $ring
+     * @return list<int>
+     */
+    private function ring(array $head, array $ring): array
+    {
+        return array_slice(array_values(array_unique([...$head, ...$ring])), 0, max(1, Config::integer('radar.seen_ring')));
+    }
+}

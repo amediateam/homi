@@ -1,0 +1,225 @@
+<?php
+
+use App\Enums\ListingSort;
+use App\Events\Delivery\DeliveryDue;
+use App\Exceptions\Sources\SourceUnavailable;
+use App\Jobs\Radar\PollFilterSet;
+use App\Models\Radar;
+use App\Models\RadarFilterSet;
+use App\Models\RadarOutboxItem;
+use App\Services\Search\ListingQuery;
+use App\Services\Sources\Legacy\LegacyListingSource;
+use App\Services\Sources\SourceContext;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Tests\Support\FakeListingSource;
+
+/*
+ * WP-46, step 6 (`25` §5): `PollFilterSet` reads the first feed page of one filter set by `new`, without a user, and
+ * compares it with the ring of the newest numbers the set has seen. The first poll only remembers the page (the past is
+ * the starter's, WP-45); a later one fans the unseen numbers out, oldest first, reading the next page while a whole
+ * page is new, up to `radar.poll_max_pages`, and puts them at the head of the ring, cut to `radar.seen_ring`. An
+ * unavailable source backs the set off — `failures` + 1, the next poll after `interval × 2^failures`, at most an hour —
+ * and the job does not fail. It never reads the stub driver (RK-27). The fake source stands in for the legacy driver.
+ */
+
+beforeEach(function (): void {
+    Date::setTestNow('2026-11-27 05:00:00');
+    Event::fake([DeliveryDue::class]);
+    config(['radar.matching_enabled' => true, 'radar.require_chat' => false]);
+    $this->source = new FakeListingSource;
+    app()->instance(LegacyListingSource::class, $this->source);
+    $features = config('sources.features');
+    $features['source.listings.feed']['default'] = ['*' => 'legacy'];
+    config(['sources.features' => $features]);
+    $this->radar = Radar::factory()->filters(['price_max' => 700, 'posted_days' => 3])->create();
+    $this->set = RadarFilterSet::factory()->filters(['price_max' => 700])->create(['next_poll_at' => '2026-11-27 05:05:12']);
+});
+
+/** Runs the poll of the set as a worker would, after the queue handed it over. */
+function pollSet(RadarFilterSet $set): void
+{
+    app()->call([new PollFilterSet($set->key), 'handle']);
+}
+
+/** @param  list<int>  $seen  newest first */
+function baselined(RadarFilterSet $set, array $seen): RadarFilterSet
+{
+    $set->forceFill(['seen_numbers' => $seen, 'baseline_at' => '2026-11-27 04:00:00', 'last_polled_at' => '2026-11-27 04:55:00'])->save();
+
+    return $set;
+}
+
+/** @return list<int> the listing numbers of the outbox, in the order they were planned */
+function plannedNumbers(): array
+{
+    return RadarOutboxItem::query()->orderBy('id')->pluck('listing_number')->map(fn (mixed $number): int => (int) $number)->all();
+}
+
+it('is a job of the radar queue that carries the set key, unique per key for 300 s, with one try and 60 s', function (): void {
+    $job = new PollFilterSet($this->set->key);
+
+    expect($job)->toBeInstanceOf(ShouldQueue::class)
+        ->and($job)->toBeInstanceOf(ShouldBeUnique::class)
+        ->and($job)->not->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class)
+        ->and($job->queue)->toBe('radar')
+        ->and($job->uniqueId())->toBe($this->set->key)
+        ->and($job->uniqueFor)->toBe(300)
+        ->and([$job->tries, $job->timeout])->toBe([1, 60])
+        ->and(serialize($job))->not->toContain('RadarFilterSet');
+});
+
+it('baselines on the first poll: remembers the page as seen and plans nothing', function (): void {
+    $this->source->withPages([100003, 100002, 100001]);
+
+    pollSet($this->set);
+
+    $set = $this->set->fresh();
+    [[, $query, $context]] = $this->source->callsOf('feed');
+    expect($set?->seen_numbers)->toBe([100003, 100002, 100001])
+        ->and($set?->baseline_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($set?->last_polled_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($set?->failures)->toBe(0)
+        ->and(RadarOutboxItem::query()->count())->toBe(0)
+        ->and($query)->toBeInstanceOf(ListingQuery::class)
+        ->and([$query->sort, $query->cursor, $query->limit])->toBe([ListingSort::New, null, 20])
+        ->and($query->filters->toArray())->toBe($this->set->filters)
+        ->and($context)->toBeInstanceOf(SourceContext::class)
+        ->and([$context->user, $context->scenario, $context->foreground, $context->locale])->toBe([null, null, false, 'ru']);
+});
+
+it('plans only the unseen numbers of a later poll, oldest first, and puts them at the head of the ring', function (): void {
+    baselined($this->set, [100003, 100002, 100001]);
+    $this->source->withPages([100005, 100004, 100003, 100002, 100001]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100004, 100005])
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100005, 100004, 100003, 100002, 100001])
+        ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 04:00:00')
+        ->and($this->set->fresh()?->last_polled_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($this->set->fresh()?->next_poll_at->toDateTimeString())->toBe('2026-11-27 05:05:12')
+        ->and(count($this->source->callsOf('feed')))->toBe(1);
+});
+
+it('reads the next page while every number of a page is new, up to three pages', function (): void {
+    baselined($this->set, [100001]);
+    $this->source->withPages([100010, 100009, 100008], [100007, 100006, 100005], [100004, 100003, 100002], [100001]);
+
+    pollSet($this->set);
+
+    expect(array_map(fn (array $call): ?string => $call[1]->cursor, $this->source->callsOf('feed')))->toBe([null, 'page:1', 'page:2'])
+        ->and(plannedNumbers())->toBe([100002, 100003, 100004, 100005, 100006, 100007, 100008, 100009, 100010])
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100010, 100009, 100008, 100007, 100006, 100005, 100004, 100003, 100002, 100001]);
+});
+
+it('stops at the first page that holds a seen number', function (): void {
+    baselined($this->set, [100004]);
+    $this->source->withPages([100007, 100006], [100005, 100004], [100003]);
+
+    pollSet($this->set);
+
+    expect(count($this->source->callsOf('feed')))->toBe(2)
+        ->and(plannedNumbers())->toBe([100005, 100006, 100007]);
+});
+
+it('cuts the ring to the newest 200 numbers', function (): void {
+    baselined($this->set, range(100200, 100001, -1));
+    $this->source->withPages([100203, 100202, 100201, 100200]);
+
+    pollSet($this->set);
+
+    $ring = $this->set->fresh()?->seen_numbers ?? [];
+    expect($ring)->toHaveCount(200)
+        ->and(array_slice($ring, 0, 4))->toBe([100203, 100202, 100201, 100200])
+        ->and($ring[199])->toBe(100004)
+        ->and(plannedNumbers())->toBe([100201, 100202, 100203]);
+});
+
+it('backs off while the source is unavailable, without a failed job, and a success resets the count', function (): void {
+    baselined($this->set, [100001]);
+    $this->source->withPages([100002, 100001]);
+    $this->source->failure = new SourceUnavailable;
+    $next = [];
+
+    foreach (range(1, 5) as $attempt) {
+        PollFilterSet::dispatch($this->set->key);
+        $set = $this->set->fresh();
+        $next[] = [$set?->failures, (int) now()->diffInSeconds($set?->next_poll_at)];
+    }
+
+    expect($next)->toBe([[1, 600], [2, 1200], [3, 2400], [4, 3600], [5, 3600]])
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100001])
+        ->and($this->set->fresh()?->last_polled_at?->toDateTimeString())->toBe('2026-11-27 04:55:00')
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+
+    $this->source->failure = null;
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->failures)->toBe(0)
+        ->and(plannedNumbers())->toBe([100002]);
+});
+
+it('backs off and plans nothing when a later page fails, leaving the ring as it was', function (): void {
+    baselined($this->set, [100001]);
+    $this->source->withPages([100004, 100003], [100002, 100001]);
+    $this->source->before = function (string $method): void {
+        if (count($this->source->callsOf('feed')) === 2) {
+            throw new SourceUnavailable;
+        }
+    };
+
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->failures)->toBe(1)
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100001])
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+});
+
+it('keeps the ring of the listings fanned out before a poll died, so the next poll fans out only the rest', function (): void {
+    baselined($this->set, [100001]);
+    $this->source->withPages([100003, 100002, 100001]);
+    $inserts = 0;
+    DB::listen(function (QueryExecuted $query) use (&$inserts): void {
+        if (preg_match('/^insert .*into "radar_outbox"/', $query->sql) === 1 && ++$inserts === 2) {
+            throw new RuntimeException('the worker died');
+        }
+    });
+
+    expect(fn () => pollSet($this->set))->toThrow(RuntimeException::class);
+
+    expect($this->set->fresh()?->seen_numbers)->toBe([100002, 100001])
+        ->and(plannedNumbers())->toBe([100002]);
+});
+
+it('polls nothing on the stub driver, whatever its fixtures hold', function (): void {
+    $features = config('sources.features');
+    $features['source.listings.feed']['default'] = ['*' => 'stub'];
+    config(['sources.features' => $features]);
+
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->baseline_at)->toBeNull()
+        ->and($this->set->fresh()?->seen_numbers)->toBe([])
+        ->and($this->source->calls)->toBe([])
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+});
+
+it('polls nothing while matching is off, for a set without an active radar, or for a set that is gone', function (Closure $arrange): void {
+    $arrange($this);
+
+    pollSet($this->set);
+
+    expect($this->source->calls)->toBe([])
+        ->and($this->set->fresh()?->baseline_at)->toBeNull();
+})->with([
+    'matching off' => [fn ($test) => config(['radar.matching_enabled' => false])],
+    'its radar paused' => [fn ($test) => $test->radar->forceFill(['active' => false])->save()],
+    'the set gone' => [fn ($test) => RadarFilterSet::query()->whereKey($test->set->key)->delete()],
+]);

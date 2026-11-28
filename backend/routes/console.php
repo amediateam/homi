@@ -13,3 +13,7 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
 // Radar delivery (WP-46): the users with outbox items due by the database clock get their delivery job.
 Schedule::command('radar:release')->everyMinute()->withoutOverlapping()->onOneServer();
+
+// Radar matching (WP-46): one poll per due filter set; nothing while matching is off, on the stub driver or while the
+// legacy breaker is open.
+Schedule::command('radar:poll')->everyMinute()->withoutOverlapping()->onOneServer();
