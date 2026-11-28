@@ -6,8 +6,7 @@ use App\Models\User;
 
 /**
  * The listings a user has already received in the chat from any of his radars (WP-45 asks it, WP-46 keeps it): a
- * radar's starter never sends one again (API-020, BR-BOT-049). `App\Services\Delivery\NullDeliveredSet` is bound until
- * WP-46 binds the ledger.
+ * radar's starter never sends one again (API-020, BR-BOT-049). Bound to `App\Services\Delivery\DeliveryLedger`.
  */
 interface DeliveredSet
 {
