@@ -88,6 +88,20 @@ class RadarOutboxItem extends Model
         });
     }
 
+    /**
+     * The rows a lifecycle listener drops (a paused or deleted radar, an unreachable chat): every row not sent, failed
+     * ones too, except one held by a claim younger than `delivery.claim_timeout` — that send is under way and marks its
+     * own row; a row it backs off finds its radar gone or paused at its next claim and fails as `ineligible`.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeUnsent(Builder $query, CarbonImmutable $now): void
+    {
+        $query->whereNull('sent_at')->where(function (Builder $claims) use ($now): void {
+            $claims->whereNull('claimed_at')->orWhere('claimed_at', '<=', self::staleBefore($now));
+        });
+    }
+
     /** Whether the row holds a claim younger than `delivery.claim_timeout` at the moment. */
     public function isFreshlyClaimed(CarbonImmutable $now): bool
     {

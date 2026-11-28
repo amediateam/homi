@@ -2,6 +2,7 @@
 
 use App\Enums\Delivery\OutboxKind;
 use App\Events\Delivery\DeliveryDue;
+use App\Events\Identity\SettingsChanged;
 use App\Models\Radar;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
@@ -24,7 +25,9 @@ use Illuminate\Support\Facades\Event;
 
 beforeEach(function (): void {
     Date::setTestNow('2026-11-27 05:00:00');
-    Event::fake([DeliveryDue::class]);
+    // `SettingsChanged` is faked so the settings changes below do not replan through the listener of step 8
+    // (`LifecycleListenersTest`): these tests call `replanForUser()` themselves.
+    Event::fake([DeliveryDue::class, SettingsChanged::class]);
     $this->planner = app(DeliveryPlanner::class);
 });
 
@@ -324,7 +327,7 @@ it('moves due instant rows to the window end when the new quiet hours hold the p
     Date::setTestNow('2026-11-27 20:00:00');
     $user = plannerUser(null);
     $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
-    Event::fake([DeliveryDue::class]);
+    Event::fake([DeliveryDue::class, SettingsChanged::class]);
 
     app(SettingsService::class)->patch($user, ['quiet_hours' => ['from' => 23, 'to' => 8]]);
 
@@ -350,7 +353,7 @@ it('replans digest rows to the next slot of the new digest hours', function (): 
 it('leaves instant rows outside the new quiet hours as they are', function (): void {
     $user = plannerUser(null);
     $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
-    Event::fake([DeliveryDue::class]);
+    Event::fake([DeliveryDue::class, SettingsChanged::class]);
 
     app(SettingsService::class)->patch($user, ['quiet_hours' => ['from' => 23, 'to' => 8]]);
 
@@ -389,7 +392,7 @@ it('changes nothing when the same settings are replanned again: a replay moves n
     $this->planner->plan($user, Radar::factory()->for($user)->create(), new ListingPointer(100001, null, null), now());
     app(SettingsService::class)->patch($user, ['quiet_hours' => null]);
     expect($this->planner->replanForUser($user))->toBe(1);
-    Event::fake([DeliveryDue::class]);
+    Event::fake([DeliveryDue::class, SettingsChanged::class]);
 
     Date::setTestNow('2026-11-27 20:00:30');
 

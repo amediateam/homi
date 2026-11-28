@@ -225,3 +225,60 @@ it('schedules radar:poll every minute, without overlapping, on one server', func
         ->and($event?->withoutOverlapping)->toBeTrue()
         ->and($event?->onOneServer)->toBeTrue();
 });
+
+it('prunes the outbox rows 30 days after they were sent or failed, and the filter sets without an active radar', function (): void {
+    Date::setTestNow('2026-11-29 04:10:00');
+    $user = User::factory()->create();
+    $row = fn (int $number, array $attributes): RadarOutboxItem => RadarOutboxItem::factory()->create(['user_id' => $user->id, 'listing_number' => $number, ...$attributes]);
+    $row(100001, ['sent_at' => '2026-10-30 04:09:59']);
+    $row(100002, ['sent_at' => '2026-10-30 04:10:01']);
+    $row(100003, ['failed_at' => '2026-10-29 00:00:00', 'fail_reason' => 'server_error']);
+    $row(100004, ['failed_at' => '2026-11-28 00:00:00', 'fail_reason' => 'server_error']);
+    $row(100005, ['matched_at' => '2026-09-01 00:00:00', 'release_at' => '2026-09-01 00:00:00']);
+    $orphan = RadarFilterSet::factory()->filters(['price_max' => 800])->create(['updated_at' => '2026-11-28 00:00:00']);
+    $kept = dueSet(700, '2026-11-28 00:00:00');
+
+    $this->artisan('radar:prune')->expectsOutputToContain('Pruned 2 outbox rows and 1 filter sets')->assertSuccessful();
+
+    expect(RadarOutboxItem::query()->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100002, 100004, 100005])
+        ->and(RadarFilterSet::query()->pluck('key')->all())->toBe([$kept->key])
+        ->and($orphan->fresh())->toBeNull();
+});
+
+it('prints the counts of the filter sets and the outbox', function (): void {
+    Date::setTestNow('2026-11-29 10:00:00');
+    dueSet(700, '2026-11-29 09:59:00');
+    dueSet(800, '2026-11-29 09:00:00', radar: false);
+    dueSet(900, '2026-11-29 10:20:00')->forceFill(['failures' => 2])->save();
+    $user = User::factory()->create();
+    $row = fn (int $number, array $attributes): RadarOutboxItem => RadarOutboxItem::factory()->create(['user_id' => $user->id, 'listing_number' => $number, ...$attributes]);
+    $row(100001, ['release_at' => '2020-01-01 00:00:00']);
+    $row(100002, ['release_at' => '2100-01-01 00:00:00']);
+    $row(100003, ['failed_at' => '2026-11-29 09:30:00', 'fail_reason' => 'server_error']);
+    $row(100004, ['failed_at' => '2026-11-29 08:00:00', 'fail_reason' => 'server_error']);
+    $row(100005, ['claimed_at' => '2026-11-29 09:59:00', 'sent_at' => '2026-11-29 09:59:30']);
+
+    $this->artisan('radar:status')
+        ->expectsOutputToContain('Radar matching is off')
+        ->expectsOutputToContain('No radar sender is bound')
+        ->expectsTable(['What', 'Count'], [
+            ['Filter sets', '3'],
+            ['Filter sets due', '1'],
+            ['Filter sets failing', '1'],
+            ['Outbox rows pending', '2'],
+            ['Outbox rows due', '1'],
+            ['Outbox rows failed in the last hour', '1'],
+        ])
+        ->assertSuccessful();
+});
+
+it('schedules radar:prune daily at 04:10 Tashkent time, without overlapping, on one server', function (): void {
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'radar:prune'));
+
+    expect($event)->not->toBeNull()
+        ->and($event?->expression)->toBe('10 4 * * *')
+        ->and($event?->timezone)->toBe('Asia/Tashkent')
+        ->and($event?->withoutOverlapping)->toBeTrue()
+        ->and($event?->onOneServer)->toBeTrue();
+});

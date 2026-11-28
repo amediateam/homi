@@ -17,3 +17,7 @@ Schedule::command('radar:release')->everyMinute()->withoutOverlapping()->onOneSe
 // Radar matching (WP-46): one poll per due filter set; nothing while matching is off, on the stub driver or while the
 // legacy breaker is open.
 Schedule::command('radar:poll')->everyMinute()->withoutOverlapping()->onOneServer();
+
+// Radar retention (WP-46): outbox rows 30 days after they were sent or failed, and the filter sets without an active
+// radar. 04:10 in Tashkent, when the fewest people search.
+Schedule::command('radar:prune')->dailyAt('04:10')->timezone('Asia/Tashkent')->withoutOverlapping()->onOneServer();
