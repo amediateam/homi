@@ -8,6 +8,7 @@ use App\Models\RadarDelivery;
 use App\Models\User;
 use App\Services\Delivery\Contracts\DeliveredSet;
 use App\Services\Listings\ListingPointer;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -28,12 +29,15 @@ use Illuminate\Support\Facades\DB;
  *   is never released, nor a `starter` row: the outbox releases only what its claim inserted, and a caller that did not
  *   check its own claim won could otherwise remove a starter's claim of the same listing and open a second send. It
  *   takes both radar origins, not the one of the row's present kind: a replan or a quiet hold turns a stale-claimed
- *   `instant` row into `quiet_hold` while its ledger row stays `instant`.
+ *   `instant` row into `quiet_hold` while its ledger row stays `instant`. Nor a row older than
+ *   `delivery.outbox_retention_days`: `radar:prune` forgets the message of such a delivery, and its number must keep
+ *   the listing from being sent twice.
  * - `attachMessage()` stores the chat and message of the send on the claim.
  * - `delivered()` answers the subset of the asked numbers the user has received, the `DeliveredSet` of WP-45's starter.
  *
  * Every method reads and writes the given user's rows only (SEC-REQ-014): a row of one user never answers for another.
- * Rows are kept (numbers only) after the listing is gone, so a listing is never sent twice even months later.
+ * Rows are kept after the listing is gone, so a listing is never sent twice even months later; `radar:prune` nulls the
+ * chat and message of a delivery 30 days old (`delivery.outbox_retention_days`), the number stays.
  */
 final readonly class DeliveryLedger implements DeliveredSet
 {
@@ -94,13 +98,15 @@ final readonly class DeliveryLedger implements DeliveredSet
     }
 
     /**
-     * Removes the user's claim of the listing while no message exists for it and its origin is a radar's (`instant`,
-     * `digest`), never a `starter` claim; whether a claim was removed.
+     * Removes the user's claim of the listing while no message exists for it, its origin is a radar's (`instant`,
+     * `digest`), never a `starter` claim, and it is younger than `delivery.outbox_retention_days`; whether a claim was
+     * removed.
      */
     public function release(User $user, int $number): bool
     {
         return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
-            ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])->delete() > 0;
+            ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])
+            ->where('delivered_at', '>=', now()->utc()->subDays(Config::integer('delivery.outbox_retention_days')))->delete() > 0;
     }
 
     private function insert(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool

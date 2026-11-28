@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands\Radar;
 
+use App\Models\RadarDelivery;
 use App\Models\RadarOutboxItem;
+use App\Services\Delivery\DatabaseRadarOutbox;
 use App\Services\Delivery\FilterSetRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -14,24 +16,40 @@ use Illuminate\Support\Facades\Config;
 /**
  * `radar:prune` (WP-46), scheduled daily at 04:10 Asia/Tashkent on one server without overlapping:
  *
- * - deletes the outbox rows sent or failed more than `delivery.outbox_retention_days` (30) days ago. Pending rows are
- *   never pruned, however old: while no sender is bound (until WP-57) they accumulate — `radar:status` shows them;
+ * - deletes the outbox rows sent or failed more than `delivery.outbox_retention_days` (30) days ago;
+ * - deletes the unsent rows matched more than that ago (a listing a month old is not news), through
+ *   `DatabaseRadarOutbox::drop()` 500 at a time, so a stale claim never handed to the sender releases its ledger row;
+ *   a row under a fresh claim stays for its send to mark it;
+ * - forgets the chat and message of every delivery more than that old (`radar_deliveries.chat_id` and `message_id`
+ *   null: the chat id of a private chat is the user's Telegram id). The row and its number stay, so a listing is never
+ *   sent twice even months later, and `DeliveryLedger::release()` never removes a row that old;
  * - deletes the filter sets that no active radar holds (`FilterSetRegistry::prune()`), an hour after their last
  *   write: the set a deleted, paused or replaced radar left, which no event names.
- *
- * The ledger (`radar_deliveries`) is kept: it is what keeps a listing from being sent twice, even months later.
  */
 #[Signature('radar:prune')]
-#[Description('Delete the radar outbox rows sent or failed long ago and the filter sets without an active radar')]
+#[Description('Delete the radar outbox rows of long ago, forget old delivery messages and the filter sets without an active radar')]
 class PruneRadars extends Command
 {
-    public function handle(FilterSetRegistry $registry): int
+    /** How many unsent rows one drop takes. */
+    private const int CHUNK = 500;
+
+    public function handle(FilterSetRegistry $registry, DatabaseRadarOutbox $outbox): int
     {
         $now = CarbonImmutable::now()->utc();
         $before = $now->subDays(Config::integer('delivery.outbox_retention_days'));
         $rows = (int) RadarOutboxItem::query()->where(function (Builder $done) use ($before): void {
             $done->where('sent_at', '<', $before)->orWhere('failed_at', '<', $before);
         })->delete();
+
+        do {
+            $ids = RadarOutboxItem::query()->unsent($now)->where('matched_at', '<', $before)->orderBy('id')->limit(self::CHUNK)->pluck('id')->all();
+            $rows += $ids === [] ? 0 : $outbox->drop(RadarOutboxItem::query()->whereKey($ids)->unsent($now));
+        } while (count($ids) === self::CHUNK);
+
+        RadarDelivery::query()->where('delivered_at', '<', $before)->where(function (Builder $kept): void {
+            $kept->whereNotNull('chat_id')->orWhereNotNull('message_id');
+        })->update(['chat_id' => null, 'message_id' => null]);
+
         $sets = $registry->prune($now);
 
         $this->components->info("Pruned {$rows} outbox rows and {$sets} filter sets.");

@@ -1,13 +1,19 @@
 <?php
 
+use App\Enums\Delivery\DeliveryOrigin;
 use App\Events\Delivery\DeliveryDue;
 use App\Jobs\Radar\DeliverRadarItems;
 use App\Jobs\Radar\PollFilterSet;
 use App\Models\Radar;
+use App\Models\RadarDelivery;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
+use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\FilterSetRegistry;
+use App\Services\Delivery\RadarMatcher;
+use App\Services\Listings\ListingPointer;
+use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
@@ -17,6 +23,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeListingSource;
 use Tests\Support\FakeRadarSender;
+use Tests\Support\ListingArrays;
 
 /*
  * WP-46, steps 5, 6 and 8: the radar commands.
@@ -239,7 +246,7 @@ it('schedules radar:poll every minute, without overlapping, on one server', func
         ->and($event?->onOneServer)->toBeTrue();
 });
 
-it('prunes the outbox rows 30 days after they were sent or failed, and the filter sets without an active radar', function (): void {
+it('prunes the outbox rows 30 days after they were sent or failed, unsent ones 30 days after their match, and the filter sets without an active radar', function (): void {
     Date::setTestNow('2026-11-29 04:10:00');
     $user = User::factory()->create();
     $row = fn (int $number, array $attributes): RadarOutboxItem => RadarOutboxItem::factory()->create(['user_id' => $user->id, 'listing_number' => $number, ...$attributes]);
@@ -248,14 +255,40 @@ it('prunes the outbox rows 30 days after they were sent or failed, and the filte
     $row(100003, ['failed_at' => '2026-10-29 00:00:00', 'fail_reason' => 'server_error']);
     $row(100004, ['failed_at' => '2026-11-28 00:00:00', 'fail_reason' => 'server_error']);
     $row(100005, ['matched_at' => '2026-09-01 00:00:00', 'release_at' => '2026-09-01 00:00:00']);
+    $row(100006, ['matched_at' => '2026-10-30 04:10:01', 'release_at' => '2026-10-30 04:10:01']);
+    $row(100007, ['matched_at' => '2026-10-01 00:00:00', 'release_at' => '2026-10-01 00:00:00', 'claimed_at' => '2026-11-29 04:09:00']);
     $orphan = RadarFilterSet::factory()->filters(['price_max' => 800])->create(['updated_at' => '2026-11-28 00:00:00']);
     $kept = dueSet(700, '2026-11-28 00:00:00');
 
-    $this->artisan('radar:prune')->expectsOutputToContain('Pruned 2 outbox rows and 1 filter sets')->assertSuccessful();
+    $this->artisan('radar:prune')->expectsOutputToContain('Pruned 3 outbox rows and 1 filter sets')->assertSuccessful();
 
-    expect(RadarOutboxItem::query()->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100002, 100004, 100005])
+    expect(RadarOutboxItem::query()->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100002, 100004, 100006, 100007])
         ->and(RadarFilterSet::query()->pluck('key')->all())->toBe([$kept->key])
         ->and($orphan->fresh())->toBeNull();
+});
+
+it('forgets the chat and message of a delivery 30 days old and keeps its number, so the listing is never sent twice', function (): void {
+    Event::fake([DeliveryDue::class]);
+    Date::setTestNow('2026-10-01 00:00:00');
+    $user = User::factory()->create();
+    $radar = Radar::factory()->for($user)->filters(['price_max' => 700])->create();
+    $ledger = app(DeliveryLedger::class);
+    $ledger->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Instant);
+    $ledger->attachMessage($user, 100001, 7_000_001, 4711);
+    Date::setTestNow('2026-11-28 00:00:00');
+    $ledger->claim($user, new ListingPointer(100002, null, null), $radar, DeliveryOrigin::Instant);
+    $ledger->attachMessage($user, 100002, 7_000_001, 4712);
+
+    Date::setTestNow('2026-11-29 04:10:00');
+    $this->artisan('radar:prune')->assertSuccessful();
+
+    expect(RadarDelivery::query()->orderBy('listing_number')->get(['listing_number', 'chat_id', 'message_id'])->toArray())->toBe([
+        ['listing_number' => 100001, 'chat_id' => null, 'message_id' => null],
+        ['listing_number' => 100002, 'chat_id' => 7_000_001, 'message_id' => 4712],
+    ])
+        ->and($ledger->delivered($user, [100001, 100002]))->toBe([100001, 100002])
+        ->and($ledger->release($user, 100001))->toBeFalse()
+        ->and(app(RadarMatcher::class)->fanOut(RadarFilterSet::factory()->filters(['price_max' => 700])->create(), ListingSummary::fromArray(ListingArrays::preview(['number' => 100001]))))->toBe(0);
 });
 
 it('prints the counts of the filter sets and the outbox', function (): void {
