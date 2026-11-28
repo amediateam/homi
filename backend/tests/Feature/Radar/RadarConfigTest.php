@@ -4,9 +4,10 @@ use Illuminate\Support\Facades\Http;
 use Tests\Support\EnvOverride;
 
 /*
- * WP-45: `config/radar.php` reads its four environment keys only there, and a blank value is the safe default, as if
- * the key were absent (lesson 4 of the brief): `max` 10, and the three switches off. `.env.example` lists the keys of
- * the servers with blank values, and `env()` answers `''` for `KEY=`, which a plain `(int)` cast reads as 0.
+ * WP-45, WP-46: `config/radar.php` reads its environment keys only there, and a blank value is the safe default, as if
+ * the key were absent (lesson 4 of the brief): `max` 10, the four switches off, `poll_interval` 300 and
+ * `poll_budget_per_minute` 60. `.env.example` lists the keys of the servers with blank values, and `env()` answers `''`
+ * for `KEY=`, which a plain `(int)` cast reads as 0. `config/delivery.php` (WP-46) has no environment key.
  */
 
 beforeEach(function (): void {
@@ -28,6 +29,24 @@ it('reads the safe default of each key when it is unset or blank', function (str
     'RADAR_CREATION_ENABLED' => ['RADAR_CREATION_ENABLED', 'creation_enabled', false],
     'RADAR_REQUIRE_CHAT' => ['RADAR_REQUIRE_CHAT', 'require_chat', false],
     'RADAR_STARTER_ENABLED' => ['RADAR_STARTER_ENABLED', 'starter_enabled', false],
+    'RADAR_MATCHING_ENABLED' => ['RADAR_MATCHING_ENABLED', 'matching_enabled', false],
+    'RADAR_POLL_INTERVAL' => ['RADAR_POLL_INTERVAL', 'poll_interval', 300],
+    'RADAR_POLL_BUDGET_PER_MINUTE' => ['RADAR_POLL_BUDGET_PER_MINUTE', 'poll_budget_per_minute', 60],
+]);
+
+it('reads a positive whole interval and poll budget and nothing else', function (string $key, string $config, string $value, int $read): void {
+    expect(radarConfigWith($key, $value)[$config])->toBe($read);
+})->with([
+    'an interval of a minute' => ['RADAR_POLL_INTERVAL', 'poll_interval', '60', 60],
+    'an interval with spaces' => ['RADAR_POLL_INTERVAL', 'poll_interval', ' 600 ', 600],
+    'an interval of zero' => ['RADAR_POLL_INTERVAL', 'poll_interval', '0', 300],
+    'a negative interval' => ['RADAR_POLL_INTERVAL', 'poll_interval', '-5', 300],
+    'a fractional interval' => ['RADAR_POLL_INTERVAL', 'poll_interval', '2.5', 300],
+    'an interval in words' => ['RADAR_POLL_INTERVAL', 'poll_interval', 'five minutes', 300],
+    'a budget of ten' => ['RADAR_POLL_BUDGET_PER_MINUTE', 'poll_budget_per_minute', '10', 10],
+    'a budget of zero' => ['RADAR_POLL_BUDGET_PER_MINUTE', 'poll_budget_per_minute', '0', 60],
+    'a negative budget' => ['RADAR_POLL_BUDGET_PER_MINUTE', 'poll_budget_per_minute', '-1', 60],
+    'a budget in words' => ['RADAR_POLL_BUDGET_PER_MINUTE', 'poll_budget_per_minute', 'sixty', 60],
 ]);
 
 it('reads a positive whole limit and nothing else', function (string $value, int $max): void {
@@ -51,6 +70,7 @@ it('reads the switches as booleans', function (string $key, string $config): voi
     ['RADAR_CREATION_ENABLED', 'creation_enabled'],
     ['RADAR_REQUIRE_CHAT', 'require_chat'],
     ['RADAR_STARTER_ENABLED', 'starter_enabled'],
+    ['RADAR_MATCHING_ENABLED', 'matching_enabled'],
 ]);
 
 it('has every key of the design with its type', function (): void {
@@ -59,6 +79,7 @@ it('has every key of the design with its type', function (): void {
     expect(array_keys($config))->toBe([
         'max', 'max_total', 'creation_enabled', 'limit_scope', 'require_chat', 'starter_enabled', 'starter_window_days', 'starter_max',
         'options_max', 'preview_ttl', 'preview_budget_ms', 'preview_max_rounds', 'author_hide_rules', 'found_cooldown_days',
+        'matching_enabled', 'poll_interval', 'poll_budget_per_minute', 'poll_max_pages', 'seen_ring', 'fanout_chunk', 'fanout_warn',
     ])
         ->and($config['max_total'])->toBe(50)
         ->and($config['limit_scope'])->toBe('active')
@@ -69,5 +90,22 @@ it('has every key of the design with its type', function (): void {
         ->and($config['preview_budget_ms'])->toBe(4000)
         ->and($config['preview_max_rounds'])->toBe(10)
         ->and($config['author_hide_rules'])->toBeFalse()
-        ->and($config['found_cooldown_days'])->toBe(30);
+        ->and($config['found_cooldown_days'])->toBe(30)
+        ->and($config['poll_max_pages'])->toBe(3)
+        ->and($config['seen_ring'])->toBe(200)
+        ->and($config['fanout_chunk'])->toBe(500)
+        ->and($config['fanout_warn'])->toBe(5000);
+});
+
+it('has every key of the delivery design with its value (WP-46)', function (): void {
+    $config = require config_path('delivery.php');
+
+    expect($config)->toBe([
+        'default_digest_hours' => [9],
+        'instant_cap_per_radar_per_hour' => null,
+        'claim_timeout' => 300,
+        'retry_minutes' => [1, 5, 15],
+        'max_attempts' => 5,
+        'outbox_retention_days' => 30,
+    ]);
 });
