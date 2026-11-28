@@ -185,7 +185,7 @@ it('pages through many due users', function (): void {
         RadarOutboxItem::factory()->create(['user_id' => $user->id]);
     }
 
-    expect((new DatabaseRadarOutbox(app(DeliveryLedger::class), app(DeliveryEligibility::class), page: 2))->dueUsers(now())->all())
+    expect(app()->make(DatabaseRadarOutbox::class, ['page' => 2])->dueUsers(now())->all())
         ->toBe($users->pluck('id')->all());
 });
 
@@ -320,12 +320,13 @@ it('clears the mark of a send under way when the item is backed off, deferred or
 ]);
 
 it('claims a stale instant row again after a replan held it over quiet hours, its instant ledger row released', function (): void {
-    UserSetting::factory()->for($this->user)->create(['quiet_start' => '10:00:00', 'quiet_end' => '11:00:00']);
+    UserSetting::factory()->for($this->user)->create(['quiet_start' => null, 'quiet_end' => null]);
     $row = outboxRow($this->radar);
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
         ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Instant);
 
     Date::setTestNow('2026-11-27 05:06:00');
+    UserSetting::query()->whereKey($this->user->id)->update(['quiet_start' => '10:00:00', 'quiet_end' => '11:00:00']);
     app(DeliveryPlanner::class)->replanForUser($this->user->fresh() ?? $this->user);
     expect($row->fresh()?->kind)->toBe(OutboxKind::QuietHold)
         ->and($row->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 06:00:00');
@@ -347,6 +348,29 @@ it('fails an item whose send ended in an unknown outcome and keeps its ledger ro
         ->and($row->fresh()?->attempts)->toBe(1)
         ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe([100001]);
 });
+
+it('holds an item at its claim while the user\'s quiet hours hold the moment, until their end, without failing or claiming it', function (OutboxKind $kind, string $at, bool $claimed, OutboxKind $after, string $releaseAt): void {
+    UserSetting::factory()->for($this->user)->create(['quiet_start' => '23:00:00', 'quiet_end' => '08:00:00', 'digest_hours' => [9]]);
+    $row = outboxRow($this->radar, ['kind' => $kind, 'matched_at' => '2026-11-27 17:58:00', 'release_at' => '2026-11-27 17:58:00', 'attempts' => 2]);
+    Date::setTestNow($at);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBe($claimed)
+        ->and($row->fresh()?->kind)->toBe($after)
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe($releaseAt)
+        ->and($row->fresh()?->failed_at)->toBeNull()
+        ->and($row->fresh()?->attempts)->toBe(2)
+        ->and(RadarDelivery::query()->count())->toBe($claimed ? 1 : 0);
+
+    if (! $claimed) {
+        expect($row->fresh()?->claimed_at)->toBeNull();
+    }
+})->with([
+    'an instant item a second before the window' => [OutboxKind::Instant, '2026-11-27 17:59:59', true, OutboxKind::Instant, '2026-11-27 17:58:00'],
+    'an instant item at the start of the window' => [OutboxKind::Instant, '2026-11-27 18:00:00', false, OutboxKind::QuietHold, '2026-11-28 03:00:00'],
+    'an instant item late in the window' => [OutboxKind::Instant, '2026-11-28 02:59:59', false, OutboxKind::QuietHold, '2026-11-28 03:00:00'],
+    'a digest item backed off into the window' => [OutboxKind::Digest, '2026-11-27 18:04:00', false, OutboxKind::Digest, '2026-11-28 03:00:00'],
+    'an instant item at the end of the window' => [OutboxKind::Instant, '2026-11-28 03:00:00', true, OutboxKind::Instant, '2026-11-27 17:58:00'],
+]);
 
 it('refuses an ineligible item and fails it as ineligible, one case at a time', function (string $case): void {
     $row = outboxRow($this->radar);

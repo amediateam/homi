@@ -2,10 +2,13 @@
 
 namespace App\Services\Delivery;
 
+use App\Enums\Delivery\OutboxKind;
 use App\Models\Radar;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Identity\QuietWindow;
+use App\Services\Identity\SettingsService;
 use App\Services\Listings\ListingPointer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +28,10 @@ use Illuminate\Support\LazyCollection;
  *   failed, freshly claimed or not due yet (the planner may have moved it after the list was read) and changes
  *   nothing; settles a stale claim (below); reads the row's radar `FOR SHARE`, so a delete or a pause of it waits for
  *   the claim and a claim waits for one under way; asks `DeliveryEligibility` (whose switches `prepare()` read before
- *   the transaction) — an ineligible row is failed as `ineligible`; claims the listing in the ledger with the origin of the
+ *   the transaction) — an ineligible row is failed as `ineligible`; holds a row while the user's quiet hours
+ *   (`SettingsService`, read before the transaction: a user without settings gets his default row there) hold the
+ *   moment — until the window's end, an `instant` row as `quiet_hold`, neither failed nor claimed, its attempts kept —
+ *   so a back-off, a deferral or a late run never sends inside quiet hours; claims the listing in the ledger with the origin of the
  *   row's kind (`instant` → `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is
  *   failed as `duplicate` and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two
  *   workers claiming one row: the second waits for the lock and finds it claimed.
@@ -56,7 +62,12 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     /** The width of `radar_outbox.fail_reason`. */
     private const int MAX_REASON = 32;
 
-    public function __construct(private DeliveryLedger $ledger, private DeliveryEligibility $eligibility, private int $page = 500) {}
+    public function __construct(
+        private DeliveryLedger $ledger,
+        private DeliveryEligibility $eligibility,
+        private SettingsService $settings,
+        private int $page = 500,
+    ) {}
 
     public function dueUsers(CarbonImmutable $now): LazyCollection
     {
@@ -91,18 +102,19 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     public function claim(OutboxItem $item): bool
     {
         $now = CarbonImmutable::now()->utc();
-        $this->eligibility->prepare();
+        $user = User::query()->find($item->userId);
 
-        return DB::transaction(function () use ($item, $now): bool {
+        if ($user === null) {
+            return false;
+        }
+
+        $this->eligibility->prepare();
+        $quiet = $this->settings->get($user)->quietHours;
+
+        return DB::transaction(function () use ($item, $user, $quiet, $now): bool {
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();
 
-            if ($row === null || $row->sent_at !== null || $row->failed_at !== null || $row->isFreshlyClaimed($now) || $row->release_at->greaterThan($now)) {
-                return false;
-            }
-
-            $user = User::query()->find($row->user_id);
-
-            if ($user === null) {
+            if ($row === null || $row->user_id !== $user->id || $row->sent_at !== null || $row->failed_at !== null || $row->isFreshlyClaimed($now) || $row->release_at->greaterThan($now)) {
                 return false;
             }
 
@@ -121,6 +133,12 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
             if ($this->eligibility->check($user, $radar, $listing) !== null) {
                 $this->fail($row, 'ineligible', $now);
+
+                return false;
+            }
+
+            if ($quiet->contains($now)) {
+                $this->hold($row, $quiet, $now);
 
                 return false;
             }
@@ -250,6 +268,20 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
             return (int) RadarOutboxItem::query()->whereKey($locked->modelKeys())->delete();
         });
+    }
+
+    /**
+     * Holds the row until the end of the quiet window that holds the moment, unclaimed and unfailed, its attempts kept:
+     * an `instant` row turns `quiet_hold` and leaves with the morning digest, a held or digest row keeps its kind.
+     */
+    private function hold(RadarOutboxItem $row, QuietWindow $quiet, CarbonImmutable $now): void
+    {
+        $row->forceFill([
+            'kind' => $row->kind === OutboxKind::Instant ? OutboxKind::QuietHold : $row->kind,
+            'release_at' => ($quiet->endAfter($now) ?? $now)->utc(),
+            'claimed_at' => null,
+            'sending_at' => null,
+        ])->save();
     }
 
     private function fail(RadarOutboxItem $row, string $reason, CarbonImmutable $now): void

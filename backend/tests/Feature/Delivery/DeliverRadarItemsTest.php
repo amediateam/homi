@@ -275,6 +275,30 @@ it('marks every item of a digest as a send under way before the call, and fails 
     expect(RadarDelivery::query()->count())->toBe(3);
 });
 
+it('sends nothing inside quiet hours when a back-off or a late run reaches them, and the held items leave as one digest at their end', function (): void {
+    UserSetting::factory()->for($this->user)->create(['quiet_start' => '23:00:00', 'quiet_end' => '08:00:00', 'digest_hours' => [9]]);
+    $backedOff = deliveryRow($this->radar, 100001, '2026-11-27 17:58:00', ['release_at' => '2026-11-27 17:58:00']);
+    $this->sender->failNext(new SendFailed('timeout', false))->failNext(new SendFailed('timeout', false));
+
+    foreach (['2026-11-27 17:58:00', '2026-11-27 17:59:00', '2026-11-27 18:04:00'] as $at) {
+        Date::setTestNow($at);
+        deliverRadarItems($this->user->id);
+    }
+
+    $late = deliveryRow($this->radar, 100002, '2026-11-27 17:59:30', ['release_at' => '2026-11-27 17:59:30']);
+    Date::setTestNow('2026-11-27 18:02:00');
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([])
+        ->and($backedOff->fresh()?->kind)->toBe(OutboxKind::QuietHold)
+        ->and($late->fresh()?->kind)->toBe(OutboxKind::QuietHold);
+
+    Date::setTestNow('2026-11-28 03:00:00');
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, [$backedOff->id, $late->id]]]);
+});
+
 it('claims nothing while the null sender is bound', function (): void {
     app()->instance(RadarSender::class, new NullRadarSender);
     $row = deliveryRow($this->radar, 100001, '2026-11-27 04:40:00');
