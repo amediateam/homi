@@ -25,7 +25,7 @@ class RadarRelaxController extends ApiController
     public function __invoke(RelaxRadarRequest $request, string $id, RadarService $radars): JsonResponse
     {
         $user = $this->signedInUser($request);
-        $radar = $user->radars()->findOrFail(strtoupper($id));
+        $radar = $radars->find($user, $id);
         Gate::inspect('update', $radar)->authorize();
         $context = SourceContext::fromRequest($request);
         $mutation = $radars->relax($user, $radar, $request->string('code')->toString(), $context->locale, $context->currency);

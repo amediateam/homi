@@ -94,6 +94,17 @@ final readonly class RadarService
     ) {}
 
     /**
+     * The user's radar by its id (a ULID in either case), through his own radars: one query, and a radar of another
+     * user is `ModelNotFoundException` exactly as an unknown id. The one lookup of the API and the bot (WP-54, WP-55)
+     * before a radar is passed to this service or its helpers; it checks no switch, since `delete` works while radars
+     * are off.
+     */
+    public function find(User $user, string $id): Radar
+    {
+        return $user->radars()->findOrFail(strtoupper($id));
+    }
+
+    /**
      * Creates a radar for the filters, or answers the user's radar of the same search: `existing` while it is on,
      * `reactivated` when it was paused and is now on.
      */

@@ -560,6 +560,32 @@ describe('switching on and off, the mode and delete', function (): void {
     ]);
 });
 
+describe('find', function (): void {
+    it('finds the user\'s own radar by its id in either case, in one query, also while radars are switched off', function (): void {
+        $radar = Radar::factory()->for($this->user)->create();
+        config(['radar.creation_enabled' => false]);
+
+        [$statements] = radarStatements(function () use ($radar, &$found): void {
+            $found = $this->service->find($this->user, strtolower($radar->id));
+        });
+
+        expect($found?->id)->toBe($radar->id)->and($statements)->toHaveCount(1);
+    });
+
+    it('answers a radar of another user exactly as an unknown id: not found, with the same one query', function (): void {
+        $foreign = Radar::factory()->create();
+
+        [$foreignStatements, $foreignError] = radarStatements(fn () => $this->service->find($this->user, $foreign->id));
+        [$unknownStatements, $unknownError] = radarStatements(fn () => $this->service->find($this->user, '01JF0000000000000000000099'));
+
+        expect($foreignError)->toBeInstanceOf(ModelNotFoundException::class)
+            ->and($unknownError)->toBeInstanceOf(ModelNotFoundException::class)
+            ->and($foreignError?->getModel())->toBe(Radar::class)
+            ->and($foreignStatements)->toBe($unknownStatements)
+            ->and($foreignStatements)->toHaveCount(1);
+    });
+});
+
 describe('unhide', function (): void {
     it('clears the radar\'s rules and zeroes its counter as stored, without the chat check, and answers the radar', function (): void {
         config(['radar.require_chat' => true]);

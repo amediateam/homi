@@ -151,7 +151,7 @@ class RadarController extends ApiController
     /** The caller's radar by id (a ULID in either case), checked by `RadarPolicy`; else `404 not_found`. */
     private function owned(User $user, string $id, string $ability): RadarModel
     {
-        $radar = $user->radars()->findOrFail(strtoupper($id));
+        $radar = $this->radars->find($user, $id);
         Gate::inspect($ability, $radar)->authorize();
 
         return $radar;

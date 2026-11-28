@@ -36,7 +36,8 @@ use Illuminate\Support\Facades\Config;
  * 5. At most `radar.starter_max` (20), each number once; `Starter::$count` is the numbers.
  *
  * With `radar.starter_enabled` off every method answers an empty starter without asking the source. A source failure
- * is the caller's to handle (`SourceUnavailable`).
+ * is the caller's to handle (`SourceUnavailable`). Every method takes the user and his own radar: the caller found it
+ * through `RadarService::find()` or the user's relation; nothing here checks the owner.
  */
 final readonly class StarterSelector
 {
@@ -51,25 +52,28 @@ final readonly class StarterSelector
         private Container $container,
     ) {}
 
-    /** After a create: the new radar's listings the user has not received. */
+    /** After a create: the new radar's listings the user has not received. `$radar` is the user's own. */
     public function forCreate(User $user, Radar $radar, ?string $locale = null, ?string $currency = null): Starter
     {
         return $this->select($user, $radar, $locale, $currency, unseen: false);
     }
 
-    /** After new filters: only what the user has not received (API-020). */
+    /** After new filters: only what the user has not received (API-020). `$radar` is the user's own. */
     public function forUpdate(User $user, Radar $radar, ?string $locale = null, ?string $currency = null): Starter
     {
         return $this->select($user, $radar, $locale, $currency, unseen: false);
     }
 
-    /** After a relax: as after new filters. */
+    /** After a relax: as after new filters. `$radar` is the user's own. */
     public function forRelax(User $user, Radar $radar, ?string $locale = null, ?string $currency = null): Starter
     {
         return $this->select($user, $radar, $locale, $currency, unseen: false);
     }
 
-    /** After a radar is switched back on: only what the user has neither received nor opened (API-021). */
+    /**
+     * After a radar is switched back on: only what the user has neither received nor opened (API-021). `$radar` is the
+     * user's own.
+     */
     public function forResume(User $user, Radar $radar, ?string $locale = null, ?string $currency = null): Starter
     {
         return $this->select($user, $radar, $locale, $currency, unseen: true);

@@ -90,13 +90,15 @@ final readonly class RadarHideRuleService
         $radar->syncOriginalAttribute('hidden_count');
     }
 
+    /** The rules of the user's own radar (found through `RadarService::find()` or his relation; not checked here). */
     public function rulesFor(Radar $radar): HideRuleSet
     {
         return HideRuleSet::of($radar->hideRules()->get());
     }
 
     /**
-     * The rules of several radars in one query (the list's previews).
+     * The rules of several radars in one query (the list's previews): the ids of the user's own radars, found through
+     * his relation; the owner is not checked here.
      *
      * @param  list<string>  $radarIds
      * @return array<string, HideRuleSet> by radar id; a radar without rules has an empty set

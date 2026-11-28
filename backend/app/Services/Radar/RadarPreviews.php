@@ -79,7 +79,8 @@ final readonly class RadarPreviews
     /**
      * The preview of each radar of the caller, by radar id; `null` where it could not be computed.
      *
-     * @param  list<Radar>  $radars  the caller's own radars
+     * @param  list<Radar>  $radars  the caller's own radars, found through his relation (`RadarService::find()` or
+     *                               `$user->radars()`); nothing here checks the owner
      * @param  SourceContext  $context  the request's context, with the caller
      * @return array<string, RadarPreview|null>
      */

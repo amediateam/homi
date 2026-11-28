@@ -65,6 +65,7 @@ final readonly class RadarRelaxOptions
 
     /**
      * The options of the radar and the `relaxed` hints of a write whose starter is empty; the set is remembered.
+     * `$radar` is the user's own (`RadarService::find()` or the user's relation).
      *
      * @return array{0: list<FlowOption>, 1: list<string>}
      */
@@ -99,7 +100,10 @@ final readonly class RadarRelaxOptions
         return [$options, $options === [] ? $this->hint($flow, $context->locale) : []];
     }
 
-    /** The filters a code widens the radar to: of the set remembered for its search, else of a set computed again. */
+    /**
+     * The filters a code widens the radar to: of the set remembered for its search, else of a set computed again.
+     * `$radar` is the user's own (`RadarService::find()` or the user's relation).
+     */
     public function filtersFor(Radar $radar, string $code, SourceContext $context): SearchFilters
     {
         $remembered = $this->remembered($radar);
@@ -124,6 +128,7 @@ final readonly class RadarRelaxOptions
         }
     }
 
+    /** Forgets the remembered set of the user's own radar. */
     public function forget(Radar $radar): void
     {
         Cache::forget(self::key($radar));
