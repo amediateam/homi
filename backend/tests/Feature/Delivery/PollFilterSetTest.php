@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeListingSource;
+use Tests\Support\SimulatedQueryFailure;
 
 /*
  * WP-46, step 6 (`25` §5): `PollFilterSet` reads the first feed page of one filter set by `new`, without a user, and
@@ -283,6 +284,25 @@ it('fans a listing out past a user whose pair throws and records it in the ring,
         ->and(RadarOutboxItem::query()->where('user_id', $good->user_id)->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100002, 100003])
         ->and(RadarOutboxItem::query()->where('user_id', $bad->user_id)->count())->toBe(0);
 });
+
+it('fails the poll on a database failure of the fan-out with the listing outside the ring, so the next poll fans it out', function (string $state): void {
+    $other = Radar::factory()->filters(['price_max' => 700])->create();
+    baselined($this->set, [100001]);
+    $this->source->withPages([100002, 100001]);
+    $failure = SimulatedQueryFailure::onPairRead($state);
+
+    expect(fn () => pollSet($this->set))->toThrow(PDOException::class);
+
+    expect(plannedNumbers())->toBe([])
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100001])
+        ->and($this->set->fresh()?->last_polled_at?->toDateTimeString())->toBe('2026-11-27 04:55:00');
+
+    $failure->times = 0;
+    pollSet($this->set);
+
+    expect(RadarOutboxItem::query()->where('listing_number', 100002)->orderBy('user_id')->pluck('user_id')->all())->toBe([$this->radar->user_id, $other->user_id])
+        ->and($this->set->fresh()?->seen_numbers)->toBe([100002, 100001]);
+})->with(['a lost connection' => '08006', 'a deadlock twice' => '40P01']);
 
 it('backs off while the source is unavailable, without a failed job, and a success resets the count', function (): void {
     baselined($this->set, [100001]);

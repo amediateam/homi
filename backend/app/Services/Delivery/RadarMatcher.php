@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use PDOException;
 use Throwable;
 
 /**
@@ -48,11 +49,20 @@ use Throwable;
  *    `RadarSaved` drop its rows), the ledger read again, then `DeliveryPlanner::plan()` at one moment for the whole
  *    fan-out. The locks are taken in one order — pair, user, radar — as an erasure takes user then radars.
  *
- * One pair never stops the others: an exception of a pair — its radar's stored filters that do not read in
- * `RadarFilterSet::holds()`, a settings row the planner cannot read, a lost lock — is logged as an error with the set
- * key, the listing number, the user and radar ids and the exception's class (never its message, which may quote
- * values), and the fan-out goes on with the next pair; the listing still counts as fanned out, so the poll records it
- * in the ring and the set never sticks on it.
+ * One pair never stops the others, with two exceptions that are the database's and not the pair's (`isolated()`):
+ *
+ * - a deadlock or a serialization failure (SQLSTATE `40P01`, `40001`) runs the pair's step once more, and logs nothing
+ *   when that one succeeds; a second one stops the fan-out like the next case;
+ * - a lost connection or an exhausted resource (SQLSTATE classes `08`, `57P`, `53`) stops the fan-out: one error line
+ *   with the set key, the listing number, the user and radar ids, the exception's class and the SQLSTATE, then the
+ *   exception goes up, so the poll fails with the listing outside its ring and the next poll fans it out again (every
+ *   write is on a unique pair, so the pairs planned before the failure plan nothing twice);
+ * - any other exception of a pair — its radar's stored filters that do not read in `RadarFilterSet::holds()`, a
+ *   settings row the planner cannot read, a query that fails for a reason of its own — is logged as an error with the
+ *   set key, the listing number, the user and radar ids and the exception's class (never its message, which may quote
+ *   values), and the fan-out goes on with the next pair; the listing still counts as fanned out, so the poll records
+ *   it in the ring and the set never sticks on it (a deterministic failure there never becomes a poison pill that
+ *   fails every poll at the same listing).
  *
  * One listing in two sets of one user is one outbox row: the planner's insert ignores the unique pair and upgrades a
  * pending `digest` row when the second radar is `instant`. A replay plans nothing new (every write is on the unique
@@ -63,6 +73,12 @@ use Throwable;
  */
 final readonly class RadarMatcher
 {
+    /** The SQLSTATEs of a deadlock and of a serialization failure: the pair's step runs once more. */
+    private const array RETRIED_STATES = ['40P01', '40001'];
+
+    /** The SQLSTATE classes of a lost connection, an operator intervention and an exhausted resource: the fan-out stops. */
+    private const array OUTAGE_CLASSES = ['08', '57P', '53'];
+
     public function __construct(
         private DeliveryPlanner $planner,
         private RadarHideRuleService $hideRules,
@@ -186,22 +202,68 @@ final readonly class RadarMatcher
     }
 
     /**
-     * The step of one pair, or false when it threw: the exception is logged with ids only (see the class) and the
-     * fan-out goes on.
+     * The step of one pair, or false when it threw (see the class): a deadlock or a serialization failure runs it once
+     * more; a second one, a lost connection or an exhausted resource is logged with ids only and thrown on; any other
+     * exception is logged with ids only and the fan-out goes on.
      *
      * @param  Closure(): bool  $step
+     *
+     * @throws Throwable a database failure of the connection, a resource, or a second deadlock
      */
     private function isolated(RadarFilterSet $set, Radar $radar, int $number, Closure $step): bool
     {
-        try {
-            return $step();
-        } catch (Throwable $failure) {
-            Log::error('A radar pair failed in the fan-out; the other pairs went on.', [
-                'set' => $set->key, 'listing' => $number, 'user' => $radar->user_id, 'radar' => $radar->id, 'exception' => $failure::class,
-            ]);
+        for ($try = 1; ; $try++) {
+            try {
+                return $step();
+            } catch (Throwable $failure) {
+                $state = self::sqlState($failure);
+                $retried = $state !== null && in_array($state, self::RETRIED_STATES, true);
 
-            return false;
+                if ($retried && $try === 1) {
+                    continue;
+                }
+
+                $ids = ['set' => $set->key, 'listing' => $number, 'user' => $radar->user_id, 'radar' => $radar->id, 'exception' => $failure::class];
+
+                if ($retried || ($state !== null && self::isOutage($state))) {
+                    Log::error('A radar fan-out stopped on a database failure; the poll fails and fans the listing out again.', [...$ids, 'sqlstate' => $state]);
+
+                    throw $failure;
+                }
+
+                Log::error('A radar pair failed in the fan-out; the other pairs went on.', $ids);
+
+                return false;
+            }
         }
+    }
+
+    /** The SQLSTATE of the first PDO exception in the chain (`errorInfo`, else its code), or null when there is none. */
+    private static function sqlState(Throwable $failure): ?string
+    {
+        for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof PDOException) {
+                $state = $cause->errorInfo[0] ?? $cause->getCode();
+
+                if (is_string($state) && strlen($state) === 5) {
+                    return $state;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Whether the SQLSTATE is of a lost connection (`08`) or of an exhausted resource or a shutdown (`57P`, `53`). */
+    private static function isOutage(string $state): bool
+    {
+        foreach (self::OUTAGE_CLASSES as $class) {
+            if (str_starts_with($state, $class)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Plans the pair in a transaction of its own, after the reads that close the race (see the class): whether it did. */

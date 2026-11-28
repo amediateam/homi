@@ -53,10 +53,11 @@ use Illuminate\Support\Facades\Config;
  *    changed price of a seen one is not (Q-API-027). The cost of the tolerance: a listing the source files more than
  *    60 s behind a newer one it filed before (a late import) is not matched.
  * 5. The new listings are fanned out oldest first. After each one the ring is saved with it at the head (cut to
- *    `radar.seen_ring`, 200), so a poll that dies midway — one try, 60 s — has its fanned-out listings in the ring and
- *    the next poll fans out only the rest (a fan-out replayed after a death is harmless: every write is on a unique
- *    pair). Then `last_polled_at`, `failures` 0 and the watermark: the newest posting time the poll read, never earlier
- *    than it was — moved only now, so a poll that died midway leaves its unfanned listings new for the next one.
+ *    `radar.seen_ring`, 200), so a poll that dies midway — one try, 60 s, or a database failure the matcher throws on
+ *    (`RadarMatcher`: a lost connection, a second deadlock) — has its fanned-out listings in the ring and the next
+ *    poll fans out only the rest (a fan-out replayed after a death is harmless: every write is on a unique pair). Then
+ *    `last_polled_at`, `failures` 0 and the watermark: the newest posting time the poll read, never earlier than it
+ *    was — moved only now, so a poll that died midway leaves its unfanned listings new for the next one.
  * 6. `SourceUnavailable` on any page (the legacy breaker included), or legacy's answer that it is paused
  *    (`AccessDenied`, which the breaker counts as no failure): nothing is matched, the ring stays, `failures` + 1 and
  *    the next poll after `poll_interval × 2^failures` seconds, at most an hour; the job ends normally, so no failed job

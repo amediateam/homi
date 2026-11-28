@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\ListingArrays;
+use Tests\Support\SimulatedQueryFailure;
 
 /*
  * WP-46, step 7 (task `KV-BE-108`): `RadarMatcher::fanOut()` hands one new listing of a filter set to the delivery
@@ -272,6 +273,48 @@ it('reports a pair that throws, with ids only, and plans every other user of the
     'a stored quiet hour that is not a whole hour' => [fn (Radar $radar) => UserSetting::factory()->for($radar->user)->create(['quiet_start' => '08:30:00', 'quiet_end' => '09:00:00'])],
     'stored filters that do not read' => [fn (Radar $radar) => DB::table('radars')->where('id', $radar->id)->update(['filters' => json_encode(['city' => 'tashkent'])])],
 ]);
+
+it('tries a pair once more after a deadlock or a serialization failure, and plans it without an error', function (string $state): void {
+    Log::spy();
+    $radar = matcherRadar();
+    $failure = SimulatedQueryFailure::onPairRead($state, times: 1);
+
+    expect($this->matcher->fanOut($this->set, matcherListing()))->toBe(1)
+        ->and($failure->thrown)->toBe(1)
+        ->and(plannedUsers())->toBe([$radar->user_id]);
+    Log::shouldNotHaveReceived('error');
+})->with(['a deadlock' => '40P01', 'a serialization failure' => '40001']);
+
+it('stops the fan-out on a lost connection, an exhausted resource or a second deadlock, with one error line of ids, and plans nobody after it', function (string $state): void {
+    Log::spy();
+    matcherRadar();
+    matcherRadar();
+    $failure = SimulatedQueryFailure::onPairRead($state);
+
+    expect(fn () => $this->matcher->fanOut($this->set, matcherListing()))->toThrow(PDOException::class);
+
+    expect($failure->thrown)->toBe(in_array($state, ['40P01', '40001'], true) ? 2 : 1)
+        ->and(RadarOutboxItem::query()->count())->toBe(0);
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => str_starts_with($message, 'A radar fan-out stopped on a database failure')
+        && array_keys($context) === ['set', 'listing', 'user', 'radar', 'exception', 'sqlstate'] && $context['sqlstate'] === $state);
+})->with([
+    'a lost connection (08006)' => '08006',
+    'an administrator shutdown (57P01)' => '57P01',
+    'too many connections (53300)' => '53300',
+    'a deadlock twice (40P01)' => '40P01',
+    'a serialization failure twice (40001)' => '40001',
+]);
+
+it('isolates a pair whose query fails for a reason of its own, as any other exception of a pair', function (): void {
+    Log::spy();
+    $first = matcherRadar();
+    $last = matcherRadar();
+    SimulatedQueryFailure::onPairRead('22P02', times: 1);
+
+    expect($this->matcher->fanOut($this->set, matcherListing()))->toBe(1)
+        ->and(plannedUsers())->toBe([$last->user_id]);
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => str_starts_with($message, 'A radar pair failed') && $context['user'] === $first->user_id);
+});
 
 it('logs the fanout_warn warning from a count before it plans the first pair, so a fan-out that runs long is still reported', function (): void {
     config(['radar.fanout_warn' => 2]);
