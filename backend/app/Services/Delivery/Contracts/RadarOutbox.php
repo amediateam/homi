@@ -40,9 +40,15 @@ interface RadarOutbox
     /** The claimed item was sent as the message. */
     public function markSent(OutboxItem $item, int $chatId, int $messageId): void;
 
-    /** The send of the claimed item failed: for good, or for now, with a back-off and an attempt counted. */
-    public function markFailed(OutboxItem $item, string $reason, bool $permanent): void;
+    /**
+     * The send of the claimed item failed: for good, or for now, with a back-off and an attempt counted. `$now` is the
+     * moment of the failure, now by default; the items of one digest pass one moment, so they keep one release time.
+     */
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent, ?CarbonImmutable $now = null): void;
 
-    /** Pacing: release the claimed item again after `$seconds`; no attempt is counted. */
-    public function defer(OutboxItem $item, int $seconds): void;
+    /**
+     * Pacing: release the claimed item again `$seconds` after `$now` (now by default); no attempt is counted. The items
+     * of one digest pass one moment, so they keep one release time.
+     */
+    public function defer(OutboxItem $item, int $seconds, ?CarbonImmutable $now = null): void;
 }

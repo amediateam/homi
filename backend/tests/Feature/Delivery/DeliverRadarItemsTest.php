@@ -17,6 +17,7 @@ use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Listings\ListingPointer;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -212,6 +213,30 @@ it('defers every item of a digest group on SendDeferred', function (): void {
         ->and(RadarDelivery::query()->count())->toBe(0);
     Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 120);
 });
+
+it('gives every item of a failed or deferred digest group one release time, though its marks straddle a second', function (Closure $failure, int $seconds): void {
+    heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 03:00:00');
+    $this->sender->failNext($failure());
+    $start = CarbonImmutable::parse('2026-11-27 05:00:00.700', 'UTC');
+    $reads = 0;
+    Date::setTestNow(function () use ($start, &$reads): CarbonImmutable {
+        return $start->addMilliseconds(600 * $reads++);
+    });
+
+    deliverRadarItems($this->user->id);
+    Date::setTestNow('2026-11-27 06:00:00');
+
+    $releases = RadarOutboxItem::query()->pluck('release_at')->map(fn (CarbonImmutable $at): string => $at->toDateTimeString())->unique()->values()->all();
+
+    expect($reads)->toBeGreaterThan(3)
+        ->and($releases)->toHaveCount(1)
+        ->and($releases[0] >= $start->addSeconds($seconds)->startOfSecond()->toDateTimeString())->toBeTrue()
+        ->and($releases[0] <= $start->addMilliseconds(600 * $reads)->addSeconds($seconds)->toDateTimeString())->toBeTrue()
+        ->and(RadarOutboxItem::query()->whereNotNull('claimed_at')->count())->toBe(0);
+})->with([
+    'a transient failure, one minute later' => [fn (): SendFailed => new SendFailed('server_error', permanent: false), 60],
+    'a deferral by 30 s' => [fn (): SendFailed => new SendDeferred(30), 30],
+]);
 
 it('claims nothing while the null sender is bound', function (): void {
     app()->instance(RadarSender::class, new NullRadarSender);

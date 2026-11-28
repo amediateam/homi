@@ -34,7 +34,9 @@ use Illuminate\Support\LazyCollection;
  * - `markSent()` sets `sent_at` and stores the chat and message on the ledger row. `markFailed()`: permanent sets
  *   `failed_at`; transient clears the claim, counts an attempt and moves `release_at` from now by
  *   `delivery.retry_minutes` (1, 5, then 15 minutes), and the attempt `delivery.max_attempts` (the fifth) is permanent.
- *   `defer()` clears the claim and moves `release_at` by the seconds, without an attempt. All three release the ledger
+ *   `defer()` clears the claim and moves `release_at` by the seconds, without an attempt. Both count from the moment
+ *   the caller passes, else now: the delivery job passes one moment for all items of a send, so a digest keeps one
+ *   release time (its group key) though its marks straddle a second. All three release the ledger
  *   claim (`DeliveryLedger::release()`, only while no message exists), so the next claim of the row is no duplicate,
  *   and keep the reason in `fail_reason` (32 characters). They act only on a row this outbox claimed (`claimed_at`
  *   set, neither sent nor failed), so a call for an unclaimed row never releases another sender's claim — a starter of
@@ -122,15 +124,15 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
     public function markSent(OutboxItem $item, int $chatId, int $messageId): void
     {
-        $this->whileClaimed($item, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($chatId, $messageId): void {
+        $this->whileClaimed($item, null, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($chatId, $messageId): void {
             $row->forceFill(['sent_at' => $now])->save();
             $this->ledger->attachMessage($user, $row->listing_number, $chatId, $messageId);
         });
     }
 
-    public function markFailed(OutboxItem $item, string $reason, bool $permanent): void
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent, ?CarbonImmutable $now = null): void
     {
-        $this->whileClaimed($item, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($reason, $permanent): void {
+        $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($reason, $permanent): void {
             $attempts = $row->attempts + 1;
             $reason = mb_substr($reason, 0, self::MAX_REASON);
 
@@ -149,9 +151,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
-    public function defer(OutboxItem $item, int $seconds): void
+    public function defer(OutboxItem $item, int $seconds, ?CarbonImmutable $now = null): void
     {
-        $this->whileClaimed($item, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($seconds): void {
+        $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($seconds): void {
             $row->forceFill(['claimed_at' => null, 'release_at' => $now->addSeconds(max(1, $seconds))])->save();
             $this->ledger->release($user, $row->listing_number);
         });
@@ -159,13 +161,13 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
     /**
      * Runs the change on the item's row, locked, when this outbox holds a claim on it: claimed, neither sent nor
-     * failed, and its user still there.
+     * failed, and its user still there. The change gets the given moment, or now.
      *
      * @param  callable(RadarOutboxItem, User, CarbonImmutable): void  $change
      */
-    private function whileClaimed(OutboxItem $item, callable $change): void
+    private function whileClaimed(OutboxItem $item, ?CarbonImmutable $now, callable $change): void
     {
-        $now = CarbonImmutable::now()->utc();
+        $now = ($now ?? CarbonImmutable::now())->utc();
 
         DB::transaction(function () use ($item, $change, $now): void {
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();

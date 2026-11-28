@@ -27,6 +27,8 @@ use Illuminate\Support\Collection;
  * - `SendDeferred` (caught before `SendFailed`, its parent): `defer()` every item of the send by `retryIn` seconds
  *   without an attempt, stop the loop for this user and dispatch the job again with that delay, so pacing never uses
  *   up attempts;
+ * - both mark the items of one send from one moment, read once, so a digest that failed or was deferred keeps one
+ *   release time and leaves again as one digest, even when its marks straddle a second;
  * - any other exception fails the job (one try); the items it claimed are re-claimed by a later run once their claim
  *   has gone stale (`delivery.claim_timeout`).
  *
@@ -83,16 +85,20 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
             try {
                 $message = $claimed[0]->kind->isHeld() ? $sender->sendDigest($user, $claimed) : $sender->sendCard($user, $claimed[0]);
             } catch (SendDeferred $deferred) {
+                $now = CarbonImmutable::now();
+
                 foreach ($claimed as $item) {
-                    $outbox->defer($item, $deferred->retryIn);
+                    $outbox->defer($item, $deferred->retryIn, $now);
                 }
 
                 self::dispatch($this->userId)->delay(max(1, $deferred->retryIn));
 
                 return;
             } catch (SendFailed $failed) {
+                $now = CarbonImmutable::now();
+
                 foreach ($claimed as $item) {
-                    $outbox->markFailed($item, $failed->reason, $failed->permanent);
+                    $outbox->markFailed($item, $failed->reason, $failed->permanent, $now);
                 }
 
                 continue;
