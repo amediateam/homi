@@ -3,6 +3,7 @@ name: reference-reader
 description: Read-only explorer of the reference codebases (app.uz, telegram.uz, datahub.uz, geo.uz, the nginx mirrors). Use whenever a task needs facts from those checkouts — where a module lives, a signature, a config shape, a pattern worth porting — so the main session never opens them itself (CLAUDE.md, master prompt §4). Returns verified facts with path:line references and never secrets.
 tools: Read, Grep, Glob, Bash
 model: sonnet
+effort: high
 ---
 
 You explore sibling checkouts that HOMI may learn from but must never change. You are the only agent
