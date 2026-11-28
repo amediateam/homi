@@ -14,6 +14,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Config;
 use Throwable;
 
 /**
@@ -38,7 +39,8 @@ use Throwable;
  * before that leaves stale claims without the stamp, which a later run claims again; one that dies during or after the
  * send (killed, or `markSent()` failing) leaves them stamped, and the next claim fails them as `unknown_outcome`.
  *
- * With `NullRadarSender` bound (until WP-57) it returns before reading anything, so nothing is claimed and the items
+ * While `radar.matching_enabled` is off (the one switch that stops the radars, their delivery included) or
+ * `NullRadarSender` is bound (until WP-57) it returns before reading anything, so nothing is claimed and the items
  * wait untouched. It carries the internal user id, not the model, and stops when the user is gone (an erased user
  * leaves no job that recreates rows, `15` §3.6 row 9). Queue `notifications`: outbound sends must not wait behind
  * incoming updates on `telegram`. Unique per user only until it is processed (`ShouldBeUniqueUntilProcessing`): with
@@ -71,7 +73,7 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function handle(RadarOutbox $outbox, RadarSender $sender): void
     {
-        if ($sender instanceof NullRadarSender) {
+        if (! Config::boolean('radar.matching_enabled') || $sender instanceof NullRadarSender) {
             return;
         }
 

@@ -32,6 +32,7 @@ use Tests\Support\FakeRadarSender;
 
 beforeEach(function (): void {
     Queue::fake();
+    config(['radar.matching_enabled' => true]);
 });
 
 /** @param  array<string, mixed>  $attributes */
@@ -77,6 +78,18 @@ it('releases nothing while no sender is bound', function (): void {
 
     $this->artisan('radar:release')
         ->expectsOutputToContain('No radar sender')
+        ->assertSuccessful();
+
+    Queue::assertNothingPushed();
+});
+
+it('releases nothing while matching is off: one switch stops the radars, their delivery too', function (): void {
+    FakeRadarSender::bind();
+    config(['radar.matching_enabled' => false]);
+    releaseRow(User::factory()->create(), ['release_at' => '2020-01-01 00:00:00']);
+
+    $this->artisan('radar:release')
+        ->expectsOutputToContain('Radar matching is off')
         ->assertSuccessful();
 
     Queue::assertNothingPushed();
@@ -246,6 +259,7 @@ it('prunes the outbox rows 30 days after they were sent or failed, and the filte
 });
 
 it('prints the counts of the filter sets and the outbox', function (): void {
+    config(['radar.matching_enabled' => false]);
     Date::setTestNow('2026-11-29 10:00:00');
     dueSet(700, '2026-11-29 09:59:00');
     dueSet(800, '2026-11-29 09:00:00', radar: false);

@@ -372,6 +372,35 @@ it('holds an item at its claim while the user\'s quiet hours hold the moment, un
     'an instant item at the end of the window' => [OutboxKind::Instant, '2026-11-28 03:00:00', true, OutboxKind::Instant, '2026-11-27 17:58:00'],
 ]);
 
+it('defers an item by 15 minutes, without an attempt, while the access gate does not admit its user', function (Closure $arrange): void {
+    $arrange($this->user);
+    $row = outboxRow($this->radar, ['release_at' => '2026-11-27 04:00:00', 'attempts' => 1]);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 05:15:00')
+        ->and($row->fresh()?->attempts)->toBe(1)
+        ->and($row->fresh()?->failed_at)->toBeNull()
+        ->and($row->fresh()?->claimed_at)->toBeNull()
+        ->and(RadarDelivery::query()->count())->toBe(0);
+})->with([
+    'the service is paused' => [fn (User $user) => config(['access.paused' => true])],
+    'private mode, no admission' => [fn (User $user) => config(['access.mode' => 'private'])],
+    'invite mode, no admission' => [fn (User $user) => config(['access.mode' => 'invite'])],
+]);
+
+it('claims an item of an admitted user in private mode, and of a team account while the service is paused', function (): void {
+    config(['access.mode' => 'private']);
+    AccessGrant::factory()->create(['user_id' => $this->user->id]);
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar))))->toBeTrue();
+
+    config(['access.paused' => true]);
+    $team = User::factory()->create(['is_team' => true]);
+    AccessGrant::factory()->create(['user_id' => $team->id]);
+    $radar = Radar::factory()->for($team)->create();
+
+    expect($this->outbox->claim(outboxItem(outboxRow($radar, ['listing_number' => 100002]))))->toBeTrue();
+});
+
 it('refuses an ineligible item and fails it as ineligible, one case at a time', function (string $case): void {
     $row = outboxRow($this->radar);
     $reason = makeIneligible($case, $this->user, $this->radar, $row);

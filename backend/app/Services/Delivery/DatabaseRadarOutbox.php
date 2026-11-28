@@ -2,10 +2,12 @@
 
 namespace App\Services\Delivery;
 
+use App\Enums\AccessState;
 use App\Enums\Delivery\OutboxKind;
 use App\Models\Radar;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
+use App\Services\Access\AccessGate;
 use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Identity\QuietWindow;
 use App\Services\Identity\SettingsService;
@@ -31,7 +33,11 @@ use Illuminate\Support\LazyCollection;
  *   the transaction) — an ineligible row is failed as `ineligible`; holds a row while the user's quiet hours
  *   (`SettingsService`, read before the transaction: a user without settings gets his default row there) hold the
  *   moment — until the window's end, an `instant` row as `quiet_hold`, neither failed nor claimed, its attempts kept —
- *   so a back-off, a deferral or a late run never sends inside quiet hours; claims the listing in the ledger with the origin of the
+ *   so a back-off, a deferral or a late run never sends inside quiet hours. Before both, a user the access gate
+ *   (`AccessGate::decide()`, the one of the API middleware, asked before the transaction: it may admit a seat) does not
+ *   admit — the service paused (DEC-60, team accounts aside), a closed mode without admission, no seat left, no chat
+ *   while the gate requires one — gets his item back 15 minutes later, without an attempt; a blocked user is the
+ *   eligibility's `access_blocked`, read fresh. Then it claims the listing in the ledger with the origin of the
  *   row's kind (`instant` → `instant`, `quiet_hold` and `digest` → `digest`) — a listing the user received already is
  *   failed as `duplicate` and the ledger row that holds it is left alone; else sets `claimed_at` and answers true. Two
  *   workers claiming one row: the second waits for the lock and finds it claimed.
@@ -62,10 +68,14 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     /** The width of `radar_outbox.fail_reason`. */
     private const int MAX_REASON = 32;
 
+    /** How long an item of a user the access gate does not admit (paused, closed mode, no seat) waits. */
+    private const int ACCESS_DEFER_SECONDS = 900;
+
     public function __construct(
         private DeliveryLedger $ledger,
         private DeliveryEligibility $eligibility,
         private SettingsService $settings,
+        private AccessGate $gate,
         private int $page = 500,
     ) {}
 
@@ -110,8 +120,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
         $this->eligibility->prepare();
         $quiet = $this->settings->get($user)->quietHours;
+        $access = $this->gate->decide($user)->state;
 
-        return DB::transaction(function () use ($item, $user, $quiet, $now): bool {
+        return DB::transaction(function () use ($item, $user, $quiet, $access, $now): bool {
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();
 
             if ($row === null || $row->user_id !== $user->id || $row->sent_at !== null || $row->failed_at !== null || $row->isFreshlyClaimed($now) || $row->release_at->greaterThan($now)) {
@@ -133,6 +144,12 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
             if ($this->eligibility->check($user, $radar, $listing) !== null) {
                 $this->fail($row, 'ineligible', $now);
+
+                return false;
+            }
+
+            if ($access !== AccessState::Granted && $access !== AccessState::Blocked) {
+                $this->postpone($row, self::ACCESS_DEFER_SECONDS, $now);
 
                 return false;
             }
@@ -268,6 +285,12 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
             return (int) RadarOutboxItem::query()->whereKey($locked->modelKeys())->delete();
         });
+    }
+
+    /** Releases the row again the seconds after the moment, unclaimed and unfailed, without an attempt. */
+    private function postpone(RadarOutboxItem $row, int $seconds, CarbonImmutable $now): void
+    {
+        $row->forceFill(['claimed_at' => null, 'sending_at' => null, 'release_at' => $now->addSeconds($seconds)])->save();
     }
 
     /**

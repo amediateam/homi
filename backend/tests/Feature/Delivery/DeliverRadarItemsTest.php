@@ -35,7 +35,7 @@ use Tests\Support\FakeRadarSender;
 
 beforeEach(function (): void {
     Date::setTestNow('2026-11-27 05:00:00');
-    config(['radar.require_chat' => false]);
+    config(['radar.require_chat' => false, 'radar.matching_enabled' => true]);
     Queue::fake();
     $this->sender = FakeRadarSender::bind();
     $this->user = User::factory()->create();
@@ -297,6 +297,18 @@ it('sends nothing inside quiet hours when a back-off or a late run reaches them,
     deliverRadarItems($this->user->id);
 
     expect($this->sender->sent())->toBe([['digest', $this->user->id, [$backedOff->id, $late->id]]]);
+});
+
+it('claims nothing while matching is off, so the items wait untouched', function (): void {
+    config(['radar.matching_enabled' => false]);
+    $row = deliveryRow($this->radar, 100001, '2026-11-27 04:59:00');
+    $before = $row->fresh()?->toArray();
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->calls)->toBe([])
+        ->and($row->fresh()?->toArray())->toBe($before)
+        ->and(RadarDelivery::query()->count())->toBe(0);
 });
 
 it('claims nothing while the null sender is bound', function (): void {
