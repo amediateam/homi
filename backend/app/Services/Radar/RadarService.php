@@ -145,7 +145,8 @@ final readonly class RadarService
     /**
      * Replaces the filters of the radar and keeps whether it is on; `$relaxed` is stored as `relax_code` (statistics
      * only). Filters of another radar's search are `RadarDuplicate`; the stored search writes nothing (`unchanged()`),
-     * and the same hash with another `posted_days` or another vertex order of the polygon is stored as received.
+     * and the same hash with another `posted_days` or another vertex order of the polygon is stored as received. The
+     * locale and currency of the starter and the options are checked before the lock, so a bad one writes nothing.
      */
     public function update(User $user, Radar $radar, SearchFilters $filters, ?string $relaxed, ?string $locale = null, ?string $currency = null): RadarMutation
     {
@@ -153,8 +154,8 @@ final readonly class RadarService
         $this->ensureOwned($user, $radar);
         $this->ensureChat($user);
 
-        [$current, $written] = $this->replaced($user, $radar, $filters, $relaxed);
         $context = $this->context($user, $locale, $currency);
+        [$current, $written] = $this->replaced($user, $radar, $filters, $relaxed);
         $starter = $this->replacedStarter($current, $written, fn (): Starter => $this->starters->forUpdate($user, $current, $context->locale, $context->currency));
         [$options, $hints] = $written && $starter->count === 0 ? $this->offered($current, $context) : [[], []];
 

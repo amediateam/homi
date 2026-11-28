@@ -429,6 +429,19 @@ describe('update', function (): void {
         Event::assertDispatched(RadarSaved::class, fn (RadarSaved $event): bool => $event->kind === RadarMutationKind::Updated && $event->starterNumbers === [100001]);
     });
 
+    it('refuses a locale the source context does not know before any write', function (): void {
+        Event::fake([RadarSaved::class]);
+        $radar = Radar::factory()->for($this->user)->filters(['price_max' => 700])->create();
+        $before = $radar->fresh()?->toArray();
+
+        [$statements, $error] = radarStatements(fn () => $this->service->update($this->user, $radar, radarFilters(['price_max' => 777]), null, 'kk'));
+
+        expect($error)->toBeInstanceOf(InvalidArgumentException::class)
+            ->and(radarWrites($statements))->toBe([])
+            ->and($radar->fresh()?->toArray())->toBe($before);
+        Event::assertNotDispatched(RadarSaved::class);
+    });
+
     it('writes and announces nothing for a replace that only reorders a list, the same search', function (): void {
         Event::fake([RadarSaved::class]);
         $radar = Radar::factory()->for($this->user)->filters(['districts' => ['yunusobod', 'mirobod'], 'posted_days' => 3])->create();
