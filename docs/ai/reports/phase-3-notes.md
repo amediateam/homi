@@ -2383,3 +2383,14 @@ ASSUMPTION_MISMATCH AM-137 (2026-11-29, WP-47):
   (`/i/v1/analytics/events`, the project token as Bearer, a UUIDv7 per event kept across retries); deletion uses
   `persons/bulk_delete` by distinct id with a personal key.
 
+ASSUMPTION_MISMATCH AM-138 (2026-11-29, WP-47):
+- **Assumption.** WP-47 "Retention": `vote_decisions` and `author_marks` are "kept: audit or aggregates without a user
+  link".
+- **What was found.** WP-44 (merged earlier) hands WP-47 a maximum: "`vote_decisions` and `author_marks` kept 3 years
+  (rule 10)", and "an `author_marks` row of a `phone:` key expires three years after its last mark" (an integrator
+  default of the owner-cabinet plan; the `author_marks` migration says so too). Rule 10 of the security agent makes 3
+  years the audit minimum; WP-44's sentence makes it the maximum for a phone-derived key (the specification review).
+- **Resolution.** WP-44's rule wins: `privacy:purge-operational` deletes `vote_decisions` rows 3 years (1 095 days)
+  after `created_at` and an `author_marks` row of a `phone:` key 3 years after its last mark (`realtor_marked_at`,
+  else `created_at`).
+

@@ -77,3 +77,26 @@ Answer: «Блок переживает удаление (Рекомендует
 - `UserResolver` creates a first contact whose subject hash carries the mark together with a `blocked` access grant
   (no admission) in one transaction. The gate then refuses him like any blocked user until `access:unblock`.
 - Nothing else of the old user survives.
+
+## Daily limits after an erasure (DEC-117)
+
+Question (asked in Russian, after the security review of WP-47): a person who erases his data and signs in again at
+once with the same Telegram account gets fresh daily limits — the numbers he may see and the 100 card opens a day —
+so the limits could be escaped: take N numbers, erase, return, take N more. While the contact limits are unset in
+production only the card-open limit can be escaped this way. What should happen?
+
+Options:
+
+- The day's limits are not reset (recommended): when the same Telegram account erased its data and returns within the
+  same day (Asia/Tashkent), its daily limits count as used up until the end of that day. It uses the same mark by the
+  hash of the Telegram id as DEC-116 — the time of the erasure; the id itself is not stored. An ordinary user does
+  not notice it.
+- Reset, as now: every sign-in after an erasure gets fresh limits. The simplest, but an erasure becomes a way around
+  the limits once they are switched on.
+- At most once in 7 days: an erasure is allowed at most once in 7 days per Telegram account (a mark by hash); the
+  limits reset, but can be escaped only once a week.
+
+Answer: «Лимиты дня не обнуляются (Рекомендуется)». Registered as **DEC-117**. Consequences: a first contact whose
+subject hash has an erasure of the same Asia/Tashkent day gets the day's card-open and contact limits as used up until
+the end of that day; from the next day on the limits are as for anyone. Nothing else of the old user survives.
+
