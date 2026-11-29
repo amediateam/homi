@@ -86,7 +86,7 @@ it('leaves nothing of a user with every Wave 1 relation anywhere in the database
         ->and($receipt->tables)->toBe([
             'radar_outbox' => 1, 'radar_deliveries' => 1, 'radars' => 1, 'user_settings' => 1, 'access_grants' => 1,
             'favorites' => 1, 'listing_views' => 1, 'hidden_listings' => 1, 'blocked_authors' => 1, 'listing_votes' => 1,
-            'found_answers' => 1, 'user_action_log' => 2, 'personal_access_tokens' => 1, 'media_file_references' => 2,
+            'found_answers' => 1, 'sessions' => 0, 'user_action_log' => 2, 'personal_access_tokens' => 1, 'media_file_references' => 2,
             'telegram_updates' => 0, 'users' => 1,
         ])
         ->and($receipt->subjectHash)->toBe(hash_hmac('sha256', (string) ERASED_TELEGRAM_ID, ERASURE_KEY))
@@ -115,7 +115,7 @@ it('writes one ledger row with the hash and no Telegram id, and one copy outside
         ->and($row->posthog_pending)->toBe([$user->analytics_distinct_id])
         ->and(json_encode($row->getAttributes()))->not->toContain((string) ERASED_TELEGRAM_ID)->not->toContain($user->analytics_distinct_id)
         ->and($files)->toHaveCount(1)
-        ->and(array_keys($object))->toBe(['kind', 'hash', 'mode', 'blocked', 'at'])
+        ->and(array_keys($object))->toBe(['kind', 'hash', 'mode', 'blocked', 'at', 'key_id', 'mac'])
         ->and($object)->toMatchArray(['kind' => 'user', 'hash' => $receipt->subjectHash, 'mode' => 'delete', 'blocked' => false]);
 });
 
@@ -142,7 +142,7 @@ it('queues one PostHog deletion and the second pass a minute later, and dispatch
     Event::assertDispatched(UserErased::class, fn (UserErased $event): bool => $event->subjectHash === $receipt->subjectHash && $event->source === 'bot');
 });
 
-it('is harmless a second time: no exception, the ledger as it was, nothing queued again', function (): void {
+it('is harmless a second time: no exception, the ledger as it was, and no second PostHog job while the first waits', function (): void {
     Queue::fake();
     ['user' => $user] = erasureSubject();
     $service = app(ErasureService::class);

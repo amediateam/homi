@@ -19,7 +19,8 @@ use Throwable;
  * the bot alike (one counter); reading a card counts nothing, because a card carries no number.
  *
  * The day's entry `contact:<user id>:<Y-m-d in Asia/Tashkent>` holds every listing a contact was asked for that day,
- * each marked answered or refused, and whether the account was flagged; it expires one hour after the end of that
+ * each marked answered or refused, whether the account was flagged, and whether the day counts as used up (`e`,
+ * DEC-117: `exhaustToday()`); it expires one hour after the end of that
  * Tashkent day. It is read and written through the `Cache` facade under `Cache::lock` (never raw Redis set commands:
  * the tests and CI run on the `array` store), so two requests of one user never lose each other's listings.
  *
@@ -87,6 +88,29 @@ final class ContactDisclosure
         }
     }
 
+    /**
+     * Counts the user's day as used up (DEC-117: a subject that erased its data and came back the same Asia/Tashkent
+     * day): the day's entry is marked `e`, so every listing not answered earlier that day is refused as over the daily
+     * limit (`404 contact_unavailable`, as any refusal of the quota) without being counted — such a day never reaches the
+     * hard limit, never flags the account and never dispatches `ContactQuotaExceeded`. Nothing while the quota is off.
+     */
+    public function exhaustToday(User $user): void
+    {
+        if (! self::on()) {
+            return;
+        }
+
+        $now = CarbonImmutable::now();
+        $key = self::key($user, $now);
+        $expires = $now->setTimezone(self::TIMEZONE)->endOfDay()->addHour();
+
+        Cache::lock("{$key}:lock", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, function () use ($key, $expires): void {
+            $day = self::day(Cache::get($key));
+            $day['e'] = true;
+            Cache::put($key, $day, $expires);
+        });
+    }
+
     /** The cache key of the user's day, in Asia/Tashkent. */
     public static function key(User $user, ?CarbonImmutable $at = null): string
     {
@@ -112,6 +136,8 @@ final class ContactDisclosure
 
             if ($confirm || ($day['n'][$number] ?? null) === true) {
                 $allowed = true;
+            } elseif ($day['e']) {
+                return [false, null];
             } else {
                 $allowed = ! isset($day['n'][$number]) && ($soft === null || count($day['n']) < $soft);
             }
@@ -120,7 +146,7 @@ final class ContactDisclosure
             $hard = self::limit('contacts.hard_limit');
             $flag = $hard !== null && ! $day['f'] && count($day['n']) > $hard;
             $day['f'] = $day['f'] || $flag;
-            Cache::put($key, $day, $expires);
+            Cache::put($key, ['n' => $day['n'], 'f' => $day['f']], $expires);
 
             return [$allowed, $flag ? count($day['n']) : null];
         });
@@ -138,11 +164,11 @@ final class ContactDisclosure
      * The stored day, or an empty one when nothing (or something else) is stored. Listing numbers are kept as array
      * keys; a store that gives them back as numeric strings is read the same.
      *
-     * @return array{n: array<int, bool>, f: bool}
+     * @return array{n: array<int, bool>, f: bool, e: bool}
      */
     private static function day(mixed $stored): array
     {
-        $day = ['n' => [], 'f' => false];
+        $day = ['n' => [], 'f' => false, 'e' => false];
 
         if (! is_array($stored)) {
             return $day;
@@ -155,6 +181,7 @@ final class ContactDisclosure
         }
 
         $day['f'] = ($stored['f'] ?? false) === true;
+        $day['e'] = ($stored['e'] ?? false) === true;
 
         return $day;
     }

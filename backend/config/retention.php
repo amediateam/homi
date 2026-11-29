@@ -12,9 +12,12 @@
 | A rule: `action` — `delete` (the row), `null_columns` (its `columns` set to null, the row kept) or `drop_partition`;
 | `column` and `days` — the age that triggers it (older than `days` days, by `column`); `executor` — the command that
 | applies it. `privacy:purge-operational` (daily 04:30 Asia/Tashkent, one server) applies only the rules whose executor
-| it is, `batch` rows at a time by the table's primary key `key` (the age columns of these rules have no index of their
-| own: each batch walks the primary key from the last one); the others name the command that applies them, and
-| `condition` says what else a row must meet.
+| it is, `batch` rows at a time along the index of the age column (each batch reads the keys `key` of the oldest due
+| rows); the others name the command that applies them, and
+| `condition` says what else a row must meet. `column` may list several columns: the first that is not null counts
+| (`author_marks`: the last mark, else the creation — a lock row a recount holds before it marks has no mark time), and
+| `prefix` limits a rule to the rows whose column starts with the value. `scheduled_by` names the package that will
+| schedule an executor not scheduled yet (`routes/console.php`; a test checks that every other executor is scheduled).
 */
 
 $own = 'privacy:purge-operational';
@@ -27,6 +30,11 @@ return [
         // Rules applied by privacy:purge-operational.
         'listing_votes' => ['rule' => ['action' => 'null_columns', 'columns' => ['detail'], 'column' => 'created_at', 'days' => 180, 'key' => 'id', 'executor' => $own]],
         'listing_refs' => ['rule' => ['action' => 'delete', 'column' => 'gone_at', 'days' => 90, 'key' => 'listing_number', 'executor' => $own]],
+        // WP-44's rule (AM-138): the audit of the vote crossings 3 years (rule 10 of the security review), and a phone
+        // author's mark 3 years after its last mark (WP-84's realtor check reads it), its lock rows without a time by
+        // their creation. An unmark clears the mark's time, so such a row then counts from its creation.
+        'vote_decisions' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 1095, 'key' => 'id', 'executor' => $own]],
+        'author_marks' => ['rule' => ['action' => 'delete', 'column' => ['realtor_marked_at', 'created_at'], 'days' => 1095, 'key' => 'author_key', 'prefix' => ['column' => 'author_key', 'value' => 'phone:'], 'executor' => $own, 'condition' => 'Only phone: keys; legacy: and source: keys are kept.']],
 
         // Rules applied by another command.
         'user_action_log' => ['rule' => ['action' => 'drop_partition', 'column' => 'created_at', 'days' => 180, 'executor' => 'partitions:drop-expired', 'condition' => 'A monthly partition goes once wholly older (config/partitions.php).']],
@@ -34,7 +42,12 @@ return [
         'radar_deliveries' => ['rule' => ['action' => 'null_columns', 'columns' => ['chat_id', 'message_id'], 'column' => 'delivered_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'The row itself is kept while the user exists (a listing is never sent twice); the erasure removes it.']],
         'radar_filter_sets' => ['rule' => ['action' => 'delete', 'column' => 'updated_at', 'days' => null, 'executor' => 'radar:prune', 'condition' => 'No active radar holds the set, an hour after its last write (FilterSetRegistry::prune()).']],
         'personal_access_tokens' => ['rule' => ['action' => 'delete', 'column' => 'expires_at', 'days' => 1, 'executor' => 'sanctum:prune-expired', 'condition' => 'A day after the token expired (routes/console.php, --hours=24).']],
-        'telegram_updates' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 14, 'executor' => 'model:prune', 'condition' => 'TelegramUpdate::prunable() after telegram.updates_retention_days; nothing schedules model:prune yet, WP-50 adds it with the webhook.']],
+        'telegram_updates' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 14, 'executor' => 'model:prune', 'condition' => 'TelegramUpdate::prunable() after telegram.updates_retention_days; nothing schedules model:prune yet, WP-50 adds it with the webhook.', 'scheduled_by' => 'WP-50']],
+        'failed_jobs' => ['rule' => ['action' => 'delete', 'column' => 'failed_at', 'days' => 7, 'executor' => 'queue:prune-failed', 'condition' => 'Daily, --hours=168 (routes/console.php); Horizon trims its own failed list after 7 days too (config/horizon.php).']],
+        'job_batches' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 7, 'executor' => 'queue:prune-batches', 'condition' => 'Daily, --hours=168 (routes/console.php); no batches are used yet.']],
+        'password_reset_tokens' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => null, 'executor' => 'auth:clear-resets', 'condition' => 'Daily (routes/console.php): the tokens past auth.passwords.users.expire (60 minutes; the frozen web UI only).']],
+        'telescope_entries' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 2, 'executor' => 'telescope:prune', 'condition' => 'Daily, --hours=48 (routes/console.php, KV-BE-049).']],
+        'telescope_entries_tags' => ['rule' => ['action' => 'delete', 'column' => 'telescope_entries.created_at', 'days' => 2, 'executor' => 'telescope:prune', 'condition' => 'With their entries (foreign key, cascade).']],
 
         // The user's own data.
         'users' => ['kept' => $whileUser],
@@ -50,9 +63,7 @@ return [
 
         // Audit and aggregates without a user link.
         'erasure_requests' => ['kept' => 'The erasure ledger: no Telegram id; it keeps the block that survives an erasure (DEC-116) and the record of the erasure.'],
-        'vote_decisions' => ['kept' => 'Audit of the vote crossings: counts and a listing number or pseudonymous author key, no user.'],
         'listing_marks' => ['kept' => 'An aggregate per listing number (rented), no user.'],
-        'author_marks' => ['kept' => 'An aggregate per pseudonymous author key (realtor), no user.'],
         'source_flag_changes' => ['kept' => 'Audit of the source driver switches: an operator name, no user data.'],
 
         // Media (WP-00).
@@ -69,17 +80,12 @@ return [
         'cache' => ['kept' => 'Pruned by its own tool: the cache store expires its entries (Redis in every environment, ADR-0005; the table is unused there).'],
         'cache_locks' => ['kept' => 'Pruned by its own tool: the database lock lottery of the cache store (unused with Redis, ADR-0005).'],
         'jobs' => ['kept' => 'Pruned by its own tool: the queue worker deletes a job when it ends (Redis queues in every environment, ADR-0005).'],
-        'job_batches' => ['kept' => 'Pruned by its own tool: queue:prune-batches (no batches are used yet).'],
-        'failed_jobs' => ['kept' => 'Pruned by its own tool: queue:prune-failed (Horizon trims its own failed list after 7 days, config/horizon.php).'],
         'sessions' => ['kept' => 'Pruned by its own tool: the database session driver\'s lottery (config/session.php) removes expired sessions.'],
-        'password_reset_tokens' => ['kept' => 'Pruned by its own tool: auth:clear-resets (the frozen web UI only).'],
         'features' => ['kept' => 'Pennant\'s stored flags: a handful of global rows, no user data.'],
         'migrations' => ['kept' => 'The schema history.'],
         'pulse_entries' => ['kept' => 'Pruned by its own tool: Pulse trims its storage after pulse.ingest.trim.keep (7 days).'],
         'pulse_aggregates' => ['kept' => 'Pruned by its own tool: Pulse trims its storage after pulse.ingest.trim.keep (7 days).'],
         'pulse_values' => ['kept' => 'Pruned by its own tool: Pulse trims its storage after pulse.ingest.trim.keep (7 days).'],
-        'telescope_entries' => ['kept' => 'Pruned by its own tool: telescope:prune (48 h where Telescope records, KV-BE-049).'],
-        'telescope_entries_tags' => ['kept' => 'Pruned by its own tool: telescope:prune, with its entries.'],
         'telescope_monitoring' => ['kept' => 'Telescope\'s monitored tags: an operator\'s list, no user data.'],
     ],
 ];

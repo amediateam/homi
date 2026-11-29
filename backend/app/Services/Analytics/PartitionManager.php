@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
 
 /**
  * The monthly partitions of the tables of `config/partitions.php` (WP-47), each partitioned on PostgreSQL by
@@ -37,8 +38,15 @@ use LogicException;
  *   transaction that read the parent, inserts into the parent go on; `lock_timeout` (5 s) bounds that wait, and the
  *   timed-out detach leaves the partition "detach pending", which the next run completes with `… FINALIZE` (a second
  *   `CONCURRENTLY` is refused). `CONCURRENTLY` cannot run inside a transaction block: `dropExpired()` refuses to drop
- *   while one is open. A table detached but not dropped (the process died in between) is dropped by the next run
- *   when its month has expired.
+ *   while one is open, and its `lock_timeout` is set for the session and put back in a `finally`, even when the detach
+ *   fails. Every other step (the marker, `FINALIZE`, the drop) runs in a transaction of its own with `SET LOCAL`.
+ *   Before the detach the partition is marked (`COMMENT ON TABLE … IS DETACH_MARKER`): a table detached but not
+ *   dropped (the process died in between) is dropped by the next run only with that mark, so a table of a partition's
+ *   name that something else detached or restored (an archived month brought back for an investigation) is left
+ *   alone.
+ *
+ * The bounds of an attached partition are read from the catalogue (`pg_get_expr(relpartbound, oid)`), never from its
+ * name; a marked detached table, which has no bounds any more, is judged by its name's month.
  *
  * Every partition change needs the owner of the parent table: the role that runs the scheduler must own it.
  *
@@ -49,6 +57,9 @@ class PartitionManager
 {
     /** The partition key of every partitioned table. */
     public const string COLUMN = 'created_at';
+
+    /** The comment a partition gets before `dropExpired()` detaches it: only a detached table with it is dropped later. */
+    public const string DETACH_MARKER = 'homi:partitions:detached-for-drop';
 
     /** How long a partition change waits for its lock on the parent before it fails (and runs again the next day). */
     private const string LOCK_TIMEOUT = '5s';
@@ -112,7 +123,8 @@ class PartitionManager
 
         $expired = array_values(array_filter(
             $this->children($table),
-            fn (array $child): bool => $child['to']->lessThan($cutoff) && $child['to']->lessThanOrEqualTo($now->startOfMonth()),
+            fn (array $child): bool => ($child['attached'] || $child['marked'])
+                && $child['to']->lessThan($cutoff) && $child['to']->lessThanOrEqualTo($now->startOfMonth()),
         ));
 
         if ($expired === []) {
@@ -131,7 +143,7 @@ class PartitionManager
     }
 
     /**
-     * The partitions attached to the table, ordered by month, with their bounds (from their names).
+     * The partitions attached to the table, ordered by name, with their bounds (from the catalogue).
      *
      * @return list<array{name: string, from: CarbonImmutable, to: CarbonImmutable}>
      */
@@ -207,40 +219,58 @@ class PartitionManager
     }
 
     /**
-     * Detach the partition without blocking the parent's writes, then drop it.
+     * Detach the partition without blocking the parent's writes, then drop it. A partition still attached is marked
+     * first, so a run that dies after its detach leaves a table the next run recognises.
      *
-     * @param  array{name: string, attached: bool, detach_pending: bool}  $child
+     * @param  array{name: string, attached: bool, detach_pending: bool, marked: bool}  $child
      */
     private function drop(string $table, array $child): void
     {
         $name = $child['name'];
-        /** @var object{value: string} $previous */
-        $previous = DB::selectOne("select current_setting('lock_timeout') as value");
-        DB::select("select set_config('lock_timeout', ?, false)", [self::LOCK_TIMEOUT]);
+        $locally = function (string ...$statements): void {
+            DB::transaction(function () use ($statements): void {
+                DB::statement("set local lock_timeout = '".self::LOCK_TIMEOUT."'");
 
-        try {
-            if ($child['detach_pending']) {
-                DB::statement("alter table \"{$table}\" detach partition \"{$name}\" finalize");
-            } elseif ($child['attached']) {
-                DB::statement("alter table \"{$table}\" detach partition \"{$name}\" concurrently");
-            }
+                foreach ($statements as $statement) {
+                    DB::statement($statement);
+                }
+            });
+        };
 
-            DB::statement("drop table \"{$name}\"");
-        } finally {
-            DB::select("select set_config('lock_timeout', ?, false)", [$previous->value]);
+        if ($child['detach_pending']) {
+            $locally("alter table \"{$table}\" detach partition \"{$name}\" finalize", "drop table \"{$name}\"");
+
+            return;
         }
+
+        if ($child['attached']) {
+            $locally("comment on table \"{$name}\" is '".self::DETACH_MARKER."'");
+            /** @var object{value: string} $previous */
+            $previous = DB::selectOne("select current_setting('lock_timeout') as value");
+            DB::select("select set_config('lock_timeout', ?, false)", [self::LOCK_TIMEOUT]);
+
+            try {
+                DB::statement("alter table \"{$table}\" detach partition \"{$name}\" concurrently");
+            } finally {
+                DB::select("select set_config('lock_timeout', ?, false)", [$previous->value]);
+            }
+        }
+
+        $locally("drop table \"{$name}\"");
     }
 
     /**
      * The tables of the current schema named as the table's partitions — attached, detach pending, or detached and
-     * left behind — with the bounds their names give.
+     * left behind — with their bounds: an attached (or pending) one's from the catalogue, a detached one's from its
+     * name, and whether a detach of `drop()` marked it. A child whose bounds cannot be read is left out.
      *
-     * @return list<array{name: string, attached: bool, detach_pending: bool, from: CarbonImmutable, to: CarbonImmutable}>
+     * @return list<array{name: string, attached: bool, detach_pending: bool, marked: bool, from: CarbonImmutable, to: CarbonImmutable}>
      */
     private function children(string $table): array
     {
         $rows = DB::select(<<<'SQL'
-            select c.relname as name, i.inhrelid is not null as attached, coalesce(i.inhdetachpending, false) as detach_pending
+            select c.relname as name, i.inhrelid is not null as attached, coalesce(i.inhdetachpending, false) as detach_pending,
+                   pg_get_expr(c.relpartbound, c.oid) as bound, obj_description(c.oid, 'pg_class') as comment
             from pg_class c
             join pg_namespace n on n.oid = c.relnamespace and n.nspname = current_schema()
             left join pg_inherits i on i.inhrelid = c.oid
@@ -253,10 +283,10 @@ class PartitionManager
         $children = [];
 
         foreach ($rows as $row) {
-            /** @var object{name: string, attached: bool, detach_pending: bool} $row */
-            $from = CarbonImmutable::createFromFormat('!Y-m-d', substr($row->name, -7, 4).'-'.substr($row->name, -2).'-01', 'UTC');
+            /** @var object{name: string, attached: bool, detach_pending: bool, bound: string|null, comment: string|null} $row */
+            $bounds = $row->attached ? self::catalogueBounds($row->bound) : self::nameBounds($row->name);
 
-            if (! $from instanceof CarbonImmutable) {
+            if ($bounds === null) {
                 continue;
             }
 
@@ -264,11 +294,42 @@ class PartitionManager
                 'name' => $row->name,
                 'attached' => $row->attached,
                 'detach_pending' => $row->detach_pending,
-                'from' => $from,
-                'to' => $from->addMonthNoOverflow(),
+                'marked' => $row->comment === self::DETACH_MARKER,
+                'from' => $bounds[0],
+                'to' => $bounds[1],
             ];
         }
 
         return $children;
+    }
+
+    /**
+     * The bounds of `FOR VALUES FROM ('…') TO ('…')` in UTC, or `null` for any other form.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
+     */
+    private static function catalogueBounds(?string $bound): ?array
+    {
+        if ($bound === null || preg_match("/^FOR VALUES FROM \\('([^']+)'\\) TO \\('([^']+)'\\)$/", $bound, $match) !== 1) {
+            return null;
+        }
+
+        try {
+            return [CarbonImmutable::parse($match[1])->utc(), CarbonImmutable::parse($match[2])->utc()];
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The month a partition's name gives, in UTC.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
+     */
+    private static function nameBounds(string $name): ?array
+    {
+        $from = CarbonImmutable::createFromFormat('!Y-m-d', substr($name, -7, 4).'-'.substr($name, -2).'-01', 'UTC');
+
+        return $from instanceof CarbonImmutable ? [$from, $from->addMonthNoOverflow()] : null;
     }
 }

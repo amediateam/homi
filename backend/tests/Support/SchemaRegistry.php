@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Schema;
  */
 final class SchemaRegistry
 {
-    /** The columns that link a row to a user. */
-    public const array USER_LINKS = ['user_id', 'tokenable_id', 'owner_id'];
+    /** The columns that link a row to a user: an internal id, a Telegram id or chat, an analytics id. */
+    public const array USER_LINKS = ['user_id', 'tokenable_id', 'owner_id', 'telegram_user_id', 'telegram_id', 'chat_id', 'analytics_distinct_id', 'distinct_id'];
 
     /**
      * Every table of the schema, partitions folded into their parent.

@@ -49,9 +49,19 @@ class StoreEventRequest extends FormRequest
         ];
     }
 
+    /**
+     * The 8 KB cap reads the body PHP hands over and the server's `CONTENT_LENGTH`, so a body PHP parses itself
+     * (`multipart/form-data`, whose `php://input` is empty under PHP-FPM) cannot skip it; no content type is refused
+     * (WP-11's codes stay).
+     *
+     * @throws PostTooLargeException
+     */
     protected function prepareForValidation(): void
     {
-        if (strlen($this->getContent()) > self::MAX_BODY_BYTES) {
+        $declared = $this->server('CONTENT_LENGTH');
+        $declared = is_string($declared) && ctype_digit($declared) ? (int) $declared : 0;
+
+        if (max(strlen($this->getContent()), $declared) > self::MAX_BODY_BYTES) {
             throw new PostTooLargeException('The event body is over '.self::MAX_BODY_BYTES.' bytes.');
         }
     }

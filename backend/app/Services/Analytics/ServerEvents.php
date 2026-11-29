@@ -32,7 +32,7 @@ final readonly class ServerEvents
             return false;
         }
 
-        $clean = $this->logger->clean($name, $props);
+        $clean = $this->logger->clean($name, $props, $user);
 
         if ($clean === null) {
             return false;

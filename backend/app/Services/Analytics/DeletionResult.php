@@ -6,7 +6,8 @@ namespace App\Services\Analytics;
  * The outcome of one person deletion in PostHog (`PostHogClient::deletePerson()`, WP-47): `deleted` (PostHog found
  * the person and queued the deletion of the person, its events and its recordings — the deletion itself is
  * asynchronous), `not_found` (PostHog knows no person with the id: done as well), `retry` (a connection failure or
- * `408`, `429`, `5xx`, or an answer that reports deletion errors: ask again later), `refused` (any other answer, such
+ * `408`, `429`, `5xx`, a success other than `202` with an integer `persons_found`, or an answer that reports deletion
+ * errors: ask again later), `refused` (any other answer, such
  * as `401` or a `403` naming a missing scope: asking again will not help) and `skipped_not_configured` (the private
  * API host, the project id or the personal key is blank: nothing was sent). `httpStatus` is PostHog's status, `null`
  * when nothing was answered.

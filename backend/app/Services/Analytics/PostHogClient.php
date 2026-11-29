@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 
@@ -24,13 +25,15 @@ use Illuminate\Support\Facades\Http;
  * - person deletion: `POST <api host>/api/projects/<project id>/persons/bulk_delete` on the private API host with the
  *   personal key (`phx_…`, scope `person:write`), body `{distinct_ids: [id], delete_events: true, delete_recordings:
  *   true}`; PostHog answers `202` with `persons_found` and `deletion_errors` and deletes asynchronously. No person
- *   lookup is needed and a missing person is `persons_found: 0`, which counts as done. A connection failure, `408`,
- *   `429`, `5xx` or a non-empty `deletion_errors` is `retry`; a `404` names a wrong project or path (the person is not
- *   in the address), so it is `refused` with every other answer.
+ *   lookup is needed and a missing person is `persons_found: 0`, which counts as done. Only a `202` whose JSON body
+ *   holds an integer `persons_found` counts: any other success (an HTML `200` of a proxy, `{}`, an empty `204`) is
+ *   `retry`, as are a connection failure, `408`, `429`, `5xx` or a non-empty `deletion_errors`; a `404` names a wrong
+ *   project or path (the person is not in the address), so it is `refused` with every other answer.
  *
- * Unconfigured — the host or the project key blank for capture; the private host, the project id or the personal key
- * blank for deletion — nothing is sent. Nothing here logs: no key, no body and no answer reaches a log or an
- * exception message.
+ * No call follows a redirect (a `POST` turned `GET` on a `302` could read as a success elsewhere), so a `3xx` is a final
+ * answer. Unconfigured — the host or the project key blank for capture; the private host, the project id or the personal
+ * key blank for deletion; outside `local` and `testing` a host that is not `https://` (the keys would travel in clear) —
+ * nothing is sent. Nothing here logs: no key, no body and no answer reaches a log or an exception message.
  */
 final class PostHogClient
 {
@@ -39,12 +42,12 @@ final class PostHogClient
 
     public function canCapture(): bool
     {
-        return self::setting('host') !== '' && self::setting('project_key') !== '';
+        return self::host('host') !== '' && self::setting('project_key') !== '';
     }
 
     public function canDelete(): bool
     {
-        return self::setting('api_host') !== '' && self::setting('project_id') !== '' && self::setting('personal_api_key') !== '';
+        return self::host('api_host') !== '' && self::setting('project_id') !== '' && self::setting('personal_api_key') !== '';
     }
 
     /**
@@ -65,7 +68,7 @@ final class PostHogClient
         try {
             $response = $this->http(self::setting('project_key'))
                 ->withHeaders(['PostHog-Request-Id' => $requestId])
-                ->post(self::setting('host').'/i/v1/analytics/events', $body);
+                ->post(self::host('host').'/i/v1/analytics/events', $body);
         } catch (ConnectionException) {
             throw PostHogUnavailable::connection();
         }
@@ -88,7 +91,7 @@ final class PostHogClient
             return new DeletionResult(DeletionResult::SKIPPED_NOT_CONFIGURED);
         }
 
-        $url = self::setting('api_host').'/api/projects/'.rawurlencode(self::setting('project_id')).'/persons/bulk_delete';
+        $url = self::host('api_host').'/api/projects/'.rawurlencode(self::setting('project_id')).'/persons/bulk_delete';
 
         try {
             $response = $this->http(self::setting('personal_api_key'))->post($url, [
@@ -106,20 +109,20 @@ final class PostHogClient
             return new DeletionResult(self::retryable($response) && $status !== 404 ? DeletionResult::RETRY : DeletionResult::REFUSED, $status);
         }
 
-        $errors = $response->json('deletion_errors');
+        $body = $status === 202 ? json_decode($response->body(), true) : null;
+        $found = is_array($body) ? ($body['persons_found'] ?? null) : null;
 
-        if (! in_array($errors, [null, [], 0], true)) {
+        if (! is_int($found) || ! in_array($body['deletion_errors'] ?? null, [null, [], 0], true)) {
             return new DeletionResult(DeletionResult::RETRY, $status);
         }
 
-        $found = $response->json('persons_found');
-
-        return new DeletionResult(is_int($found) && $found === 0 ? DeletionResult::NOT_FOUND : DeletionResult::DELETED, $status);
+        return new DeletionResult($found === 0 ? DeletionResult::NOT_FOUND : DeletionResult::DELETED, $status);
     }
 
     private function http(#[\SensitiveParameter] string $key): PendingRequest
     {
         return Http::withToken($key)
+            ->withoutRedirecting()
             ->acceptJson()
             ->asJson()
             ->timeout(max(1, Config::integer('analytics.posthog.timeout', 5)));
@@ -128,6 +131,14 @@ final class PostHogClient
     private static function retryable(Response $response): bool
     {
         return $response->serverError() || in_array($response->status(), self::RETRY, true);
+    }
+
+    /** A host setting, or `''` when it is blank or, outside `local` and `testing`, not `https://`. */
+    private static function host(string $key): string
+    {
+        $host = self::setting($key);
+
+        return $host === '' || str_starts_with(strtolower($host), 'https://') || App::environment(['local', 'testing']) ? $host : '';
     }
 
     /** A setting of `analytics.posthog`, trimmed, without a trailing slash on a host; `''` when it is not a string. */

@@ -36,3 +36,17 @@ Schedule::command('partitions:drop-expired')->dailyAt('04:20')->timezone('Asia/T
 // (report details after 180 days, gone listing refs after 90), at 04:30 in Tashkent, after radar:prune (04:10) and the
 // partition drop (04:20). Its overlap mutex expires after an hour.
 Schedule::command('privacy:purge-operational')->dailyAt('04:30')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+
+// The framework's own pruning tools that the retention registry names (WP-47, config/retention.php), daily in the quiet
+// hour after the operational purge (04:30 Tashkent), on one server: Telescope's entries after 48 hours (KV-BE-049),
+// failed jobs and job batches after 7 days, and the expired password reset tokens of the frozen web UI. `model:prune`
+// (telegram_updates) is scheduled by WP-50 with the webhook.
+Schedule::command('telescope:prune --hours=48')->dailyAt('04:40')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+Schedule::command('queue:prune-failed --hours=168')->dailyAt('04:45')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+Schedule::command('queue:prune-batches --hours=168')->dailyAt('04:50')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+Schedule::command('auth:clear-resets')->dailyAt('04:55')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// PostHog person deletions (WP-47): an hourly pass of privacy:retry-posthog asks again for the failed and skipped
+// erasures and queues the job of a deletion whose job was never queued; the job is unique per subject and pass, so a
+// deletion still in its back-off gets no second job. Its overlap mutex expires after 30 minutes.
+Schedule::command('privacy:retry-posthog')->hourly()->withoutOverlapping(30)->onOneServer();

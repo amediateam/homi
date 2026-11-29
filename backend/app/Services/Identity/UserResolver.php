@@ -4,13 +4,18 @@ namespace App\Services\Identity;
 
 use App\Enums\Access\AccessGrantState;
 use App\Enums\Identity\BotChatState;
+use App\Exceptions\Identity\NewUserRefused;
+use App\Http\Middleware\CountListingOpens;
 use App\Models\AccessGrant;
 use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Services\Access\AccessGate;
+use App\Services\Listings\ContactDisclosure;
 use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Turns a verified Telegram launch into a HOMI user (WP-40). A known user is looked up first, so a returning sign-in
@@ -26,10 +31,22 @@ use Illuminate\Support\Facades\DB;
  * gate's `join` reads it. A launch without a language tag keeps the last one known. Nothing of the user's name,
  * username or photo is stored (SEC-REQ-004).
  *
- * A block survives an erasure (DEC-116, WP-47): a first contact whose Telegram id hashes to an erasure ledger row with
- * `blocked_at` gets a `blocked` access grant without an admission, written in the transaction that creates the user,
- * so the gate refuses him as any blocked user until an operator's `access:unblock`. While `ERASURE_SUBJECT_KEY` is
- * unusable outside `local` and `testing` no erasure can have been made, and the lookup is skipped.
+ * `createForTelegramId()` is the one creator of Telegram users (an architecture test forbids writing `telegram_user_id`
+ * anywhere else under `app/`; the bot's users of WP-5x come through it too), with the erasure ledger's two checks of a
+ * first contact, both by the subject hash of its Telegram id in `erasure_requests` (no Telegram id is stored):
+ *
+ * - a block survives an erasure (DEC-116, WP-47): a ledger row with `blocked_at` gives the new user a `blocked` access
+ *   grant without an admission, written in the transaction that creates the user, so the gate refuses him as any
+ *   blocked user until an operator's `access:unblock`;
+ * - the day's limits survive an erasure (DEC-117): when the erasure (`db_erased_at`) was made earlier in the same
+ *   Asia/Tashkent day, the new user's card opens of the day (`CountListingOpens::exhaustUntil()`) and its contact
+ *   limits of the day (`ContactDisclosure::exhaustToday()`, soft and hard) count as used up until that day ends; an
+ *   erasure of an earlier day changes nothing.
+ *
+ * Outside `local` and `testing` a first contact is refused while `ERASURE_SUBJECT_KEY` is unusable (`NewUserRefused`,
+ * `503 source_unavailable`, with one critical line at most once an hour per process): the ledger could not tell a
+ * returning blocked subject. A known user signs in as before. A first contact while the ledger holds rows of another
+ * key id logs one critical line: their subjects can no longer be found.
  */
 final class UserResolver
 {
@@ -39,7 +56,12 @@ final class UserResolver
     {
         $now = CarbonImmutable::now();
 
-        $user = User::query()->where('telegram_user_id', $data->telegramUserId)->first() ?? $this->create($data, $now);
+        $user = User::query()->where('telegram_user_id', $data->telegramUserId)->first() ?? $this->createForTelegramId($data->telegramUserId, [
+            ...$this->launchFacts($data, $now),
+            'language_code' => $data->languageCode,
+            'bot_chat_state' => $data->allowsWriteToPm ? BotChatState::Active : BotChatState::Never,
+            'first_start_param' => $data->startParam,
+        ]);
 
         if ($user->wasRecentlyCreated) {
             $this->firstContact($user, $data);
@@ -65,25 +87,31 @@ final class UserResolver
         return $user;
     }
 
-    /** The first contact's user, blocked at once when its subject was blocked at an erasure (DEC-116). */
-    private function create(TelegramInitData $data, CarbonImmutable $now): User
+    /**
+     * The user of a Telegram id, created with the attributes on a first contact — race-safe through `createOrFirst` on the
+     * unique `telegram_user_id`, so two concurrent first contacts make one user — blocked at once when its subject was
+     * blocked at an erasure (DEC-116), with the day's limits used up when it erased its data earlier that Tashkent day
+     * (DEC-117). An existing user is answered as it is. Settings are the caller's (`fromInitData()` creates them).
+     *
+     * @param  array<string, mixed>  $attributes  the columns of a new user besides its Telegram id
+     *
+     * @throws NewUserRefused outside `local` and `testing` while `ERASURE_SUBJECT_KEY` is unusable
+     */
+    public function createForTelegramId(#[\SensitiveParameter] int $telegramUserId, array $attributes = []): User
     {
-        $create = fn (): User => User::unguarded(fn (): User => User::query()->createOrFirst(
-            ['telegram_user_id' => $data->telegramUserId],
-            [
-                ...$this->launchFacts($data, $now),
-                'language_code' => $data->languageCode,
-                'bot_chat_state' => $data->allowsWriteToPm ? BotChatState::Active : BotChatState::Never,
-                'first_start_param' => $data->startParam,
-            ],
-        ));
-        $hash = SubjectKey::tryHashTelegramId($data->telegramUserId);
+        $create = fn (): User => User::unguarded(fn (): User => User::query()->createOrFirst(['telegram_user_id' => $telegramUserId], $attributes));
+        $hash = SubjectKey::tryHashTelegramId($telegramUserId);
 
-        if ($hash === null || ! ErasureRequest::blockedSubject($hash)) {
-            return $create();
+        if ($hash === null) {
+            SubjectKey::reportUnusableForNewUsers();
+
+            throw new NewUserRefused;
         }
 
-        return DB::transaction(function () use ($create): User {
+        self::reportForeignKeyRows();
+        $erasure = ErasureRequest::query()->where('subject_hash', $hash)->first(['blocked_at', 'db_erased_at']);
+
+        $user = $erasure?->blocked_at === null ? $create() : DB::transaction(function () use ($create): User {
             $user = $create();
 
             if ($user->wasRecentlyCreated) {
@@ -96,6 +124,47 @@ final class UserResolver
 
             return $user;
         });
+
+        if ($user->wasRecentlyCreated && $erasure !== null && self::erasedToday($erasure->db_erased_at)) {
+            self::exhaustToday($user);
+        }
+
+        return $user;
+    }
+
+    /**
+     * DEC-117: the new user's card opens and contacts of the day count as used up. A cache that fails here never fails
+     * the sign-in: one warning with the internal id, and the user is let in with whatever was seeded.
+     */
+    private static function exhaustToday(User $user): void
+    {
+        try {
+            CountListingOpens::exhaustUntil($user, CarbonImmutable::now()->setTimezone(ContactDisclosure::TIMEZONE)->addDay()->startOfDay());
+            app(ContactDisclosure::class)->exhaustToday($user);
+        } catch (Throwable $failure) {
+            Log::warning('The limits of the day could not be seeded for a user who erased his data today (DEC-117).', ['user_id' => $user->id, 'exception' => $failure::class]);
+        }
+    }
+
+    /** Whether the erasure was made in the current Asia/Tashkent day (DEC-117). */
+    private static function erasedToday(CarbonImmutable $erasedAt): bool
+    {
+        $today = CarbonImmutable::now()->setTimezone(ContactDisclosure::TIMEZONE)->format('Y-m-d');
+
+        return $erasedAt->setTimezone(ContactDisclosure::TIMEZONE)->format('Y-m-d') === $today;
+    }
+
+    /**
+     * A critical line while the ledger holds rows of another `ERASURE_SUBJECT_KEY`: their subjects hash differently now,
+     * so their block (DEC-116) is not found.
+     */
+    private static function reportForeignKeyRows(): void
+    {
+        $keyId = SubjectKey::keyId();
+
+        if ($keyId !== null && ErasureRequest::query()->where('key_id', '!=', $keyId)->exists()) {
+            Log::critical('The erasure ledger holds rows of another ERASURE_SUBJECT_KEY: the block that survives an erasure (DEC-116) cannot find their subjects.');
+        }
     }
 
     /** @return array{is_premium: bool, has_username: bool, has_photo: bool, last_seen_at: CarbonImmutable} */

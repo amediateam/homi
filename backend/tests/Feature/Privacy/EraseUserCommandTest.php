@@ -47,3 +47,23 @@ it('refuses outside local and testing while ERASURE_SUBJECT_KEY is blank', funct
 
     expect(User::query()->find($user->id))->not->toBeNull();
 });
+
+it('refuses a --by or --reason that holds an identifier, and erases nothing', function (string $option, string $value): void {
+    $user = User::factory()->telegram()->create();
+
+    $this->artisan('privacy:erase', ['user' => (string) $user->id, '--by' => 'ops', '--reason' => 'support ticket', $option => $value])
+        ->expectsOutputToContain('no phone, e-mail, launch data, Telegram id or @username')
+        ->assertFailed();
+
+    expect(User::query()->find($user->id))->not->toBeNull();
+})->with([
+    'a phone' => ['--reason', 'asked by +998 90 123 45 67'],
+    'an e-mail' => ['--reason', 'mail from ivan@example.uz'],
+    'launch data' => ['--reason', 'query_id=AAH&user=%7B'],
+    'a Telegram id' => ['--reason', 'tg 5512345678 asked'],
+    'an @username' => ['--by', '@support_ivan'],
+]);
+
+it('says in its help that --by and --reason hold no identifiers', function (): void {
+    $this->artisan('help', ['command_name' => 'privacy:erase'])->expectsOutputToContain('no identifiers')->assertSuccessful();
+});

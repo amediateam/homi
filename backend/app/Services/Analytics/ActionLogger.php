@@ -24,10 +24,13 @@ use Throwable;
  * - only the catalogue's keys of the name are kept (a dotted key reads a nested object and is stored nested); a value
  *   of the wrong type (`int` is a JSON integer, `bool` a JSON boolean), outside its enum or `null` is dropped, and a
  *   string is cut to its cap in characters;
- * - a string value that holds a phone number, an e-mail address or Telegram's launch data (`tgWebAppData`,
- *   `auth_date=`, `query_id=`) is dropped whatever its key. Phones are found by `PhoneMasker`: a value it would change
- *   holds a number (or a link with digits), which is enough to drop it. Integers and booleans are never judged, so a
- *   listing number or a duration is never taken for a phone;
+ * - a string value that holds a phone number, an e-mail address, Telegram's launch data (`tgWebAppData`, `auth_date=`,
+ *   `query_id=`, `user=`, `hash=`, `signature=`), a Telegram username (`@` and 5 to 32 letters, digits or `_`; HOMI
+ *   stores no username, SEC-REQ-004, so any is dropped), the user's own Telegram id, a JWT (`eyJ` and two more dot-separated parts) or a Sanctum
+ *   token (`<digits>|<40 or more characters>`) is dropped whatever its key, judged on the whole value before it is cut.
+ *   Phones are found by `PhoneMasker`: a value it would change holds a number (or a link with digits), which is enough
+ *   to drop it. An integer whose decimal form `PhoneMasker` reads as a phone is dropped too (listing numbers of up to
+ *   eight digits and durations are not); booleans are never judged;
  * - `app_error` never stores `error.message` or `error.source` (they are not in the catalogue): its row keeps
  *   `error_fingerprint`, the first 16 hex digits of SHA-256 over `kind|name|message` of the error as received.
  *
@@ -43,7 +46,10 @@ final class ActionLogger
     private const array FINGERPRINT = ['error.kind', 'error.name', 'error.message'];
 
     /** Telegram's launch data and the marks of its query, wherever they stand in a value. */
-    private const string LAUNCH_DATA = '/tgWebAppData|auth_date=|query_id=/i';
+    private const string LAUNCH_DATA = '/tgWebAppData|auth_date=|query_id=|user=|hash=|signature=/i';
+
+    /** A Telegram username, a JWT or a Sanctum token (`<token id>|<secret>`). */
+    private const string SECRETS = '/(?<![\w.@])@[a-z0-9_]{5,32}\b|eyJ[\w-]*\.[\w-]*\.[\w-]*|\d+\|[a-z0-9_]{40,}/i';
 
     /** An e-mail address. */
     private const string EMAIL = '/[^\s@]+@[^\s@]+\.[^\s@]+/u';
@@ -54,7 +60,7 @@ final class ActionLogger
      */
     public function record(User $user, ActionChannel $channel, string $name, array $props = [], ?CarbonImmutable $at = null): bool
     {
-        $clean = $this->clean($name, $props);
+        $clean = $this->clean($name, $props, $user);
 
         if ($clean === null) {
             return false;
@@ -75,7 +81,7 @@ final class ActionLogger
         $rows = [];
 
         foreach ($events as $event) {
-            $clean = $this->clean($event['name'], $event['props'] ?? []);
+            $clean = $this->clean($event['name'], $event['props'] ?? [], $user);
 
             if ($clean !== null) {
                 $rows[] = $this->row($user, $channel, $event['name'], $clean, $at);
@@ -87,13 +93,15 @@ final class ActionLogger
 
     /**
      * What the log keeps of an event: its allow-listed properties and, for `app_error`, the fingerprint; `null` for a
-     * name outside the catalogue. `ServerEvents` forwards exactly this.
+     * name outside the catalogue. `ServerEvents` forwards exactly this. With the user, a string holding his Telegram id
+     * is dropped too.
      *
      * @param  array<string, mixed>  $props
      * @return array{props: array<string, mixed>, error_fingerprint: string|null}|null
      */
-    public function clean(string $name, array $props): ?array
+    public function clean(string $name, array $props, ?User $user = null): ?array
     {
+        $telegramId = $user?->telegram_user_id !== null ? (string) $user->telegram_user_id : null;
         $spec = self::catalogue()[$name] ?? null;
 
         if (! is_array($spec)) {
@@ -108,7 +116,7 @@ final class ActionLogger
             }
 
             $value = self::read($props, $key);
-            $value = $value === null ? null : self::typed($value, $rule);
+            $value = $value === null ? null : self::typed($value, $rule, $telegramId);
 
             if ($value !== null) {
                 Arr::set($kept, $key, $value);
@@ -151,33 +159,40 @@ final class ActionLogger
      *
      * @param  array<array-key, mixed>  $rule
      */
-    private static function typed(mixed $value, array $rule): int|bool|string|null
+    private static function typed(mixed $value, array $rule, ?string $telegramId): int|bool|string|null
     {
         return match ($rule['type'] ?? null) {
-            'int' => is_int($value) ? $value : null,
+            'int' => is_int($value) && ! self::phone((string) $value) ? $value : null,
             'bool' => is_bool($value) ? $value : null,
             'enum' => is_string($value) && is_array($rule['values'] ?? null) && in_array($value, $rule['values'], true) ? $value : null,
-            'string' => is_string($value) && is_int($rule['max'] ?? null) ? self::text($value, $rule['max']) : null,
+            'string' => is_string($value) && is_int($rule['max'] ?? null) ? self::text($value, $rule['max'], $telegramId) : null,
             default => null,
         };
     }
 
     /** A string cut to its cap, or `null` when it is empty, not UTF-8 or holds personal data. */
-    private static function text(#[\SensitiveParameter] string $value, int $max): ?string
+    private static function text(#[\SensitiveParameter] string $value, int $max, #[\SensitiveParameter] ?string $telegramId): ?string
     {
-        if ($value === '' || preg_match('//u', $value) !== 1 || self::personal($value)) {
+        if ($value === '' || preg_match('//u', $value) !== 1 || self::personal($value) || ($telegramId !== null && str_contains($value, $telegramId))) {
             return null;
         }
 
         return mb_substr($value, 0, $max);
     }
 
-    /** Whether the text holds a phone number, an e-mail address or Telegram's launch data. */
+    /** Whether the text holds a phone number, an e-mail address, Telegram's launch data, a username or a secret. */
     private static function personal(#[\SensitiveParameter] string $value): bool
     {
         return preg_match(self::LAUNCH_DATA, $value) === 1
             || preg_match(self::EMAIL, $value) === 1
-            || PhoneMasker::mask($value) !== PhoneMasker::asciiDigits($value);
+            || preg_match(self::SECRETS, $value) === 1
+            || self::phone($value);
+    }
+
+    /** Whether `PhoneMasker` would mask something in the text: it holds a phone number. */
+    private static function phone(#[\SensitiveParameter] string $value): bool
+    {
+        return PhoneMasker::mask($value) !== PhoneMasker::asciiDigits($value);
     }
 
     /**

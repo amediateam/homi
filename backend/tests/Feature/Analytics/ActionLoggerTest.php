@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ActionLogPartitions;
 
 /*
  * WP-47: `ActionLogger`, the one writer of `user_action_log` — the catalogue's rules, the fingerprint of `app_error`,
@@ -110,10 +111,10 @@ it('drops a value with a phone, an e-mail or tgWebAppData whatever its key', fun
     'auth_date' => 'auth_date=1700000000',
 ]);
 
-it('never judges an integer: a listing number with phone digits is kept', function (): void {
+it('judges an integer by its decimal form: a listing number that reads as a phone is dropped', function (): void {
     $this->logger->record($this->user, ActionChannel::App, 'listing_shared', ['listing_id' => 998007654321]);
 
-    expect(loggedProps())->toBe(['listing_id' => 998007654321]);
+    expect(loggedProps())->toBe([]);
 });
 
 it('writes many events in one insert, leaving out the unknown names', function (): void {
@@ -193,4 +194,48 @@ it('answers false and leaves the caller\'s transaction going when the write is r
         ->and(array_keys($lines[0][2]))->toBe(['user_id', 'names', 'exception', 'sqlstate'])
         ->and($lines[0][2]['names'])->toBe(['listing_shared'])
         ->and(json_encode($lines[0][2]))->not->toContain('777123');
+});
+
+it('drops a string that holds the user\'s own Telegram id, a Telegram username, launch data, a JWT or a Sanctum token', function (Closure $value): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => 5512345678]);
+    $text = $value($user);
+
+    app(ActionLogger::class)->record($user, ActionChannel::App, 'app_error', ['error' => ['name' => $text, 'screen' => $text, 'kind' => 'render']]);
+
+    expect(ActionLogEntry::query()->sole()->props)->toBe(['error' => ['kind' => 'render']])
+        ->and(app(ActionLogger::class)->clean('app_error', ['error' => ['name' => $text]], $user)['props'])->toBe([]);
+})->with([
+    'own telegram id' => [fn (User $user): string => (string) $user->telegram_user_id],
+    'own telegram id in text' => [fn (User $user): string => 'uid '.$user->telegram_user_id.' failed'],
+    'telegram username' => [fn (): string => '@Ivan_Petrov_1990'],
+    'initData user' => [fn (): string => 'user=%7B%22id%22%3A1%2C%22first'],
+    'initData hash' => [fn (): string => 'hash=c501b71e775f74ce10e377dea85a7ea2'],
+    'initData signature' => [fn (): string => 'x&signature=Zm9vYmFy'],
+    'jwt' => [fn (): string => 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'],
+    'sanctum token' => [fn (User $user): string => $user->createToken('miniapp')->plainTextToken],
+]);
+
+it('keeps a string with another number of the same length and an e-mail-free text', function (): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => 5512345678]);
+
+    app(ActionLogger::class)->record($user, ActionChannel::App, 'app_error', ['error' => ['name' => 'TypeError 5512345679', 'screen' => 'feed']]);
+
+    expect(ActionLogEntry::query()->sole()->props)->toBe(['error' => ['name' => 'TypeError 5512345679', 'screen' => 'feed']]);
+});
+
+it('drops an integer whose decimal form is a phone number, and keeps listing numbers and durations', function (): void {
+    $user = User::factory()->telegram()->create();
+
+    app(ActionLogger::class)->record($user, ActionChannel::App, 'app_opened', ['listing_id' => 998901234567, 'ms' => 901234567]);
+    app(ActionLogger::class)->record($user, ActionChannel::App, 'app_opened', ['listing_id' => 10000001, 'ms' => 1500]);
+
+    expect(ActionLogEntry::query()->orderBy('id')->pluck('props')->all())->toEqual([[], ['listing_id' => 10000001, 'ms' => 1500]]);
+});
+
+it('writes the log at a frozen month far from the real one once ActionLogPartitions covers it', function (): void {
+    Date::setTestNow(CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(7)->addDays(3));
+    ActionLogPartitions::cover(now());
+
+    expect(app(ActionLogger::class)->record($this->user, ActionChannel::App, 'listing_shared', ['listing_id' => 1]))->toBeTrue()
+        ->and(ActionLogEntry::query()->sole()->created_at->format('Y-m'))->toBe(now()->utc()->format('Y-m'));
 });

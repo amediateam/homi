@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\Analytics\EventNotForwarded;
 use App\Http\Requests\Api\V1\StoreEventRequest;
 use App\Models\User;
 use App\Services\Analytics\EventIngest;
@@ -18,7 +19,9 @@ use function Illuminate\Support\defer;
  * (`StoreEventRequest`), and an event over the limiter `v1-events` a `204` that drops it. Here the answer is `204` at
  * once and the event is handed to `EventIngest` after the response is sent (`defer()`: run by the HTTP kernel's
  * terminate step for an answer under `400`, in tests at the end of the test request as well). Everything the write
- * needs is read before deferring. A failure of the write is logged with the request id and the exception class only.
+ * needs is read before deferring. A failure of the write ("An event was not stored.") and a failure to forward a stored
+ * row to PostHog ("A stored event was not forwarded to PostHog.") are logged apart, with the request id and the
+ * exception class only.
  * While `sources.native_stubs` is on, `NativeStubs::event()` answers as WP-11 did and nothing is stored.
  */
 class EventController extends ApiController
@@ -36,6 +39,8 @@ class EventController extends ApiController
             defer(function () use ($ingest, $user, $name, $props, $requestId): void {
                 try {
                     $ingest->ingest($user, $name, $props);
+                } catch (EventNotForwarded $e) {
+                    Log::error('A stored event was not forwarded to PostHog.', ['request_id' => $requestId, 'exception' => $e->getPrevious() !== null ? $e->getPrevious()::class : $e::class]);
                 } catch (Throwable $e) {
                     Log::error('An event was not stored.', ['request_id' => $requestId, 'exception' => $e::class]);
                 }

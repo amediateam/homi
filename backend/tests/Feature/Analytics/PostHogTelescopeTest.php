@@ -4,6 +4,7 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Laravel\Telescope\EntryType;
+use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\Watchers\ClientRequestWatcher;
 
@@ -53,4 +54,16 @@ it('records no entry of a faked PostHog request, and still records another host'
     expect($posthog)->toBe(0)
         ->and($other)->toHaveCount(1)
         ->and($other[0]->type)->toBe(EntryType::CLIENT_REQUEST);
+});
+
+it('keeps no entry of a request to a PostHog host, failed requests included, even with TELESCOPE_RECORD_ALL', function (): void {
+    config(['telescope.record_all' => true, 'analytics.posthog.host' => 'https://eu.i.posthog.com', 'analytics.posthog.api_host' => 'https://EU.posthog.com/']);
+    $keeps = fn (IncomingEntry $entry): bool => collect(Telescope::$filterUsing)->every(fn (callable $filter): bool => $filter($entry));
+    $deletion = IncomingEntry::make(['uri' => 'https://eu.posthog.com/api/projects/4242/persons/bulk_delete', 'payload' => ['distinct_ids' => ['d-1']], 'response_status' => 202])->type(EntryType::CLIENT_REQUEST);
+    $failed = IncomingEntry::make(['uri' => 'https://eu.i.posthog.com/i/v1/analytics/events', 'payload' => ['batch' => []]])->type(EntryType::CLIENT_REQUEST);
+    $other = IncomingEntry::make(['uri' => 'https://other.example/hook', 'response_status' => 200])->type(EntryType::CLIENT_REQUEST);
+
+    expect($keeps($deletion))->toBeFalse()
+        ->and($keeps($failed))->toBeFalse()
+        ->and($keeps($other))->toBeTrue();
 });

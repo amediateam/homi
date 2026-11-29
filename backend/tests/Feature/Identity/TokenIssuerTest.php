@@ -56,7 +56,7 @@ it('takes the cap from the configuration', function (): void {
     $tokens = array_map(fn (): string => issueMiniAppToken($user), range(1, 3));
 
     expect(PersonalAccessToken::findToken($tokens[0]))->toBeNull()
-        ->and($user->tokens()->pluck('id')->all())->toBe(array_map(fn (string $token): int => (int) explode('|', $token)[0], array_slice($tokens, 1)));
+        ->and($user->tokens()->orderBy('id')->pluck('id')->all())->toBe(array_map(fn (string $token): int => (int) explode('|', $token)[0], array_slice($tokens, 1)));
 });
 
 it('counts only the unexpired miniapp tokens of the user against the cap', function (): void {

@@ -84,10 +84,15 @@ it('gives a returning user who was never blocked nothing of the old one', functi
         ->and($new->analytics_distinct_id)->not->toBe($old->analytics_distinct_id);
 });
 
-it('skips the ledger lookup of a first contact while the key is unusable outside local and testing', function (): void {
+it('refuses a first contact while the key is unusable outside local and testing, and lets a known user in', function (): void {
+    signInAgain()->assertOk();
     ErasureRequest::factory()->blocked()->create();
     config(['erasure.subject_key' => '']);
     app()->detectEnvironment(fn (): string => 'staging');
 
     signInAgain()->assertOk();
+
+    User::query()->delete();
+    signInAgain()->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
+    expect(User::query()->count())->toBe(0);
 });

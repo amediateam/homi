@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -27,14 +28,23 @@ use Throwable;
  * - another kind (WP-84's `owner_listing`) is not known yet: it is counted, named, and the command exits non-zero, so a
  *   restore procedure stops instead of serving an erasure it did not repeat.
  *
+ * It fails closed on its input: an object that does not read (a truncated write, a missing field), one of another
+ * `ERASURE_SUBJECT_KEY` (its key id differs: the key changed, so its hash matches nobody) and one whose signature is
+ * missing or wrong (forged, or written by hand) are each counted and named by path, take no part in the replay, and
+ * make the command exit non-zero. `--since` takes only ISO 8601 with an explicit offset (`2026-11-29T03:00:00Z`,
+ * `2026-11-29T08:00:00+05:00`): a value without one, or a word, is refused, and the instant read is printed in UTC.
+ *
  * A second run changes nothing and the replay writes no new object. Refused outside `local` and `testing` while
- * `ERASURE_SUBJECT_KEY` is unusable. Prints counts and hash prefixes only.
+ * `ERASURE_SUBJECT_KEY` is unusable. Prints counts, paths and hash prefixes only.
  */
 #[Signature('privacy:replay-erasures
-    {--since= : The time of the restored dump (ISO 8601); every erasure from then on is repeated}')]
+    {--since= : The time of the restored dump, ISO 8601 with an explicit offset (2026-11-29T03:00:00Z); every erasure from then on is repeated}')]
 #[Description('Repeat on a restored database the erasures made after its dump')]
 class ReplayErasures extends Command
 {
+    /** ISO 8601 with an explicit offset: a date, `T`, the time to the minute or more, then `Z` or `±hh:mm`. */
+    private const string SINCE = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/';
+
     public function handle(ErasureLedger $ledger, ErasureService $erasure): int
     {
         $since = $this->since();
@@ -51,7 +61,23 @@ class ReplayErasures extends Command
             return self::FAILURE;
         }
 
-        $entries = $ledger->since($since);
+        $this->line('Replaying the erasures since '.$since->format('Y-m-d\TH:i:s.u\Z').' (UTC).');
+        $read = $ledger->since($since);
+        $entries = $read['entries'];
+        $refused = count($read['unreadable']) + count($read['foreign']) + count($read['unsigned']);
+
+        foreach ($read['unreadable'] as $path) {
+            $this->components->error("Unreadable ledger object: {$path}");
+        }
+
+        foreach ($read['foreign'] as $path) {
+            $this->components->error("Ledger object of another ERASURE_SUBJECT_KEY: {$path}");
+        }
+
+        foreach ($read['unsigned'] as $path) {
+            $this->components->error("Unsigned or forged ledger object: {$path}");
+        }
+
         $users = $entries === [] ? [] : self::usersByHash();
         $counts = ['replayed' => 0, 'restored' => 0, 'unchanged' => 0, 'unknown' => 0];
         $latest = [];
@@ -82,11 +108,11 @@ class ReplayErasures extends Command
         }
 
         $this->components->info(sprintf(
-            '%d ledger entries since %s: %d users erased again, %d ledger rows put back, %d unchanged, %d of an unknown kind.',
-            count($entries), $since->toIso8601String(), $counts['replayed'], $counts['restored'], $counts['unchanged'], $counts['unknown'],
+            '%d ledger entries since %s: %d users erased again, %d ledger rows put back, %d unchanged, %d of an unknown kind, %d objects refused.',
+            count($entries), $since->toIso8601String(), $counts['replayed'], $counts['restored'], $counts['unchanged'], $counts['unknown'], $refused,
         ));
 
-        return $counts['unknown'] > 0 ? self::FAILURE : self::SUCCESS;
+        return $counts['unknown'] > 0 || $refused > 0 ? self::FAILURE : self::SUCCESS;
     }
 
     private function since(): ?CarbonImmutable
@@ -94,9 +120,9 @@ class ReplayErasures extends Command
         $value = $this->option('since');
 
         try {
-            return is_string($value) && trim($value) !== '' ? CarbonImmutable::parse($value)->utc() : throw new \InvalidArgumentException;
+            return is_string($value) && preg_match(self::SINCE, trim($value)) === 1 ? CarbonImmutable::parse(trim($value))->utc() : throw new InvalidArgumentException;
         } catch (Throwable) {
-            $this->components->error('--since is required: the time of the restored dump, ISO 8601 (2026-11-29T03:00:00Z).');
+            $this->components->error('--since is required: the time of the restored dump, ISO 8601 with an explicit offset (2026-11-29T03:00:00Z or 2026-11-29T08:00:00+05:00).');
 
             return null;
         }

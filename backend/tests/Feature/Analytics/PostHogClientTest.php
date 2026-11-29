@@ -222,3 +222,48 @@ it('fails closed on a forbidden list that is not a list of ids', function (mixed
 it('ships the forbidden lists of staging, local and testing', function (): void {
     expect(array_keys(config('analytics.posthog.forbidden_project_ids')))->toBe(['staging', 'local', 'testing']);
 });
+
+it('counts a deletion done only on 202 with an integer persons_found, and asks again on any other success', function (mixed $answer): void {
+    Http::fake([POSTHOG_DELETE => $answer]);
+
+    $result = app(PostHogClient::class)->deletePerson('d-1');
+
+    expect($result->status)->toBe(DeletionResult::RETRY)->and($result->done())->toBeFalse();
+})->with([
+    '200 with HTML' => [fn () => Http::response('<html>proxy ok</html>', 200, ['Content-Type' => 'text/html'])],
+    '200 with an empty object' => [fn () => Http::response([], 200)],
+    '200 with persons_found' => [fn () => Http::response(['persons_found' => 1, 'deletion_errors' => []], 200)],
+    '204 without a body' => [fn () => Http::response('', 204)],
+    '202 without persons_found' => [fn () => Http::response(['deletion_errors' => []], 202)],
+    '202 with a string persons_found' => [fn () => Http::response(['persons_found' => '1', 'deletion_errors' => []], 202)],
+]);
+
+it('follows no redirect on any PostHog call', function (): void {
+    $options = [];
+    Http::fake(function (Request $request, array $sent) use (&$options) {
+        $options[] = $sent['allow_redirects'] ?? null;
+
+        return Http::response(['persons_found' => 1, 'deletion_errors' => []], 202);
+    });
+
+    app(PostHogClient::class)->deletePerson('d-1');
+    app(PostHogClient::class)->capture([['event' => 'x', 'uuid' => 'u', 'distinct_id' => 'd', 'timestamp' => 't', 'properties' => []]], 'r');
+
+    expect($options)->toBe([false, false]);
+});
+
+it('counts a host that is not https as unconfigured outside local and testing', function (): void {
+    Http::fake();
+    config(['analytics.posthog.host' => 'http://eu.i.posthog.com', 'analytics.posthog.api_host' => 'http://eu.posthog.com']);
+    $client = app(PostHogClient::class);
+
+    expect($client->canCapture())->toBeTrue()->and($client->canDelete())->toBeTrue();
+
+    app()->detectEnvironment(fn (): string => 'staging');
+
+    expect($client->canCapture())->toBeFalse()
+        ->and($client->canDelete())->toBeFalse()
+        ->and($client->capture([['event' => 'x', 'uuid' => 'u', 'distinct_id' => 'd', 'timestamp' => 't', 'properties' => []]], 'r'))->toBeFalse()
+        ->and($client->deletePerson('d-1')->status)->toBe(DeletionResult::SKIPPED_NOT_CONFIGURED);
+    Http::assertNothingSent();
+});

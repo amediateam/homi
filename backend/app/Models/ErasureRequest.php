@@ -15,16 +15,19 @@ use Illuminate\Database\Eloquent\Model;
  * `App\Services\Identity\UserResolver` for the block that survives an erasure (DEC-116, `blocked_at`).
  *
  * `posthog_pending` holds the analytics distinct ids whose PostHog deletion is not confirmed yet, encrypted with the
- * application key; it is null once PostHog took them.
+ * application key; it is null once PostHog took their second deletion (`posthog_first_pass_at` is the first one's
+ * time). `key_id` names the `ERASURE_SUBJECT_KEY` that made the hash (`SubjectKey::keyId()`).
  *
  * @property int $id
  * @property string $subject_hash
+ * @property string|null $key_id
  * @property string $source
  * @property CarbonImmutable $requested_at
  * @property CarbonImmutable $db_erased_at
  * @property CarbonImmutable|null $blocked_at
  * @property PostHogDeletionStatus $posthog_status
  * @property list<string>|null $posthog_pending
+ * @property CarbonImmutable|null $posthog_first_pass_at
  * @property CarbonImmutable|null $posthog_done_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -35,7 +38,8 @@ class ErasureRequest extends Model
     use HasFactory;
 
     protected $fillable = [
-        'subject_hash', 'source', 'requested_at', 'db_erased_at', 'blocked_at', 'posthog_status', 'posthog_pending', 'posthog_done_at',
+        'subject_hash', 'key_id', 'source', 'requested_at', 'db_erased_at', 'blocked_at', 'posthog_status', 'posthog_pending',
+        'posthog_first_pass_at', 'posthog_done_at',
     ];
 
     /**
@@ -49,6 +53,7 @@ class ErasureRequest extends Model
             'blocked_at' => 'immutable_datetime',
             'posthog_status' => PostHogDeletionStatus::class,
             'posthog_pending' => 'encrypted:array',
+            'posthog_first_pass_at' => 'immutable_datetime',
             'posthog_done_at' => 'immutable_datetime',
         ];
     }

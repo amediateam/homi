@@ -228,3 +228,41 @@ it('gives up after three deadlocks with the user and his data intact', function 
     Queue::assertNothingPushed();
     Event::assertNotDispatched(UserErased::class);
 });
+
+it('runs again an erasure that PostgreSQL really aborts as the victim of a deadlock, and finishes it', function (): void {
+    [$user, $radar] = racingUser();
+    $row = RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001]);
+    $deadlocks = fn (): int => (int) DB::selectOne('select deadlocks from pg_stat_database where datname = current_database()')->deadlocks;
+    $before = $deadlocks();
+    $startAt = microtime(true) + 2.0;
+    $id = RACE_USER_ID;
+
+    // The other side holds the user `FOR KEY SHARE`, then updates the outbox row; the erasure holds the outbox row and
+    // waits on the user: a real cycle, which PostgreSQL breaks by aborting one of them.
+    $other = static function () use ($startAt, $id): string {
+        time_sleep_until($startAt);
+
+        try {
+            DB::transaction(function () use ($id): void {
+                DB::select('select id from users where id = ? for key share', [$id]);
+                usleep(600_000);
+                DB::update('update radar_outbox set release_at = release_at where user_id = ?', [$id]);
+                usleep(300_000);
+            });
+
+            return 'committed';
+        } catch (Throwable $e) {
+            return 'aborted '.$e->getCode();
+        }
+    };
+
+    [$a, $erased] = concurrently([$other, raceEraseTask($id, $startAt + 0.2, 0)]);
+    usleep(1_200_000);
+
+    expect($a)->toBe('committed')
+        ->and($erased)->toBeGreaterThan(0)
+        ->and($deadlocks())->toBeGreaterThan($before)
+        ->and(User::query()->find(RACE_USER_ID))->toBeNull()
+        ->and(RadarOutboxItem::query()->find($row->id))->toBeNull();
+    expectNothingOfTheRacingUser($user);
+});

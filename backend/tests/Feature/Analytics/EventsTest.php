@@ -184,7 +184,7 @@ it('answers exactly as WP-11 with the native stubs on: 204 and nothing stored or
     Queue::assertNothingPushed();
 });
 
-it('logs a failure of the deferred write with the request id and the exception class only', function (): void {
+it('logs a failure after the deferred write, while deciding to forward, with the request id and the exception class only', function (): void {
     config(['analytics.forward_to_posthog' => 'not a boolean']);
 
     $lines = eventsLogLines(fn () => $this->postJson('/api/v1/events', ['name' => 'listing_shared', 'props' => ['listing_id' => 777321]], ['X-Request-Id' => 'req-wp47-0001'])
@@ -193,6 +193,31 @@ it('logs a failure of the deferred write with the request id and the exception c
     expect(ActionLogEntry::query()->count())->toBe(1)
         ->and($lines)->toHaveCount(1)
         ->and($lines[0]['level'])->toBe('error')
-        ->and($lines[0]['message'])->toBe('An event was not stored.')
+        ->and($lines[0]['message'])->toBe('A stored event was not forwarded to PostHog.')
         ->and($lines[0]['context'])->toBe(['request_id' => 'req-wp47-0001', 'exception' => InvalidArgumentException::class]);
+});
+
+it('caps the body by the server\'s Content-Length too, so a body PHP does not hand over cannot skip the cap', function (): void {
+    $response = $this->call('POST', '/api/v1/events', ['name' => 'app_launch', 'props' => ['v' => str_repeat('a', 9000)]], [], [], [
+        'HTTP_ACCEPT' => 'application/json',
+        'CONTENT_TYPE' => 'multipart/form-data; boundary=----homi',
+        'CONTENT_LENGTH' => '9300',
+    ], '');
+
+    $response->assertStatus(413)->assertJsonPath('code', 'payload_too_large');
+    expect(ActionLogEntry::query()->count())->toBe(0);
+});
+
+it('logs a forwarding failure after a stored row apart from a write that stored nothing', function (): void {
+    config(['analytics.forward_to_posthog' => true, 'queue.default' => 'events-broken', 'queue.connections.events-broken' => ['driver' => 'no-such-driver']]);
+    configurePostHog();
+
+    $lines = eventsLogLines(fn () => $this->postJson('/api/v1/events', ['name' => 'listing_shared', 'props' => ['listing_id' => 777321]], ['X-Request-Id' => 'req-wp47-0002'])
+        ->assertNoContent());
+
+    expect(ActionLogEntry::query()->count())->toBe(1)
+        ->and($lines)->toHaveCount(1)
+        ->and($lines[0]['level'])->toBe('error')
+        ->and($lines[0]['message'])->toBe('A stored event was not forwarded to PostHog.')
+        ->and($lines[0]['context'])->toBe(['request_id' => 'req-wp47-0002', 'exception' => InvalidArgumentException::class]);
 });

@@ -140,16 +140,83 @@ it('drops a partition only once it is wholly older than 180 days, and never the 
         ->and(ActionLogEntry::query()->whereKey($current->id)->exists())->toBeTrue();
 });
 
-it('drops an expired partition that an earlier run detached and did not drop', function (): void {
+it('drops an expired partition that an earlier run marked and detached and did not drop', function (): void {
+    $manager = app(PartitionManager::class);
+    $old = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(12);
+    $name = PartitionManager::partitionName('user_action_log', $old);
+    $manager->ensure('user_action_log', 0, $old);
+    DB::statement("comment on table \"{$name}\" is '".PartitionManager::DETACH_MARKER."'");
+    DB::statement("alter table user_action_log detach partition \"{$name}\"");
+
+    expect(array_column($manager->partitions('user_action_log'), 'name'))->not->toContain($name)
+        ->and($manager->dropExpired('user_action_log', 180))->toBe(['partitions' => [$name], 'rows' => 0])
+        ->and(actionLogPartitionTables())->toBe(migratedPartitions());
+});
+
+it('leaves alone a detached table of an expired partition name that no detach of its own marked', function (): void {
     $manager = app(PartitionManager::class);
     $old = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(12);
     $name = PartitionManager::partitionName('user_action_log', $old);
     $manager->ensure('user_action_log', 0, $old);
     DB::statement("alter table user_action_log detach partition \"{$name}\"");
 
-    expect(array_column($manager->partitions('user_action_log'), 'name'))->not->toContain($name)
-        ->and($manager->dropExpired('user_action_log', 180))->toBe(['partitions' => [$name], 'rows' => 0])
-        ->and(actionLogPartitionTables())->toBe(migratedPartitions());
+    expect($manager->dropExpired('user_action_log', 180))->toBe(['partitions' => [], 'rows' => 0])
+        ->and(actionLogPartitionTables())->toContain($name);
+});
+
+it('marks a partition before it detaches it, so a run that dies after the detach leaves a table the next run drops', function (): void {
+    $manager = app(PartitionManager::class);
+    $old = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(12);
+    $name = PartitionManager::partitionName('user_action_log', $old);
+    $manager->ensure('user_action_log', 0, $old);
+    $comments = [];
+    DB::listen(function ($query) use (&$comments): void {
+        if (str_starts_with($query->sql, 'comment on table')) {
+            $comments[] = $query->sql;
+        }
+    });
+
+    $manager->dropExpired('user_action_log', 180);
+
+    expect($comments)->toHaveCount(1)->and($comments[0])->toContain($name);
+});
+
+it('reads the bounds of an attached partition from the catalogue, not from its name', function (): void {
+    $manager = app(PartitionManager::class);
+    $named = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(12);
+    $bound = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(4);
+    $name = PartitionManager::partitionName('user_action_log', $named);
+    DB::statement("create table \"{$name}\" (like user_action_log including defaults including constraints)");
+    DB::statement(sprintf("alter table user_action_log attach partition \"%s\" for values from ('%s+00') to ('%s+00')", $name, $bound->format('Y-m-d H:i:s'), $bound->addMonthNoOverflow()->format('Y-m-d H:i:s')));
+
+    $partition = collect($manager->partitions('user_action_log'))->firstWhere('name', $name);
+
+    expect($partition['from']->equalTo($bound))->toBeTrue()
+        ->and($partition['to']->equalTo($bound->addMonthNoOverflow()))->toBeTrue()
+        ->and($manager->dropExpired('user_action_log', 180))->toBe(['partitions' => [], 'rows' => 0])
+        ->and(actionLogPartitionTables())->toContain($name);
+});
+
+it('leaves lock_timeout as it found it after a drop that timed out behind an open insert', function (): void {
+    $manager = app(PartitionManager::class);
+    $old = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(12);
+    $manager->ensure('user_action_log', 0, $old);
+    config(['database.connections.writer' => config('database.connections.pgsql')]);
+    $writer = DB::connection('writer');
+    $writer->beginTransaction();
+    $writer->insert("insert into user_action_log (user_id, channel, name, props, created_at) values (1, 'app', 'app_launch', '{}', now())");
+    DB::statement("set lock_timeout = '7s'");
+
+    try {
+        expect(fn () => $manager->dropExpired('user_action_log', 180))->toThrow(QueryException::class);
+        expect(DB::selectOne("select current_setting('lock_timeout') as value")->value)->toBe('7s');
+    } finally {
+        DB::statement('reset lock_timeout');
+        $writer->rollBack();
+        DB::purge('writer');
+    }
+
+    expect($manager->dropExpired('user_action_log', 180)['partitions'])->toBe([PartitionManager::partitionName('user_action_log', $old)]);
 });
 
 it('refuses to drop inside a transaction, where DETACH CONCURRENTLY cannot run', function (): void {

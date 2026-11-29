@@ -34,6 +34,7 @@ use Laravel\Sanctum\Sanctum;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\Watchers\RequestWatcher;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ActionLogPartitions;
 use Tests\Support\ContractShapes;
 use Tests\Support\FailingCacheStore;
 use Tests\Support\JsonShape;
@@ -50,6 +51,7 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
     Sleep::fake();
     Date::setTestNow('2026-11-27 09:00:00');
+    ActionLogPartitions::cover(now());
     config(['legacy.media.public_url' => LegacyFixtures::MEDIA, 'legacy.rate.per_second' => 1000]);
     $this->user = User::factory()->telegram()->create();
     Sanctum::actingAs($this->user, ['app:read', 'app:write']);

@@ -68,7 +68,7 @@ it('keeps no Telegram id, user id or number in the objects outside the database'
         ->not->toContain((string) ErasureFixtures::TELEGRAM_ID)
         ->not->toContain((string) ErasureFixtures::VOTED)
         ->not->toContain($user->analytics_distinct_id)
-        ->and(preg_replace('/[0-9a-f]{64}|\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?|\d{8}T\d{6}\.\d{6}Z/', '', $text))->not->toMatch('/\d{3,}/');
+        ->and(preg_replace('/[0-9a-f]{64}|"key_id":"[0-9a-f]{16}"|\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?|\d{8}T\d{6}\.\d{6}Z/', '', $text))->not->toMatch('/\d{3,}/');
 });
 
 it('puts back the block of a subject that signed up after the dump, so it survives the restore (DEC-116)', function (): void {

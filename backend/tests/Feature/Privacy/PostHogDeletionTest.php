@@ -3,6 +3,7 @@
 use App\Enums\Privacy\PostHogDeletionStatus;
 use App\Jobs\Privacy\RequestPostHogPersonDeletion;
 use App\Models\ErasureRequest;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Http;
@@ -20,6 +21,7 @@ const ERASURE_POSTHOG_DELETE = 'https://eu.posthog.com/api/projects/4242/persons
 const ERASURE_DISTINCT_ID = '0192d6a1-7c3e-7b2a-9f10-3c5d7e9a1b2c';
 
 beforeEach(function (): void {
+    Queue::fake();
     Http::preventStrayRequests();
     config([
         'analytics.posthog.api_host' => 'https://eu.posthog.com',
@@ -34,9 +36,9 @@ function pendingErasure(array $ids = [ERASURE_DISTINCT_ID]): ErasureRequest
 }
 
 /** @return array{0: RequestPostHogPersonDeletion, 1: ErasureRequest} the job run once on a pending row */
-function runDeletion(ErasureRequest $row, ?int $until = null): array
+function runDeletion(ErasureRequest $row, ?int $until = null, bool $second = false): array
 {
-    $job = (new RequestPostHogPersonDeletion($row->subject_hash, $until))->withFakeQueueInteractions();
+    $job = (new RequestPostHogPersonDeletion($row->subject_hash, $until, $second))->withFakeQueueInteractions();
     app()->call([$job, 'handle']);
 
     return [$job, $row->fresh()];
@@ -55,7 +57,7 @@ function criticalLines(): Closure
     return fn (): array => array_values($lines->getArrayCopy());
 }
 
-it('asks bulk_delete with the distinct id and its events, and is done on 202', function (): void {
+it('asks bulk_delete with the distinct id and its events, and takes the first pass on 202', function (): void {
     Http::fake([ERASURE_POSTHOG_DELETE => Http::response(['persons_found' => 1, 'persons_queued_for_deletion' => 1, 'deletion_errors' => []], 202)]);
 
     [$job, $row] = runDeletion(pendingErasure());
@@ -65,9 +67,9 @@ it('asks bulk_delete with the distinct id and its events, and is done on 202', f
         && $request['distinct_ids'] === [ERASURE_DISTINCT_ID]
         && $request['delete_events'] === true);
     $job->assertNotReleased();
-    expect($row->posthog_status)->toBe(PostHogDeletionStatus::Done)
-        ->and($row->posthog_pending)->toBeNull()
-        ->and($row->posthog_done_at)->not->toBeNull();
+    expect($row->posthog_status)->toBe(PostHogDeletionStatus::SecondPassDue)
+        ->and($row->posthog_pending)->toBe([ERASURE_DISTINCT_ID])
+        ->and($row->posthog_first_pass_at)->not->toBeNull();
 });
 
 it('counts a person PostHog does not know as done', function (): void {
@@ -75,7 +77,7 @@ it('counts a person PostHog does not know as done', function (): void {
 
     [, $row] = runDeletion(pendingErasure());
 
-    expect($row->posthog_status)->toBe(PostHogDeletionStatus::Done);
+    expect($row->posthog_status)->toBe(PostHogDeletionStatus::SecondPassDue);
 });
 
 it('asks again with back-off on 5xx, 401 and 403, keeping the id', function (int $status): void {
@@ -138,7 +140,7 @@ it('keeps an id that a new erasure of the subject added while the job asked', fu
     [, $row] = runDeletion($row);
 
     expect($row->posthog_status)->toBe(PostHogDeletionStatus::Pending)
-        ->and($row->posthog_pending)->toBe(['added-meanwhile']);
+        ->and($row->posthog_pending)->toBe([ERASURE_DISTINCT_ID, 'added-meanwhile']);
 });
 
 it('marks the row failed once when the worker gives up', function (): void {
@@ -160,9 +162,78 @@ it('asks again for the failed and skipped deletions with privacy:retry-posthog',
     $skipped = ErasureRequest::factory()->pending(['other-id'], PostHogDeletionStatus::SkippedNotConfigured)->create();
     ErasureRequest::factory()->create();
 
-    $this->artisan('privacy:retry-posthog')->expectsOutputToContain('Queued 2 PostHog person deletions.')->assertSuccessful();
+    $this->artisan('privacy:retry-posthog')->expectsOutputToContain('Queued 2 PostHog person deletions; 0 already queued.')->assertSuccessful();
 
     Queue::assertPushed(RequestPostHogPersonDeletion::class, 2);
     expect($failed->fresh()?->posthog_status)->toBe(PostHogDeletionStatus::Pending)
         ->and($skipped->fresh()?->posthog_status)->toBe(PostHogDeletionStatus::Pending);
+});
+
+it('keeps the ids after the first deletion and asks PostHog a second time 24 hours later, then forgets them', function (): void {
+    Queue::fake();
+    Http::fake([ERASURE_POSTHOG_DELETE => Http::response(['persons_found' => 1, 'deletion_errors' => []], 202)]);
+    $row = pendingErasure();
+
+    [$job, $row] = runDeletion($row);
+
+    $job->assertNotReleased();
+    expect($row->posthog_status)->toBe(PostHogDeletionStatus::SecondPassDue)
+        ->and($row->posthog_pending)->toBe([ERASURE_DISTINCT_ID])
+        ->and($row->posthog_first_pass_at?->getTimestamp())->toBe(now()->getTimestamp())
+        ->and($row->posthog_done_at)->toBeNull();
+    Queue::assertPushed(RequestPostHogPersonDeletion::class, fn (RequestPostHogPersonDeletion $next): bool => $next->subjectHash === $row->subject_hash && $next->secondPass && $next->delay === 86_400);
+
+    $this->travel(23)->hours();
+    [$early, $row] = runDeletion($row, second: true);
+    $early->assertReleased(3600);
+    Http::assertSentCount(1);
+
+    $this->travel(1)->hours();
+    [$second, $row] = runDeletion($row, second: true);
+
+    $second->assertNotReleased();
+    Http::assertSentCount(2);
+    expect($row->posthog_status)->toBe(PostHogDeletionStatus::Done)
+        ->and($row->posthog_pending)->toBeNull()
+        ->and($row->posthog_done_at?->getTimestamp())->toBe(now()->getTimestamp());
+});
+
+it('asks again with back-off when the second deletion fails, keeping the ids', function (): void {
+    Http::fake([ERASURE_POSTHOG_DELETE => Http::response([], 503)]);
+    $row = ErasureRequest::factory()->pending([ERASURE_DISTINCT_ID], PostHogDeletionStatus::SecondPassDue)->create(['posthog_first_pass_at' => now()->subDay()]);
+
+    [$job, $row] = runDeletion($row, second: true);
+
+    $job->assertReleased(60);
+    expect($row->posthog_status)->toBe(PostHogDeletionStatus::SecondPassDue)
+        ->and($row->posthog_pending)->toBe([ERASURE_DISTINCT_ID]);
+});
+
+it('queues one deletion job per subject and pass: a second dispatch while one waits is dropped', function (): void {
+    $row = pendingErasure();
+
+    expect(RequestPostHogPersonDeletion::enqueue($row->subject_hash))->toBeTrue()
+        ->and(RequestPostHogPersonDeletion::enqueue($row->subject_hash))->toBeFalse()
+        ->and(RequestPostHogPersonDeletion::enqueue($row->subject_hash, second: true))->toBeTrue();
+
+    Queue::assertPushed(RequestPostHogPersonDeletion::class, 2);
+});
+
+it('makes privacy:retry-posthog queue nothing for a row whose job still waits in back-off', function (): void {
+    $row = pendingErasure();
+    RequestPostHogPersonDeletion::enqueue($row->subject_hash);
+    $this->travel(2)->hours();
+
+    $this->artisan('privacy:retry-posthog')->expectsOutputToContain('Queued 0 PostHog person deletions; 1 already queued.')->assertSuccessful();
+
+    Queue::assertPushed(RequestPostHogPersonDeletion::class, 1);
+});
+
+it('runs privacy:retry-posthog hourly on one server without overlapping', function (): void {
+    $event = collect(app(Schedule::class)->events())->first(fn ($event): bool => str_contains((string) $event->command, 'privacy:retry-posthog'));
+
+    expect($event)->not->toBeNull()
+        ->and($event->expression)->toBe('0 * * * *')
+        ->and($event->onOneServer)->toBeTrue()
+        ->and($event->withoutOverlapping)->toBeTrue();
 });

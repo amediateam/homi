@@ -4,10 +4,11 @@ namespace Database\Factories;
 
 use App\Enums\Privacy\PostHogDeletionStatus;
 use App\Models\ErasureRequest;
+use App\Services\Privacy\SubjectKey;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * An erasure made by the bot an hour ago, its PostHog deletion done, of a subject that was not blocked. The hash is a
+ * An erasure made by the bot an hour ago under the subject key in use, its PostHog deletion done, of a subject that was not blocked. The hash is a
  * random 64-hex value, not the HMAC of any Telegram id; `subject()` sets a real one.
  *
  * @extends Factory<ErasureRequest>
@@ -21,6 +22,7 @@ class ErasureRequestFactory extends Factory
     {
         return [
             'subject_hash' => hash('sha256', $this->faker->unique()->uuid()),
+            'key_id' => fn (): ?string => SubjectKey::keyId(),
             'source' => 'bot',
             'requested_at' => now()->subHour(),
             'db_erased_at' => now()->subHour(),

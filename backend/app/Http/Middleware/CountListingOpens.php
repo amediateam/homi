@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Exceptions\Listings\DailyLimitReached;
 use App\Models\User;
 use App\Services\Access\RateLimits;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -64,5 +65,20 @@ class CountListingOpens
         }
 
         return $response;
+    }
+
+    /**
+     * Counts the user's card opens as used up until the moment (DEC-117: a subject that erased its data and came back
+     * the same Asia/Tashkent day): the counter is raised to the cap with a window that ends then, so the next new card
+     * answers `429` with `reason: "daily"` and `Retry-After` up to that moment.
+     */
+    public static function exhaustUntil(User $user, CarbonImmutable $until): void
+    {
+        $counter = 'listing-opens:user:'.$user->id;
+        $left = RateLimits::value('listing_opens_per_day') - RateLimiter::attempts($counter);
+
+        if ($left > 0) {
+            RateLimiter::increment($counter, max(1, $until->getTimestamp() - CarbonImmutable::now()->getTimestamp()), $left);
+        }
     }
 }

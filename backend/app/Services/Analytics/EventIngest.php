@@ -3,15 +3,17 @@
 namespace App\Services\Analytics;
 
 use App\Enums\Analytics\ActionChannel;
+use App\Exceptions\Analytics\EventNotForwarded;
 use App\Models\User;
 use Illuminate\Support\Facades\Config;
+use Throwable;
 
 /**
  * The events of the Mini App (`POST /events`, WP-47): an empty string (or a `null`, which the framework makes of
  * one) is an absent key; the event is recorded through `ActionLogger` on the channel `app`, and, when
  * `analytics.forward_to_posthog` is on and the row was written, forwarded through `ServerEvents` with the same
- * allow-listed properties. A server-only name (`analytics.server_only`: `contact_disclosed`) is treated as unknown:
- * nothing is stored or forwarded. Duplicates are stored twice — the log counts presses — and a client timestamp does
+ * allow-listed properties; a failure of that forwarding raises `EventNotForwarded`, and the row stays. A server-only
+ * name (`analytics.server_only`: `contact_disclosed`) is treated as unknown: nothing is stored or forwarded. Duplicates are stored twice — the log counts presses — and a client timestamp does
  * not exist: the row's time is the receipt time.
  */
 final readonly class EventIngest
@@ -21,6 +23,8 @@ final readonly class EventIngest
     /**
      * @param  array<array-key, mixed>  $props
      * @return bool whether a row was written
+     *
+     * @throws EventNotForwarded when the row was written but its forwarding to PostHog failed
      */
     public function ingest(User $user, string $name, array $props): bool
     {
@@ -35,8 +39,12 @@ final readonly class EventIngest
             return false;
         }
 
-        if (Config::boolean('analytics.forward_to_posthog')) {
-            $this->events->capture($user, $name, $props);
+        try {
+            if (Config::boolean('analytics.forward_to_posthog')) {
+                $this->events->capture($user, $name, $props);
+            }
+        } catch (Throwable $failure) {
+            throw new EventNotForwarded($failure);
         }
 
         return true;

@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Schema;
 use Tests\Support\SchemaRegistry;
 
 /*
- * WP-47, "Guards against forgetting": every table with a user link — a column `user_id`, `tokenable_id` or `owner_id`,
- * or a foreign key to `users` — is in the erasure registry or in its allow-list with a reason. Read from the schema
+ * WP-47, "Guards against forgetting": every table with a user link — a column `user_id`, `tokenable_id`, `owner_id`,
+ * `telegram_user_id`, `telegram_id`, `chat_id`, `analytics_distinct_id` or `distinct_id`, or a foreign key to `users` —
+ * is in the erasure registry or in its allow-list with a reason. Read from the schema
  * itself; a monthly partition of the action log counts as its parent.
  */
 
@@ -69,3 +70,12 @@ it('names a known strategy for every entry and ends with the users row', functio
         expect(Schema::hasTable($table))->toBeTrue("{$table} is registered but does not exist.");
     }
 });
+
+it('fails on a new table with a Telegram, chat or analytics id that is not registered', function (string $column): void {
+    Schema::create('erasure_probe', function (Blueprint $table) use ($column): void {
+        $table->id();
+        $table->string($column)->nullable();
+    });
+
+    expect(SchemaRegistry::unregisteredErasure())->toBe(['erasure_probe']);
+})->with(['telegram_user_id', 'telegram_id', 'chat_id', 'analytics_distinct_id', 'distinct_id']);
