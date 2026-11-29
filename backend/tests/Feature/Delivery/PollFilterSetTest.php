@@ -185,13 +185,17 @@ it('takes no old listing for new when a withdrawn one lets it move up into page 
         ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:58:00');
 });
 
-it('takes a listing up to 60 s older than the watermark, or one without a posting time, for new', function (): void {
+it('takes a listing up to radar.watermark_tolerance older than the watermark, or one without a posting time, for new', function (?int $tolerance, string $inside, string $outside): void {
+    if ($tolerance !== null) {
+        config(['radar.watermark_tolerance' => $tolerance]);
+    }
+
     baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:50:00'])->save();
     $this->source->withPages([
-        100005 => postedAt('2026-11-27T04:49:01+00:00'),
+        100005 => postedAt($inside),
         100004 => postedAt(null),
-        100003 => postedAt('2026-11-27T04:48:59+00:00'),
-        100001 => postedAt('2026-11-27T04:40:00+00:00'),
+        100003 => postedAt($outside),
+        100001 => postedAt('2026-11-27T04:10:00+00:00'),
     ]);
 
     pollSet($this->set);
@@ -199,11 +203,58 @@ it('takes a listing up to 60 s older than the watermark, or one without a postin
     expect(plannedNumbers())->toBe([100004, 100005])
         ->and($this->set->fresh()?->seen_numbers)->toBe([100005, 100004, 100001])
         ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:50:00');
+})->with([
+    'the default, 30 minutes' => [null, '2026-11-27T04:20:01+00:00', '2026-11-27T04:19:59+00:00'],
+    'a tolerance of 60 s' => [60, '2026-11-27T04:49:01+00:00', '2026-11-27T04:48:59+00:00'],
+]);
+
+it('matches a listing a late collector filed after a newer one, posted within the tolerance before the watermark', function (): void {
+    baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:58:00'])->save();
+    $this->source->withPages([
+        100003 => postedAt('2026-11-27T04:59:50Z'),
+        100002 => postedAt('2026-11-27T04:56:30Z'),
+        100001 => postedAt('2026-11-27T04:58:00Z'),
+    ]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002, 100003]);
+});
+
+it('never moves the watermark more than five minutes past now, so a posting time in the future stops nothing after it', function (): void {
+    baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:50:00'])->save();
+    $this->source->withPages([
+        100002 => postedAt('2030-01-01T00:00:00Z'),
+        100001 => postedAt('2026-11-27T04:50:00Z'),
+    ]);
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002])
+        ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:50:00');
+
+    Date::setTestNow('2026-11-27 05:06:00');
+    $this->source->withPages([
+        100004 => postedAt('2026-11-27T05:10:00Z'),
+        100003 => postedAt('2026-11-27T05:05:00Z'),
+        100002 => postedAt('2030-01-01T00:00:00Z'),
+    ]);
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002, 100003, 100004])
+        ->and($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 05:10:00');
+});
+
+it('takes no posting time more than five minutes ahead for the watermark of a baseline', function (): void {
+    $this->source->withPages([100002 => postedAt('2030-01-01T00:00:00Z'), 100001 => postedAt('2026-11-27T04:50:00Z')]);
+
+    pollSet($this->set);
+
+    expect($this->set->fresh()?->watermark_at?->toDateTimeString())->toBe('2026-11-27 04:50:00');
 });
 
 it('reads no next page once a listing is older than the watermark, as once a number is seen', function (): void {
     baselined($this->set, [100001])->forceFill(['watermark_at' => '2026-11-27 04:50:00'])->save();
-    $this->source->withPages([100003 => postedAt('2026-11-27T04:55:00+00:00'), 100002 => postedAt('2026-11-27T04:30:00+00:00')], [100001]);
+    $this->source->withPages([100003 => postedAt('2026-11-27T04:55:00+00:00'), 100002 => postedAt('2026-11-27T04:10:00+00:00')], [100001]);
 
     pollSet($this->set);
 

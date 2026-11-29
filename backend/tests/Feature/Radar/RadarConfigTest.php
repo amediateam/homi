@@ -80,6 +80,7 @@ it('has every key of the design with its type', function (): void {
         'max', 'max_total', 'creation_enabled', 'limit_scope', 'require_chat', 'starter_enabled', 'starter_window_days', 'starter_max',
         'options_max', 'preview_ttl', 'preview_budget_ms', 'preview_max_rounds', 'author_hide_rules', 'found_cooldown_days',
         'matching_enabled', 'poll_interval', 'poll_budget_per_minute', 'poll_max_pages', 'seen_ring', 'fanout_chunk', 'fanout_warn',
+        'watermark_tolerance',
     ])
         ->and($config['max_total'])->toBe(50)
         ->and($config['limit_scope'])->toBe('active')
@@ -94,7 +95,8 @@ it('has every key of the design with its type', function (): void {
         ->and($config['poll_max_pages'])->toBe(3)
         ->and($config['seen_ring'])->toBe(200)
         ->and($config['fanout_chunk'])->toBe(500)
-        ->and($config['fanout_warn'])->toBe(5000);
+        ->and($config['fanout_warn'])->toBe(5000)
+        ->and($config['watermark_tolerance'])->toBe(1800);
 });
 
 it('has every key of the delivery design with its value (WP-46)', function (): void {

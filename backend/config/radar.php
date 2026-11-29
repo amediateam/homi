@@ -44,6 +44,11 @@
 | - `seen_ring`: how many of the newest listing numbers a filter set remembers as seen (no env key).
 | - `fanout_chunk`: the active radars of one filter set are read in chunks of this many, with their users (no env key).
 | - `fanout_warn`: a warning is logged when one listing reaches more users than this (no env key).
+| - `watermark_tolerance` (s): a listing of a filter set's poll counts as new while it was posted after the set's
+|   watermark (the newest posting time seen) less this (no env key). It trades a late collector's listings against
+|   old ones moving up into page one: a listing filed up to this much behind a newer one is still matched, and an old
+|   listing posted within this much of the watermark that moves up into page one (newer ones withdrawn) is taken for
+|   new. 30 minutes until legacy confirms what `posted_at` and the order of `new` mean.
 |
 | A blank env value is the default, as if the key were absent: `.env.example` lists the names with blank values.
 */
@@ -93,4 +98,5 @@ return [
     'seen_ring' => 200,
     'fanout_chunk' => 500,
     'fanout_warn' => 5000,
+    'watermark_tolerance' => 1800,
 ];
