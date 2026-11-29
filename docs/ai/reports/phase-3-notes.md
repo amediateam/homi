@@ -2314,4 +2314,61 @@ ASSUMPTION_MISMATCH AM-132 (2026-11-28, WP-45):
 WP-45 reviews: a security review (3 medium, 4 low, 5 info) and a specification review (1 bug, 5 gaps, 3 nits) of the
 whole package on one snapshot, each with its own probes; a fix round of 13 commits, a narrow re-review of the fixes
 (10 closed, 3 partly, 4 low and 1 info new) and a second round of 6 commits, each fix with a test that failed before it; the developer's DEC-113 (a total of 50 radars per user) answered the one finding that needed a decision;
-what was left is in the spec's "Handoff". Next ids: AM-133, KI-73, DEC-114.
+what was left is in the spec's "Handoff". Next ids then: AM-133, KI-73, DEC-114.
+
+ASSUMPTION_MISMATCH AM-133 (2026-11-29, WP-46):
+- **Assumption.** WP-46 "Filter sets and polling": one `radar_filter_sets` row per `radars.filters_hash`, so identical
+  filters of many users cost one poll.
+- **What was found.** `SearchFilters::canonicalHash()` sorts the polygon's vertices (WP-12, mirrored by `@homi/search`),
+  so two areas drawn with the same vertices in another order share a hash (the security review of WP-45): one poll
+  would serve both, with one of the two areas, and its matches would reach users of the other.
+- **Resolution.** The set's key is `RadarFilterSet::keyFor()` = sha256(`filters_hash` . `:` . `polygonDigest()`, the
+  polygon as drawn), with `filters_hash` kept as an indexed column; a set's radars are the active radars of that hash
+  whose own key matches. `canonicalHash()` and the radars' unique key are unchanged.
+
+ASSUMPTION_MISMATCH AM-134 (2026-11-29, WP-46):
+- **Assumption.** WP-46 "Outbox": `claim()` refuses a row claimed less than `claim_timeout` ago and "re-claims a stale
+  one", and a ledger row already present fails the item as `duplicate`.
+- **What was found.** A stale row's own earlier claim left its ledger row, so every stale re-claim would fail as
+  `duplicate` and a stuck item would never leave.
+- **Resolution.** A stale re-claim first releases the ledger row that item's own earlier claim wrote, then claims
+  again. A worker that dies after Telegram accepted the message and before `markSent()` can thus deliver one listing
+  twice (rather than never); WP-57's sender can narrow that window.
+- **Revised by DEC-114 (2026-11-29).** The security review found the same rule resending a card every 5 minutes
+  without end after a sender error that followed the send. Now a `sending_at` mark is written just before the send:
+  a stale claim without it is released (its own ledger row first) and claimed again; one with it is an unknown
+  outcome, failed as `unknown_outcome` with its ledger row kept — at most once.
+
+ASSUMPTION_MISMATCH AM-135 (2026-11-29, WP-46):
+- **Assumption.** WP-46 "Filter sets and polling": a listing is new when its number is not in the set's ring of the
+  200 numbers last seen.
+- **What was found.** The ring holds only what was once on page one of the feed by `new`. When newer listings are
+  withdrawn, rented or edited out of the search, an older one moves up into page one; its number is not in the ring,
+  so it was taken for new and sent to every user of the set, weeks old (the specification review).
+- **Resolution.** `radar_filter_sets.watermark_at` holds the newest posting time a poll read, moved only after the
+  fan-out and never more than 5 minutes past now. A listing is new when its number is not in the ring and it was
+  posted after the watermark less `radar.watermark_tolerance` (30 minutes; the re-review found 60 s would lose a
+  collector's listings that arrive a minute late), or when either time is unknown; a seen or an old listing ends the
+  paging. The cost: a listing the source files more than 30 minutes behind a newer one it filed before (a late import)
+  is never matched. What `posted_at` means and how `sort=new` orders the feed is still to be confirmed with the legacy
+  owner (WP-46 "Handoff").
+
+ASSUMPTION_MISMATCH AM-136 (2026-11-29, WP-46):
+- **Assumption.** WP-46 "Acceptance checklist": the staging test may run the feed on "the fixture-backed legacy driver
+  or a real key".
+- **What was found.** The legacy fixtures (`legacy.fake`, the local and test default) are demo data as much as the
+  stub catalogue, and their numbers would stay in the rings and the delivered set of real users. RK-27 ("the matcher
+  never runs on stub data") covers them (the security review).
+- **Resolution.** `radar:poll` and `PollFilterSet` stop on `legacy.fake` as on `stub`. The staging test needs the feed
+  on legacy with a real key; the checklist item is changed accordingly.
+
+WP-46 (radar matching and delivery planning, `feat/wp-46-radar-matching`): built in two stages. Reviews:
+- a security review and a specification review on a snapshot with probes (security: 6 medium, 8 low, 3 info;
+  specification: 4 bugs, 5 gaps, 4 nits);
+- a fix round of 18 items;
+- a narrow re-review with 35 probes on SQLite, PostgreSQL and Redis (0 high, 8 medium, 10 low, 9 info; one of them a
+  double send under a blocked claim, against DEC-114);
+- a second fix round of 15 items and 2 follow-ups. Each fix came with a test that failed before it.
+
+DEC-114 (at most once) and DEC-115 (a user without a seat gets radar messages only while seats are left) were asked
+during the work. What was left is in the spec's "Handoff". Next ids: AM-137, KI-73, DEC-116.

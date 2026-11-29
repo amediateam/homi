@@ -80,6 +80,20 @@ final class LegacyBreaker
         }
     }
 
+    /**
+     * Whether the breaker refuses every regular call now: opened, and its time not up yet. Only reads the state — it
+     * admits no call, takes no probe lock and writes nothing — for a caller that skips its work while legacy is down
+     * (WP-46: `radar:poll`). Once the time is up it answers false although no probe has closed the breaker yet, so such
+     * a caller goes on and one of its calls can become the probe; otherwise a breaker whose only traffic is background
+     * work would never close.
+     */
+    public function isOpen(): bool
+    {
+        $openUntil = $this->cache->get(self::OPEN_UNTIL);
+
+        return is_numeric($openUntil) && now()->getTimestamp() < (int) $openUntil;
+    }
+
     /** An answered call that is not a failure: the count starts again, and the probe's success closes the breaker. */
     public function succeeded(?Lock $probe): void
     {

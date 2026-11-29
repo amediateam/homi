@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Services\Delivery;
+
+use App\Enums\Delivery\DeliveryOrigin;
+use App\Models\Radar;
+use App\Models\RadarDelivery;
+use App\Models\RadarOutboxItem;
+use App\Models\User;
+use App\Services\Delivery\Contracts\DeliveredSet;
+use App\Services\Listings\ListingPointer;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The delivered set (WP-46; task `KV-BE-109`, BR-DATA-016): which listings a user has received in the chat from any of
+ * his radars, so none is sent twice — across retries, starter lists, instant cards and digests. The scope is the user,
+ * not the radar (Q-API-031): a listing matched by two radars of one user is one delivery. Only the radar origins
+ * `instant`, `digest` and `starter` claim (`DeliveryOrigin`).
+ *
+ * - `claim()` is the atomic "send it now": an insert that ignores the unique (`user_id`, `listing_number`), true only
+ *   for the caller whose row went in. A retry, a duplicate job or a second radar finds the row and gets false.
+ * - A starter claim (origin `starter`, the bot's wizard, WP-54) takes the pair's lock first (`lockPair()`, a
+ *   transaction-scoped advisory lock on PostgreSQL), which `RadarMatcher` takes around its read of this set and its
+ *   plan of the pair: a poll that meets a starter claim not yet committed waits for it, finds the row and plans
+ *   nothing. The outbox's own claim takes no such lock: it holds the outbox row, which a plan of the same pair waits
+ *   for, so taking the lock too could deadlock; and its pair is planned already.
+ * - `release()` removes a claim of a radar origin (`instant`, `digest`: the outbox's own) while no message exists for
+ *   it (the send failed before any message, or is retried later), so a later claim can deliver. A row with a message
+ *   is never released, nor a `starter` row: the outbox releases only what its claim inserted, and a caller that did not
+ *   check its own claim won could otherwise remove a starter's claim of the same listing and open a second send. It
+ *   takes both radar origins, not the one of the row's present kind: a replan or a quiet hold turns a stale-claimed
+ *   `instant` row into `quiet_hold` while its ledger row stays `instant`. Nor a row older than
+ *   `delivery.outbox_retention_days`: `radar:prune` forgets the message of such a delivery, and its number must keep
+ *   the listing from being sent twice. `releaseOwn()` is the outbox's one exception to that age: the row its own stale
+ *   claim inserted, with nothing handed to the sender, is removed whatever its age (never a `starter` row).
+ * - `attachMessage()` stores the chat and message of the send on the claim.
+ * - `delivered()` answers the subset of the asked numbers the user has received, the `DeliveredSet` of WP-45's starter.
+ *
+ * Every method reads and writes the given user's rows only (SEC-REQ-014): a row of one user never answers for another.
+ * Rows are kept after the listing is gone, so a listing is never sent twice even months later; `radar:prune` nulls the
+ * chat and message of a delivery 30 days old (`delivery.outbox_retention_days`), the number stays.
+ */
+final readonly class DeliveryLedger implements DeliveredSet
+{
+    /** The width of `radar_deliveries.source_channel`. */
+    private const int MAX_CHANNEL = 64;
+
+    public function delivered(User $user, array $numbers): array
+    {
+        if ($numbers === []) {
+            return [];
+        }
+
+        $found = [];
+
+        foreach (array_chunk(array_values(array_unique($numbers)), 1000) as $chunk) {
+            foreach (RadarDelivery::query()->where('user_id', $user->id)->whereIn('listing_number', $chunk)->pluck('listing_number') as $number) {
+                $found[(int) $number] = true;
+            }
+        }
+
+        return array_values(array_filter($numbers, fn (int $number): bool => isset($found[$number])));
+    }
+
+    /**
+     * Claims the listing for the user: true when this call inserted the row, false when the user has it already. A
+     * channel too long for the column is stored as unknown, and its post with it.
+     */
+    public function claim(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool
+    {
+        if ($origin === DeliveryOrigin::Starter) {
+            return DB::transaction(function () use ($user, $listing, $radar, $origin): bool {
+                self::lockPair($user->id, $listing->number);
+
+                return $this->insert($user, $listing, $radar, $origin);
+            });
+        }
+
+        return $this->insert($user, $listing, $radar, $origin);
+    }
+
+    /**
+     * Serialises the planning and the starter claim of one user's listing until the open transaction ends: an
+     * advisory transaction lock on PostgreSQL; nothing elsewhere (the SQLite tests run in one process). Called inside a
+     * transaction only.
+     */
+    public static function lockPair(int $userId, int $number): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ["delivery:{$userId}:{$number}"]);
+        }
+    }
+
+    /** Stores the message of the send on the user's claim of the listing; nothing when he has none. */
+    public function attachMessage(User $user, int $number, int $chatId, int $messageId): void
+    {
+        RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)
+            ->update(['chat_id' => $chatId, 'message_id' => $messageId]);
+    }
+
+    /**
+     * Removes the user's claim of the listing while no message exists for it, its origin is a radar's (`instant`,
+     * `digest`), never a `starter` claim, and it is younger than `delivery.outbox_retention_days`; whether a claim was
+     * removed.
+     */
+    public function release(User $user, int $number): bool
+    {
+        return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
+            ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])
+            ->where('delivered_at', '>=', now()->utc()->subDays(Config::integer('delivery.outbox_retention_days')))->delete() > 0;
+    }
+
+    /**
+     * Removes the ledger row that the outbox row's own claim inserted, while that claim is stale and nothing of it was
+     * handed to the sender (`claimed_at` set, `sending_at` null): the row of the outbox row's user and listing, of a
+     * radar origin, without a message — whatever its age, so a claim left stale longer than
+     * `delivery.outbox_retention_days` is settled like any other. A `starter` row is never removed; every other caller
+     * goes through `release()` and its age guard. Whether a row was removed.
+     */
+    public function releaseOwn(RadarOutboxItem $row): bool
+    {
+        if ($row->claimed_at === null || $row->sending_at !== null) {
+            return false;
+        }
+
+        return RadarDelivery::query()->where('user_id', $row->user_id)->where('listing_number', $row->listing_number)->whereNull('message_id')
+            ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])->delete() > 0;
+    }
+
+    private function insert(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool
+    {
+        $channel = $listing->channel !== null && mb_strlen($listing->channel) <= self::MAX_CHANNEL ? $listing->channel : null;
+
+        return RadarDelivery::query()->insertOrIgnore([
+            'user_id' => $user->id,
+            'listing_number' => $listing->number,
+            'source_channel' => $channel,
+            'source_post_id' => $channel === null ? null : $listing->postId,
+            'first_radar_id' => $radar?->id,
+            'origin' => $origin->value,
+            'chat_id' => null,
+            'message_id' => null,
+            'delivered_at' => now()->utc(),
+        ]) === 1;
+    }
+}

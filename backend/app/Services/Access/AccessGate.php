@@ -25,9 +25,14 @@ use Illuminate\Support\Facades\DB;
  *    admitted grants, and a user who finds no seat left is refused with `full`. Without `max_seats` no row is written.
  *
  * Steps 2–6 are cached per user for two seconds (the client re-checks the no-access screen every 2.5 s); the pause is
- * read on every call. A writer of a grant or of `bot_chat_state` calls `forget()`, so its change takes effect at once;
- * any other change takes effect within the two seconds. The cache key holds the internal user id, never a Telegram id.
- * A configuration value that cannot be read is the safe default, never an exception.
+ * read on every call. `peek()` answers the same steps for a background reader — the radar delivery's claim (WP-46) —
+ * without admitting anyone: in `open` mode with `max_seats` a user without a grant is `granted` while the admitted
+ * grants are fewer than the seats and `full` otherwise, counted without the seat lock; it writes no grant and neither
+ * reads nor writes the cached decision, so a background job never takes a seat in a user's name (he takes one when he
+ * opens the Mini App) and the API never sees a decision it did not make. A writer of a grant or of `bot_chat_state`
+ * calls `forget()`, so its change takes effect at once; any other change takes effect within the two seconds. The cache
+ * key holds the internal user id, never a Telegram id. A configuration value that cannot be read is the safe default,
+ * never an exception.
  */
 final class AccessGate
 {
@@ -47,6 +52,16 @@ final class AccessGate
         return new AccessDecision(AccessState::from($state));
     }
 
+    /** The decision without admitting a seat or touching the cache (see the class). */
+    public function peek(User $user): AccessDecision
+    {
+        if ($this->switchOn('access.paused') && ! $user->is_team) {
+            return new AccessDecision(AccessState::Paused);
+        }
+
+        return new AccessDecision($this->evaluate($user, admit: false));
+    }
+
     /** Drops the cached decision of the user, after a change of his grant or of his chat with the bot. */
     public function forget(User $user): void
     {
@@ -58,7 +73,8 @@ final class AccessGate
         return 'access:decision:'.$user->id;
     }
 
-    private function evaluate(User $user): AccessState
+    /** Steps 2–6; with `$admit` false a free seat of `open` mode is counted, not taken (`peek()`). */
+    private function evaluate(User $user, bool $admit = true): AccessState
     {
         $grant = $this->grant($user);
 
@@ -75,7 +91,7 @@ final class AccessGate
         }
 
         return match ($this->mode()) {
-            'open' => $this->admitToOpen($user),
+            'open' => $admit ? $this->admitToOpen($user) : $this->seatFor($user),
             'invite' => AccessState::Invite,
             default => AccessState::Private,
         };
@@ -125,6 +141,21 @@ final class AccessGate
 
             return $stored->state === AccessGrantState::Admitted ? AccessState::Granted : AccessState::Blocked;
         });
+    }
+
+    /**
+     * `open` mode without admitting (`peek()`): `granted` without `max_seats` or while the admitted grants are fewer than
+     * the seats, else `full`. The caller read the user's grant already (none), so no lock is taken and nothing written.
+     */
+    private function seatFor(User $user): AccessState
+    {
+        $seats = $this->maxSeats();
+
+        if ($seats === null) {
+            return AccessState::Granted;
+        }
+
+        return AccessGrant::query()->where('state', AccessGrantState::Admitted)->count() < $seats ? AccessState::Granted : AccessState::Full;
     }
 
     private function isOwner(User $user): bool

@@ -174,7 +174,8 @@ of WP-33 (`decisions/2026-11-23-developer-answers.md`); DEC-104 … DEC-108 on 2
 the same day, on how two development sessions share the queue (`decisions/2026-11-26-developer-answers.md`); DEC-110
 on 2026-11-27, asked by WP-42, and DEC-111 the same day, asked by WP-43 (`decisions/2026-11-27-developer-answers.md`);
 DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
-(`decisions/2026-11-28-developer-answers.md`).
+(`decisions/2026-11-28-developer-answers.md`); DEC-114 and DEC-115 on 2026-11-29, asked by WP-46
+(`decisions/2026-11-29-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
 | -- | -------- | ------ | ----------- | ------ |
@@ -261,6 +262,8 @@ DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
 | DEC-111 | Where the texts of HOMI's call page live (2026-11-27) | A new folder `backend/lang/` (Laravel's default translation path) with `ru`, `uz`, `en` and `call.php` in each; later server-side texts (bot, mails) go there too | WP-43 |
 | DEC-112 | How many voters and how much weight a vote mark for everybody needs (2026-11-28) | At least three distinct voters for `rented` and `agent` (two for native `fraud`, which only writes the audit row; a floor of 2 in the code) and thresholds `rented` 4.0, `agent` 4.5 (`fraud` 3.0), so two accounts never mark and three bare accounts (3.0) mark nothing. «3 голосующих + пороги 4.0/4.5» | The product owner's confirmation of the values (they stay proposals of `config/votes.php`); the reviewer's further proposals (account age, a card view, a circuit breaker, `votes:unmark`) in WP-44's Handoff | WP-44, WP-53, WP-84 |
 | DEC-113 | Whether a user's radars have a total cap (2026-11-28) | Yes: at most 50 radars per user, switched-on and paused together (`radar.max_total`, no env key), checked only when a create would add a row — an `existing` or `reactivated` twin passes — under the per-user lock, answered `409 radar_limit` naming the total; radars above it are kept. Legacy has no such cap; `RADAR_MAX` (10) still counts the radars switched on. «Потолок 50 всего (Рекомендуется)» | — | WP-45, WP-46, WP-47 |
+| DEC-114 | What happens to a radar send whose outcome is unknown (2026-11-29) | At most once: `radar_outbox.sending_at` is written just before the sender is called; a claim that went stale before it is sent again, one that went stale after it — or a sender error other than `SendFailed` / `SendDeferred` after it — fails the item as `unknown_outcome` and keeps its ledger row, so a listing is never delivered twice and, after a rare crash, may not arrive. Revises AM-134. «Не больше одного раза (Рекомендуется)» | — | WP-46, WP-57 |
+| DEC-115 | Whether a user without a seat gets radar messages (2026-11-29) | Like the Mini App: the delivery asks a read-only access decision that takes no seat; with seats left a user without a grant gets his messages, with none left (`full`) his items wait 15 minutes at a time like a closed mode's, until a seat is free or `radar:prune` drops them after 30 days. «Как Mini App (Рекомендуется)» | — | WP-46, WP-57 |
 
 ### 8.2 Questions
 

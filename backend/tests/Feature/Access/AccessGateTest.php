@@ -272,3 +272,34 @@ it('reads the access keys of the environment', function (string $key, ?string $v
     'the pause as 0' => ['ACCESS_PAUSED', '0', 'paused', false],
     'the pause unreadable' => ['ACCESS_PAUSED', 'maybe', 'paused', false],
 ]);
+
+it('peeks at the decision without admitting a seat, counting the free seats without the seat lock (WP-46)', function (array $access, ?AccessGrantState $grant, int $taken, AccessState $expected): void {
+    $user = gatedUser($access, grant: $grant);
+    AccessGrant::factory()->count($taken)->create();
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+        $statements[] = strtolower($query->sql);
+    });
+
+    expect(app(AccessGate::class)->peek($user)->state)->toBe($expected)
+        ->and(AccessGrant::query()->whereKey($user->id)->exists())->toBe($grant !== null)
+        ->and(AccessGrant::query()->count())->toBe($taken + ($grant === null ? 0 : 1))
+        ->and(array_filter($statements, fn (string $sql): bool => ! str_starts_with($sql, 'select')))->toBe([])
+        ->and(Cache::has('access:decision:'.$user->id))->toBeFalse();
+})->with([
+    'open mode with a free seat' => [['max_seats' => 5], null, 2, AccessState::Granted],
+    'open mode with every seat taken' => [['max_seats' => 2], null, 2, AccessState::Full],
+    'open mode without a seat limit' => [[], null, 0, AccessState::Granted],
+    'an admitted user with every seat taken' => [['max_seats' => 1], AccessGrantState::Admitted, 1, AccessState::Granted],
+    'a blocked user' => [['max_seats' => 5], AccessGrantState::Blocked, 0, AccessState::Blocked],
+    'private mode' => [['mode' => 'private'], null, 0, AccessState::Private],
+    'the service paused' => [['paused' => true], null, 0, AccessState::Paused],
+]);
+
+it('peeks past the cached decision of the API middleware, never reading it (WP-46)', function (): void {
+    $user = gatedUser(['mode' => 'private']);
+    Cache::put('access:decision:'.$user->id, AccessState::Granted->value, 60);
+
+    expect(app(AccessGate::class)->peek($user)->state)->toBe(AccessState::Private)
+        ->and(gateDecides($user))->toBe(AccessState::Granted);
+});

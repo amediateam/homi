@@ -13,7 +13,7 @@ use App\Models\RadarHideRule;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\Delivery\Contracts\DeliveredSet;
-use App\Services\Delivery\NullDeliveredSet;
+use App\Services\Delivery\DeliveryLedger;
 use App\Services\Radar\StarterSelector;
 use App\Services\Search\ListingQuery;
 use App\Services\Sources\SourceContext;
@@ -26,7 +26,7 @@ use Tests\Support\FakeListingSource;
  * WP-45, step 5 (task `KV-BE-102`): the listings a radar write sends at once. Candidates are one page of 20 of the
  * radar's filters through the feed source, newest first, of the last `radar.starter_window_days` (3); then HOMI's
  * overlay leaves out what the user hid, blocked authors and listings HOMI's votes mark as rented, the delivered set
- * (`DeliveredSet`, null until WP-46) leaves out what the user received, a resume also what he opened, and the radar's
+ * (`DeliveredSet`, WP-46's ledger) leaves out what the user received, a resume also what he opened, and the radar's
  * hide rules what they keep back — each one adds 1 to `hidden_count`. At most `radar.starter_max`; `count` is the
  * numbers. With `radar.starter_enabled` off the starter is empty and no source is asked.
  */
@@ -187,7 +187,7 @@ it('lets a source failure through to the caller', function (): void {
     expect(fn () => $this->selector->forCreate($this->user, $this->radar))->toThrow(SourceUnavailable::class);
 });
 
-it('binds a delivered set that has delivered nothing until WP-46', function (): void {
-    expect(app(DeliveredSet::class))->toBeInstanceOf(NullDeliveredSet::class)
+it('binds the ledger of WP-46 as the delivered set, which has delivered nothing to a new user', function (): void {
+    expect(app(DeliveredSet::class))->toBeInstanceOf(DeliveryLedger::class)
         ->and(app(DeliveredSet::class)->delivered($this->user, [100001, 100002]))->toBe([]);
 });

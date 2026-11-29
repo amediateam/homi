@@ -20,15 +20,21 @@ use Throwable;
 
 /**
  * The listing source as a radar test sets it (WP-45), bound as the stub driver: `feed()` answers the first `limit` of
- * `$items` in their order with no next page; `count()` answers `$count` and `flow()` answers `$flow` (each a value, or
- * a closure of the filters), only once a test set it. `$failure` is thrown by all three. `$before` runs before each
- * of them answers (a test moves the clock there). `calls` records every call with its first argument and its context,
+ * `$items` in their order with no next page — or, once `withPages()` set them, the page its cursor names (`page:<n>`,
+ * none for the first), with the cursor of the next page while one follows (WP-46's poller); `count()` answers `$count`
+ * and `flow()` answers `$flow` (each a value, or
+ * a closure of the filters), only once a test set it; `details()` answers `$details` (a closure of the number) once
+ * a test set it, as the legacy driver's card read does — the closure may file what that read files. `$failure` is
+ * thrown by all four. `$before` runs before each of them answers (a test moves the clock there). `calls` records every call with its first argument and its context,
  * so a test sees the window, the sort and the user a starter asked for, or that nothing was asked.
  */
 final class FakeListingSource implements ListingSource
 {
     /** @var list<ListingSummary> */
     public array $items = [];
+
+    /** @var list<list<ListingSummary>>|null the feed's pages in order, when a test set them */
+    public ?array $pages = null;
 
     public ?Throwable $failure = null;
 
@@ -37,6 +43,9 @@ final class FakeListingSource implements ListingSource
 
     /** @var (Closure(SearchFilters): FlowEstimate)|FlowEstimate|null */
     public Closure|FlowEstimate|null $flow = null;
+
+    /** @var (Closure(int): ListingDetails)|null */
+    public ?Closure $details = null;
 
     /** @var (Closure(string): void)|null called with the method's name before it answers */
     public ?Closure $before = null;
@@ -69,11 +78,40 @@ final class FakeListingSource implements ListingSource
         return $this;
     }
 
+    /**
+     * Feed pages of previews of the stub shape, each a list of numbers or of number => overrides.
+     *
+     * @param  array<int, mixed>  ...$pages
+     */
+    public function withPages(array ...$pages): self
+    {
+        $this->pages = [];
+
+        foreach ($pages as $page) {
+            $items = [];
+
+            foreach ($page as $key => $value) {
+                $number = is_array($value) ? $key : $value;
+                $items[] = ListingSummary::fromArray(ListingArrays::preview(['number' => $number, ...(is_array($value) ? $value : [])]));
+            }
+
+            $this->pages[] = $items;
+        }
+
+        return $this;
+    }
+
     public function feed(ListingQuery $query, SourceContext $context): ListingPage
     {
         $this->answering('feed', $query, $context);
 
-        return new ListingPage(array_slice($this->items, 0, $query->limit), null);
+        if ($this->pages === null) {
+            return new ListingPage(array_slice($this->items, 0, $query->limit), null);
+        }
+
+        $index = $query->cursor === null ? 0 : (int) substr($query->cursor, strlen('page:'));
+
+        return new ListingPage($this->pages[$index] ?? [], $index + 1 < count($this->pages) ? 'page:'.($index + 1) : null);
     }
 
     public function count(SearchFilters $filters, SourceContext $context): int
@@ -120,7 +158,13 @@ final class FakeListingSource implements ListingSource
 
     public function details(int $number, SourceContext $context): ListingDetails
     {
-        return $this->unfaked('details', $number, $context);
+        if ($this->details === null) {
+            return $this->unfaked('details', $number, $context);
+        }
+
+        $this->answering('details', $number, $context);
+
+        return ($this->details)($number);
     }
 
     public function preview(int $number, SourceContext $context): ListingSummary

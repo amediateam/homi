@@ -4,6 +4,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Concurrency;
 use Tests\DuskTestCase;
 use Tests\PgsqlTestCase;
+use Tests\Support\PairFailureGuard;
 use Tests\TestCase;
 
 /*
@@ -28,6 +29,15 @@ pest()->extend(DuskTestCase::class)
 pest()->extend(PgsqlTestCase::class)
     ->group('pgsql')
     ->in('Pgsql');
+
+/*
+| The radar pair failures (WP-46): in `Feature/Delivery` and `Pgsql` the matcher's log line for a pair that threw
+| fails the test (`Tests\Support\PairFailureGuard`), unless the test expects one and sets
+| `$this->allowPairFailures = true`.
+*/
+pest()->beforeEach(function (): void {
+    PairFailureGuard::install(fn (): bool => ($this->allowPairFailures ?? false) === true);
+})->in('Feature/Delivery', 'Pgsql');
 
 /*
 |--------------------------------------------------------------------------

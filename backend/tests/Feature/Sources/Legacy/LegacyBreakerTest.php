@@ -250,3 +250,40 @@ it('is closed by its probe only, not by a call that was already under way when i
     expect(breakerCall())->toBeInstanceOf(SourceUnavailable::class);
     Http::assertSentCount(1);
 });
+
+it('tells whether it is open without admitting a call or changing its state (WP-46)', function (): void {
+    $breaker = app(LegacyBreaker::class);
+    expect($breaker->isOpen())->toBeFalse();
+
+    answerWith(500);
+    failTimes(5);
+    $state = [Cache::get('legacy:breaker:open_until'), Cache::get('legacy:breaker:failures')];
+
+    expect($breaker->isOpen())->toBeTrue()
+        ->and($breaker->isOpen())->toBeTrue()
+        ->and([Cache::get('legacy:breaker:open_until'), Cache::get('legacy:breaker:failures')])->toBe($state);
+    Http::assertSentCount(5);
+
+    $this->travel(31)->seconds();
+
+    expect($breaker->isOpen())->toBeFalse()
+        ->and(Cache::get('legacy:breaker:open_until'))->toBe($state[0]);
+
+    $probe = Cache::lock('legacy:breaker:probe', 1);
+    expect($probe->get())->toBeTrue();
+    $probe->release();
+
+    answerWith(200, ['ok' => true]);
+    expect(breakerCall())->toBeNull()
+        ->and($breaker->isOpen())->toBeFalse()
+        ->and(Cache::get('legacy:breaker:open_until'))->toBeNull();
+});
+
+it('reads the stored time as a numeric string, as Redis gives it back, when it tells whether it is open', function (): void {
+    Cache::put('legacy:breaker:open_until', (string) (now()->getTimestamp() + 30), 120);
+
+    expect(app(LegacyBreaker::class)->isOpen())->toBeTrue();
+
+    $this->travel(31)->seconds();
+    expect(app(LegacyBreaker::class)->isOpen())->toBeFalse();
+});

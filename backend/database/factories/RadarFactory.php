@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /**
  * An active instant radar for Tashkent long rent made a day ago, its `price_max` unique, so one user's radars never
  * share a filters hash. `filters()` sets other filters with their hash, city and deal; `paused()` pauses it.
+ * `activated_at` stays null, which reads as `created_at` (`Radar::activatedAt()`), so a radar created at another time
+ * became active then.
  *
  * @extends Factory<Radar>
  */
@@ -39,6 +41,7 @@ class RadarFactory extends Factory
             'relax_code' => null,
             'hidden_count' => 0,
             'paused_at' => null,
+            'activated_at' => null,
             'created_at' => now()->subDay(),
             'updated_at' => now()->subDay(),
         ];

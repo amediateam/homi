@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Config;
  *    those of authors he blocked and those HOMI's votes mark as rented leave. The legacy pager has already left them
  *    out through `ListingExclusion` before topping a page up; the stub driver leaves out nothing itself, so the overlay
  *    runs here for both, and a second pass over legacy's page removes nothing more.
- * 3. The delivered set (`DeliveredSet`, null until WP-46): what the user has received from any radar. `forResume()`
+ * 3. The delivered set (`DeliveredSet`, WP-46's ledger): what the user has received from any radar. `forResume()`
  *    also leaves out what he opened (the overlay's `viewed`) — «которые вы не видели» (API-021).
  * 4. The radar's hide rules (`HideRuleSet`, channel and district from the preview, the author key from `listing_refs`
  *    only when the radar has an author rule): each listing they keep back adds 1 to `hidden_count`. Counted after
