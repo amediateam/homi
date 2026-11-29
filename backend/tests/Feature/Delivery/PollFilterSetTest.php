@@ -436,11 +436,11 @@ it('fans a listing out past a user whose pair throws and records it in the ring,
         ->and(RadarOutboxItem::query()->where('user_id', $bad->user_id)->count())->toBe(0);
 });
 
-it('fails the poll on a database failure of the fan-out with the listing outside the ring, so the next poll fans it out', function (string $state): void {
+it('fails the poll on a database failure of the fan-out with the listing outside the ring, so the next poll fans it out', function (string $state, ?string $words = null): void {
     $other = Radar::factory()->filters(['price_max' => 700])->create();
     baselined($this->set, [100001]);
     $this->source->withPages([100002, 100001]);
-    $failure = SimulatedQueryFailure::onPairRead($state);
+    $failure = SimulatedQueryFailure::onPairRead($state, words: $words);
 
     expect(fn () => pollSet($this->set))->toThrow(PDOException::class);
 
@@ -453,7 +453,11 @@ it('fails the poll on a database failure of the fan-out with the listing outside
 
     expect(RadarOutboxItem::query()->where('listing_number', 100002)->orderBy('user_id')->pluck('user_id')->all())->toBe([$this->radar->user_id, $other->user_id])
         ->and($this->set->fresh()?->seen_numbers)->toBe([100002, 100001]);
-})->with(['a lost connection' => '08006', 'a deadlock twice' => '40P01']);
+})->with([
+    'a lost connection' => '08006',
+    'a deadlock twice' => '40P01',
+    'a dropped connection pdo_pgsql reports as HY000' => ['HY000', 'General error: 7 server closed the connection unexpectedly'],
+]);
 
 it('backs off while the source is unavailable, without a failed job, and a success resets the count', function (): void {
     baselined($this->set, [100001]);

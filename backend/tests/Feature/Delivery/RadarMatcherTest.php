@@ -289,11 +289,11 @@ it('tries a pair once more after a deadlock or a serialization failure, and plan
     Log::shouldNotHaveReceived('error');
 })->with(['a deadlock' => '40P01', 'a serialization failure' => '40001']);
 
-it('stops the fan-out on a lost connection, an exhausted resource or a second deadlock, with one error line of ids, and plans nobody after it', function (string $state): void {
+it('stops the fan-out on a lost connection, an exhausted resource or a second deadlock, with one error line of ids, and plans nobody after it', function (string $state, ?string $words = null): void {
     Log::spy();
     matcherRadar();
     matcherRadar();
-    $failure = SimulatedQueryFailure::onPairRead($state);
+    $failure = SimulatedQueryFailure::onPairRead($state, words: $words);
 
     expect(fn () => $this->matcher->fanOut($this->set, matcherListing()))->toThrow(PDOException::class);
 
@@ -307,6 +307,7 @@ it('stops the fan-out on a lost connection, an exhausted resource or a second de
     'too many connections (53300)' => '53300',
     'a deadlock twice (40P01)' => '40P01',
     'a serialization failure twice (40001)' => '40001',
+    'a dropped connection pdo_pgsql reports as HY000' => ['HY000', 'General error: 7 server closed the connection unexpectedly'],
 ]);
 
 it('isolates a pair whose query fails for a reason of its own, as any other exception of a pair', function (): void {

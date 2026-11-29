@@ -18,10 +18,12 @@ use App\Services\Radar\RadarHideRuleService;
 use App\Services\Sources\Data\ListingSummary;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Contracts\Database\LostConnectionDetector;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use PDOException;
 use Throwable;
 
 /**
@@ -52,10 +54,12 @@ use Throwable;
  *
  * - a deadlock or a serialization failure (SQLSTATE `40P01`, `40001`) runs the pair's step once more, and logs nothing
  *   when that one succeeds; a second one stops the fan-out like the next case;
- * - a lost connection or an exhausted resource (SQLSTATE classes `08`, `57P`, `53`) stops the fan-out: one error line
- *   with the set key, the listing number, the user and radar ids, the exception's class and the SQLSTATE, then the
- *   exception goes up, so the poll fails with the listing outside its ring and the next poll fans it out again (every
- *   write is on a unique pair, so the pairs planned before the failure plan nothing twice);
+ * - a lost connection or an exhausted resource (SQLSTATE classes `08`, `57P`, `53`, or a PDO exception Laravel's
+ *   `LostConnectionDetector` takes for a lost connection, as pdo_pgsql's `HY000` "server closed the connection
+ *   unexpectedly") stops the fan-out: one error line with the set key, the listing number, the user and radar ids, the
+ *   exception's class and the SQLSTATE, then the exception goes up, so the poll fails with the listing outside its ring
+ *   and the next poll fans it out again (every write is on a unique pair, so the pairs planned before the failure plan
+ *   nothing twice);
  * - any other exception of a pair — its radar's stored filters that do not read in `RadarFilterSet::holds()`, a
  *   settings row the planner cannot read, a query that fails for a reason of its own — is logged as an error with the
  *   set key, the listing number, the user and radar ids and the exception's class (never its message, which may quote
@@ -83,6 +87,7 @@ final readonly class RadarMatcher
         private RadarHideRuleService $hideRules,
         private ChatReachability $chat,
         private OverlayData $overlay,
+        private LostConnectionDetector $lostConnections,
     ) {}
 
     public function fanOut(RadarFilterSet $set, ListingSummary $listing): int
@@ -202,8 +207,8 @@ final readonly class RadarMatcher
 
     /**
      * The step of one pair, or false when it threw (see the class): a deadlock or a serialization failure runs it once
-     * more; a second one, a lost connection or an exhausted resource is logged with ids only and thrown on; any other
-     * exception is logged with ids only and the fan-out goes on.
+     * more; a second one, a lost connection (by its SQLSTATE or by Laravel's detection) or an exhausted resource is
+     * logged with ids only and thrown on; any other exception is logged with ids only and the fan-out goes on.
      *
      * @param  Closure(): bool  $step
      *
@@ -224,7 +229,7 @@ final readonly class RadarMatcher
 
                 $ids = ['set' => $set->key, 'listing' => $number, 'user' => $radar->user_id, 'radar' => $radar->id, 'exception' => $failure::class];
 
-                if ($retried || ($state !== null && self::isOutage($state))) {
+                if ($retried || ($state !== null && self::isOutage($state)) || $this->lostConnection($failure)) {
                     Log::error('A radar fan-out stopped on a database failure; the poll fails and fans the listing out again.', [...$ids, 'sqlstate' => $state]);
 
                     throw $failure;
@@ -235,6 +240,16 @@ final readonly class RadarMatcher
                 return false;
             }
         }
+    }
+
+    /**
+     * Whether the failure is a PDO exception (a `QueryException` too) that Laravel's own detection takes for a lost
+     * connection (`LostConnectionDetector`, by its words): pdo_pgsql reports some dropped connections under `HY000`,
+     * not under `08`.
+     */
+    private function lostConnection(Throwable $failure): bool
+    {
+        return $failure instanceof PDOException && $this->lostConnections->causedByLostConnection($failure);
     }
 
     /** Whether the SQLSTATE is of a lost connection (`08`) or of an exhausted resource or a shutdown (`57P`, `53`). */
