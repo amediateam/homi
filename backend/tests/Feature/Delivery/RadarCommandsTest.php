@@ -8,6 +8,8 @@ use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
+use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Delivery\OutboxItem;
 use App\Models\User;
 use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\FilterSetRegistry;
@@ -296,6 +298,19 @@ it('prunes the outbox rows 30 days after they were sent or failed, unsent ones 3
     expect(RadarOutboxItem::query()->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100002, 100004, 100006, 100007])
         ->and(RadarFilterSet::query()->pluck('key')->all())->toBe([$kept->key])
         ->and($orphan->fresh())->toBeNull();
+});
+
+it('releases the ledger row of a stale claim older than the retention period when it prunes its unsent row, since nothing was sent', function (): void {
+    Date::setTestNow('2026-10-01 05:00:00');
+    $radar = Radar::factory()->create();
+    $row = RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001, 'matched_at' => now(), 'release_at' => now()]);
+    expect(app(RadarOutbox::class)->claim(OutboxItem::fromModel($row->fresh() ?? $row)))->toBeTrue();
+
+    Date::setTestNow('2026-11-02 05:00:00');
+    $this->artisan('radar:prune')->assertSuccessful();
+
+    expect(RadarOutboxItem::query()->count())->toBe(0)
+        ->and(RadarDelivery::query()->count())->toBe(0);
 });
 
 it('forgets the chat and message of a delivery 30 days old and keeps its number, so the listing is never sent twice', function (): void {

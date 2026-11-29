@@ -18,11 +18,12 @@ use Illuminate\Support\Facades\Config;
  *
  * - deletes the outbox rows sent or failed more than `delivery.outbox_retention_days` (30) days ago;
  * - deletes the unsent rows matched more than that ago (a listing a month old is not news), through
- *   `DatabaseRadarOutbox::drop()` 500 at a time, so a stale claim never handed to the sender releases its ledger row;
- *   a row under a fresh claim stays for its send to mark it;
+ *   `DatabaseRadarOutbox::drop()` 500 at a time, so a stale claim never handed to the sender releases its own ledger
+ *   row, however old (`DeliveryLedger::releaseOwn()`); a row under a fresh claim stays for its send to mark it;
  * - forgets the chat and message of every delivery more than that old (`radar_deliveries.chat_id` and `message_id`
  *   null: the chat id of a private chat is the user's Telegram id). The row and its number stay, so a listing is never
- *   sent twice even months later, and `DeliveryLedger::release()` never removes a row that old;
+ *   sent twice even months later, and `DeliveryLedger::release()` never removes a row that old (only the outbox's own
+ *   stale claim, never handed to the sender, is released whatever its age);
  * - deletes the filter sets that no active radar holds (`FilterSetRegistry::prune()`), an hour after their last
  *   write: the set a deleted, paused or replaced radar left, which no event names.
  */

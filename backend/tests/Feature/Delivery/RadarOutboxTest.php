@@ -279,6 +279,28 @@ it('releases the ledger row of a stale claim without a send under way before it 
         ->and(app(DeliveryLedger::class)->delivered($this->user, [100001]))->toBe([]);
 });
 
+it('claims again a stale claim older than the retention period, releasing its own ledger row whatever its age', function (): void {
+    Date::setTestNow('2026-10-01 05:00:00');
+    $row = outboxRow($this->radar);
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+
+    Date::setTestNow('2026-11-02 05:00:00');
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and($row->fresh()?->fail_reason)->toBeNull()
+        ->and($row->fresh()?->claimed_at?->toDateTimeString())->toBe('2026-11-02 05:00:00')
+        ->and(RadarDelivery::query()->sole()->delivered_at->toDateTimeString())->toBe('2026-11-02 05:00:00');
+});
+
+it('never releases a starter row when it settles a stale claim, so that listing still fails as a duplicate', function (): void {
+    app(DeliveryLedger::class)->claim($this->user, new ListingPointer(100001, null, null), null, DeliveryOrigin::Starter);
+    $row = outboxRow($this->radar, ['claimed_at' => '2026-11-27 04:00:00']);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->fail_reason)->toBe('duplicate')
+        ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Starter);
+});
+
 it('fails a stale claim whose send was under way as an unknown outcome and keeps its ledger row, so it never leaves twice', function (): void {
     $row = outboxRow($this->radar);
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue();

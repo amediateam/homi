@@ -5,6 +5,7 @@ namespace App\Services\Delivery;
 use App\Enums\Delivery\DeliveryOrigin;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
+use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\Contracts\DeliveredSet;
 use App\Services\Listings\ListingPointer;
@@ -31,7 +32,8 @@ use Illuminate\Support\Facades\DB;
  *   takes both radar origins, not the one of the row's present kind: a replan or a quiet hold turns a stale-claimed
  *   `instant` row into `quiet_hold` while its ledger row stays `instant`. Nor a row older than
  *   `delivery.outbox_retention_days`: `radar:prune` forgets the message of such a delivery, and its number must keep
- *   the listing from being sent twice.
+ *   the listing from being sent twice. `releaseOwn()` is the outbox's one exception to that age: the row its own stale
+ *   claim inserted, with nothing handed to the sender, is removed whatever its age (never a `starter` row).
  * - `attachMessage()` stores the chat and message of the send on the claim.
  * - `delivered()` answers the subset of the asked numbers the user has received, the `DeliveredSet` of WP-45's starter.
  *
@@ -107,6 +109,23 @@ final readonly class DeliveryLedger implements DeliveredSet
         return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
             ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])
             ->where('delivered_at', '>=', now()->utc()->subDays(Config::integer('delivery.outbox_retention_days')))->delete() > 0;
+    }
+
+    /**
+     * Removes the ledger row that the outbox row's own claim inserted, while that claim is stale and nothing of it was
+     * handed to the sender (`claimed_at` set, `sending_at` null): the row of the outbox row's user and listing, of a
+     * radar origin, without a message — whatever its age, so a claim left stale longer than
+     * `delivery.outbox_retention_days` is settled like any other. A `starter` row is never removed; every other caller
+     * goes through `release()` and its age guard. Whether a row was removed.
+     */
+    public function releaseOwn(RadarOutboxItem $row): bool
+    {
+        if ($row->claimed_at === null || $row->sending_at !== null) {
+            return false;
+        }
+
+        return RadarDelivery::query()->where('user_id', $row->user_id)->where('listing_number', $row->listing_number)->whereNull('message_id')
+            ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])->delete() > 0;
     }
 
     private function insert(User $user, ListingPointer $listing, ?Radar $radar, DeliveryOrigin $origin): bool

@@ -68,8 +68,9 @@ use PDOException;
  * - At most once (DEC-114): the delivery job calls `markSending()` for the items of a send right before it hands them
  *   to the sender, so `sending_at` tells a run that died before its send from one that died during or after it. A
  *   stale claim without `sending_at` sent nothing: its ledger row is its own (the outbox and the ledger are unique on
- *   the same user and listing, and the claim inserted it), so it is released first — before the eligibility check, so
- *   an item that is ineligible now does not leave its ledger row behind — and the row is claimed again like any other.
+ *   the same user and listing, and the claim inserted it), so it is released first (`DeliveryLedger::releaseOwn()`,
+ *   whatever its age, never a `starter` row) — before the eligibility check, so an item that is ineligible now does
+ *   not leave its ledger row behind — and the row is claimed again like any other.
  *   A stale claim with `sending_at` may have left: it is failed as `unknown_outcome`, its ledger row stays (the listing
  *   counts as delivered) and it is never sent again. `markUnknownOutcome()` does the same for a send that ended in an
  *   exception the sender gives no meaning to. `markSending()` stamps only the rows still claimed at the send's moment
@@ -241,7 +242,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                     return false;
                 }
 
-                $this->ledger->release($user, $row->listing_number);
+                $this->ledger->releaseOwn($row);
             }
 
             $radar = $row->radar_id === null ? null : Radar::query()->whereKey($row->radar_id)->sharedLock()->first();
@@ -384,10 +385,10 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     /**
      * Deletes the rows of the query that are not sent and not held by a fresh claim — the caller scopes it with
      * `RadarOutboxItem::scopeUnsent()` — locked in id order, so two drops of one user take their locks in one order. A
-     * stale claim among them that was never handed to the sender (`sending_at` null) releases its ledger row first, so
-     * the listing is not counted as delivered; one that was keeps it (an unknown outcome, at most once). An unclaimed
-     * row has no ledger row of its own and releases nothing: a row on the listing is another sender's. How many rows
-     * went.
+     * stale claim among them that was never handed to the sender (`sending_at` null) releases its own ledger row first
+     * (`DeliveryLedger::releaseOwn()`, whatever its age), so the listing is not counted as delivered; one that was keeps
+     * it (an unknown outcome, at most once). An unclaimed row has no ledger row of its own and releases nothing: a row
+     * on the listing is another sender's. How many rows went.
      *
      * @param  Builder<RadarOutboxItem>  $rows
      */
@@ -400,15 +401,8 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                 return 0;
             }
 
-            $unsent = $locked->filter(fn (RadarOutboxItem $row): bool => $row->claimed_at !== null && $row->sending_at === null);
-            $users = User::query()->whereKey($unsent->pluck('user_id')->unique()->values()->all())->get()->keyBy('id');
-
-            foreach ($unsent as $row) {
-                $user = $users->get($row->user_id);
-
-                if ($user instanceof User) {
-                    $this->ledger->release($user, $row->listing_number);
-                }
+            foreach ($locked as $row) {
+                $this->ledger->releaseOwn($row);
             }
 
             return (int) RadarOutboxItem::query()->whereKey($locked->modelKeys())->delete();
