@@ -1,7 +1,7 @@
 # Developer's answers of 2026-11-29
 
 Conventions: [`../README.md`](../README.md). The record of the questions asked on 2026-11-29, while WP-46 (radar
-matching and delivery planning) was being built. Each answer is quoted in Russian as the option chosen.
+matching and delivery planning) and WP-47 (action log, analytics, retention, erasure) were being built. Each answer is quoted in Russian as the option chosen.
 
 ## A send whose outcome is unknown (DEC-114)
 
@@ -50,3 +50,30 @@ read-only form of the access decision, which writes no grant, takes no seat lock
 in `open` mode with `max_seats` a user without a grant is let through while the admitted grants are fewer than the
 seats and is answered `full` otherwise, and a `full` item waits 15 minutes at a time, like `private`, `invite` and the
 pause, until `radar:prune` drops it 30 days after its match.
+
+## A blocked user who erases his data (DEC-116)
+
+Question (asked in Russian, while WP-47 was being built): an operator has blocked a user (`access_grants` =
+`blocked`), and the user erases his data («Удалить мои данные»). As specified, everything is deleted, the block
+included, and his next sign-in with the same Telegram account is a new user without a block — so a block could be
+escaped through an erasure. KV-BE-050 and SEC-REQ-036/038/039 do not say what happens to a block. What should an
+erasure do with it?
+
+Options:
+
+- The block survives the erasure (recommended): every datum is deleted, but the erasure ledger (`erasure_requests`,
+  keyed by an HMAC of the Telegram id, without the id itself) keeps a mark "was blocked". A new sign-in of the same
+  Telegram account creates a user that is blocked at once, and only an operator lifts it. What is kept is the least:
+  the hash and one mark.
+- Delete everything, the block too: as specified; a returning user starts from nothing, without a block. A simpler,
+  more complete erasure, but a blocked offender can return through an erasure.
+- Erase, but no sign-in for a while: the block is not kept, but after the erasure of a blocked user the same Telegram
+  account cannot sign in for 30 days; the mark by hash lives only those 30 days.
+
+Answer: «Блок переживает удаление (Рекомендуется)». Registered as **DEC-116**. Consequences:
+- `erasure_requests` gains `blocked_at`. An erasure sets it when the subject was blocked at that moment and clears it
+  otherwise, so an operator's unblock followed by a new erasure leaves no mark.
+- The ledger's copy outside the database carries the same flag, so the mark survives a restore and its replay.
+- `UserResolver` creates a first contact whose subject hash carries the mark together with a `blocked` access grant
+  (no admission) in one transaction. The gate then refuses him like any blocked user until `access:unblock`.
+- Nothing else of the old user survives.

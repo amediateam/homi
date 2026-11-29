@@ -2372,3 +2372,14 @@ WP-46 (radar matching and delivery planning, `feat/wp-46-radar-matching`): built
 
 DEC-114 (at most once) and DEC-115 (a user without a seat gets radar messages only while seats are left) were asked
 during the work. What was left is in the spec's "Handoff". Next ids: AM-137, KI-73, DEC-116.
+
+ASSUMPTION_MISMATCH AM-137 (2026-11-29, WP-47):
+- **Assumption.** WP-47 "PostHog": one `posthog.host` serves capture and the private API (person deletion).
+- **What was found.** PostHog serves the two from different hosts — ingestion `https://<region>.i.posthog.com`, the
+  private API `https://<region>.posthog.com` — and "you must make API requests to the correct domain"
+  (posthog.com/docs/api, read 2026-11-29).
+- **Resolution.** Two keys: `analytics.posthog.host` (`POSTHOG_HOST`, ingestion) and `analytics.posthog.api_host`
+  (`POSTHOG_API_HOST`, private API), both in `backend/.env.example` through #144. Capture uses capture v1
+  (`/i/v1/analytics/events`, the project token as Bearer, a UUIDv7 per event kept across retries); deletion uses
+  `persons/bulk_delete` by distinct id with a personal key.
+

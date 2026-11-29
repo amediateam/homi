@@ -174,7 +174,7 @@ of WP-33 (`decisions/2026-11-23-developer-answers.md`); DEC-104 … DEC-108 on 2
 the same day, on how two development sessions share the queue (`decisions/2026-11-26-developer-answers.md`); DEC-110
 on 2026-11-27, asked by WP-42, and DEC-111 the same day, asked by WP-43 (`decisions/2026-11-27-developer-answers.md`);
 DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
-(`decisions/2026-11-28-developer-answers.md`); DEC-114 and DEC-115 on 2026-11-29, asked by WP-46
+(`decisions/2026-11-28-developer-answers.md`); DEC-114 and DEC-115 on 2026-11-29, asked by WP-46, and DEC-116 the same day, asked by WP-47
 (`decisions/2026-11-29-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
@@ -264,6 +264,7 @@ DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
 | DEC-113 | Whether a user's radars have a total cap (2026-11-28) | Yes: at most 50 radars per user, switched-on and paused together (`radar.max_total`, no env key), checked only when a create would add a row — an `existing` or `reactivated` twin passes — under the per-user lock, answered `409 radar_limit` naming the total; radars above it are kept. Legacy has no such cap; `RADAR_MAX` (10) still counts the radars switched on. «Потолок 50 всего (Рекомендуется)» | — | WP-45, WP-46, WP-47 |
 | DEC-114 | What happens to a radar send whose outcome is unknown (2026-11-29) | At most once: `radar_outbox.sending_at` is written just before the sender is called; a claim that went stale before it is sent again, one that went stale after it — or a sender error other than `SendFailed` / `SendDeferred` after it — fails the item as `unknown_outcome` and keeps its ledger row, so a listing is never delivered twice and, after a rare crash, may not arrive. Revises AM-134. «Не больше одного раза (Рекомендуется)» | — | WP-46, WP-57 |
 | DEC-115 | Whether a user without a seat gets radar messages (2026-11-29) | Like the Mini App: the delivery asks a read-only access decision that takes no seat; with seats left a user without a grant gets his messages, with none left (`full`) his items wait 15 minutes at a time like a closed mode's, until a seat is free or `radar:prune` drops them after 30 days. «Как Mini App (Рекомендуется)» | — | WP-46, WP-57 |
+| DEC-116 | What an erasure does with an operator's block (2026-11-29) | The block survives: the erasure deletes everything, but `erasure_requests` (HMAC of the Telegram id, no id) keeps `blocked_at`, and the ledger's copy keeps the flag; a later first sign-in of the same Telegram account is created with a `blocked` grant until an operator's `access:unblock`; an erasure of an unblocked subject leaves no mark. «Блок переживает удаление (Рекомендуется)» | — | WP-47, WP-52, WP-56 |
 
 ### 8.2 Questions
 
