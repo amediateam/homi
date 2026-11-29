@@ -3,11 +3,11 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | IN_PROGRESS (`feat/wp-46-radar-matching`) |
+| Status | REVIEW (`feat/wp-46-radar-matching`) |
 | Depends on | WP-45 |
 | Size | about 2 600 changed lines, L |
 | Behaviour reference | `25` §5 (matching and delivery planning), §4.5 (limits); `24` §8.3 (RK-25); `15` §3.5, §3.6 rows 6–9, §3.10 (time zones); `16` SEC-REQ-014, SEC-REQ-029; tasks `tasks/backend/KV-BE-108-radar-match-job.md` (exclusions, one delivery per user), `KV-BE-109-delivery-ledger.md` (claim and release), `KV-BE-110-delivery-planner.md` (quiet hours, digest slots), `KV-BE-111-radar-lifecycle-listeners.md` (what drops pending items). The SQL match predicate of `KV-BE-107` is not built in Wave 1; `backend/config/horizon.php` (queues) |
-| Needs from the production track | 1. Review the small shared-file PR that adds `supervisor-radar` (queue `radar`) to `backend/config/horizon.php`; Horizon restarts with the deploy. 2. Confirm the Laravel scheduler runs every minute on staging and production. 3. Approve three migrations on production (`radar_filter_sets`, `radar_deliveries`, `radar_outbox`, new and empty). 4. Server env: `RADAR_MATCHING_ENABLED=false` now; it becomes `true` with the bot's sending package (WP-57), when the feed feature is on a real source and a sender exists — together with `RADAR_CREATION_ENABLED` (WP-11), which stays unset until then, so no radar exists on the servers that could be matched (DEC-51). Leave `RADAR_POLL_INTERVAL` and `RADAR_POLL_BUDGET_PER_MINUTE` blank (defaults 300 and 60) unless the operator's limits say otherwise |
+| Needs from the production track | 1. Review the small shared-file PR that adds `supervisor-radar` (queue `radar`) to `backend/config/horizon.php`; Horizon restarts with the deploy. 2. Confirm the Laravel scheduler runs every minute on staging and production. 3. Approve three migrations on production (`radar_filter_sets`, `radar_deliveries`, `radar_outbox`, new and empty). *Added while executing:* and a fourth, `2026_11_29_000335_add_activated_at_to_radars_table`, a nullable column on `radars` (see "Handoff"). 4. Server env: `RADAR_MATCHING_ENABLED=false` now; it becomes `true` with the bot's sending package (WP-57), when the feed feature is on a real source and a sender exists — together with `RADAR_CREATION_ENABLED` (WP-11), which stays unset until then, so no radar exists on the servers that could be matched (DEC-51). Leave `RADAR_POLL_INTERVAL` and `RADAR_POLL_BUDGET_PER_MINUTE` blank (defaults 300 and 60) unless the operator's limits say otherwise. *Added while executing:* 5. Watch the `unknown_outcome` counts of `radar:status` once matching is on; the staging test needs a real legacy key (AM-136) |
 
 ## Goal
 
@@ -190,7 +190,7 @@ runs for one user may then overlap; the claim per item makes that harmless.
 This package binds `App\Services\Delivery\NullRadarSender`: with it the job returns without claiming anything, so
 items wait untouched. WP-57 binds its sender and changes nothing else here.
 
-### Lifecycle listeners (queue `radar`)
+### Lifecycle listeners (queue `radar`; as built `default`, see As built)
 
 | Event | Effect |
 | ----- | ------ |
@@ -300,97 +300,315 @@ or failed — check `radar:status` before turning matching on.
 - [ ] The PR names the migrations, the env keys and the fact that `RADAR_MATCHING_ENABLED` stays false, and radar
       creation off, until the bot's sending package (WP-57) is deployed.
 - [ ] `make ci-backend` and the `pgsql` group are green.
-- [ ] On staging, for a test (feed feature on the fixture-backed legacy driver or a real key): the production
-      track switches radar creation and matching on together, the tester creates one radar, it gets outbox rows for
-      new listings, visible in `radar:status`; then the radar is deleted and both switches are set back to off.
+- [ ] On staging, for a test (feed feature on legacy with a real key — the poller refuses the legacy fixtures,
+      AM-136): the production track switches radar creation and matching on together, the tester creates one radar,
+      it gets outbox rows for new listings, visible in `radar:status`; then the radar is deleted and both switches are
+      set back to off.
 
 ## As built
 
-The package is built as designed, with these points decided in the code (rule 6). Each one corrects or completes the
-design above; the AM rows are in `docs/ai/reports/phase-3-notes.md` §AM.
+The package is built as designed, with these points decided in the code (rule 6) or after the reviews. Each one
+corrects or completes the design above. The AM rows are in `docs/ai/reports/phase-3-notes.md` §AM. DEC-114 and DEC-115
+are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`).
 
 **Tables, configuration and the filter-set key**
 
-- Three migrations `2026_11_28_19464*` (`radar_filter_sets`, `radar_deliveries`, `radar_outbox`), additive and empty;
-  an extra index on `radar_outbox.radar_id` for the listeners that drop a radar's rows.
-- **The filter-set key is not `filters_hash` alone** (AM-133): `canonicalHash()` sorts the polygon's vertices, so two
-  areas drawn with the same vertices in another order would share one poll. The primary key `key` is
-  `RadarFilterSet::keyFor()` = sha256(`filters_hash` . `:` . `polygonDigest()`), with an indexed `filters_hash`
-  column; a set's radars are the active radars of that `filters_hash` whose own key matches (`radars` has no polygon
-  column). The stored `filters` have `posted_days` null; `next_poll_at` is not nullable and `seen_numbers` defaults to
-  `[]`.
-- `config/radar.php` gains `matching_enabled` (`RADAR_MATCHING_ENABLED`, blank = off), `poll_interval` (blank = 300),
-  `poll_budget_per_minute` (blank = 60), `poll_max_pages`, `seen_ring`, `fanout_chunk`, `fanout_warn`; the new
-  `config/delivery.php` holds every key of the design.
+- Four migrations, all additive:
+  - `2026_11_28_19464*` creates `radar_filter_sets`, `radar_deliveries` and `radar_outbox`, all empty;
+  - `2026_11_29_000335_add_activated_at_to_radars_table` adds a nullable `radars.activated_at` without rewriting the
+    table.
+- Beyond the design:
+  - an index on `radar_outbox.radar_id`, for the listeners that drop a radar's rows;
+  - the nullable `timestampTz` columns `radar_outbox.sending_at` (DEC-114) and `radar_filter_sets.watermark_at`
+    (AM-135);
+  - the small integer `radar_outbox.author_checks`.
+- **The filter-set key is not `filters_hash` alone** (AM-133). `canonicalHash()` sorts the polygon's vertices, so two
+  areas drawn with the same vertices in another order would share one poll.
+  - The primary key `key` is `RadarFilterSet::keyFor()` = sha256(`filters_hash` . `:` . `polygonDigest()`).
+  - `filters_hash` stays as an indexed column.
+  - A set's radars are the active radars of that `filters_hash` whose own key matches (`radars` has no polygon
+    column).
+  - The stored `filters` have `posted_days` null, `next_poll_at` is not nullable, and `seen_numbers` defaults to `[]`.
+- `config/radar.php` gains these keys:
+  - `matching_enabled` (`RADAR_MATCHING_ENABLED`, blank = off);
+  - `poll_interval` (blank = 300) and `poll_budget_per_minute` (blank = 60);
+  - `poll_max_pages`, `seen_ring`, `fanout_chunk` and `fanout_warn`;
+  - `watermark_tolerance` (1 800 s, no env key).
+- `matching_enabled` is the one switch of the radars. While it is off, `radar:poll` polls nothing, `radar:release`
+  releases nothing and `DeliverRadarItems` claims nothing, so switching it off stops every radar message at once.
+- The new `config/delivery.php` holds every key of the design, plus three keys without env keys: `sends_per_run`
+  (20), `digest_max_items` (50) and `claim_lock_timeout_ms` (10 000).
 
-**Ledger, planner and outbox**
+**Ledger and planner**
 
-- `DeliveryLedger` replaces the null `DeliveredSet` of WP-45 (`NullDeliveredSet` is deleted). `delivered_at` is the
-  claim time; a channel longer than the column is stored as null, with its post id. Rows of one user never answer
-  for another.
-- The planner's time rule is a pure function (`DeliveryPlanner::release()`) tested under the process time zones `UTC`
-  and `Asia/Tashkent`. A user without settings gets the default row (`SettingsService::get()`); an empty default
-  digest list sends a digest match at once; only an unclaimed, unsent, unfailed `digest` row is upgraded, and it keeps
-  its `matched_at`. `replanForUser()` covers `instant` rows too (the edge case "settings changed to a window that
-  contains now"); a replay with the same settings changes nothing.
-- "Pending" is unsent, unfailed, and unclaimed or claimed longer ago than `delivery.claim_timeout`, so `dueFor()` and
-  `dueUsers()` list stale claims; `dueUsers()` pages user ids by key and takes the database's clock
-  (`DatabaseClock`, `SELECT CURRENT_TIMESTAMP`) from `radar:release`.
-- **A stale re-claim releases the item's own ledger row first** (AM-134): taken literally, the earlier claim's ledger
-  row would fail every stale re-claim as `duplicate`, so a stuck item would never leave. The cost: a worker that dies
-  after Telegram accepted the message and before `markSent()` can make one listing arrive twice — twice rather than
-  never.
-- `claim()` also refuses an item that is not due yet (a replan moved it after `dueFor()` read it), checks the rented
-  vote mark (the acceptance checklist's "vote-marked … at claim"), reads the Pennant detector switch before its
-  transaction (Pennant's first read inserts a row, which on PostgreSQL would abort the claim's transaction), reads a
-  blocked user from `access_grants` directly, and fails a row whose radar is gone or another user's as `radar_gone`.
-  District and author key come from `listing_refs`, so at claim time only a channel rule can catch a listing HOMI never
-  filed.
-- `markSent()`, `markFailed()` and `defer()` act only on a row the outbox holds a claim on, so they never release
-  another sender's ledger claim (a WP-54 starter) on the same listing. A permanent failure counts an attempt too; the
-  fourth and later transient back-offs reuse 15 minutes; back-off and deferral count from now.
-- `DeliverRadarItems`: timeout 50 s, `uniqueFor` 600 s, one try; an exception other than `SendFailed` fails the job,
-  and its claims are taken again once stale. `DispatchDeliveryOnDue` is synchronous. `radar:release` queues nothing
-  while `NullRadarSender` is bound (otherwise one no-op job per waiting user every minute).
+- `DeliveryLedger` replaces the null `DeliveredSet` of WP-45 (`NullDeliveredSet` is deleted).
+  - `delivered_at` is the claim time.
+  - A channel longer than the column is stored as null, with its post id.
+  - Rows of one user never answer for another.
+- `release()` removes only an `instant` or `digest` claim younger than `delivery.outbox_retention_days`.
+  - It never removes a `starter` claim of WP-54.
+  - It never removes a delivery whose message `radar:prune` has forgotten.
+  - The outbox's release of its own stale claim (`releaseOwn()`) skips the age rule but keeps the `starter` rule.
+- The planner's time rule is a pure function (`DeliveryPlanner::release()`), tested under the process time zones
+  `UTC` and `Asia/Tashkent`.
+  - A user without settings gets the default row (`SettingsService::get()`).
+  - An empty default digest list sends a digest match at once.
+  - Only an unclaimed, unsent, unfailed `digest` row is upgraded, and it keeps its `matched_at`.
+  - A failed, unsent row of the pair is turned back into a pending row by a new match, so a permanent failure does
+    not block the listing for 30 days. A sent row still blocks, and so does an `unknown_outcome` row: the planner
+    never revives it, and its ledger row stops the fan-out first.
+- `replanForUser()` covers `instant` rows too: the edge case "settings changed to a window that contains now".
+  - It keeps a row in a back-off at its retry time, or moves it to the end of a new quiet window that holds that
+    time.
+  - "In a back-off" means attempts counted and a release within the longest back-off (15 minutes).
+  - A replay with the same settings changes nothing.
+- A stored quiet window with equal ends (24 hours) counts as off. The API never writes one; an import could.
+  `UserSettingsData::fromModel()` maps it, so neither the planner nor `GET /settings` throws on it.
+
+**Outbox and the delivery job**
+
+- "Pending" is unsent, unfailed, and unclaimed or claimed longer ago than `delivery.claim_timeout` (300 s), so
+  `dueFor()` and `dueUsers()` list stale claims.
+  - `dueUsers()` pages user ids by key.
+  - `radar:release` passes it the database's clock (`DatabaseClock`, `SELECT CURRENT_TIMESTAMP`).
+- **At most once** (DEC-114, which revises AM-134).
+  - The job claims a send through `RadarOutbox::claimSend()` at one moment, cut to the second, which is the send's
+    token.
+  - Right before it calls the sender, `markSending()` stamps `sending_at` on the rows still claimed at that token.
+    It answers their ids, and only those are sent.
+  - `markSent()`, `markFailed()`, `defer()` and `markUnknownOutcome()` act only on a row still claimed at the token.
+    So a run never sends or marks a row that another run took over, and never releases another sender's ledger claim
+    (a WP-54 starter).
+  - A stale claim without `sending_at` sent nothing. It first releases its own ledger row and is claimed again.
+    Without the release, every stale re-claim would fail as `duplicate` (AM-134).
+  - An unknown outcome is failed for good as `unknown_outcome`. It counts an attempt and keeps its ledger row, so the
+    listing counts as delivered. It is either:
+    - a stale claim with `sending_at`, or
+    - a send that ended in an exception other than `SendFailed` or `SendDeferred`.
+  - The result: after a rare crash a card may not arrive, but none arrives twice. The job rethrows such an exception,
+    so the failed job is recorded and that user's run stops.
+  - On PostgreSQL the claim's transaction waits at most `delivery.claim_lock_timeout_ms` for a lock (`lock_timeout`).
+    A longer wait rolls the claim back and gives the send's claims back with their release time kept. The run ends
+    with a warning of ids (`ClaimBlocked`) and runs again 5 s later; no job fails.
+  - A drop of a claimed row (a listener, `radar:prune`) releases its ledger row only when `sending_at` is not set.
+- `claim()` first reads, outside its transaction, everything that may write or call out:
+  - the detector switch (Pennant's first read inserts a row, which on PostgreSQL would abort the claim's
+    transaction);
+  - the user's quiet window;
+  - the access gate's read-only decision (`AccessGate::peek()`, DEC-115). It writes no grant, takes no seat lock and
+    neither reads nor writes the API's cached decision. In `open` mode with `max_seats`, a user without a grant passes
+    while seats are left and is `full` otherwise;
+  - only when the gate admits the user and the moment is outside quiet hours, and only for a user who blocked an
+    author: the card of a listing HOMI never filed (`DeliveryEligibility::fileAuthor()`, through the card source). So
+    the block applies to a listing seconds old.
+- About that card read:
+  - A filed listing is not read again.
+  - The reads of one send stop at the first card that cannot be read now.
+- Then, with the row locked, `claim()` does this:
+  1. It refuses a row that is gone, sent, failed, freshly claimed or not due yet (a replan moved it).
+  2. It settles a stale claim (above).
+  3. It reads the radar `FOR SHARE`.
+  4. It fails an ineligible row as `ineligible`. Besides the design's checks, ineligible means:
+     - the rented vote mark (the checklist's "vote-marked … at claim");
+     - a listing withdrawn or merged into another;
+     - a card the source does not know.
+
+     A radar that is gone or another user's is failed as `radar_gone`. A blocked user is read from `access_grants`
+     directly and is ineligible.
+  5. It postpones a row without counting an attempt:
+     - for 15 minutes while the gate does not admit the user: paused (team accounts aside), a closed mode without
+       admission, no seat left, or no chat while the gate requires one;
+     - for 60 s when a card of the send could not be read now (contention or an outage). Every row of the send then
+       waits from one moment, so a digest slot stays one digest. This is never counted.
+     - A card refused for a reason of its own (a contract error, any other throwable) counts in `author_checks`. The
+       tenth refusal fails the item as `author_unchecked`.
+  6. It holds a row inside the user's quiet hours until the window's end, an `instant` row as `quiet_hold`. So a
+     back-off, a deferral or a late run never sends at night.
+  7. It claims the ledger.
+
+  District and author key come from `listing_refs`; the card read files them there.
+- How a send fails or waits:
+  - A permanent failure counts an attempt too.
+  - The fourth and later transient back-offs reuse 15 minutes.
+  - Back-off and deferral count from one moment for the whole send, so a digest keeps one release time.
+- `DeliverRadarItems` has a timeout of 50 s, `uniqueFor` 600 s and one try.
+  - One run per user at a time: a run takes the cache lock `radar:deliver:<user id>` (60 s), and one that finds it
+    taken runs again 5 s later.
+  - A run makes at most `delivery.sends_per_run` (20) sends, oldest matches first. Each send is one card, or one
+    digest of at most `delivery.digest_max_items` (50) items.
+  - A run starts no send after 30 s.
+  - When more is due, the job dispatches itself again a second later.
+  - `DispatchDeliveryOnDue` is synchronous.
+  - `radar:release` queues nothing while `NullRadarSender` is bound or matching is off. Otherwise it would queue one
+    no-op job per waiting user every minute.
+- The `RadarSender` docblock states what the bot's sender must guarantee (Handoff item 3).
 - No seeders for the three new models, as for WP-45's `Radar`.
-- A new match turns a failed, unsent outbox row of the pair back into a pending row (one conditional update), so a
-  permanent failure that released its ledger claim does not block the listing for 30 days; a sent row still blocks.
-  `markFailed()` and `defer()` take an optional moment, read once per send, so the items of one failed or deferred
-  digest share one release time (while they share an attempt count).
 
 **Filter sets and polling**
 
-- `RadarSaved` and `RadarDeleted` carry no old search, so `FilterSetRegistry::sync()` upserts the set of the radar's
-  current search and leaves the one it left; the poller takes only sets with an active radar, and `radar:prune`
-  removes a set without one after an hour's grace (a radar saved while prune runs keeps its set). An idle set — no
-  other active radar, more than one interval overdue, not polled since the radar's own write — gets a new baseline on
-  a save, so a stale ring does not fan out three pages of old listings; a live set keeps its ring.
-- `LegacyBreaker::isOpen()` reads the state without admitting a call. `radar:poll` checks it only when the feed
-  driver is `legacy`, and stops too when the feed has no usable driver.
-- The ring is saved after each fanned-out listing, so a poll that dies midway fans out only the rest; a
-  `SourceUnavailable` on any page backs off the whole poll (600, 1 200, 2 400 s, at most 3 600) and keeps the ring.
+- `RadarSaved` carries no old search and `RadarDeleted` no search at all. So `FilterSetRegistry::sync()` upserts the
+  set of the radar's current search and leaves the set the radar left.
+  - The poller takes only sets with an active radar.
+  - `radar:prune` removes a set without one after an hour's grace. A radar saved while prune runs keeps its set.
+- **A new baseline is decided by `PollFilterSet` when it runs**, not on the save: `radar:poll` may move the set before
+  the save's listener runs.
+  - A set is idle when every active radar of it became active for the set more than two intervals after the set's
+    last poll, so none of them stayed on through the gap. An idle set is baselined again, so a stale ring does not
+    fan out three pages of old listings.
+  - "Became active for the set" is `radars.activated_at`, a null reading as `created_at`. `RadarService` writes it
+    on a create, on a reactivated twin, on a resume, and when new filters move an active radar into another set.
+    Other saves do not write it.
+  - So these sets keep their ring:
+    - a set the budget starved;
+    - a set whose radar was merely saved (mode, unhide);
+    - a set whose other radar stayed on;
+    - a set that was failing while it stayed held.
+- **The ring alone does not tell new from old** (AM-135). A listing is new only when its number is not in the ring
+  and it was posted after `watermark_at` less `radar.watermark_tolerance` (30 minutes). A listing whose either time
+  is unknown counts as new.
+  - A seen or an old listing ends the paging.
+  - The watermark moves only after the fan-out.
+  - The watermark never moves into the future: a posting time more than 5 minutes ahead of now is left out.
+  - The cost: a listing the source files more than 30 minutes behind a newer one (a late import) is never matched.
+- `radar:poll` stops while:
+  - the feed is on the legacy fixtures (`legacy.fake`), as on `stub` (RK-27, AM-136). `PollFilterSet` checks again
+    when it runs.
+  - the feed driver is `legacy` and `LegacyBreaker::isOpen()` says the breaker is open. That call only reads the
+    state; it admits no call.
+  - the feed has no usable driver.
+- `radar:poll` spreads its dispatches over the minute, delaying each set by its place × 60 / the budget seconds. This
+  keeps the polls within the background share of the WP-41 limiter.
+- The ring is saved after each fanned-out listing, so a poll that dies midway fans out only the rest.
+- How a poll backs off:
+  - A `SourceUnavailable` on any page backs off the whole poll (600, 1 200, 2 400 s, at most 3 600) and keeps the
+    ring. Legacy's answer that it is paused (`AccessDenied`) does the same.
+  - `LegacyBusy` means the WP-41 limiter had no place for a background read: contention, not an outage. It is a
+    subclass of `SourceUnavailable` and still answers `503 source_unavailable` to every other caller. The set is due
+    again 15–60 s later and no failure is counted.
+- Two polls of one set never run at once: each run takes the cache lock `radar:poll:<key>` (90 s).
 
 **Fan-out**
 
-- The author key comes only from `listing_refs` (a summary carries none); channel and district from the summary, else
-  `listing_refs`, as `DeliveryEligibility` reads them. The rented mark belongs to the listing and is checked once per
-  fan-out, before any transaction. The hide rule is applied last, as `StarterSelector` does; `hidden_count` moves
-  without touching `updated_at`, and a replayed fan-out counts again (a display count).
-- Each pair is planned in its own transaction, locks in this order: the pair's advisory lock, the user `FOR KEY
-  SHARE`, the radar `FOR SHARE`, then the ledger read again — the order of an erasure (user, then radars), so the two
-  never deadlock. `DeliveryLedger::claim()` with origin `starter` takes the same pair lock (PostgreSQL), so a starter
-  claim racing a poll of the same listing leaves the poll nothing to plan; the outbox's own claim does not take it.
+- The data a pair needs:
+  - The author key comes only from `listing_refs`; a summary carries none.
+  - Channel and district come from the summary, else from `listing_refs`, as `DeliveryEligibility` reads them.
+  - The rented mark belongs to the listing and is checked once per fan-out, before any transaction.
+  - The hide rule is applied last, as `StarterSelector` does.
+  - `hidden_count` moves without touching `updated_at`, and a replayed fan-out counts again (it is a display count).
+- Each pair is planned in its own transaction. Its locks are taken in this order:
+  1. the pair's advisory lock;
+  2. the user, `FOR KEY SHARE`;
+  3. the radar, `FOR SHARE`;
+  4. then the ledger is read again.
+
+  This is the order of an erasure (user, then radars), so the two never deadlock.
+- `DeliveryLedger::claim()` with origin `starter` takes the same pair lock (PostgreSQL). So a starter claim racing a
+  poll of the same listing leaves the poll nothing to plan.
+- How the fan-out treats a pair that throws (`RadarMatcher::isolated()`):
+  - A deadlock or serialization failure (40P01, 40001) is tried once more; a second one stops the fan-out.
+  - These stop it at once:
+    - a database error of the connection or resource classes (08, 57P, 53);
+    - a connection that Laravel's `LostConnectionDetector` recognises (pdo_pgsql reports some as `HY000`).
+
+    A fan-out that stops fails the poll with the listing outside the ring, so the next poll replays it (replays
+    are idempotent).
+  - Anything else is logged with internal ids only (set, listing, user, radar, the exception's class) and the fan-out
+    goes on. That user misses the listing.
+- The `fanout_warn` warning is logged from a count, before the first pair.
 
 **Listeners and commands**
 
-- The four listeners run on the queue `radar` and are idempotent; a late pause drops nothing when the radar is active
-  again, a late `ChatUnreachable` nothing when the chat is reachable again, and rows under a fresh claim and sent rows
-  are never dropped.
+- The four queued listeners run on `default`, not behind the polls of `radar` (the design said `radar`): a user's
+  pause, delete or settings change must not wait for them.
+  - They are idempotent.
+  - A late pause drops nothing when the radar is active again, and a late `ChatUnreachable` drops nothing when the
+    chat is reachable again.
+  - Rows under a fresh claim and sent rows are never dropped.
+  - A drop locks its rows in id order, the order a replan locks them in.
 - No back-fill for a radar whose `SyncFilterSet` job was lost or that predates the listener: it has no set until its
-  next save (none exist on the servers, creation is off).
-- The pgsql races call `fanOut()` directly and assert that nothing is planned.
+  next save. None exist on the servers, since creation is off.
+- The overlap mutex expires after 10 minutes for `radar:poll` and `radar:release`, and after an hour for
+  `radar:prune`. So a run killed outright stops them for that long, not for the framework's default day.
+- `radar:prune` also removes:
+  - unsent rows matched more than 30 days ago, through the outbox's `drop()`;
+  - the chat and message of deliveries 30 days old. The chat id of a private chat is the user's Telegram id. The
+    delivery numbers stay.
+- `radar:status` also prints the items failed as `unknown_outcome` in the last hour and the last 24 hours.
 
+**Tests**
+
+- The pgsql races call `fanOut()` directly and assert that nothing is planned.
+- The claim races give their user no quiet hours, since their children run on the real clock.
+- A pair failure the fan-out swallows fails every Delivery and Pgsql test unless the test expects one
+  (`tests/Support/PairFailureGuard`, installed in the children too).
+
+**Reviews**
+
+- A security review and a specification review, on a snapshot with probes:
+  - security: 6 medium, 8 low, 3 info;
+  - specification: 4 bugs, 5 gaps, 4 nits.
+- A fix round of 18 items.
+- A narrow re-review with 35 probes on SQLite, PostgreSQL and Redis: 0 high, 8 medium, 10 low, 9 info. It found that
+  a claim blocked on a lock past the claim timeout let two runs send one item; probe F3b proved it.
+- A second fix round of 15 items and 2 follow-ups. Each fix came with a test that failed before it.
+- The fix agent re-ran the re-review's probes on the fixed code (its report, not re-run by the integrator):
+  - the defect probes of the fixed items flipped;
+  - the two D probes now trip the new guard;
+  - B-fix8's control and F1 fail on changed setup and signatures;
+  - B2's two probes stand (left, item 7 of the Handoff).
+- What was left is in the Handoff.
 
 ## Handoff
 
-Empty.
+1. **The production track, with the deploy that carries this package:**
+   - Approve and run the four migrations before the code serves:
+     - `2026_11_28_194641_create_radar_filter_sets_table`;
+     - `…194643_create_radar_deliveries_table`;
+     - `…194644_create_radar_outbox_table`;
+     - `2026_11_29_000335_add_activated_at_to_radars_table`, which adds a nullable column to `radars` (WP-45's table,
+       not migrated on any server yet).
+   - Restart Horizon (`supervisor-radar`, #141).
+   - Confirm that the scheduler runs every minute on staging and production. `radar:poll` and `radar:release` run
+     every minute, `radar:prune` daily at 04:10 Tashkent.
+   - Env (#140): `RADAR_MATCHING_ENABLED=false` (blank = off) until WP-57. Leave `RADAR_POLL_INTERVAL` and
+     `RADAR_POLL_BUDGET_PER_MINUTE` blank. `RADAR_CREATION_ENABLED` stays unset (DEC-51).
+   - Before matching is switched on, check `php artisan radar:status`. Once it is on, watch the `unknown_outcome`
+     counts of `radar:status`: a rising count means a sender bug that loses messages for good.
+2. **The staging test** of the checklist's last item is left to the production track, with WP-57. It needs the feed
+   on legacy with a real key (AM-136). The re-review's alternative is an explicit switch that lets the poller match
+   the legacy fixtures on staging only; it is not built.
+3. **WP-57 (the bot's sender)** binds `RadarSender` in place of `NullRadarSender` and switches matching on together
+   with creation. The interface's docblock is its contract:
+   - `SendFailed` and `SendDeferred` mean that no message left. A timeout, a 5xx or a dropped connection after the
+     request was written must be any other exception. Such an exception fails every item of the call for good as
+     `unknown_outcome` and keeps their ledger rows (DEC-114).
+   - No internal retry of a call that may have reached Telegram.
+   - One call is one message; the method returns only an accepted message's id.
+   - `reason` is a short code of at most 32 characters, never Telegram's text.
+   - The HTTP timeout is well under the job's 50 s.
+4. **WP-54 (the starter list)** claims its listings with origin `starter`. The ledger never releases such a claim.
+5. **WP-47 (erasure):**
+   - `radar_deliveries` and `radar_outbox` have a user link.
+   - A user's deletion must lock the user before the radars, the order of the fan-out (S-F7).
+   - A claim or a mark locks the outbox row before `users`, so an erasure must not lock `users` and then an outbox
+     row.
+6. **The legacy owner:** confirm what `posted_at` is and how `sort=new` orders the feed. The watermark (AM-135)
+   assumes that a listing's posting time is close to when the feed shows it. A collector more than
+   `radar.watermark_tolerance` (30 minutes) behind loses its listings; raise the key if so.
+7. **Left from the reviews:**
+   - S-F5: a chunked fan-out job per listing. Today a listing that reaches thousands of users is fanned out inside one
+     60 s poll; `fanout_warn` logs it.
+   - P-G4: an outbox row records one radar. Pausing or deleting that radar drops a listing another active radar of
+     the user matched too.
+   - P-N3: Horizon's `timeout` of 120 s on `supervisor-radar` is above the connection's `retry_after` of 90 s. The
+     poll job's own timeout (60 s) stays below both. It belongs to the shared file `config/horizon.php`, so it
+     needs a PR of its own.
+   - Re-review B2: a deferred row (no attempt counted) is replanned as fresh, so a deferred digest can move to the
+     next day's slot.
+   - Re-review I6: a district hide rule added after the match does not reach a listing HOMI never filed. The district
+     could be stored on the outbox row.
+   - Re-review F17: `claim()` and `dueFor()` use the worker's clock, `dueUsers()` the database's.
+   - The card read at the claim does not wait for its share of the legacy limiter, as background previews do
+     (DEC-110). Under contention the whole send waits 60 s.
+   - An author key that a later card read adds is seen only once something reads that card again.
+   - A pair that throws for a reason other than the database stops nothing, and its user misses that listing.
