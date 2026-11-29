@@ -15,20 +15,6 @@ class StoreEventRequest extends FormRequest
 {
     public const int MAX_BODY_BYTES = 8192;
 
-    /**
-     * The event names of the legacy vocabulary (`03` §3.3), so one vocabulary serves both products; `listing_id`
-     * carries the listing number.
-     */
-    public const array CATALOGUE = [
-        'app_launch', 'app_opened', 'app_error',
-        'follow_prompt_shown', 'follow_prompt_expired', 'follow_prompt_closed',
-        'return_prompt_shown', 'return_prompt_expired', 'return_prompt_closed',
-        'feed_radar_shown', 'feed_radar_closed',
-        'home_screen_offered', 'home_screen_added', 'home_screen_closed',
-        'chat_access_declined', 'chat_access_allowed',
-        'listing_shared', 'original_copied', 'contact_write', 'original_opened', 'contact_call',
-    ];
-
     public function authorize(): bool
     {
         return true;

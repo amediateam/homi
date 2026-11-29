@@ -24,6 +24,7 @@ use Illuminate\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -33,6 +34,7 @@ use Illuminate\Validation\Rules\Password;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 use Laravel\Pennant\Feature;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
@@ -76,9 +78,34 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->refuseForbiddenPostHogProject();
         $this->configureRateLimiting();
         $this->configureApiDocs();
         $this->configureVoteDetectors();
+    }
+
+    /**
+     * Each environment has its own PostHog project (DEC-47): the application refuses to boot when the configured
+     * `analytics.posthog.project_id` is one of `analytics.posthog.forbidden_project_ids.<environment>` (staging, local
+     * and testing name the production project's id there), compared as trimmed strings. Fail closed: a list that is
+     * not a list of ids also refuses the boot. A blank project id sends nothing and passes.
+     *
+     * @throws LogicException
+     */
+    public function refuseForbiddenPostHogProject(): void
+    {
+        $project = Config::get('analytics.posthog.project_id');
+        $project = is_string($project) || is_int($project) ? trim((string) $project) : '';
+        $lists = Config::get('analytics.posthog.forbidden_project_ids', []);
+        $forbidden = is_array($lists) ? ($lists[$this->app->environment()] ?? []) : null;
+
+        if (! is_array($forbidden) || array_filter($forbidden, fn (mixed $id): bool => ! is_string($id) && ! is_int($id)) !== []) {
+            throw new LogicException('analytics.posthog.forbidden_project_ids must list project ids per environment.');
+        }
+
+        if ($project !== '' && in_array($project, array_map(fn (string|int $id): string => trim((string) $id), $forbidden), true)) {
+            throw new LogicException('POSTHOG_PROJECT_ID names a PostHog project this environment must not use.');
+        }
     }
 
     /**

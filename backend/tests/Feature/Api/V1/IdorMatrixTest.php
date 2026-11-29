@@ -5,6 +5,7 @@ use App\Enums\Personal\FoundTrigger;
 use App\Enums\Personal\HiddenReason;
 use App\Enums\Personal\ReportReason;
 use App\Models\AccessGrant;
+use App\Models\ActionLogEntry;
 use App\Models\BlockedAuthor;
 use App\Models\Favorite;
 use App\Models\FoundAnswer;
@@ -35,7 +36,7 @@ use Tests\Support\RadarApi;
  *   data and leaves A's rows as they were, a foreign id answers exactly as an unknown one (status, body, queries), an
  *   unknown listing number is `404` where the route looks the listing up;
  * - a placeholder row is a route still answered by stubs, naming the package that makes it real and gives it its
- *   real row (events WP-47, the card sample WP-53, the owner cabinet WP-84, its requests WP-85);
+ *   real row (the card sample WP-53, the owner cabinet WP-84, its requests WP-85);
  * - a media row points at the ownership tests of WP-00 (`MediaOwnershipTest`), which hold B, the unknown id and the
  *   query count for the five `api.v1.media.*` routes.
  *
@@ -105,7 +106,6 @@ function idorBearerRoutes(): array
 function idorMatrix(): array
 {
     $placeholders = [
-        'api.v1.events.store' => 'WP-47',
         'api.v1.settings.card-sample' => 'WP-53',
         ...array_fill_keys([
             'api.v1.owner.listings.index', 'api.v1.owner.listings.show', 'api.v1.owner.listings.store', 'api.v1.owner.listings.update',
@@ -160,6 +160,14 @@ function idorRealRows(): array
             test()->patchJson('/api/v1/settings', ['currency' => 'USD', 'theme' => 'dark'])->assertOk();
             idorAs($owner);
             test()->getJson('/api/v1/settings')->assertOk()->assertJsonPath('data.currency', 'UZS')->assertJsonPath('data.theme', 'auto');
+        },
+        'api.v1.events.store' => function (User $owner, User $other): void {
+            idorAs($owner);
+            test()->postJson('/api/v1/events', ['name' => 'listing_shared', 'props' => ['listing_id' => 100012]])->assertNoContent();
+            idorAs($other);
+            test()->postJson('/api/v1/events', ['name' => 'listing_shared', 'props' => ['listing_id' => 100013]])->assertNoContent();
+            expect(ActionLogEntry::query()->orderBy('id')->get()->map(fn (ActionLogEntry $row): array => [$row->user_id, $row->props['listing_id']])->all())
+                ->toBe([[$owner->id, 100012], [$other->id, 100013]]);
         },
         'api.v1.listings.index' => fn (User $owner, User $other) => idorListingRead('/api/v1/listings?city=tashkent&deal=rent_long', $owner, $other),
         'api.v1.listings.count' => fn (User $owner, User $other) => idorListingRead('/api/v1/listings/count?city=tashkent&deal=rent_long', $owner, $other),
@@ -377,7 +385,7 @@ function idorRowsOf(User $user): array
 {
     $rows = [];
 
-    foreach (['favorites', 'listing_views', 'hidden_listings', 'blocked_authors', 'listing_votes', 'found_answers', 'user_settings', 'radars'] as $table) {
+    foreach (['favorites', 'listing_views', 'hidden_listings', 'blocked_authors', 'listing_votes', 'found_answers', 'user_settings', 'radars', 'user_action_log'] as $table) {
         $rows[$table] = array_map(
             fn (object $row): array => array_diff_key((array) $row, ['source_channel' => true, 'source_post_id' => true]),
             DB::table($table)->where('user_id', $user->id)->orderBy($table === 'user_settings' ? 'user_id' : 'id')->get()->all(),
@@ -470,11 +478,11 @@ it('counts the rows by kind: real, a placeholder naming its package, the media t
     $kinds = array_count_values(array_column(idorMatrix(), 0));
     ksort($kinds);
 
-    expect($kinds)->toBe(['media' => 5, 'placeholder' => 20, 'real' => 34]);
+    expect($kinds)->toBe(['media' => 5, 'placeholder' => 19, 'real' => 35]);
 
     foreach (idorMatrix() as $name => [$kind, $target]) {
         if ($kind === 'placeholder') {
-            expect($target)->toBeIn(['WP-47', 'WP-53', 'WP-84', 'WP-85'], $name);
+            expect($target)->toBeIn(['WP-53', 'WP-84', 'WP-85'], $name);
         }
     }
 });

@@ -1,0 +1,77 @@
+<?php
+
+use App\Enums\Analytics\ActionChannel;
+use App\Models\ActionLogEntry;
+use App\Models\User;
+use App\Services\Analytics\ActionLogger;
+use Illuminate\Support\Facades\Http;
+
+/*
+ * WP-47: the catalogue of the action log, `config('analytics.events')` — the 21 names of WP-11 a client may send, each
+ * with typed keys and caps, and the server's own `contact_disclosed`.
+ */
+
+/** The legacy vocabulary of WP-11 (`03` §3.3), written out here as the test's own oracle. */
+const CATALOGUE_CLIENT_NAMES = [
+    'app_launch', 'app_opened', 'app_error',
+    'follow_prompt_shown', 'follow_prompt_expired', 'follow_prompt_closed',
+    'return_prompt_shown', 'return_prompt_expired', 'return_prompt_closed',
+    'feed_radar_shown', 'feed_radar_closed',
+    'home_screen_offered', 'home_screen_added', 'home_screen_closed',
+    'chat_access_declined', 'chat_access_allowed',
+    'listing_shared', 'original_copied', 'contact_write', 'original_opened', 'contact_call',
+];
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+});
+
+it('holds every name of WP-11 and the server-only contact_disclosed, nothing else', function (): void {
+    $names = array_keys(config('analytics.events'));
+    $client = array_values(array_diff($names, config('analytics.server_only')));
+
+    expect($client)->toHaveCount(21)
+        ->and($client)->toEqualCanonicalizing(CATALOGUE_CLIENT_NAMES)
+        ->and(config('analytics.server_only'))->toBe(['contact_disclosed'])
+        ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']]);
+});
+
+it('gives every key a type, every enum its values and every string its cap', function (string $name): void {
+    expect(config("analytics.events.{$name}"))->toBeArray();
+
+    foreach (config("analytics.events.{$name}") as $key => $rule) {
+        expect($key)->toMatch('/^[a-z_]+(\.[a-z_]+)?$/')
+            ->and($rule['type'])->toBeIn(['int', 'bool', 'enum', 'string']);
+
+        match ($rule['type']) {
+            'enum' => expect($rule['values'])->not->toBeEmpty()->each->toBeString(),
+            'string' => expect($rule['max'])->toBeInt()->toBeGreaterThan(0)->toBeLessThanOrEqual(40),
+            default => expect(array_keys($rule))->toBe(['type']),
+        };
+    }
+})->with(CATALOGUE_CLIENT_NAMES);
+
+it('never lists the text of an error: app_error has no message and no source', function (): void {
+    expect(config('analytics.events.app_error'))->not->toHaveKeys(['error.message', 'error.source', 'error']);
+});
+
+it('stores return_prompt_shown {n: 12, custom: true} as given', function (): void {
+    $user = User::factory()->create();
+
+    expect(app(ActionLogger::class)->record($user, ActionChannel::App, 'return_prompt_shown', ['n' => 12, 'custom' => true]))->toBeTrue();
+
+    expect(ActionLogEntry::query()->sole()->props)->toBe(['n' => 12, 'custom' => true]);
+});
+
+it('drops n: "12" and custom: "yes" and keeps the rest of the event', function (array $props, array $stored): void {
+    $user = User::factory()->create();
+
+    expect(app(ActionLogger::class)->record($user, ActionChannel::App, 'return_prompt_shown', $props))->toBeTrue();
+
+    expect(ActionLogEntry::query()->sole()->props)->toBe($stored);
+})->with([
+    'n as a string' => [['n' => '12', 'custom' => true], ['custom' => true]],
+    'custom as a string' => [['n' => 12, 'custom' => 'yes'], ['n' => 12]],
+    'both' => [['n' => '12', 'custom' => 'yes'], []],
+    'n as a float' => [['n' => 12.0, 'custom' => false], ['custom' => false]],
+]);

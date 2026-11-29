@@ -1,10 +1,19 @@
 <?php
 
-use App\Http\Requests\Api\V1\StoreEventRequest;
+use App\Models\ActionLogEntry;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 
-/** `POST /api/v1/events` on stubs (WP-11): validates and answers 204; nothing is stored until WP-47. */
+/**
+ * The contract of `POST /api/v1/events` (WP-11), unchanged since WP-47 stores the events: `204` with no body for any
+ * name, `413` over 8 KB, `422` only for a missing or non-string name or props that are not an object. What is stored
+ * is tested in `tests/Feature/Analytics/EventsTest.php`.
+ */
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+});
+
 function actAsEventUser(array $abilities = ['app:read', 'app:write']): void
 {
     Sanctum::actingAs(User::factory()->create(), $abilities);
@@ -17,12 +26,15 @@ it('accepts every name of the catalogue with 204 and no body', function (string 
 
     $response->assertNoContent();
     expect($response->getContent())->toBe('');
-})->with(StoreEventRequest::CATALOGUE);
-
-it('knows the 21 names of the legacy vocabulary', function (): void {
-    expect(StoreEventRequest::CATALOGUE)->toHaveCount(21)
-        ->toContain('app_launch', 'return_prompt_shown', 'feed_radar_closed', 'contact_call');
-});
+})->with([
+    'app_launch', 'app_opened', 'app_error',
+    'follow_prompt_shown', 'follow_prompt_expired', 'follow_prompt_closed',
+    'return_prompt_shown', 'return_prompt_expired', 'return_prompt_closed',
+    'feed_radar_shown', 'feed_radar_closed',
+    'home_screen_offered', 'home_screen_added', 'home_screen_closed',
+    'chat_access_declined', 'chat_access_allowed',
+    'listing_shared', 'original_copied', 'contact_write', 'original_opened', 'contact_call',
+]);
 
 it('accepts an unknown name or unknown properties with 204', function (array $body): void {
     actAsEventUser();
@@ -69,10 +81,13 @@ it('never takes an event without a session, and needs app:write', function (): v
     $this->postJson('/api/v1/events', ['name' => 'app_launch'])->assertForbidden()->assertJsonPath('code', 'forbidden');
 });
 
-it('refuses access in an access scenario', function (): void {
+it('refuses access in an access scenario of the native stubs, storing nothing', function (): void {
     actAsEventUser();
+    config(['sources.native_stubs' => true]);
 
     $this->postJson('/api/v1/events', ['name' => 'app_launch'], ['X-Stub-Scenario' => 'access_blocked'])
         ->assertForbidden()
         ->assertJsonPath('reason', 'blocked');
+
+    expect(ActionLogEntry::query()->count())->toBe(0);
 });

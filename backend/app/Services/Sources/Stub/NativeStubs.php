@@ -25,6 +25,7 @@ use App\Http\Requests\Api\V1\Radars\PatchRadarRequest;
 use App\Http\Requests\Api\V1\Radars\RelaxRadarRequest;
 use App\Http\Requests\Api\V1\Radars\StoreRadarRequest;
 use App\Http\Requests\Api\V1\Radars\UpdateRadarRequest;
+use App\Http\Requests\Api\V1\StoreEventRequest;
 use App\Http\Requests\Api\V1\UpdateSettingsRequest;
 use App\Http\Resources\Api\V1\BlockedAuthorResultResource;
 use App\Http\Resources\Api\V1\ContactResource;
@@ -91,6 +92,10 @@ use Throwable;
  * answer `403 radars_disabled` in `EnsureRadarsEnabled` before this class, `GET /radars` answers `[]` without reading a
  * fixture or a scenario, and `DELETE` answers as usual. No query touches `radars` or `radar_hide_rules` while
  * `sources.native_stubs` is on.
+ *
+ * WP-47 moved here `POST /events` of WP-11, unchanged: it validates (`422` and `413` as before), checks the stub
+ * scenario and answers `204`; nothing is stored or forwarded, so the analytics run of the end-to-end suite
+ * (`E2E_ANALYTICS=1`) writes no row.
  */
 final readonly class NativeStubs
 {
@@ -151,6 +156,7 @@ final readonly class NativeStubs
         'api.v1.radars.patch' => 'patchRadar',
         'api.v1.radars.destroy' => 'deleteRadar',
         'api.v1.radars.relax' => 'relaxRadar',
+        'api.v1.events.store' => 'event',
     ];
 
     public function __construct(private Container $container) {}
@@ -438,6 +444,14 @@ final readonly class NativeStubs
 
     /** `POST /surveys/found/where` on stubs (WP-13, API-033): validates and answers `204`. */
     public function foundWhere(StoreFoundWhereRequest $request, StubResponder $stubs): Response
+    {
+        $stubs->check($request);
+
+        return response()->noContent();
+    }
+
+    /** `POST /events` on stubs (WP-11): validates and answers `204`; nothing is stored. */
+    public function event(StoreEventRequest $request, StubResponder $stubs): Response
     {
         $stubs->check($request);
 
