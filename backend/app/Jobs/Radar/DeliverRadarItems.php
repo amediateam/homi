@@ -37,9 +37,9 @@ use Throwable;
  * - both mark the items of one send from one moment, read once, so a digest that failed or was deferred keeps one
  *   release time and leaves again as one digest, even when its marks straddle a second; the claims of one send share
  *   one moment too, so items a claim defers or holds stay one group;
- * - any other exception of the sender does not say whether the message left: every item of the send is failed as
- *   `unknown_outcome` with its ledger row kept, so it never leaves twice (at most once, DEC-114), and the exception
- *   fails the job (one try) for the failed-jobs record.
+ * - any other exception of the sender does not say whether the message left (the contract of `RadarSender`): every
+ *   item of the send is failed as `unknown_outcome` with its ledger row kept, so it never leaves twice (at most once,
+ *   DEC-114), and the exception fails the job (one try) for the failed-jobs record.
  *
  * A run is bounded: at most `delivery.sends_per_run` (20) sends, each one card or one digest of at most
  * `delivery.digest_max_items` (50) items, the oldest matches first, and no send is started once the run is 30 s old
