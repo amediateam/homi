@@ -24,3 +24,10 @@ Schedule::command('radar:poll')->everyMinute()->withoutOverlapping(10)->onOneSer
 // old, and the filter sets without an active radar. 04:10 in Tashkent, when the fewest people search; its overlap mutex
 // expires after an hour.
 Schedule::command('radar:prune')->dailyAt('04:10')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+
+// Monthly partitions (WP-47): the current UTC month and three ahead are created at 03:50 in Tashkent (22:50 UTC), and
+// the months wholly older than their retention (180 days for the action log) are dropped at 04:20, both in the quiet
+// hours around `radar:prune` (04:10) and before the operational purge (04:30), so the brief locks on the parent never
+// meet the day's traffic. Each overlap mutex expires after 30 minutes.
+Schedule::command('partitions:ensure')->dailyAt('03:50')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+Schedule::command('partitions:drop-expired')->dailyAt('04:20')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
