@@ -263,6 +263,19 @@ it('resets a failed row with the release of the matching radar: a digest match w
     Event::assertNotDispatched(DeliveryDue::class);
 });
 
+it('never revives a row failed as an unknown outcome, even when no ledger row stands in front of it (DEC-114)', function (): void {
+    $user = plannerUser();
+    $radar = Radar::factory()->for($user)->create();
+    $failed = RadarOutboxItem::factory()->radar($radar)->create([
+        'listing_number' => 100001, 'failed_at' => now()->subDay(), 'fail_reason' => 'unknown_outcome', 'sending_at' => now()->subDay(), 'attempts' => 1,
+    ]);
+    $before = $failed->fresh()?->toArray();
+
+    expect($this->planner->plan($user, $radar, new ListingPointer(100001, null, null), now()))->toBeNull()
+        ->and($failed->fresh()?->toArray())->toBe($before);
+    Event::assertNotDispatched(DeliveryDue::class);
+});
+
 it('resets a failed row once: a second match of the pair finds the row pending and changes nothing', function (): void {
     $user = plannerUser();
     $radar = Radar::factory()->for($user)->create();

@@ -14,6 +14,7 @@ use App\Services\Identity\SettingsService;
 use App\Services\Identity\UserSettingsData;
 use App\Services\Listings\ListingPointer;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
@@ -44,7 +45,8 @@ use Illuminate\Support\Facades\DB;
  * (neither sent nor sendable; its ledger claim was released) does not block a later match for its 30 days: the match
  * resets it to a new pending row of its own — its radar, kind, match and release time and pointer, no attempt, no
  * author check counted, no claim, no send under way, no failure — in one conditional update on the unique pair, so of
- * two matches racing on it only the first resets it and the second is a plan of a pending row like any other.
+ * two matches racing on it only the first resets it and the second is a plan of a pending row like any other. A row
+ * failed as `unknown_outcome` is never reset: it may have left, so it stays failed whatever the ledger holds (DEC-114).
  * `replanForUser()` moves the user's pending rows after his quiet or digest hours changed, all from one moment, so rows
  * held for one window keep one release time (the digest group of the delivery job):
  *
@@ -239,7 +241,8 @@ final readonly class DeliveryPlanner
 
     /**
      * Turns the user's failed and unsent row of the listing into a new pending row of the match; whether it did. One
-     * conditional update: of two matches racing on the row, only the first finds it failed.
+     * conditional update: of two matches racing on the row, only the first finds it failed. A row failed as
+     * `unknown_outcome` is never turned back: it may have left (at most once, DEC-114), whatever the ledger holds.
      *
      * @param  array{radar_id: string, source_channel: string|null, source_post_id: int|null, kind: string, matched_at: CarbonImmutable, release_at: CarbonImmutable, attempts: int, author_checks: int}  $match
      */
@@ -247,6 +250,7 @@ final readonly class DeliveryPlanner
     {
         return RadarOutboxItem::query()
             ->where('user_id', $user->id)->where('listing_number', $number)->whereNotNull('failed_at')->whereNull('sent_at')
+            ->where(fn (Builder $failure) => $failure->whereNull('fail_reason')->orWhere('fail_reason', '!=', 'unknown_outcome'))
             ->update([...$match, 'claimed_at' => null, 'sending_at' => null, 'failed_at' => null, 'fail_reason' => null]) === 1;
     }
 
