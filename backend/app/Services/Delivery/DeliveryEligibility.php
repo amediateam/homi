@@ -5,6 +5,7 @@ namespace App\Services\Delivery;
 use App\Enums\Access\AccessGrantState;
 use App\Enums\SourceDriver;
 use App\Exceptions\ApiException;
+use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Models\AccessGrant;
 use App\Models\BlockedAuthor;
@@ -21,10 +22,12 @@ use App\Services\Radar\RadarHideRuleService;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
- * Whether a planned delivery may still leave (WP-46; task `KV-BE-109`, `15` §3.6 rows 6–8, fix of LB-API-041): asked
- * by `DatabaseRadarOutbox::claim()` right before a send, so what changed between the match and the send — a hide, a
+ * Whether a planned delivery may still leave (WP-46; task `KV-BE-109`, `15` §3.6 rows 6–8, fix of LB-API-041): asked by
+ * `DatabaseRadarOutbox::claimSend()` right before a send, so what changed between the match and the send — a hide, a
  * block, a paused radar — is applied to every item not yet claimed. The reason, in this order, or null when the
  * delivery is eligible:
  *
@@ -49,13 +52,15 @@ use Illuminate\Support\Facades\Config;
  * author key included, on a full card read, and caches the card per number — so `check()` then sees the key. Users
  * who blocked nobody, a listing filed with its author already, a native listing (WP-86 files its own) and the stub
  * driver cost no read. It answers why the claim may not go on now: `listing_gone` when the card source does not know
- * the listing (the claim fails it as ineligible), `unavailable` when the card could not be read now (unavailable,
- * legacy's pause or daily limit: the claim defers the item rather than send it unchecked), else null — also when the
- * read files no author key, which leaves nothing more to check. The matcher (stage B) applies the same rules with the
+ * the listing (the claim fails it as ineligible), `unavailable` when the card could not be read now (contention or an
+ * outage: the claim defers the send rather than send it unchecked, never counted), `unreadable` when the card was
+ * refused for a reason of its own (a contract error, any other throwable: deferred and counted, the tenth fails the
+ * item as `author_unchecked`), else null — also when the read files no author key, which leaves nothing more to
+ * check. The matcher (stage B) applies the same rules with the
  * listing's summary, and its author rule still reaches only a listing filed before the match.
  * The vote-marked rule is not in the claim paragraph of the design but in its acceptance list ("excluded at match and
- * at claim"), which this follows. Every query reads the given user's rows only; nothing is logged (author keys are
- * personal data).
+ * at claim"), which this follows. Every query reads the given user's rows only; no author key is logged (author keys
+ * are personal data).
  *
  * The rented rule reads the switch of HOMI's `rented` detector (Pennant), whose first read stores its default row; on
  * PostgreSQL a lost race of that insert would abort the transaction it runs in. `prepare()` reads the switch, and the
@@ -80,7 +85,11 @@ final readonly class DeliveryEligibility
 
     /**
      * Makes sure `listing_refs` holds the listing's author key before the claim of a user who blocked an author (see
-     * the class); outside any transaction. Null when the claim may go on, `listing_gone` or `unavailable` when not.
+     * the class); outside any transaction. Null when the claim may go on; else `listing_gone` (the card source does not
+     * know it), `unavailable` (contention or an outage: any `ApiException` but a contract error — `LegacyBusy`, an open
+     * breaker, legacy's pause or daily limit) or `unreadable` (a refusal of the card's own: a `LegacyContractError`,
+     * which the legacy client logs, or any other throwable — a cache or database failure, a card that does not read —
+     * logged here at `error` with the user id, the listing number and the exception's class, never its message).
      */
     public function fileAuthor(User $user, int $number): ?string
     {
@@ -102,8 +111,14 @@ final readonly class DeliveryEligibility
             }
         } catch (SourceNotFound) {
             return 'listing_gone';
+        } catch (LegacyContractError) {
+            return 'unreadable';
         } catch (ApiException) {
             return 'unavailable';
+        } catch (Throwable $failure) {
+            Log::error('A card read of the radar author check failed; the item waits.', ['user' => $user->id, 'listing' => $number, 'exception' => $failure::class]);
+
+            return 'unreadable';
         }
 
         return null;

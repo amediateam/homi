@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Schema;
  * held and digest rows of one user that share it leave as one message. `claimed_at` marks a claim, `sending_at` the
  * moment the delivery job handed the claimed row to the sender (a stale claim with it set has an unknown outcome and is
  * never sent again: at most once, DEC-114), `sent_at` and `failed_at` (with `fail_reason`) the end; `attempts` counts
- * failed sends. `radar_id` is a
+ * failed sends, `author_checks` the card reads of its author check refused for a reason of the card's own (the tenth
+ * fails it as `author_unchecked`; contention and outages never count). `radar_id` is a
  * ULID, not a foreign key: the row is dropped by a listener when its radar goes (stage B), which the index serves.
  * (`sent_at`, `failed_at`, `release_at`) serves the due rows, (`user_id`, `release_at`) the rows of one user. Gone
  * with the user (the erasure registry of WP-47).
@@ -37,6 +38,7 @@ return new class extends Migration
             $table->timestampTz('failed_at')->nullable();
             $table->string('fail_reason', 32)->nullable();
             $table->smallInteger('attempts')->default(0);
+            $table->smallInteger('author_checks')->default(0);
             $table->unique(['user_id', 'listing_number']);
             $table->index(['sent_at', 'failed_at', 'release_at']);
             $table->index(['user_id', 'release_at']);

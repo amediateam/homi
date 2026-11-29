@@ -35,8 +35,9 @@ interface RadarOutbox
      * Claims the item for a send: true when the caller may send it now. Refuses an item that is sent, failed, freshly
      * claimed or not due; moves an item that may not leave yet without failing it or counting an attempt (the user's
      * quiet hours, the access gate, an author that cannot be checked now); fails an item that is no longer eligible
-     * (`ineligible`) or that the user received already (`duplicate`), and one whose earlier claim went stale while it
-     * was handed to the sender (`unknown_outcome`: it may have left, so it is never sent again). `$now` is the moment
+     * (`ineligible`), whose author check kept failing for a reason of its card's own (`author_unchecked`) or that the
+     * user received already (`duplicate`), and one whose earlier claim went stale while it was handed to the sender
+     * (`unknown_outcome`: it may have left, so it is never sent again). `$now` is the moment
      * of the claim, now by default, stored to the second as the claim's token: the marks below act only on a row still
      * claimed at that moment.
      *
@@ -47,9 +48,10 @@ interface RadarOutbox
     /**
      * Claims the items of one send — one card, or the held and digest items of one release time — at one moment, as
      * `claim()` claims each, and answers the claimed ones in the order given. The items the claims move keep one
-     * release time with each other, their group key. When a claim waits past `delivery.claim_lock_timeout_ms` for a
-     * lock, the claims the send took already are given back (unclaimed, their release time and attempts unchanged,
-     * their ledger claims released), so the slot stays whole for the next run, and `ClaimBlocked` is thrown.
+     * release time with each other, their group key: while the author of any of them cannot be checked, the whole send
+     * waits, so a slot stays one digest. When a claim waits past `delivery.claim_lock_timeout_ms` for a lock, the
+     * claims the send took already are given back (unclaimed, their release time and attempts unchanged, their ledger
+     * claims released), so the slot stays whole for the next run, and `ClaimBlocked` is thrown.
      *
      * @param  list<OutboxItem>  $items
      * @return list<OutboxItem>

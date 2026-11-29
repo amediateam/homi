@@ -28,24 +28,29 @@ use PDOException;
  *   holds it (`RadarOutboxItem::scopePending()`); it is due once `release_at` has come.
  * - `dueUsers()` pages the user ids by key, so rows that leave while it pages skip nobody; the caller passes the
  *   database's clock (`DatabaseClock`), the other methods use the worker's.
- * - `claim()` first reads, outside any transaction, what may write or call out: the switches of `DeliveryEligibility`
- *   (`prepare()`), the user's quiet window (`SettingsService`: a user without settings gets his default row), the
- *   access gate's decision without admitting a seat (`AccessGate::peek()`: it writes no grant and keeps out of the API
- *   middleware's cached decision) and, for a user who blocked an author, the card of a listing HOMI never filed
- *   (`DeliveryEligibility::fileAuthor()`), so the block applies to a listing seconds old. Then, in one transaction with
- *   the row locked (`FOR UPDATE` on PostgreSQL), its lock waits bounded by `delivery.claim_lock_timeout_ms` on
- *   PostgreSQL (`lock_timeout`; a wait past it rolls the transaction back and throws `ClaimBlocked`, the row as it
- *   was):
+ * - `claimSend()` claims the items of one send (`claim()` is a send of one item). It first reads, once and outside any
+ *   transaction, what may write or call out: the switches of `DeliveryEligibility` (`prepare()`), the user's quiet
+ *   window (`SettingsService`: a user without settings gets his default row) and the access gate's decision without
+ *   admitting a seat (`AccessGate::peek()`: it writes no grant and keeps out of the API middleware's cached decision).
+ *   Only while the gate lets the user through and his quiet hours do not hold the moment, for a user who blocked an
+ *   author, it reads the cards of the send's listings HOMI never filed (`DeliveryEligibility::fileAuthor()`), so the
+ *   block applies to a listing seconds old; the reads stop at the first card that cannot be read now. Then each row in
+ *   its own transaction, locked (`FOR UPDATE` on PostgreSQL), its lock waits bounded by
+ *   `delivery.claim_lock_timeout_ms` on PostgreSQL (`lock_timeout`; a wait past it rolls the transaction back and
+ *   throws `ClaimBlocked`, the row as it was):
  *   1. it refuses a row that is gone, sent, failed, freshly claimed or not due yet (the planner may have moved it
  *      after the list was read) and changes nothing;
  *   2. it settles a stale claim (below);
  *   3. it reads the row's radar `FOR SHARE`, so a delete or a pause of it and the claim wait for each other;
  *   4. an ineligible row (`DeliveryEligibility::check()`, or a card the source does not know) is failed as
- *      `ineligible`;
- *   5. a row whose unfiled card could not be read now waits 60 s, and a row of a user the gate does not admit — the
- *      service paused (DEC-60, team accounts aside), a closed mode without admission, no seat left (`full`, whose
- *      answer `accessWait()` keeps in one arm), no chat while the gate requires one — 15 minutes, both without an
- *      attempt; a blocked user is the eligibility's `access_blocked`, read fresh;
+ *      `ineligible`, and a row whose card was refused for a reason of its own for the tenth time (`author_checks`:
+ *      a contract error, any other throwable; never contention or an outage) as `author_unchecked`;
+ *   5. while any card of the send could not be read — now (`unavailable`, not counted) or for a reason of its own
+ *      (`unreadable`, its row's `author_checks` + 1) — every row of the send waits 60 s from the one moment, so a
+ *      digest slot stays one digest; a row of a user the gate does not admit — the service paused (DEC-60, team
+ *      accounts aside), a closed mode without admission, no seat left (`full`, whose answer `accessWait()` keeps in
+ *      one arm), no chat while the gate requires one — waits 15 minutes; both without an attempt; a blocked user is
+ *      the eligibility's `access_blocked`, read fresh;
  *   6. while the user's quiet hours hold the moment, the row is held until the window's end — an `instant` row as
  *      `quiet_hold`, neither failed nor claimed, its attempts kept — so a back-off, a deferral or a late run never
  *      sends inside quiet hours;
@@ -59,7 +64,7 @@ use PDOException;
  *   digest that a claim moves (a deferral, a quiet hold) keep one release time, their group key, though their claims
  *   straddle a second; when one of them throws `ClaimBlocked`, the claims the send took already are given back
  *   (unclaimed, their release time, attempts and kind as they were, their ledger claims released), so the next run
- *   claims the slot whole.
+ *   claims the slot whole; rows the send moved before it stay moved.
  * - At most once (DEC-114): the delivery job calls `markSending()` for the items of a send right before it hands them
  *   to the sender, so `sending_at` tells a run that died before its send from one that died during or after it. A
  *   stale claim without `sending_at` sent nothing: its ledger row is its own (the outbox and the ledger are unique on
@@ -90,8 +95,11 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     /** The width of `radar_outbox.fail_reason`. */
     private const int MAX_REASON = 32;
 
-    /** How long an item waits whose author could not be checked: its card could not be read now. */
+    /** How long a send waits while the author of one of its items could not be checked: a card could not be read. */
     private const int AUTHOR_DEFER_SECONDS = 60;
+
+    /** The card refusals of an item's own (not contention, not an outage) after which it fails as `author_unchecked`. */
+    private const int MAX_AUTHOR_CHECKS = 10;
 
     /** How long an item of a user the access gate does not admit (paused, closed mode, no seat) waits. */
     private const int ACCESS_DEFER_SECONDS = 900;
@@ -139,55 +147,86 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
     public function claim(OutboxItem $item, ?CarbonImmutable $now = null): bool
     {
-        $now = self::token($now ?? CarbonImmutable::now());
-        $user = User::query()->find($item->userId);
-
-        if ($user === null) {
-            return false;
-        }
-
-        $this->eligibility->prepare();
-        $quiet = $this->settings->get($user)->quietHours;
-        $access = $this->gate->peek($user)->state;
-        $author = $this->eligibility->fileAuthor($user, $item->listing->number);
-
-        try {
-            return $this->claimRow($item, $user, $quiet, $access, $author, $now);
-        } catch (PDOException $failure) {
-            if (SqlState::of($failure) === self::LOCK_TIMEOUT) {
-                throw new ClaimBlocked($item->id, $failure);
-            }
-
-            throw $failure;
-        }
+        return $this->claimSend([$item], $now ?? CarbonImmutable::now()) !== [];
     }
 
     public function claimSend(array $items, CarbonImmutable $now): array
     {
         $now = self::token($now);
+        $user = $items === [] ? null : User::query()->find($items[0]->userId);
+
+        if ($user === null) {
+            return [];
+        }
+
+        $this->eligibility->prepare();
+        $quiet = $this->settings->get($user)->quietHours;
+        $wait = self::accessWait($this->gate->peek($user)->state);
+        $authors = $wait === null && ! $quiet->contains($now) ? $this->authors($user, $items) : ['items' => [], 'wait' => false];
         $claimed = [];
 
         foreach ($items as $item) {
             try {
-                if ($this->claim($item, $now)) {
+                if ($this->claimRow($item, $user, $quiet, $wait, $authors['items'][$item->id] ?? null, $authors['wait'], $now)) {
                     $claimed[] = $item;
                 }
-            } catch (ClaimBlocked $blocked) {
+            } catch (PDOException $failure) {
+                if (SqlState::of($failure) !== self::LOCK_TIMEOUT) {
+                    throw $failure;
+                }
+
                 foreach ($claimed as $taken) {
                     $this->giveBack($taken, $now);
                 }
 
-                throw $blocked;
+                throw new ClaimBlocked($item->id, $failure);
             }
         }
 
         return $claimed;
     }
 
-    /** The claim's transaction (steps 1–7 of the class), its lock waits bounded on PostgreSQL. */
-    private function claimRow(OutboxItem $item, User $user, QuietWindow $quiet, AccessState $access, ?string $author, CarbonImmutable $now): bool
+    /**
+     * The author checks of a send, for a user who blocked an author (see the class): the answer of
+     * `DeliveryEligibility::fileAuthor()` by item id, where it is not null, and whether the send waits. The reads stop
+     * at the first card that cannot be read now (the send waits anyway). An `unreadable` card whose refusal is the
+     * item's tenth (`MAX_AUTHOR_CHECKS`) turns `author_unchecked`, and the rest of the send goes on without it.
+     *
+     * @param  list<OutboxItem>  $items
+     * @return array{items: array<int, string>, wait: bool}
+     */
+    private function authors(User $user, array $items): array
     {
-        return DB::transaction(function () use ($item, $user, $quiet, $access, $author, $now): bool {
+        $answers = [];
+
+        foreach ($items as $item) {
+            $answer = $this->eligibility->fileAuthor($user, $item->listing->number);
+
+            if ($answer !== null) {
+                $answers[$item->id] = $answer;
+            }
+
+            if ($answer === 'unavailable') {
+                break;
+            }
+        }
+
+        $counted = array_keys(array_filter($answers, fn (string $answer): bool => $answer === 'unreadable'));
+        $checks = $counted === [] ? [] : RadarOutboxItem::query()->whereKey($counted)->pluck('author_checks', 'id')->all();
+
+        foreach ($counted as $id) {
+            if ((int) ($checks[$id] ?? 0) + 1 >= self::MAX_AUTHOR_CHECKS) {
+                $answers[$id] = 'author_unchecked';
+            }
+        }
+
+        return ['items' => $answers, 'wait' => in_array('unavailable', $answers, true) || in_array('unreadable', $answers, true)];
+    }
+
+    /** The claim's transaction (steps 1–7 of the class), its lock waits bounded on PostgreSQL. */
+    private function claimRow(OutboxItem $item, User $user, QuietWindow $quiet, ?int $wait, ?string $author, bool $authorsWait, CarbonImmutable $now): bool
+    {
+        return DB::transaction(function () use ($item, $user, $quiet, $wait, $author, $authorsWait, $now): bool {
             self::boundLockWaits();
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();
 
@@ -214,13 +253,18 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                 return false;
             }
 
-            if ($author === 'unavailable') {
-                $this->postpone($row, self::AUTHOR_DEFER_SECONDS, $now);
+            if ($author === 'author_unchecked') {
+                $row->forceFill(['author_checks' => $row->author_checks + 1])->save();
+                $this->fail($row, 'author_unchecked', $now);
 
                 return false;
             }
 
-            $wait = self::accessWait($access);
+            if ($authorsWait) {
+                $this->postpone($row, self::AUTHOR_DEFER_SECONDS, $now, $author === 'unreadable');
+
+                return false;
+            }
 
             if ($wait !== null) {
                 $this->postpone($row, $wait, $now);
@@ -421,10 +465,18 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         return $moment->utc()->startOfSecond();
     }
 
-    /** Releases the row again the seconds after the moment, unclaimed and unfailed, without an attempt. */
-    private function postpone(RadarOutboxItem $row, int $seconds, CarbonImmutable $now): void
+    /**
+     * Releases the row again the seconds after the moment, unclaimed and unfailed, without an attempt; with
+     * `$countAuthor` its card refused for a reason of its own once more (`author_checks` + 1).
+     */
+    private function postpone(RadarOutboxItem $row, int $seconds, CarbonImmutable $now, bool $countAuthor = false): void
     {
-        $row->forceFill(['claimed_at' => null, 'sending_at' => null, 'release_at' => $now->addSeconds($seconds)])->save();
+        $row->forceFill([
+            'claimed_at' => null,
+            'sending_at' => null,
+            'release_at' => $now->addSeconds($seconds),
+            ...($countAuthor ? ['author_checks' => $row->author_checks + 1] : []),
+        ])->save();
     }
 
     /**

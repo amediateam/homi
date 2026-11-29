@@ -43,10 +43,10 @@ use Illuminate\Support\Facades\DB;
  * stays until `radar:prune`, so a pair is not planned again before that (the ledger holds it anyway). A failed row
  * (neither sent nor sendable; its ledger claim was released) does not block a later match for its 30 days: the match
  * resets it to a new pending row of its own — its radar, kind, match and release time and pointer, no attempt, no
- * claim, no send under way, no failure — in one conditional update on the unique pair, so of two matches racing on it only the first
- * resets it and the second is a plan of a pending row like any other. `replanForUser()` moves the
- * user's pending rows after his quiet or digest hours changed, all from one moment, so rows held for one window keep
- * one release time (the digest group of the delivery job):
+ * author check counted, no claim, no send under way, no failure — in one conditional update on the unique pair, so of
+ * two matches racing on it only the first resets it and the second is a plan of a pending row like any other.
+ * `replanForUser()` moves the user's pending rows after his quiet or digest hours changed, all from one moment, so rows
+ * held for one window keep one release time (the digest group of the delivery job):
  *
  * - a row that is due already stays due, unless the new window holds the moment: then it waits for the window's end,
  *   an `instant` row as `quiet_hold` (due instant cards wait for the morning digest), a `digest` row as `digest`;
@@ -122,6 +122,7 @@ final readonly class DeliveryPlanner
             'matched_at' => $now,
             'release_at' => $release['release_at'],
             'attempts' => 0,
+            'author_checks' => 0,
         ];
 
         $planned = RadarOutboxItem::query()->insertOrIgnore(['user_id' => $user->id, 'listing_number' => $listing->number, ...$match]) === 1
@@ -240,7 +241,7 @@ final readonly class DeliveryPlanner
      * Turns the user's failed and unsent row of the listing into a new pending row of the match; whether it did. One
      * conditional update: of two matches racing on the row, only the first finds it failed.
      *
-     * @param  array{radar_id: string, source_channel: string|null, source_post_id: int|null, kind: string, matched_at: CarbonImmutable, release_at: CarbonImmutable, attempts: int}  $match
+     * @param  array{radar_id: string, source_channel: string|null, source_post_id: int|null, kind: string, matched_at: CarbonImmutable, release_at: CarbonImmutable, attempts: int, author_checks: int}  $match
      */
     private function reset(User $user, int $number, array $match): bool
     {

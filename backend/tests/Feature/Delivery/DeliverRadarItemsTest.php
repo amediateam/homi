@@ -5,9 +5,13 @@ use App\Enums\Delivery\OutboxKind;
 use App\Events\Delivery\DeliveryDue;
 use App\Exceptions\Delivery\SendDeferred;
 use App\Exceptions\Delivery\SendFailed;
+use App\Exceptions\Sources\LegacyBusy;
+use App\Exceptions\Sources\LegacyContractError;
 use App\Jobs\Listings\ResolveListingRef;
 use App\Jobs\Radar\DeliverRadarItems;
+use App\Models\BlockedAuthor;
 use App\Models\HiddenListing;
+use App\Models\ListingRef;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarOutboxItem;
@@ -19,6 +23,8 @@ use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Listings\ListingPointer;
+use App\Services\Sources\Data\ListingDetails;
+use App\Services\Sources\Legacy\LegacyListingSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -29,7 +35,9 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeListingSource;
 use Tests\Support\FakeRadarSender;
+use Tests\Support\ListingArrays;
 use Tests\Support\SimulatedQueryFailure;
 
 /*
@@ -455,6 +463,84 @@ it('holds the user\'s delivery lock while it runs and releases it when done', fu
         ->and($after->get())->toBeTrue()
         ->and($this->sender->sent())->toHaveCount(1);
     $after->release();
+});
+
+/**
+ * Points the card feature at a fake legacy source for a user who blocked an author: `$answer` decides each read by the
+ * number — a throwable, or the author key the read files in `listing_refs`, as the legacy driver does.
+ *
+ * @param  Closure(int): (Throwable|string)  $answer
+ */
+function deliveryCards(User $user, Closure $answer): FakeListingSource
+{
+    BlockedAuthor::factory()->create(['user_id' => $user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $source = new FakeListingSource;
+    app()->instance(LegacyListingSource::class, $source);
+    $features = config('sources.features');
+    $features['source.listings.card']['default'] = ['*' => 'legacy'];
+    config(['sources.features' => $features]);
+    $source->details = function (int $number) use ($answer): ListingDetails {
+        $result = $answer($number);
+
+        if ($result instanceof Throwable) {
+            throw $result;
+        }
+
+        ListingRef::factory()->ofAuthor($result)->create(['listing_number' => $number, 'author_key' => $result]);
+
+        return ListingDetails::fromArray(ListingArrays::details(['number' => $number]));
+    };
+
+    return $source;
+}
+
+it('postpones the whole digest from one moment while a card of it cannot be read now, so the slot leaves as one digest', function (): void {
+    $reads = [];
+    deliveryCards($this->user, function (int $number) use (&$reads): Throwable|string {
+        $minute = now()->format('H:i');
+        $reads[$minute] = ($reads[$minute] ?? 0) + 1;
+
+        return $reads[$minute] > 2 ? new LegacyBusy : 'phone:'.str_repeat('c', 32);
+    });
+    $rows = heldRows($this->radar, [100001, 100002, 100003, 100004, 100005], '2026-11-27 03:00:00');
+
+    foreach (['05:00:00', '05:01:00', '05:02:00'] as $at) {
+        Date::setTestNow('2026-11-27 '.$at);
+        deliverRadarItems($this->user->id);
+    }
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, rowIds($rows)]])
+        ->and(RadarOutboxItem::query()->pluck('author_checks')->unique()->all())->toBe([0]);
+});
+
+it('fails as author_unchecked the one item of a digest whose card keeps failing for a reason of its own, and sends the rest as one digest', function (): void {
+    deliveryCards($this->user, fn (int $number): Throwable|string => $number === 100002 ? LegacyContractError::key('/ads/{id}', 'author') : 'phone:'.str_repeat('c', 32));
+    $rows = heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 03:00:00');
+
+    foreach (range(0, 9) as $minute) {
+        Date::setTestNow(CarbonImmutable::parse('2026-11-27 05:00:00')->addMinutes($minute));
+        deliverRadarItems($this->user->id);
+    }
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, [$rows[0]->id, $rows[2]->id]]])
+        ->and($rows[1]->fresh()?->fail_reason)->toBe('author_unchecked');
+});
+
+it('fails no job when a card read throws anything else, and the items after it leave', function (): void {
+    deliveryCards($this->user, fn (int $number): Throwable|string => $number === 100002 ? new LogicException('A full card files its contact.') : 'phone:'.str_repeat('c', 32));
+    $first = deliveryRow($this->radar, 100001, '2026-11-27 04:57:00');
+    $poison = deliveryRow($this->radar, 100002, '2026-11-27 04:58:00');
+    $after = deliveryRow($this->radar, 100003, '2026-11-27 04:59:00');
+
+    foreach (['05:00:00', '05:01:00', '05:06:00', '05:12:00'] as $at) {
+        Date::setTestNow('2026-11-27 '.$at);
+        deliverRadarItems($this->user->id);
+    }
+
+    expect($this->sender->sent())->toBe([['card', $this->user->id, [$first->id]], ['card', $this->user->id, [$after->id]]])
+        ->and($poison->fresh()?->failed_at)->toBeNull()
+        ->and($poison->fresh()?->claimed_at)->toBeNull()
+        ->and($poison->fresh()?->author_checks)->toBe(4);
 });
 
 it('claims nothing while matching is off, so the items wait untouched', function (): void {

@@ -8,6 +8,8 @@ use App\Enums\Radar\HideRuleKind;
 use App\Exceptions\AccessDenied;
 use App\Exceptions\Delivery\ClaimBlocked;
 use App\Exceptions\Listings\DailyLimitReached;
+use App\Exceptions\Sources\LegacyBusy;
+use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\AccessGrant;
@@ -38,6 +40,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
 use Tests\Support\SimulatedQueryFailure;
@@ -552,6 +555,70 @@ it('defers the item by 60 s, without an attempt, when the card of an unfiled lis
     'source unavailable' => [fn (): Throwable => new SourceUnavailable],
     'legacy paused' => [fn (): Throwable => new AccessDenied(AccessReason::Paused)],
     'daily limit' => [fn (): Throwable => new DailyLimitReached(3600)],
+]);
+
+it('reads no card while the access gate keeps the user out or his quiet hours hold the moment, and moves the item as it would', function (Closure $arrange, string $releaseAt): void {
+    $source = cardOnLegacy('phone:'.str_repeat('c', 32));
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $arrange($this->user);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe($releaseAt)
+        ->and($source->callsOf('details'))->toBe([])
+        ->and($row->fresh()?->author_checks)->toBe(0);
+})->with([
+    'the service paused' => [fn (User $user) => config(['access.paused' => true]), '2026-11-27 05:15:00'],
+    'quiet hours' => [fn (User $user) => UserSetting::factory()->for($user)->create(['quiet_start' => '09:00:00', 'quiet_end' => '11:00:00']), '2026-11-27 06:00:00'],
+]);
+
+it('never counts a card read that contention or an outage refused, however often, so such an item waits and is never failed for it', function (Closure $failure): void {
+    $source = cardOnLegacy(null);
+    $source->failure = $failure();
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $row = outboxRow($this->radar);
+
+    foreach (range(1, 15) as $round) {
+        expect($this->outbox->claim(outboxItem($row)))->toBeFalse();
+        Date::setTestNow($row->fresh()?->release_at);
+    }
+
+    expect($row->fresh()?->author_checks)->toBe(0)
+        ->and($row->fresh()?->failed_at)->toBeNull()
+        ->and($source->callsOf('details'))->toHaveCount(15);
+})->with([
+    'the limiter full' => [fn (): Throwable => new LegacyBusy],
+    'source unavailable' => [fn (): Throwable => new SourceUnavailable],
+    'legacy paused' => [fn (): Throwable => new AccessDenied(AccessReason::Paused)],
+    'daily limit' => [fn (): Throwable => new DailyLimitReached(3600)],
+]);
+
+it('counts a card read refused for a reason of its own and fails the item as author_unchecked at the tenth, logging ids only', function (Closure $failure, int $logged): void {
+    Log::spy();
+    $source = cardOnLegacy(null);
+    $source->failure = $failure();
+    BlockedAuthor::factory()->create(['user_id' => $this->user->id, 'author_key' => 'phone:'.str_repeat('a', 32)]);
+    $row = outboxRow($this->radar);
+
+    foreach (range(1, 9) as $round) {
+        expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+            ->and($row->fresh()?->author_checks)->toBe($round)
+            ->and($row->fresh()?->failed_at)->toBeNull();
+        Date::setTestNow($row->fresh()?->release_at);
+    }
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->fail_reason)->toBe('author_unchecked')
+        ->and($row->fresh()?->author_checks)->toBe(10)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+    if ($logged === 0) {
+        Log::shouldNotHaveReceived('error');
+    } else {
+        Log::shouldHaveReceived('error')->times($logged)->withArgs(fn (string $message, array $context): bool => array_keys($context) === ['user', 'listing', 'exception'] && $context['user'] === $this->user->id && $context['listing'] === 100001);
+    }
+})->with([
+    'a contract error, which the legacy client logs' => [fn (): Throwable => LegacyContractError::key('/ads/{id}', 'author'), 0],
+    'any other throwable' => [fn (): Throwable => new LogicException('A full card files its contact: phone:'.str_repeat('b', 32)), 10],
 ]);
 
 it('fails the item as ineligible when the card source does not know an unfiled listing', function (): void {
