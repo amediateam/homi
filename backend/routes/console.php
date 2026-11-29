@@ -31,3 +31,8 @@ Schedule::command('radar:prune')->dailyAt('04:10')->timezone('Asia/Tashkent')->w
 // meet the day's traffic. Each overlap mutex expires after 30 minutes.
 Schedule::command('partitions:ensure')->dailyAt('03:50')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 Schedule::command('partitions:drop-expired')->dailyAt('04:20')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// Operational retention (WP-47): the rules of config/retention.php that privacy:purge-operational applies itself
+// (report details after 180 days, gone listing refs after 90), at 04:30 in Tashkent, after radar:prune (04:10) and the
+// partition drop (04:20). Its overlap mutex expires after an hour.
+Schedule::command('privacy:purge-operational')->dailyAt('04:30')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();

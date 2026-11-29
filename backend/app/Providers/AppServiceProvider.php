@@ -8,6 +8,7 @@ use App\Http\OpenApi\ApiErrorSchema;
 use App\Http\OpenApi\RelativeServer;
 use App\Models\User;
 use App\Services\Access\RateLimits;
+use App\Services\Analytics\PostHogClient;
 use App\Services\Delivery\Contracts\DeliveredSet;
 use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\Contracts\RadarSender;
@@ -16,6 +17,9 @@ use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Identity\TelegramInitDataVerifier;
 use App\Services\Personal\VoteDetectors;
+use App\Services\Privacy\Contracts\PersonEraser;
+use App\Services\Privacy\NotConfiguredPersonEraser;
+use App\Services\Privacy\PostHogPersonEraser;
 use App\Services\Sources\SourceContext;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
@@ -56,6 +60,11 @@ class AppServiceProvider extends ServiceProvider
         // The radar outbox (WP-46); no sender until the bot's sending package (WP-57) binds its own here.
         $this->app->bind(RadarOutbox::class, DatabaseRadarOutbox::class);
         $this->app->bind(RadarSender::class, NullRadarSender::class);
+
+        // The PostHog person deletion of an erasure (WP-47), chosen on each resolution from the keys of the moment.
+        $this->app->bind(PersonEraser::class, fn (Application $app): PersonEraser => $app->make(PostHogClient::class)->canDelete()
+            ? $app->make(PostHogPersonEraser::class)
+            : new NotConfiguredPersonEraser);
 
         // Built on each resolution, so the token and the window are read from the configuration of the moment.
         $this->app->bind(TelegramInitDataVerifier::class, fn (Application $app): TelegramInitDataVerifier => new TelegramInitDataVerifier(

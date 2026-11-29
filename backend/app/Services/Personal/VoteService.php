@@ -149,6 +149,49 @@ final readonly class VoteService
         }
     }
 
+    /**
+     * Deletes every vote of the user, withdrawn ones too, and recounts each subject a live one counted towards, once,
+     * in `withdraw()`'s ascending order (WP-47's erasure, Q-SEC-016): a mark that loses its majority without the user
+     * is removed, with its `unmarked` decision; nothing is marked. Runs inside the caller's transaction, which
+     * `ErasureService` holds; the realtor keys' cache is forgotten after it commits when an author's mark moved. No
+     * Pennant read: a recount downwards does not look at the detectors.
+     *
+     * @return int the votes deleted
+     */
+    public function forgetVoter(User $user): int
+    {
+        $votes = $user->listingVotes()->orderBy('listing_number')->get(['id', 'listing_number', 'reason', 'author_key', 'withdrawn_at']);
+
+        if ($votes->isEmpty()) {
+            return 0;
+        }
+
+        $deleted = ListingVote::query()->where('user_id', $user->id)->delete();
+        $subjects = [];
+
+        foreach ($votes as $vote) {
+            $subject = $vote->withdrawn_at === null ? $this->subjectOf($vote->listing_number, $vote->reason, $vote->author_key) : null;
+
+            if ($subject !== null) {
+                $subjects[$subject->type.':'.$subject->reason->value.':'.$subject->subject] = $subject;
+            }
+        }
+
+        usort($subjects, fn (VoteSubject $a, VoteSubject $b): int => [$a->number ?? 0, $a->subject, $a->reason->value] <=> [$b->number ?? 0, $b->subject, $b->reason->value]);
+        $authorMoved = false;
+
+        foreach ($subjects as $subject) {
+            [$before, $after] = $this->recount($subject, true, mark: false);
+            $authorMoved = $authorMoved || ($subject->isAuthor() && $before !== $after);
+        }
+
+        if ($authorMoved) {
+            DB::afterCommit(fn () => Cache::forget(EloquentOverlayData::REALTOR_KEYS));
+        }
+
+        return $deleted;
+    }
+
     /** A voter's weight as `listing_votes.weight` stores it (`"1.25"`), from `config('votes.weights')`. */
     public function weightOf(User $user): string
     {

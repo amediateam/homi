@@ -69,3 +69,12 @@ it('writes many events in one insert on PostgreSQL', function (): void {
     ]))->toBe(2)
         ->and(ActionLogEntry::query()->count())->toBe(2);
 });
+
+it('stores {} in jsonb for empty props through the model, as the logger does (follow-up of stage A2)', function (): void {
+    $user = User::factory()->create();
+    ActionLogEntry::factory()->create(['user_id' => $user->id, 'props' => []]);
+    app(ActionLogger::class)->record($user, ActionChannel::App, 'app_opened');
+
+    expect(DB::table('user_action_log')->selectRaw('props::text as stored')->pluck('stored')->all())->toBe(['{}', '{}'])
+        ->and(DB::table('user_action_log')->where('props', '=', DB::raw("'{}'::jsonb"))->count())->toBe(2);
+});

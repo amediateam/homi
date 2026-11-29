@@ -2,10 +2,15 @@
 
 namespace App\Services\Identity;
 
+use App\Enums\Access\AccessGrantState;
 use App\Enums\Identity\BotChatState;
+use App\Models\AccessGrant;
+use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Services\Access\AccessGate;
+use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Turns a verified Telegram launch into a HOMI user (WP-40). A known user is looked up first, so a returning sign-in
@@ -20,6 +25,11 @@ use Carbon\CarbonImmutable;
  * alone maintain that state; a raise drops the access gate's cached decision (`AccessGate::forget()`), because the
  * gate's `join` reads it. A launch without a language tag keeps the last one known. Nothing of the user's name,
  * username or photo is stored (SEC-REQ-004).
+ *
+ * A block survives an erasure (DEC-116, WP-47): a first contact whose Telegram id hashes to an erasure ledger row with
+ * `blocked_at` gets a `blocked` access grant without an admission, written in the transaction that creates the user,
+ * so the gate refuses him as any blocked user until an operator's `access:unblock`. While `ERASURE_SUBJECT_KEY` is
+ * unusable outside `local` and `testing` no erasure can have been made, and the lookup is skipped.
  */
 final class UserResolver
 {
@@ -29,16 +39,7 @@ final class UserResolver
     {
         $now = CarbonImmutable::now();
 
-        $user = User::query()->where('telegram_user_id', $data->telegramUserId)->first()
-            ?? User::unguarded(fn (): User => User::query()->createOrFirst(
-                ['telegram_user_id' => $data->telegramUserId],
-                [
-                    ...$this->launchFacts($data, $now),
-                    'language_code' => $data->languageCode,
-                    'bot_chat_state' => $data->allowsWriteToPm ? BotChatState::Active : BotChatState::Never,
-                    'first_start_param' => $data->startParam,
-                ],
-            ));
+        $user = User::query()->where('telegram_user_id', $data->telegramUserId)->first() ?? $this->create($data, $now);
 
         if ($user->wasRecentlyCreated) {
             $this->firstContact($user, $data);
@@ -62,6 +63,39 @@ final class UserResolver
         }
 
         return $user;
+    }
+
+    /** The first contact's user, blocked at once when its subject was blocked at an erasure (DEC-116). */
+    private function create(TelegramInitData $data, CarbonImmutable $now): User
+    {
+        $create = fn (): User => User::unguarded(fn (): User => User::query()->createOrFirst(
+            ['telegram_user_id' => $data->telegramUserId],
+            [
+                ...$this->launchFacts($data, $now),
+                'language_code' => $data->languageCode,
+                'bot_chat_state' => $data->allowsWriteToPm ? BotChatState::Active : BotChatState::Never,
+                'first_start_param' => $data->startParam,
+            ],
+        ));
+        $hash = SubjectKey::tryHashTelegramId($data->telegramUserId);
+
+        if ($hash === null || ! ErasureRequest::blockedSubject($hash)) {
+            return $create();
+        }
+
+        return DB::transaction(function () use ($create): User {
+            $user = $create();
+
+            if ($user->wasRecentlyCreated) {
+                AccessGrant::query()->upsert(
+                    [['user_id' => $user->id, 'state' => AccessGrantState::Blocked->value, 'admitted_via' => null]],
+                    ['user_id'],
+                    ['state'],
+                );
+            }
+
+            return $user;
+        });
     }
 
     /** @return array{is_premium: bool, has_username: bool, has_photo: bool, last_seen_at: CarbonImmutable} */
