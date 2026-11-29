@@ -15,8 +15,9 @@ use UnexpectedValueException;
  * - `sync()` (the listener of `RadarSaved`, any kind): the set of the radar's present search, when the radar is active,
  *   inserted with an insert that ignores the key — due at once, an empty ring, no baseline. An existing set is left as
  *   it is: its ring, baseline and failures serve every user of the search. Whether a set kept while none of its radars
- *   was active needs a new baseline is `PollFilterSet`'s to decide, from the radars' writes: `radar:poll` may move the
- *   set before this listener runs, so the listener cannot tell an idle set by its `next_poll_at`.
+ *   was active needs a new baseline is `PollFilterSet`'s to decide, from when its radars became active
+ *   (`Radar::activatedAt()`): `radar:poll` may move the set before this listener runs, so the listener cannot tell an
+ *   idle set by its `next_poll_at`.
  * - `RadarSaved` names no old search and `RadarDeleted` names none at all, so the set a radar leaves is not removed
  *   here: the poller takes only sets with an active radar (`hasActiveRadar()`, `RadarFilterSet::withActiveRadar()`),
  *   and `prune()` removes the others.
