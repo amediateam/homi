@@ -6,6 +6,7 @@ use App\Enums\Delivery\OutboxKind;
 use App\Enums\Identity\BotChatState;
 use App\Enums\Radar\HideRuleKind;
 use App\Exceptions\AccessDenied;
+use App\Exceptions\Delivery\ClaimBlocked;
 use App\Exceptions\Listings\DailyLimitReached;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
@@ -38,6 +39,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
+use Tests\Support\SimulatedQueryFailure;
 
 /*
  * WP-46, step 4 (tasks `KV-BE-109`, `KV-BE-110`; `15` §3.6 rows 6–8): the outbox the bot's sender works off.
@@ -276,7 +278,7 @@ it('releases the ledger row of a stale claim without a send under way before it 
 it('fails a stale claim whose send was under way as an unknown outcome and keeps its ledger row, so it never leaves twice', function (): void {
     $row = outboxRow($this->radar);
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
-    $this->outbox->markSending([outboxItem($row)]);
+    $this->outbox->markSending([outboxItem($row)], now());
     expect($row->fresh()?->sending_at?->toDateTimeString())->toBe('2026-11-27 05:00:00');
     Date::setTestNow('2026-11-27 05:05:00');
 
@@ -300,7 +302,7 @@ it('marks a send under way only on the rows it holds a claim on, in one statemen
         $writes += str_starts_with(strtolower($query->sql), 'update') ? 1 : 0;
     });
 
-    $this->outbox->markSending([...array_map(outboxItem(...), $claimed), outboxItem($unclaimed), outboxItem($sent)]);
+    $this->outbox->markSending([...array_map(outboxItem(...), $claimed), outboxItem($unclaimed), outboxItem($sent)], now());
 
     expect($writes)->toBe(1)
         ->and(array_map(fn (RadarOutboxItem $row): ?string => $row->fresh()?->sending_at?->toDateTimeString(), $claimed))->toBe(['2026-11-27 05:00:00', '2026-11-27 05:00:00'])
@@ -308,10 +310,67 @@ it('marks a send under way only on the rows it holds a claim on, in one statemen
         ->and($sent->fresh()?->sending_at)->toBeNull();
 });
 
+it('stamps a send under way only on the rows claimed at the send\'s moment, exact to the second, and answers their ids', function (): void {
+    $moment = CarbonImmutable::parse('2026-11-27 05:00:00.700', 'UTC');
+    $mine = [outboxRow($this->radar), outboxRow($this->radar, ['listing_number' => 100002])];
+    $other = outboxRow($this->radar, ['listing_number' => 100003]);
+
+    foreach ($mine as $row) {
+        expect($this->outbox->claim(outboxItem($row), $moment))->toBeTrue();
+    }
+
+    expect($this->outbox->claim(outboxItem($other), $moment->subSecond()))->toBeTrue();
+
+    $stamped = $this->outbox->markSending([...array_map(outboxItem(...), $mine), outboxItem($other)], $moment);
+
+    expect($stamped)->toBe(array_map(fn (RadarOutboxItem $row): int => $row->id, $mine))
+        ->and($other->fresh()?->sending_at)->toBeNull()
+        ->and($this->outbox->markSending([outboxItem($other)], $moment))->toBe([])
+        ->and($this->outbox->markSending([outboxItem($mine[0])], $moment))->toBe([]);
+});
+
+it('marks, fails, defers and fails as an unknown outcome only a row still claimed at the run\'s moment, never one another run claimed again', function (Closure $mark): void {
+    $row = outboxRow($this->radar);
+    $first = CarbonImmutable::now();
+    expect($this->outbox->claim(outboxItem($row), $first))->toBeTrue();
+    Date::setTestNow('2026-11-27 05:05:01');
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+    $before = $row->fresh()?->toArray();
+
+    $mark($this->outbox, outboxItem($row), $first);
+
+    expect($row->fresh()?->toArray())->toBe($before)
+        ->and($row->fresh()?->claimed_at?->toDateTimeString())->toBe('2026-11-27 05:05:01')
+        ->and(RadarDelivery::query()->sole()->message_id)->toBeNull();
+})->with([
+    'sent' => [fn (RadarOutbox $outbox, OutboxItem $item, CarbonImmutable $at) => $outbox->markSent($item, -1009876543210, 4711, $at)],
+    'failed for now' => [fn (RadarOutbox $outbox, OutboxItem $item, CarbonImmutable $at) => $outbox->markFailed($item, 'timeout', false, $at)],
+    'failed for good' => [fn (RadarOutbox $outbox, OutboxItem $item, CarbonImmutable $at) => $outbox->markFailed($item, 'blocked', true, $at)],
+    'deferred' => [fn (RadarOutbox $outbox, OutboxItem $item, CarbonImmutable $at) => $outbox->defer($item, 30, $at)],
+    'an unknown outcome' => [fn (RadarOutbox $outbox, OutboxItem $item, CarbonImmutable $at) => $outbox->markUnknownOutcome($item, $at)],
+]);
+
+it('gives back the claims a send took when a later claim of it waits past the lock timeout, and leaves that row as it was', function (): void {
+    $rows = [outboxRow($this->radar, ['kind' => OutboxKind::QuietHold, 'release_at' => '2026-11-27 03:00:00']), outboxRow($this->radar, ['listing_number' => 100002, 'kind' => OutboxKind::QuietHold, 'release_at' => '2026-11-27 03:00:00'])];
+    $before = $rows[1]->fresh()?->toArray();
+    DB::listen(function (QueryExecuted $query) use ($rows): void {
+        if (str_starts_with($query->sql, 'select * from "radar_outbox" where "radar_outbox"."id" = ?') && $query->bindings === [$rows[1]->id]) {
+            throw SimulatedQueryFailure::of('55P03');
+        }
+    });
+
+    expect(fn () => $this->outbox->claimSend(array_map(outboxItem(...), $rows), CarbonImmutable::now()))->toThrow(ClaimBlocked::class);
+
+    expect($rows[0]->fresh()?->claimed_at)->toBeNull()
+        ->and($rows[0]->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 03:00:00')
+        ->and($rows[1]->fresh()?->toArray())->toBe($before)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+});
+
 it('clears the mark of a send under way when the item is backed off, deferred or claimed again, so a later stale claim is no unknown outcome', function (Closure $retry): void {
     $row = outboxRow($this->radar);
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
-    $this->outbox->markSending([outboxItem($row)]);
+    $this->outbox->markSending([outboxItem($row)], now());
     $retry($this->outbox, outboxItem($row));
 
     expect($row->fresh()?->sending_at)->toBeNull();
@@ -324,8 +383,8 @@ it('clears the mark of a send under way when the item is backed off, deferred or
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
         ->and($row->fresh()?->failed_at)->toBeNull();
 })->with([
-    'transient failure' => [fn (RadarOutbox $outbox, OutboxItem $item) => $outbox->markFailed($item, 'timeout', false)],
-    'deferral' => [fn (RadarOutbox $outbox, OutboxItem $item) => $outbox->defer($item, 30)],
+    'transient failure' => [fn (RadarOutbox $outbox, OutboxItem $item) => $outbox->markFailed($item, 'timeout', false, now())],
+    'deferral' => [fn (RadarOutbox $outbox, OutboxItem $item) => $outbox->defer($item, 30, now())],
 ]);
 
 it('claims a stale instant row again after a replan held it over quiet hours, its instant ledger row released', function (): void {
@@ -348,9 +407,9 @@ it('claims a stale instant row again after a replan held it over quiet hours, it
 it('fails an item whose send ended in an unknown outcome and keeps its ledger row', function (): void {
     $row = outboxRow($this->radar);
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
-    $this->outbox->markSending([outboxItem($row)]);
+    $this->outbox->markSending([outboxItem($row)], now());
 
-    $this->outbox->markUnknownOutcome(outboxItem($row));
+    $this->outbox->markUnknownOutcome(outboxItem($row), now());
 
     expect($row->fresh()?->failed_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
         ->and($row->fresh()?->fail_reason)->toBe('unknown_outcome')
@@ -554,7 +613,7 @@ it('marks a sent item with its message, in the ledger too', function (): void {
     $this->outbox->claim($item);
 
     Date::setTestNow('2026-11-27 05:00:02');
-    $this->outbox->markSent($item, -1009876543210, 4711);
+    $this->outbox->markSent($item, -1009876543210, 4711, CarbonImmutable::parse('2026-11-27 05:00:00'));
 
     expect(RadarOutboxItem::query()->sole()->sent_at?->toDateTimeString())->toBe('2026-11-27 05:00:02')
         ->and(RadarDelivery::query()->sole()->chat_id)->toBe(-1009876543210)
@@ -568,7 +627,7 @@ it('backs a transient failure off 1, 5, 15 and 15 minutes and fails it for good 
     foreach ([1, 5, 15, 15] as $attempt => $minutes) {
         expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
 
-        $this->outbox->markFailed(outboxItem($row), 'timeout', permanent: false);
+        $this->outbox->markFailed(outboxItem($row), 'timeout', permanent: false, claimedAt: now());
         $fresh = $row->fresh();
 
         expect($fresh?->attempts)->toBe($attempt + 1)
@@ -582,7 +641,7 @@ it('backs a transient failure off 1, 5, 15 and 15 minutes and fails it for good 
     }
 
     expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
-    $this->outbox->markFailed(outboxItem($row), 'timeout', permanent: false);
+    $this->outbox->markFailed(outboxItem($row), 'timeout', permanent: false, claimedAt: now());
     $fresh = $row->fresh();
 
     expect($fresh?->attempts)->toBe(5)
@@ -595,7 +654,7 @@ it('fails a permanent failure at once and releases the ledger claim, so a later 
     $row = outboxRow($this->radar);
     $this->outbox->claim(outboxItem($row));
 
-    $this->outbox->markFailed(outboxItem($row), 'chat_not_found', permanent: true);
+    $this->outbox->markFailed(outboxItem($row), 'chat_not_found', permanent: true, claimedAt: now());
 
     expect($row->fresh()?->failed_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
         ->and($row->fresh()?->fail_reason)->toBe('chat_not_found')
@@ -609,7 +668,7 @@ it('keeps a failure reason to the width of its column', function (): void {
     $row = outboxRow($this->radar);
     $this->outbox->claim(outboxItem($row));
 
-    $this->outbox->markFailed(outboxItem($row), str_repeat('r', 40), permanent: true);
+    $this->outbox->markFailed(outboxItem($row), str_repeat('r', 40), permanent: true, claimedAt: now());
 
     expect($row->fresh()?->fail_reason)->toBe(str_repeat('r', 32));
 });
@@ -618,7 +677,7 @@ it('defers an item without counting an attempt and releases its ledger claim, so
     $row = outboxRow($this->radar);
     $this->outbox->claim(outboxItem($row));
 
-    $this->outbox->defer(outboxItem($row), 90);
+    $this->outbox->defer(outboxItem($row), 90, now());
     $fresh = $row->fresh();
 
     expect($fresh?->release_at?->toDateTimeString())->toBe('2026-11-27 05:01:30')
@@ -638,9 +697,9 @@ it('marks, fails and defers only an item it holds a claim on, and never releases
     $row = outboxRow($this->radar);
     $before = $row->fresh()?->toArray();
 
-    $this->outbox->markFailed(outboxItem($row), 'timeout', permanent: false);
-    $this->outbox->markFailed(outboxItem($row), 'blocked', permanent: true);
-    $this->outbox->defer(outboxItem($row), 60);
+    $this->outbox->markFailed(outboxItem($row), 'timeout', permanent: false, claimedAt: now());
+    $this->outbox->markFailed(outboxItem($row), 'blocked', permanent: true, claimedAt: now());
+    $this->outbox->defer(outboxItem($row), 60, now());
 
     expect($row->fresh()?->toArray())->toBe($before)
         ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Starter);

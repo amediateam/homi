@@ -22,7 +22,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use PDOException;
 use Throwable;
 
 /**
@@ -216,7 +215,7 @@ final readonly class RadarMatcher
             try {
                 return $step();
             } catch (Throwable $failure) {
-                $state = self::sqlState($failure);
+                $state = SqlState::of($failure);
                 $retried = $state !== null && in_array($state, self::RETRIED_STATES, true);
 
                 if ($retried && $try === 1) {
@@ -236,22 +235,6 @@ final readonly class RadarMatcher
                 return false;
             }
         }
-    }
-
-    /** The SQLSTATE of the first PDO exception in the chain (`errorInfo`, else its code), or null when there is none. */
-    private static function sqlState(Throwable $failure): ?string
-    {
-        for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
-            if ($cause instanceof PDOException) {
-                $state = $cause->errorInfo[0] ?? $cause->getCode();
-
-                if (is_string($state) && strlen($state) === 5) {
-                    return $state;
-                }
-            }
-        }
-
-        return null;
     }
 
     /** Whether the SQLSTATE is of a lost connection (`08`) or of an exhausted resource or a shutdown (`57P`, `53`). */

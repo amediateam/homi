@@ -14,8 +14,10 @@ use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\Delivery\Contracts\RadarSender;
+use App\Services\Delivery\DatabaseRadarOutbox;
 use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\NullRadarSender;
+use App\Services\Delivery\OutboxItem;
 use App\Services\Listings\ListingPointer;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -24,8 +26,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeRadarSender;
+use Tests\Support\SimulatedQueryFailure;
 
 /*
  * WP-46, step 5: `DeliverRadarItems` works off one user's due outbox items through the bound `RadarSender` — instant
@@ -349,6 +353,50 @@ it('gives every item of a digest group that its claims move one release time, th
 
     expect($this->sender->calls)->toBe([])
         ->and(array_values(array_unique(array_map(fn (RadarOutboxItem $row): ?string => $row->fresh()?->release_at->toDateTimeString(), $rows))))->toBe(['2026-11-27 05:15:00']);
+});
+
+it('sends nothing of a send whose claims another run took over once they went stale (at most once, DEC-114)', function (): void {
+    $rows = heldRows($this->radar, [100001, 100002], '2026-11-27 04:00:00');
+    $reclaimed = false;
+    DB::listen(function (QueryExecuted $query) use (&$reclaimed, $rows): void {
+        if (! $reclaimed && str_starts_with($query->sql, 'update "radar_outbox" set "claimed_at"') && in_array($rows[1]->id, $query->bindings, true)) {
+            $reclaimed = true;
+            Date::setTestNow('2026-11-27 05:05:01');
+
+            foreach ($rows as $row) {
+                app(DatabaseRadarOutbox::class)->claim(OutboxItem::fromModel($row->fresh() ?? $row), CarbonImmutable::now());
+            }
+        }
+    });
+
+    deliverRadarItems($this->user->id);
+
+    expect($reclaimed)->toBeTrue()
+        ->and($this->sender->calls)->toBe([])
+        ->and(RadarOutboxItem::query()->pluck('claimed_at')->map(fn (CarbonImmutable $at): string => $at->toDateTimeString())->unique()->values()->all())->toBe(['2026-11-27 05:05:01'])
+        ->and(RadarOutboxItem::query()->whereNotNull('sending_at')->count())->toBe(0)
+        ->and(RadarDelivery::query()->count())->toBe(2);
+});
+
+it('ends its run without a failed job and runs again 5 s later when a claim waits past the lock timeout, the send\'s claims given back', function (): void {
+    $rows = heldRows($this->radar, [100001, 100002], '2026-11-27 04:00:00');
+    $card = deliveryRow($this->radar, 100003, '2026-11-27 04:59:00');
+    Log::spy();
+    DB::listen(function (QueryExecuted $query) use ($rows): void {
+        if (str_starts_with($query->sql, 'select * from "radar_outbox" where "radar_outbox"."id" = ?') && $query->bindings === [$rows[1]->id]) {
+            throw SimulatedQueryFailure::of('55P03');
+        }
+    });
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->calls)->toBe([])
+        ->and(RadarOutboxItem::query()->whereNotNull('claimed_at')->count())->toBe(0)
+        ->and(RadarOutboxItem::query()->whereNotNull('failed_at')->count())->toBe(0)
+        ->and($card->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 04:59:00')
+        ->and(RadarDelivery::query()->count())->toBe(0);
+    Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 5);
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['user' => $this->user->id, 'item' => $rows[1]->id]);
 });
 
 it('claims nothing while matching is off, so the items wait untouched', function (): void {

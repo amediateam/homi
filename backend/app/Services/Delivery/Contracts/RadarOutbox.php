@@ -2,6 +2,7 @@
 
 namespace App\Services\Delivery\Contracts;
 
+use App\Exceptions\Delivery\ClaimBlocked;
 use App\Models\User;
 use App\Services\Delivery\OutboxItem;
 use Carbon\CarbonImmutable;
@@ -36,37 +37,58 @@ interface RadarOutbox
      * quiet hours, the access gate, an author that cannot be checked now); fails an item that is no longer eligible
      * (`ineligible`) or that the user received already (`duplicate`), and one whose earlier claim went stale while it
      * was handed to the sender (`unknown_outcome`: it may have left, so it is never sent again). `$now` is the moment
-     * of the claim, now by default; the items of one digest pass one moment, so an item the claim moves keeps one release
-     * time with the others.
+     * of the claim, now by default, stored to the second as the claim's token: the marks below act only on a row still
+     * claimed at that moment.
+     *
+     * @throws ClaimBlocked when the claim waited past `delivery.claim_lock_timeout_ms` for a lock; the row is as it was
      */
     public function claim(OutboxItem $item, ?CarbonImmutable $now = null): bool;
 
     /**
-     * The claimed items are handed to the sender now: called right before `sendCard()` or `sendDigest()`, for every
-     * item of the send in one statement. From then on a claim that goes stale has an unknown outcome.
+     * Claims the items of one send — one card, or the held and digest items of one release time — at one moment, as
+     * `claim()` claims each, and answers the claimed ones in the order given. The items the claims move keep one
+     * release time with each other, their group key. When a claim waits past `delivery.claim_lock_timeout_ms` for a
+     * lock, the claims the send took already are given back (unclaimed, their release time and attempts unchanged,
+     * their ledger claims released), so the slot stays whole for the next run, and `ClaimBlocked` is thrown.
      *
      * @param  list<OutboxItem>  $items
+     * @return list<OutboxItem>
+     *
+     * @throws ClaimBlocked
      */
-    public function markSending(array $items): void;
+    public function claimSend(array $items, CarbonImmutable $now): array;
+
+    /**
+     * The claimed items are handed to the sender now: called right before `sendCard()` or `sendDigest()`, for every
+     * item of the send in one statement. It stamps only the rows still claimed at `$claimedAt` (the moment the send
+     * claimed them, to the second) and not stamped yet, and answers their ids: an item another run claimed again once
+     * this run's claim went stale is not this run's to send. From then on a claim that goes stale has an unknown
+     * outcome.
+     *
+     * @param  list<OutboxItem>  $items
+     * @return list<int>
+     */
+    public function markSending(array $items, CarbonImmutable $claimedAt): array;
 
     /**
      * The send of the claimed item ended in a way that does not say whether the message left (an exception other than
      * `SendFailed`): it fails for good as `unknown_outcome` and keeps its claim in the ledger, so it never leaves twice.
+     * Like every mark below, it acts only on a row still claimed at `$claimedAt`.
      */
-    public function markUnknownOutcome(OutboxItem $item, ?CarbonImmutable $now = null): void;
+    public function markUnknownOutcome(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void;
 
     /** The claimed item was sent as the message. */
-    public function markSent(OutboxItem $item, int $chatId, int $messageId): void;
+    public function markSent(OutboxItem $item, int $chatId, int $messageId, CarbonImmutable $claimedAt): void;
 
     /**
      * The send of the claimed item failed: for good, or for now, with a back-off and an attempt counted. `$now` is the
      * moment of the failure, now by default; the items of one digest pass one moment, so they keep one release time.
      */
-    public function markFailed(OutboxItem $item, string $reason, bool $permanent, ?CarbonImmutable $now = null): void;
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void;
 
     /**
      * Pacing: release the claimed item again `$seconds` after `$now` (now by default); no attempt is counted. The items
      * of one digest pass one moment, so they keep one release time.
      */
-    public function defer(OutboxItem $item, int $seconds, ?CarbonImmutable $now = null): void;
+    public function defer(OutboxItem $item, int $seconds, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void;
 }

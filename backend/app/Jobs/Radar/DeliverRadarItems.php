@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Radar;
 
+use App\Exceptions\Delivery\ClaimBlocked;
 use App\Exceptions\Delivery\SendDeferred;
 use App\Exceptions\Delivery\SendFailed;
 use App\Models\User;
@@ -15,14 +16,17 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * Sends one user's due radar items through the bound `RadarSender` (WP-46; the sender is WP-57's). It reads
  * `RadarOutbox::dueFor()` and goes through the sends in the order of their first match: each `instant` item is one
  * card (`sendCard()`); the `quiet_hold` and `digest` items that share a release time are one digest
- * (`sendDigest()`) — one digest per user and slot. Every item is claimed right before its send (an item the claim
- * refuses, ineligible or a duplicate, is left out; a send with no item left is skipped) and marked after it:
+ * (`sendDigest()`) — one digest per user and slot. The items of a send are claimed together right before it
+ * (`RadarOutbox::claimSend()`, at one moment read once, to the second: the claims' token; an item the claim refuses,
+ * ineligible or a duplicate, is left out; a send with no item left is skipped) and marked after it, each mark with
+ * that moment:
  *
  * - success: `markSent()` with the message, for every item of the send;
  * - `SendFailed`: `markFailed()` with its reason and permanence for every item of the send; the loop goes on;
@@ -42,9 +46,12 @@ use Throwable;
  * so a user's backlog never runs into the timeout (a run killed there would leave claims to settle as unknown
  * outcomes).
  *
- * Right before the sender is called, `markSending()` stamps every item of the send in one statement. A run that dies
- * before that leaves stale claims without the stamp, which a later run claims again; one that dies during or after the
- * send (killed, or `markSent()` failing) leaves them stamped, and the next claim fails them as `unknown_outcome`.
+ * Right before the sender is called, `markSending()` stamps the items of the send still claimed at its moment, in one
+ * statement, and the send carries only those (none left: skipped). A run that dies before that leaves stale claims
+ * without the stamp, which a later run claims again; one that dies during or after the send (killed, or `markSent()`
+ * failing) leaves them stamped, and the next claim fails them as `unknown_outcome`. A claim that waits past
+ * `delivery.claim_lock_timeout_ms` for a lock (`ClaimBlocked`; the send's claims are given back) ends the run with a
+ * warning of ids only and dispatches the job again 5 s later — no failed job.
  *
  * While `radar.matching_enabled` is off (the one switch that stops the radars, their delivery included) or
  * `NullRadarSender` is bound (until WP-57) it returns before reading anything, so nothing is claimed and the items
@@ -54,8 +61,9 @@ use Throwable;
  * plain `ShouldBeUnique` the lock would be held until `handle()` returns (`CallQueuedHandler`), so the job's own
  * re-dispatch after a deferral would be dropped silently. Two runs for one user may then overlap — one re-dispatched,
  * one of `radar:release` — and the claim per item makes that harmless. The timeout (50 s) stays below the 60 s of the
- * `notifications` supervisor and the 90 s `retry_after` of the connection, and far below `delivery.claim_timeout`, so a
- * claim only goes stale once its run is surely gone.
+ * `notifications` supervisor and the 90 s `retry_after` of the connection, and far below `delivery.claim_timeout`; a
+ * claim's lock waits are bounded by `delivery.claim_lock_timeout_ms` (10 s), and should a claim still go stale while
+ * its run lives, the claims' token keeps that run from sending or marking a row another run claimed again.
  */
 class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -67,6 +75,9 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /** How long the lock of a waiting job may outlive a job that was never processed. */
     public int $uniqueFor = 600;
+
+    /** How long after a claim that waited past its lock timeout the run is dispatched again (s). */
+    private const int BLOCKED_RETRY_SECONDS = 5;
 
     public function __construct(public readonly int $userId)
     {
@@ -99,14 +110,23 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         foreach ($sends as $items) {
-            $moment = CarbonImmutable::now();
-            $claimed = array_values(array_filter($items, fn (OutboxItem $item): bool => $outbox->claim($item, $moment)));
+            $moment = CarbonImmutable::now()->utc()->startOfSecond();
+
+            try {
+                $claimed = $outbox->claimSend($items, $moment);
+            } catch (ClaimBlocked $blocked) {
+                Log::warning('A radar claim waited past delivery.claim_lock_timeout_ms; the delivery run ends and runs again.', ['user' => $this->userId, 'item' => $blocked->itemId]);
+                self::dispatch($this->userId)->delay(self::BLOCKED_RETRY_SECONDS);
+
+                return;
+            }
+
+            $stamped = $claimed === [] ? [] : $outbox->markSending($claimed, $moment);
+            $claimed = array_values(array_filter($claimed, fn (OutboxItem $item): bool => in_array($item->id, $stamped, true)));
 
             if ($claimed === []) {
                 continue;
             }
-
-            $outbox->markSending($claimed);
 
             try {
                 $message = $claimed[0]->kind->isHeld() ? $sender->sendDigest($user, $claimed) : $sender->sendCard($user, $claimed[0]);
@@ -114,7 +134,7 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $now = CarbonImmutable::now();
 
                 foreach ($claimed as $item) {
-                    $outbox->defer($item, $deferred->retryIn, $now);
+                    $outbox->defer($item, $deferred->retryIn, $moment, $now);
                 }
 
                 self::dispatch($this->userId)->delay(max(1, $deferred->retryIn));
@@ -124,7 +144,7 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $now = CarbonImmutable::now();
 
                 foreach ($claimed as $item) {
-                    $outbox->markFailed($item, $failed->reason, $failed->permanent, $now);
+                    $outbox->markFailed($item, $failed->reason, $failed->permanent, $moment, $now);
                 }
 
                 continue;
@@ -132,14 +152,14 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $now = CarbonImmutable::now();
 
                 foreach ($claimed as $item) {
-                    $outbox->markUnknownOutcome($item, $now);
+                    $outbox->markUnknownOutcome($item, $moment, $now);
                 }
 
                 throw $unknown;
             }
 
             foreach ($claimed as $item) {
-                $outbox->markSent($item, $message->chatId, $message->messageId);
+                $outbox->markSent($item, $message->chatId, $message->messageId, $moment);
             }
         }
 

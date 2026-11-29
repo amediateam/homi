@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\Delivery\DeliveryOrigin;
+use App\Enums\Delivery\OutboxKind;
+use App\Jobs\Radar\DeliverRadarItems;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarFilterSet;
@@ -13,7 +15,12 @@ use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\RadarMatcher;
 use App\Services\Listings\ListingPointer;
 use App\Services\Sources\Data\ListingSummary;
+use Carbon\CarbonImmutable;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeRadarSender;
 use Tests\Support\ListingArrays;
 use Tests\Support\PairFailureGuard;
 
@@ -35,6 +42,10 @@ use Tests\Support\PairFailureGuard;
  *   `starter` and holds its transaction open for 1.5 s; the other fans the listing out 0.3 s later, so its read of the
  *   delivered set missed the uncommitted claim. Its plan takes the pair's lock (`DeliveryLedger::lockPair()`), which the
  *   starter claim holds, waits, reads the ledger again and plans nothing.
+ * - A claim blocked past its lock timeout (DEC-114): one child holds the second outbox row of a digest slot locked for
+ *   3 s; the delivery run of the user starts 0.5 s later with `delivery.claim_lock_timeout_ms` at 300, claims the first
+ *   row and waits on the second. It answers within the timeout instead of outliving its claims' moment: the run ends
+ *   without a failed job, gives the first claim back, sends nothing and dispatches itself again 5 s later.
  */
 
 /** A child that claims the outbox row after the start time and answers whether it may send. */
@@ -186,4 +197,80 @@ it('plans nothing for a listing a starter claim holds while a poll of the same l
         ->and($planned)->toBe(0)
         ->and(RadarOutboxItem::query()->count())->toBe(0)
         ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Starter);
+});
+
+/** A child that holds the outbox row locked (`FOR UPDATE`) in a transaction for the given microseconds. */
+function outboxRowLockTask(int $rowId, float $startAt, int $holdMicroseconds): Closure
+{
+    return static function () use ($rowId, $startAt, $holdMicroseconds): bool {
+        RadarOutboxItem::query()->findOrFail($rowId);
+
+        if ($startAt > microtime(true)) {
+            time_sleep_until($startAt);
+        }
+
+        return DB::transaction(function () use ($rowId, $holdMicroseconds): bool {
+            $locked = RadarOutboxItem::query()->whereKey($rowId)->lockForUpdate()->first() !== null;
+            usleep($holdMicroseconds);
+
+            return $locked;
+        });
+    };
+}
+
+/**
+ * A child that runs the delivery job of the user with a lock timeout of 300 ms: how long it took, the calls of its
+ * sender, the delays it dispatched itself with and the context of its warnings.
+ */
+function blockedDeliveryTask(int $userId, float $startAt): Closure
+{
+    return static function () use ($userId, $startAt): array {
+        config(['radar.require_chat' => false, 'radar.matching_enabled' => true, 'delivery.claim_lock_timeout_ms' => 300]);
+        Queue::fake();
+        $sender = FakeRadarSender::bind();
+        $warnings = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$warnings): void {
+            if ($logged->level === 'warning') {
+                $warnings[] = $logged->context;
+            }
+        });
+
+        if ($startAt > microtime(true)) {
+            time_sleep_until($startAt);
+        }
+
+        $began = microtime(true);
+        app()->call([new DeliverRadarItems($userId), 'handle']);
+
+        return [
+            'seconds' => round(microtime(true) - $began, 2),
+            'calls' => $sender->calls,
+            'delays' => Queue::pushed(DeliverRadarItems::class)->map(fn (DeliverRadarItems $job): mixed => $job->delay)->values()->all(),
+            'warnings' => $warnings,
+        ];
+    };
+}
+
+it('ends a delivery run whose claim waits past the lock timeout within that timeout, gives the send\'s claims back and runs again', function (): void {
+    $user = User::factory()->create();
+    UserSetting::factory()->for($user)->create(['quiet_start' => null, 'quiet_end' => null]);
+    $radar = Radar::factory()->for($user)->create();
+    $release = now()->subMinute()->startOfMinute();
+    RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100001, 'kind' => OutboxKind::QuietHold, 'matched_at' => now()->subMinutes(5), 'release_at' => $release]);
+    $second = RadarOutboxItem::factory()->radar($radar)->create(['listing_number' => 100002, 'kind' => OutboxKind::QuietHold, 'matched_at' => now()->subMinutes(4), 'release_at' => $release]);
+    $startAt = microtime(true) + 2.0;
+
+    [$locked, $run] = concurrently([
+        outboxRowLockTask($second->id, $startAt, 3_000_000),
+        blockedDeliveryTask($user->id, $startAt + 0.5),
+    ]);
+
+    expect($locked)->toBeTrue()
+        ->and($run['seconds'])->toBeLessThan(1.5)
+        ->and($run['calls'])->toBe([])
+        ->and($run['delays'])->toBe([5])
+        ->and($run['warnings'])->toBe([['user' => $user->id, 'item' => $second->id]])
+        ->and(RadarOutboxItem::query()->whereNotNull('claimed_at')->count())->toBe(0)
+        ->and(RadarOutboxItem::query()->pluck('release_at')->map(fn (CarbonImmutable $at): string => $at->toDateTimeString())->unique()->values()->all())->toBe([$release->toDateTimeString()])
+        ->and(RadarDelivery::query()->count())->toBe(0);
 });

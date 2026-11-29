@@ -408,7 +408,7 @@ it('keeps a row in a back-off at its retry time when the settings change, a dige
     $row = RadarOutboxItem::factory()->radar($radar)->held($kind, '2026-11-27 04:00:00')->create(['listing_number' => 100001]);
     $outbox = app(RadarOutbox::class);
     expect($outbox->claim(OutboxItem::fromModel($row->fresh() ?? $row)))->toBeTrue();
-    $outbox->markFailed(OutboxItem::fromModel($row->fresh() ?? $row), 'timeout', false);
+    $outbox->markFailed(OutboxItem::fromModel($row->fresh() ?? $row), 'timeout', false, now());
     expect($row->fresh()?->release_at->toDateTimeString())->toBe($releaseAt);
 
     Date::setTestNow('2026-11-27 04:00:10');

@@ -117,7 +117,7 @@ it('releases the ledger row of a stale claim it drops when no send was under way
     expect($outbox->claim(OutboxItem::fromModel($row->fresh() ?? $row)))->toBeTrue();
 
     if ($sending) {
-        $outbox->markSending([OutboxItem::fromModel($row->fresh() ?? $row)]);
+        $outbox->markSending([OutboxItem::fromModel($row->fresh() ?? $row)], now());
     }
 
     Date::setTestNow('2026-11-27 05:06:00');

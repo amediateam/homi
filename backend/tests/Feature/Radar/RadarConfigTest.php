@@ -111,5 +111,6 @@ it('has every key of the delivery design with its value (WP-46)', function (): v
         'outbox_retention_days' => 30,
         'sends_per_run' => 20,
         'digest_max_items' => 50,
+        'claim_lock_timeout_ms' => 10000,
     ]);
 });

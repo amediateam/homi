@@ -4,6 +4,7 @@ namespace App\Services\Delivery;
 
 use App\Enums\AccessState;
 use App\Enums\Delivery\OutboxKind;
+use App\Exceptions\Delivery\ClaimBlocked;
 use App\Models\Radar;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
@@ -18,6 +19,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
+use PDOException;
 
 /**
  * The radar outbox on `radar_outbox` (WP-46; tasks `KV-BE-109`, `KV-BE-110`, `15` §3.5 and §3.6 rows 6–8).
@@ -30,7 +32,9 @@ use Illuminate\Support\LazyCollection;
  *   (`prepare()`), the user's quiet window (`SettingsService`: a user without settings gets his default row), the
  *   access gate's decision (`AccessGate::decide()`, the gate of the API middleware: it may admit a seat) and, for a user
  *   who blocked an author, the card of a listing HOMI never filed (`DeliveryEligibility::fileAuthor()`), so the block
- *   applies to a listing seconds old. Then, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL):
+ *   applies to a listing seconds old. Then, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL), its
+ *   lock waits bounded by `delivery.claim_lock_timeout_ms` on PostgreSQL (`lock_timeout`; a wait past it rolls the
+ *   transaction back and throws `ClaimBlocked`, the row as it was):
  *   1. it refuses a row that is gone, sent, failed, freshly claimed or not due yet (the planner may have moved it
  *      after the list was read) and changes nothing;
  *   2. it settles a stale claim (below);
@@ -49,8 +53,12 @@ use Illuminate\Support\LazyCollection;
  *      holds it is left alone; else it sets `claimed_at` and answers true.
  *
  *   Two workers claiming one row: the second waits for the lock and finds it claimed. The moment of the claim is the
- *   caller's, else now: the delivery job passes one for all items of a send, so the items of a digest that a claim
- *   moves (a deferral, a quiet hold) keep one release time, their group key, though their claims straddle a second.
+ *   caller's, else now, to the second (as both databases store `claimed_at`): the claim's token, which every mark
+ *   below compares. The delivery job claims a send's items through `claimSend()` at one moment, so the items of a
+ *   digest that a claim moves (a deferral, a quiet hold) keep one release time, their group key, though their claims
+ *   straddle a second; when one of them throws `ClaimBlocked`, the claims the send took already are given back
+ *   (unclaimed, their release time, attempts and kind as they were, their ledger claims released), so the next run
+ *   claims the slot whole.
  * - At most once (DEC-114): the delivery job calls `markSending()` for the items of a send right before it hands them
  *   to the sender, so `sending_at` tells a run that died before its send from one that died during or after it. A
  *   stale claim without `sending_at` sent nothing: its ledger row is its own (the outbox and the ledger are unique on
@@ -58,7 +66,9 @@ use Illuminate\Support\LazyCollection;
  *   an item that is ineligible now does not leave its ledger row behind — and the row is claimed again like any other.
  *   A stale claim with `sending_at` may have left: it is failed as `unknown_outcome`, its ledger row stays (the listing
  *   counts as delivered) and it is never sent again. `markUnknownOutcome()` does the same for a send that ended in an
- *   exception the sender gives no meaning to.
+ *   exception the sender gives no meaning to. `markSending()` stamps only the rows still claimed at the send's moment
+ *   and not stamped yet, locked in id order, and answers their ids: should a run's claim still go stale while the run
+ *   lives, and another run claim the row again, the first run finds nothing of it to send.
  * - `markSent()` sets `sent_at` and stores the chat and message on the ledger row. `markFailed()`: permanent sets
  *   `failed_at`; transient clears the claim, counts an attempt and moves `release_at` from now by
  *   `delivery.retry_minutes` (1, 5, then 15 minutes), and the attempt `delivery.max_attempts` (the fifth) is permanent.
@@ -66,10 +76,11 @@ use Illuminate\Support\LazyCollection;
  *   the caller passes, else now: the delivery job passes one moment for all items of a send, so a digest keeps one
  *   release time (its group key) though its marks straddle a second. All three release the ledger
  *   claim (`DeliveryLedger::release()`, only while no message exists), so the next claim of the row is no duplicate,
- *   and keep the reason in `fail_reason` (32 characters). They act only on a row this outbox claimed (`claimed_at`
- *   set, neither sent nor failed), so a call for an unclaimed row never releases another sender's claim — a starter of
- *   WP-54 — of the same listing. Every write that sets or clears a claim clears `sending_at` too, except the unknown
- *   outcome, which keeps it as the moment the send began.
+ *   and keep the reason in `fail_reason` (32 characters). They and `markSent()` act only on a row still claimed at the
+ *   run's moment (`claimed_at` equal to it, neither sent nor failed), so a call for an unclaimed row never releases
+ *   another sender's claim — a starter of WP-54 — of the same listing, and a run never marks a row another run claimed
+ *   again. Every write that sets or clears a claim clears `sending_at` too, except the unknown outcome, which keeps it
+ *   as the moment the send began.
  * - `drop()` deletes the unsent rows a lifecycle listener or `radar:prune` gives up, locked in id order; a stale claim
  *   among them without `sending_at` releases its ledger row first, one with it keeps the row (at most once).
  */
@@ -83,6 +94,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
     /** How long an item of a user the access gate does not admit (paused, closed mode, no seat) waits. */
     private const int ACCESS_DEFER_SECONDS = 900;
+
+    /** PostgreSQL's SQLSTATE of a lock wait past `lock_timeout`. */
+    private const string LOCK_TIMEOUT = '55P03';
 
     public function __construct(
         private DeliveryLedger $ledger,
@@ -124,7 +138,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
     public function claim(OutboxItem $item, ?CarbonImmutable $now = null): bool
     {
-        $now = ($now ?? CarbonImmutable::now())->utc();
+        $now = self::token($now ?? CarbonImmutable::now());
         $user = User::query()->find($item->userId);
 
         if ($user === null) {
@@ -136,7 +150,44 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         $access = $this->gate->decide($user)->state;
         $author = $this->eligibility->fileAuthor($user, $item->listing->number);
 
+        try {
+            return $this->claimRow($item, $user, $quiet, $access, $author, $now);
+        } catch (PDOException $failure) {
+            if (SqlState::of($failure) === self::LOCK_TIMEOUT) {
+                throw new ClaimBlocked($item->id, $failure);
+            }
+
+            throw $failure;
+        }
+    }
+
+    public function claimSend(array $items, CarbonImmutable $now): array
+    {
+        $now = self::token($now);
+        $claimed = [];
+
+        foreach ($items as $item) {
+            try {
+                if ($this->claim($item, $now)) {
+                    $claimed[] = $item;
+                }
+            } catch (ClaimBlocked $blocked) {
+                foreach ($claimed as $taken) {
+                    $this->giveBack($taken, $now);
+                }
+
+                throw $blocked;
+            }
+        }
+
+        return $claimed;
+    }
+
+    /** The claim's transaction (steps 1–7 of the class), its lock waits bounded on PostgreSQL. */
+    private function claimRow(OutboxItem $item, User $user, QuietWindow $quiet, AccessState $access, ?string $author, CarbonImmutable $now): bool
+    {
         return DB::transaction(function () use ($item, $user, $quiet, $access, $author, $now): bool {
+            self::boundLockWaits();
             $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();
 
             if ($row === null || $row->user_id !== $user->id || $row->sent_at !== null || $row->failed_at !== null || $row->isFreshlyClaimed($now) || $row->release_at->greaterThan($now)) {
@@ -192,35 +243,45 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
-    public function markSending(array $items): void
+    public function markSending(array $items, CarbonImmutable $claimedAt): array
     {
         if ($items === []) {
-            return;
+            return [];
         }
 
-        RadarOutboxItem::query()->whereKey(array_map(fn (OutboxItem $item): int => $item->id, $items))
-            ->whereNotNull('claimed_at')->whereNull('sent_at')->whereNull('failed_at')
-            ->update(['sending_at' => CarbonImmutable::now()->utc()]);
+        $ids = array_map(fn (OutboxItem $item): int => $item->id, $items);
+
+        return DB::transaction(function () use ($ids, $claimedAt): array {
+            $mine = array_values(RadarOutboxItem::query()->whereKey($ids)->where('claimed_at', self::token($claimedAt))
+                ->whereNull('sending_at')->whereNull('sent_at')->whereNull('failed_at')
+                ->orderBy('id')->lockForUpdate()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+
+            if ($mine !== []) {
+                RadarOutboxItem::query()->whereKey($mine)->update(['sending_at' => CarbonImmutable::now()->utc()]);
+            }
+
+            return $mine;
+        });
     }
 
-    public function markUnknownOutcome(OutboxItem $item, ?CarbonImmutable $now = null): void
+    public function markUnknownOutcome(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void
     {
-        $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now): void {
+        $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now): void {
             $this->failUnknown($row, $now);
         });
     }
 
-    public function markSent(OutboxItem $item, int $chatId, int $messageId): void
+    public function markSent(OutboxItem $item, int $chatId, int $messageId, CarbonImmutable $claimedAt): void
     {
-        $this->whileClaimed($item, null, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($chatId, $messageId): void {
+        $this->whileClaimed($item, $claimedAt, null, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($chatId, $messageId): void {
             $row->forceFill(['sent_at' => $now])->save();
             $this->ledger->attachMessage($user, $row->listing_number, $chatId, $messageId);
         });
     }
 
-    public function markFailed(OutboxItem $item, string $reason, bool $permanent, ?CarbonImmutable $now = null): void
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void
     {
-        $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($reason, $permanent): void {
+        $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($reason, $permanent): void {
             $attempts = $row->attempts + 1;
             $reason = mb_substr($reason, 0, self::MAX_REASON);
 
@@ -240,28 +301,28 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
-    public function defer(OutboxItem $item, int $seconds, ?CarbonImmutable $now = null): void
+    public function defer(OutboxItem $item, int $seconds, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void
     {
-        $this->whileClaimed($item, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($seconds): void {
+        $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($seconds): void {
             $row->forceFill(['claimed_at' => null, 'sending_at' => null, 'release_at' => $now->addSeconds(max(1, $seconds))])->save();
             $this->ledger->release($user, $row->listing_number);
         });
     }
 
     /**
-     * Runs the change on the item's row, locked, when this outbox holds a claim on it: claimed, neither sent nor
-     * failed, and its user still there. The change gets the given moment, or now.
+     * Runs the change on the item's row, locked, when the run's claim still holds it: claimed at `$claimedAt` (to the
+     * second), neither sent nor failed, and its user still there. The change gets the given moment, or now.
      *
      * @param  callable(RadarOutboxItem, User, CarbonImmutable): void  $change
      */
-    private function whileClaimed(OutboxItem $item, ?CarbonImmutable $now, callable $change): void
+    private function whileClaimed(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now, callable $change): void
     {
         $now = ($now ?? CarbonImmutable::now())->utc();
 
-        DB::transaction(function () use ($item, $change, $now): void {
-            $row = RadarOutboxItem::query()->whereKey($item->id)->lockForUpdate()->first();
+        DB::transaction(function () use ($item, $claimedAt, $change, $now): void {
+            $row = RadarOutboxItem::query()->whereKey($item->id)->where('claimed_at', self::token($claimedAt))->lockForUpdate()->first();
 
-            if ($row === null || $row->claimed_at === null || $row->sent_at !== null || $row->failed_at !== null) {
+            if ($row === null || $row->sent_at !== null || $row->failed_at !== null) {
                 return;
             }
 
@@ -305,6 +366,40 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
             return (int) RadarOutboxItem::query()->whereKey($locked->modelKeys())->delete();
         });
+    }
+
+    /**
+     * Gives the run's claim of the item back before anything was handed to the sender: unclaimed, its release time and
+     * attempts as they were, its ledger claim released — so the next run claims it with the rest of its slot.
+     */
+    private function giveBack(OutboxItem $item, CarbonImmutable $claimedAt): void
+    {
+        $this->whileClaimed($item, $claimedAt, null, function (RadarOutboxItem $row, User $user): void {
+            if ($row->sending_at !== null) {
+                return;
+            }
+
+            $row->forceFill(['claimed_at' => null])->save();
+            $this->ledger->release($user, $row->listing_number);
+        });
+    }
+
+    /**
+     * Bounds the lock waits of the open transaction by `delivery.claim_lock_timeout_ms` on PostgreSQL (`lock_timeout`,
+     * local to the transaction): a wait past it fails with SQLSTATE `55P03` and rolls the transaction back. Nothing
+     * elsewhere (SQLite waits for no row lock).
+     */
+    private static function boundLockWaits(): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select set_config(?, ?, true)', ['lock_timeout', max(1, Config::integer('delivery.claim_lock_timeout_ms')).'ms']);
+        }
+    }
+
+    /** The moment as the claim's token: UTC, to the second, as both databases store `claimed_at`. */
+    private static function token(CarbonImmutable $moment): CarbonImmutable
+    {
+        return $moment->utc()->startOfSecond();
     }
 
     /** Releases the row again the seconds after the moment, unclaimed and unfailed, without an attempt. */
