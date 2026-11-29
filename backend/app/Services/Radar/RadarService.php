@@ -12,6 +12,7 @@ use App\Exceptions\Radar\RadarLimit;
 use App\Exceptions\Radar\RadarsDisabled;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\Radar;
+use App\Models\RadarFilterSet;
 use App\Models\User;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowOption;
@@ -24,7 +25,9 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Throwable;
+use UnexpectedValueException;
 
 /**
  * Every change of a radar, for the API and the bot alike (WP-45; tasks `KV-BE-100`, `KV-BE-103`, `KV-BE-104`). Each
@@ -70,13 +73,15 @@ use Throwable;
  *    change carry none. New filters and a relax forget the radar's remembered set inside the lock, a delete after it;
  *    a set is applied only for the search it was offered for (`RadarRelaxOptions::searchKey()`).
  *
- * `update` replaces the filters and keeps `active`; `setActive(false)` sets `paused_at`. A write that switches a radar
- * on — `created`, `reactivated`, `setActive(true)` — stamps `activated_at`, and no other write does (the poller's idle
- * test, WP-46). The locale and currency of a starter and of the options are the write's, else the user's settings, else
- * `ru` and `USD`. Whatever fails after the commit — the starter, the options, forgetting the remembered set — the write
- * stands, answers normally with an empty starter or no options and is announced: `RadarSaved` is dispatched after the
- * reads, `RadarDeleted` inside the delete's transaction (both fire on commit). No filters text and no author key is
- * logged (SEC-REQ-047).
+ * `update` replaces the filters and keeps `active`; `setActive(false)` sets `paused_at`. A write that makes a radar
+ * active for a filter set stamps `activated_at` (the poller's idle test, WP-46): one that switches it on — `created`,
+ * `reactivated`, `setActive(true)` — and a replace (`update`, `relax`) that moves an active radar into another set
+ * (`RadarFilterSet::keyFor()` of its filters changes). A save that keeps the set, a mode change, an unhide and any
+ * write to a paused radar stamp nothing. The locale and currency of a starter and of the options are the write's, else
+ * the user's settings, else `ru` and `USD`. Whatever fails after the commit — the starter, the options, forgetting the
+ * remembered set — the write stands, answers normally with an empty starter or no options and is announced:
+ * `RadarSaved` is dispatched after the reads, `RadarDeleted` inside the delete's transaction (both fire on commit). No
+ * filters text and no author key is logged (SEC-REQ-047).
  */
 final readonly class RadarService
 {
@@ -356,8 +361,10 @@ final readonly class RadarService
             throw new RadarDuplicate;
         }
 
+        $entered = $current->active && self::filterSetKey($current) !== RadarFilterSet::keyFor($filters);
+
         try {
-            $current->forceFill([...Radar::filterAttributes($filters), 'relax_code' => $relaxCode])->save();
+            $current->forceFill([...Radar::filterAttributes($filters), 'relax_code' => $relaxCode, ...($entered ? ['activated_at' => now()] : [])])->save();
         } catch (UniqueConstraintViolationException $e) {
             throw new RadarDuplicate(previous: $e);
         }
@@ -365,6 +372,16 @@ final readonly class RadarService
         $this->forgetOptions($current);
 
         return [$current, true];
+    }
+
+    /** The filter-set key of the radar's stored filters (WP-46), or null when they do not read. */
+    private static function filterSetKey(Radar $radar): ?string
+    {
+        try {
+            return RadarFilterSet::keyFor($radar->searchFilters());
+        } catch (UnexpectedValueException|InvalidArgumentException) {
+            return null;
+        }
     }
 
     /**

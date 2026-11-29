@@ -75,8 +75,9 @@ class Radar extends Model
     }
 
     /**
-     * When the radar last became active: `activated_at`, written only when it is switched on (created, answered as a
-     * paused twin, resumed), else `created_at` for a radar written before that column (WP-46).
+     * When the radar last became active for its filter set: `activated_at`, written only when it is switched on
+     * (created, answered as a paused twin, resumed) or moved, active, into another filter set by new filters, else
+     * `created_at` for a radar written before that column (WP-46).
      */
     public function activatedAt(): CarbonImmutable
     {

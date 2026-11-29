@@ -39,13 +39,14 @@ use Illuminate\Support\Facades\Config;
  *    in 5) the watermark (`watermark_at`); nothing is matched — the past is the starter's (WP-45). A set that was idle
  *    is baselined again the same way: kept while none of its radars was active (paused overnight, before `radar:prune`
  *    came), its ring and watermark are stale, and a catch-up would send up to three pages published meanwhile. Idle
- *    means: every active radar of the set became active (`Radar::activatedAt()`: created, answered as a paused twin or
- *    switched on again) more than two intervals after the last poll — no radar of it stayed active through the gap —
- *    whatever `failures` holds, so a set paused while it was failing is baselined too. Decided here, from the radars'
- *    own writes, and not when the radar is saved: `radar:poll` may move the set before the listener of the save runs.
- *    A save that switches no radar on (its mode, its hidden listings shown again) is no resume, so a set the budget
- *    starved, a stop of `radar:poll` held back or an outage backed off keeps its ring and catches up though its radar
- *    is saved meanwhile; so does a set whose other radar stayed on.
+ *    means: every active radar of the set became active for it (`Radar::activatedAt()`: created, answered as a paused
+ *    twin, switched on again, or moved into this set by new filters while active) more than two intervals after the
+ *    last poll — no radar of it stayed active through the gap — whatever `failures` holds, so a set paused while it
+ *    was failing is baselined too, and so is an idle set an active radar enters. Decided here, from the radars' own
+ *    writes, and not when the radar is saved: `radar:poll` may move the set before the listener of the save runs. A
+ *    save that keeps a radar's set (its mode, its hidden listings shown again, filters within the same search) is no
+ *    resume, so a set the budget starved, a stop of `radar:poll` held back or an outage backed off keeps its ring and
+ *    catches up though its radar is saved meanwhile; so does a set whose other radar stayed on.
  * 4. Later polls: a listing is new when its number is not in the ring (`seen_numbers`) and it was posted after the
  *    watermark less `radar.watermark_tolerance` (30 minutes) — or either time is unknown. The ring alone holds only
  *    what was ever on page one, so an older listing that moves up into page one when newer ones are withdrawn, rented

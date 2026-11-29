@@ -14,6 +14,7 @@ use App\Models\UserSetting;
 use App\Services\Delivery\FilterSetRegistry;
 use App\Services\Radar\RadarService;
 use App\Services\Search\ListingQuery;
+use App\Services\Search\SearchFilters;
 use App\Services\Sources\Legacy\LegacyLimiter;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Sources\SourceContext;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeListingSource;
+use Tests\Support\FilterArrays;
 use Tests\Support\SimulatedQueryFailure;
 
 /*
@@ -367,6 +369,26 @@ it('baselines again a set whose only radar was paused and is switched on again, 
         ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
         ->and($this->set->fresh()?->failures)->toBe(0);
 })->with(['failing when it was paused' => 2, 'healthy when it was paused' => 0]);
+
+it('baselines again an idle set that an active radar enters by new filters, since for that set the radar has just become active', function (): void {
+    config(['radar.creation_enabled' => true]);
+    $this->radar->forceFill(['active' => false, 'paused_at' => '2026-11-26 15:00:00'])->save();
+    $mover = Radar::factory()->filters(['price_max' => 650])->create(['created_at' => '2026-11-01 00:00:00']);
+    $this->set->forceFill(['seen_numbers' => [100001], 'watermark_at' => '2026-11-26 15:00:00', 'baseline_at' => '2026-11-20 00:00:00', 'last_polled_at' => '2026-11-26 15:00:00'])->save();
+    Date::setTestNow('2026-11-27 04:59:00');
+    app(RadarService::class)->update($mover->user, $mover, SearchFilters::fromNormalised(FilterArrays::defaults(['price_max' => 700])), null);
+    Date::setTestNow('2026-11-27 05:00:00');
+    $this->source->withPages([
+        100004 => postedAt('2026-11-27T04:00:00Z'),
+        100003 => postedAt('2026-11-27T03:00:00Z'),
+        100001 => postedAt('2026-11-26T15:00:00Z'),
+    ]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([])
+        ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 05:00:00');
+});
 
 it('keeps the ring of a set backing off through an outage while its only radar is merely saved, and catches it up', function (Closure $save): void {
     config(['radar.creation_enabled' => true]);

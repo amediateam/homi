@@ -843,3 +843,21 @@ it('stamps activated_at on every write that switches a radar on, and on no other
         ->and($at($reactivated))->toBe('2026-11-27 05:10:00')
         ->and($at($paused))->toBe('2026-11-27 05:10:00');
 });
+
+it('stamps activated_at when a write moves an active radar into another filter set, and not for the same set or a paused radar (WP-46)', function (): void {
+    $at = fn (Radar $radar): ?string => $radar->fresh()?->activated_at?->toDateTimeString();
+    Date::setTestNow('2026-11-27 05:00:00');
+    $active = $this->service->create($this->user, radarFilters(['price_max' => 700]), radarContext())->radar;
+    $paused = Radar::factory()->for($this->user)->filters(['price_max' => 800])->paused()->create();
+
+    Date::setTestNow('2026-11-27 05:10:00');
+    $this->service->update($this->user, $active, radarFilters(['price_max' => 700, 'posted_days' => 7]), null);
+    expect($at($active))->toBe('2026-11-27 05:00:00');
+
+    $this->service->update($this->user, $paused, radarFilters(['price_max' => 850]), null);
+    expect($at($paused))->toBeNull();
+
+    Date::setTestNow('2026-11-27 05:20:00');
+    $this->service->update($this->user, $active->fresh() ?? $active, radarFilters(['price_max' => 750]), null);
+    expect($at($active))->toBe('2026-11-27 05:20:00');
+});
