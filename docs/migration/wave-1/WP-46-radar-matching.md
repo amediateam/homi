@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | REVIEW (`feat/wp-46-radar-matching`) |
+| Status | WAITING (merged in #142, Horizon #141, env keys #140; the four migrations on the servers pending; DEC-114, DEC-115) |
 | Depends on | WP-45 |
 | Size | about 2 600 changed lines, L |
 | Behaviour reference | `25` §5 (matching and delivery planning), §4.5 (limits); `24` §8.3 (RK-25); `15` §3.5, §3.6 rows 6–9, §3.10 (time zones); `16` SEC-REQ-014, SEC-REQ-029; tasks `tasks/backend/KV-BE-108-radar-match-job.md` (exclusions, one delivery per user), `KV-BE-109-delivery-ledger.md` (claim and release), `KV-BE-110-delivery-planner.md` (quiet hours, digest slots), `KV-BE-111-radar-lifecycle-listeners.md` (what drops pending items). The SQL match predicate of `KV-BE-107` is not built in Wave 1; `backend/config/horizon.php` (queues) |
@@ -550,12 +550,16 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
 - A fix round of 18 items.
 - A narrow re-review with 35 probes on SQLite, PostgreSQL and Redis: 0 high, 8 medium, 10 low, 9 info. It found that
   a claim blocked on a lock past the claim timeout let two runs send one item; probe F3b proved it.
-- A second fix round of 15 items and 2 follow-ups. Each fix came with a test that failed before it.
+- A second fix round of 15 items and 2 follow-ups. Each fix came with a test that failed before it, as the fix agents
+  report.
+- The integrator's own checks on `607f635d`:
+  - the re-review's race probes: 13 passed, while F3b, F4 and the two seat cases flipped;
+  - a mutation of the at-most-once token in `markSending()`: 2 tests went red.
 - The fix agent re-ran the re-review's probes on the fixed code (its report, not re-run by the integrator):
   - the defect probes of the fixed items flipped;
   - the two D probes now trip the new guard;
   - B-fix8's control and F1 fail on changed setup and signatures;
-  - B2's two probes stand (left, item 7 of the Handoff).
+  - B2's two probes stand (left, item 8 of the Handoff).
 - What was left is in the Handoff.
 
 ## Handoff
@@ -587,15 +591,22 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
    - `reason` is a short code of at most 32 characters, never Telegram's text.
    - The HTTP timeout is well under the job's 50 s.
 4. **WP-54 (the starter list)** claims its listings with origin `starter`. The ledger never releases such a claim.
-5. **WP-47 (erasure):**
+5. **Every later writer of `listing_refs`** (WP-84, WP-86, any native filer) must keep one rule. The claim skips the
+   author card read of a listing that has a `listing_refs` row.
+   - So a row may come only from a full card read (`ListingRefs::remember()`, with the author it knew) or as merged
+     (`markMerged()`, which the claim refuses). `markGone()` only updates a row.
+   - A grep on 2026-11-29 found only these three writers, all called from `LegacyListingSource`.
+   - A filer that writes a row without reading the author would let a blocked author's fresh listing pass the claim
+     unchecked.
+6. **WP-47 (erasure):**
    - `radar_deliveries` and `radar_outbox` have a user link.
    - A user's deletion must lock the user before the radars, the order of the fan-out (S-F7).
    - A claim or a mark locks the outbox row before `users`, so an erasure must not lock `users` and then an outbox
      row.
-6. **The legacy owner:** confirm what `posted_at` is and how `sort=new` orders the feed. The watermark (AM-135)
+7. **The legacy owner:** confirm what `posted_at` is and how `sort=new` orders the feed. The watermark (AM-135)
    assumes that a listing's posting time is close to when the feed shows it. A collector more than
    `radar.watermark_tolerance` (30 minutes) behind loses its listings; raise the key if so.
-7. **Left from the reviews:**
+8. **Left from the reviews:**
    - S-F5: a chunked fan-out job per listing. Today a listing that reaches thousands of users is fanned out inside one
      60 s poll; `fanout_warn` logs it.
    - P-G4: an outbox row records one radar. Pausing or deleting that radar drops a listing another active radar of
