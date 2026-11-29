@@ -322,6 +322,21 @@ it('sends at most 20 messages in one run and runs again a second later for the r
     Queue::assertPushed(DeliverRadarItems::class, 1);
 });
 
+it('starts no send after 30 s of its run and runs again a second later for the rest', function (): void {
+    $rows = array_map(fn (int $n): RadarOutboxItem => deliveryRow($this->radar, 100000 + $n, '2026-11-27 04:'.str_pad((string) $n, 2, '0', STR_PAD_LEFT).':00'), range(1, 5));
+    DB::listen(function (QueryExecuted $query): void {
+        if (str_starts_with($query->sql, 'update "radar_outbox" set "sent_at"')) {
+            Date::setTestNow(now()->addSeconds(11));
+        }
+    });
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe(array_map(fn (RadarOutboxItem $row): array => ['card', $this->user->id, [$row->id]], array_slice($rows, 0, 3)))
+        ->and($rows[3]->fresh()?->claimed_at)->toBeNull();
+    Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 1);
+});
+
 it('puts at most 50 items in one digest; the rest of the slot leave in the next run, a second later', function (): void {
     $rows = array_map(fn (int $n): RadarOutboxItem => deliveryRow($this->radar, 100000 + $n, CarbonImmutable::parse('2026-11-26 20:00:00')->addSeconds($n)->toDateTimeString(), [
         'kind' => OutboxKind::QuietHold, 'release_at' => '2026-11-27 04:00:00',

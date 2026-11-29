@@ -42,10 +42,12 @@ use Throwable;
  *   fails the job (one try) for the failed-jobs record.
  *
  * A run is bounded: at most `delivery.sends_per_run` (20) sends, each one card or one digest of at most
- * `delivery.digest_max_items` (50) items, the oldest matches first. When more is due than one run takes — further sends,
- * or the rest of a large slot, which stays due as it is — the job dispatches itself again with a delay of a second,
- * so a user's backlog never runs into the timeout (a run killed there would leave claims to settle as unknown
- * outcomes).
+ * `delivery.digest_max_items` (50) items, the oldest matches first, and no send is started once the run is 30 s old
+ * (of its 50). When more is due than one run takes — further sends, or the rest of a large slot, which stays due as it
+ * is — the job dispatches itself again with a delay of a second. The bounds keep a user's backlog short of the timeout
+ * as a rule, not always: a send started just before 30 s whose claims each read a card can still reach it. A run
+ * killed there leaves stale claims, which the next claims settle — the stamped ones as unknown outcomes, the others
+ * claimed again — so nothing leaves twice (DEC-114).
  *
  * Right before the sender is called, `markSending()` stamps the items of the send still claimed at its moment, in one
  * statement, and the send carries only those (none left: skipped). A run that dies before that leaves stale claims
@@ -82,6 +84,9 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /** How long after a claim that waited past its lock timeout the run is dispatched again (s). */
     private const int BLOCKED_RETRY_SECONDS = 5;
+
+    /** After how many seconds of its 50 a run starts no further send, and dispatches itself again for the rest. */
+    private const int TIME_BUDGET_SECONDS = 30;
 
     /** How long the user's delivery lock may outlive a run that died (s): longer than the job's timeout. */
     private const int LOCK_SECONDS = 60;
@@ -129,7 +134,8 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        ['sends' => $sends, 'more' => $more] = self::sends($outbox->dueFor($user, CarbonImmutable::now()), max(1, Config::integer('delivery.digest_max_items')));
+        $started = CarbonImmutable::now();
+        ['sends' => $sends, 'more' => $more] = self::sends($outbox->dueFor($user, $started), max(1, Config::integer('delivery.digest_max_items')));
         $budget = max(1, Config::integer('delivery.sends_per_run'));
 
         if (count($sends) > $budget) {
@@ -138,6 +144,12 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         foreach ($sends as $items) {
+            if ($started->diffInSeconds(CarbonImmutable::now()) >= self::TIME_BUDGET_SECONDS) {
+                $more = true;
+
+                break;
+            }
+
             $moment = CarbonImmutable::now()->utc()->startOfSecond();
 
             try {
