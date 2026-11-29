@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28 (WP-45 radars merged as #136 `77a2e97`, env #135 `7d83353`; DEC-113; WP-44 merged as #134 `05d4b35`)
+updated: 2026-11-29 (WP-46 radar matching merged as #142 `c58b956`, Horizon #141 `59369dc`, env #140 `03a03cc`; DEC-114, DEC-115; WP-45 merged as #136 `77a2e97`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -149,7 +149,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     `radar_hide_rules`, both cascading; `config/radar.php` with `max` 10, `max_total` 50 (DEC-113),
     `preview_max_rounds` 10 and the switches `creation_enabled`, `require_chat`, `starter_enabled` (blank = off).
   - **`App\Services\Radar`:** `RadarService` (switch → owner → `no_chat` → per-user lock → twin → limits; `find()` is
-    the one lookup; `RadarSaved` / `RadarDeleted` after commit), `StarterSelector` (null `DeliveredSet` until WP-46),
+    the one lookup; `RadarSaved` / `RadarDeleted` after commit), `StarterSelector` (`DeliveredSet` bound to WP-46's `DeliveryLedger`),
     `RadarRelaxOptions` (the remembered set `{for, options}` under `radar:<id>:options`), `RadarHideRuleService`,
     `RadarPreviews` (shared part per filters, `posted_days`, polygon, locale, currency, 120 s), `FoundAskPolicy`;
     `RadarPolicy`; `ListingSummary::toArray()` and `SearchFilters::polygonDigest()`; hint texts in `backend/lang/*/radar.php`.
@@ -158,6 +158,24 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     every write but delete refuses, in the middleware and in the service.
   - **Tests:** `php artisan test --compact` → 3 977 tests, 3 947 passed, 30 skipped; on PostgreSQL 3 977 passed; the
     Pgsql suite 30 passed (on `206a5d5`, the integrator's run); CI #136 green (e2e attempt 2 after KI-63).
+
+- **WP-46 (merged as #142 `c58b956`, Horizon `supervisor-radar` #141 `59369dc`, env keys #140 `03a03cc`; not deployed —
+  its four migrations run before the code):**
+  - **Tables:** `radar_filter_sets` (key = sha256 of `filters_hash` and the polygon as drawn, AM-133; ring, watermark
+    AM-135, back-off), `radar_deliveries` (the delivered set, numbers only, kept for good), `radar_outbox` (with
+    `sending_at`, DEC-114, and `author_checks`); `radars.activated_at` (`2026_11_29_000335`).
+  - **`App\Services\Delivery`:** `FilterSetRegistry`, `RadarMatcher` (fan-out, one transaction per pair, pair failures
+    isolated except database outages), `DeliveryLedger` (replaces `NullDeliveredSet`), `DeliveryPlanner` (Asia/Tashkent
+    wall clock, stored UTC), `DatabaseRadarOutbox` (claim with every exclusion again, the access gate's read-only
+    `AccessGate::peek()` — DEC-115 —, quiet hours, the author card of an unfiled listing; at most once with the claim
+    moment as token and `lock_timeout`), contracts `RadarOutbox` / `RadarSender` (`NullRadarSender` bound until WP-57).
+  - **Jobs and commands:** `PollFilterSet` (queue `radar`), `DeliverRadarItems` (queue `notifications`, one run per
+    user, 20 sends / 30 s per run); `radar:poll`, `radar:release` (every minute), `radar:prune` (04:10 Tashkent),
+    `radar:status`; four listeners on `default`. `RADAR_MATCHING_ENABLED` off (default) stops polling and delivery;
+    the poller never runs on `stub` or `legacy.fake` (AM-136).
+  - **Tests:** on `607f635d` (the branch rebased on `af254d8`, the integrator's run): SQLite 4 395 tests, 4 359 passed,
+    36 skipped; PostgreSQL 4 395 passed; Pgsql suite 36 passed; `openapi:check` exit 0; CI #142 green (ci 4m15s,
+    e2e 32m29s, first attempt).
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.4.5 × 3 apps on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
