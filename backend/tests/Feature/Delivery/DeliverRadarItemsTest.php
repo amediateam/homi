@@ -489,9 +489,10 @@ it('holds the user\'s delivery lock while it runs and releases it when done', fu
 
 /**
  * Points the card feature at a fake legacy source for a user who blocked an author: `$answer` decides each read by the
- * number — a throwable, or the author key the read files in `listing_refs`, as the legacy driver does.
+ * number — a throwable, or the author key the read files in `listing_refs`, as the legacy driver does (null: a card
+ * without an author, filed without a key). The fake caches nothing, so every read reaches it.
  *
- * @param  Closure(int): (Throwable|string)  $answer
+ * @param  Closure(int): (Throwable|string|null)  $answer
  */
 function deliveryCards(User $user, Closure $answer): FakeListingSource
 {
@@ -508,7 +509,7 @@ function deliveryCards(User $user, Closure $answer): FakeListingSource
             throw $result;
         }
 
-        ListingRef::factory()->ofAuthor($result)->create(['listing_number' => $number, 'author_key' => $result]);
+        ListingRef::factory()->create(['listing_number' => $number, 'author_key' => $result, 'author_kind' => $result === null ? null : 'phone']);
 
         return ListingDetails::fromArray(ListingArrays::details(['number' => $number]));
     };
@@ -533,6 +534,25 @@ it('postpones the whole digest from one moment while a card of it cannot be read
 
     expect($this->sender->sent())->toBe([['digest', $this->user->id, rowIds($rows)]])
         ->and(RadarOutboxItem::query()->pluck('author_checks')->unique()->all())->toBe([0]);
+});
+
+it('reads no card again whose listing a read filed already, without an author, so a waiting digest is not starved', function (): void {
+    $reads = [];
+    $source = deliveryCards($this->user, function (int $number) use (&$reads): ?Throwable {
+        $minute = now()->format('H:i');
+        $reads[$minute] = ($reads[$minute] ?? 0) + 1;
+
+        return $reads[$minute] > 2 ? new LegacyBusy : null;
+    });
+    $rows = heldRows($this->radar, [100001, 100002, 100003, 100004, 100005], '2026-11-27 03:00:00');
+
+    foreach (['05:00:00', '05:01:00', '05:02:00'] as $at) {
+        Date::setTestNow('2026-11-27 '.$at);
+        deliverRadarItems($this->user->id);
+    }
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, rowIds($rows)]])
+        ->and(array_map(fn (array $call): int => $call[1], $source->callsOf('details')))->toBe([100001, 100002, 100003, 100003, 100004, 100005, 100005]);
 });
 
 it('fails as author_unchecked the one item of a digest whose card keeps failing for a reason of its own, and sends the rest as one digest', function (): void {
