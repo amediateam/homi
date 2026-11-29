@@ -35,6 +35,7 @@ use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\FakeListingSource;
@@ -455,6 +456,28 @@ it('defers an item by 15 minutes, without an attempt, while the access gate does
     'private mode, no admission' => [fn (User $user) => config(['access.mode' => 'private'])],
     'invite mode, no admission' => [fn (User $user) => config(['access.mode' => 'invite'])],
 ]);
+
+it('claims an item of a user without a grant in open mode with a seat limit without admitting him, and touches no cached decision', function (): void {
+    config(['access.mode' => 'open', 'access.max_seats' => 5]);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue()
+        ->and(AccessGrant::query()->whereKey($this->user->id)->exists())->toBeFalse()
+        ->and(Cache::has('access:decision:'.$this->user->id))->toBeFalse();
+});
+
+it('defers an item by 15 minutes, without an attempt, while every seat is taken, and admits nobody', function (): void {
+    config(['access.mode' => 'open', 'access.max_seats' => 1]);
+    AccessGrant::factory()->create();
+    $row = outboxRow($this->radar, ['release_at' => '2026-11-27 04:00:00']);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 05:15:00')
+        ->and($row->fresh()?->attempts)->toBe(0)
+        ->and($row->fresh()?->failed_at)->toBeNull()
+        ->and(AccessGrant::query()->whereKey($this->user->id)->exists())->toBeFalse()
+        ->and(RadarDelivery::query()->count())->toBe(0);
+});
 
 it('claims an item of an admitted user in private mode, and of a team account while the service is paused', function (): void {
     config(['access.mode' => 'private']);

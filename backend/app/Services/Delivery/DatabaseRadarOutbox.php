@@ -30,11 +30,12 @@ use PDOException;
  *   database's clock (`DatabaseClock`), the other methods use the worker's.
  * - `claim()` first reads, outside any transaction, what may write or call out: the switches of `DeliveryEligibility`
  *   (`prepare()`), the user's quiet window (`SettingsService`: a user without settings gets his default row), the
- *   access gate's decision (`AccessGate::decide()`, the gate of the API middleware: it may admit a seat) and, for a user
- *   who blocked an author, the card of a listing HOMI never filed (`DeliveryEligibility::fileAuthor()`), so the block
- *   applies to a listing seconds old. Then, in one transaction with the row locked (`FOR UPDATE` on PostgreSQL), its
- *   lock waits bounded by `delivery.claim_lock_timeout_ms` on PostgreSQL (`lock_timeout`; a wait past it rolls the
- *   transaction back and throws `ClaimBlocked`, the row as it was):
+ *   access gate's decision without admitting a seat (`AccessGate::peek()`: it writes no grant and keeps out of the API
+ *   middleware's cached decision) and, for a user who blocked an author, the card of a listing HOMI never filed
+ *   (`DeliveryEligibility::fileAuthor()`), so the block applies to a listing seconds old. Then, in one transaction with
+ *   the row locked (`FOR UPDATE` on PostgreSQL), its lock waits bounded by `delivery.claim_lock_timeout_ms` on
+ *   PostgreSQL (`lock_timeout`; a wait past it rolls the transaction back and throws `ClaimBlocked`, the row as it
+ *   was):
  *   1. it refuses a row that is gone, sent, failed, freshly claimed or not due yet (the planner may have moved it
  *      after the list was read) and changes nothing;
  *   2. it settles a stale claim (below);
@@ -42,9 +43,9 @@ use PDOException;
  *   4. an ineligible row (`DeliveryEligibility::check()`, or a card the source does not know) is failed as
  *      `ineligible`;
  *   5. a row whose unfiled card could not be read now waits 60 s, and a row of a user the gate does not admit — the
- *      service paused (DEC-60, team accounts aside), a closed mode without admission, no seat left, no chat while the
- *      gate requires one — 15 minutes, both without an attempt; a blocked user is the eligibility's `access_blocked`,
- *      read fresh;
+ *      service paused (DEC-60, team accounts aside), a closed mode without admission, no seat left (`full`, whose
+ *      answer `accessWait()` keeps in one arm), no chat while the gate requires one — 15 minutes, both without an
+ *      attempt; a blocked user is the eligibility's `access_blocked`, read fresh;
  *   6. while the user's quiet hours hold the moment, the row is held until the window's end — an `instant` row as
  *      `quiet_hold`, neither failed nor claimed, its attempts kept — so a back-off, a deferral or a late run never
  *      sends inside quiet hours;
@@ -147,7 +148,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
         $this->eligibility->prepare();
         $quiet = $this->settings->get($user)->quietHours;
-        $access = $this->gate->decide($user)->state;
+        $access = $this->gate->peek($user)->state;
         $author = $this->eligibility->fileAuthor($user, $item->listing->number);
 
         try {
@@ -219,8 +220,10 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
                 return false;
             }
 
-            if ($access !== AccessState::Granted && $access !== AccessState::Blocked) {
-                $this->postpone($row, self::ACCESS_DEFER_SECONDS, $now);
+            $wait = self::accessWait($access);
+
+            if ($wait !== null) {
+                $this->postpone($row, $wait, $now);
 
                 return false;
             }
@@ -366,6 +369,22 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
 
             return (int) RadarOutboxItem::query()->whereKey($locked->modelKeys())->delete();
         });
+    }
+
+    /**
+     * How long an item waits for the gate's answer (`AccessGate::peek()`), or null when its claim goes on: `granted`
+     * goes on, and so does `blocked`, which the eligibility fails as `access_blocked`; the service paused, a closed mode
+     * without admission and no chat while the gate requires one wait 15 minutes. `full` — a user without a seat in
+     * `open` mode with `max_seats` — is the one arm whose answer is open (deliver, wait, or fail as `access_full`): it
+     * waits 15 minutes like a closed mode until the product decides.
+     */
+    private static function accessWait(AccessState $access): ?int
+    {
+        return match ($access) {
+            AccessState::Granted, AccessState::Blocked => null,
+            AccessState::Full => self::ACCESS_DEFER_SECONDS,
+            AccessState::Paused, AccessState::Private, AccessState::Invite, AccessState::Join => self::ACCESS_DEFER_SECONDS,
+        };
     }
 
     /**
