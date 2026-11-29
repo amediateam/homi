@@ -29,9 +29,10 @@ use Illuminate\Support\Facades\DB;
  * without admitting anyone: in `open` mode with `max_seats` a user without a grant is `granted` while the admitted
  * grants are fewer than the seats and `full` otherwise, counted without the seat lock; it writes no grant and neither
  * reads nor writes the cached decision, so a background job never takes a seat in a user's name (he takes one when he
- * opens the Mini App) and the API never sees a decision it did not make. A writer of a grant or of `bot_chat_state` calls `forget()`, so its change takes effect at once;
- * any other change takes effect within the two seconds. The cache key holds the internal user id, never a Telegram id.
- * A configuration value that cannot be read is the safe default, never an exception.
+ * opens the Mini App) and the API never sees a decision it did not make. A writer of a grant or of `bot_chat_state`
+ * calls `forget()`, so its change takes effect at once; any other change takes effect within the two seconds. The cache
+ * key holds the internal user id, never a Telegram id. A configuration value that cannot be read is the safe default,
+ * never an exception.
  */
 final class AccessGate
 {

@@ -32,10 +32,10 @@ use Illuminate\Support\Facades\DB;
  * | `digest`   | any                 | `digest`     | the next digest hour at or after the moment; the window's end when that hour is quiet |
  *
  * The window is half-open (its first hour is quiet, its end hour is not); a stored window of 24 hours (equal ends)
- * counts as off — `UserSettingsData` reads it as such, here and at the claim. A user without digest hours uses `delivery.default_digest_hours`; when that is empty
- * too, a digest match leaves at the moment. The instant cap of DEC-20 (`delivery.instant_cap_per_radar_per_hour`) is
- * undecided and not applied. Starter listings are not planned here: the bot's wizard (WP-54) sends them and claims
- * them in the ledger.
+ * counts as off — `UserSettingsData` reads it as such, here and at the claim. A user without digest hours uses
+ * `delivery.default_digest_hours`; when that is empty too, a digest match leaves at the moment. The instant cap of
+ * DEC-20 (`delivery.instant_cap_per_radar_per_hour`) is undecided and not applied. Starter listings are not planned
+ * here: the bot's wizard (WP-54) sends them and claims them in the ledger.
  *
  * `plan()` writes the row with an insert that ignores the unique (`user_id`, `listing_number`), so a retried or
  * duplicated match writes nothing. A second radar of the user matching the same listing changes the row only when the

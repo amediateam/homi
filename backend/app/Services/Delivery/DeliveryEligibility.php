@@ -47,19 +47,19 @@ use Throwable;
  * The item carries only the listing's number, channel and post, so the district code and the author key come from
  * `listing_refs` (and the channel too when the item has none). A listing seconds old usually has no row there yet (the
  * poller files none, and a summary carries no author key, DEC-52), so `fileAuthor()` makes sure of the author before
- * the claim of a user who blocked at least one author: outside any transaction, it reads the listing's card through
- * the card source (`source.listings.card`) in `SourceContext::system()` — the legacy driver files `listing_refs`, the
- * author key included, on a full card read, and caches the card per number — so `check()` then sees the key. Users
- * who blocked nobody, a listing filed already, a native listing (WP-86 files its own) and the stub driver cost no
- * read. A filed listing is one a full card read filed, with its author or with none the card knew, or one filed as
- * merged or gone, which `check()` refuses; so a card without an author is read once, not again at every claim of a
- * send that waits for another card (a later card that brings a key is seen only once something reads it again). It answers why the claim may not go on now: `listing_gone` when the card source does not know
- * the listing (the claim fails it as ineligible), `unavailable` when the card could not be read now (contention or an
- * outage: the claim defers the send rather than send it unchecked, never counted), `unreadable` when the card was
- * refused for a reason of its own (a contract error, any other throwable: deferred and counted, the tenth fails the
- * item as `author_unchecked`), else null — also when the read files no author key, which leaves nothing more to
- * check. The matcher (stage B) applies the same rules with the
- * listing's summary, and its author rule still reaches only a listing filed before the match.
+ * the claim of a user who blocked at least one author: outside any transaction, it reads the listing's card through the
+ * card source (`source.listings.card`) in `SourceContext::system()` — the legacy driver files `listing_refs`, the
+ * author key included, on a full card read, and caches the card per number — so `check()` then sees the key. Users who
+ * blocked nobody, a listing filed already, a native listing (WP-86 files its own) and the stub driver cost no read. A
+ * filed listing is one a full card read filed, with its author or with none the card knew, or one filed as merged or
+ * gone, which `check()` refuses; so a card without an author is read once, not again at every claim of a send that
+ * waits for another card (a later card that brings a key is seen only once something reads it again). It answers why
+ * the claim may not go on now: `listing_gone` when the card source does not know the listing (the claim fails it as
+ * ineligible), `unavailable` when the card could not be read now (contention or an outage: the claim defers the send
+ * rather than send it unchecked, never counted), `unreadable` when the card was refused for a reason of its own (a
+ * contract error, any other throwable: deferred and counted, the tenth fails the item as `author_unchecked`), else null
+ * — also when the read files no author key, which leaves nothing more to check. The matcher (stage B) applies the same
+ * rules with the listing's summary, and its author rule still reaches only a listing filed before the match.
  * The vote-marked rule is not in the claim paragraph of the design but in its acceptance list ("excluded at match and
  * at claim"), which this follows. Every query reads the given user's rows only; no author key is logged (author keys
  * are personal data).
