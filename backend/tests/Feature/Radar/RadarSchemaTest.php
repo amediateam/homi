@@ -42,7 +42,7 @@ it('creates the two tables with the columns of the design', function (string $ta
 })->with([
     'radars' => ['radars', [
         'id', 'user_id', 'active', 'mode', 'filters', 'filters_hash', 'city', 'deal', 'entry', 'relax_code', 'hidden_count',
-        'paused_at', 'created_at', 'updated_at',
+        'paused_at', 'activated_at', 'created_at', 'updated_at',
     ]],
     'radar_hide_rules' => ['radar_hide_rules', ['id', 'radar_id', 'kind', 'target', 'created_at']],
 ]);

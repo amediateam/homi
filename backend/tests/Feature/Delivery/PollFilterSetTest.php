@@ -2,6 +2,7 @@
 
 use App\Enums\AccessReason;
 use App\Enums\ListingSort;
+use App\Enums\RadarMode;
 use App\Events\Delivery\DeliveryDue;
 use App\Exceptions\AccessDenied;
 use App\Exceptions\Sources\SourceUnavailable;
@@ -11,6 +12,7 @@ use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\UserSetting;
 use App\Services\Delivery\FilterSetRegistry;
+use App\Services\Radar\RadarService;
 use App\Services\Search\ListingQuery;
 use App\Services\Sources\Legacy\LegacyLimiter;
 use App\Services\Sources\Legacy\LegacyListingSource;
@@ -277,12 +279,12 @@ it('moves the watermark only when the poll is done, so a poll that died leaves t
         ->and($this->set->fresh()?->seen_numbers)->toBe([100002, 100001]);
 });
 
-it('baselines again a set whose radars were all switched on or saved after it was last polled, though radar:poll moved it first', function (): void {
+it('baselines again a set whose radars were all switched on after it was last polled, though radar:poll moved it first', function (): void {
     Queue::fake([PollFilterSet::class]);
     $this->radar->forceFill(['active' => false, 'paused_at' => '2026-11-26 23:30:00', 'updated_at' => '2026-11-26 23:30:00'])->save();
     $this->set->forceFill(['seen_numbers' => [100001], 'baseline_at' => '2026-11-20 00:00:00', 'last_polled_at' => '2026-11-26 23:28:00', 'next_poll_at' => '2026-11-26 23:33:00'])->save();
 
-    $this->radar->forceFill(['active' => true, 'paused_at' => null, 'updated_at' => '2026-11-27 05:00:00'])->save();
+    $this->radar->forceFill(['active' => true, 'paused_at' => null, 'activated_at' => '2026-11-27 05:00:00', 'updated_at' => '2026-11-27 05:00:00'])->save();
     $this->artisan('radar:poll')->assertSuccessful();
     app(FilterSetRegistry::class)->sync($this->radar->fresh() ?? $this->radar);
     $this->source->withPages([100060, 100059, 100058], [100057, 100056, 100055], [100054, 100053, 100052]);
@@ -321,6 +323,81 @@ it('keeps the ring of a live set whose only radar was saved again within the int
     'polled 5 minutes ago' => [['last_polled_at' => '2026-11-27 04:55:00']],
     'failing for an hour' => [['last_polled_at' => '2026-11-27 04:00:00', 'failures' => 4]],
 ]);
+
+/**
+ * Three whole pages of 20 listings, all posted after a watermark of the day before, newest first.
+ *
+ * @return list<array<int, array<string, mixed>>>
+ */
+function nightPages(): array
+{
+    $pages = [];
+
+    foreach (range(0, 2) as $page) {
+        $items = [];
+
+        foreach (range(1, 20) as $i) {
+            $items[200000 + $page * 20 + $i] = postedAt('2026-11-27T0'.(4 - $page).':'.str_pad((string) (60 - $i * 2), 2, '0', STR_PAD_LEFT).':00Z');
+        }
+
+        $pages[] = $items;
+    }
+
+    return $pages;
+}
+
+it('baselines again a set whose only radar was paused and is switched on again, whether or not the set was failing', function (int $failures): void {
+    config(['radar.creation_enabled' => true]);
+    $user = $this->radar->user;
+    $service = app(RadarService::class);
+    Date::setTestNow('2026-11-26 15:00:00');
+    $service->setActive($user, $this->radar, false);
+    $this->set->forceFill([
+        'seen_numbers' => [100001], 'watermark_at' => '2026-11-26 05:00:00', 'baseline_at' => '2026-11-20 00:00:00',
+        'last_polled_at' => '2026-11-26 05:00:00', 'failures' => $failures,
+    ])->save();
+    Date::setTestNow('2026-11-27 04:59:00');
+    $service->setActive($user, $this->radar->fresh() ?? $this->radar, true);
+    Date::setTestNow('2026-11-27 05:00:00');
+    $this->source->withPages(...nightPages());
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([])
+        ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 05:00:00')
+        ->and($this->set->fresh()?->failures)->toBe(0);
+})->with(['failing when it was paused' => 2, 'healthy when it was paused' => 0]);
+
+it('keeps the ring of a set backing off through an outage while its only radar is merely saved, and catches it up', function (Closure $save): void {
+    config(['radar.creation_enabled' => true]);
+    baselined($this->set, [100001])->forceFill(['last_polled_at' => '2026-11-27 04:00:00', 'failures' => 3])->save();
+    Date::setTestNow('2026-11-27 04:59:00');
+    $save(app(RadarService::class), $this->radar);
+    Date::setTestNow('2026-11-27 05:00:00');
+    $this->source->withPages([100003, 100002, 100001]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002, 100003])
+        ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 04:00:00');
+})->with([
+    'its mode switched' => [fn (RadarService $service, Radar $radar) => $service->setMode($radar->user, $radar, RadarMode::Digest)],
+    'its hidden listings shown again' => [fn (RadarService $service, Radar $radar) => $service->unhide($radar->user, $radar)],
+]);
+
+it('keeps the ring of a set the budget starved when its only radar is saved within the gap, and catches it up', function (): void {
+    config(['radar.creation_enabled' => true]);
+    baselined($this->set, [100001])->forceFill(['last_polled_at' => '2026-11-27 04:30:00'])->save();
+    Date::setTestNow('2026-11-27 04:59:00');
+    app(RadarService::class)->setMode($this->radar->user, $this->radar, RadarMode::Digest);
+    Date::setTestNow('2026-11-27 05:00:00');
+    $this->source->withPages([100003, 100002, 100001]);
+
+    pollSet($this->set);
+
+    expect(plannedNumbers())->toBe([100002, 100003])
+        ->and($this->set->fresh()?->baseline_at?->toDateTimeString())->toBe('2026-11-27 04:00:00');
+});
 
 it('fans a listing out past a user whose pair throws and records it in the ring, so the set never sticks on it', function (): void {
     $this->allowPairFailures = true;

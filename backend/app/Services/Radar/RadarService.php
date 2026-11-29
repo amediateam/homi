@@ -70,11 +70,13 @@ use Throwable;
  *    change carry none. New filters and a relax forget the radar's remembered set inside the lock, a delete after it;
  *    a set is applied only for the search it was offered for (`RadarRelaxOptions::searchKey()`).
  *
- * `update` replaces the filters and keeps `active`; `setActive(false)` sets `paused_at`. The locale and currency of a
- * starter and of the options are the write's, else the user's settings, else `ru` and `USD`. Whatever fails after the
- * commit — the starter, the options, forgetting the remembered set — the write stands, answers normally with an empty
- * starter or no options and is announced: `RadarSaved` is dispatched after the reads, `RadarDeleted` inside the
- * delete's transaction (both fire on commit). No filters text and no author key is logged (SEC-REQ-047).
+ * `update` replaces the filters and keeps `active`; `setActive(false)` sets `paused_at`. A write that switches a radar
+ * on — `created`, `reactivated`, `setActive(true)` — stamps `activated_at`, and no other write does (the poller's idle
+ * test, WP-46). The locale and currency of a starter and of the options are the write's, else the user's settings, else
+ * `ru` and `USD`. Whatever fails after the commit — the starter, the options, forgetting the remembered set — the write
+ * stands, answers normally with an empty starter or no options and is announced: `RadarSaved` is dispatched after the
+ * reads, `RadarDeleted` inside the delete's transaction (both fire on commit). No filters text and no author key is
+ * logged (SEC-REQ-047).
  */
 final readonly class RadarService
 {
@@ -125,6 +127,7 @@ final readonly class RadarService
                     ...Radar::filterAttributes($filters),
                     'entry' => $context->entry,
                     'relax_code' => $context->relaxed,
+                    'activated_at' => now(),
                 ]);
 
                 if ($radar->wasRecentlyCreated) {
@@ -143,6 +146,7 @@ final readonly class RadarService
                 ...(self::unchanged($twin, $filters) ? [] : Radar::filterAttributes($filters)),
                 'active' => true,
                 'paused_at' => null,
+                'activated_at' => now(),
                 'entry' => $context->entry,
                 'relax_code' => $context->relaxed,
             ])->save();
@@ -229,7 +233,7 @@ final readonly class RadarService
                 $this->ensureBelowLimit($user, $current);
             }
 
-            $current->forceFill(['active' => $active, 'paused_at' => $active ? null : now()])->save();
+            $current->forceFill(['active' => $active, 'paused_at' => $active ? null : now(), ...($active ? ['activated_at' => now()] : [])])->save();
 
             return [$current, true];
         });

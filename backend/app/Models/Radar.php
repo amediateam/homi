@@ -32,6 +32,7 @@ use InvalidArgumentException;
  * @property string|null $relax_code
  * @property int $hidden_count
  * @property CarbonImmutable|null $paused_at
+ * @property CarbonImmutable|null $activated_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  * @property-read User $user
@@ -42,7 +43,7 @@ class Radar extends Model
     use HasFactory, HasUlids;
 
     /** No `user_id`: a radar gets its owner only through the user's relation (as the personal rows of WP-44). */
-    protected $fillable = ['active', 'mode', 'filters', 'filters_hash', 'city', 'deal', 'entry', 'relax_code', 'hidden_count', 'paused_at'];
+    protected $fillable = ['active', 'mode', 'filters', 'filters_hash', 'city', 'deal', 'entry', 'relax_code', 'hidden_count', 'paused_at', 'activated_at'];
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -71,6 +72,15 @@ class Radar extends Model
     public function newUniqueId(): string
     {
         return (string) Str::ulid();
+    }
+
+    /**
+     * When the radar last became active: `activated_at`, written only when it is switched on (created, answered as a
+     * paused twin, resumed), else `created_at` for a radar written before that column (WP-46).
+     */
+    public function activatedAt(): CarbonImmutable
+    {
+        return $this->activated_at ?? $this->created_at;
     }
 
     /** The stored filters as the search they are. */
@@ -106,6 +116,7 @@ class Radar extends Model
             'filters' => 'array',
             'hidden_count' => 'integer',
             'paused_at' => 'datetime',
+            'activated_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
