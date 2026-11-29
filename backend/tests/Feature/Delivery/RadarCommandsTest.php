@@ -8,11 +8,11 @@ use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
-use App\Services\Delivery\Contracts\RadarOutbox;
-use App\Services\Delivery\OutboxItem;
 use App\Models\User;
+use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\FilterSetRegistry;
+use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\RadarMatcher;
 use App\Services\Listings\ListingPointer;
 use App\Services\Sources\Data\ListingSummary;
@@ -350,6 +350,9 @@ it('prints the counts of the filter sets and the outbox', function (): void {
     $row(100003, ['failed_at' => '2026-11-29 09:30:00', 'fail_reason' => 'server_error']);
     $row(100004, ['failed_at' => '2026-11-29 08:00:00', 'fail_reason' => 'server_error']);
     $row(100005, ['claimed_at' => '2026-11-29 09:59:00', 'sent_at' => '2026-11-29 09:59:30']);
+    $row(100006, ['sending_at' => '2026-11-29 09:40:00', 'failed_at' => '2026-11-29 09:45:00', 'fail_reason' => 'unknown_outcome']);
+    $row(100007, ['sending_at' => '2026-11-29 02:00:00', 'failed_at' => '2026-11-29 02:05:00', 'fail_reason' => 'unknown_outcome']);
+    $row(100008, ['sending_at' => '2026-11-27 02:00:00', 'failed_at' => '2026-11-27 02:05:00', 'fail_reason' => 'unknown_outcome']);
 
     $this->artisan('radar:status')
         ->expectsOutputToContain('Radar matching is off')
@@ -360,7 +363,9 @@ it('prints the counts of the filter sets and the outbox', function (): void {
             ['Filter sets failing', '1'],
             ['Outbox rows pending', '2'],
             ['Outbox rows due', '1'],
-            ['Outbox rows failed in the last hour', '1'],
+            ['Outbox rows failed in the last hour', '2'],
+            ['Outbox rows failed as unknown_outcome in the last hour', '1'],
+            ['Outbox rows failed as unknown_outcome in the last 24 hours', '2'],
         ])
         ->assertSuccessful();
 });

@@ -17,14 +17,20 @@ use Illuminate\Support\Facades\Config;
  * `radar:status` (WP-46): what the matcher and the outbox hold, for the operator before matching is switched on and
  * while it runs. First whether matching is on and whether a sender is bound, then the counts:
  *
- * | Row                                  | Counts                                                                     |
- * | ------------------------------------ | -------------------------------------------------------------------------- |
- * | Filter sets                          | every set                                                                  |
- * | Filter sets due                      | sets due now whose hash an active radar carries — what `radar:poll` takes  |
- * | Filter sets failing                  | sets backing off after a source failure (`failures` > 0)                   |
- * | Outbox rows pending                  | neither sent nor failed, and not held by a fresh claim                     |
- * | Outbox rows due                      | pending rows due by the database clock — what `radar:release` releases     |
- * | Outbox rows failed in the last hour  | rows whose `failed_at` lies within the last hour                           |
+ * | Row                                 | Counts                                                                    |
+ * | ----------------------------------- | ------------------------------------------------------------------------- |
+ * | Filter sets                         | every set                                                                 |
+ * | Filter sets due                     | sets due now whose hash an active radar carries — what `radar:poll` takes |
+ * | Filter sets failing                 | sets backing off after a source failure (`failures` > 0)                  |
+ * | Outbox rows pending                 | neither sent nor failed, and not held by a fresh claim                    |
+ * | Outbox rows due                     | pending rows due by the database clock — what `radar:release` releases    |
+ * | Outbox rows failed in the last hour | rows whose `failed_at` lies within the last hour                          |
+ * | … as unknown_outcome, last hour     | of those, the ones failed as `unknown_outcome`                            |
+ * | … as unknown_outcome, last 24 hours | rows failed as `unknown_outcome` within the last 24 hours                 |
+ *
+ * The `unknown_outcome` rows — printed as `Outbox rows failed as unknown_outcome in the last hour` and `… in the last
+ * 24 hours` — are sends that broke without saying whether the message left (DEC-114): lost for good, so the
+ * production track watches their rate.
  *
  * Counts only: no listing, no user, nothing personal.
  */
@@ -49,8 +55,16 @@ class RadarStatus extends Command
             ['Outbox rows pending', (string) RadarOutboxItem::query()->pending($now)->count()],
             ['Outbox rows due', (string) RadarOutboxItem::query()->pending($now)->where('release_at', '<=', $clock->now())->count()],
             ['Outbox rows failed in the last hour', (string) RadarOutboxItem::query()->where('failed_at', '>=', $now->subHour())->count()],
+            ['Outbox rows failed as unknown_outcome in the last hour', (string) self::unknownOutcomes($now->subHour())],
+            ['Outbox rows failed as unknown_outcome in the last 24 hours', (string) self::unknownOutcomes($now->subDay())],
         ]);
 
         return self::SUCCESS;
+    }
+
+    /** The rows failed as `unknown_outcome` at or after the moment. */
+    private static function unknownOutcomes(CarbonImmutable $since): int
+    {
+        return RadarOutboxItem::query()->where('fail_reason', 'unknown_outcome')->where('failed_at', '>=', $since)->count();
     }
 }
