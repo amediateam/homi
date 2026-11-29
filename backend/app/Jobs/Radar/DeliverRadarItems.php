@@ -15,6 +15,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -54,16 +55,19 @@ use Throwable;
  * warning of ids only and dispatches the job again 5 s later — no failed job.
  *
  * While `radar.matching_enabled` is off (the one switch that stops the radars, their delivery included) or
- * `NullRadarSender` is bound (until WP-57) it returns before reading anything, so nothing is claimed and the items
- * wait untouched. It carries the internal user id, not the model, and stops when the user is gone (an erased user
- * leaves no job that recreates rows, `15` §3.6 row 9). Queue `notifications`: outbound sends must not wait behind
- * incoming updates on `telegram`. Unique per user only until it is processed (`ShouldBeUniqueUntilProcessing`): with
- * plain `ShouldBeUnique` the lock would be held until `handle()` returns (`CallQueuedHandler`), so the job's own
- * re-dispatch after a deferral would be dropped silently. Two runs for one user may then overlap — one re-dispatched,
- * one of `radar:release` — and the claim per item makes that harmless. The timeout (50 s) stays below the 60 s of the
- * `notifications` supervisor and the 90 s `retry_after` of the connection, and far below `delivery.claim_timeout`; a
- * claim's lock waits are bounded by `delivery.claim_lock_timeout_ms` (10 s), and should a claim still go stale while
- * its run lives, the claims' token keeps that run from sending or marking a row another run claimed again.
+ * `NullRadarSender` is bound (until WP-57) it returns before reading anything, so nothing is claimed and the items wait
+ * untouched. It carries the internal user id, not the model, and stops when the user is gone (an erased user leaves no
+ * job that recreates rows, `15` §3.6 row 9). Queue `notifications`: outbound sends must not wait behind incoming
+ * updates on `telegram`. Unique per user only until it is processed (`ShouldBeUniqueUntilProcessing`): with plain
+ * `ShouldBeUnique` the lock would be held until `handle()` returns (`CallQueuedHandler`), so the job's own re-dispatch
+ * after a deferral would be dropped silently. Two runs for one user — one re-dispatched, one of `radar:release` — never
+ * overlap all the same: each run takes the cache lock `radar:deliver:<user id>` (60 s, longer than its timeout;
+ * released when it ends) after the switch and sender checks, and a run that finds it taken sends nothing and dispatches
+ * the job again 5 s later, so one slot leaves as one digest; the claim per item still keeps any overlap at most once.
+ * The timeout (50 s) stays below the 60 s of the `notifications` supervisor and the 90 s `retry_after` of the
+ * connection, and far below `delivery.claim_timeout`; a claim's lock waits are bounded by
+ * `delivery.claim_lock_timeout_ms` (10 s), and should a claim still go stale while its run lives, the claims' token
+ * keeps that run from sending or marking a row another run claimed again.
  */
 class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -78,6 +82,12 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /** How long after a claim that waited past its lock timeout the run is dispatched again (s). */
     private const int BLOCKED_RETRY_SECONDS = 5;
+
+    /** How long the user's delivery lock may outlive a run that died (s): longer than the job's timeout. */
+    private const int LOCK_SECONDS = 60;
+
+    /** How long after it found the user's delivery lock taken the run is dispatched again (s). */
+    private const int BUSY_RETRY_SECONDS = 5;
 
     public function __construct(public readonly int $userId)
     {
@@ -95,6 +105,24 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
+        $lock = Cache::lock('radar:deliver:'.$this->userId, self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            self::dispatch($this->userId)->delay(self::BUSY_RETRY_SECONDS);
+
+            return;
+        }
+
+        try {
+            $this->deliver($outbox, $sender);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** The run under the user's lock (see the class). */
+    private function deliver(RadarOutbox $outbox, RadarSender $sender): void
+    {
         $user = User::query()->find($this->userId);
 
         if ($user === null) {

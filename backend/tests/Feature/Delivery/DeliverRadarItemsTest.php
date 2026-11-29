@@ -24,6 +24,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -397,6 +398,48 @@ it('ends its run without a failed job and runs again 5 s later when a claim wait
         ->and(RadarDelivery::query()->count())->toBe(0);
     Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 5);
     Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['user' => $this->user->id, 'item' => $rows[1]->id]);
+});
+
+it('sends nothing and runs again 5 s later while another run of the user holds the user\'s delivery lock', function (): void {
+    $row = deliveryRow($this->radar, 100001, '2026-11-27 04:59:00');
+    $other = Cache::lock('radar:deliver:'.$this->user->id, 60);
+    expect($other->get())->toBeTrue();
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->calls)->toBe([])
+        ->and($row->fresh()?->claimed_at)->toBeNull();
+    Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 5);
+
+    $other->release();
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['card', $this->user->id, [$row->id]]]);
+});
+
+it('holds the user\'s delivery lock while it runs and releases it when done', function (): void {
+    deliveryRow($this->radar, 100001, '2026-11-27 04:59:00');
+    $key = 'radar:deliver:'.$this->user->id;
+    $heldDuringRun = null;
+    DB::listen(function (QueryExecuted $query) use (&$heldDuringRun, $key): void {
+        if ($heldDuringRun === null && str_starts_with($query->sql, 'update "radar_outbox" set "claimed_at"')) {
+            $probe = Cache::lock($key, 1);
+            $heldDuringRun = ! $probe->get();
+
+            if (! $heldDuringRun) {
+                $probe->release();
+            }
+        }
+    });
+
+    deliverRadarItems($this->user->id);
+
+    $after = Cache::lock($key, 1);
+
+    expect($heldDuringRun)->toBeTrue()
+        ->and($after->get())->toBeTrue()
+        ->and($this->sender->sent())->toHaveCount(1);
+    $after->release();
 });
 
 it('claims nothing while matching is off, so the items wait untouched', function (): void {
