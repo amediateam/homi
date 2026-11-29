@@ -362,6 +362,28 @@ it('puts at most 50 items in one digest; the rest of the slot leave in the next 
     expect($this->sender->sent()[1] ?? null)->toBe(['digest', $this->user->id, [$rows[50]->id]]);
 });
 
+it('reads the send budget of a run from delivery.sends_per_run', function (): void {
+    config(['delivery.sends_per_run' => 2]);
+    $rows = array_map(fn (int $n): RadarOutboxItem => deliveryRow($this->radar, 100000 + $n, '2026-11-27 04:'.str_pad((string) $n, 2, '0', STR_PAD_LEFT).':00'), range(1, 3));
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['card', $this->user->id, [$rows[0]->id]], ['card', $this->user->id, [$rows[1]->id]]])
+        ->and($rows[2]->fresh()?->claimed_at)->toBeNull();
+    Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 1);
+});
+
+it('reads the most items of one digest from delivery.digest_max_items', function (): void {
+    config(['delivery.digest_max_items' => 3]);
+    $rows = heldRows($this->radar, [100001, 100002, 100003, 100004], '2026-11-27 04:00:00');
+
+    deliverRadarItems($this->user->id);
+
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, array_slice(rowIds($rows), 0, 3)]])
+        ->and($rows[3]->fresh()?->claimed_at)->toBeNull();
+    Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 1);
+});
+
 it('gives every item of a digest group that its claims move one release time, though the claims straddle a second', function (): void {
     config(['access.mode' => 'private']);
     $rows = heldRows($this->radar, [100001, 100002, 100003], '2026-11-27 04:00:00');
