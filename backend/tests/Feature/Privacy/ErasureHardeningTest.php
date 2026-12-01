@@ -13,7 +13,6 @@ use App\Services\Privacy\SubjectKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Log\Events\MessageLogged;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -110,18 +109,21 @@ it('asks PostHog again after a queue failure after the commit: a repeated erase 
         ->and($row->posthog_status)->toBe(PostHogDeletionStatus::Pending)
         ->and($row->posthog_pending)->toBe([$user->analytics_distinct_id]);
 
+    // One fake for the rest of the test: faking the queue again releases the unique locks of the jobs the earlier
+    // fake took (`QueueFake::releaseUniqueJobLocks()`), which would drop the job this erase queued.
     Queue::fake();
     app(ErasureService::class)->erase($user, 'bot');
     Queue::assertPushed(RequestPostHogPersonDeletion::class, 1);
 
-    Queue::fake();
     $this->artisan('privacy:retry-posthog')->expectsOutputToContain('Queued 0 PostHog person deletions; 0 already queued.')->assertSuccessful();
     $this->travel(61)->minutes();
     $this->artisan('privacy:retry-posthog')->expectsOutputToContain('Queued 0 PostHog person deletions; 1 already queued.')->assertSuccessful();
+    Queue::assertPushed(RequestPostHogPersonDeletion::class, 1);
 
-    Cache::flush();
+    // The job is lost and its unique lock with it (the array store's flush keeps its locks, so release them).
+    Queue::releaseUniqueJobLocks();
     $this->artisan('privacy:retry-posthog')->expectsOutputToContain('Queued 1 PostHog person deletions; 0 already queued.')->assertSuccessful();
-    Queue::assertPushed(RequestPostHogPersonDeletion::class, fn (RequestPostHogPersonDeletion $job): bool => $job->subjectHash === $row->subject_hash && ! $job->secondPass);
+    expect(Queue::pushed(RequestPostHogPersonDeletion::class, fn (RequestPostHogPersonDeletion $job): bool => $job->subjectHash === $row->subject_hash && ! $job->secondPass))->toHaveCount(2);
 });
 
 it('refuses a source outside bot, operator, api and replay, and changes nothing', function (): void {

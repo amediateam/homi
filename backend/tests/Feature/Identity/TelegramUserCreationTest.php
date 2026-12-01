@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\ActionLogPartitions;
 use Tests\Support\DatabaseScan;
 use Tests\Support\ErasureFixtures;
 use Tests\Support\FailingCacheStore;
@@ -32,6 +33,7 @@ use Tests\Support\InitDataSigner;
 
 beforeEach(function (): void {
     Date::setTestNow('2026-11-29 09:00:00');
+    ActionLogPartitions::cover(now());
     Queue::fake();
     Storage::fake('erasure-ledger');
     Storage::fake('public');
