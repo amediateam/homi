@@ -519,8 +519,8 @@ reads the public data files of the legacy landing (RES-010 … RES-013), which n
 for them and interlinking are Wave 3; the showcase, whose legacy links lead to SEO pages, leads into the Mini App
 instead (DEC-95, WP-62). `/` is Russian unless a language was asked for or chosen, with a hint bar for browsers in
 Uzbek or English (DEC-96). While the owner cabinet is on, the landing calls owners — the header switch «Снять · Сдать»,
-the block «Хозяевам» with legacy's figures, a footer column — and serves HOMI's own owners' page «Сдать квартиру» at
-legacy's three addresses (DEC-121, DEC-124). Meta ads — the link `/go/<code>` into the bot, the click's `fbclid`, IP
+the block «Хозяевам» with legacy's figures, a footer column — and serves the owners' page «Сдать квартиру» (from a copy of
+legacy's production page, else HOMI's own) at legacy's three addresses (DEC-121, DEC-124). Meta ads — the link `/go/<code>` into the bot, the click's `fbclid`, IP
 address and browser kept 7 days, Meta's Conversions API at the first bot start and the first radar — are WP-63,
 behind `META_ADS_ENABLED` (DEC-122, DEC-123). The privacy page is where the answer to Q-SEC-021 lands. It also covers the cabinet: the owner's number, the
 photos and the requests with the seeker's first name, and the relay to the operator.

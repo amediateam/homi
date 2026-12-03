@@ -116,7 +116,7 @@ a difference is fixed in this specification before code.
   event `CompleteRegistration` is queued and `start_sent_at` set — the first start of the bot through such a link that
   HOMI can still see (legacy: «когда вы впервые запускаете бота по такой ссылке»). A user may be known before (a Mini
   App sign-in, an earlier bot update): what counts is the start through the link, not the creation of the user. A
-  second click of the same user after his rows have been purged counts again; keeping a lasting per-user marker
+  second click of the same user after the user's rows have been purged counts again; keeping a lasting per-user marker
   would outlive the 7 days the privacy text promises (the integrator's reading, Q-LND-015).
 - A second start with the same token, a token of another user's row, an expired row, or the switch off → no change
   and no event.
@@ -125,8 +125,8 @@ a difference is fixed in this specification before code.
 
 After the commit of `RadarService`'s create, only when its outcome is `RadarMutationKind::Created` (not `Existing`,
 not `Reactivated`) and the user then has exactly one row in `radars`: if the switch is on and a click row linked to
-him, younger than 7 days, has `radar_sent_at` null, the event `Subscribe` is queued and `radar_sent_at` set. Deleted
-radars leave no row, so a user who deleted all of them and saves a new one counts again — accepted, his click row is
+the user, younger than 7 days, has `radar_sent_at` null, the event `Subscribe` is queued and `radar_sent_at` set. Deleted
+radars leave no row, so a user who deleted all of them and saves a new one counts again — accepted, the user's click row is
 gone after 7 days anyway. While radars are off (DEC-51) no radar is created, so this event starts with WP-57.
 
 ### The Conversions API

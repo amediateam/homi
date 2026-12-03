@@ -5,7 +5,7 @@
 | Stage | E |
 | Status | TODO |
 | Depends on | WP-60, WP-20, WP-62, WP-80 (`owner_enabled` of `GET /reference`) |
-| Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, HOMI's own owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
+| Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, the owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
 | Behaviour reference | `03b` at legacy landing release `d82e3a08283c` (the landing intake of 2026-12-03; `d9bbbc696337` before it): §1 (LND-001 … LND-039, LND-065 … LND-072), §1.5, §1.6 (the 47 parity scenarios), §3.1 (BR-LND-001 … BR-LND-030), §4.1 (LB-LND-001 … LB-LND-020), §5.1; `04` §6.1 (payloads the bot accepts); `25` §3.6, §3.7, §3.9, §4.4, §7; task files KV-FE-100, KV-FE-102 … KV-FE-113. Not used: KV-FE-101 and KV-FE-114 … KV-FE-129 (SEO, Wave 3) |
 | Needs from the production track | (1) The landing app served at `https://homi.uz` and `https://staging.homi.uz` (vhost, TLS, the Node process of `frontend/landing`); staging answers with `X-Robots-Tag: noindex` on every path. (2) Env of the landing app per environment. Keys that `frontend/landing/.env.example` already has keep their names: `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_CDN_URL` (the media host of the CSP and of the snapshot photos), `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`. New: `NEXT_PUBLIC_SITE_URL`, `API_URL` (server-side address of the API, the name WP-21 uses in `frontend/app`; falls back to `NEXT_PUBLIC_API_URL`), `NEXT_PUBLIC_SUPPORT_USERNAME`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` (HOMI's own project of that environment, DEC-47). (3) nginx adds no second `Content-Security-Policy` header and keeps HSTS, `nosniff` and `Referrer-Policy` consistent with the app's values (below). (4) The media host serves the snapshot proxy of WP-60. Nothing else |
 
@@ -14,7 +14,7 @@
 `homi.uz` shows the full legacy landing under the HOMI brand in Russian, Uzbek and English: the scene in which
 channel posts become one card inside a phone, the phone demo that turns into a live price map, live pushes, the
 owner and agent switch, the savings block, the showcase «Квартиры прямо сейчас», the FAQ, the final block with the QR
-code, and the privacy pages; while HOMI's owner cabinet is on, also the call to owners and HOMI's own page «Сдать
+code, and the privacy pages; while HOMI's owner cabinet is on, also the call to owners and the owners' page «Сдать
 квартиру» (*added by the landing intake of 2026-12-03*). Every button leads into HOMI's bot with the source tag and the visit id, every showcase
 link into HOMI's Mini App; every number comes from `GET /api/v1/landing/*`.
 
@@ -45,7 +45,9 @@ In:
   bring the page*). Since legacy landing release `1f7feec3b575` the landing itself links it three times — the header
   switch «Снять · Сдать» (LND-070), the block «Хозяевам» (LND-071) and a footer column «Хозяевам» (LND-018) — and
   legacy's recovery notes name the backend renderer, still outside the mirror (`03b` LND-068). DEC-121 settles it:
-  this package writes **HOMI's own page** (DEV-070) and builds the three links and the line «… — сервис поиска
+  step 1 asks the developer for a copy of legacy's production page in three languages, and this package describes
+  HOMI's page from that copy, or writes **HOMI's own page** when no copy is there by then (DEV-070); it builds the
+  three links and the line «… — сервис поиска
   жилья …» above the showcase (LND-072); the page and the three links exist only while the owner cabinet is on
   (`owner_enabled` of `GET /reference`, DEC-81), otherwise the landing has none of them and the three addresses
   answer the 404 page (fix of LB-LND-020). The block «Хозяевам» shows legacy's figures ×11 and 40 % (DEC-124)
@@ -82,7 +84,7 @@ Out:
 | 11 | DEC-46, `25` §9 | Functional parity; the checklist is run in ru, uz and en at 1 366 × 860 and 390 × 844 |
 | 12 | DEC-95, DEV-067 | The whole showcase; its links lead into HOMI's Mini App (cards `l_<number>-web`, search and districts `f_…` of WP-62), not to SEO pages |
 | 13 | DEC-96 | The language of `/` as legacy since `d9bbbc696337`: no redirect by the browser language; the hint bar instead |
-| 14 | DEC-121 (supersedes DEC-97), DEV-070 | HOMI's own owners' page and the call to owners of legacy landing release `1f7feec3b575` — the header switch, the block «Хозяевам», the footer column «Хозяевам» — all of them only while `owner_enabled` of `GET /reference` is true (DEC-81) (*added by the landing intake of 2026-12-03*) |
+| 14 | DEC-121 (supersedes DEC-97), DEV-070 | The owners' page (from a copy of legacy's production page the developer brings, else HOMI's own) and the call to owners of legacy landing release `1f7feec3b575` — the header switch, the block «Хозяевам», the footer column «Хозяевам» — all of them only while `owner_enabled` of `GET /reference` is true (DEC-81) (*added by the landing intake of 2026-12-03*) |
 | 15 | DEC-124 | The block «Хозяевам» shows legacy's figures «×11» and «40 %» as fixed texts of the catalogue, with legacy's wording (*added by the landing intake of 2026-12-03*) |
 | 16 | DEC-40, `25` §2 rule 5 | `Organization.sameAs` lists HOMI's own profiles from `brand.profiles` (`@homi/config`), empty until the product owner names them; while it is empty the structured data has no `sameAs`. Legacy's profiles (`03b` LND-033, landing releases `45883ce0211e` and `d82e3a08283c`) are never copied (*added by the landing intake of 2026-12-03*) |
 
@@ -346,9 +348,13 @@ legacy names (autocapture of clicks plus the page view). Option names are confir
 ### The owners' page
 
 `app/[locale]/<owners' page>/page.tsx` (LND-068, DEC-121, DEV-070) (*added by the landing intake of 2026-12-03*). Legacy's page is rendered by its backend and
-no copy of it exists (`03b` LND-068, Q-LND-012), so the text is HOMI's own: the `owners.*` keys of
-`messages/landing/{ru,uz,en}.json`, written by this package in three languages and approved by the product owner in
-PR C. It states only what the owner cabinet does as built (WP-80 … WP-89) and what the privacy text says (WP-70).
+no copy of it is in the mirror or the documents (`03b` LND-068, Q-LND-012). Its content (DEC-121): step 1 asks the
+developer for a copy of the production page in ru, uz and en (saved pages, or leave to open them read-only); with a
+copy, the first PR describes the page here from it (its blocks, texts and links, brand words replaced) and the list
+below is replaced by that description; without a copy by then, the text is HOMI's own as below. Either way the texts
+are the `owners.*` keys of `messages/landing/{ru,uz,en}.json`, approved by the product owner in PR C, and state only
+what the owner cabinet does as built (WP-80 … WP-89) and what the privacy text says (WP-70); a claim of legacy's page
+that HOMI's cabinet does not make true is left out.
 
 - Rendered while `owner_enabled` is true; otherwise `notFound()` gives the 404 page. One page per language at
   legacy's three addresses; the header (with «Сдать» current), the language menu and the footer of the landing; the
@@ -434,8 +440,9 @@ Part A.
 
 1. Read the Next.js files of the table, the next-intl routing documentation, the specifications of WP-20 (i18n
    package, tokens, demo marker, flags), WP-60 (data), WP-62 (the launch filter) and WP-52 (payloads). List the
-   assets to ask for; send the request to the product owner. The owners' page is HOMI's own (DEC-121); ask the
-   product owner for HOMI's public profiles (`brand.profiles`) and for `logo-512.png` with the other assets.
+   assets to ask for; send the request to the product owner. Ask the developer for a copy of legacy's owners' page
+   in three languages (DEC-121, Q-LND-012): with one, describe the page in this specification in the first PR; without
+   one, the PR says so and step 14 writes HOMI's own. Ask the product owner for HOMI's public profiles (`brand.profiles`) and for `logo-512.png` with the other assets.
 2. Workspace wiring: `posthog-js` at the version WP-03 pinned and the `@homi/*` workspace packages in
    `landing/package.json` (`next-intl` is there since WP-03; the Composer package registry is not affected); the
    Vitest project; the Playwright projects `landing-desktop` and `landing-phone` that WP-03 declared empty — set
@@ -464,7 +471,8 @@ Part C.
 
 13. `LiveSection`, `OwnerAgentSwitch`, `OwnersBlock` (behind `owner_enabled`), `AboutLine`, `SavingsBlock` (`savings.ts`, `counter.ts`), the showcase (`showcase.ts`, its
     four components, the `showcase` route handler; WP-62's encoder), `Faq`.
-14. Privacy pages in three languages; HOMI's own owners' page (DEC-121, DEV-070) with its texts in three languages,
+14. Privacy pages in three languages; the owners' page (DEC-121, DEV-070: from legacy's copy if step 1 got one, else
+    HOMI's own) with its texts in three languages,
     and, in the same step so that no link ever leads to a missing page (LB-LND-020), the three links to it behind
     `owner_enabled`: `OwnerTabs` in the header, the button of `OwnersBlock` (built in step 13 without its link until
     then, *integrator's choice*) and the footer column «Хозяевам»; the sitemap entries.
@@ -522,7 +530,7 @@ Part C.
 | 41 | Showcase «Квартиры прямо сейчас» | LND-065 | in — step 13 (DEC-95: links into the Mini App) |
 | 42 | Count under the first button | LND-066 | in — step 9 |
 | 43 | Language hint bar | LND-067 | in — steps 3, 9 (DEC-96) |
-| 44 | Owners' page «Сдать квартиру» | LND-068 | in — step 14, HOMI's own page behind `owner_enabled` (DEC-121, DEV-070) |
+| 44 | Owners' page «Сдать квартиру» | LND-068 | in — steps 1, 14, behind `owner_enabled`: from a copy of legacy's page, else HOMI's own (DEC-121, DEV-070) |
 | 45 | «О сервисе» `o-servise/` | LND-069 | out: a backend page linked from the footer columns, Wave 3 with LND-018 |
 | 46 | Header switch «Снять · Сдать» | LND-070 | in — step 14, behind `owner_enabled` (DEC-121) |
 | 47 | Block «Хозяевам» | LND-071 | in — steps 13 and 14, behind `owner_enabled`, legacy's figures (DEC-121, DEC-124) |
@@ -555,7 +563,7 @@ landing intake of 2026-12-03 LND-070 … LND-072*).
 | 17 | Showcase cards: four and more rooms read «4‑комн.»; data written into `innerHTML` | LB-LND-017 | `innerHTML`: fixed by construction (components set text and attributes; photo addresses come from WP-60 on the media host). The four-room label for five and more: legacy kept, as on the live map (BR-LND-013); whether such flats occur is Q-LND-013 (*integrator's choice*) |
 | 18 | Showcase ages mix two files and the visitor's clock | LB-LND-018 | fixed: one clock, the server's at render time, against the pins' `generated_at` (see the showcase row) |
 | 19 | The hint bar's links lose the source tag | LB-LND-019 | fixed: the links keep the query without `lang` |
-| 20 | The call to owners leads to a page that may not exist | LB-LND-020 | fixed: the three links and HOMI's own page exist together and only while `owner_enabled` is true (DEC-121, DEV-070) (*added by the landing intake of 2026-12-03*) |
+| 20 | The call to owners leads to a page that may not exist | LB-LND-020 | fixed: the three links and the owners' page exist together and only while `owner_enabled` is true (DEC-121, DEV-070) (*added by the landing intake of 2026-12-03*) |
 
 ### Scenarios
 
@@ -646,7 +654,7 @@ Run in ru, uz and en, at 1 366 × 860 and 390 × 844, on staging and on producti
       `visit`, `env` in HOMI's project.
 - [ ] Staging is `noindex`; production serves `robots.txt` and the sitemap of six pages, nine with the owners' page.
 - [ ] With the owner cabinet on: the header switch «Снять · Сдать», the block «Хозяевам» with «×11» and «40%», and
-      the footer column «Хозяевам» lead to the owners' page of the page's language; HOMI's own owners' page exists in
+      the footer column «Хозяевам» lead to the owners' page of the page's language; the owners' page (from legacy's copy or HOMI's own) exists in
       three languages at legacy's addresses, keeps `?s=tenant`, its button opens the owner form in the Mini App, and
       «Отправить хозяину» of the Mini App's survey opens it (DEC-121).
 - [ ] With the owner cabinet off: none of the three links is in the page and the owners' addresses answer the 404
