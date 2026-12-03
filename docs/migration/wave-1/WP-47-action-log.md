@@ -318,6 +318,238 @@ The periods are proposals (task `KV-BE-049`, DEC-12 open); changing one is a con
 - [ ] On staging: an event sent from the Mini App appears in `user_action_log` and, with forwarding on, in the
       staging PostHog project; `php artisan privacy:erase` on a test user empties its data.
 
+## As built
+
+The package is built as designed, with these points decided in the code (rule 6) or after the reviews. Each one
+corrects or completes the design above. The AM rows are in `docs/ai/reports/phase-3-notes.md` §AM. DEC-116 and DEC-117
+are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`).
+
+**Tables, configuration and the environment**
+
+- Four migrations, all additive:
+  - `2026_11_29_090838_create_user_action_log_table` creates the table and, on PostgreSQL, the current UTC month and
+    three months ahead through `PartitionManager::ensure()`;
+  - `2026_11_29_125227_create_erasure_requests_table`;
+  - `2026_11_29_145859_add_key_id_and_posthog_first_pass_to_erasure_requests_table`;
+  - `2026_11_29_145900_add_retention_age_indexes` adds five plain indexes: `listing_votes.created_at`,
+    `listing_refs.gone_at`, `vote_decisions.created_at`, `author_marks.realtor_marked_at` and `author_marks.created_at`.
+    A plain `CREATE INDEX` takes `SHARE` on its table while it builds. The tables are new and small on the servers.
+- Beyond the design, `erasure_requests` holds:
+  - `blocked_at` (DEC-116);
+  - `key_id`, the id of the `ERASURE_SUBJECT_KEY` that made the row's hash (`SubjectKey::keyId()`);
+  - `posthog_pending`, the distinct ids still to delete, encrypted with the application key;
+  - `posthog_first_pass_at`.
+- **Eight env keys, not six** (merged in #144): `ERASURE_SUBJECT_KEY`, `ERASURE_LEDGER_DISK`, `POSTHOG_HOST`,
+  `POSTHOG_API_HOST`, `POSTHOG_PROJECT_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_PERSONAL_API_KEY` and
+  `ANALYTICS_FORWARD_TO_POSTHOG`.
+  - **PostHog has two hosts** (AM-137). `POSTHOG_HOST` is the ingestion host (`https://<region>.i.posthog.com`),
+    `POSTHOG_API_HOST` the private API's (`https://<region>.posthog.com`).
+  - Capture needs `POSTHOG_HOST` and `POSTHOG_PROJECT_KEY`. Person deletion needs `POSTHOG_API_HOST`,
+    `POSTHOG_PROJECT_ID` and `POSTHOG_PERSONAL_API_KEY`. Outside `local` and `testing` a host that is not `https://`
+    sends nothing.
+- New configuration files: `config/erasure.php`, `config/retention.php`, `config/partitions.php`. `config/analytics.php`
+  gains `events`, `server_only`, `forward_to_posthog` and `posthog`.
+  - The catalogue holds the 21 names of WP-11 with the properties and caps the Mini App sends, and `contact_disclosed`
+    (server only).
+  - `StoreEventRequest::CATALOGUE` is deleted: the names live in `config/analytics.php` only.
+  - `analytics.posthog.forbidden_project_ids` is a list per environment (`staging`, `local`,
+    `testing`) and **is empty**.
+    The boot check (`AppServiceProvider::refuseForbiddenPostHogProject()`) refuses nothing until the production track
+    names the production project's id there.
+- The retention registry and the erasure registry also cover tables the design did not list: `radar_filter_sets`,
+  `erasure_requests`, `job_batches`, `password_reset_tokens`, the Telescope, Pulse and cache tables, and the intake
+  tables. Each has a rule or a `kept` reason.
+
+**Action log, `POST /events` and PostHog**
+
+- `user_action_log` on PostgreSQL has **no DEFAULT partition**. A row whose month has no partition fails with SQLSTATE
+  23514, and `ActionLogger` logs the refusal and answers `false`.
+  - `PartitionManager` creates a partition as a standalone table and attaches it, so the parent is not locked
+    exclusively. It drops one with `DETACH … CONCURRENTLY` after marking it with a comment, and the marker is the only
+    thing that lets a later run drop a detached table.
+  - Every partition change needs the owner of the table, so the role that runs the scheduler must own it.
+- `ActionLogger` writes in a savepoint, so a refused insert never aborts the caller. Beyond the design it drops from a
+  string value:
+  - a Telegram username, a JWT and a Sanctum token pattern;
+  - the user's own Telegram id;
+  - an integer that reads as a phone number.
+- `POST /events`:
+  - The `413` cap also reads `CONTENT_LENGTH`, so a body PHP parses itself (`multipart/form-data`) cannot skip it.
+  - The write runs in `defer()`. A failed write and a failed forwarding are logged apart (`EventNotForwarded`), with
+    the request id and the exception class only.
+  - While `sources.native_stubs` is on, `NativeStubs::event()` answers as WP-11 did and nothing is stored.
+- PostHog capture uses capture v1 (`/i/v1/analytics/events`, the project token as Bearer). Each event has a UUIDv7 and
+  each request a `PostHog-Request-Id`, made once and reused by every retry.
+  - `ServerEvents` queues `CapturePostHogEvents` only while capture is configured.
+  - The job carries the internal user id and stops when the user is gone.
+- Person deletion uses `persons/bulk_delete` by distinct id with `delete_events` and `delete_recordings`.
+  - **Two passes** (beyond the design). After PostHog takes the first deletion the row turns `second_pass_due` with its
+    ids kept, and a second deletion runs 24 hours later, for an event in flight that re-created the person. Then the
+    row is `done` and the ids are nulled.
+  - Only a `202` with an integer `persons_found` counts. `408`, `429`, `5xx`, `401`, `403`, a connection failure and a
+    non-empty `deletion_errors` ask again with a back-off. Any other refusal turns the row `posthog_failed` with one
+    critical log line (hash prefix and HTTP status only).
+  - The job is unique per subject and pass.
+  - `privacy:retry-posthog` runs hourly. It also queues again a `pending` row older than an hour and a
+    `second_pass_due` row an hour past its due time.
+- Telescope never keeps an outgoing request to a PostHog host (`TelescopeServiceProvider::isPostHogCall()` and
+  `ignore_hosts` of `config/telescope.php`).
+
+**Erasure**
+
+- `ErasureService::erase()` is built as designed, with these differences and additions:
+  - `SOURCES` has a fourth value, `replay`, which `replay()` sets.
+  - Lock order: the user's `radar_outbox` rows first, then the `users` row, then the registry in the order of
+    `config/erasure.php` (`radar_outbox` first). This is the order of WP-46's claim and fan-out, so the two never
+    deadlock (WP-46 Handoff item 6).
+  - A deadlock or serialization failure (40P01, 40001) runs the transaction again, at most
+    `erasure.transaction_attempts` (3) times. Inside a caller's transaction it runs once.
+  - `sessions` is a `delete` entry of the registry, not an allow-list entry.
+  - `listing_votes` goes through `VoteService::forgetVoter()`, which deletes the votes and recounts each subject a live
+    vote counted towards. A mark that loses its majority is removed with its `unmarked` decision.
+  - Each step after the commit runs on its own. A step that throws is one critical log line (hash prefix and step name)
+    and the next steps still run.
+  - `PurgeLateActionRows` sweeps the tables without a foreign key to `users` (`user_action_log`,
+    `personal_access_tokens`, `media_file_references`) `erasure.second_pass_seconds` (60) after the erasure and once
+    more `media.presign_minutes` + 1 minutes after it, for a presigned upload in flight. It also deletes the raw
+    uploads and Telescope's `Auth:<id>` tags of the user.
+  - The `allow` list of `config/erasure.php` names `media_files`, `pulse_entries`, `failed_jobs`, `telescope_entries`
+    and `horizon`, each with the reason and the tool that ages it out.
+- `ErasureRegistryTest` checks more than `user_id`, `tokenable_id` and `owner_id`: also `telegram_user_id`,
+  `telegram_id`, `chat_id`, `analytics_distinct_id`, `distinct_id` and any foreign key to `users`. The database-wide
+  scan is `tests/Support/DatabaseScan.php`.
+- **`ERASURE_SUBJECT_KEY` fails closed** (`SubjectKey`). A key blank or shorter than 32 bytes is usable only in `local`
+  and `testing`, where a fixed stand-in key (no secret) is used and one warning is logged. Everywhere else:
+  - the application boots, so `composer install` and the deploy's commands run;
+  - `erase()` and `privacy:replay-erasures` refuse (`ErasureKeyMissing`);
+  - `UserResolver::createForTelegramId()` refuses a first contact with `NewUserRefused`, which answers
+    `503 source_unavailable`, and logs one critical line at most once an hour per process. A known user signs in as
+    before.
+- **The ledger's copy is signed** (`ErasureLedger`). An object carries `blocked`, `key_id` and `mac`, the HMAC of its
+  fields under the subject key. `privacy:replay-erasures`:
+  - counts and names by path an object that does not read, one of another key id and one with a wrong or missing `mac`,
+    takes no part with them, and exits non-zero;
+  - takes `--since` only as ISO 8601 with an explicit offset;
+  - keeps only the latest entry of a subject;
+  - puts back the ledger row and block mark of a subject the restored database does not hold
+    (`ErasureService::restoreLedgerRow()`);
+  - counts any kind but `user` (WP-84's `owner_listing`) as unknown and exits non-zero.
+  - A write the ledger disk refuses is one critical line, and the erasure stands.
+- **DEC-116** (a block survives an erasure): `UserResolver::createForTelegramId()` creates a first contact whose hash
+  carries `blocked_at` together with a `blocked` access grant, in one transaction. The ledger's copy carries the flag.
+- **DEC-117** (the day's limits survive an erasure): when the ledger holds an erasure of the same Asia/Tashkent day,
+  the new user's card opens of the day (`CountListingOpens::exhaustUntil()`) and contact limits of the day
+  (`ContactDisclosure::exhaustToday()`) count as used up until the day ends. The contact limits are unset on the
+  servers (DEC-19), so there only the card-open limit is seeded. A cache failure never fails the sign-in.
+- `privacy:erase` takes the internal user id, `--by` and `--reason`, and refuses a value that holds a phone, an e-mail,
+  launch data, a run of six or more digits or an `@username`.
+- `telegram_updates` has the no-op eraser `TelegramUpdatesEraser`, as designed.
+
+**Retention and the schedule**
+
+- `privacy:purge-operational` applies the rules whose executor it is: `listing_votes.detail` after 180 days,
+  `listing_refs` gone after 90 days, and, by AM-138, `vote_decisions` after 3 years and a `phone:` `author_marks` row
+  3 years after its last mark. The design called both of the last two "kept".
+  - It reads batches of `retention.batch` (10 000) along an age index and checks the age again when it changes them.
+  - For a rule of another executor it prints the executor's name and changes nothing.
+- The schedule, all `onOneServer`, Tashkent time unless noted (`routes/console.php`):
+  - `partitions:ensure` 03:50 and `partitions:drop-expired` 04:20;
+  - `privacy:purge-operational` 04:30;
+  - `telescope:prune --hours=48` 04:40, `queue:prune-failed --hours=168` 04:45, `queue:prune-batches --hours=168`
+    04:50 and `auth:clear-resets` 04:55 (beyond the design: the registry names these tools, and a test fails when an
+    executor is not scheduled);
+  - `privacy:retry-posthog` hourly.
+- `model:prune` for `telegram_updates` is not scheduled: the registry names WP-50 for it (`scheduled_by`).
+- No new queue. Every job is on `default`. `config/horizon.php` is unchanged.
+
+**Tests and checks**
+
+- The `pgsql` group holds the partition tests, the logger test and `ErasureRaceTest` (a claim or a fan-out against an
+  erasure, a deadlock run again, three deadlocks given up).
+- A test that freezes a date and writes the action log calls `ActionLogPartitions::cover()`, so its month has a
+  partition on PostgreSQL whatever month the suite runs in.
+- Checks run by the integrator on `b2b4b792`:
+  - Pint passed; PHPStan: 0 errors;
+  - the SQLite suite: 4 726 tests, 4 662 passed, 64 skipped, 0 failed;
+  - PostgreSQL (`homi_test`), the whole run: 4 726 passed;
+  - `--testsuite=Pgsql --fail-on-skipped`: 64 passed.
+
+**Reviews**
+
+- A security review and a specification review came before the first fix round. It is one commit of 24 items
+  (`42729356`) and brought DEC-117. That commit was a work in progress; `b2b4b792` fixed two tests it left, and the
+  numbers above are of the head after both.
+- The re-review after the fix round was the integrator's own reading of `ErasureService`, `RequestPostHogPersonDeletion`,
+  `ErasureLedger` and its signature, `SubjectKey`, `UserResolver`, the two new migrations and every log call the
+  package adds. It found no medium or high finding and one low finding, fixed test-first: `reportForeignKeyRows()`
+  wrote a critical line on every new user while the ledger held rows of another `ERASURE_SUBJECT_KEY`; it now writes
+  one at most once an hour per process, as `SubjectKey::reportUnusableForNewUsers()` does. The external re-review
+  could not run: Codex refused the model on the account, and Gemini is out of quota until 9 December.
+
 ## Handoff
 
-Empty.
+1. **The production track, with the deploy that carries this package:**
+   - Approve and run the four migrations before the code serves:
+     - `2026_11_29_090838_create_user_action_log_table`, which creates the partitioned table and its first four
+       partitions;
+     - `2026_11_29_125227_create_erasure_requests_table`;
+     - `2026_11_29_145859_add_key_id_and_posthog_first_pass_to_erasure_requests_table`;
+     - `2026_11_29_145900_add_retention_age_indexes`, five plain indexes on tables of WP-42 and WP-44.
+   - The database role that runs the migration and the scheduler must own `user_action_log`.
+   - **Set `ERASURE_SUBJECT_KEY` before this code serves outside local and testing.** It is random, at least 32 bytes,
+     its own per environment, and never changed without a plan: a new key makes every earlier hash and ledger object
+     unmatchable. While it is blank or shorter, every first sign-in answers `503 source_unavailable`
+     (`NewUserRefused`, `UserResolver::createForTelegramId()`), and `privacy:erase` and the replay refuse. Existing
+     users still sign in.
+   - `ERASURE_LEDGER_DISK` must name a **private disk that a database restore does not roll back**. Blank means the
+     `local` disk of the application host.
+   - The PostHog keys (a PostHog project of its own per environment, DEC-47). Blank means not configured: nothing is
+     sent, and an erasure's PostHog step is `skipped_not_configured` with its ids kept; `privacy:retry-posthog` asks
+     once the keys are set.
+     - Capture: `POSTHOG_HOST` and `POSTHOG_PROJECT_KEY`.
+     - Deletion: `POSTHOG_API_HOST`, `POSTHOG_PROJECT_ID` and `POSTHOG_PERSONAL_API_KEY`. The client sends
+       `delete_events` and `delete_recordings` with the scope `person:write` of PostHog's scope list, read on
+       2026-11-29. Whether PostHog asks for more scope for the events was not tried against a live project. A `403`
+       is retried and then needs the operator's fix of the key.
+     - `ANALYTICS_FORWARD_TO_POSTHOG=true` only once the capture keys are set; blank means off.
+   - Name the production project's id under `staging`, `local` and `testing` in
+     `analytics.posthog.forbidden_project_ids` (`config/analytics.php`, a PR), so the boot check works.
+   - Add a step to the restore procedure (`docs/infrastructure/backup-recovery.md`, not changed by this package): after
+     a database restore and before it serves traffic, run `php artisan privacy:replay-erasures
+     --since=<dump time, ISO 8601 with an offset>` with the same `ERASURE_SUBJECT_KEY`. A non-zero exit means a ledger
+     object was refused or of an unknown kind: stop and read its output.
+   - Confirm the scheduler runs every minute, and that `onOneServer` works on the cache store. The commands are in the
+     schedule list of "As built". `partitions:ensure` is the one that must not stay failing: without it, writes to the
+     action log are refused after the third month ahead.
+   - Restart Horizon with the deploy. No new queue and no change to `config/horizon.php`; `trim.failed` stays 10 080
+     minutes, which the retention registry assumes.
+   - Confirm that application logs are kept at most 30 days and database backups at most 14 days.
+2. **The staging checks** of the checklist's last item, left to the production track: an event sent from the Mini App
+   appears in `user_action_log` and, with forwarding on, in the staging PostHog project;
+   `php artisan privacy:erase` on a test user empties its data, and its `erasure_requests` row goes `pending`, then
+   `second_pass_due`, then `done` 24 hours later.
+3. **The retention periods are proposals** for the product owner (task `KV-BE-049`, DEC-12 open). Each is a
+   configuration value:
+   - 180 days for the action log and for the `listing_votes` detail;
+   - 90 days for gone `listing_refs`;
+   - 30 days for the radar outbox (WP-46);
+   - 3 years for `vote_decisions` and a phone-key `author_marks` row (AM-138, the rule of WP-44);
+   - 48 hours of Telescope and 7 days of failed jobs.
+
+   The public privacy texts rely on them.
+4. **After a change of `ERASURE_SUBJECT_KEY`**, the critical line "The erasure ledger holds rows of another
+   ERASURE_SUBJECT_KEY" comes at most once an hour per process while such rows exist. Their subjects' blocks
+   (DEC-116) are not found until the operator decides what to do with them; nothing re-hashes them.
+5. **WP-50** schedules `model:prune` for `telegram_updates` and replaces `TelegramUpdatesEraser` with the delete of the
+   user's rows (SEC-REQ-037).
+6. **WP-56 and WP-58 (the bot):**
+   - WP-56 calls `ErasureService::erase($user, 'bot')` and resets its chat state on `UserErased`, which carries the
+     subject hash only.
+   - WP-58 adds the bot's event names to the catalogue with the prefix `bot_`, and WP-53 records «Показать номер» with
+     the channel `bot`.
+7. **WP-84, WP-85, WP-87 and WP-89** register their user-linked tables in `config/erasure.php` and
+   `config/retention.php`. Both registry tests fail until they do.
+   - WP-84 adds the ledger kind `owner_listing` (mode `delete` or `purge`) and its replay. The replay exits non-zero on
+     that kind until it exists.
+   - Whoever adds a table with a user link also adds its erasure entry, or the allow-list entry with a reason.
+8. **WP-70** carries the retention periods and the erasure promise into the legal texts.

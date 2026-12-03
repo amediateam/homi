@@ -162,7 +162,7 @@ its row is its place in the queue.
 | [WP-44](WP-44-personal-lists.md) | Personal lists, reports, surveys | WP-40 | WAITING (merged in #134; the production track approves the eight additive migrations, which run with the deploy; the vote thresholds and voters are DEC-112's, proposals until the product owner confirms them) |
 | [WP-45](WP-45-radars-service.md) | Radars: service, limits, relax, previews | WP-42, WP-44 | WAITING (merged in #136, env keys #135; DEC-113: at most 50 radars per user; the production track approves the two additive migrations and sets `RADAR_REQUIRE_CHAT=false`, `RADAR_STARTER_ENABLED=false`; `RADAR_CREATION_ENABLED` stays unset until WP-57) |
 | [WP-46](WP-46-radar-matching.md) | Radar matching and delivery planning | WP-45 | WAITING (merged in #142, Horizon `supervisor-radar` #141, env keys #140; DEC-114: at most once, DEC-115: no seat, no message; the production track approves the four additive migrations and keeps `RADAR_MATCHING_ENABLED=false` until WP-57; the staging test needs a real legacy key, AM-136) |
-| [WP-47](WP-47-action-log.md) | Action log, server-side analytics, retention, erasure | WP-44 | TODO |
+| [WP-47](WP-47-action-log.md) | Action log, server-side analytics, retention, erasure | WP-44 | REVIEW (`feat/wp-47-action-log`; env keys #144 merged) |
 | [WP-84](WP-84-owner-listings-native.md) | Owner listings: native service, boundaries, harvested medians | WP-40, WP-42, WP-44, WP-46, WP-47 | TODO |
 | [WP-85](WP-85-contact-requests.md) | Contact requests: native service and the owner's answers | WP-84, WP-43 | TODO |
 | [WP-86](WP-86-mixed-feed.md) | The mixed feed: owner listings in feed, count, new, flow, map and card | WP-84, WP-85, WP-42, WP-46 | TODO |
