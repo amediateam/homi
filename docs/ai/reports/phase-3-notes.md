@@ -2483,3 +2483,13 @@ Waiting for the developer: a copy of legacy's owners' page `/sdat-kvartiru/`, `/
 `/en/list-your-apartment/` before WP-61 starts (DEC-121, Q-LND-012). Not done here: the older line references of
 `index.html`, `landing.js` and the privacy page in KV-FE-108 … KV-FE-113 and KV-BE-154/155 (they point at
 `d9bbbc696337`); `23-coverage-audit.md` was not re-run; `collect_ids.py` still matches `DEC-\d{2}` only.
+
+## AP. Development track, 2026-12-04 — WP-90 merged, WP-84 started
+
+Applied: WP-90 (the catch-up with legacy `index-BWBs2Kjq`) merged as #153 `2bb4d44` after green CI and an `executor`
+review (one medium, four low findings fixed; the nits kept are in the specification's As built). No migration; the
+production track's needs are in the specification's Handoff. WP-84 part A started: the shared-file PR #154 moves the
+CI database image to `postgis/postgis:18-3.7` (the servers' PostgreSQL 18 with PostGIS 3.7, the local Homebrew
+version) and adds `SHOWN_POINT_SECRET` to `.env.example` and `environments.md`. The image choice is the integrator's:
+the official `postgres:18` image has no PostGIS and the specification asks for PostGIS in CI (WP-84, "Files").
+No developer decision this session; no new AM.

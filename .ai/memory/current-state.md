@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-04 (WP-47 action log merged as #149 `ec38878`; frontend packages #148 `e524a38`; intake `index-BWBs2Kjq` #150 `ff1d275`; landing intake `d82e3a08283c` #151 `9345148`; WP-46 merged as #142 `c58b956`)
+updated: 2026-12-04 (WP-90 catch-up merged as #153 `2bb4d44`; WP-47 action log #149 `ec38878`; intakes #150, #151; WP-84 started, PR #154 open)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -190,6 +190,20 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     `privacy:retry-posthog` (hourly), `privacy:erase-user`, `privacy:replay-erasures` (for the restore procedure).
     DEC-116, DEC-117; AM-137, AM-138 (`docs/ai/reports/phase-3-notes.md`). Schedule lines read in
     `backend/routes/console.php` on `9345148`; the rest of this entry is from the merged diff, tests not re-run here.
+
+- **WP-90 (merged as #153 `2bb4d44`, 2026-12-04; no migration; not deployed):** the catch-up with legacy
+  `index-BWBs2Kjq` (`baseline.md` rows 56 – 63 closed).
+  - **Backend:** the public `POST /api/v1/no-access` (`NoAccessController`, `StoreNoAccessRequest`, route
+    `api.v1.no-access.store`), verified by `initData` and `AccessGate::peek()` (no seat taken), recorded by
+    `ActionLogger`; limiter `v1-no-access` (`config/rate_limits.php` `no_access.per_address` 20, `per_user` 10 a
+    minute); `ErasureService::forgetCache()` clears `no-access:user:<id>`.
+  - **Mini App:** the BFF route of the report (5 KB cap); the tab re-tap refresh (`kickRefresh` / `onRefreshKick`) and
+    the legacy pull (`usePullToRefresh`, 6 s cap `cappedWait`); the settings tab re-reads on pull; the feed radar
+    card's save phases (keyed by `filtersHash`); the owner form's price check (`features/owner/form/rules.ts`,
+    `PRICE_RULES`, DEC-119 — the server half is WP-84's); the stale-chunk reload (`lib/errors/staleChunk.ts`, once a
+    minute, never offline); PostHog drops `ResizeObserver loop` exceptions.
+  - **Checks:** CI on `a4d3adb2` green (ci, e2e 33m31s); app unit tests 4 527 passed locally; local e2e not run (the
+    local `homi_db` lacks the WP-46/47 migrations, so `/bff/session` answers 502).
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
