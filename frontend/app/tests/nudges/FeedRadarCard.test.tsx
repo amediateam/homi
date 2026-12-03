@@ -413,4 +413,23 @@ describe("FeedScreen: the card in the list's inline slot", () => {
     fireEvent.click(card()!.querySelector('[data-action="close"]')!);
     expect(card()).toBeNull();
   });
+
+  it("another search starts the card from rest, though the last one's subscribe still runs (review of WP-90)", () => {
+    state.subscribe.mockImplementation(() => new Promise(() => undefined));
+    const enable = () => card()!.querySelector<HTMLElement>('[data-action="enable"]')!;
+    const OTHER: SearchFilters = { ...DEFAULT, rooms_min: 3, rooms_max: 3 };
+    state.search = toSearchParams(CUSTOM).toString();
+    const view = render(
+      withIntl(<FeedScreen initial={{ key: feedListKey(CUSTOM, "new", FIRST_VERSION), result: page(range(1, 20)) }} serverSmallOnly={false} />),
+    );
+    fireEvent.click(enable());
+    expect(enable().getAttribute("data-phase")).toBe("busy");
+
+    state.search = toSearchParams(OTHER).toString();
+    view.rerender(
+      withIntl(<FeedScreen initial={{ key: feedListKey(OTHER, "new", FIRST_VERSION), result: page(range(1, 20)) }} serverSmallOnly={false} />),
+    );
+    expect(enable().getAttribute("data-phase")).toBe("idle");
+    expect(enable().hasAttribute("disabled")).toBe(false);
+  });
 });

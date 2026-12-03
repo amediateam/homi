@@ -5,7 +5,7 @@ import { clearTracked, recentTracked } from "@/lib/analytics/events";
 import { resetJournal } from "@/lib/analytics/journal";
 import { installGlobalErrorHandlers, reportsErrorEvent, reportsRejection, uninstallGlobalErrorHandlers } from "@/lib/errors/global";
 import { clearRecentErrors } from "@/lib/errors/report";
-import { STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
+import { resetStaleReload, STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
 
 type Boot = { ok: boolean; watching: boolean; sdk: null; errors: unknown[] };
 
@@ -80,12 +80,16 @@ describe("the global handlers (WP-32, 03 §1.6; TMA-003, TMA-044)", () => {
 describe("a chunk of an older build (WP-90, row 62)", () => {
   const chunkError = () => Object.assign(new Error("Failed to load chunk /_next/static/chunks/0abc.js from module 7"), { name: "ChunkLoadError" });
 
+  beforeEach(() => {
+    resetStaleReload();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     sessionStorage.clear();
   });
 
-  it("an uncaught one reloads the page once a minute at most and is not reported; the next one within the minute is", () => {
+  it("an uncaught one reloads the page once a minute at most and is not reported; after the reload the next one within the minute is", () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { reload });
     sessionStorage.clear();
@@ -98,6 +102,13 @@ describe("a chunk of an older build (WP-90, row 62)", () => {
     expect(sessionStorage.getItem(STALE_RELOAD_KEY)).not.toBeNull();
     expect(reported()).toEqual([]);
 
+    // Before the unload, a second failure is part of the same reload.
+    const early = chunkError();
+    window.dispatchEvent(new ErrorEvent("error", { message: early.message, error: early }));
+    expect(reported()).toEqual([]);
+
+    // The new page: within the minute the failure is reported as built.
+    resetStaleReload();
     const second = chunkError();
     window.dispatchEvent(new ErrorEvent("error", { message: second.message, error: second }));
     expect(reload).toHaveBeenCalledOnce();

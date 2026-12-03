@@ -52,15 +52,38 @@ function sessionStore(): Storage | null {
   }
 }
 
+/** A reload was asked for: the page runs on until it unloads, and a later failure is part of the same reload. */
+let reloading = false;
+
+/** Whether the browser says it is offline: a chunk that failed then is the network's, not a deploy's. */
+function offline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
 /**
  * Reloads the page for a chunk that did not load, when a reload is allowed now, and answers whether it did: the
- * caller then reports nothing. Called where errors arrive — the window handlers of `global.ts`, `useRenderReport` of
- * the two error boundaries and `MapViewBoundary`.
+ * caller then reports nothing. Offline it does not reload (the WebView would show its own error page and the state
+ * would be lost): the failure goes on as built, to the crash screen and its «Обновить». Once a reload was asked for,
+ * every later chunk failure answers `true` too, so nothing reports or shows a crash in the moments before the unload.
+ * Called where errors arrive — the window handlers of `global.ts`, `useRenderReport` of the two error boundaries and
+ * `MapViewBoundary`.
  */
 export function reloadOnStaleChunk(error: unknown, reload: () => void = () => location.reload()): boolean {
-  if (!isChunkLoadError(error) || !claimStaleReload(Date.now(), sessionStore())) {
+  if (!isChunkLoadError(error)) {
     return false;
   }
+  if (reloading) {
+    return true;
+  }
+  if (offline() || !claimStaleReload(Date.now(), sessionStore())) {
+    return false;
+  }
+  reloading = true;
   reload();
   return true;
+}
+
+/** Tests only. */
+export function resetStaleReload(): void {
+  reloading = false;
 }

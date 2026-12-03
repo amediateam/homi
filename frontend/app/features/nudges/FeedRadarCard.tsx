@@ -61,7 +61,8 @@ export interface FeedRadarCardProps {
  * success with the success haptic). Whenever `confirm` did not run — an error, a declined chat access, a radar that was
  * already on («…уже включён», no haptic) — the button returns to `idle`: legacy keeps it busy until the card unmounts
  * (`03` BR-APP-126, inferred), but HOMI's card hides only once the radar list holds the search. A tap while busy does
- * nothing, and nothing touches the phase after the card unmounts. × hides the card on every search for 7 days (`feedOff`) and sends `feed_radar_closed`, without
+ * nothing, and nothing touches the phase after the card unmounts. `FeedScreen` keys the card by `filtersHash`, so
+ * another search starts from `idle` even while a tick of the last one still shows. × hides the card on every search for 7 days (`feedOff`) and sends `feed_radar_closed`, without
  * counting towards the nudges' streak. `feed_radar_shown` goes once 60 % of the card is visible (`IntersectionObserver`,
  * threshold 0.6), once per search in a launch, and never where `IntersectionObserver` is missing.
  */

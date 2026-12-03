@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CrashScreen } from "@/features/gates/CrashScreen";
 import { brand } from "@/lib/brand";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
-import { STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
+import { resetStaleReload, STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
 
 function screenFor(error: unknown, locale: Locale = "ru") {
   return (
@@ -93,6 +93,7 @@ describe("CrashScreen (SCR-045)", () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { pathname: "/ru", reload });
     sessionStorage.clear();
+    resetStaleReload();
     const chunk = Object.assign(new Error("Failed to load chunk /_next/static/chunks/0abc.js from module 7"), { name: "ChunkLoadError" });
 
     render(screenFor(chunk));
@@ -101,7 +102,8 @@ describe("CrashScreen (SCR-045)", () => {
     expect(renderReports()).toEqual([]);
     cleanup();
 
-    // Within the minute the same failure is the crash screen, reported as built.
+    // The new page: within the minute the same failure is the crash screen, reported as built.
+    resetStaleReload();
     render(screenFor(Object.assign(new Error("Failed to load chunk /_next/static/chunks/0abc.js from module 7"), { name: "ChunkLoadError" })));
     expect(reload).toHaveBeenCalledOnce();
     expect(renderReports()).toHaveLength(1);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 import { usePathname } from "@/i18n/navigation";
 import { reportError } from "@/lib/errors/report";
@@ -122,7 +122,9 @@ export function kickAllowedAt(pathname: string, searchParams: URLSearchParams): 
  *
  * The listeners are passive and never cancel the scroll (D-SH-5): Telegram's own vertical swipe is off (TMA-015). They
  * live in an effect, so a hidden route (`preserving-ui-state.md`) and a change of address remove them, and a refresh
- * cut short puts the indicator away; its pose and transition are written on its own element only. Under
+ * cut short puts the indicator away; its pose and transition are written on its own element only. A handler still
+ * running when the effect re-runs (the address changed under it) is remembered outside the effect, so no pull or kick
+ * starts a second one beside it, and a pull cut short in its two frames calls none. Under
  * `prefers-reduced-motion` motion.css drops the transitions; in lite graphics the motion plays, as in legacy.
  */
 export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void {
@@ -130,6 +132,8 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
   const path = usePathname();
   const registered = useRefreshHandler(path) !== undefined;
   const pullable = registered && pullAllowedAt(path, new URLSearchParams(searchParams?.toString() ?? ""));
+  /** A refresh handler is running: it outlives an effect cut short by a change of address. */
+  const running = useRef(false);
 
   useEffect(() => {
     const element = indicator.current;
@@ -149,13 +153,15 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
     const settle = () => `transform ${PULL_SETTLE_MS}ms ${settleEasing()}, opacity ${Math.round(PULL_SETTLE_MS * 0.6)}ms ease`;
     const exit = `transform ${PULL_EXIT_MS}ms ease, opacity ${PULL_EXIT_MS}ms ease`;
     const sleep = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(() => {
-          timers.delete(timer);
-          resolve();
-        }, ms);
-        timers.add(timer);
-      });
+      disposed
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+              timers.delete(timer);
+              resolve();
+            }, ms);
+            timers.add(timer);
+          });
     const nextFrame = () =>
       new Promise<void>((resolve) => {
         const frame = requestAnimationFrame(() => {
@@ -179,10 +185,13 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
       if (disposed) {
         return;
       }
+      running.current = true;
       try {
         await refreshHandlerFor(path)?.();
       } catch (error) {
         reportError(error, { kind: "rejection", source: "pull-to-refresh" });
+      } finally {
+        running.current = false;
       }
       await sleep(Math.max(0, PULL_SETTLE_MS + PULL_MIN_SPIN_MS - (Date.now() - startedAt)));
       if (disposed) {
@@ -199,7 +208,7 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
     };
 
     const onKick = () => {
-      if (refreshing) {
+      if (refreshing || running.current) {
         return;
       }
       startY = null;
@@ -219,7 +228,7 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
     };
 
     const onTouchStart = (event: TouchEvent) => {
-      if (refreshing) {
+      if (refreshing || running.current) {
         return;
       }
       if (event.touches.length !== 1) {

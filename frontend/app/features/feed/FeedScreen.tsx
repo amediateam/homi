@@ -1,5 +1,6 @@
 "use client";
 
+import { filtersHash } from "@homi/search";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { FeedRadarCard, useFeedRadar } from "@/features/nudges/FeedRadarCard";
@@ -181,7 +182,7 @@ export function FeedScreen({ initial, serverSmallOnly, profileCity }: FeedScreen
       serverSmallOnly={serverSmallOnly}
       few={{ context: few, render: (visible) => <FewResultsNote search={search} count={visible} /> }}
       emptySlot={<FeedEmpty source="feed" search={search} />}
-      inline={radarCard ? <FeedRadarCard filters={filters} /> : undefined}
+      inline={radarCard ? <FeedRadarCard key={filtersHash(filters)} filters={filters} /> : undefined}
       onFirstPage={settlePulls}
     />
   );

@@ -169,7 +169,7 @@ the API believes it only from `TRUSTED_PROXIES`.
 | Limiter | Count | Routes |
 | ------- | ----- | ------ |
 | `v1-auth` | 10 a minute per address; inside the sign-in also 5 a minute per verified user | `POST /auth/telegram` |
-| `v1-no-access` | 20 a minute per address; inside the method also 30 a minute per verified user, whose excess is answered `204` and dropped | `POST /no-access` |
+| `v1-no-access` | 20 a minute per address; inside the method also 10 a minute per verified user, whose excess is answered `204` and dropped | `POST /no-access` |
 | `v1-public` | 60 a minute per address | `GET /reference`, `GET /cities`, `GET /landing/*` |
 | `v1-me` | 30 a minute | `GET /me` |
 | `v1-reads` | 300 a minute | the feed, count, new, flow and map; `GET /settings`, `GET /radars`, `GET /favorites`, `GET /history`, `GET /hidden`; the owner's reads of `/owner/listings` |

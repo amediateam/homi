@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MapViewBoundary } from "@/features/map/MapViewBoundary";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
-import { claimStaleReload, isChunkLoadError, reloadOnStaleChunk, STALE_RELOAD_GAP_MS, STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
+import { claimStaleReload, isChunkLoadError, reloadOnStaleChunk, resetStaleReload, STALE_RELOAD_GAP_MS, STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
 
 const NOW = Date.parse("2026-12-04T09:00:00Z");
 
@@ -22,6 +22,7 @@ function memoryStorage(): Pick<Storage, "getItem" | "setItem"> & { data: Map<str
 beforeEach(() => {
   sessionStorage.clear();
   clearRecentErrors();
+  resetStaleReload();
 });
 
 afterEach(() => {
@@ -90,16 +91,38 @@ describe("claimStaleReload", () => {
 });
 
 describe("reloadOnStaleChunk", () => {
-  it("reloads once for a chunk failure and answers true; a second within the minute answers false", () => {
+  it("reloads once for a chunk failure; a later one before the unload answers true without a second reload", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const reload = vi.fn();
 
     expect(reloadOnStaleChunk(turbopackChunkError(), reload)).toBe(true);
     expect(sessionStorage.getItem(STALE_RELOAD_KEY)).toBe(String(NOW));
+    expect(reloadOnStaleChunk(turbopackChunkError(), reload)).toBe(true);
+    expect(reloadOnStaleChunk(new Error("boom"), reload)).toBe(false);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("after the reload (a new page), a failure within the minute answers false and is left to the caller", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const reload = vi.fn();
+    reloadOnStaleChunk(turbopackChunkError(), reload);
+    resetStaleReload();
+
     vi.setSystemTime(NOW + 30_000);
     expect(reloadOnStaleChunk(turbopackChunkError(), reload)).toBe(false);
-    expect(reload).toHaveBeenCalledOnce();
+    vi.setSystemTime(NOW + 60_000);
+    expect(reloadOnStaleChunk(turbopackChunkError(), reload)).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("offline it never reloads: the failure is the network's (review of WP-90)", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const reload = vi.fn();
+    expect(reloadOnStaleChunk(turbopackChunkError(), reload)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(STALE_RELOAD_KEY)).toBeNull();
   });
 
   it("leaves any other error alone and touches no storage", () => {

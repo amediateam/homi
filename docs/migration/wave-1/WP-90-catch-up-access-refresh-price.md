@@ -304,7 +304,8 @@ pull, the radar card and the price check, the stale chunks and the PostHog filte
 - **The API method.** `POST /api/v1/no-access` (`NoAccessController`, `StoreNoAccessRequest`) reads the JSON body
   only (`validationData()`), verifies `init_data` with `TelegramInitDataVerifier` (`401 invalid_init_data` /
   `auth_expired`, not described in the OpenAPI document, as with the sign-in), and answers `204` for an unknown user,
-  for a user over `rate_limits.no_access.per_user` (30 a minute) and for a user `AccessGate::peek()` grants (so a
+  for a user over `rate_limits.no_access.per_user` (10 a minute, not the 30 of the design: below the address's 20, so
+  one address cannot write more for one user than the user's own limit; review) and for a user `AccessGate::peek()` grants (so a
   report of a user who has access writes nothing and takes no seat); otherwise one `no_access` row of the action log
   with the client's `action`, `reason` and `source`. The route limit is `v1-no-access`, `no_access.per_address` (20 a
   minute) by address. `no_access` is `server_only` in `config/analytics.php`, so `POST /events` drops it. The
@@ -321,13 +322,20 @@ pull, the radar card and the price check, the stale chunks and the PostHog filte
 - **The wait cap.** `cappedWait()` with `REFRESH_WAIT_MS = 6000` in `lib/ui/shellState.ts`, used by `FeedScreen` and
   `useSavedList`; the radar tab's wait is unchanged.
 - **The radar card.** The phase is tracked against the card's mount; a rejected flow is reported as `subscribe`
-  (`kind: error`) and returns the button to rest.
+  (`kind: error`) and returns the button to rest. `FeedScreen` keys the card by `filtersHash`, so another search
+  starts it from rest (review).
+- **A handler outlives its effect.** `usePullToRefresh` keeps «a handler runs» in a ref, so when the address changes
+  under a running refresh (the effect re-runs and puts the indicator away) no pull or kick starts a second handler
+  beside it; a kick cut short in its two frames calls none (review).
 - **The price check.** `PRICE_RULES`, `priceIssue()` and `shownPriceIssue()` in `features/owner/form/rules.ts`;
   `PriceSection` takes `asked` (`needs.length > 0` of `Questionnaire`) and sets `aria-invalid` on the field with the
   hint.
 - **Stale chunks.** Turbopack's runtime in Next 16.5 throws `Error("Failed to load chunk <path> from module …")`
   named `ChunkLoadError` (read from the built runtime chunk; Next's own client code does not handle it).
-  `isChunkLoadError()` knows that name or that message prefix; `reloadOnStaleChunk()` is called by the window handlers
+  `isChunkLoadError()` knows that name or that message prefix. Offline (`navigator.onLine === false`) a chunk failure
+  is the network's and reloads nothing (the WebView would show its own error page), and once a reload was asked for,
+  later chunk failures before the unload are swallowed too, so no false `app_error` goes out (review).
+  `reloadOnStaleChunk()` is called by the window handlers
   of `lib/errors/global.ts`, by `useRenderReport` (so both `app/global-error.tsx` and `app/[locale]/error.tsx`
   through `CrashScreen`) and by `MapViewBoundary`. A claimed failure reloads and reports nothing; within the minute
   the crash screen shows and reports as built.

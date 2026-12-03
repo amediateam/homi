@@ -21,7 +21,7 @@ final class RateLimits
         'auth.per_address' => 10,
         'auth.per_user' => 5,
         'no_access.per_address' => 20,
-        'no_access.per_user' => 30,
+        'no_access.per_user' => 10,
         'public.per_minute' => 60,
         'me.per_minute' => 30,
         'reads.per_minute' => 300,

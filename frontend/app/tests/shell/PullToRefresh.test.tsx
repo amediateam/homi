@@ -7,7 +7,7 @@ vi.mock("@/i18n/navigation", () => ({ usePathname: () => address.pathname }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(address.search) }));
 
 import { PullToRefresh } from "@/features/shell/PullToRefresh";
-import { PULL_MIN_SPIN_MS, pullPose, settleEasing, SPRING_EASING } from "@/features/shell/usePullToRefresh";
+import { PULL_MIN_SPIN_MS, pullAllowedAt, pullPose, settleEasing, SPRING_EASING } from "@/features/shell/usePullToRefresh";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
 import { kickRefresh, registerRefresh } from "@/lib/ui/shellState";
 
@@ -484,6 +484,46 @@ describe("PullToRefresh: the kick of a tap on the active tab (WP-90, BR-APP-123)
     await elapse(1 + EXIT_MS);
     expect(phase()).toBe("idle");
     expect(indicator().style.transform).toBe(HIDDEN);
+  });
+
+  it("a handler still running when the address changes under it is not started again beside it (review of WP-90)", async () => {
+    let finish: () => void = () => undefined;
+    const handler = onRefresh(
+      "/",
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = render(<PullToRefresh />);
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    // A layer parameter over the feed turns the pull off: the effect runs again while the handler still runs.
+    expect(pullAllowedAt("/", new URLSearchParams("pick=city"))).toBe(false);
+    address.search = "pick=city";
+    view.rerender(<PullToRefresh />);
+    expect(phase()).toBe("idle");
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish());
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("a kick cut short in its two frames calls no handler, and leaves no timer behind", async () => {
+    const handler = onRefresh("/");
+    const view = render(<PullToRefresh />);
+    act(() => kickRefresh());
+    view.unmount();
+    await frames();
+    await elapse(2000);
+    expect(handler).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("starts from the small transparent pose, laid out before the settle", () => {
