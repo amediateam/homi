@@ -153,6 +153,8 @@ it('has every method of the Wave 1 table (25 §4.2) as a route and an OpenAPI pa
         'POST /owner/listings/{id}/publish', 'PUT /owner/listings/{id}/status', 'GET /owner/listings/{id}/requests',
         'POST /owner/requests/{id}/answer', 'PUT /owner/waitlist', 'GET /owner/place', 'GET /owner/demand',
         'POST /listings/{number}/contact-request',
+        // The no-access screen's report (WP-90, DEC-118).
+        'POST /no-access',
     ];
     $routes = [];
 
@@ -173,7 +175,7 @@ it('has every method of the Wave 1 table (25 §4.2) as a route and an OpenAPI pa
     sort($expected);
     $paths = exportedOpenApi()['paths'];
 
-    expect($table)->toHaveCount(59)
+    expect($table)->toHaveCount(60)
         ->and($routes)->toBe($expected);
 
     foreach ($table as $pair) {

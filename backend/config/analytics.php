@@ -17,7 +17,8 @@
 |   `error.message` or `error.source`: its row stores their fingerprint instead.
 | - `server_only` names the events only the server writes: a client posting one gets `204` and nothing is stored,
 |   and they are never forwarded to PostHog. `contact_disclosed` is written by `RecordContactDisclosure` for every
-|   number HOMI gave out (DEC-52).
+|   number HOMI gave out (DEC-52); `no_access` by `NoAccessController` (WP-90, DEC-118): the no-access screen's show
+|   and each of its buttons, reported through the public `POST /no-access` by a user the gate refuses.
 | - `forward_to_posthog` (`ANALYTICS_FORWARD_TO_POSTHOG`, off by default) also sends every stored client event to
 |   the environment's own PostHog project (DEC-47) through `App\Services\Analytics\ServerEvents`.
 | - `posthog`: `host` is the ingestion host (`https://eu.i.posthog.com`), `api_host` the private API's
@@ -97,9 +98,14 @@ return [
             'src' => $enum('text', 'author'),
         ],
         'contact_disclosed' => ['listing_id' => $int],
+        'no_access' => [
+            'action' => $enum('shown', 'to_bot', 'back', 'post', 'support'),
+            'reason' => $enum('private', 'invite', 'full', 'blocked', 'join', 'paused'),
+            'source' => $string(64),
+        ],
     ],
 
-    'server_only' => ['contact_disclosed'],
+    'server_only' => ['contact_disclosed', 'no_access'],
 
     'forward_to_posthog' => filter_var($value('ANALYTICS_FORWARD_TO_POSTHOG', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? false,
 

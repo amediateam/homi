@@ -39,6 +39,7 @@ function expectedLimiters(): array
 {
     return [
         'v1-auth' => ['auth.telegram'],
+        'v1-no-access' => ['no-access.store'],
         'v1-public' => ['reference.show', 'cities.index', 'landing.live', 'landing.pins'],
         'v1-me' => ['me.show'],
         'v1-reads' => [
@@ -134,7 +135,9 @@ it('puts the access gate on every bearer route and on no public one, lenient onl
         expect($gates)->toBe($expected, "The access gate of {$name} is wrong.");
     }
 
-    expect(middlewareOf('api.v1.auth.telegram'))->not->toContain(EnsureAccessGranted::class);
+    expect(middlewareOf('api.v1.auth.telegram'))->not->toContain(EnsureAccessGranted::class)
+        ->and(middlewareOf('api.v1.no-access.store'))->not->toContain(EnsureAccessGranted::class)
+        ->and(middlewareOf('api.v1.no-access.store'))->not->toContain('Illuminate\Auth\Middleware\Authenticate:sanctum');
 });
 
 it('runs the checks of every v1 route in one order and the stub answer last', function (): void {

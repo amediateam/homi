@@ -3754,6 +3754,42 @@
                 }
             }
         },
+        "/no-access": {
+            "post": {
+                "operationId": "v1.no-access.store",
+                "tags": [
+                    "NoAccess"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreNoAccessRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/owner/listings/{id}/contact-mode": {
             "put": {
                 "operationId": "v1.owner.listings.contact-mode",
@@ -10165,6 +10201,51 @@
                     "file"
                 ],
                 "title": "StoreMediaRequest"
+            },
+            "StoreNoAccessRequest": {
+                "type": "object",
+                "description": "`POST /no-access` (WP-90, DEC-118): the no-access screen's report. `init_data` is the launch value as the sign-in\ntakes it (JSON body only, at most `TelegramSignInRequest::MAX_BYTES` bytes); `action` is the show or the button,\n`reason` the screen's reason, `source` the launch source as it came (`web`, `seo`, `share`, a campaign code such as\n`fb12`), or `null`.",
+                "properties": {
+                    "init_data": {
+                        "type": "string",
+                        "maxLength": 4096
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "shown",
+                            "to_bot",
+                            "back",
+                            "post",
+                            "support"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "private",
+                            "invite",
+                            "full",
+                            "blocked",
+                            "join",
+                            "paused"
+                        ]
+                    },
+                    "source": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[a-z0-9_-]+$",
+                        "maxLength": 64
+                    }
+                },
+                "required": [
+                    "init_data",
+                    "action",
+                    "reason"
+                ],
+                "title": "StoreNoAccessRequest"
             },
             "StoreOwnerPhotoRequest": {
                 "type": "object",

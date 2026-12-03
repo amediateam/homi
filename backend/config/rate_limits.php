@@ -11,6 +11,9 @@
 |
 | - `auth`: `POST /auth/telegram`, per minute: `per_address` on the route (`v1-auth`), `per_user` inside the sign-in
 |   once the launch is verified (`TelegramSignIn`).
+| - `no_access`: `POST /no-access`, the no-access screen's report (WP-90, DEC-118), per minute: `per_address` on the
+|   route (`v1-no-access`), `per_user` inside `NoAccessController` once the launch is verified and its user found; the
+|   user's excess is answered `204` and dropped.
 | - `public`: `GET /reference`, `GET /cities`, `GET /landing/*` (`v1-public`).
 | - `me`: `GET /me` (`v1-me`).
 | - `reads`: the feed, count, new, flow and map, `GET /settings`, the radar list, the personal lists, the owner's
@@ -36,6 +39,11 @@ return [
     'auth' => [
         'per_address' => 10,
         'per_user' => 5,
+    ],
+
+    'no_access' => [
+        'per_address' => 20,
+        'per_user' => 30,
     ],
 
     'public' => ['per_minute' => 60],

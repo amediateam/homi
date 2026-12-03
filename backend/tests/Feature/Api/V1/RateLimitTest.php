@@ -68,6 +68,7 @@ it('limits each route class at its configured count, per period, and names no re
     expect(callV1($method, $uri, $body)->status())->toBe($answered);
 })->with([
     'v1-auth, per address' => ['auth.per_address', false, 'POST', 'auth/telegram', ['init_data' => 'a'], 60, 401],
+    'v1-no-access, per address' => ['no_access.per_address', false, 'POST', 'no-access', ['init_data' => 'a', 'action' => 'shown', 'reason' => 'private'], 60, 401],
     'v1-public' => ['public.per_minute', false, 'GET', 'reference', [], 60, 200],
     'v1-me' => ['me.per_minute', true, 'GET', 'me', [], 60, 200],
     'v1-reads' => ['reads.per_minute', true, 'GET', 'favorites', [], 60, 200],

@@ -471,6 +471,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/no-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1.no-access.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/listings/{id}/contact-mode": {
         parameters: {
             query?: never;
@@ -1853,6 +1869,21 @@ export interface components {
              */
             file: string;
             visibility?: components["schemas"]["MediaVisibility"];
+        };
+        /**
+         * StoreNoAccessRequest
+         * @description `POST /no-access` (WP-90, DEC-118): the no-access screen's report. `init_data` is the launch value as the sign-in
+         *     takes it (JSON body only, at most `TelegramSignInRequest::MAX_BYTES` bytes); `action` is the show or the button,
+         *     `reason` the screen's reason, `source` the launch source as it came (`web`, `seo`, `share`, a campaign code such as
+         *     `fb12`), or `null`.
+         */
+        StoreNoAccessRequest: {
+            init_data: string;
+            /** @enum {string} */
+            action: "shown" | "to_bot" | "back" | "post" | "support";
+            /** @enum {string} */
+            reason: "private" | "invite" | "full" | "blocked" | "join" | "paused";
+            source?: string | null;
         };
         /**
          * StoreOwnerPhotoRequest
@@ -3373,6 +3404,38 @@ export interface operations {
                 };
             };
             401: components["responses"]["AuthenticationException"];
+            422: components["responses"]["ValidationException"];
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    "v1.no-access.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreNoAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationException"];
             /** @description Too many requests */
             429: {
