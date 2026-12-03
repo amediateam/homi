@@ -10,14 +10,16 @@ contract is in `08-api-inventory.md` (`API-NNN`, `RES-NNN`).
 
 - **Audit date:** 2026-11-09; legacy Mini App release `index-plF_TOcT.js`, brought up to `index-DY_DH7h-.js` (the pin
   of WP-02) and, by the intakes of 2026-11-19, to `index-BnFvC-Ft.js`, to `index-CBlEKxdL.js` (SVN r31) and to
-  `index-CIa0Ldj2.js` (source at SVN r33, the previous pin), and by the intake of 2026-11-20 to the pinned release
-  `index-YX9bFVws.js` (source at SVN r38; `wave-1/baseline.md`). Items changed for a later release name it. "current
-  Doc:" and "at the pin" cite SVN r27; "Doc r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, and the client files of
-  §12a are cited at r31 too. "Doc r35:" cites `$KVADRO_ROOT/docs/api.md` at r35, the state of release
-  `index-CIa0Ldj2.js`; the client files in text of the intake of `index-CIa0Ldj2.js` are cited at r33. "Doc r38:" cites
-  `$KVADRO_ROOT/docs/api.md` at r38, the pinned release's own state, and the client files in text of the intake of
-  `index-YX9bFVws.js` are cited at r38. Nothing was run
-  (`RUNTIME_VERIFIED` is not used).
+  `index-CIa0Ldj2.js` (source at SVN r33), by the intake of 2026-11-20 to `index-YX9bFVws.js` (source at SVN r38, the
+  previous pin) and by the intake of 2026-12-03, which took in four releases at once (`index-D95lzbQ1.js`,
+  `index-K96obfF-.js`, `index-B8IA72mi.js`), to the pinned release `index-BWBs2Kjq.js` (source at SVN r47;
+  `wave-1/baseline.md`). Items changed for a later release name it. "current Doc:" and "at the pin" cite SVN r27; "Doc
+  r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, and the client files of §12a are cited at r31 too. "Doc r35:" cites
+  `$KVADRO_ROOT/docs/api.md` at r35, the state of release `index-CIa0Ldj2.js`; the client files in text of the intake
+  of `index-CIa0Ldj2.js` are cited at r33. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release
+  `index-YX9bFVws.js`, and the client files in text of that intake are cited at r38. "Doc r47:" cites
+  `$KVADRO_ROOT/docs/api.md` at r47 (its last change), the pinned release's own state, and the client files in text of
+  the intake of 2026-12-03 are cited at r47. Nothing was run (`RUNTIME_VERIFIED` is not used).
 - **Labels:** `CONFIRMED` — visible in client code or in a contract the code agrees with (for a server rule this means
   the client depends on it or produces it); `DOCUMENTED_ONLY` — stated as fact (✅) in legacy docs, no implementation
   visible; `UNVERIFIED` — 🔶 in legacy docs or our inference, always with a `Q-API` item.
@@ -150,12 +152,30 @@ The mode and owner list are server configuration (About:453). UI texts: «При
   client passes no source to `/start` for this reason, as for `blocked`. What a user can still reach during a pause,
   and what happens to radar alerts, is not documented. *Evidence:* Doc r35:69-75, :1370, :1393;
   `src/features/onboarding/NoAccessScreen.jsx:13`, `:22`, `:26` (at r33). (Q-API-081; `04` Q-BOT-051)
+- **BR-API-198** · `CONFIRMED` — Since release `index-D95lzbQ1.js` the no-access screen reports itself to
+  `POST /api/noaccess` `{action, reason, source}`: `action` is `shown` (the screen is on, once per mount), `to_bot` or
+  `back` (the main button: the link into the bot, or closing the Mini App), `post` («Открыть пост в канале») or
+  `support`; `reason` is the refusal reason brought to a known one (`private`, `invite`, `full`, `blocked`, `join`,
+  `paused`; an unknown `detail` goes as `private`); `source` is the launch source as it came, `null` without an `l_…`
+  start parameter, and, unlike the link into the bot, it is not nulled for `blocked` and `paused` and not refined by
+  language (`seo`, not `seo_en`). The request is signed with the `initData` of a user whom `GET /api/meta` has just
+  refused, so the route must not answer `403` itself; the client sends it with `keepalive`, ignores the answer and
+  every error, and the contract recommends `204`. The buttons come in a new order, bot, post, support (`03` SCR-003,
+  BR-APP-122). What the server stores or does with it is not documented. *Evidence:* Doc r47:194, :1346-1370,
+  :1485-1486; `src/lib/api/noaccess.js:11-21`, `src/features/onboarding/NoAccessScreen.jsx:14`, `:23`, `:32-35`, `:67`,
+  `:84`, `:96` (at r47). (Q-API-091; `08` API-056)
 - **Q-API-005** — Which endpoints besides `/api/meta`, `/feed`, `/favorites`, `/history` enforce the gate (e.g. can a
   gated user still `POST /api/subscriptions`)? Is `paused` enforced on the other routes too (Q-API-081)? *Check:* with
   a test account in a gated state call every endpoint of the registry and record statuses.
 - **Q-API-006** — What are the exact conditions of each reason: how is the seat count configured, where are invite
   tokens stored and consumed, is `join` "never sent /start" or "blocked the bot"? *Check:* legacy configuration and
   admin tooling (owner interview); data migration needs the invite/seat tables (`14-data-migration-plan.md`).
+- **Q-API-091** — What does the server do with `POST /api/noaccess` (BR-API-198): only funnel counters, or also a
+  reaction, such as a reminder in the bot after `to_bot`; is `shown` de-duplicated (every launch of the Mini App
+  without access sends a new one); is there a rate limit; does a request with an invalid signature get a code of its
+  own? Legacy asks the same itself (Doc r47:1529-1531, open question 20). HOMI's own record of the screen does not
+  depend on the answer (DEC-118). *Check:* the operator's answer; a test account on the legacy product, with the
+  product owner's approval.
 - **Q-API-081** — `paused`: is the pause global or per user; which routes besides `/api/meta` refuse during it; what
   a paused user can still reach (the text promises that radars and favourites are safe); is it announced beforehand.
   Legacy asks what a paused user reaches itself (Doc r35:1422-1426, open question 18). *Check:* during a pause call
@@ -552,8 +572,9 @@ follow the processing order.
 - **BR-API-075** · `DOCUMENTED_ONLY` — Radars are one entity shared by the bot (wizard, free text via Gemini, `/subs`)
   and the Mini App, with one limit («k из 10» in the bot). *Evidence:* Bot:976; About:196-197.
 - **BR-API-076** · `CONFIRMED` — Limit per user = `meta.max_subscriptions` (default 10); exceeding it → `409`
-  without `detail: "no_chat"`; the client toast is «Уже {max} радаров — удалите ненужный во вкладке «Радар»».
-  *Evidence:* Doc:441; `subscriptionActions.js:16`, :150-153; `ru.js:64`; About:159.
+  without `detail: "no_chat"`; the client toast is «Уже {max} радаров — удалите ненужный во вкладке «Радар»». Since
+  release `index-B8IA72mi.js` a `409` with `detail: "duplicate"` is not the limit (BR-API-199). *Evidence:* Doc:441;
+  `subscriptionActions.js:16`, :150-153; `ru.js:64`; About:159; Doc r47:91-97.
 - **BR-API-077** · `CONFIRMED` — If the bot cannot write to the user (never started or blocked it), `POST`, `PUT`,
   `PATCH {active:true}` and `POST …/relax` return `409 {"detail":"no_chat"}` **before** any change. *Evidence:*
   Doc:80-85; About:208-209, :354.
@@ -599,7 +620,18 @@ follow the processing order.
   *Evidence:* About:159; Bot:980, :989.
 - **BR-API-092** · `CONFIRMED` — Duplicate detection is client-side: before `POST` the client re-reads the list and
   compares filters ignoring `posted_days`; an active twin → «Радар по этому поиску уже включён», a paused twin →
-  `PATCH {active:true}`. *Evidence:* `subscriptionActions.js:94-129`; `model.js:45-63`.
+  `PATCH {active:true}`. Since release `index-B8IA72mi.js` the server may refuse a twin that this check missed with
+  `409 duplicate` (BR-API-199). *Evidence:* `subscriptionActions.js:94-129`; `model.js:45-63`.
+- **BR-API-199** · `CONFIRMED` — Since release `index-B8IA72mi.js` `POST /api/subscriptions` and
+  `PATCH /api/subscriptions/:id {active: true}` may answer `409 {"detail": "duplicate"}` when a radar with the same
+  filters already exists: the client's own check (BR-API-092) found none, because its list was stale or because the
+  server compares the filters differently. The client shows the toast «Радар по этому поиску уже включён»
+  (`toast.alreadyOn`) and counts the call as failed: the sheet stays open and the list is not re-read. Any other `409`
+  without `no_chat` stays the radar limit (BR-API-076), so the server must not send `duplicate` for the limit; legacy
+  lists the change as breaking for a consumer that read every `409` as the limit. The card of the feed shows a busy
+  and a done phase on its button (`03` SCR-047, BR-APP-126). *Evidence:* Doc r47:91-97, :975-981, :1434-1437;
+  `src/app/subscriptionActions.js:167-177` (at r47); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:23-46` at r47.
+  (Q-API-092; `08` API-019, API-021)
 - **BR-API-093** · `DOCUMENTED_ONLY` — The bot's radar card buttons (⭐, «Это риелтор», «Уже сдано», «Скрыть похожие»)
   act on the same server state as the Mini App. *Evidence:* About:213-217; Bot:986-989.
 - **Q-API-027** — What triggers matching (new listing, price change, repost, status change), and with what latency?
@@ -619,8 +651,17 @@ follow the processing order.
 - **Q-API-033** — The `starter` window and semantics for create (last 3 days?), edit and resume (unseen only?).
   *Check:* compare `starter` with `/api/feed/count` + `posted_days=3` for the same filters.
 - **Q-API-034** — How `entry` and `relaxed` are stored, whether `relaxed` is validated against the filters, whether
-  unknown relax codes are rejected, and whether duplicate `POST`s are prevented server-side. *Check:* owner interview;
-  double-submit `POST /api/subscriptions` from a test account.
+  unknown relax codes are rejected, and whether duplicate `POST`s are prevented server-side. Narrowed by release
+  `index-B8IA72mi.js`: the server refuses a radar that matches an existing one with `409 duplicate` (BR-API-199); how
+  it compares the filters is Q-API-092. *Check:* owner interview; double-submit `POST /api/subscriptions` from a test
+  account.
+- **Q-API-092** — How does the server compare filters for `409 duplicate` (BR-API-199): with `posted_days` or without,
+  as the client does; and does `PATCH {active: true}` answer so as well? Does the server also check the owner form's
+  price on publish and with which thresholds? The client treats `USD` 10 … 9 999 and `UZS` 100 000 … 119 999 999 as
+  plausible, and the contract only recommends the same thresholds or looser for `publish`, so that `missing:price`
+  does not come unforeseen (Doc r47:1689-1691). Legacy asks both itself (Doc r47:1532-1534, open question 21). HOMI
+  decides its own price check in DEC-119. *Check:* the operator's answer; double-submit and `PATCH` of a paused twin
+  from a test account on the legacy product, with the product owner's approval.
 - **LB-API-013** · `quirk` · `CONFIRMED` — On `409 no_chat` the client asks for write access and repeats the same
   request once; if the server had already created the radar, the repeat creates a duplicate. *Evidence:*
   `src/lib/chatAccess.js:27-47`; Doc:83-85.
@@ -1530,9 +1571,9 @@ the transition (About:437-440).
 | ------ | ----: | ---------- |
 | `API-` | 55 | `08-api-inventory.md` §2 |
 | `RES-` | 22 | `08-api-inventory.md` §3 |
-| `BR-API-` | 197 | this document |
+| `BR-API-` | 199 | this document |
 | `LB-API-` | 57 (19 `bug`/`quirk` in §3–§21, 38 `decision` in §24) | this document |
-| `Q-API-` | 79 | this document |
+| `Q-API-` | 81 | this document |
 
 ### Status distribution
 
@@ -1541,7 +1582,7 @@ the transition (About:437-440).
 | `API-` (contract) | 55 | 0 | 0 | 0 |
 | `API-` (server logic) | 0 | 54 | 1 (API-017) | 0 |
 | `RES-` (primary label) | 13 | 7 | 2 | 0 (RES-016 is flagged as a candidate in `08` §5) |
-| `BR-API-` | 86 | 97 | 14 | 0 |
+| `BR-API-` | 88 | 97 | 14 | 0 |
 | `LB-API-` | 47 (8 bug, 11 quirk, 28 decision) | 5 (decision) | 5 (decision) | 0 |
 
 `Q-API-` items carry no status: each is an open check.

@@ -8,10 +8,15 @@ Nov 2026 22:05:41 GMT, SVN r27), the pin of WP-02, and by the intakes of 2026-11
 `index-CBlEKxdL.js` (prod `Last-Modified` Tue, 17 Nov 2026 22:05:45 GMT, SVN r31;
 `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r31), then to `index-CIa0Ldj2.js` (prod `Last-Modified` Wed, 18 Nov
 2026 22:05:36 GMT by the legacy documents, not checked against production; source at SVN r33;
-`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r36), the previous pin, and by the intake of 2026-11-20 to the pinned
-release `index-YX9bFVws.js` (prod `Last-Modified` Fri, 20 Nov 2026 01:05:43 GMT by the legacy documents, not checked
-against production; source at SVN r38; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39;
-[`wave-1/baseline.md`](wave-1/baseline.md)). Text added for a later release names that release. "At the pin" in text
+`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r36), and by the intake of 2026-11-20 to `index-YX9bFVws.js` (prod
+`Last-Modified` Fri, 20 Nov 2026 01:05:43 GMT by the legacy documents, not checked against production; source at SVN
+r38; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39), the previous pin. The intake of 2026-12-03 took in four
+releases at once and brought the audit to the pinned release `index-BWBs2Kjq.js` (prod `Last-Modified` Tue, 01 Dec
+2026 21:05:42 GMT by the legacy documents, not checked against production; source at SVN r47;
+`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47; [`wave-1/baseline.md`](wave-1/baseline.md)). The four are
+`index-D95lzbQ1.js` (prod `Last-Modified` Sat, 21 Nov 2026 23:06:19 GMT, SVN r40), `index-K96obfF-.js` (Mon, 23 Nov
+2026 21:05:48 GMT, r41), `index-B8IA72mi.js` (Mon, 30 Nov 2026 21:35:43 GMT, r45) and `index-BWBs2Kjq.js`. Text added
+for a later release names that release. "At the pin" in text
 written before those intakes cites the code at r27. Text of the intake of `index-BnFvC-Ft.js` cites a file at r29 when
 it had not changed since ("at r29"; `svn info` Last Changed Rev), else the release's delta units
 (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-17_index-BnFvC-Ft/delta/units/`) or the file at r31 ("at r31"). Text of
@@ -21,8 +26,10 @@ later release since (`wave-1/baseline.md`), so these are not the line numbers of
 r36 and the sync report of the release at r35, the state the release was read in on 2026-11-19 (15:12 – 15:27 +0500);
 the "at r31" numbers of the previous intake are not today's. Text of the intake of `index-YX9bFVws.js` cites the
 source at r38 ("at r38"), `$KVADRO_ROOT/docs/api.md` at r38 and the changelog and sync report at r39; the checkout is
-at r39, whose source is unchanged since r38 (`svn info` Last Changed Rev). Other line numbers are those of the audited
-tree. The
+at r39, whose source is unchanged since r38 (`svn info` Last Changed Rev). Text of the intake of the four releases of
+2026-12-03 cites the source and `$KVADRO_ROOT/docs/api.md` at r47 ("at r47"), the last revision that changed them, and
+the changelog and the four sync reports as they stand at r47; the checkout is at r46, and r48 changes only parity
+snapshot files. Other line numbers are those of the audited tree. The
 Telegram WebApp integration is in [`05-telegram-miniapp-audit.md`](05-telegram-miniapp-audit.md) (`TMA-NNN`). Endpoints
 are named by `METHOD path`; their `API-NNN` ids are in `08-api-inventory.md`. The machine-readable screen list is
 [`data/screens.json`](data/screens.json).
@@ -40,8 +47,11 @@ picker) (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-18_index-CBlEKxdL/REPORT.m
 the report's, only the four new ones were counted, and its results were not reproduced), and by 186 at
 `index-YX9bFVws.js` (130 screens and sheets, 17 of them new; 36 filter; 20 GL;
 `$KVADRO_ROOT/demo/app/docs/releases/2026-11-20_index-YX9bFVws/REPORT.md:91-97` at r39; legacy's own figures, not
-reproduced here). Those ran on mocks that the
-recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
+reproduced here), and by 214 at `index-BWBs2Kjq.js` (158 screens and sheets, 28 of them new in the four releases: 6, 9,
+10 and 3; 36 filter; 20 GL; the sync reports `$KVADRO_ROOT/demo/app/docs/releases/2026-11-22_index-D95lzbQ1/REPORT.md:43,54`,
+`2026-11-24_index-K96obfF-/REPORT.md:60-61`, `2026-12-01_index-B8IA72mi/REPORT.md:60,66` and
+`2026-12-02_index-BWBs2Kjq/REPORT.md:77,84` at r47; legacy's own figures, not reproduced here). Those ran on mocks that
+the recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
 `$KVADRO_ROOT/CLAUDE.md` "Commands"); the mocks of the owner cabinet and of the contact request are theirs too
 (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:253-301` at r31), and since `index-CIa0Ldj2.js` the mocks take the
 options `session`, `frozenClock` and `noSdk` (`$KVADRO_ROOT/demo/app/tools/parity/README.md:40-45` at r33). Code that
@@ -77,7 +87,8 @@ behaviour in §1–§4 stays exact.
    - Thirteen `kv-*` localStorage keys (ten at the audit; `kv-visits` since release `index-DY_DH7h-.js`; `kv-req-tip`
      and `kv-owner-tip` since `index-CBlEKxdL.js`) and their Telegram DeviceStorage mirror must keep their names, or
      users lose client settings (§3.2). Release `index-CBlEKxdL.js` also brings the first sessionStorage key,
-     `kv-own-focus`, and release `index-CIa0Ldj2.js` a second, `kv-start-done` (§3.2).
+     `kv-own-focus`, release `index-CIa0Ldj2.js` a second, `kv-start-done`, and release `index-BWBs2Kjq.js` a third,
+     `kv-stale-reload` (§3.2).
    - The map is two parallel implementations (MapLibre GL and Leaflet) with different behaviour (SCR-011).
    - The radar tab sends 3 requests per subscription (LB-APP-036).
 6. **Since release `index-CBlEKxdL.js` the Mini App is also an owner's tool.** The cabinet «Сдать квартиру» (SCR-049 to
@@ -103,6 +114,17 @@ behaviour in §1–§4 stays exact.
    endpoint (55 methods), and by the legacy documents no dependency, asset, `index.html` or CSP change
    (`$KVADRO_ROOT/docs/api.md:12,368`; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:29` and
    `$KVADRO_ROOT/demo/app/docs/releases/2026-11-20_index-YX9bFVws/REPORT.md:27-29,76-77,81` at r39).
+9. **The four releases after `index-YX9bFVws.js` add one method, a second way to refresh a tab, a price check in the
+   owner form and a reload after a deploy.** The no-access screen reports its show and each button to the new
+   `POST /api/noaccess` (the 56th method, `08` API-056) and puts the bot button first (SCR-003, BR-APP-122;
+   `index-D95lzbQ1.js`). A press on the active tab at the very top refreshes it with the spinner, and the pull's
+   motion and timings change (SCR-006, SCR-010, BR-APP-123, BR-APP-124; `index-K96obfF-.js`). The owner form counts an
+   implausible monthly rent as not filled in, the feed's radar card button gets the save phases, and the server may
+   answer `409 {"detail": "duplicate"}` to a radar that exists (SCR-047, SCR-052, BR-APP-125, BR-APP-126; `02`
+   BR-API-199; `index-B8IA72mi.js`). A lazy chunk that no longer exists reloads the page, at most once a minute, and
+   PostHog drops «ResizeObserver loop» (BR-APP-127, BR-APP-128; `index-BWBs2Kjq.js`). By the legacy documents there is
+   no dependency, asset, `index.html` or CSP change in any of the four (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89`
+   at r47); three texts of the owner dictionary are new (§3.1) and the main dictionaries are untouched.
 
 ## 1. Architecture
 
@@ -126,6 +148,9 @@ behaviour in §1–§4 stays exact.
     (BR-APP-058); the scroll memory of the search feed (BR-APP-105); the count of the fresh pill and the time the
     current feed was created, which is the pill's `since` (SCR-063, BR-APP-104); and a reference to the listing of the
     launch link (BR-APP-108) (`App.jsx:244-264,399-435,662-673` at r33)
+  - since release `index-K96obfF-.js`: `refreshKick`, a counter that starts a refresh of the active tab with no gesture
+    (BR-APP-123), `settingsVersion`, which makes the settings tab read its loads again, and `firstPageWaiter`, the
+    resolver of the wait of the refresh spinner (BR-APP-124) (`App.jsx:117-127,167` at r47)
 - **Render order.** One base layer is chosen by `tab`/`view` (`App.jsx:484-528`). Overlays are rendered after it in a
   fixed JSX order (`App.jsx:546-670`): sort, listing, radar editor, filters, create radar, home nudge, follow nudge,
   quick filter, city picker, first-launch city picker, toast. Later siblings paint on top at equal z-index; the CSS
@@ -371,7 +396,7 @@ While meta is still loading, the shell renders with `meta = null`. Consequences:
 | Boot script | `error` (capture) before `__kvBoot.ok`: XHR `app_error` (kind `boot`), then the "Update Telegram" screen | `index.html:69-142` |
 | Global handlers | `error` and `unhandledrejection`. Ignored: "Script error.", errors without text, `ApiError` rejections, `AbortError`. Dedup by `kind|name|message`; max 5 per session. `stage` is `boot` until meta succeeds, then `app`. `screen` comes from `useScreenTracking`. | `$KVADRO_ROOT/demo/app/src/lib/errors.js:68-123` |
 | Render errors | `ErrorBoundary` reports `render` (and `posthog.captureException` once analytics is loaded) and shows the crash screen (SCR-045) | `$KVADRO_ROOT/demo/app/src/app/ErrorBoundary.jsx:11-42`, `$KVADRO_ROOT/demo/app/src/lib/analytics.js:192` |
-| Lazy pages | Since release `index-CBlEKxdL.js` `LazyErrorBoundary` reports `render` for an error inside a lazy page or block; a chunk that fails to load shows an `ErrorState` whose retry imports it again (§1.9) | `$KVADRO_ROOT/demo/app/src/components/LazyPage.jsx:81-83,146-209` (at r31) |
+| Lazy pages | Since release `index-CBlEKxdL.js` `LazyErrorBoundary` reports `render` for an error inside a lazy page or block; a chunk that fails to load shows an `ErrorState` whose retry imports it again (§1.9); since release `index-BWBs2Kjq.js` a failed preload first reloads the page, at most once a minute (BR-APP-127) | `$KVADRO_ROOT/demo/app/src/components/LazyPage.jsx:81-83,146-209` (at r31) |
 | Map views | Since release `index-CIa0Ldj2.js` `MapErrorBoundary` wraps the map views: it reports `render` and shows «Не загрузилось» with «Повторить» in place of the map (SCR-011), so a render error of a map view stays inside the map | `$KVADRO_ROOT/demo/app/src/features/map/MapScreen.jsx:21-41,44-76,81-112` (at r33) |
 | Missing i18n key | Since release `index-CIa0Ldj2.js` `t()` and `plural()` report a missing key once per key as `app_error` with `kind: "error"`, `source: "i18n"` and `message: "i18n: no key <key> (<locale>)"`, inside the limit of 5 distinct errors per session, and return the ru entry or the key (§3.1, LB-APP-002) | `$KVADRO_ROOT/demo/app/src/i18n/index.js:110-125,180-193` (at r33); `errors.js:68-94` |
 | Telegram callbacks | `safeCallback` re-throws asynchronously so a throw inside an SDK event does not break the SDK | `webApp.js:167-177` |
@@ -440,6 +465,30 @@ While meta is still loading, the shell renders with `meta = null`. Consequences:
     `$KVADRO_ROOT/demo/app/docs/releases/2026-11-18_index-CBlEKxdL/REPORT.md:104-106`);
   - these stay in the main bundle: `ReqTip`, `OwnerLimitSheet`, `ownerPending`,
     `$KVADRO_ROOT/demo/app/src/lib/api/owner.js` and the 10 `own.*` keys of the main dictionaries (§3.1).
+- **Stale chunks after a deploy** (since release `index-BWBs2Kjq.js`; BR-APP-127; line numbers at r47). A tab that was
+  open before a deploy asks for lazy chunks of the previous build, which the server no longer has. Vite's loader fires
+  `vite:preloadError` before such an `import()` fails. The new `$KVADRO_ROOT/demo/app/src/lib/staleChunks.js` listens
+  for it (`installStaleChunkReload`, `:47-54`):
+  - `claimStaleReload(now, storage)` allows a reload when at least `STALE_RELOAD_INTERVAL_MS = 60000` ms have passed
+    since the time kept in `sessionStorage['kv-stale-reload']` (`STALE_RELOAD_KEY`), and writes `now` there; with no
+    storage, or when reading or writing it throws, it does not allow one (`:18-30`); `getSessionStorage()` gives `null`
+    when the access itself is denied (`:35-41`);
+  - when a reload is allowed the event is cancelled (`event.preventDefault()`) and `window.location.reload()` runs; when
+    it is not, the error goes on as before, to the `ErrorState` of `LazyPage` or to the global handlers (§1.6);
+  - `main.jsx` installs it right after `installGlobalErrorHandlers()` and before `applyGraphicsMode()` (`:21-24`).
+  The contract adds that `index.html` must not be cached for long: otherwise the reload brings back the same old build
+  (`$KVADRO_ROOT/docs/api.md:1397-1402,1468-1469` (r47)). HOMI is a Next.js app: a mismatch of Next's `deploymentId` on a
+  navigation reloads the page, and a guard of its own for a failed lazy chunk (`ChunkLoadError`) reloads at most once a
+  minute, kept in `sessionStorage` (`wave-1/baseline.md`).
+- **Loader functions** (since release `index-BWBs2Kjq.js`). Six places move the `import()` of a lazy chunk into a loader
+  function and put `.then` on its result: `app/layers.js:6-9` (`OwnerForm`), `ListingScreen.jsx:44-47` (`OwnerPanel`),
+  `listing/spot/SpotMap.jsx:12-13,46-52` (`spotLeaflet`, `spotGL`), `map/MapScreen.jsx:17-38` (the two map views),
+  `owner/PlacePicker.jsx:27,107,112` (`pickMap`) and `settings/SettingsScreen.jsx:52-55` (`OwnerListings`). It changes
+  nothing in production: it makes legacy's own build, Vite 8.3.6 with rolldown, which pulls a `.then` attached to
+  `import()` into the preload wrapper, behave as production's, where an error thrown by the callback is not a chunk
+  failure and so does not reach `vite:preloadError` (`$KVADRO_ROOT/demo/app/docs/releases/2026-12-02_index-BWBs2Kjq/REPORT.md:33-53`,
+  `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:97`). A rebuild that handles the callback inside the wrapper would reload the
+  page on the Leaflet race of LB-APP-001 and would skip the fall-back of the GL map to Leaflet.
 - **`LazyPage`** (since the same release; `$KVADRO_ROOT/demo/app/src/components/LazyPage.jsx:11-67,97-209` at r31), used
   only for the three owner chunks:
   - while a chunk loads, a frame with the title and a spinner; a frame that has shown once does not replay its entrance
@@ -612,29 +661,46 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   Shown while an automatic re-check is pending: 3 tries at 2.5 s, never for `blocked`. Since release `index-CIa0Ldj2.js`
   `paused` is re-checked like the other reasons, also on a return to the app; only `blocked` is not
   (`useAppBootstrap.js:155-165,175-182` at r33).
-- **Actions:**
-  - «📢 Открыть пост в канале» (`noAccess.openPost`): only if `start_param` matches `l_<id>-[seo-]<channel>-<post>`; opens
-    `https://t.me/<channel>/<post>` (`$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:48-54`).
+- **Actions:** since release `index-D95lzbQ1.js` the buttons stand in the order main button, «Открыть пост», support;
+  up to `index-YX9bFVws.js` the post button came first (`NoAccessScreen.jsx:63-102` at r47). Each press plays a light
+  haptic and then reports itself (**Report** below).
   - Main button: «Перейти в бота» (`noAccess.toBot`) opens
     `https://t.me/<bot>?start=s_<source>[--l<listingId>]` when the bot username and a `l_…` source are known and the
     reason is not `blocked`. Otherwise «Вернуться в бот» (`noAccess.back`) calls `WebApp.close()`
     (`NoAccessScreen.jsx:61-73`). Since release `index-CIa0Ldj2.js` no source is passed for `paused` either: for
     `blocked` and `paused` the button reads «Вернуться в бот» and only closes the Mini App; the «open post» and support
     buttons keep their own conditions (`NoAccessScreen.jsx:26,40,72-81` at r33).
+  - «📢 Открыть пост в канале» (`noAccess.openPost`), second since `index-D95lzbQ1.js`: only if `start_param` matches `l_<id>-[seo-]<channel>-<post>`; opens
+    `https://t.me/<channel>/<post>` (`$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:48-54`).
   - «Написать в поддержку» (`settings.support`): `https://t.me/<support>` when `/api/bot` returns `support`.
   - Since release `index-CIa0Ldj2.js` the source `seo` carries the interface language in the bot link: `seo_en` for en
     and `seo_uz` for uz_Latn. ru stays `seo`, and the other sources (`web`, the campaign codes, `share`) are unchanged
     (`NoAccessScreen.jsx:41-47,72-75`, `startParam.js:69-79` at r33).
-- **APIs:** `GET /api/bot` (plain `fetch`, no Authorization; `$KVADRO_ROOT/demo/app/src/lib/api/meta.js:15-23`). The
-  re-tries of `GET /api/meta` come from the bootstrap.
+- **Report** (since release `index-D95lzbQ1.js`; BR-APP-122; `02` BR-API-198). The screen sends `POST /api/noaccess`
+  `{action, reason, source}` with `keepalive`, errors ignored, from `trackNoAccess` (`$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js:11-21`
+  at r47):
+  - `shown` once per mount, by an effect with empty dependencies that stands before the effect of `GET /api/bot`
+    (`NoAccessScreen.jsx:32-44` at r47); `to_bot` or `back` on the main button, according to whether it opens the bot
+    link or closes the app; `post` and `support` on the other two (`:67`, `:84`, `:96`);
+  - `reason` is `kind`, the refusal reason brought to a known one; `source` is `getStartSource()` as it came, so for
+    `blocked` and `paused`, where the link into the bot carries none, and for `seo` without the language suffix
+    (`:27`, `:32`).
+  Whether the server does anything with it is open (`02` Q-API-091). HOMI does not relay the method: it records the
+  same four actions in its own action log through a public method of its own (DEV-068, DEC-118).
+- **APIs:** `GET /api/bot` (plain `fetch`, no Authorization; `$KVADRO_ROOT/demo/app/src/lib/api/meta.js:15-23`); since
+  release `index-D95lzbQ1.js` also `POST /api/noaccess` (API-056), signed with the `initData` of a user whom
+  `GET /api/meta` has just refused. The re-tries of `GET /api/meta` come from the bootstrap.
 - **Localization:** before showing, the locale is set from the Telegram language (`useAppBootstrap.js:132`), so this
   screen can appear in en while SCR-001 cannot.
 - **Access:** this is the closed-beta gate.
 - **Analytics:** no `app_opened` (`$KVADRO_ROOT/docs/api.md` §11). `$pageview` is not sent because analytics is not
-  initialised.
+  initialised. The report above is a call of its own, not an event of the journal `POST /api/events`.
 - **Edge cases:** `getStartSource()` returns `web`, a campaign code `fb|tg|ig<1-4 digits>`, `seo` or `share`
   (`startParam.js:32-42`). Without a start param the button falls back to "close".
-- **Sources:** `NoAccessScreen.jsx:1-88`, `useAppBootstrap.js:127-140`; since release `index-CIa0Ldj2.js` the legacy
+- **Sources:** `NoAccessScreen.jsx:1-88`, `useAppBootstrap.js:127-140`; since release `index-D95lzbQ1.js` also
+  `$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js` and the parity scenarios `no-access-buttons`, `no-access-to-bot`,
+  `no-access-post`, `no-access-support`, `no-access-paused-back` and `no-access-unknown-reason`
+  (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-22_index-D95lzbQ1/REPORT.md:43` at r47); since release `index-CIa0Ldj2.js` the legacy
   parity scenario `no-access-paused` (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:512-559` at r33).
 - **Status:** CONFIRMED. Whether the gates are active in production is unknown, `paused` included (Q-APP-014).
 
@@ -714,7 +780,11 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Actions:**
   - tab press: light haptic, clears radar-return, `scrollTo(0,0)`; since release `index-CIa0Ldj2.js` leaving the list
     view of the search tab first saves the scroll position of the search feed, and a second tap on the current tab drops
-    it (BR-APP-105; `App.jsx:538-549` at r33);
+    it (BR-APP-105; `App.jsx:538-549` at r33); since release `index-K96obfF-.js` a press on the **active** tab refreshes
+    it with the spinner of SCR-010 instead, when the page is at the very top (`window.scrollY < 2`) and nothing is open
+    over it: not the listing, the filters sheet, a quick filter, the radar editor, the create-radar sheet or the owner
+    form. It is not so on the map view of the search tab, nor on «Настройки» while «Мои объявления» is open; there, and
+    anywhere the page is scrolled, the press works as before (BR-APP-123; `App.jsx:575-604` at r47);
   - deal switch: keeps geography, resets other filters (BR-APP-002);
   - view toggle; since release `index-CIa0Ldj2.js` the switch to the map saves the scroll position of the search feed
     (BR-APP-105);
@@ -738,7 +808,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   (`chrome.css:109,120,216-217,268,271,296,309` at r38; §3.6). The map bar's deal control has the sliding segmented
   thumb (BR-APP-121; `TopBar.jsx:67` at r38).
 - **Sources:** `App.jsx:440-545`; `TopBar.jsx`; `TabBar.jsx`; `ViewToggle.jsx`;
-  `$KVADRO_ROOT/demo/app/src/hooks/useMiniChrome.js`; since `index-CBlEKxdL.js` also
+  `$KVADRO_ROOT/demo/app/src/hooks/useMiniChrome.js`; since `index-K96obfF-.js` also `App.jsx:575-604` (at r47); since
+  `index-CBlEKxdL.js` also
   `$KVADRO_ROOT/demo/app/src/styles/red-dot.css` and `$KVADRO_ROOT/demo/app/src/lib/ownerPending.js`; since
   `index-CIa0Ldj2.js` also `$KVADRO_ROOT/demo/app/src/app/useTelegramButtons.js`.
 - **Status:** CONFIRMED.
@@ -890,13 +961,44 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Purpose:** reloads the current list or the radar list.
 - **Active when:** no listing open, not the map, no filters / quick filter / radar editor / create-radar open, and not
   the settings tab (`App.jsx:530-541`). It also checks the body classes `locked`, `sheet-open` and `listing-open`
-  (`$KVADRO_ROOT/demo/app/src/components/PullToRefresh.jsx:45-62`).
+  (`$KVADRO_ROOT/demo/app/src/components/PullToRefresh.jsx:45-62`); at r47 the owner form must be closed too
+  (`App.jsx:962-973`). Since release `index-K96obfF-.js` the component takes a second way in, described under
+  **Refresh by a tap**.
 - **Gesture:** window `touchstart` at `scrollY == 0`. The indicator moves at half the finger distance; it triggers at
-  72 px (max 110 px) with a light haptic when armed; the spinner shows for at least 700 ms.
+  72 px (max 110 px) with a light haptic when armed; up to release `index-YX9bFVws.js` the spinner shows for at least
+  700 ms.
 - **Effect:** on the radar tab increments `subsVersion`, otherwise `feedVersion` (`App.jsx:359-365`). Since release
   `index-CIa0Ldj2.js` `savedVersion` on «Сохранённые», `subsVersion` on the radar tab and `feedVersion` elsewhere
-  (BR-APP-058; `App.jsx:662-673` at r33).
-- **Sources:** `PullToRefresh.jsx`.
+  (BR-APP-058; `App.jsx:662-673` at r33). Since release `index-K96obfF-.js` `refresh` also returns a wait: on the
+  search and saved tabs it returns `waitFirstPage()`, a promise that ends when the re-created list reports its first
+  page (a page, an empty end or an error: `onFirstPage` of `ListingFeed` and `useInfiniteFeed`), when the next refresh
+  replaces it, or after `REFRESH_WAIT_MS = 6000`, so the spinner turns until the list has something to show. The radar
+  tab returns nothing and refreshes by `subsVersion`; «Настройки» by `settingsVersion`, which the screen takes as its
+  `version` prop and re-reads its settings, radars, hidden listings, bot and owner listings (BR-APP-124;
+  `App.jsx:66,117-127,719-737`, `$KVADRO_ROOT/demo/app/src/features/feed/useInfiniteFeed.js:54-64`,
+  `$KVADRO_ROOT/demo/app/src/features/settings/SettingsScreen.jsx:105-124` at r47).
+- **Refresh by a tap** (since release `index-K96obfF-.js`; BR-APP-123): `PullToRefresh` gets the props `kick` and
+  `kickAlways`. A rise of `kick` runs the same refresh with no finger: the indicator is placed under the top bar (its
+  `top` is the bottom of `.topbar`), at the spinner position less 24 px, scale 0.5 and invisible, a forced reflow
+  applies that pose, and `spin` takes it from there. `kickAlways` makes `kick` work when the gesture is off, which is
+  how «Настройки» refresh (`PullToRefresh.jsx:64-126` at r47). A new gesture or tap is ignored while a refresh runs.
+- **Animation** (since release `index-K96obfF-.js`; BR-APP-124; `PullToRefresh.jsx:6-53,72-104` at r47):
+  - while pulling, the arrow turns by `progress × 180°` and grows from scale 0.6 to 1, where `progress` is the pull
+    over the 72 px trigger; the old build turned it without scaling;
+  - released short of the trigger, the indicator goes back to rest keeping its turn and scale, over 340 ms
+    (`PULL_SETTLE_MS`) on a spring curve written as CSS `linear(…)` that ends with a small overshoot; a WebView that
+    fails `CSS.supports('transition-timing-function', 'linear(0, 1)')` takes `var(--ease-out)` instead;
+  - released past the trigger, the indicator settles to the spinner position (64 px) from the angle the arrow had
+    (`readRotation`), over the same 340 ms, and `onRefresh` starts two animation frames later, so the settle begins
+    before the heavy render of the list;
+  - the spinner stays at least `PULL_SETTLE_MS + PULL_MIN_SPIN_MS` = 340 + 450 ms (the old minimum was 700 ms from the
+    release), then leaves: 8 px up, scale 0.5, opacity 0, over 260 ms (`PULL_EXIT_MS`), and the indicator is hidden;
+  - `.ptr` gains `will-change: transform, opacity` (`$KVADRO_ROOT/demo/app/src/styles/pull-to-refresh.css:16`).
+  HOMI ports it as legacy has it (BR-APP-124).
+- **Sources:** `PullToRefresh.jsx`; since `index-K96obfF-.js` also `App.jsx`, `useInfiniteFeed.js`,
+  `SettingsScreen.jsx`, `pull-to-refresh.css` (at r47) and the parity scenarios `retap-search`, `retap-favorites`,
+  `retap-radar`, `retap-settings`, `retap-search-scrolled`, `retap-search-map`, `retap-settings-mine`, `pull-short`
+  and `pull-refresh` (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-24_index-K96obfF-/REPORT.md:61` at r47).
 - **Status:** CONFIRMED.
 
 ### SCR-011 — Search map (`screen`)
@@ -1506,7 +1608,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Purpose:** the server list of favourites.
 - **Opens:** the Heart tab with the «Избранное» sub-tab (the default sub-tab).
 - **List:** `ListingFeed source=favorites` with one request, `GET /api/favorites`. Items un-favourited this session or
-  hidden are filtered out locally (`ListingFeed.jsx:81-84`). Pull-to-refresh re-creates it. Since release
+  hidden are filtered out locally (`ListingFeed.jsx:81-84`). Pull-to-refresh re-creates it, and since release
+  `index-K96obfF-.js` so does a press on the active tab at the top of the page (SCR-006, SCR-010). Since release
   `index-CIa0Ldj2.js` «Сохранённые» is a `ListingFeed` of its own, rendered only on its tab, with the key
   `${savedVersion}:${savedTab}` (`$KVADRO_ROOT/demo/app/src/app/App.jsx:841-854` at r33); it is unmounted outside the
   tab and has no scroll memory. Favourites are read in pages: `GET /api/favorites`, then
@@ -1524,7 +1627,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 
 - **Purpose:** the server list of listings the user opened.
 - **Opens:** the «Смотрели» sub-tab.
-- **List:** `GET /api/history`. The list is re-created by pull-to-refresh and by entering the tab. Before release
+- **List:** `GET /api/history`. The list is re-created by pull-to-refresh and by entering the tab, and since release
+  `index-K96obfF-.js` by a press on the active tab at the top of the page (SCR-006). Before release
   `index-CBlEKxdL.js` it was also re-created whenever the session `seen` count changed (`App.jsx:516`); since that
   release the key is `<feedVersion>:<sub-tab>` (`App.jsx:673` at r31), and since `index-CIa0Ldj2.js`
   `${savedVersion}:${savedTab}` (SCR-024). At `index-CIa0Ldj2.js` history is still read whole, without a cursor
@@ -1541,6 +1645,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Purpose:** saved searches («радары») that push new listings to the bot chat.
 - **Opens:** the Radar tab.
 - **Loading:** a centred spinner. **Error:** a tall ErrorState with retry (`$KVADRO_ROOT/demo/app/src/features/radar/RadarScreen.jsx:193-202`).
+  Since release `index-K96obfF-.js` a press on the active tab at the top of the page reloads the list like a pull,
+  always (SCR-006, SCR-010).
 - **Tiles** (`$KVADRO_ROOT/demo/app/src/features/radar/RadarTiles.jsx:17-56`):
   - a collage of up to 4 covers from the latest finds, or the radar icon;
   - title `filtersTitle` (e.g. «2-комн. · до $600»);
@@ -1778,6 +1884,11 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   (§3.3).
 - **Edge cases:** since release `index-CBlEKxdL.js` every tap on «Сдать квартиру» below the limit creates a new draft
   (LB-APP-054).
+- **Refresh** (since release `index-K96obfF-.js`): the tab takes no pull gesture, but a press on the active tab at the
+  top of the page, with «Мои объявления» closed, refreshes it with the spinner: the `version` prop rises, and the
+  screen re-reads `GET /api/settings`, `/subscriptions`, `/hidden`, `/bot` and `/owner/listings` without going back to
+  the loading spinner; a failure keeps the old data (BR-APP-123, BR-APP-124; `SettingsScreen.jsx:76,105-124` at r47;
+  `$KVADRO_ROOT/docs/api.md:118-133` (r47)).
 - **Failed saves** (since release `index-CIa0Ldj2.js`): every failed `PUT /api/settings` of the tab and its sub-pages
   shows the toast «Не получилось сохранить» (BR-APP-051; `SettingsScreen.jsx:145-149,185-190,202-205` at r33).
 - **Sub-pages leave** (since release `index-YX9bFVws.js`): every sub-page built on `SubPage` (SCR-033 to SCR-039,
@@ -2048,7 +2159,8 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   two blips (`.feed-radar-art.radar-art`, with a fallback without `color-mix` in
   `$KVADRO_ROOT/demo/app/src/styles/fallbacks.css:86-88`), a 22 px title, the hint, a full-width primary button with
   the radar icon and a medium haptic, and × in the top-right corner
-  (`$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:107-171`).
+  (`$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:107-171`). Since release `index-B8IA72mi.js` the button is a save
+  button with phases (below; `Nudges.jsx:119-195` at r47).
 - **Texts** (`ru.js:404-408`, `uz_Latn.js:376-380`, `en.js:377-381`):
 
   | Key | Used for | ru | uz_Latn | en |
@@ -2062,6 +2174,23 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
 - **Actions:** the button → BR-APP-073 with `entry: "feed"`; × (aria `common.close`) → hidden for 7 days
   (`kv-nudge.feedOff`) and `feed_radar_closed {custom}`; this close does not count towards the nudge snooze
   (`App.jsx:635-642`).
+- **Button phases** (since release `index-B8IA72mi.js`; BR-APP-126; line numbers at r47). The button uses the save
+  phases of BR-APP-114 (`useSavePhase`, `SaveState`, `saveBtnClass`):
+  - a tap plays the medium haptic, sets `busy` (the button narrows to a 48 px pill with a spinner) and calls
+    `onEnable(confirm)`; the button is `disabled` outside `idle`, and a second tap while a call runs is ignored
+    (`enablingRef`; `Nudges.jsx:121-124,170-190`);
+  - `onEnable` is `enableRadar(filters, 'feed', confirm)`: with custom filters it returns
+    `subscribe(filters, 'feed', undefined, confirm)` (BR-APP-041), which calls `confirm()` after a created or
+    re-enabled radar, so the button turns green with a tick for 900 ms (250 ms under reduced motion), and returns
+    `true`; with default filters it opens the create-radar sheet (SCR-030) and returns nothing (`App.jsx:652-662,947`);
+  - the phase is left as it is only when the call returned exactly `true`; otherwise (an error, a call refused because
+    another one runs, the sheet of default filters) it goes back to `idle`, unless the card has unmounted
+    (`mountedRef`; `Nudges.jsx:123-130,181-188`);
+  - an already active identical radar returns `true` without `confirm()` and shows «Радар по этому поиску уже включён»
+    (`subscriptionActions.js:114-118`), so the button stays `busy`; the card goes anyway, because the re-read list now
+    holds that radar and the card shows only where none exists (`inferred`);
+  - a `409` with `detail: "duplicate"` shows the same toast, returns `false` and brings the button back to `idle`
+    (`subscriptionActions.js:167-177`; `02` BR-API-199).
 - **Analytics:** `feed_radar_shown {custom}` once 60 % of the card is visible (`IntersectionObserver`, threshold 0.6),
   once per session per filter hash; never where `IntersectionObserver` is missing (`Nudges.jsx:117-136`;
   `App.jsx:304-313`).
@@ -2069,7 +2198,10 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
 - **Storage:** `kv-nudge.feedOff`.
 - **Sources:** `Nudges.jsx:107-171`; `followNudge.js:150-167,219-244`; `ListingFeed.jsx`; `App.jsx`; parity scenarios
   `feed-radar`, `feed-radar-setup`, `feed-radar-close`, `feed-radar-sale`, `feed-radar-custom`
-  (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:305-313`).
+  (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:305-313`); since `index-B8IA72mi.js` also `Nudges.jsx:119-195`,
+  `subscriptionActions.js:98-177`, `App.jsx:652-662,947` (at r47) and the scenarios `feed-radar-custom-phase`,
+  `feed-radar-duplicate` and `feed-radar-limit`
+  (`$KVADRO_ROOT/demo/app/docs/releases/2026-12-01_index-B8IA72mi/REPORT.md:60` at r47).
 - **Status:** CONFIRMED.
 
 ### SCR-048 — Settings › Card style «Вид карточек» (`screen`, sub-page)
@@ -2349,6 +2481,23 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   6. **Price** (`OwnerForm.jsx:1254-1330`; BR-APP-083):
      - «В месяц»: digits only, at most 12, shown with digit grouping. The placeholder is «600», or «7 000 000» in sum;
      - the currency segment «$» / «сум» (default USD);
+     - **price check** (since release `index-B8IA72mi.js`; BR-APP-125). `priceIssue(price, currency)` classifies the
+       monthly rent as `sum`, `sale`, `range` or none (`OwnerForm.jsx:85-122` at r47):
+
+       | Currency | `sum` («нажмите «сум»») | `sale` («это цена продажи») | `range` («опечатка») |
+       | -------- | ----------------------- | --------------------------- | -------------------- |
+       | `USD` | ≥ 1 000 000 | 10 000 … 999 999 | < 10 |
+       | `UZS` | — | 10 000 … 99 999, or ≥ 120 000 000 | < 10 000 |
+
+       A plausible rent is `USD` 10 … 9 999 and `UZS` 100 000 … 119 999 999. The code also has upper bounds for `range`,
+       `USD` 50 000 and `UZS` 500 000 000, but `sale` always fires first, so they are never reached. The hint is one
+       of the three new texts of the owner dictionary (`own.priceSum`, `own.priceSale`, `own.priceRange`; §3.1), a
+       `<p class="own-err small" role="alert">` under the price and currency row (`OwnerForm.jsx:1509-1513`); the price
+       section also gets ` bad` (`:1179-1184,1472`). While the field has the focus (`priceFocused`, `:287,1481-1482`)
+       only `sum` and `sale` show, and only in dollars; after the field loses the focus, or after «Дальше»
+       (`showMissing`), any of the three shows (`:1171-1175`). A suspicious price counts as not filled in: `missing`
+       gets `price` (`:581`), so «Дальше» does not lead on and the footer says «Заполните: … цену …». The autosave
+       `PATCH` still sends any price: the check is on the client only;
      - the usual-price hint `own.usual`;
      - renovation chips from `meta.renovations.owner` (falling back to `rent_long`), which toggle;
      - furniture chips «С мебелью» / «Без мебели» (three states: yes, no, unset).
@@ -2373,10 +2522,11 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   - The primary button: «Дальше: подтвердить номер», or «Дальше» when `phone_set`. It is disabled while busy or
     uploading.
 - **Highlight:** a section or field is marked bad when the server rejected it, when it is missing (after «Дальше») or
-  when the floor is above the number of floors (`OwnerForm.jsx:974-979`).
+  when the floor is above the number of floors (`OwnerForm.jsx:974-979`); since release `index-B8IA72mi.js` also when
+  the price shows a hint (`OwnerForm.jsx:1179-1184` at r47).
 - **Rules:** autosave BR-APP-079; defaults and couplings BR-APP-080; the «Дальше» gate BR-APP-081; photos BR-APP-082;
   demand BR-APP-083; the place fill and its undo toast BR-APP-078 (`OwnerForm.jsx:1431`); focus from the panel
-  BR-APP-093.
+  BR-APP-093; since `index-B8IA72mi.js` the price check BR-APP-125.
 - **Haptics:** light on photo taps and photo actions, and on the address «Карта»; medium on «Дальше»; warning when
   something is missing; error on a failed save or photo action.
 - **APIs:** `PATCH /api/owner/listings/:id` (API-040), `POST /api/owner/listings/:id/photos` (API-041),
@@ -2386,7 +2536,10 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
 - **Edge cases:** an edit of a published listing is saved without «Сохранить изменения» (LB-APP-055); a failed
   conversion uploads the original photo (LB-APP-061); a photo is deleted without confirmation (LB-APP-067); a city
   change or an erased address drops data (LB-APP-068).
-- **Sources:** `OwnerForm.jsx`; `NumberField.jsx`; `$KVADRO_ROOT/demo/app/src/features/owner/shrinkPhoto.js`.
+- **Sources:** `OwnerForm.jsx`; `NumberField.jsx`; `$KVADRO_ROOT/demo/app/src/features/owner/shrinkPhoto.js`; since
+  `index-B8IA72mi.js` also `owner.js:79-81,317-320,549-552` and the scenarios `owner-form-price-sale`,
+  `owner-form-price-sum`, `owner-form-price-uzs`, `owner-form-price-typing`, `owner-form-price-typing-sum`,
+  `owner-form-price-blur` and `owner-form-price-needs` (at r47).
 - **Status:** CONFIRMED.
 
 ### SCR-053 — Owner form › Phone confirmation «Подтвердите номер» (`screen`)
@@ -3139,6 +3292,19 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   The three `own.entry*` keys are in the main dictionaries, not in the owner chunk's own dictionary, which the release
   does not touch (`$KVADRO_ROOT/demo/app/src/features/owner/owner.js` is unchanged at r38).
 
+- **Texts of release `index-B8IA72mi.js`** (the 3 new keys of the owner chunk's own dictionary, `owner.js:79-81`,
+  `:317-320`, `:549-552` at r47; the three locale files `ru.js`, `uz_Latn.js` and `en.js` have not changed since r38,
+  `svn log` of `src/i18n`):
+
+  | Key | ru | uz_Latn | en | Used by |
+  | --- | -- | ------- | -- | ------- |
+  | `own.priceSale` | «Похоже, это цена продажи. Здесь пока только аренда надолго — напишите цену в месяц.» | «Bu sotish narxiga oʻxshaydi. Bu yerda hozircha faqat uzoq muddatli ijara — oylik narxni yozing.» | «That looks like a sale price. For now we only list long-term rentals — enter the monthly rent.» | SCR-052 |
+  | `own.priceSum` | «Похоже, это сумы — нажмите «сум» справа.» | «Bu soʻmga oʻxshaydi — oʻngdagi «soʻm»ni bosing.» | «Looks like this is in sum — tap “sum” on the right.» | SCR-052 |
+  | `own.priceRange` | «Похоже на опечатку — напишите полную сумму в месяц.» | «Xatoga oʻxshaydi — oylik toʻliq summani yozing.» | «Looks like a typo — enter the full monthly amount.» | SCR-052 |
+
+  `own.priceSum` names the «сум» button, the currency control of the form; the keys are not in the main dictionaries,
+  so the count of 597 does not change (§3.1 **Keys**).
+
 - **Keys built at runtime** (every value must exist, or `t()` throws; since release `index-CIa0Ldj2.js` `t()` falls back
   instead, see **Quirks**):
 
@@ -3178,7 +3344,10 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
 - **Owner dictionary** (since release `index-CBlEKxdL.js`; `$KVADRO_ROOT/demo/app/src/features/owner/owner.js` at r31).
   The owner chunks have a dictionary of their own. It is outside the locale files and outside the counts above:
   - **207 keys in each of ru, en and uz_Latn** (ru `owner.js:9-243`, en `:245-471`, uz_Latn `:473-696`), with identical
-    key sets; this was checked by extracting the key names of each block and comparing them. Three keys are plural
+    key sets; this was checked by extracting the key names of each block and comparing them. Since release
+    `index-B8IA72mi.js` there are **210**: the three price hints `own.priceSale`, `own.priceSum` and `own.priceRange`
+    (ru `owner.js:9-246`, en `:248-478`, uz_Latn `:480-707` at r47; counted in each block, the same 210 in all three;
+    texts in **Texts of release `index-B8IA72mi.js`** below). Three keys are plural
     objects: `own.panel.waiting`, `own.v.newRequests` and `own.days`. The largest groups are `own.panel.*` 13,
     `own.tab5.*` 8, `own.status.*` 8, `own.answered.*` 7, `own.req.*` 6, then `own.toast.*`, `own.tenant.*`,
     `own.stat.*` and `own.need.*` with 5 each.
@@ -3192,15 +3361,16 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     `contact.mineBarHint` are unreachable (LB-APP-070). The rest belongs to the seeker's side (SCR-018, SCR-061,
     SCR-062).
   - Two families are easy to confuse. `owner.*` is in the main dictionary: the chip, the info sheet and the filter
-    labels. `own.*` is the cabinet: 10 keys in the main dictionary and 207 in `owner.js`. `own.verified`, the preview
+    labels. `own.*` is the cabinet: 10 keys in the main dictionary and 207 in `owner.js` (210 since
+    `index-B8IA72mi.js`). `own.verified`, the preview
     line of SCR-055, is not `owner.verified`, the chip.
   - **An unknown key throws**, as in `t()`: `lookupOwn` returns `undefined` (`owner.js:701`), and `formatEntry` reads
     `entry.other` of it (`i18n/index.js:119-121`). The file says so itself (`owner.js:4`). The keys
     `own.status.${status}`, `own.req.${status}`, `own.answered.${action}` and `contact.who.${who}` are built from server
     data (`$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:50,542,571,606`), and
     `$KVADRO_ROOT/docs/api.md:1283-1285` (r31) turns that into an obligation of the server (LB-APP-064). Since release
-    `index-CIa0Ldj2.js` `t()` has a fallback (**Quirks**) and this lookup has none; the file is unchanged since r31, so
-    that it still throws is `inferred`.
+    `index-CIa0Ldj2.js` `t()` has a fallback (**Quirks**) and this lookup has none; the file changed only by the three
+    price hints since r31 (r45), so that it still throws is `inferred`.
   - Numbers are written into the texts: «2» (`owner.js:107,136-137`) and «из 10» (`owner.js:170,175`) (LB-APP-057).
 - **Unused keys** (defined but never referenced, CONFIRMED by grep): `feed.historyHint`, `subs.count`, `subs.inFeed`,
   `subs.edit`, `subs.delete`, `subs.modeAria`. Since release `index-CIa0Ldj2.js` a seventh, `listing.loadFailed`: the
@@ -3262,7 +3432,10 @@ with a 1.5 s timeout per key (`storage.js:59-87`).
   `kv-start-done`, with the value `<hash>:<id>`: the `hash` field of initData (an empty string when absent) and the id
   of the launch listing. `markStartListingDone()` writes it and `getPendingStartListingId()` reads it; a storage error
   means "not done" (BR-APP-106; `$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:27-62` at r33). It is not mirrored
-  to DeviceStorage.
+  to DeviceStorage. Since `index-BWBs2Kjq.js` it also holds `kv-stale-reload`: the time in milliseconds, as a number in
+  a string, of the last reload after a chunk that failed to load. `claimStaleReload` reads it and writes it before
+  every reload; a reload is allowed only if 60 s have passed (BR-APP-127; `$KVADRO_ROOT/demo/app/src/lib/staleChunks.js:7-30`
+  at r47). It is not mirrored to DeviceStorage either.
 - **Not used by the app:** IndexedDB, Telegram CloudStorage and SecureStorage (grep of `src`).
 - **Migration note:** `$KVADRO_ROOT/docs/about.md` §9.1 says renaming these keys resets every user's client settings.
 
@@ -3306,7 +3479,8 @@ to `name` (`$KVADRO_ROOT/demo/app/src/lib/api/events.js:9-35`).
 | `owner_entry` | `src` (`feed_end` / `empty` / `listing`) | since `index-YX9bFVws.js`: a tap on an owner invitation (BR-APP-115): the row at the end of the search feed (SCR-007), the line under an empty search (SCR-009) or the line on a listing with `owner_entry` (SCR-018); sent before `GET /api/owner/listings`, so also when it fails, and at every tap (LB-APP-084) | `$KVADRO_ROOT/demo/app/src/app/App.jsx:169-174`; `$KVADRO_ROOT/demo/app/src/features/feed/ListingFeed.jsx:168,171`; `App.jsx:970` (at r38); `$KVADRO_ROOT/docs/api.md:1276,1303-1305` (r38) |
 | `landlord_share` | `src` (`kvadro` / `elsewhere`) | since `index-YX9bFVws.js`: every tap on «Отправить хозяину» in the «Нашли жильё?» survey (SCR-031, BR-APP-116), before the share; `kvadro` on the congratulation after «Да, через kvadro²», `elsewhere` on the step `moved` | `$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:145-151` (at r38); `$KVADRO_ROOT/docs/api.md:1277,1303-1305` (r38) |
 
-Docs and code agree on this list (`$KVADRO_ROOT/docs/api.md` §11; at the pin `:1076-1107`). `custom` is
+Docs and code agree on this list (`$KVADRO_ROOT/docs/api.md` §11; at the pin `:1076-1107`). The report of the no-access
+screen (SCR-003) is not on it: since release `index-D95lzbQ1.js` it goes to `POST /api/noaccess` (`08` API-056). `custom` is
 `isCustomFilters` of the filters concerned (BR-APP-013). The owner chunks of `index-CBlEKxdL.js` send no event
 (LB-APP-058). Since release `index-CIa0Ldj2.js` the six `owner_*` events above exist
 (`$KVADRO_ROOT/docs/api.md:1256-1261,1278-1286` (r35); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:23` at r36). That
@@ -3321,6 +3495,12 @@ release adds no other journal event: the fresh pill, the gone state of the listi
   capture; sampled session replay (`replay_rate`, never in lite) with inputs masked and `.ph-mask` text masked.
 - **Privacy:** the URL hash is removed from the address bar before init (`history.replaceState`), and
   `before_send` strips `tgWebAppData` from all properties.
+- **Exceptions** (since release `index-BWBs2Kjq.js`; BR-APP-128): `before_send`, after the check for a missing event,
+  returns `null`, so the event is not sent, for a `$exception` whose message contains `ResizeObserver loop`. The message
+  is `$exception_list[0].value`, else `$exception_message`, and only a string counts (`RESIZE_OBSERVER_LOOP_RE`,
+  `isResizeObserverLoop`; `$KVADRO_ROOT/demo/app/src/lib/analytics.js:53-65,187-194` at r47; `$KVADRO_ROOT/docs/api.md:1403-1405`
+  (r47)). The own error report `app_error` of (a) is not filtered; the sync report did not check this filter by a parity
+  scenario, whose mocks have no analytics, but by the built code (`REPORT.md:81-82`).
 - **`$pageview`:** sent manually by `trackScreen` with properties `{screen, listing_id?}`, `$current_url =
   <origin>/<screen>` and `$pathname = /<screen>`. Duplicates (same screen and listing) are suppressed; only the last
   screen before load is queued (`analytics.js:64-94`).
@@ -3364,7 +3544,10 @@ release adds no other journal event: the fresh pill, the gone state of the listi
 | PostHog load | 0.5 s after first content or 8 s | `analytics.js:7-8` |
 | Lite measurement | 150 frames, slow > 28 ms, ≥ 20 % | `graphics.js:11-15` |
 | Low-end Android | ≤ 4 cores or ≤ 3 GB | `graphics.js:58` |
-| Pull-to-refresh | trigger 72 px, max 110 px, spinner ≥ 700 ms | `$KVADRO_ROOT/demo/app/src/components/PullToRefresh.jsx:6-12` |
+| Pull-to-refresh | trigger 72 px, max 110 px; spinner position 64 px; up to `index-YX9bFVws.js` the spinner shows ≥ 700 ms; since `index-K96obfF-.js` it shows `PULL_SETTLE_MS` + `PULL_MIN_SPIN_MS` = 340 + 450 ms at least, the settle takes 340 ms (`PULL_SETTLE_MS`), the exit 260 ms (`PULL_EXIT_MS`), and `onRefresh` starts two frames after the release (BR-APP-124) | `$KVADRO_ROOT/demo/app/src/components/PullToRefresh.jsx:6-12`; `:6-26,72-104` at r47 |
+| Refresh waits and the tab re-tap | the spinner of the search and saved tabs waits for the first page for at most 6 000 ms (`REFRESH_WAIT_MS`); a press on the active tab refreshes it only at `window.scrollY < 2` (since `index-K96obfF-.js`; BR-APP-123, BR-APP-124) | `$KVADRO_ROOT/demo/app/src/app/App.jsx:66,575-604` (at r47) |
+| Stale-chunk reload | at most once per 60 000 ms (`STALE_RELOAD_INTERVAL_MS`), the time kept in `sessionStorage['kv-stale-reload']` (since `index-BWBs2Kjq.js`; BR-APP-127) | `$KVADRO_ROOT/demo/app/src/lib/staleChunks.js:7-9` (at r47) |
+| Owner price check | `USD`: `sum` ≥ 1 000 000, `sale` 10 000 … 999 999, `range` < 10; `UZS`: `sale` 10 000 … 99 999 or ≥ 120 000 000, `range` < 10 000; the unreachable upper bounds of `range` are `USD` 50 000 and `UZS` 500 000 000 (since `index-B8IA72mi.js`; BR-APP-125) | `$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:85-122` (at r47) |
 | Sheet drag | start 6 px, close at 25 % or 0.5 px/ms, settle 200 ms | `$KVADRO_ROOT/demo/app/src/hooks/useSheetDrag.js:5-13` |
 | Swipe-back | start 10 px, close at 33 % or 0.5 px/ms, settle 180 ms, not on Android; since `index-CBlEKxdL.js` an edge-only zone of 24 px for a layer marked `data-edge-swipe`, and the inline styles are reset 300 ms after the close | `$KVADRO_ROOT/demo/app/src/hooks/useSwipeBack.js:6-14,27`; `useSwipeBack.js:15-16,131-137` (at r31) |
 | Listing layer enter / leave | 0.25 s / 0.2 s; none in lite graphics or reduced motion (since `index-CBlEKxdL.js`) | `$KVADRO_ROOT/demo/app/src/app/layers.js:11`, `$KVADRO_ROOT/demo/app/src/styles/listing.css:1-35` (at r31) |
@@ -3604,7 +3787,8 @@ The source is `$KVADRO_ROOT/demo/app/src/styles/tokens.css` and the related file
 
 All rules below are `CONFIRMED` in client code. Server-side enforcement of the same rules is not visible. HOMI ports
 the motion rules of release `index-YX9bFVws.js` (BR-APP-112 … BR-APP-114, BR-APP-117, BR-APP-118, BR-APP-121) as
-legacy has them (DEC-93).
+legacy has them (DEC-93), and the refresh, reload and filter rules of the releases after it (BR-APP-123, BR-APP-124,
+BR-APP-127, BR-APP-128) the same way (`decisions/2026-12-03-developer-answers.md`).
 
 | ID | Rule | Evidence |
 | -- | ---- | -------- |
@@ -3648,7 +3832,7 @@ legacy has them (DEC-93).
 | BR-APP-038 | **Share** is shown only when `bot_username` is known. It uses a prepared message (Telegram 8.0+); otherwise `t.me/share/url` with `https://t.me/<bot>?startapp=l_<id>` and text `title · price · price-kind label · district`; the label is «первый взнос» (`down_payment`) or, since release `index-Dbpp463V.js`, «цена за бизнес, помещение в аренде» (`business`), and is left out for other values. | `$KVADRO_ROOT/demo/app/src/features/listing/ListingTitleRow.jsx:28-50,71`; `$KVADRO_ROOT/demo/app/src/features/listing/format.js:35-43` |
 | BR-APP-039 | **Favourite toggle** is optimistic; the server toggle response (`favorite`) wins, and a failure rolls back. The favourites list hides items un-favourited this session. Since release `index-CIa0Ldj2.js` the request carries the wanted state `{favorite}` (before: no body, the server toggled), and a failure or an empty answer rolls back with the error haptic and the toast «Не получилось сохранить» (before: silently). | `$KVADRO_ROOT/demo/app/src/components/FavButton.jsx:19-34`; `ListingFeed.jsx:81-84`; `FavButton.jsx:20-37`; `lib/api/listings.js:39-45` (at r33) |
 | BR-APP-040 | **The «viewed» eye** is `seen[id] ?? item.viewed`; it is not shown in history or on compact map cards. Since release `index-CIa0Ldj2.js` the «новое» mark of a radar's finds follows the same session map: it shows only while the radar is active, `viewed` is falsy and the listing was not opened in this session. | `ListingFeed.jsx:120`; `ListingCard.jsx:61`; `RadarStrip.jsx:34-36`; `App.jsx:833` (at r33) |
-| BR-APP-041 | **Turning on a radar.** The client re-fetches the subscriptions. If an identical one is active → «Радар по этому поиску уже включён». If it exists but is inactive → `PATCH {active:true}`. Otherwise `POST` with `entry` = `filters` / `few` / `prompt` / `empty`, since release `index-DY_DH7h-.js` also `feed` / `return` (BR-APP-073). `409` (not `no_chat`) → the limit toast with `max_subscriptions ?? 10`. Since release `index-CIa0Ldj2.js` a call made while an earlier one is running returns at once, without a toast. | `$KVADRO_ROOT/demo/app/src/app/subscriptionActions.js:94-158`; `App.jsx:401-415,718,752` (at the pin); `subscriptionActions.js:98-108`; `App.jsx:395,985-989` (at r33) |
+| BR-APP-041 | **Turning on a radar.** The client re-fetches the subscriptions. If an identical one is active → «Радар по этому поиску уже включён». If it exists but is inactive → `PATCH {active:true}`. Otherwise `POST` with `entry` = `filters` / `few` / `prompt` / `empty`, since release `index-DY_DH7h-.js` also `feed` / `return` (BR-APP-073). `409` (not `no_chat`) → the limit toast with `max_subscriptions ?? 10`. Since release `index-CIa0Ldj2.js` a call made while an earlier one is running returns at once, without a toast. Since release `index-B8IA72mi.js` a `409` whose `detail` is `duplicate` (a radar that the client's own check missed) shows «Радар по этому поиску уже включён» and counts as a failure, and only another `409` is the limit (BR-APP-126; `02` BR-API-199). | `$KVADRO_ROOT/demo/app/src/app/subscriptionActions.js:94-158`; `App.jsx:401-415,718,752` (at the pin); `subscriptionActions.js:98-108`; `App.jsx:395,985-989` (at r33); `subscriptionActions.js:167-177` (at r47) |
 | BR-APP-042 | **"Widen" suggestion** after a radar with no starter results: the first `options[]` entry with `count ≥ 7`, else the last one. | `subscriptionActions.js:49-67` |
 | BR-APP-043 | **Follow nudge** appears when: filters are custom, no radar with the same filters exists, radars < max, not snoozed (14 days after 3 closes in a row), ≥ 8 h since the last nudge, and this filter hash was not offered before (last 40 kept). It shows 1.8 s after applying filters and hides after 10 s. Since release `index-DY_DH7h-.js` a shown return banner counts as a shown nudge: it sets the last-nudge time and marks its filter hash as offered (BR-APP-071). | `followNudge.js:51-92`; `$KVADRO_ROOT/demo/app/src/app/useFollowNudge.js:9,49-79`; `$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:9`; at the pin `followNudge.js:198-216` |
 | BR-APP-044 | **Radar flow wording:** `week == 0` → "none" (three different texts, LB-APP-033); `week / days < 1` → «N за неделю»; otherwise «≈N в день» with N rounded. | `format.js:230-243`; `Nudges.jsx:24-37`; `$KVADRO_ROOT/demo/app/src/features/radar/subscriptionStatus.js:19-31` |
@@ -3665,7 +3849,7 @@ legacy has them (DEC-93).
 | BR-APP-055 | **The first-launch city choice** is required when there is more than one city, `meta.city_chosen === false`, nothing was picked this session, and no listing is open. | `App.jsx:257` |
 | BR-APP-056 | **Nearest city by location:** towns within 16 km; then "regions" (`zoom < 11`) within 110 km; then towns within 110 km; otherwise «Рядом с вами наших городов пока нет». | `$KVADRO_ROOT/demo/app/src/lib/geo/location.js:108-126`; `$KVADRO_ROOT/docs/api.md:499-500` (r31) states the rule as contract, still derived from the code (Q-APP-004) |
 | BR-APP-057 | **`?news=pets`** without a listing link opens the filters focused on the pets section and switches to long-term rent defaults if needed. The «Новое» pill shows until `kv-new-pets` is set. | `useAppBootstrap.js:115-124`; `$KVADRO_ROOT/demo/app/src/features/filters/sheet/PreferenceSections.jsx:68,80` |
-| BR-APP-058 | **Pull-to-refresh** reloads the radar list on the radar tab and re-creates the list elsewhere; it is disabled on settings, the map and under any overlay. Since release `index-CIa0Ldj2.js` «Сохранённые» has a counter of its own, so a pull there no longer re-creates the search feed. | `App.jsx:359-365,530-541`; `App.jsx:662-673,841-854` (at r33) |
+| BR-APP-058 | **Pull-to-refresh** reloads the radar list on the radar tab and re-creates the list elsewhere; it is disabled on settings, the map and under any overlay. Since release `index-CIa0Ldj2.js` «Сохранённые» has a counter of its own, so a pull there no longer re-creates the search feed. Since release `index-K96obfF-.js` the refresh can also be started by a press on the active tab, the spinner of the search and saved tabs waits for the first page, and «Настройки» refreshes by a version counter, only by that press (BR-APP-123, BR-APP-124). | `App.jsx:359-365,530-541`; `App.jsx:662-673,841-854` (at r33); `App.jsx:575-604,719-737` (at r47) |
 | BR-APP-059 | **Photos:** a `.s.jpg` (480 px) thumbnail exists only for `/media/<n>/<n>.jpg?…`. Save-Data, ≤ 3g or lite loads only thumbnails; otherwise `srcset` uses 480w / 800w. There is no retry after a load error. Since release `index-CIa0Ldj2.js` a reused image clears "loaded" and "failed" when its `src` changes. | `$KVADRO_ROOT/demo/app/src/lib/images.js:9-60`; `$KVADRO_ROOT/demo/app/src/components/Photo.jsx:16-46`; `Photo.jsx:19-25` (at r33) |
 | BR-APP-060 | **Client price display:** USD `$N`; UZS in млрд / млн with 1 decimal, otherwise rounded to thousands of сум; UZS only when the rate is greater than 0 (§3.5). | `money.js:14-58` |
 | BR-APP-061 | **A drawn area** becomes a polygon of ≤ 40 vertices with coordinates rounded to 5 decimals. A self-intersecting outline is replaced by its convex hull. Areas under 40 px are rejected with «Обведите покрупнее». Sent as `polygon=lat,lon;…`. | `$KVADRO_ROOT/demo/app/src/lib/geo/polygon.js:115-151,235` |
@@ -3688,7 +3872,7 @@ legacy has them (DEC-93).
 | BR-APP-078 | **Place from the point after «Готово»** (since release `index-CBlEKxdL.js`). The coordinates are rounded to 5 decimals. `POST /api/owner/place` is sent again (without abort). The answer is dropped when the point changed meanwhile or the call failed, and a `city` that meta does not know is ignored. Empty fields are filled silently and `own.placeNote` shows. Fields that already hold a different value are replaced, with the toast «Адрес обновили по карте» and «Вернуть», which restores the previous values. When both the district and the landmark were empty before the pick, the city counts as empty too. | `PlacePicker.jsx:19,153`; `OwnerForm.jsx:550-622`; `$KVADRO_ROOT/demo/app/src/features/owner/owner.js:36-37,47` (at r31) |
 | BR-APP-079 | **Autosave of the owner form** (since release `index-CBlEKxdL.js`). Every edit marks its fields as dirty and restarts a 600 ms timer. The dirty fields are also flushed before «Дальше», before publish and when the form unmounts (closing the form saves). Flushes run one at a time; a flush that waits for a failed one reports "not saved". The body holds the current values of the dirty fields, with cleared fields as `null`. While `floor > floors_total` those two fields are held back and the flush reports "not saved". Errors: `409`, or `detail: "missing:status"`, means locked (`own.notEditable` and «Мои объявления»); a network failure gives `own.editOffline`. `422 invalid:a,b` highlights those fields (`floor` → both floor fields; `point` / `lat` / `lon` → both coordinates). When only some of the fields were rejected, the rest of the same save is re-sent in a separate `PATCH`. Fields that failed stay dirty. Editing a field removes its highlight. | `OwnerForm.jsx:78,245-337,1437-1447` (at r31); `$KVADRO_ROOT/docs/api.md:1439-1442` (r31) |
 | BR-APP-080 | **Defaults and couplings of the owner form** (since release `index-CBlEKxdL.js`). A draft without a city gets `meta.city` (which itself sends a `PATCH`). Typing a price also sets the currency (USD when none). The price takes digits only, at most 12. Choosing another city clears the district, the landmark and the point. Erasing the address while a point is set clears the point. `room` and `rooms` exclude each other. «5/9» in the floor field sets the floor to 5 and the number of floors to 9. Numbers must be > 0; the area may be decimal (a comma works); fields hold at most 6 characters (7 for the floor). The description holds at most 600 characters, the landmark at most 120. There is no client upper bound or sanity check on area, floor or price. | `OwnerForm.jsx:339-346,1022-1036,1140-1158,1186-1210,1262-1270,1374-1376`; `$KVADRO_ROOT/demo/app/src/features/owner/NumberField.jsx:4-60` (at r31) |
-| BR-APP-081 | **The «Дальше» gate** (since release `index-CBlEKxdL.js`). Required: a city; a place (a district, a landmark or a point); rooms or «Комната»; a price and a currency; at least one photo; and a floor no higher than the number of floors. If something is missing, the sections are highlighted, the footer shows «Заполните: город, район или ориентир, комнаты, цену, фото» (only the missing items, `own.need.*`) and a warning haptic plays. Next comes a flush; if it fails, an error haptic and the save-failed text. Then the phone step, or the mode step when `phone_set`. | `OwnerForm.jsx:93-98,415-433,624-642`; `owner.js:80-84` (at r31) |
+| BR-APP-081 | **The «Дальше» gate** (since release `index-CBlEKxdL.js`). Required: a city; a place (a district, a landmark or a point); rooms or «Комната»; a price and a currency; at least one photo; and a floor no higher than the number of floors. If something is missing, the sections are highlighted, the footer shows «Заполните: город, район или ориентир, комнаты, цену, фото» (only the missing items, `own.need.*`) and a warning haptic plays. Next comes a flush; if it fails, an error haptic and the save-failed text. Then the phone step, or the mode step when `phone_set`. Since release `index-B8IA72mi.js` a price that fails the plausibility check (BR-APP-125) counts as not filled in, so `price` is in the missing list and the gate stays closed. | `OwnerForm.jsx:93-98,415-433,624-642`; `owner.js:80-84` (at r31); `OwnerForm.jsx:581` (at r47) |
 | BR-APP-082 | **Owner photos** (since release `index-CBlEKxdL.js`). At most 10. A selection larger than the free slots is cut, and «Не больше 10 фото.» shows. One batch runs at a time. Files go up one by one; each is first shrunk (long side ≤ 2048 px, JPEG quality 0.88; if the browser cannot, the **original file** is sent, LB-APP-061) and sent as the multipart field `file` named `photo.jpg`, with a 90 s timeout. `photo:too_many` stops the batch; `photo:not_image`, `photo:too_big` and other errors show a message and the batch goes on. The first photo is the cover. «Сделать обложкой» sends the full order with that id first. «Удалить фото» acts at once, without confirmation or undo (LB-APP-067). The form shows thumbnails by replacing the first `.jpg?` with `.s.jpg?`; the list shows the cover as is. Since release `index-YX9bFVws.js` the form sends each photo by `XMLHttpRequest` with upload progress, the same `Authorization: tma <initData>` and `timeout` 90 s; a `2xx` answer without a JSON body counts as a failure (`own.photoFailed`), `onerror` gives `ApiError(0, 'network')` and `ontimeout` `ApiError(0, 'timeout')`; without a progress callback the helper still uses `apiFetch`, but the form always passes one (BR-APP-119). | `OwnerForm.jsx:74,435-524`; `$KVADRO_ROOT/demo/app/src/features/owner/shrinkPhoto.js:3-26`; `$KVADRO_ROOT/demo/app/src/lib/api/owner.js:57-85`; `$KVADRO_ROOT/demo/app/src/lib/api/client.js:24-27`; `owner.js:712-713` (at r31); `$KVADRO_ROOT/docs/api.md:1230-1231,1443-1447` (r31); `$KVADRO_ROOT/demo/app/src/lib/api/owner.js:61-101`, `OwnerForm.jsx:578` (at r38); `$KVADRO_ROOT/docs/api.md:46,60,1580-1584` (r38) |
 | BR-APP-083 | **Demand and usual price** (since release `index-CBlEKxdL.js`). Requested 500 ms after a change of city, district, rooms, room, price or currency, aborting the previous request, and never without a city, so the client helper's `tashkent` default is dead code. The query has `city`, then `district`, then `room=true` or `rooms`, then `price` + `currency` (USD by default). The footer, and the done screen, show «Сейчас такую ищут {n} человек с радаром» when `count > 0`. «≈ обычная цена: {range} — {what}, {place}» shows when both usual bounds and a rooms choice exist. In a UZS form the range is in millions through `meta.usd_uzs` (`money.mln`); otherwise «$low–high». Errors are silent. | `OwnerForm.jsx:347-369,812-827,1289-1297`; `$KVADRO_ROOT/demo/app/src/lib/api/owner.js:165-184` (at r31); `$KVADRO_ROOT/docs/api.md:1476-1479` (r31) |
 | BR-APP-084 | **Phone confirmation** (since release `index-CBlEKxdL.js`). «Поделиться номером» calls `WebApp.requestContact` when the client version is ≥ 6.9 (TMA-034). The result is a consent flag only; the contact goes to the bot. On `null` (an old client), the old-client text shows and polling starts anyway; on `false`, the denied text; on `true`, polling. Polling sends `GET /api/owner/listings/:id` at once, then every 1.5 s without overlapping requests, for up to 90 s, and also at once whenever the app becomes visible. After 20 s the "late" hint with «Открыть бот» shows. After 90 s polling stops and restarts on the next return to the app. It ends on `phone_set` (success haptic, then the mode step), on `status: rejected` (error haptic, SCR-054), or on a draft `reject_reason` of `not_uz` or `not_own`. A reason equal to the one shown before the tap is ignored for the first 8 s as stale. A failed poll is retried on the next tick. | `OwnerForm.jsx:80-86,1484-1620`; `share.js:45-58` (at r31); `$KVADRO_ROOT/docs/api.md:1436-1438` (r31) |
@@ -3721,7 +3905,7 @@ legacy has them (DEC-93).
 | BR-APP-111 | **Map camera memory** (since release `index-CIa0Ldj2.js`). When the map unmounts, by the view toggle or a tab switch, the camera is saved as `{key: JSON.stringify(filters), center, zoom}`. GL saves only after the camera was fitted or restored once; Leaflet only once the basemap is on, which happens after the first points answer or error. When a map is created and the stored key is byte-identical to the JSON of the current filters, it opens at the stored centre and zoom, and the first points answer does not fit the camera; later answers fit as before. The key ignores the sort and the locally hidden set and includes `posted_days`. The memory lives in module memory, one per engine, and is lost on a reload. | `$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:20,79-85,147-158`; `useClusterIndex.js:47-48,103-114,139`; `$KVADRO_ROOT/demo/app/src/features/map/leaflet/useLeafletMap.js:13,49-56,64-73`; `MapView.jsx:76-82,127-131` (at r33); `$KVADRO_ROOT/docs/api.md:688-689` (r35); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:19` at r36; parity `map-leaflet-return`, `gl-return` |
 | BR-APP-112 | **Leave animation** (since release `index-YX9bFVws.js`). When React unmounts a sheet, a settings sub-page, a toast or a tip, a deep copy of its node takes its place in the old parent, marked `.leave`, `aria-hidden` and `inert`, with the scroll positions of the node and its descendants, and animates out through the Web Animations API (`fill: forwards`): a sheet over 280 ms (the backdrop to a transparent background, `ease-out`; the sheet, `.csheet` / `.fsheet` or else the first child, to `translateY(100%)`, `cubic-bezier(0.3, 0, 0.2, 1)`; any other child of the backdrop to opacity 0 over 160 ms), a sub-page over 200 ms (`translateX(24%)` and opacity 0, `cubic-bezier(0.4, 0, 1, 1)`), a toast over 180 ms (`translateY(10px)` and opacity 0, the same curve) and a tip over 160 ms (`translateY(-6px) scale(0.92)` and opacity 0, the same curve). The copy is removed when its animations have finished, and after 600 ms at the latest; inside it CSS animations, transitions and pointer events are off. The state changes at once; nothing waits for the copy. No copy is made under `prefers-reduced-motion`, in lite graphics, after a gesture close (the node or a direct child has `data-gone` or an inline `transform`: a dragged sheet, a swiped toast, a swiped-back sub-page), for the parked radar sheet, when the node is still in the document after the commit, when its old parent has left the document too, and when a new node of the same kind (`.sheet-backdrop`, `.subpage`, `.toast`, `.owner-tip, .req-tip`) appeared in the same commit. Users: the eleven sheets of `useSheetDrag`, the first-launch city picker included; `SubPage`; both kinds of `Toast`; the owner chip's tip and `ReqTip`. The listing layer keeps its own leave of release `index-CBlEKxdL.js`. | `$KVADRO_ROOT/demo/app/src/lib/leave.js:8-10,18-221`; `$KVADRO_ROOT/demo/app/src/hooks/useSheetDrag.js:46-51,186`; `$KVADRO_ROOT/demo/app/src/hooks/useSwipeBack.js:125-136`; `$KVADRO_ROOT/demo/app/src/features/settings/SubPage.jsx:31`; `$KVADRO_ROOT/demo/app/src/components/Toast.jsx:71-87`; `OwnerChip.jsx:72`; `ReqTip.jsx:55`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:63-67` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:10` at r39; parity `leave-filters-sheet`, `leave-subpage`, `leave-toast` |
 | BR-APP-113 | **Rolling numbers** (since release `index-YX9bFVws.js`). These numbers roll digit by digit to each new value: «Показать {n}» of the full and the quick filters sheets, «Сейчас подходит: {n}» of the radar editor and creator (also to and from 0), the radar flow «📡 Радар: ≈{n} в день» / «📡 Радар: {n} за неделю» (not «За неделю таких не было…»), the count «{n} из {total}» of the owner panel's fill hints and the count «{n} из 10» of the owner form's photos. The number is rounded and floored at 0; each digit is a strip that moves over 0.62 s on a spring that overshoots, the rightmost digit first and each next one 45 ms later; columns are keyed from the right, so a digit keeps its place when the length changes. The accessible label is the value as passed (`String(value)`, `RollNumber.jsx:11` at r38); only the digits are rounded and floored (every caller at r38 passes a whole number of at least 0). Nothing moves under reduced motion; there is no lite rule, so the numbers roll in lite graphics too (LB-APP-086). «Показать» without a count and «Ничего нет» at 0 are plain text. | `$KVADRO_ROOT/demo/app/src/components/RollNumber.jsx:8-49`; `$KVADRO_ROOT/demo/app/src/styles/listing-details.css:154-221`; `$KVADRO_ROOT/demo/app/src/features/filters/sheet/SheetFooter.jsx:11-23,52-70,86-97`; `QuickFilterSheet.jsx:113`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:323-325`; `OwnerForm.jsx:1224-1234`; `format.js:261-282` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:11` at r39 |
-| BR-APP-114 | **Save phases** (since release `index-YX9bFVws.js`). The primary button of the radar editor («Сохранить») and of the radar creator («Включить радар», the creator's `saveLabel`), and the secondary «Включить радар» of the search sheet, go idle → busy → done. Busy: the button is disabled, its label is hidden, and it narrows to a 48 px pill with a spinner. Done: full width again, green (`--good`) with a drawn tick; it is set after a successful save, after the success haptic, and the sheet closes 900 ms later (250 ms under reduced motion, which also keeps the full width and draws the tick at once); the success toast is set together with the close. An already active identical radar closes the sheet at once with «Радар по этому поиску уже включён», without the done phase; a call refused because another is running returns at once; on an error (`no_chat`, the `409` limit, any other) the toast shows, the phase returns to idle and the sheet stays. The owner form's publish button has the busy phase for every publish and the done phase only for an edit of a published listing, before the done step; a first publish goes from busy to the celebration. There is no lite rule for the 900 ms (LB-APP-086). | `$KVADRO_ROOT/demo/app/src/components/SaveState.jsx:5-50`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:334-435`; `SheetFooter.jsx:52-85`; `FiltersSheet.jsx:81-82,149-164`; `$KVADRO_ROOT/demo/app/src/app/subscriptionActions.js:98-186`; `App.jsx:973-1015`; `OwnerForm.jsx:812-889,1116-1122` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:12` at r39; parity `radar-edit-save-phase` |
+| BR-APP-114 | **Save phases** (since release `index-YX9bFVws.js`). The primary button of the radar editor («Сохранить») and of the radar creator («Включить радар», the creator's `saveLabel`), and the secondary «Включить радар» of the search sheet, go idle → busy → done. Busy: the button is disabled, its label is hidden, and it narrows to a 48 px pill with a spinner. Done: full width again, green (`--good`) with a drawn tick; it is set after a successful save, after the success haptic, and the sheet closes 900 ms later (250 ms under reduced motion, which also keeps the full width and draws the tick at once); the success toast is set together with the close. An already active identical radar closes the sheet at once with «Радар по этому поиску уже включён», without the done phase; a call refused because another is running returns at once; on an error (`no_chat`, the `409` limit, any other) the toast shows, the phase returns to idle and the sheet stays. The owner form's publish button has the busy phase for every publish and the done phase only for an edit of a published listing, before the done step; a first publish goes from busy to the celebration. There is no lite rule for the 900 ms (LB-APP-086). Since release `index-B8IA72mi.js` the card of the feed has the same phases (BR-APP-126), and an error of the call includes `409 duplicate`, which shows «Радар по этому поиску уже включён» and returns the button to idle. | `$KVADRO_ROOT/demo/app/src/components/SaveState.jsx:5-50`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:334-435`; `SheetFooter.jsx:52-85`; `FiltersSheet.jsx:81-82,149-164`; `$KVADRO_ROOT/demo/app/src/app/subscriptionActions.js:98-186`; `App.jsx:973-1015`; `OwnerForm.jsx:812-889,1116-1122` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:12` at r39; parity `radar-edit-save-phase`; `Nudges.jsx:119-195`, `subscriptionActions.js:167-177` (at r47) |
 | BR-APP-115 | **Owner invitations** (since release `index-YX9bFVws.js`). «Сдаёте квартиру? Разместите бесплатно» shows (1) as a row with a house icon under the search feed when it is loaded to its end without an error and shows at least one card, under «Это всё по вашему поиску» (`feed.end`, left out while the few-results note shows; `src: feed_end`); (2) as a line under the search feed when it is loaded to its end without an error and shows no card, under the empty state or the few-results note (`src: empty`); and (3) as «Тоже сдаёте квартиру? Разместите бесплатно ›», the last line of a listing screen whose full card has a truthy `owner_entry` (`src: listing`), also on the user's own listing if the server sends it. (1) and (2) only on the search tab, so not in favourites or history; (3) on every tab. There is no condition on the deal, and no switch, `new_features` entry or role decides them; when the server sets `owner_entry` is open in legacy's contract. A tap gives a light haptic, sends `owner_entry {src}` and then `GET /api/owner/listings`: `can_add` true opens the owner form on a new draft; false closes an open listing, switches to the Settings tab, opens «Мои объявления» and scrolls to the top; a failed request opens a new draft too. There is no guard against a second tap (LB-APP-084). Legacy has no gate (LB-APP-088); HOMI: DEC-89, DEC-90, DEC-94. | `$KVADRO_ROOT/demo/app/src/features/feed/ListingFeed.jsx:99-102,161-172`; `$KVADRO_ROOT/demo/app/src/features/feed/OwnerEntry.jsx:10-31`; `ListingScreen.jsx:347`; `App.jsx:169-187,752-756,913,970,1016` (at r38); `$KVADRO_ROOT/docs/api.md:368,1276,1303-1305,1406-1407,1453-1454,1564-1566` (r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:13` at r39; parity `listing-owner-entry`, `-open`, `-limit`, `feed-owner-entry`, `feed-end-many`, `feed-empty-owner-entry`, `-open` |
 | BR-APP-116 | **Survey after "where found" and the landlord block** (since release `index-YX9bFVws.js`). On the `where` step of «Нашли жильё?» a choice of any of the seven rows no longer closes the sheet with the toast «Поздравляем! 🎉 Спасибо, что рассказали»: it gives a light haptic, sends `POST /api/found/where`, goes to the step `moved` («Поздравляем!», «Спасибо, что рассказали — это помогает нам стать лучше.», «Готово») and scrolls the sheet to the top. Both congratulation steps, `kvadro` and `moved`, show the block «Съезжаете со старой квартиры?» with the button «Отправить хозяину», with no condition. A tap on it gives a light haptic, sends `landlord_share {src}` (`kvadro` on the step `kvadro`, `elsewhere` on `moved`) at every tap, and shares «Здравствуйте! Я съезжаю. Нового жильца можно найти бесплатно и без риелтора здесь: {url}», where `{url}` is `https://kvadro.app` + `/sdat-kvartiru/` (ru), `/uz/kvartira-ijaraga-berish/` (uz_Latn) or `/en/list-your-apartment/` (en; any other locale: the ru page) + `?s=tenant`. The share puts the whole text into the `url` parameter of `t.me/share/url` inside Telegram, uses Web Share `{text}` outside it, and else opens the share link in a new tab (TMA-048, LB-APP-090). No API request is sent for it. HOMI: DEC-89, DEC-91. | `$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:79-101,139-151,171-201,236-247`; `$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:101-119` (at r38); `$KVADRO_ROOT/docs/api.md:1198-1203,1277,1303-1305,1411-1412` (r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:14` at r39; parity `found-moved-landlord`, `found-kvadro-landlord-uz` |
 | BR-APP-117 | **Favourite heart and burst** (since release `index-YX9bFVws.js`). Each tap that is not refused as busy replays the heart: `fav-like`, a 0.8 s squash and stretch, when the tap makes the listing a favourite, `fav-dip`, 0.6 s, when it removes it. A tap that adds also plays a burst of eight sparks of 6 px at `index / 8 × 2π + 0.2` rad, which fly over 0.55 s from 8 px to 24 px (`--heart`) or 29 px (`--accent`, every second spark) while they fade. The first render plays nothing. Under reduced motion the heart does not move and the burst is not drawn; there is no lite rule (LB-APP-086). A failed save rolls the state back (BR-APP-039) without a new key (LB-APP-087). | `$KVADRO_ROOT/demo/app/src/components/FavButton.jsx:8-77`; `$KVADRO_ROOT/demo/app/src/styles/listing-card.css:396-535` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:16` at r39; parity `fav-like` |
@@ -3729,6 +3913,13 @@ legacy has them (DEC-93).
 | BR-APP-119 | **Owner photo upload progress** (since release `index-YX9bFVws.js`). The owner form sends each photo by `XMLHttpRequest` and reads `upload.onprogress` when the length is known. The tile being sent shows a ring and the percent; the ring eases toward the sent share (about 0.25 s behind it, frame by frame) and shows the percent between 0.5 % and 99.5 %; from 99.5 % it pulses (opacity to 0.45 every 1.6 s) while the answer is awaited. Queued tiles show only a grey ring at half opacity. A photo whose id was not in the listing before the answer shows a 34 px green tick for 1.5 s. Under reduced motion the ring jumps to the share, does not pulse, and the tick is hidden. A `2xx` without a JSON body fails like an error; a network error and the 90 s timeout fail with status 0 (BR-APP-082). Photo ids must therefore be stable between answers, which legacy's contract asks of the server. HOMI: DEC-92, Q-APP-031. | `OwnerForm.jsx:120-187,572-590,1249-1253,1269-1281`; `$KVADRO_ROOT/demo/app/src/lib/api/owner.js:61-89`; `$KVADRO_ROOT/demo/app/src/lib/api/client.js:35`; `$KVADRO_ROOT/demo/app/src/features/owner/owner.css:60-134` (at r38); `$KVADRO_ROOT/docs/api.md:46,60,1408-1410,1580-1584` (r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:15,23` at r39; parity `owner-form-photo-upload` |
 | BR-APP-120 | **Description limit ring** (since release `index-YX9bFVws.js`). The owner form's description field (at most 600 characters) shows an 18 px ring from the first character on. It fills by `length / 600`, is `near` (`--high`) from 90 %, that is 540 characters, and `full` (`#dc2626`) at 600. A keystroke while the text already has 600 characters and the selection is collapsed shakes the ring for 0.32 s (±3 px); under reduced motion it does not shake. The counter line «{n} из {max}. Номер здесь не пишите — мы его скроем.» stays. | `OwnerForm.jsx:81,189-220,1537-1566`; `owner.css:1565-1614` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:15` at r39; parity `owner-form-limit`, `owner-form-limit-shake` |
 | BR-APP-121 | **Segmented thumb** (since release `index-YX9bFVws.js`). Where the browser supports `selector(:has(*))`, every segmented control draws a thumb under its active segment, which slides over 0.42 s on `--ease-spring` when the active segment changes; the active segment itself becomes transparent, and the thumb is invisible until a segment is active. Its width follows the number of segments, two or three. The thumb has no reduced-motion rule, and the global reduced-motion rule does not reach it, so it also slides under reduced motion (`inferred` from the selectors); there is no lite rule (LB-APP-086). Without `:has()` the segments look as before. | `$KVADRO_ROOT/demo/app/src/styles/owner-shared.css:484-542`; `$KVADRO_ROOT/demo/app/src/styles/fallbacks.css:69-71`; `$KVADRO_ROOT/demo/app/src/styles/states.css:70-77` (at r38); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:19,32` at r39 |
+| BR-APP-122 | **No-access screen: order and report** (since release `index-D95lzbQ1.js`). The buttons stand in the order main button («Перейти в бота», or «Вернуться в бот» when there is no bot link: it closes the app), «Открыть пост в канале» (only with a post in the start parameter), «Написать в поддержку» (only when `GET /api/bot` gives a `support`); before, the post came first. The screen reports itself with `POST /api/noaccess` `{action, reason, source}`, fire-and-forget with `keepalive`, errors ignored: `shown` once per mount, by an effect that stands before the `GET /api/bot` effect; `to_bot` or `back` on the main button (`to_bot` when the bot username and a source are known), `post`, `support`. `reason` is the refusal reason brought to a known one (`private`, `invite`, `full`, `blocked`, `join`, `paused`; any other is `private`). `source` is `getStartSource()` as it came, `null` when the start parameter is not `l_…`; unlike the link into the bot it is not nulled for `blocked` and `paused` and not refined by language. Every press first plays a light haptic. The request is signed with the `initData` of a user whom `GET /api/meta` has just refused. HOMI does not call this method: it records the same four actions through a public method of its own (DEV-068). | `$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:14,23,27,32-44,63-102`; `$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js:11-21` (at r47); `$KVADRO_ROOT/docs/api.md:194,1346-1370` (r47); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:75-89` at r47; parity `no-access-buttons`, `no-access-to-bot`, `no-access-post`, `no-access-support`, `no-access-paused-back`, `no-access-unknown-reason` |
+| BR-APP-123 | **Refresh by a press on the active tab** (since release `index-K96obfF-.js`). A press on the tab that is already active refreshes it with the spinner of the pull, instead of scrolling to the top, when `window.scrollY < 2` and nothing is open over it (the listing, the filters sheet, a quick filter, the radar editor, the create-radar sheet, the owner form). «Поиск» does it only in list view (on the map the press works as before), «Сохранённые» and «Радар» always, «Настройки» only so (it takes no pull) and not while «Мои объявления» is open. The press gives its light haptic and clears the radar-return first, and then returns: the scroll memory of the feed is not reset and nothing scrolls. In every other case the press works as before: it forgets the feed's scroll position and scrolls to the top. The refresh repeats the tab's GET requests: the first page of `GET /api/feed`; `GET /api/favorites` or `/history`; `GET /api/subscriptions`; for «Настройки» `/settings`, `/subscriptions`, `/hidden`, `/bot` and `/owner/listings`, kept on screen while they run. | `$KVADRO_ROOT/demo/app/src/app/App.jsx:575-604,719-737,974-975` (at r47); `$KVADRO_ROOT/docs/api.md:118-133` (r47); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:48-73` at r47; parity `retap-search`, `retap-favorites`, `retap-radar`, `retap-settings`, `retap-search-scrolled`, `retap-search-map`, `retap-settings-mine` |
+| BR-APP-124 | **Refresh spinner and the pull's motion** (since release `index-K96obfF-.js`). The spinner of «Поиск» and «Сохранённые» turns until the re-created list reports its first page (a page, an empty end or an error), but for 6 s at most (`REFRESH_WAIT_MS`); a newer refresh ends the wait of the older one. «Радар» and «Настройки» refresh by a version counter and wait for nothing. The pull: the arrow turns by `progress × 180°` and grows from scale 0.6 to 1 as the pull nears the 72 px trigger; released short, the indicator goes back over 340 ms on a spring curve (CSS `linear(…)`, else `var(--ease-out)`); released past it, it settles to the spinner position over 340 ms from the angle of the arrow, and `onRefresh` starts two frames later; the spinner stays at least 340 + 450 ms (the minimum was 700 ms), then shrinks to scale 0.5 and fades out over 260 ms. A gesture or a press during a refresh is ignored. A refresh that is started by a press shows the indicator rising from under the top bar. | `$KVADRO_ROOT/demo/app/src/components/PullToRefresh.jsx:6-126`; `App.jsx:66,117-127,719-737`; `$KVADRO_ROOT/demo/app/src/features/feed/useInfiniteFeed.js:54-64` (at r47); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:48-73` at r47; parity `pull-short`, `pull-refresh` |
+| BR-APP-125 | **Plausible monthly rent in the owner form** (since release `index-B8IA72mi.js`). `priceIssue(price, currency)` returns `sum` («Похоже, это сумы — нажмите «сум» справа.») for `USD` ≥ 1 000 000, `sale` («Похоже, это цена продажи…») for `USD` 10 000 … 999 999 and for `UZS` 10 000 … 99 999 or ≥ 120 000 000, `range` («Похоже на опечатку…») for `USD` < 10 and `UZS` < 10 000, otherwise nothing. The upper bounds of `range` in the code (`USD` 50 000, `UZS` 500 000 000) are never reached, because `sale` comes first: a plausible rent is `USD` 10 … 9 999 or `UZS` 100 000 … 119 999 999. A price with an issue counts as not filled in: `price` joins the list of «Заполните: …» and «Дальше» does not lead on. Its hint stands under the price row as `<p class="own-err small" role="alert">`, and the price section gets ` bad`: while the field has the focus only `sum` and `sale` show, and only in dollars; after the field loses the focus, or after «Дальше», any of the three shows. The autosave `PATCH` still sends any price: the check is on the client only; legacy's contract only asks the server to keep the same thresholds or looser for `publish`. | `$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:85-122,287,581,1171-1184,1481-1482,1509-1513`; `owner.js:79-81` (at r47); `$KVADRO_ROOT/docs/api.md:1677-1691` (r47); `CHANGELOG.md:23-46` at r47; parity `owner-form-price-sale`, `owner-form-price-sum`, `owner-form-price-uzs`, `owner-form-price-typing`, `owner-form-price-typing-sum`, `owner-form-price-blur`, `owner-form-price-needs` |
+| BR-APP-126 | **The feed radar card's button and a duplicate** (since release `index-B8IA72mi.js`). «Включить радар» / «Настроить радар» of the in-feed card goes through the save phases of BR-APP-114: a tap gives a medium haptic, sets `busy` and calls `enableRadar(filters, 'feed', confirm)`; the button is `disabled` outside `idle`, and a tap while a call runs does nothing (`enablingRef`). With custom filters the call is `subscribe(…, confirm)` (BR-APP-041), which calls `confirm()` after a created or re-enabled radar (the tick holds 900 ms, 250 ms under reduced motion) and returns `true`; with default filters it opens the create-radar sheet and returns nothing. The phase is left as it is only when the call returned exactly `true`; otherwise it goes back to `idle`, unless the card has unmounted. An already active identical radar returns `true` without `confirm()` and shows «Радар по этому поиску уже включён», so the button stays `busy` until the card goes (`inferred`). A `409` whose `detail` is `duplicate` on `POST /api/subscriptions` or `PATCH {active: true}` shows the same toast and counts as a failure (the call returns `false`); any other `409` without `no_chat` stays the limit toast. | `$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:119-195`; `$KVADRO_ROOT/demo/app/src/app/subscriptionActions.js:98-177`; `App.jsx:652-662,947` (at r47); `$KVADRO_ROOT/docs/api.md:91-97,975-981` (r47); parity `feed-radar-custom-phase`, `feed-radar-duplicate`, `feed-radar-limit` |
+| BR-APP-127 | **Reload after a stale chunk** (since release `index-BWBs2Kjq.js`). When Vite's loader fires `vite:preloadError`, the page reloads, if at least 60 s (`STALE_RELOAD_INTERVAL_MS`) have passed since the time kept in `sessionStorage['kv-stale-reload']`; the time is written before the reload, and the event is cancelled. Without `sessionStorage`, when it throws, or within the minute, the error goes on as before. The handler is installed in `main.jsx` right after the global error handlers and before the graphics mode. The contract asks that `index.html` is not cached for long, or the reload brings back the old build. HOMI reloads on a mismatch of Next's `deploymentId` and, for a failed lazy chunk, at most once a minute. | `$KVADRO_ROOT/demo/app/src/lib/staleChunks.js:7-54`; `src/main.jsx:21-24` (at r47); `$KVADRO_ROOT/docs/api.md:1397-1402,1468-1469` (r47); `CHANGELOG.md:5-21` at r47; parity `stale-chunk-reload`, `stale-chunk-throttled`, `stale-chunk-expired` |
+| BR-APP-128 | **PostHog drops «ResizeObserver loop»** (since release `index-BWBs2Kjq.js`). `before_send` returns `null` for a `$exception` event whose message, `$exception_list[0].value` else `$exception_message`, is a string containing `ResizeObserver loop`: it is not sent. Every other event, and every other exception, goes on to the cleaning of the hash and `tgWebAppData`. | `$KVADRO_ROOT/demo/app/src/lib/analytics.js:53-65,187-194` (at r47); `$KVADRO_ROOT/docs/api.md:1403-1405` (r47); `CHANGELOG.md:5-21` at r47 |
 
 ## 5. Known legacy bugs (LB-APP, tag `bug`)
 
@@ -3743,7 +3934,12 @@ These items reproduce production behaviour 1:1 in the recovered code. RECOVERY.m
 
 - **Symptom:** «Map container is already initialized» sometimes appears when a listing opens. It is a mount race of the
   spot mini-map and also happens in the original build.
-- **Evidence:** `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:153-154`; `$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:19-58`.
+- **Since release `index-BWBs2Kjq.js`:** the sync report of that release confirms that the race still happens in
+  production, as an unhandled rejection that production does not turn into a reload; the new stale-chunk reload would
+  have turned it into one in a build that handles `.then` inside the preload wrapper (§1.9, BR-APP-127;
+  `$KVADRO_ROOT/demo/app/docs/releases/2026-12-02_index-BWBs2Kjq/REPORT.md:39-42` at r47).
+- **Evidence:** `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:153-154`; `$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:19-58`; since
+  `index-BWBs2Kjq.js` `SpotMap.jsx:12-13,46-52` (at r47).
 - **Proposed fix:** create the mini-map in one effect with a cancellation flag; dispose on unmount before re-init. Or
   render one engine through a single component that owns its container.
 
@@ -4747,10 +4943,10 @@ guesses (`$KVADRO_ROOT/demo/app/docs/RECOVERY.md:88-95`).
 | Kind | Count | Status |
 | ---- | ----- | ------ |
 | Screens and states (SCR) | 63: 24 `screen`, 14 `sheet`, 11 `overlay`, 2 `modal`, 12 `state` (SCR-046 and SCR-047 since `index-DY_DH7h-.js`, SCR-048 since `index-BnFvC-Ft.js`, SCR-049 to SCR-062 since `index-CBlEKxdL.js`, SCR-063 since `index-CIa0Ldj2.js`) | 63 CONFIRMED in the client (SCR-011 contains 2 inferred style details; for SCR-048 the bot side is UNVERIFIED; the server and bot sides of SCR-049 to SCR-062 are DOCUMENTED_ONLY or UNVERIFIED) |
-| i18n keys | 597 per locale (ru, uz_Latn, en) at the pinned release `index-YX9bFVws.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 16 plural since `index-CIa0Ldj2.js` (15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 207 keys per locale in the owner chunk's own dictionary (3 plural), unchanged | CONFIRMED |
-| Client storage keys | 13 `kv-*` in localStorage at the pin (8 mirrored to DeviceStorage, 6 restored; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 2 in sessionStorage (`kv-own-focus`, `kv-start-done`) + 1 dev-only | CONFIRMED |
-| Analytics | 30 journal events (`POST /api/events`) at the pinned release (`owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions, replay | CONFIRMED |
-| Business rules (BR-APP) | 121 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`) | CONFIRMED (in BR-APP-112 the swipe-back case and in BR-APP-121 the effect of reduced motion are `inferred` from the code) |
+| i18n keys | 597 per locale (ru, uz_Latn, en) at the pinned release `index-YX9bFVws.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 16 plural since `index-CIa0Ldj2.js` (15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints), the 597 of the main dictionaries unchanged since `index-YX9bFVws.js` | CONFIRMED |
+| Client storage keys | 13 `kv-*` in localStorage at the pin (8 mirrored to DeviceStorage, 6 restored; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 3 in sessionStorage (`kv-own-focus`, `kv-start-done`, and `kv-stale-reload` since `index-BWBs2Kjq.js`) + 1 dev-only | CONFIRMED |
+| Analytics | 30 journal events (`POST /api/events`) at the pinned release (`owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
+| Business rules (BR-APP) | 128 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
 | Legacy bugs (LB-APP, `bug`) | 45 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087; 14 from RECOVERY.md §7, 31 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017; partly: 002, 008, 011, 022, 046 | 33 CONFIRMED; 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 2 CONFIRMED with the effect derived from the code, not seen running (085, 087) |
 | Questionable decisions (LB-APP, `decision`) | 46 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90) | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
 | `TODO: inferred from build` | 4 (3 in `src`, 1 in `vite.config.js`); the owner files of `index-CBlEKxdL.js` have none | UNVERIFIED |

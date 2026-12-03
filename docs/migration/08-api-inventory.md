@@ -15,22 +15,29 @@ stable, so it takes the next free number while the legacy registry renumbered th
 release `index-CIa0Ldj2.js`) stands at its registry position #18, after API-016; the legacy registry moved every later
 method down by one, so the positions named above are #28 and #38 – #55 since that release. Release
 `index-YX9bFVws.js` adds no method: the registry still holds 55 (`$KVADRO_ROOT/docs/api.md:12`, `:114-168` at r38).
+API-056 (`POST /api/noaccess`, added in release `index-D95lzbQ1.js`) stands last, at its registry position #56; it
+renumbers nothing. The three releases after it add no method: the registry still holds 56 (`$KVADRO_ROOT/docs/api.md:17`,
+`:139-194` at r47).
 
 - **Audit date:** 2026-11-09. **Legacy state:** Mini App release `index-plF_TOcT.js` at the audit, brought up to
   `index-DY_DH7h-.js` (SVN r27, the pin of WP-02) and, by the intakes of 2026-11-19, to `index-BnFvC-Ft.js` (SVN r29;
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:46`), to `index-CBlEKxdL.js` (SVN r31, the previous pin;
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r31), to `index-CIa0Ldj2.js` (source at SVN r33, the previous pin;
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r36) and, by the intake of 2026-11-20, to the pinned release
-  `index-YX9bFVws.js` (source at SVN r38; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39;
-  `wave-1/baseline.md`). Text changed for a later release
+  `index-YX9bFVws.js` (source at SVN r38, the previous pin; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39)
+  and, by the intake of 2026-12-03, which took in four releases at once, to the pinned release `index-BWBs2Kjq.js`
+  (source at SVN r47; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47; `wave-1/baseline.md`). Text changed for a
+  later release
   names it; "Doc:" line numbers are those of the audited tree, "current Doc:" and "at the pin" those of SVN r27.
   "Doc r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of
   `index-BnFvC-Ft.js` cites the same state, because `api.md` of r29 cannot be read, and client files at r29 when they
   have not changed since. Text of the intake of `index-CBlEKxdL.js` cites client files "at r31", the state the release
   was read in; the checkout has moved since (`wave-1/baseline.md`). "Doc r35:" cites `$KVADRO_ROOT/docs/api.md` at
   r35, the state of release `index-CIa0Ldj2.js`. Text of the intake of `index-CIa0Ldj2.js` cites client files "at
-  r33", the state that release was read in. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the pinned release's
-  own state, and text of the intake of `index-YX9bFVws.js` cites client files "at r38".
+  r33", the state that release was read in. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release
+  `index-YX9bFVws.js`, and text of that intake cites client files "at r38". "Doc r47:" cites `$KVADRO_ROOT/docs/api.md`
+  at r47, the pinned release's own state, and text of the intake of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` cites
+  client files "at r47".
 - **Evidence base:** the legacy backend source and database are not available. The Mini App source is decompiled from
   the production bundle; the landing is a 1:1 production mirror. Nothing was run: `RUNTIME_VERIFIED` is not used.
 - **Status per endpoint** carries two labels: **Contract** (method, path, request construction, the response fields
@@ -64,6 +71,10 @@ method down by one, so the positions named above are #28 and #38 – #55 since t
   `initData`. — `CONFIRMED`
 - Exceptions: `GET /api/bot` is called with plain `fetch`/`XMLHttpRequest` without `Authorization`
   (`src/lib/api/meta.js:15-23`, `index.html:94-102`). — `CONFIRMED`
+- Since release `index-D95lzbQ1.js` the no-access screen sends `POST /api/noaccess` (API-056) through `apiFetch`, so
+  with the header, although `GET /api/meta` has just refused that user with `403`: the server must verify the
+  signature of that request and not answer `403` itself. The request is made with `keepalive: true`, its answer and
+  every error are ignored (`src/lib/api/noaccess.js:11-21` at r47; Doc r47:1346-1370, :1485-1486). — `CONFIRMED`
 - Since release `index-YX9bFVws.js` the photo upload of the owner cabinet (API-041) goes past `apiFetch` through an
   `XMLHttpRequest` of its own, which sets the same `Authorization: tma <initData>` and no other header
   (`src/lib/api/owner.js:61-90` at r38; Doc r38:45-46). — `CONFIRMED`
@@ -138,7 +149,12 @@ method down by one, so the positions named above are #28 and #38 – #55 since t
     `index-CBlEKxdL.js` also on `POST /api/listings/:id/contact` (API-054), where it is answered before a request is
     created (Doc r31:837-838, :1290);
   - `409` without `no_chat` → radar-limit toast «Уже {max} радаров — удалите ненужный во вкладке «Радар»»
-    (`src/app/subscriptionActions.js:147-155`, `ru.js:64`).
+    (`src/app/subscriptionActions.js:147-155`, `ru.js:64`); since release `index-B8IA72mi.js` only when `detail` is not
+    `duplicate`: `409 {"detail": "duplicate"}` on `POST /api/subscriptions` and on `PATCH {active: true}` means that
+    a radar with these filters exists and shows «Радар по этому поиску уже включён» instead (API-019, API-021;
+    `src/app/subscriptionActions.js:167-177` at r47; Doc r47:91-97; `02` BR-API-199). A consumer that reads every `409`
+    as the limit must tell the two apart; legacy lists the change as breaking
+    (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:45-46` at r47).
 - Network failure or the 15 s timeout → `ApiError(status 0, detail 'network' | 'timeout')`; the generic error state
   shows «Нет связи» / «Сервер не ответил. Попробуйте ещё раз через минуту.» (`client.js:103-106`,
   `src/components/ErrorState.jsx:14`, `ru.js:14-16`). — `CONFIRMED`
@@ -513,7 +529,8 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
 - **Response:** `200 {"username": string, "support": string|null}` (Doc:493-498; production values are the public bot
   names `KvadroAppBot` and `KvadroSupportBot`, `$KVADRO_ROOT/docs/telegram-bot.md:975`). `username` is used only by
   the no-access screen («Перейти в бота» with deep link `?start=s_<source>[--l<id>]`,
-  `NoAccessScreen.jsx:40`, `:66`) and by the boot script when `WebApp.close` is unavailable (`index.html:91-103`).
+  `NoAccessScreen.jsx:40`, `:66`; since release `index-D95lzbQ1.js` the first button of the screen, `:63-78` at r47; Doc
+  r47:591-593) and by the boot script when `WebApp.close` is unavailable (`index.html:91-103`).
   `support` (absent or `null` hides the item) is used by the no-access screen, «Настройки → О приложении» and the
   listing actions sheet. Since release `index-CBlEKxdL.js` it is also read by the owner panel on every mount and by
   «Мои объявления», for the «Поддержка» button of a held or withdrawn owner listing
@@ -1211,7 +1228,11 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
 - **Errors:** `409 {"detail":"no_chat"}` → Telegram write-access request, one automatic repeat on consent, else offer
   to open the bot chat; final toast «Радар не включён — боту нужно разрешение писать вам в чат»
   (`src/lib/chatAccess.js:27-54`, `ru.js:390`); `409` without `no_chat` → limit toast (`ru.js:64`); other →
-  «Не получилось сохранить».
+  «Не получилось сохранить». Since release `index-B8IA72mi.js` a `409` with `detail: "duplicate"` (a radar with the same
+  filters that the client's own check, which ignores `posted_days`, did not find) is not the limit: the toast is «Радар
+  по этому поиску уже включён», the call counts as failed, so the filters sheet stays open and the radar list is not
+  re-read (`src/app/subscriptionActions.js:167-177` at r47; Doc r47:91-97, :975-981; `02` BR-API-199, Q-API-092). The
+  in-feed card shows a busy and a done phase on its button meanwhile (`03` SCR-047, BR-APP-126).
 - **Legacy Source:** Doc:122, Doc:731-754, Doc:76-85; current Doc:784-811, :1163; `$KVADRO_ROOT/docs/about.md:194-211`;
   client `src/lib/api/subscriptions.js:13-21`, `src/app/subscriptionActions.js:131`; at the pin
   `src/app/App.jsx:399-415`, `:629-635`, `:712-721`, `:749-753`; parity `feed-radar-setup` and `return-nudge-setup`
@@ -1221,7 +1242,9 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   array; starter cards delivered to the bot chat once; narrow filters → `options` with codes accepted by API-023;
   `no_chat` — user who never started the bot gets `409 no_chat` and **no radar is created** (repeat after granting
   access creates exactly one); limit — 11th radar → `409` whose `detail` is not `no_chat`, nothing created;
-  validation — invalid `deal`/`types`/`entry` → `422`; `entry` `feed` and `return` accepted (current Doc:1163);
+  validation — invalid `deal`/`types`/`entry` → `422`; `entry` `feed` and `return` accepted (current Doc:1163); since
+  release `index-B8IA72mi.js` a second `POST` of the same filters → `409 {"detail": "duplicate"}`, and the limit's
+  `409` has no `detail: "duplicate"` (Doc r47:1434-1437);
   `relaxed` absent vs present; idempotency — double submit does not create two radars (record legacy, Q-API-034);
   auth.
 - **Status:** Contract `CONFIRMED`; server logic `DOCUMENTED_ONLY`. Related: LB-API-013, LB-API-014, LB-API-033 …
@@ -1280,7 +1303,10 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   change and the unhide, each with its rollback (`src/features/radar/RadarScreen.jsx:130-134`, `:152-156`, `:172-175`
   at r33). A `409` limit answer to the switch therefore reads «Не получилось сохранить», while the create path still
   names the limit (`03` LB-APP-081). Doc r35:81-84 still says that the switch rolls such a `409` back silently
-  (§4.3).
+  (§4.3). Since release `index-B8IA72mi.js` `PATCH {active: true}` made by «Включить радар» for a paused radar with the
+  same filters may also answer `409 {"detail": "duplicate"}`; the client reads it like the create path
+  (`src/app/subscriptionActions.js:167-177` at r47; Doc r47:91-97; `02` BR-API-199). The switch on the radar tab is a
+  different code path and does not read `duplicate`.
 - **Legacy Source:** Doc:124, Doc:769-808; `$KVADRO_ROOT/docs/telegram-bot.md:978-980`; client
   `src/lib/api/subscriptions.js:56-60`, `src/app/subscriptionActions.js:108`, `src/features/radar/RadarScreen.jsx:99`,
   `:134`, `:151`; mock `tools/parity/mocks.mjs:148-156`.
@@ -1827,7 +1853,10 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   accepted ranges are not documented (Q-API-069). — DOCUMENTED_ONLY
 - **Business Logic:** merges the sent fields into the form; `null` clears one. The server must hide phone numbers
   written into the description (Doc r31:1390; `02` BR-API-165). For a published listing, whether the change reaches
-  the public listing at once or only after `publish` is unknown (`03` LB-APP-055; Q-API-070). — DOCUMENTED_ONLY
+  the public listing at once or only after `publish` is unknown (`03` LB-APP-055; Q-API-070). Since release
+  `index-B8IA72mi.js` the client's own check of the price (`03` BR-APP-125) does not touch this call: the `PATCH` goes
+  out with any price, and the contract only says that the server should keep the same thresholds or looser for
+  `publish` (Doc r47:1599, :1677-1691; Q-API-092). — DOCUMENTED_ONLY
 - **DB Changes:** the form of the owner listing.
 - **Side Effects:** none known.
 - **Response:** `200 OwnerListing`.
@@ -1987,7 +2016,10 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   a listing that is already published (Doc r31:1450-1451).
 - **Validation:** the required fields, the confirmed phone, the apartment limit and the state of the listing. A
   refusal names what is missing as `missing:<fields>`, from `city`, `place`, `rooms`, `price`, `photos`, `phone`,
-  `limit`, `status` (Doc r31:1450-1454). — DOCUMENTED_ONLY
+  `limit`, `status` (Doc r31:1450-1454). Since release `index-B8IA72mi.js` the client counts a price that fails its
+  plausibility check as missing (`03` BR-APP-125), and the contract asks the server to hold the same thresholds or
+  looser, or `missing:price` may come where the client expected none (Doc r47:1689-1691; Q-API-092). HOMI's server
+  refuses such a price on publish on the same thresholds (DEC-119). — DOCUMENTED_ONLY
 - **Business Logic:** checks the same required fields as the client, the confirmed phone (`missing:phone`) and the
   apartment limit, and runs the phone checks that end in `rejected:<reason>`. Then the listing becomes visible in the
   feed and goes to the matching radars at once: the done screen says «уже уходит тем, у кого включён радар», and the
@@ -2314,6 +2346,48 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   Q-API-076). Related: `02` BR-API-183 … BR-API-187; `03` SCR-018, SCR-061, BR-APP-098, BR-APP-099, LB-APP-057,
   LB-APP-073, LB-APP-074, LB-APP-076; `05` TMA-033; Q-API-075, Q-API-076.
 
+### API-056 — `POST /api/noaccess`
+
+- **Since:** release `index-D95lzbQ1.js` (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:75-89` at r47).
+- **Method:** POST
+- **URL:** `/api/noaccess`
+- **Auth:** `tma` — sent through `apiFetch` with `Authorization: tma <initData>`, for a user whom `GET /api/meta` has
+  just refused with `403`. The route must therefore accept a validly signed `initData` from a gated user and not answer
+  `403` itself (Doc r47:1346-1350, :1485-1486; `05` TMA-007).
+- **Roles/access mode:** a gated user: `private`, `invite`, `full`, `blocked`, `join` or `paused` (API-001; `02`
+  BR-API-011).
+- **Input:** JSON body `{"action": "shown" | "to_bot" | "back" | "post" | "support", "reason": "private" | "invite" |
+  "full" | "blocked" | "join" | "paused", "source": string | null}` (Doc r47:1352-1358). `action`: `shown` once per
+  mount of the screen, `to_bot` and `back` the main button (the bot link, or closing the app), `post` the post in the
+  channel, `support` the support account. `reason` is the refusal reason brought to a known one (an unknown `detail`
+  goes as `private`). `source` is the launch source as it came: `share`, `web`, `seo`, `fb<N>` / `tg<N>` / `ig<N>`, or
+  `null` without an `l_…` start parameter; unlike the link into the bot it is not nulled for `blocked` and `paused`
+  and not refined by language (`seo`, not `seo_en`) (`src/features/onboarding/NoAccessScreen.jsx:14`, `:23`, `:27`,
+  `:32-35` at r47; `03` BR-APP-122). `keepalive: true`, because the buttons open a link or close the Mini App.
+- **Validation:** the server's checks are not documented; the contract asks whether a request with an invalid signature
+  needs a code of its own (Doc r47:1529-1531). — UNVERIFIED (Q-API-091)
+- **Business Logic:** not documented. The contract names the counters of the funnel as the minimum and asks whether the
+  server also reacts, for example with a reminder in the bot after `to_bot` (Doc r47:1529-1531). — UNVERIFIED
+  (Q-API-091)
+- **DB Changes:** not documented (`inferred`: a counter or an event row). — UNVERIFIED
+- **Side Effects:** none known.
+- **Response:** the client reads nothing and ignores every error; the contract recommends `204 No Content` (Doc
+  r47:1370; `02` BR-API-198). The parity mock answers `204` (`tools/parity/mocks.mjs`, `noAccessApi`).
+- **Errors:** none shown; a failure is swallowed (`src/lib/api/noaccess.js:20`).
+- **Legacy Source:** Doc r47:194 (registry #56), :1346-1370, :1485-1486, :1529-1531, :1549; client
+  `src/lib/api/noaccess.js:11-21`, `src/features/onboarding/NoAccessScreen.jsx:32-35`, `:67`, `:84`, `:96` (at r47);
+  parity `no-access-buttons`, `no-access-to-bot`, `no-access-post`, `no-access-support`, `no-access-paused-back`,
+  `no-access-unknown-reason`.
+- **Migration Target:** none, a deviation: HOMI does not relay this method and adds no v1 route of this name. Its
+  refused sign-in issues no token, so the report goes through a public method of HOMI's own, `POST /no-access`
+  (no token; it verifies the launch's `initData` as the sign-in does; rate-limited), which writes an event `no_access`
+  `{action, reason, source}` into HOMI's action log; WP-90 adds it natively, with no stub (DEC-118, DEV-068).
+- **Tests:** a record of the legacy contract — each `action` with each `reason` is accepted; an unknown `reason` is
+  refused or taken as `private` (UNVERIFIED); `source: null` is accepted; a validly signed request from a `blocked` user
+  does not answer `403`; a repeated `shown` is accepted (de-duplication UNVERIFIED, Q-API-091); auth.
+- **Status:** Contract `CONFIRMED`; server logic `UNVERIFIED` (Q-API-091). Related: `02` BR-API-198; `03` SCR-003,
+  BR-APP-122; `05` TMA-007; Q-API-091.
+
 ## 3. Non-API resources
 
 Rows use the same fields as §2, shortened where a field does not apply. Public URL patterns that must keep working
@@ -2634,8 +2708,8 @@ resources.
 
 ### 4.1 Registry → client code
 
-All 55 registry methods of the pinned release (`$KVADRO_ROOT/docs/api.md:114-168` at r38; the same 55 at
-`index-CIa0Ldj2.js`, `:109-163` at r35; 54 at `index-CBlEKxdL.js`,
+All 56 registry methods of the pinned release (`$KVADRO_ROOT/docs/api.md:139-194` at r47; 55 at `index-YX9bFVws.js`,
+`:114-168` at r38, and at `index-CIa0Ldj2.js`, `:109-163` at r35; 54 at `index-CBlEKxdL.js`,
 `:106-159` at r31; 36 at `index-BnFvC-Ft.js`, `:106-141` at r31; 35 at `index-DY_DH7h-.js`, `:102-138` at r27; 34 at
 the audit, `:102-137`) are called by the client. None is documented-but-unused. "Doc #" is the registry number of the
 pinned release: since release `index-DY_DH7h-.js` `/api/feed/new` is #7, since `index-BnFvC-Ft.js`
@@ -2647,7 +2721,7 @@ the contact request after them (`:163`). Rows 38 – 55 cite client files at r31
 `OwnerPanel.jsx` and `PlacePicker.jsx` are under `src/features/owner/`, and the wrapper file is written in full
 because a second `owner.js`, the cabinet's dictionary, lies in that folder. Row 18 and the additions of release
 `index-CIa0Ldj2.js` to other rows cite client files at r33, the additions of release `index-YX9bFVws.js` (rows 36, 37,
-38 and 42) client files at r38.
+38 and 42) client files at r38, and the addition of release `index-D95lzbQ1.js` (row 56) client files at r47.
 
 | Doc # | Method | Path | ID | In client | Wrapper | Call sites |
 | ----: | ------ | ---- | -- | --------- | ------- | ---------- |
@@ -2706,6 +2780,7 @@ because a second `owner.js`, the cabinet's dictionary, lies in that folder. Row 
 | 53 | GET | `/api/owner/map-start` | API-052 | yes | `src/lib/api/owner.js:157` | `OwnerForm.jsx:197-209` |
 | 54 | GET | `/api/owner/demand` | API-053 | yes | `src/lib/api/owner.js:165-184` | `OwnerForm.jsx:347-369` |
 | 55 | POST | `/api/listings/:id/contact` | API-054 | yes | `src/lib/api/owner.js:191-192` | `ContactRequestSheet.jsx:50-85` |
+| 56 | POST | `/api/noaccess` | API-056 | yes | `src/lib/api/noaccess.js:11` (at r47) | `NoAccessScreen.jsx:34`, `:67`, `:84`, `:96` (at r47) |
 
 ### 4.2 Client requests → documentation
 
@@ -2715,7 +2790,7 @@ Search performed over `$KVADRO_ROOT/demo/app/src` and `index.html` for `apiFetch
 
 | Client request | Where | Documented in | Result |
 | -------------- | ----- | ------------- | ------ |
-| 55 methods at the pinned release, 54 of them only through `apiFetch` (55 through `apiFetch` at `index-CIa0Ldj2.js`, 54 at `index-CBlEKxdL.js`, 36 at `index-BnFvC-Ft.js`, 35 at `index-DY_DH7h-.js`, 34 at the audit) | `src/lib/api/*.js` | Doc §2 | documented (API-001 … API-055) |
+| 56 methods at the pinned release, 55 of them only through `apiFetch` (55 methods, 54 only through `apiFetch` at `index-YX9bFVws.js`; 55 through `apiFetch` at `index-CIa0Ldj2.js`, 54 at `index-CBlEKxdL.js`, 36 at `index-BnFvC-Ft.js`, 35 at `index-DY_DH7h-.js`, 34 at the audit) | `src/lib/api/*.js` | Doc §2 | documented (API-001 … API-056) |
 | `XMLHttpRequest POST /api/owner/listings/:id/photos` with upload progress (since `index-YX9bFVws.js`; its `apiFetch` branch has no caller) | `src/lib/api/owner.js:61-90`, `src/features/owner/OwnerForm.jsx:578` (at r38) | Doc r38:45-46, :60, :1580-1584 | documented (API-041) |
 | Prefetch of meta, first feed page, deep-link listing | `src/main.jsx:24-39` | Doc:87-98 | documented |
 | `XMLHttpRequest POST /api/events` (boot errors) | `index.html:76-88` | Doc:974-975, Doc:1007 | documented |

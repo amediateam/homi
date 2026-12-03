@@ -9,9 +9,13 @@ absences: they were checked by grep over `$KVADRO_ROOT/demo/app/src` and `index.
 claims (signature checks, prepared messages) are `DOCUMENTED_ONLY`, because the legacy backend source is not
 available. Text added for a later release names it. The audit is brought up to `index-CBlEKxdL.js` (SVN r31), whose
 intake cites files "at r31", to `index-CIa0Ldj2.js` (source at SVN r33, the previous pin), whose intake cites the
-source "at r33", the state the release was read in, and the changelog at r36, and to the pinned release
-`index-YX9bFVws.js` (source at SVN r38; `wave-1/baseline.md`). Text of that intake cites the source and
-`$KVADRO_ROOT/docs/api.md` "at r38" and the changelog at r39.
+source "at r33", the state the release was read in, and the changelog at r36, to `index-YX9bFVws.js` (source at SVN
+r38, the previous pin), whose intake cites the source and `$KVADRO_ROOT/docs/api.md` "at r38" and the changelog at
+r39, and by the intake of 2026-12-03 to the pinned release `index-BWBs2Kjq.js` (source at SVN r47;
+`wave-1/baseline.md`), which took in four releases (`index-D95lzbQ1.js`, `index-K96obfF-.js`, `index-B8IA72mi.js`)
+and cites the source and `$KVADRO_ROOT/docs/api.md` "at r47". None of the four changes a Telegram integration point:
+the no-access screen's report is a request of the app's own API and a plain `fetch` option, not an SDK call, and the
+other three touch no SDK call (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47).
 
 Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defects are tracked as `LB-APP-NNN` in
 `03-legacy-frontend-audit.md` §5 and §5b.
@@ -94,6 +98,10 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   - Since release `index-YX9bFVws.js` the owner's photo upload goes past `apiFetch` through its own
     `XMLHttpRequest` and sets the same header itself (`$KVADRO_ROOT/demo/app/src/lib/api/owner.js:61-90` at r38; `08`
     API-041).
+  - Since release `index-D95lzbQ1.js` the no-access screen calls `POST /api/noaccess` through `apiFetch`, so with the
+    header, for a user whom `GET /api/meta` has just refused, with `keepalive: true` because its buttons open a link or
+    close the Mini App (`$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js:11-21` at r47; `08` API-056). The buttons
+    themselves use the SDK as before: the haptic of TMA-025, the links of TMA-028 and `close()`.
 - **Server:** verifies the signature per `$KVADRO_ROOT/CLAUDE.md` "Architecture" and `$KVADRO_ROOT/docs/api.md` §1.
 - **Gaps:** expiry handling (`auth_date`) is not visible in the client, and there is no 401 handling in the client at
   all. An expired initData surfaces as silent meta retries and generic «Не загрузилось» errors (LB-APP-047).
