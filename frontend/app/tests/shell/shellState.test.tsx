@@ -154,3 +154,46 @@ describe("draw request", () => {
     expect(store.consumeDrawRequest()).toBe(false);
   });
 });
+
+describe("the refresh's wait and kick (WP-90, BR-APP-123)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("store.cappedWait ends on its done or after store.REFRESH_WAIT_MS, whichever comes first", async () => {
+    vi.useFakeTimers();
+    expect(store.REFRESH_WAIT_MS).toBe(6000);
+    let ended = 0;
+    let done = () => undefined as void;
+    void store.cappedWait((end) => {
+      done = end;
+    }).then(() => (ended += 1));
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(ended).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended).toBe(1);
+    done();
+    await Promise.resolve();
+    expect(ended).toBe(1);
+
+    let early = 0;
+    void store.cappedWait((end) => end()).then(() => (early += 1));
+    await Promise.resolve();
+    expect(early).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("store.kickRefresh calls every listener until it stops", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const stopFirst = store.onRefreshKick(first);
+    const stopSecond = store.onRefreshKick(second);
+    store.kickRefresh();
+    stopFirst();
+    store.kickRefresh();
+    stopSecond();
+    store.kickRefresh();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+});

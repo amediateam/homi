@@ -131,6 +131,44 @@ export function useRefreshHandler(pathname: string): RefreshHandler | undefined 
   );
 }
 
+/**
+ * The longest a list's refresh waits for the re-created list's first page (WP-90, BR-APP-123; legacy
+ * `REFRESH_WAIT_MS`): the spinner then leaves even if page one has not answered.
+ */
+export const REFRESH_WAIT_MS = 6000;
+
+/**
+ * A refresh handler's wait: `start` gets the function that ends it — the list's first page — and the wait ends after
+ * `REFRESH_WAIT_MS` at the latest, whichever comes first; a later end settles nothing more.
+ */
+export function cappedWait(start: (done: () => void) => void): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, REFRESH_WAIT_MS);
+    start(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+const kickListeners = new Set<() => void>();
+
+/**
+ * Asks the shell for a refresh without a gesture (WP-90, BR-APP-123: a tap on the active tab at the top);
+ * `usePullToRefresh` answers it as a released pull past the trigger while a handler is registered for the address.
+ */
+export function kickRefresh(): void {
+  notify(kickListeners);
+}
+
+/** Calls `listener` on every `kickRefresh()`; the returned function stops it. */
+export function onRefreshKick(listener: () => void): () => void {
+  kickListeners.add(listener);
+  return () => {
+    kickListeners.delete(listener);
+  };
+}
+
 /** How long a draw request waits for the map (WP-28): a hand-off that did not reach it cannot start drawing later. */
 export const DRAW_REQUEST_MS = 3000;
 

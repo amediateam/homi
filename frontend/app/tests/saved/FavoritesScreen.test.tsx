@@ -400,6 +400,28 @@ describe("FavoritesScreen: pull-to-refresh (BR-APP-058)", () => {
     expect(state.sent).toHaveLength(2);
   });
 
+  it("ends the wait after 6 s when page one has not answered; its later answer settles nothing more (WP-90, BR-APP-123)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      screen(adopted(page([1])));
+      let settled = 0;
+      act(() => {
+        void pull()?.then(() => (settled += 1));
+      });
+
+      await act(() => vi.advanceTimersByTimeAsync(5999));
+      expect(settled).toBe(0);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(settled).toBe(1);
+
+      await answer(0, page([3]));
+      expect(settled).toBe(1);
+      expect(cards()).toEqual([3]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaving the screen unregisters the handler and settles a pull that still waits", async () => {
     const view = screen(adopted(page([1])));
     let refresh: Promise<unknown> | undefined;

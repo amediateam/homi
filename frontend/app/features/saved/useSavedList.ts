@@ -8,7 +8,7 @@ import type { FeedInitial } from "@/features/feed/useCursorFeed";
 import { usePathname } from "@/i18n/navigation";
 import { useSessionMap } from "@/lib/data/sessionMaps";
 import { matchRoute, type RouteMatch, routes } from "@/lib/navigation/routes";
-import { registerRefresh } from "@/lib/ui/shellState";
+import { cappedWait, registerRefresh } from "@/lib/ui/shellState";
 
 import { type SavedSource, savedListKey } from "./listKey";
 
@@ -69,7 +69,7 @@ interface Versioned {
  * render the page again, so the list stays.
  *
  * A pull (BR-APP-058) bumps the version, re-creates the list from page one through `/bff`, and the indicator spins
- * until page one has answered (`onFirstPage`). History also bumps it once when its address comes back after the
+ * until page one has answered (`onFirstPage`), 6 s at most (`cappedWait`, WP-90). History also bumps it once when its address comes back after the
  * launch opened a listing (`seen` grew; legacy keyed the list by the size of `seen`, re-creating it under the
  * listing's layer): the check runs while rendering, only on the render where the address is shown again after
  * another one (Back from the listing), never on the tap that marks the listing seen while the list is still shown.
@@ -116,7 +116,7 @@ export function useSavedList(source: SavedSource, renderId: string): { listKey: 
     const unregister = registerRefresh(
       path,
       () =>
-        new Promise<void>((resolve) => {
+        cappedWait((resolve) => {
           waiting.current.push(resolve);
           bump();
         }),

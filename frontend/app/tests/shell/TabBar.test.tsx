@@ -18,7 +18,7 @@ import { forgetFeedScroll, hasFeedScroll, rememberFeedScroll } from "@/features/
 import { clearRadarReturn, peekRadarReturn, rememberRadarReturn } from "@/features/radars/radarReturn";
 import type { ShellTab } from "@/features/shell/shellVariant";
 import { LONG_LABEL_CHARS, radarFeedAsSearch, TabBar } from "@/features/shell/TabBar";
-import { lastSearchHref, rememberHref } from "@/lib/ui/shellState";
+import { lastSearchHref, onRefreshKick, rememberHref } from "@/lib/ui/shellState";
 
 let fake: FakeTelegram | null = null;
 const scrollTo = vi.fn();
@@ -136,7 +136,9 @@ describe("TabBar (SCR-006)", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("a press on the active tab only scrolls to the top", () => {
+  it("a press on the active tab, scrolled, only scrolls to the top", () => {
+    vi.stubGlobal("scrollY", 300);
+    state.pathname = "/saved";
     renderBar("saved");
 
     fireEvent.click(button("saved"));
@@ -168,7 +170,8 @@ describe("TabBar (SCR-006)", () => {
     expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
-  it("a press on the active tab forgets the memory and scrolls to the top", () => {
+  it("a press on the active tab, scrolled, forgets the memory and scrolls to the top", () => {
+    vi.stubGlobal("scrollY", 900);
     rememberFeedScroll("r1#city=tashkent|0", 900);
     renderBar("search");
 
@@ -235,7 +238,8 @@ describe("TabBar (SCR-006)", () => {
       expect(state.tab).toHaveBeenLastCalledWith("/?deal=rent_long&rooms_min=2&rooms_max=2&price_max=600");
     });
 
-    it("on the user's own search a press on the search tab only scrolls", () => {
+    it("on the user's own search, scrolled, a press on the search tab only scrolls", () => {
+      vi.stubGlobal("scrollY", 400);
       rememberHref("/", "deal=sale");
       state.search = "deal=sale";
       renderBar("search");
@@ -245,5 +249,100 @@ describe("TabBar (SCR-006)", () => {
       expect(scrollTo).toHaveBeenCalledWith(0, 0);
       expect(lastSearchHref()).toBe("/?deal=sale");
     });
+  });
+});
+
+describe("TabBar: the refresh by a tap on the active tab (WP-90, BR-APP-123)", () => {
+  let kicks = 0;
+  let stop = () => undefined as void;
+
+  beforeEach(() => {
+    kicks = 0;
+    stop = onRefreshKick(() => {
+      kicks += 1;
+    });
+    vi.stubGlobal("scrollY", 0);
+  });
+
+  afterEach(() => {
+    stop();
+    document.body.className = "";
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["search", "/", "deal=sale"],
+    ["saved", "/saved", ""],
+    ["saved", "/saved/history", ""],
+    ["radars", "/radars", ""],
+    ["settings", "/settings", ""],
+  ] as const)("on %s at %s, at the top with nothing over it, asks for a refresh and does not scroll", (tab, pathname, search) => {
+    state.pathname = pathname;
+    state.search = search;
+    renderBar(tab);
+
+    fireEvent.click(button(tab));
+    expect(kicks).toBe(1);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(state.tab).not.toHaveBeenCalled();
+    expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
+  });
+
+  it("still kicks within 2 px of the top, not at 2 px", () => {
+    state.pathname = "/saved";
+    renderBar("saved");
+
+    vi.stubGlobal("scrollY", 1.5);
+    fireEvent.click(button("saved"));
+    expect(kicks).toBe(1);
+
+    vi.stubGlobal("scrollY", 2);
+    fireEvent.click(button("saved"));
+    expect(kicks).toBe(1);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+  });
+
+  it.each([
+    ["the map", "search", "/map", ""],
+    ["a layer parameter", "search", "/", "pick=city"],
+    ["a search sheet", "search", "/filters", ""],
+    ["«Мои объявления»", "settings", "/settings/owner", ""],
+    ["a settings page", "settings", "/settings/theme", ""],
+  ] as const)("under %s it only scrolls", (_, tab, pathname, search) => {
+    state.pathname = pathname;
+    state.search = search;
+    renderBar(tab);
+
+    fireEvent.click(button(tab));
+    expect(kicks).toBe(0);
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it.each(["locked", "sheet-open", "listing-open"])("with %s on body it only scrolls", (name) => {
+    document.body.classList.add(name);
+    state.pathname = "/saved";
+    renderBar("saved");
+
+    fireEvent.click(button("saved"));
+    expect(kicks).toBe(0);
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("on a radar's feed the press ends the radar mode as built and does not kick", () => {
+    state.search = "from=radar&deal=sale";
+    renderBar("search");
+
+    fireEvent.click(button("search"));
+    expect(kicks).toBe(0);
+    expect(state.tab).toHaveBeenCalledExactlyOnceWith("/?deal=sale");
+  });
+
+  it("a press on another tab never kicks", () => {
+    state.pathname = "/saved";
+    renderBar("saved");
+
+    fireEvent.click(button("radars"));
+    expect(kicks).toBe(0);
+    expect(state.tab).toHaveBeenCalledExactlyOnceWith("/radars");
   });
 });

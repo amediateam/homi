@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   sent: [] as string[],
   session: { status: "ready", me: { currency: "USD" } } as Record<string, unknown>,
   push: vi.fn<(href: string) => void>(),
+  refreshMe: vi.fn(),
 }));
 vi.mock("@/lib/api/browser", () => ({
   bffFetch: (path: string) => {
@@ -17,7 +18,7 @@ vi.mock("@/lib/api/browser", () => ({
     return answer === "pending" || answer === undefined ? new Promise(() => undefined) : Promise.resolve(answer);
   },
 }));
-vi.mock("@/lib/session/bootstrap", () => ({ onForbidden: vi.fn(), reauthenticate: vi.fn(), patchMe: vi.fn() }));
+vi.mock("@/lib/session/bootstrap", () => ({ onForbidden: vi.fn(), reauthenticate: vi.fn(), patchMe: vi.fn(), refresh: () => state.refreshMe() }));
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => state.session }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { push: (href: string) => state.push(href) } }));
 vi.mock("@/features/settings/server", () => ({ SettingsServer: () => null }));
@@ -25,6 +26,7 @@ vi.mock("@/features/settings/server", () => ({ SettingsServer: () => null }));
 import { resetGraphicsRow, SettingsFallback, SettingsScreen } from "@/features/settings/SettingsScreen";
 import { resetResources } from "@/lib/data/useResource";
 import { resetReference } from "@/lib/reference/useReference";
+import { refreshHandlerFor } from "@/lib/ui/shellState";
 
 import { feedReference } from "../helpers/reference";
 import { settingsOf, withIntl } from "./harness";
@@ -281,5 +283,36 @@ describe("SettingsScreen: «О приложении»", () => {
 
     act(() => fake?.emit("homeScreenAdded"));
     expect(row("home")).toBeNull();
+  });
+});
+
+describe("SettingsScreen: the refresh by a tap on its active tab (WP-90, BR-APP-124)", () => {
+  it("registers for /settings; the handler reads the settings, the hidden list and the owner's reads again and resolves at once", async () => {
+    const view = shown();
+    await settle();
+    expect(refreshHandlerFor("/settings")).toBeTypeOf("function");
+    state.sent.length = 0;
+    state.refreshMe.mockReset();
+
+    let settled = false;
+    await act(async () => {
+      void refreshHandlerFor("/settings")?.().then(() => (settled = true));
+    });
+
+    expect(settled).toBe(true);
+    expect(state.sent).toEqual(expect.arrayContaining(["settings", "hidden"]));
+    expect(state.refreshMe).toHaveBeenCalledOnce();
+
+    view.unmount();
+    expect(refreshHandlerFor("/settings")).toBeUndefined();
+  });
+
+  it("resolves at once even while the reads are still pending", async () => {
+    shown();
+    await settle();
+    state.answers.set("settings", "pending");
+    state.answers.set("hidden", "pending");
+
+    await expect(refreshHandlerFor("/settings")?.()).resolves.toBeUndefined();
   });
 });

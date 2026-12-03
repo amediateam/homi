@@ -7,9 +7,9 @@ vi.mock("@/i18n/navigation", () => ({ usePathname: () => address.pathname }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(address.search) }));
 
 import { PullToRefresh } from "@/features/shell/PullToRefresh";
-import { PULL_MIN_SPIN_MS } from "@/features/shell/usePullToRefresh";
+import { PULL_MIN_SPIN_MS, pullPose, settleEasing, SPRING_EASING } from "@/features/shell/usePullToRefresh";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
-import { registerRefresh } from "@/lib/ui/shellState";
+import { kickRefresh, registerRefresh } from "@/lib/ui/shellState";
 
 const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
 
@@ -24,6 +24,8 @@ beforeEach(() => {
   fake = fakeTelegram({ version: "8.0" });
   clearRecentErrors();
   vi.useFakeTimers();
+  // jsdom takes `linear()`; each test that wants the spring stubs it in.
+  vi.stubGlobal("CSS", { supports: () => false });
 });
 
 afterEach(() => {
@@ -36,6 +38,7 @@ afterEach(() => {
   fake?.uninstall();
   fake = null;
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 /** Registers `handler` for `path` until the test ends. */
@@ -63,6 +66,21 @@ const indicator = () => document.querySelector<HTMLElement>("[data-ptr]")!;
 const phase = () => indicator().dataset.ptr;
 const touchListeners = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([type]) => TOUCH_EVENTS.includes(String(type)));
 const elapse = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+/** The two animation frames after which the handler starts. */
+const frames = () => elapse(32);
+/** Literal values of legacy release `index-BWBs2Kjq` (not whatever the constants say): settle 340, spin 450, exit 260. */
+const SPIN_HOLD_MS = 790;
+const EXIT_MS = 260;
+const HIDDEN = "translate(-50%, -60px) rotate(0deg) scale(1)";
+
+/** `transition` as the engine keeps it once written (jsdom drops the default `ease` and trailing zeros). */
+function normalized(transition: string): string {
+  const probe = document.createElement("div");
+  probe.style.transition = transition;
+  return probe.style.transition;
+}
+const SETTLE = normalized("transform 340ms var(--ease-out), opacity 204ms ease");
+const EXIT = normalized("transform 260ms ease, opacity 260ms ease");
 
 describe("PullToRefresh", () => {
   it("renders an aria-hidden indicator that rests hidden", () => {
@@ -93,7 +111,7 @@ describe("PullToRefresh", () => {
     expect(touchListeners(removed).map(([type]) => type)).toEqual(TOUCH_EVENTS);
   });
 
-  it("starts listening when a handler registers late and stops when it leaves", () => {
+  it("starts listening when a handler registers late and stops when it leaves", async () => {
     const added = vi.spyOn(window, "addEventListener");
     const removed = vi.spyOn(window, "removeEventListener");
     render(<PullToRefresh />);
@@ -107,6 +125,7 @@ describe("PullToRefresh", () => {
     expect(touchListeners(added).map(([type]) => type)).toEqual(TOUCH_EVENTS);
     pull(200);
     release();
+    await frames();
     expect(handler).toHaveBeenCalledTimes(1);
 
     act(() => remove());
@@ -156,8 +175,9 @@ describe("PullToRefresh", () => {
 
     pull(200);
     release();
+    await frames();
     expect(handler).toHaveBeenCalledTimes(1);
-    await elapse(PULL_MIN_SPIN_MS);
+    await elapse(SPIN_HOLD_MS + EXIT_MS);
     expect(phase()).toBe("idle");
   });
 
@@ -195,16 +215,16 @@ describe("PullToRefresh", () => {
     touch("touchstart", 100);
     touch("touchmove", 243);
     expect(phase()).toBe("pulling");
-    expect(indicator().style.transform).toBe("translate(-50%, 11.5px) rotate(178.75deg)");
     expect(indicator().style.opacity).toBe("1");
     expect(haptics()).toEqual([]);
 
     touch("touchmove", 244);
     expect(phase()).toBe("armed");
+    expect(indicator().style.transform).toBe("translate(-50%, 12px) rotate(180deg) scale(1)");
     expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
 
     touch("touchmove", 500);
-    expect(indicator().style.transform).toBe("translate(-50%, 50px) rotate(180deg)");
+    expect(indicator().style.transform).toBe("translate(-50%, 50px) rotate(180deg) scale(1)");
     expect(haptics()).toHaveLength(1);
 
     touch("touchmove", 200);
@@ -214,33 +234,94 @@ describe("PullToRefresh", () => {
     expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)", "HapticFeedback.impactOccurred(light)"]);
   });
 
-  it("settles without a refresh when released before the trigger", () => {
+  it("turns and grows the arrow with the pull: the poses for nothing, half and the full trigger (WP-90)", () => {
+    expect(pullPose(0)).toEqual({ px: 0, rot: 0, scale: 0.6 });
+    expect(pullPose(36)).toEqual({ px: 36, rot: 90, scale: 0.8 });
+    expect(pullPose(72)).toEqual({ px: 72, rot: 180, scale: 1 });
+    expect(pullPose(110)).toEqual({ px: 110, rot: 180, scale: 1 });
+
+    onRefresh("/");
+    render(<PullToRefresh />);
+    touch("touchstart", 100);
+    touch("touchmove", 172);
+    expect(indicator().style.transform).toBe("translate(-50%, -24px) rotate(90deg) scale(0.8)");
+    expect(indicator().style.transition).toBe("none");
+    touch("touchmove", 104);
+    expect(indicator().style.opacity).toBe("0");
+  });
+
+  it("springs back short of the trigger in 340 ms, keeping the turn and the scale, without a refresh", async () => {
     const handler = onRefresh("/");
     render(<PullToRefresh />);
 
-    pull(140);
+    touch("touchstart", 100);
+    touch("touchmove", 172);
     release();
     expect(phase()).toBe("idle");
+    expect(indicator().style.transform).toBe("translate(-50%, -60px) rotate(90deg) scale(0.8)");
     expect(indicator().style.opacity).toBe("0");
+    expect(indicator().style.transition).toBe(SETTLE);
+    await elapse(1000);
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("spins at least 700 ms when the handler resolves at once", async () => {
+  it("settles on legacy's spring where the engine takes linear(), else on --ease-out", () => {
+    expect(settleEasing()).toBe("var(--ease-out)");
+    vi.stubGlobal("CSS", { supports: (property: string, value: string) => property === "transition-timing-function" && value === "linear(0, 1)" });
+    expect(settleEasing()).toBe(SPRING_EASING);
+    expect(SPRING_EASING.match(/\d%/g)).toHaveLength(27);
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(settleEasing()).toBe("var(--ease-out)");
+    vi.stubGlobal("CSS", {});
+    expect(settleEasing()).toBe("var(--ease-out)");
+
+    vi.stubGlobal("CSS", { supports: () => true });
+    onRefresh("/");
+    render(<PullToRefresh />);
+    pull(200);
+    release();
+    expect(indicator().style.transition).toBe(normalized(`transform 340ms ${SPRING_EASING}, opacity 204ms ease`));
+    expect(indicator().style.transition).toContain("linear(");
+  });
+
+  it("settles into the spinner from the arrow's angle, starts the handler two frames later, holds 790 ms and shrinks out in 260 ms", async () => {
     const handler = onRefresh("/");
     render(<PullToRefresh />);
 
-    pull(200);
+    touch("touchstart", 100);
+    touch("touchmove", 260);
+    touch("touchmove", 252);
     release();
-    expect(handler).toHaveBeenCalledTimes(1);
     expect(phase()).toBe("refreshing");
-    expect(indicator().style.transform).toBe("translate(-50%, 4px) rotate(160deg)");
+    expect(indicator().style.transform).toBe("translate(-50%, 4px) rotate(180deg) scale(1)");
+    expect(indicator().style.opacity).toBe("1");
+    expect(indicator().style.transition).toBe(SETTLE);
+    expect(handler).not.toHaveBeenCalled();
 
-    // Literal values: the 700 ms of `03` §3.4, not whatever the constant says.
-    await elapse(699);
+    await elapse(16);
+    expect(handler).not.toHaveBeenCalled();
+    await elapse(16);
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    await elapse(SPIN_HOLD_MS - 33);
+    expect(phase()).toBe("refreshing");
+    expect(indicator().style.opacity).toBe("1");
+    await elapse(1);
+    expect(indicator().style.transform).toBe("translate(-50%, -4px) rotate(180deg) scale(0.5)");
+    expect(indicator().style.opacity).toBe("0");
+    expect(indicator().style.transition).toBe(EXIT);
+    expect(phase()).toBe("refreshing");
+
+    await elapse(EXIT_MS - 1);
     expect(phase()).toBe("refreshing");
     await elapse(1);
     expect(phase()).toBe("idle");
-    expect(indicator().style.transform).toBe("translate(-50%, -60px) rotate(0deg)");
+    expect(indicator().style.transform).toBe(HIDDEN);
+    expect(indicator().style.transition).toBe("none");
+  });
+
+  it("keeps the old minimum constant out of the timing: PULL_MIN_SPIN_MS is 450", () => {
+    expect(PULL_MIN_SPIN_MS).toBe(450);
   });
 
   it("a refresh cut short by leaving the address puts the indicator away", async () => {
@@ -256,7 +337,7 @@ describe("PullToRefresh", () => {
     rerender(<PullToRefresh />);
     expect(phase()).toBe("idle");
     expect(indicator().style.opacity).toBe("0");
-    await elapse(PULL_MIN_SPIN_MS);
+    await elapse(SPIN_HOLD_MS + EXIT_MS);
     expect(phase()).toBe("idle");
   });
 
@@ -266,9 +347,13 @@ describe("PullToRefresh", () => {
 
     pull(200);
     release();
-    await elapse(PULL_MIN_SPIN_MS);
+    await elapse(32 + 1199);
     expect(phase()).toBe("refreshing");
-    await elapse(500);
+    expect(indicator().style.opacity).toBe("1");
+    // The handler answers at 1 232 ms, past the 790: the exit starts at once.
+    await elapse(2);
+    expect(indicator().style.opacity).toBe("0");
+    await elapse(EXIT_MS);
     expect(phase()).toBe("idle");
   });
 
@@ -278,14 +363,18 @@ describe("PullToRefresh", () => {
 
     pull(200);
     release();
+    await frames();
     pull(200);
     release();
+    await frames();
     expect(handler).toHaveBeenCalledTimes(1);
     expect(haptics()).toHaveLength(1);
 
-    await elapse(1000);
+    await elapse(1000 + EXIT_MS);
+    expect(phase()).toBe("idle");
     pull(200);
     release();
+    await frames();
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
@@ -296,7 +385,7 @@ describe("PullToRefresh", () => {
 
     pull(200);
     release();
-    await elapse(PULL_MIN_SPIN_MS);
+    await elapse(SPIN_HOLD_MS + EXIT_MS);
     expect(phase()).toBe("idle");
     expect(recentErrors()).toEqual([{ error: failure, context: { kind: "rejection", source: "pull-to-refresh" } }]);
   });
@@ -368,5 +457,101 @@ describe("PullToRefresh", () => {
     pull(200);
     release();
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("PullToRefresh: the kick of a tap on the active tab (WP-90, BR-APP-123)", () => {
+  it("comes in from under the top bar, small and transparent, and spins as after a released pull", async () => {
+    const handler = onRefresh("/");
+    const bar = document.createElement("header");
+    bar.dataset.topbar = "search-list";
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({ bottom: 88 } as DOMRect);
+    document.body.append(bar);
+    render(<PullToRefresh />);
+
+    act(() => kickRefresh());
+    expect(indicator().style.top).toBe("88px");
+    expect(phase()).toBe("refreshing");
+    expect(indicator().style.transform).toBe("translate(-50%, 4px) rotate(0deg) scale(1)");
+    expect(indicator().style.opacity).toBe("1");
+    expect(indicator().style.transition).toBe(SETTLE);
+    expect(haptics()).toEqual([]);
+
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(1);
+    await elapse(SPIN_HOLD_MS - 33);
+    expect(indicator().style.opacity).toBe("1");
+    await elapse(1 + EXIT_MS);
+    expect(phase()).toBe("idle");
+    expect(indicator().style.transform).toBe(HIDDEN);
+  });
+
+  it("starts from the small transparent pose, laid out before the settle", () => {
+    onRefresh("/");
+    render(<PullToRefresh />);
+    const poses: string[] = [];
+    vi.spyOn(indicator(), "offsetWidth", "get").mockImplementation(() => {
+      poses.push(`${indicator().style.transform} | ${indicator().style.opacity} | ${indicator().style.transition}`);
+      return 40;
+    });
+
+    act(() => kickRefresh());
+    expect(poses).toEqual(["translate(-50%, -20px) rotate(0deg) scale(0.5) | 0 | none"]);
+  });
+
+  it("ignores a kick while a refresh runs, by a pull or a kick", async () => {
+    const handler = onRefresh("/", () => new Promise((resolve) => setTimeout(resolve, 1000)));
+    render(<PullToRefresh />);
+
+    pull(200);
+    release();
+    act(() => kickRefresh());
+    await frames();
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    await elapse(1000 + EXIT_MS);
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a kick on «Настройки», which has a handler but no pull", async () => {
+    address.pathname = "/settings";
+    const handler = onRefresh("/settings");
+    const added = vi.spyOn(window, "addEventListener");
+    render(<PullToRefresh />);
+
+    expect(touchListeners(added)).toEqual([]);
+    pull(200);
+    release();
+    expect(phase()).toBe("idle");
+
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing without a handler for the address, and stops listening when the handler leaves", async () => {
+    render(<PullToRefresh />);
+    act(() => kickRefresh());
+    expect(phase()).toBe("idle");
+
+    const handler = vi.fn(() => Promise.resolve());
+    let remove = () => undefined as void;
+    act(() => {
+      remove = registerRefresh("/", handler);
+    });
+    act(() => remove());
+    act(() => kickRefresh());
+    await frames();
+    expect(handler).not.toHaveBeenCalled();
+    expect(phase()).toBe("idle");
+  });
+
+  it("marks the indicator for the compositor, as legacy's .ptr", () => {
+    render(<PullToRefresh />);
+    expect(indicator().className).toContain("will-change-[transform,opacity]");
   });
 });

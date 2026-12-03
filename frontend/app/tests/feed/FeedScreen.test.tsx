@@ -451,6 +451,46 @@ describe("FeedScreen: pull-to-refresh (SCR-010)", () => {
     expect(state.sent).toHaveLength(1);
   });
 
+  it("ends the wait after 6 s when page one has not answered; its later answer settles nothing more (WP-90, BR-APP-123)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      at("/", "city=tashkent");
+      screen({ initial: { key: "city=tashkent|0", result: page([1]) } });
+      let settled = 0;
+      act(() => {
+        void pull()?.then(() => (settled += 1));
+      });
+
+      await act(() => vi.advanceTimersByTimeAsync(5999));
+      expect(settled).toBe(0);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(settled).toBe(1);
+
+      await answer(0, page([4, 5]));
+      expect(settled).toBe(1);
+      expect(cards()).toEqual([4, 5]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a page one before the 6 s ends the wait at once and leaves no timer behind", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      at("/", "city=tashkent");
+      screen({ initial: { key: "city=tashkent|0", result: page([1]) } });
+      let refresh: Promise<unknown> | undefined;
+      act(() => {
+        refresh = pull();
+      });
+      await answer(0, page([2]));
+      await expect(refresh).resolves.toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaving the feed unregisters the handler and settles a pull that still waits", async () => {
     at("/", "city=tashkent");
     const view = screen({ initial: { key: "city=tashkent|0", result: page([1]) } });
