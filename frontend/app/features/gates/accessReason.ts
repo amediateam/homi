@@ -10,7 +10,7 @@ import { accessReason, type AccessReason } from "@/lib/session/types";
  * `lib/deeplinks/build.ts`, so nothing is parsed or spelled here. Pure.
  */
 
-/** One large button of the screen, in the legacy order; the screen picks its label and haptic by `action`. */
+/** One large button of the screen; the screen picks its label, haptic and report by `action`. */
 export type NoAccessRow =
   | { action: "post"; url: string }
   | { action: "toBot"; url: string }
@@ -55,17 +55,17 @@ export function mainRow(reason: AccessReason, launch: NoAccessInput["launch"], l
 }
 
 /**
- * The screen of one refusal: «📢 Открыть пост в канале» only when the start parameter named a channel and a post
- * (`l_<id>-[seo-]<channel>-<post>`, TMA-011), the main button, then «Написать в поддержку» only when the reference
- * data knows a support account — while it does not the row is absent, and nothing waits for it.
+ * The screen of one refusal, in the order of legacy release `index-BWBs2Kjq` (WP-90, BR-APP-122): the main button
+ * first, then «📢 Открыть пост в канале» only when the start parameter named a channel and a post
+ * (`l_<id>-[seo-]<channel>-<post>`, TMA-011), then «Написать в поддержку» only when the reference data knows a support
+ * account — while it does not the row is absent, and nothing waits for it.
  */
 export function noAccessView({ reason, checking, launch, supportUsername, locale }: NoAccessInput): NoAccessView {
   const kind = accessReason(reason);
-  const rows: NoAccessRow[] = [];
+  const rows: NoAccessRow[] = [mainRow(kind, launch, locale)];
   if (launch.postUrl !== null) {
     rows.push({ action: "post", url: launch.postUrl });
   }
-  rows.push(mainRow(kind, launch, locale));
   const support = supportUsername === null ? null : supportUrl(supportUsername);
   if (support !== null) {
     rows.push({ action: "support", url: support });

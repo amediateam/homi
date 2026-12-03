@@ -1,8 +1,8 @@
 /**
  * The reads the browser may make through `/bff/*` (WP-22, `25` §3.5): the complete list, so later packages do not
  * touch it. Everything else — every mutation, `auth`, `media` — answers 404; mutations are Server Actions. The one
- * write is `POST events`, the journal (WP-32, `BFF_WRITES`); `boot-error` has a route of its own and is reserved, so
- * the catch-all refuses it.
+ * write is `POST events`, the journal (WP-32, `BFF_WRITES`); `boot-error`, `session` and `no-access` have routes of
+ * their own and are reserved, so the catch-all refuses them.
  */
 export const BFF_READS = [
   "me",
@@ -60,8 +60,11 @@ export function readTemplate(path: string): BffRead | null {
 export const BFF_WRITES = ["events"] as const;
 export type BffWrite = (typeof BFF_WRITES)[number];
 
-/** Paths with a route of their own, which the catch-all refuses (WP-32: the boot guard's report). */
-export const BFF_RESERVED = ["boot-error", "session"] as const;
+/**
+ * Paths with a route of their own, which the catch-all refuses: the boot guard's report (WP-32), the session exchange
+ * (WP-21) and the no-access screen's report (WP-90), which needs no session.
+ */
+export const BFF_RESERVED = ["boot-error", "session", "no-access"] as const;
 
 /** Whether `path` is the one write of the pass-through. */
 export function isWrite(path: string): path is BffWrite {

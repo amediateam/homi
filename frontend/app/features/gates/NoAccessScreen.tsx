@@ -8,11 +8,13 @@ import { useEffect, useRef } from "react";
 import { parseLaunch } from "@/lib/deeplinks/parse";
 import { useReference } from "@/lib/reference/useReference";
 import { useSession } from "@/lib/session/SessionProvider";
+import { accessReason, type AccessReason } from "@/lib/session/types";
 import { tg } from "@/lib/telegram";
 
 import { type NoAccessRow, noAccessView } from "./accessReason";
 import { useBootRetryState } from "./bootRetryStore";
 import { GateWait } from "./GateWait";
+import { type NoAccessAction, reportNoAccess } from "./noAccessReport";
 
 const LABELS = {
   post: "noAccess.openPost",
@@ -21,9 +23,20 @@ const LABELS = {
   support: "settings.support",
 } as const satisfies Record<NoAccessRow["action"], string>;
 
-/** A medium haptic for «Перейти в бота», the light one for the others (TMA-025); links go through `tg.openLink`. */
-function press(row: NoAccessRow): void {
+const REPORTS = {
+  post: "post",
+  toBot: "to_bot",
+  back: "back",
+  support: "support",
+} as const satisfies Record<NoAccessRow["action"], NoAccessAction>;
+
+/**
+ * A medium haptic for «Перейти в бота», the light one for the others (TMA-025); then the report (WP-90), before the
+ * link opens through `tg.openLink` or the app closes.
+ */
+function press(row: NoAccessRow, reason: AccessReason, source: string | null): void {
   tg.haptic.impact(row.action === "toBot" ? "medium" : "light");
+  reportNoAccess(REPORTS[row.action], reason, source);
   if (row.action === "back") {
     tg.close();
   } else {
@@ -43,6 +56,10 @@ function press(row: NoAccessRow): void {
  * gate leaving — the page waits quietly (`GateWait`), so no reason flashes; after the sixth failed sign-in it shows
  * `ErrorState` with «Повторить», as the shell does. The session's server snapshot is `booting`, so the launch is read
  * on the client only.
+ *
+ * The report (WP-90, BR-APP-122): `shown` once per mount, at the first render that is `denied` (the screen can mount
+ * while the sign-in still runs), with the launch source as it came; a reason changed by a re-check sends no second
+ * one. Its effect stands before the screen's other effects. Each button reports in `press()`.
  */
 export function NoAccessScreen() {
   const t = useTranslations();
@@ -52,6 +69,15 @@ export function NoAccessScreen() {
   const { supportUsername } = useReference();
   const denied = status === "denied";
   const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(false);
+
+  useEffect(() => {
+    if (!denied || shown.current) {
+      return;
+    }
+    shown.current = true;
+    reportNoAccess("shown", accessReason(reason), parseLaunch(tg.initData(), window.location.search).source);
+  }, [denied, reason]);
 
   useEffect(() => {
     if (denied) {
@@ -63,7 +89,8 @@ export function NoAccessScreen() {
     return <GateWait />;
   }
 
-  const view = noAccessView({ reason, checking, supportUsername, locale, launch: parseLaunch(tg.initData(), window.location.search) });
+  const launch = parseLaunch(tg.initData(), window.location.search);
+  const view = noAccessView({ reason, checking, supportUsername, locale, launch });
   return (
     <section
       data-screen="no-access"
@@ -89,7 +116,7 @@ export function NoAccessScreen() {
             data-action={row.action}
             variant={index === 0 ? "primary" : "secondary"}
             className="h-[54px] w-full text-[17px] whitespace-normal"
-            onClick={() => press(row)}
+            onClick={() => press(row, view.reason, launch.source)}
           >
             {t(LABELS[row.action])}
           </Button>
