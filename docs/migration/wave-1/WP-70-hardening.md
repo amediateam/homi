@@ -347,6 +347,7 @@ of WP-51, WP-56) and the landing page (WP-61) are written from it in ru, uz and 
 | Deletion: «Удалить мои данные» in the bot, immediate in the database; what an author of a listing can ask for; that a person blocked in the support bot keeps only the Telegram id with the block mark (legacy's text since landing release `d9bbbc696337`; *added by the landing intake*) | WP-56, WP-57, WP-59 |
 | The site: no cookies, a visit number that travels into the bot | WP-61 |
 | Meta ads, while `META_ADS_ENABLED` is on: the ad link `/go/…`, the click's `fbclid`, IP address and browser kept 7 days, the two events sent to Meta's Conversions API with only those three, erasure by `/privacy`; no ad counter on the site's pages (*added by the landing intake of 2026-12-03*) | WP-63 |
+| The landing's block «Хозяевам» shows legacy's figures «×11» and «40%» (DEC-124): they are another product's measurements stated as facts on HOMI's page; the lawyer says whether they may stand as they are (*added by the landing intake of 2026-12-03*) | WP-61, product owner |
 
 The step is done when the three languages are approved, the "pending legal review" marks are removed from the
 translation status file, and `PrivacyPromisesTest` of WP-56 has no `todo` left. If the lawyer's answer is missing,

@@ -36,7 +36,7 @@ legacy SVN r42 … r46):
 - `Organization.sameAs` of the structured data: legacy's profiles are kvadro's, and HOMI never names the legacy brand
   (`25` §2, rule 5). WP-61 reads HOMI's own profiles from a configuration list, empty until the product owner names
   them; with the list empty there is no `sameAs`.
-- The 512 px logo of `Organization.logo` is HOMI's own; the line above the showcase says what HOMI is, in HOMI's
-  words, and names HOMI's bot.
+- The 512 px logo of `Organization.logo` is HOMI's own; the line above the showcase keeps legacy's sentence with
+  HOMI's name and bot from the brand layer.
 - The backend data notes of the three releases (`floor: null`, `floors_total: null` in the pins) were already taken
   by the landing intake of 2026-11-20 (WP-60).

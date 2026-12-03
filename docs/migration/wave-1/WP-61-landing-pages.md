@@ -5,7 +5,7 @@
 | Stage | E |
 | Status | TODO |
 | Depends on | WP-60, WP-20, WP-62, WP-80 (`owner_enabled` of `GET /reference`) |
-| Size | about 7 900 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, HOMI's own owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
+| Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, HOMI's own owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
 | Behaviour reference | `03b` at legacy landing release `d82e3a08283c` (the landing intake of 2026-12-03; `d9bbbc696337` before it): §1 (LND-001 … LND-039, LND-065 … LND-072), §1.5, §1.6 (the 47 parity scenarios), §3.1 (BR-LND-001 … BR-LND-030), §4.1 (LB-LND-001 … LB-LND-020), §5.1; `04` §6.1 (payloads the bot accepts); `25` §3.6, §3.7, §3.9, §4.4, §7; task files KV-FE-100, KV-FE-102 … KV-FE-113. Not used: KV-FE-101 and KV-FE-114 … KV-FE-129 (SEO, Wave 3) |
 | Needs from the production track | (1) The landing app served at `https://homi.uz` and `https://staging.homi.uz` (vhost, TLS, the Node process of `frontend/landing`); staging answers with `X-Robots-Tag: noindex` on every path. (2) Env of the landing app per environment. Keys that `frontend/landing/.env.example` already has keep their names: `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_CDN_URL` (the media host of the CSP and of the snapshot photos), `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`. New: `NEXT_PUBLIC_SITE_URL`, `API_URL` (server-side address of the API, the name WP-21 uses in `frontend/app`; falls back to `NEXT_PUBLIC_API_URL`), `NEXT_PUBLIC_SUPPORT_USERNAME`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` (HOMI's own project of that environment, DEC-47). (3) nginx adds no second `Content-Security-Policy` header and keeps HSTS, `nosniff` and `Referrer-Policy` consistent with the app's values (below). (4) The media host serves the snapshot proxy of WP-60. Nothing else |
 
@@ -451,7 +451,7 @@ Part A.
 7. Security headers; the header test; a Playwright run that fails on any CSP violation. Record the decision on
    DEC-08 in the PR.
 8. `landing-data.ts` with validation, cache, fallback, demo marker; tests on synthetic fixtures.
-9. Frame: `Header`, `LanguageMenu`, `LangHint`, `OwnerTabs` (behind `owner_enabled`), `FinalBlock`, `Footer`, `FloatingQr`, `Dock`, and the hero texts with `HeroCount`, without
+9. Frame: `Header`, `LanguageMenu`, `LangHint`, `FinalBlock`, `Footer`, `FloatingQr`, `Dock`, and the hero texts with `HeroCount`, without
    motion; `e2e/landing-language.spec.ts`. `make ci-frontend`; PR A; deploy; check on staging and production.
 
 Part B.
@@ -465,7 +465,9 @@ Part C.
 13. `LiveSection`, `OwnerAgentSwitch`, `OwnersBlock` (behind `owner_enabled`), `AboutLine`, `SavingsBlock` (`savings.ts`, `counter.ts`), the showcase (`showcase.ts`, its
     four components, the `showcase` route handler; WP-62's encoder), `Faq`.
 14. Privacy pages in three languages; HOMI's own owners' page (DEC-121, DEV-070) with its texts in three languages,
-    the footer column «Хозяевам», and the sitemap entries behind `owner_enabled`.
+    and, in the same step so that no link ever leads to a missing page (LB-LND-020), the three links to it behind
+    `owner_enabled`: `OwnerTabs` in the header, the button of `OwnersBlock` (built in step 13 without its link until
+    then, *integrator's choice*) and the footer column «Хозяевам»; the sitemap entries.
 15. `SiteAnalytics`; a Playwright test that no request leaves for PostHog without a key and that no cookie is set.
 16. The scenario suite: the 47 parity scenarios of `03b` §1.6 as Playwright cases on the stub driver, each mapped to
     its expected result or to the defect fix that changes it; Lighthouse on staging.
@@ -522,8 +524,8 @@ Part C.
 | 43 | Language hint bar | LND-067 | in — steps 3, 9 (DEC-96) |
 | 44 | Owners' page «Сдать квартиру» | LND-068 | in — step 14, HOMI's own page behind `owner_enabled` (DEC-121, DEV-070) |
 | 45 | «О сервисе» `o-servise/` | LND-069 | out: a backend page linked from the footer columns, Wave 3 with LND-018 |
-| 46 | Header switch «Снять · Сдать» | LND-070 | in — step 9, behind `owner_enabled` (DEC-121) |
-| 47 | Block «Хозяевам» | LND-071 | in — step 13, behind `owner_enabled`, legacy's figures (DEC-121, DEC-124) |
+| 46 | Header switch «Снять · Сдать» | LND-070 | in — step 14, behind `owner_enabled` (DEC-121) |
+| 47 | Block «Хозяевам» | LND-071 | in — steps 13 and 14, behind `owner_enabled`, legacy's figures (DEC-121, DEC-124) |
 | 48 | Line «… — сервис поиска жилья …» above the showcase | LND-072 | in — step 13, HOMI's name and bot |
 
 Totals: 47 landing items — 43 in, 2 partly (LND-018, LND-037), 1 out (LND-069), 1 not applicable (LND-039), with

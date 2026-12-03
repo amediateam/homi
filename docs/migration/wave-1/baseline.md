@@ -88,7 +88,7 @@ intake of 2026-12-03*).
 | Field | Content |
 | ----- | ------- |
 | Landing release | `d82e3a08283c`, synced into the legacy tree on 2026-12-01 at 23:55 (`$KVADRO_ROOT/demo/landing/docs/CHANGELOG.md:5`, SVN r46); its files are the production files 1:1 (`site/`). Pinned by the landing intake of 2026-12-03; the landing intake of 2026-11-20 had pinned `d9bbbc696337` |
-| Legacy checkout | the landing's last change is r46; the checkout is at r46 (`svn info`, read only); r48 changes only parity snapshot files |
+| Legacy checkout | the landing's last change is r46, except `demo/landing/docs/RECOVERY.md` at r49 (its §6 only); the checkout is at r46 (`svn info`, read only); r48 changes only the Mini App's parity snapshot files |
 | Audit base before | `d9bbbc696337` of 2026-11-19 (the landing intake of 2026-11-20); before that `c63da0e3476a` of 2026-11-08, against which `03b` was written on 2026-11-09 |
 | What a sync brings | `tools/sync/fetch.mjs:6-8` and `docs/RECOVERY.md` §3: `/`, `/uz/`, `/en/`, `/privacy.html`, `robots.txt` and what they reference. Backend-rendered pages (the SEO pages, `o-servise/`, the listing pages, any owners' page) are never downloaded, so they are known only from links and documents |
 

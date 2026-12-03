@@ -351,7 +351,8 @@ payloads have no builder until Wave 3.
 Parser order: (1) longer than 64 bytes or a character outside `[A-Za-z0-9_-]` → `Unknown`, not storable; (2) strip
 one trailing `--v[a-z0-9]{10}` → `visitId`; (3) strip one trailing `--l<digits>` (positive integer) →
 `listingNumber`; (4) lower-case the rest and match the prefix. The kind follows the prefix; a listing number may
-accompany any `s_…` kind.
+accompany any `s_…` kind. WP-63 adds a step (3b) for the `go_` prefix: one trailing `--c[a-z0-9]{16}` is split off
+as `clickToken`, and the row stores `go_<code>` without it (row 12) (*added by the landing intake of 2026-12-03*).
 
 | # | Payload | Parsed as | Reply |
 | - | ------- | --------- | ----- |

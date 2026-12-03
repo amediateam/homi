@@ -360,7 +360,8 @@ language (BR-LND-030).*)
 - **Status of the page:** legacy's own backend checklist lists it as not done: «- [ ] Лендинг отдаёт страницы «Сдать
   квартиру» …» and «принимает метку `?s=tenant`» (`APID:1483-1484` at r47). The landing sync never downloads a page the
   backend renders (`FET:6-8`), so even a live page could not reach the mirror. (*Since `1f7feec3b575`:* `REC:84-87`
-  says the page is rendered by the backend, `app/render/owner_landing.py` (`OWNER_LANDING_PATH`), and that the landing's
+  says the page is rendered by the backend, `app/render/owner_landing.py` (its path constant `OWNER_LANDING_PATH` is named
+  by the comment at `LJS:2340`), and that the landing's
   three links lead to it; the checklist is still unticked at r47, LB-LND-020.) Its existence, content, producer and
   what `?s=tenant` does on it are unknown (Q-LND-012).
 - **What a visitor would get today if the page is missing:** UNVERIFIED. By the prod routing of LND-038 the slashed
@@ -582,8 +583,8 @@ language (BR-LND-030).*)
 - **Look:** centred, at most 860 px wide, 21–30 px, weight 500, 56 px below (`CSS:353-354`); the same file gives the
   shared pill `.kick` to the hero kicker and the block's kicker (`CSS:275-280`).
 - **Evidence:** `IDX:188`, `UZ:189`, `EN:189`; `LI18N about.line`; `CSS:353-354`; `CHG:37`; `RPT:1f7feec3b575:18`.
-- HOMI: WP-61 writes the line in HOMI's own words, naming HOMI's bot (`25` §2, rule 5); it is not shown with legacy's
-  wording.
+- HOMI: WP-61 shows legacy's sentence with HOMI's name and bot from the brand layer (`25` §2, rule 5); no legacy name
+  or handle reaches the page.
 
 #### LND-065 — Showcase «Квартиры прямо сейчас» (`#vit`) · CONFIRMED (client) / DOCUMENTED_ONLY (data producer)
 
@@ -2486,7 +2487,7 @@ already captured a rule, the matching `BR-API` item is named.
 | Q-LND-009 | Format of the `web_app` button URLs in already-sent bot messages (`BOT:657` 🔶 «URL с id объявления») and whether they survive a domain change of `app.kvadro.app` (redirect plus `#tgWebAppData` fragment). | Legacy team; inspect a sent card's `reply_markup` in a test chat; test a `301` with a staging Mini App. |
 | Q-LND-010 | One definition of «below market» for HOMI: landing «≥ 20 %» (`bargains_week`, savings) vs tone `good` at ≥ 10 % (BR-SEO-014); HOMI's own brief says «about 20 %». | Product decision; record it in `07-business-rules.md`. |
 | Q-LND-011 | Is `?v=1` / `?v=2` (or any debug parameter) used in shared links or ads? | PostHog `$current_url` query scan. |
-| Q-LND-012 | The owners' page «Сдать квартиру» (LND-068): does `/sdat-kvartiru/` (uz `/uz/kvartira-ijaraga-berish/`, en `/en/list-your-apartment/`) exist on prod, who renders it, what it says, and what `?s=tenant` does there (DEC-97)? Legacy's own checklist still lists it as not done (`APID:1483-1484` at r47), though the landing links the page three times per page since `1f7feec3b575` (LB-LND-020). (*Landing intake of 2026-12-03:* DEC-121 supersedes DEC-97 — HOMI's page is HOMI's own, so the answer no longer blocks WP-61; the question stays open for parity of content.) | Legacy team or the developer; a read-only `curl -sI` of the three paths (team action); the legacy checklist when it is ticked. Due before WP-61 starts. |
+| Q-LND-012 | The owners' page «Сдать квартиру» (LND-068): does `/sdat-kvartiru/` (uz `/uz/kvartira-ijaraga-berish/`, en `/en/list-your-apartment/`) exist on prod, who renders it, what it says, and what `?s=tenant` does there (DEC-97)? Legacy's own checklist still lists it as not done (`APID:1483-1484` at r47), though the landing links the page three times per page since `1f7feec3b575` (LB-LND-020). (*Landing intake of 2026-12-03:* DEC-121 supersedes DEC-97 — HOMI's page is HOMI's own, so the answer no longer blocks WP-61; the question stays open for parity of content.) | Legacy team or the developer; a read-only `curl -sI` of the three paths (team action); the legacy checklist when it is ticked. Due before the owner cabinet is switched on in production (DEC-121; WP-61 no longer waits for it). |
 | Q-LND-013 | `live.json → showcase` (LND-065): who produces it, what a district count counts (active listings of the deal? the same as the SEO page counters?), what `total` and `owners` mean (the code ignores them), and when it is refreshed. Also: does the pins producer cap `rooms` at 4 (LB-LND-017), and when is each pins file written relative to `live.json` (LB-LND-018)? | Legacy team; compare `showcase.rent.districts` with the counters of the district pages on the same day (team action). |
 | Q-LND-014 | «О сервисе» `o-servise/` (LND-069): content, producer, languages (`uz/haqida/`, `en/about/`), indexing and sitemap entry. | The Q-SEO-001 crawl; legacy team. |
 | Q-LND-015 | `/go/<code>` (URL-067, LND-003): the format of the code, what the bot's start payload is, which Conversions API events (names, `action_source`) and fields are sent, how the 7 days and the erasure with `/privacy` work, and whether a click without `fbclid` is kept. The backend is not in the mirror; the privacy text is the only source. HOMI: WP-63 defines its own (DEC-122). | Legacy owner. |
