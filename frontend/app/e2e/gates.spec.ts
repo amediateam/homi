@@ -172,6 +172,38 @@ test.describe("gates", () => {
     expect((await app.calls()).filter((call) => call.member === "openTelegramLink")).toEqual([]);
   });
 
+  test("the report of the screen and its buttons: shown once, then each button in the order main → post (WP-90, DEC-118)", { annotation: [{ type: "screen", description: "SCR-003" }] }, async ({ page }) => {
+    await setScenario(page, "access_private");
+    const reports = recordRequests(page, (request) => new URL(request.url()).pathname === "/bff/no-access" && request.method() === "POST");
+    const app = await launchApp(page, { startParam: "l_9-homi_rent-123456" });
+
+    await expect(noAccess(page)).toHaveAttribute("data-reason", "private");
+    const actions = visible(page, '[data-screen="no-access"] [data-action]');
+    await expect(actions).toHaveCount(2);
+    const order = await actions.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-action")));
+    expect(["toBot", "back"]).toContain(order[0]);
+    expect(order[1]).toBe("post");
+
+    const bodies = () => reports.map((request) => request.postDataJSON() as Record<string, unknown>);
+    await expect.poll(() => reports.length).toBe(1);
+    expect(bodies()[0]).toEqual({ init_data: expect.stringContaining("hash="), action: "shown", reason: "private", source: "share" });
+
+    await visible(page, '[data-action="post"]').click();
+    await expect.poll(() => reports.length).toBe(2);
+    expect(bodies()[1]).toMatchObject({ action: "post", reason: "private", source: "share" });
+    await expect
+      .poll(async () => (await app.calls()).filter((call) => call.member === "openTelegramLink").map((call) => call.args[0]))
+      .toEqual(["https://t.me/homi_rent/123456"]);
+
+    await actions.first().click();
+    await expect.poll(() => reports.length).toBe(3);
+    expect(bodies()[2]).toMatchObject({ action: order[0] === "toBot" ? "to_bot" : "back", reason: "private", source: "share" });
+    for (const request of reports) {
+      expect(request.headers()["content-type"]).toBe("application/json");
+      expect(request.headers().authorization).toBeUndefined();
+    }
+  });
+
   test("paused re-checks by itself and leaves for the feed once the access is back", { annotation: [{ type: "screen", description: "SCR-003" }] }, async ({ page }) => {
     await setScenario(page, "access_paused");
     await launchApp(page);

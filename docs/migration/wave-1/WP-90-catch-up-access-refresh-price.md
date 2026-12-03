@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App), with one public API method |
-| Status | TODO |
+| Status | WAITING (merged; the production track: the deploy and `NEXT_DEPLOYMENT_ID`, see Handoff) |
 | Depends on | intake `index-BWBs2Kjq` (`baseline.md`, rows 56 – 64); WP-47 (the action log), WP-39 (the save phases), WP-81 (the owner form) — all merged. The queue's place: right after the intake, before WP-84 (DEC-120) |
 | Size | about 800 changed lines with tests, M (the integrator's estimate: the no-access method and report about 260, the tab refresh and the pull about 260, the price check about 120, the radar card about 60, the stale-chunk guard about 120, the PostHog filter about 30) |
 | Behaviour reference | `03` §1.9, §2 (SCR-003, SCR-006, SCR-010, SCR-047, SCR-052), §3.3, §3.4, §4 (BR-APP-122 … BR-APP-128); `08` API-056; `09` DEV-068, DEV-069; `wave-1/baseline.md`, built code behind the pin, rows 56 – 63; the four sync reports under `$KVADRO_ROOT/demo/app/docs/releases/` (2026-11-22 … 2026-12-02) |
@@ -292,8 +292,56 @@ Run in ru, uz and en, light and dark, in Telegram on staging.
 
 ## As built
 
-To be written by the package.
+The package is built as designed, in five commits (the API method, the screen's report, the tab refresh and the
+pull, the radar card and the price check, the stale chunks and the PostHog filter). Points decided in the code
+(rule 6):
+
+- **The BFF's body cap is 5 KB, not 2 KB.** The API takes an `init_data` of up to 4 096 bytes, so `boot-error`'s 2 KB
+  would refuse a valid launch. `app/bff/no-access/route.ts` caps the body at 5 KB, `init_data` at 4 096 bytes, and
+  forwards only a body of the API's shape (the five actions, the six reasons, `source` `^[a-z0-9_-]{1,64}$` or
+  `null`); anything else is answered `204` and not forwarded. An API error or an unreachable API is one log line,
+  `{"event":"no_access_report_failed","status":N}` (0 when unreachable).
+- **The API method.** `POST /api/v1/no-access` (`NoAccessController`, `StoreNoAccessRequest`) reads the JSON body
+  only (`validationData()`), verifies `init_data` with `TelegramInitDataVerifier` (`401 invalid_init_data` /
+  `auth_expired`, not described in the OpenAPI document, as with the sign-in), and answers `204` for an unknown user,
+  for a user over `rate_limits.no_access.per_user` (30 a minute) and for a user `AccessGate::peek()` grants (so a
+  report of a user who has access writes nothing and takes no seat); otherwise one `no_access` row of the action log
+  with the client's `action`, `reason` and `source`. The route limit is `v1-no-access`, `no_access.per_address` (20 a
+  minute) by address. `no_access` is `server_only` in `config/analytics.php`, so `POST /events` drops it.
+- **«Настройки» re-reads without `router.refresh()`.** `SettingsServer` only seeds the client resources, which keep
+  what they hold on a later server render, so a refresh of the server part would show nothing new. The handler calls
+  `refetch()` of the settings and hidden resources and `invalidateOwner()` (the owner reads and `/me`), and resolves
+  at once.
+- **The kick.** `kickRefresh()` / `onRefreshKick()` of `lib/ui/shellState.ts`; `TabBar` kicks on the active tab when
+  `window.scrollY < 2`, no layer is open (`layerOpen()`: the body classes `locked`, `sheet-open`, `listing-open`) and
+  `kickAllowedAt()` holds (a root tab, not the map, no parent address — so not under «Мои объявления» or a settings
+  sub-page); a radar feed's tab still returns to the search. The indicator comes in from under the top bar (40 px,
+  scale 0.5, transparent) and settles like a released pull.
+- **The wait cap.** `cappedWait()` with `REFRESH_WAIT_MS = 6000` in `lib/ui/shellState.ts`, used by `FeedScreen` and
+  `useSavedList`; the radar tab's wait is unchanged.
+- **The radar card.** The phase is tracked against the card's mount; a rejected flow is reported as `subscribe`
+  (`kind: error`) and returns the button to rest.
+- **The price check.** `PRICE_RULES`, `priceIssue()` and `shownPriceIssue()` in `features/owner/form/rules.ts`;
+  `PriceSection` takes `asked` (`needs.length > 0` of `Questionnaire`) and sets `aria-invalid` on the field with the
+  hint.
+- **Stale chunks.** Turbopack's runtime in Next 16.5 throws `Error("Failed to load chunk <path> from module …")`
+  named `ChunkLoadError` (read from the built runtime chunk; Next's own client code does not handle it).
+  `isChunkLoadError()` knows that name or that message prefix; `reloadOnStaleChunk()` is called by the window handlers
+  of `lib/errors/global.ts`, by `useRenderReport` (so both `app/global-error.tsx` and `app/[locale]/error.tsx`
+  through `CrashScreen`) and by `MapViewBoundary`. A claimed failure reloads and reports nothing; within the minute
+  the crash screen shows and reports as built.
+- **Not run locally:** the end-to-end specs. The local API answers `500 relation "access_grants" does not exist`
+  because the developer's database still waits for the WP-46 and WP-47 migrations, so every launch that reaches
+  `/me` stays `booting`; they run in CI.
 
 ## Handoff
 
-To be written by the package.
+1. **The production track, with the deploy that carries this package:**
+   - One new public route, `POST /api/v1/no-access`; no migration and no new environment key of the API (the two
+     limits have defaults in `config/rate_limits.php`).
+   - Set `NEXT_DEPLOYMENT_ID` when the Mini App is built, one value per deploy (the git SHA), so a client of the old
+     build does a full reload on its next navigation. The stale-chunk reload covers a lazy part loaded without one.
+   - The manual checks of the acceptance checklist inside Telegram on staging.
+2. **WP-84** builds the server's price check with the numbers of `PRICE_RULES` (DEC-119; its test copies them).
+3. **The developer:** the local `php artisan migrate` of `homi_db` (WP-46, WP-47), without which the local
+   end-to-end run cannot sign in.
