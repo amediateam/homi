@@ -9,7 +9,9 @@ use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetRequestLocale;
+use App\Services\Owner\PersonalWrites;
 use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -88,6 +90,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->is('telegram/*') || $request->expectsJson(),
         );
+
+        // A failed query on a table of the owner cabinet carries an owner's number or true point in its message: it is
+        // reported and rendered as `PersonalDataWriteFailed`, the SQL's placeholders and SQLSTATE only (WP-84).
+        $exceptions->map(fn (QueryException $e): Throwable => PersonalWrites::map($e));
 
         $exceptions->render(fn (Throwable $e, Request $request) => ApiExceptionRenderer::render($e, $request));
     })->create();

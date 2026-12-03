@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Controllers\Pages\CallPageController;
 use App\Http\DashboardAccess;
 use App\Models\User;
+use App\Services\Owner\PersonalWrites;
 use App\Services\Telegram\TelegramClient;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Telescope\EntryType;
@@ -20,6 +21,15 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * listing (`legacy:v1:listings:{contact,card,preview}:…`), and a user's day of disclosures (`contact:<user
      * id>:<day>`).
      */
+    /** The jobs of the owner cabinet and of the contact requests (WP-84, WP-85), by class name. */
+    private const string CABINET_JOBS = '/^App\\\\Jobs\\\\(?:Owner|Requests)\\\\/';
+
+    /** The models whose entries name an owner listing or a contact request (`FormatModel`: `<class>:<key>`). */
+    private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|ContactRequest):/';
+
+    /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
+    private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
+
     private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys/';
 
     /**
@@ -34,7 +44,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $isLocal = $this->app->environment('local');
 
         Telescope::filter(function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry)) {
                 return false;
             }
 
@@ -171,6 +181,45 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     }
 
     /**
+     * An entry of the owner cabinet (WP-84, "Leak protections"; DEC-72, SEC-REQ-051): never kept, in any environment,
+     * failed ones included. A request under `api/v1/owner` or `api/v1/listings/<number>/contact…` (the cabinet's
+     * answers hold the owner's number and true point, the contact answers a number or a request's text), known by its
+     * controller or by its path as `isCallPage()` reads it; a job of `App\Jobs\Owner` or `App\Jobs\Requests`; a
+     * query whose SQL names a table of `PersonalWrites::TABLES` (the watcher keeps the bindings); a model entry of an
+     * owner listing or a contact request. An exception of the cabinet is still kept, mapped by `PersonalWrites`.
+     */
+    private static function isCabinetEntry(IncomingEntry $entry): bool
+    {
+        return match ($entry->type) {
+            EntryType::REQUEST => self::isCabinetRequest($entry),
+            EntryType::JOB => is_string($name = $entry->content['name'] ?? null) && preg_match(self::CABINET_JOBS, ltrim($name, '\\')) === 1,
+            EntryType::QUERY => is_string($sql = $entry->content['sql'] ?? null) && PersonalWrites::names($sql),
+            EntryType::MODEL => is_string($model = $entry->content['model'] ?? null) && preg_match(self::CABINET_MODELS, ltrim($model, '\\')) === 1,
+            default => false,
+        };
+    }
+
+    /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */
+    private static function isCabinetRequest(IncomingEntry $entry): bool
+    {
+        $action = $entry->content['controller_action'] ?? null;
+
+        if (is_string($action) && preg_match(self::CABINET_CONTROLLERS, ltrim($action, '\\')) === 1) {
+            return true;
+        }
+
+        $uri = $entry->content['uri'] ?? null;
+
+        if (! is_string($uri)) {
+            return false;
+        }
+
+        $path = (string) preg_replace('#/{2,}#', '/', rawurldecode(explode('?', $uri, 2)[0]));
+
+        return preg_match('#^/api/v1/(?:owner(?:/|$)|listings/[^/]*/contact)#i', $path) === 1;
+    }
+
+    /**
      * Prevent sensitive request details from being logged by Telescope.
      */
     protected function hideSensitiveRequestDetails(): void
@@ -194,6 +243,10 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // The raw Telegram launch data of sign-in and of the request method (WP-80) is never kept, under either
         // spelling, nor the bearer token a sign-in answers (SEC-REQ-047). `authorization` is hidden by Telescope itself.
         Telescope::hideRequestParameters(['_token', 'init_data', 'initData']);
+
+        // The owner's number, the true point and a request's texts (WP-84, WP-85) on every other route: the cabinet's
+        // own routes are not kept at all (`isCabinetEntry()`).
+        Telescope::hideRequestParameters(['phone', 'lat', 'lon', 'message', 'move_in']);
         Telescope::hideResponseParameters(['data.token']);
 
         // The parameters above are masked in the payload only, but a request entry also keeps its full address: the
