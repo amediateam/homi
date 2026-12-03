@@ -50,6 +50,9 @@ use Throwable;
  */
 final class UserResolver
 {
+    /** When this process last reported ledger rows of another key (`reportForeignKeyRows()`). */
+    private static ?int $foreignKeyLoggedAt = null;
+
     public function __construct(private readonly SettingsService $settings, private readonly AccessGate $gate) {}
 
     public function fromInitData(TelegramInitData $data): User
@@ -154,15 +157,30 @@ final class UserResolver
         return $erasedAt->setTimezone(ContactDisclosure::TIMEZONE)->format('Y-m-d') === $today;
     }
 
+    /** Lets the next first contact report the rows of another key again (tests). */
+    public static function forgetForeignKeyLog(): void
+    {
+        self::$foreignKeyLoggedAt = null;
+    }
+
     /**
      * A critical line while the ledger holds rows of another `ERASURE_SUBJECT_KEY`: their subjects hash differently now,
-     * so their block (DEC-116) is not found.
+     * so their block (DEC-116) is not found. At most once an hour per process, as
+     * `SubjectKey::reportUnusableForNewUsers()`, so a stream of new users does not flood the operator's alerts; the
+     * ledger is not read again within that hour.
      */
     private static function reportForeignKeyRows(): void
     {
+        $now = CarbonImmutable::now()->getTimestamp();
+
+        if (self::$foreignKeyLoggedAt !== null && $now - self::$foreignKeyLoggedAt < 3600) {
+            return;
+        }
+
         $keyId = SubjectKey::keyId();
 
         if ($keyId !== null && ErasureRequest::query()->where('key_id', '!=', $keyId)->exists()) {
+            self::$foreignKeyLoggedAt = $now;
             Log::critical('The erasure ledger holds rows of another ERASURE_SUBJECT_KEY: the block that survives an erasure (DEC-116) cannot find their subjects.');
         }
     }

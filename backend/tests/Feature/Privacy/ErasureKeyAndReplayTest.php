@@ -3,6 +3,7 @@
 use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
+use App\Services\Identity\UserResolver;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
 use Illuminate\Log\Events\MessageLogged;
@@ -101,6 +102,7 @@ it('names the key id on the ledger row and in the ledger object', function (): v
 });
 
 it('logs a critical line on a first contact while ledger rows of another key id exist', function (): void {
+    UserResolver::forgetForeignKeyLog();
     ErasureRequest::factory()->blocked()->create(['key_id' => str_repeat('0', 16)]);
     $lines = keyLines();
 
@@ -110,6 +112,23 @@ it('logs a critical line on a first contact while ledger rows of another key id 
     expect(array_map(fn (array $line): array => [$line[1], array_keys($line[2])], $critical))->toBe([
         ['The erasure ledger holds rows of another ERASURE_SUBJECT_KEY: the block that survives an erasure (DEC-116) cannot find their subjects.', ['request_id']],
     ]);
+});
+
+it('logs the rows of another key id at most once an hour per process, however many users arrive', function (): void {
+    UserResolver::forgetForeignKeyLog();
+    ErasureRequest::factory()->blocked()->create(['key_id' => str_repeat('0', 16)]);
+    $lines = keyLines();
+    $resolver = app(UserResolver::class);
+    $critical = fn (): int => count(array_filter($lines(), fn (array $line): bool => $line[0] === 'critical'));
+
+    $resolver->createForTelegramId(5550001001);
+    $resolver->createForTelegramId(5550001002);
+    expect($critical())->toBe(1);
+
+    $this->travel(61)->minutes();
+    $resolver->createForTelegramId(5550001003);
+    expect($critical())->toBe(2)
+        ->and(User::query()->count())->toBe(3);
 });
 
 it('warns once when the stand-in key of local and testing is used', function (): void {
