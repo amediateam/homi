@@ -307,7 +307,8 @@ pull, the radar card and the price check, the stale chunks and the PostHog filte
   for a user over `rate_limits.no_access.per_user` (30 a minute) and for a user `AccessGate::peek()` grants (so a
   report of a user who has access writes nothing and takes no seat); otherwise one `no_access` row of the action log
   with the client's `action`, `reason` and `source`. The route limit is `v1-no-access`, `no_access.per_address` (20 a
-  minute) by address. `no_access` is `server_only` in `config/analytics.php`, so `POST /events` drops it.
+  minute) by address. `no_access` is `server_only` in `config/analytics.php`, so `POST /events` drops it. The
+  per-user bucket `no-access:user:<id>` is cleared by an erasure (`ErasureService::forgetCache()`, WP-47).
 - **«Настройки» re-reads without `router.refresh()`.** `SettingsServer` only seeds the client resources, which keep
   what they hold on a later server render, so a refresh of the server part would show nothing new. The handler calls
   `refetch()` of the settings and hidden resources and `invalidateOwner()` (the owner reads and `/me`), and resolves

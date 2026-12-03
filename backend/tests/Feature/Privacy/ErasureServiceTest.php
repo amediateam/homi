@@ -225,7 +225,7 @@ it('forgets the cache keys and limiter buckets of the user', function (): void {
         'access:decision:'.ERASED_ID, ContactDisclosure::key($user), ContactDisclosure::key($user, now()->subDay()), FoundAskPolicy::key($user),
         "radar:{$radar->id}:options", 'listing-opens:user:'.ERASED_ID.':'.$viewed,
     ];
-    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID)];
+    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID)];
 
     foreach ($keys as $key) {
         Cache::put($key, 'x', 600);
@@ -262,7 +262,7 @@ it('names every per-user route limiter, and every named route limiter is per use
         }
     }
 
-    $byAddress = ['v1-auth', 'v1-public', 'call-page', 'telegram-webhook', 'intake'];
+    $byAddress = ['v1-auth', 'v1-no-access', 'v1-public', 'call-page', 'telegram-webhook', 'intake'];
 
     expect(array_values(array_diff(array_unique($names), [...ErasureService::USER_LIMITERS, ErasureService::PER_ROUTE_LIMITER, ...$byAddress])))->toBe([])
         ->and(ErasureService::perRouteLimiterRoutes())->not->toBe([]);
