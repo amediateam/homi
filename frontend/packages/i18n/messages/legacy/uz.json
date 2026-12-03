@@ -747,6 +747,9 @@
     "needs": "Toʻldiring: {what}",
     "saveFailed": "Anketani saqlab boʻlmadi. Yana bir bor bosing, boʻlmasa — qoʻllab-quvvatlashga yozing.",
     "floorBad": "Qavat uydagi qavatlar sonidan baland boʻla olmaydi.",
+    "priceSale": "Bu sotish narxiga oʻxshaydi. Bu yerda hozircha faqat uzoq muddatli ijara — oylik narxni yozing.",
+    "priceSum": "Bu soʻmga oʻxshaydi — oʻngdagi «soʻm»ni bosing.",
+    "priceRange": "Xatoga oʻxshaydi — oylik toʻliq summani yozing.",
     "fixFields": "Qizil bilan belgilangan maydonlarni tekshiring — qolganini saqladik.",
     "need": {
       "city": "shahar",
