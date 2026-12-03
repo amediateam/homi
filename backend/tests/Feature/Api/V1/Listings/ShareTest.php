@@ -17,6 +17,7 @@ use Laravel\Telescope\Watchers\ClientRequestWatcher;
 use Laravel\Telescope\Watchers\ExceptionWatcher;
 use Laravel\Telescope\Watchers\LogWatcher;
 use Laravel\Telescope\Watchers\RequestWatcher;
+use Tests\Support\ActionLogPartitions;
 use Tests\Support\JsonShape;
 
 /*
@@ -27,6 +28,7 @@ use Tests\Support\JsonShape;
 beforeEach(function (): void {
     Http::preventStrayRequests();
     Date::setTestNow('2026-11-27 09:00:00');
+    ActionLogPartitions::cover(now());
     config(['telegram.bot.username' => 'homi_share_api_bot']);
     $this->user = User::factory()->telegram()->create();
     Sanctum::actingAs($this->user, ['app:read', 'app:write']);

@@ -161,9 +161,15 @@ return [
             'ignore' => [],
         ],
 
+        // The PostHog hosts (WP-47): a capture or a person deletion carries a distinct id and event properties, which a
+        // client request entry would keep. Read from `analytics.posthog`, which config/analytics.php sets before this
+        // file (configuration files load in name order); a blank host adds nothing. The watcher compares bare hosts.
         Watchers\ClientRequestWatcher::class => [
             'enabled' => env('TELESCOPE_CLIENT_REQUEST_WATCHER', true),
-            'ignore_hosts' => [],
+            'ignore_hosts' => array_values(array_unique(array_filter(array_map(
+                static fn (mixed $url): ?string => is_string($url) && trim($url) !== '' ? (parse_url(str_contains($url, '://') ? trim($url) : 'https://'.trim($url), PHP_URL_HOST) ?: null) : null,
+                [config('analytics.posthog.host'), config('analytics.posthog.api_host')],
+            )))),
         ],
 
         Watchers\CommandWatcher::class => [

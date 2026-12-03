@@ -20,6 +20,7 @@ use Laravel\Telescope\EntryType;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\Watchers\RequestWatcher;
+use Tests\Support\ActionLogPartitions;
 use Tests\Support\LegacyFixtures;
 use Tests\Support\LegacyListingsHttp;
 
@@ -30,6 +31,7 @@ use Tests\Support\LegacyListingsHttp;
 beforeEach(function (): void {
     Http::preventStrayRequests();
     Date::setTestNow('2026-11-27 09:00:00');
+    ActionLogPartitions::cover(now());
 });
 
 /** The path of a call page for the listing, issued to the user (a new one when none is given). */

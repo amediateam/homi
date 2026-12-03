@@ -34,7 +34,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $isLocal = $this->app->environment('local');
 
         Telescope::filter(function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isBotApiCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry)) {
                 return false;
             }
 
@@ -84,6 +84,36 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $host = is_string($uri) ? parse_url($uri, PHP_URL_HOST) : null;
 
         return is_string($host) && $api !== null && strtolower($host) === $api;
+    }
+
+    /**
+     * An outgoing request to a PostHog host (WP-47, `analytics.posthog.host` and `api_host`): never kept, in any
+     * environment. A capture or a person deletion carries a distinct id and event properties, and the watcher's
+     * `ignore_hosts` (config/telescope.php) does not cover a failed request, whose entry keeps the payload.
+     */
+    private static function isPostHogCall(IncomingEntry $entry): bool
+    {
+        if ($entry->type !== EntryType::CLIENT_REQUEST) {
+            return false;
+        }
+
+        $uri = $entry->content['uri'] ?? null;
+        $host = is_string($uri) ? parse_url($uri, PHP_URL_HOST) : null;
+
+        if (! is_string($host)) {
+            return false;
+        }
+
+        foreach ([config('analytics.posthog.host'), config('analytics.posthog.api_host')] as $configured) {
+            $configured = is_string($configured) && trim($configured) !== '' ? trim($configured) : null;
+            $posthog = $configured === null ? null : parse_url(str_contains($configured, '://') ? $configured : 'https://'.$configured, PHP_URL_HOST);
+
+            if (is_string($posthog) && strtolower($posthog) === strtolower($host)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
