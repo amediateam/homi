@@ -114,10 +114,27 @@ function cleanDeep(value: unknown, depth = 6): unknown {
   return out;
 }
 
-/** Keeps origin and path of every address in the event, nested ones and keys included, and scrubs every other text. */
+/** The browser's benign «ResizeObserver loop …» warnings, which legacy drops too (WP-90, row 63). */
+const RESIZE_OBSERVER_LOOP = /ResizeObserver loop/;
+
+/** The message of a `$exception`: its first entry's `value`, else `$exception_message`. */
+function exceptionMessage(properties: Record<string, unknown> | undefined): string {
+  const list = properties?.$exception_list;
+  const first = Array.isArray(list) ? (list[0] as { value?: unknown } | undefined) : undefined;
+  const value = typeof first?.value === "string" ? first.value : properties?.$exception_message;
+  return typeof value === "string" ? value : "";
+}
+
+/**
+ * Keeps origin and path of every address in the event, nested ones and keys included, and scrubs every other text.
+ * A `$exception` of a «ResizeObserver loop» is dropped (WP-90).
+ */
 export function beforeSend(event: CaptureResult | null): CaptureResult | null {
   if (event === null || event.event === "$snapshot") {
     return event;
+  }
+  if (event.event === "$exception" && RESIZE_OBSERVER_LOOP.test(exceptionMessage(event.properties))) {
+    return null;
   }
   const clean = (part: Record<string, unknown> | undefined) => (part === undefined ? undefined : (cleanDeep(part) as Record<string, unknown>));
   return {

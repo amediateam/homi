@@ -1,6 +1,7 @@
 import { ApiError } from "@homi/api-client";
 
 import { reportError } from "./report";
+import { reloadOnStaleChunk } from "./staleChunk";
 
 /**
  * The global error handlers of the Mini App (WP-32, `03` §1.6; TMA-003, TMA-044), installed synchronously by
@@ -15,8 +16,9 @@ import { reportError } from "./report";
  * before the mount can therefore arrive twice, as `kind: boot` from the guard and `kind: error` from here (joined by
  * name and time; the guard's message may carry the engine's «Uncaught» prefix). The entries the guard collected before
  * these listeners existed are not sent again. Errors thrown in
- * Telegram callbacks are re-thrown asynchronously by `safeCallback` and arrive here once. Imports no React, no
- * catalogue and no PostHog: `instrumentation-client` must stay light.
+ * Telegram callbacks are re-thrown asynchronously by `safeCallback` and arrive here once. A chunk of an older build
+ * that no longer loads reloads the page once a minute at most and is not reported (`reloadOnStaleChunk`, WP-90).
+ * Imports no React, no catalogue and no PostHog: `instrumentation-client` must stay light.
  */
 
 const CONTROL_FLOW = /^(NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK|NEXT_NOT_FOUND|BAILOUT_TO_CLIENT_SIDE_RENDERING|DYNAMIC_SERVER_USAGE)/;
@@ -49,7 +51,7 @@ export function reportsRejection(reason: unknown): boolean {
 let installed = false;
 
 function onError(event: ErrorEvent): void {
-  if (!reportsErrorEvent(event)) {
+  if (reloadOnStaleChunk(event.error) || !reportsErrorEvent(event)) {
     return;
   }
   const source = event.filename ? `${event.filename}${event.lineno ? `:${event.lineno}${event.colno ? `:${event.colno}` : ""}` : ""}` : undefined;
@@ -57,7 +59,7 @@ function onError(event: ErrorEvent): void {
 }
 
 function onRejection(event: PromiseRejectionEvent): void {
-  if (reportsRejection(event.reason)) {
+  if (!reloadOnStaleChunk(event.reason) && reportsRejection(event.reason)) {
     reportError(event.reason, { kind: "rejection" });
   }
 }

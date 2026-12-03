@@ -1,10 +1,11 @@
 import { ApiError } from "@homi/api-client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearTracked, recentTracked } from "@/lib/analytics/events";
 import { resetJournal } from "@/lib/analytics/journal";
 import { installGlobalErrorHandlers, reportsErrorEvent, reportsRejection, uninstallGlobalErrorHandlers } from "@/lib/errors/global";
 import { clearRecentErrors } from "@/lib/errors/report";
+import { STALE_RELOAD_KEY } from "@/lib/errors/staleChunk";
 
 type Boot = { ok: boolean; watching: boolean; sdk: null; errors: unknown[] };
 
@@ -73,5 +74,45 @@ describe("the global handlers (WP-32, 03 §1.6; TMA-003, TMA-044)", () => {
     window.dispatchEvent(new ErrorEvent("error", { message: error.message, error }));
 
     expect(reported()).toHaveLength(1);
+  });
+});
+
+describe("a chunk of an older build (WP-90, row 62)", () => {
+  const chunkError = () => Object.assign(new Error("Failed to load chunk /_next/static/chunks/0abc.js from module 7"), { name: "ChunkLoadError" });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+  });
+
+  it("an uncaught one reloads the page once a minute at most and is not reported; the next one within the minute is", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    sessionStorage.clear();
+    installGlobalErrorHandlers();
+    (window as unknown as { __homiBoot: Boot }).__homiBoot.watching = true;
+
+    const first = chunkError();
+    window.dispatchEvent(new ErrorEvent("error", { message: first.message, error: first }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem(STALE_RELOAD_KEY)).not.toBeNull();
+    expect(reported()).toEqual([]);
+
+    const second = chunkError();
+    window.dispatchEvent(new ErrorEvent("error", { message: second.message, error: second }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(reported().map((entry) => entry.kind)).toEqual(["error"]);
+  });
+
+  it("an unhandled rejection of one reloads too and is not reported", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    sessionStorage.clear();
+    installGlobalErrorHandlers();
+    (window as unknown as { __homiBoot: Boot }).__homiBoot.watching = true;
+
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: chunkError(), promise: Promise.resolve() }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(reported()).toEqual([]);
   });
 });
