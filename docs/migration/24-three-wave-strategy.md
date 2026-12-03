@@ -175,7 +175,8 @@ the same day, on how two development sessions share the queue (`decisions/2026-1
 on 2026-11-27, asked by WP-42, and DEC-111 the same day, asked by WP-43 (`decisions/2026-11-27-developer-answers.md`);
 DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
 (`decisions/2026-11-28-developer-answers.md`); DEC-114 and DEC-115 on 2026-11-29, asked by WP-46, and DEC-116 and DEC-117 the same day, asked by WP-47
-(`decisions/2026-11-29-developer-answers.md`).
+(`decisions/2026-11-29-developer-answers.md`); DEC-118 … DEC-120 on 2026-12-03, asked by the intake of the legacy
+releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` (`decisions/2026-12-03-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
 | -- | -------- | ------ | ----------- | ------ |
@@ -266,6 +267,9 @@ DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
 | DEC-115 | Whether a user without a seat gets radar messages (2026-11-29) | Like the Mini App: the delivery asks a read-only access decision that takes no seat; with seats left a user without a grant gets his messages, with none left (`full`) his items wait 15 minutes at a time like a closed mode's, until a seat is free or `radar:prune` drops them after 30 days. «Как Mini App (Рекомендуется)» | — | WP-46, WP-57 |
 | DEC-116 | What an erasure does with an operator's block (2026-11-29) | The block survives: the erasure deletes everything, but `erasure_requests` (HMAC of the Telegram id, no id) keeps `blocked_at`, and the ledger's copy keeps the flag; a later first sign-in of the same Telegram account is created with a `blocked` grant until an operator's `access:unblock`; an erasure of an unblocked subject leaves no mark. «Блок переживает удаление (Рекомендуется)» | — | WP-47, WP-52, WP-56 |
 | DEC-117 | Whether an erasure resets the daily limits (2026-11-29) | No: a first contact whose subject hash has an erasure of the same Asia/Tashkent day gets the day's card-open and contact limits as used up until the end of that day (the DEC-116 lookup; no Telegram id stored); from the next day on the limits are as for anyone. «Лимиты дня не обнуляются (Рекомендуется)» | — | WP-47, WP-56 |
+| DEC-118 | How HOMI records the no-access screen (2026-12-03) | As an event of the journal: `no_access` `{action, reason, source}` in the catalogue of `POST /events`, sent when the screen shows (once per mount) and on each button (`to_bot`, `back`, `post`, `support`); `reason` is the refusal reason brought to a known one, `source` the launch source as it came, also for `blocked` and `paused`. No new method; legacy's `POST /api/noaccess` (API-056) is not relayed. «Событие в /events (Рекомендуется)» | — | WP-90, WP-32 |
+| DEC-119 | Where the owner form's price is checked (2026-12-03) | On the client and on the server. The client as legacy (`index-B8IA72mi.js`): an implausible monthly rent (`sum`, `sale`, `range`) counts as not filled in, with its hint under the field. The server's publish refuses such a price as `missing: price` on the same thresholds (`USD` 10 … 9 999, `UZS` 100 000 … 119 999 999 are plausible), so a stored rent is always plausible. «Клиент + сервер (Рекомендуется)» | — | WP-90, WP-84 |
+| DEC-120 | Where the catch-up package of the four releases goes (2026-12-03) | Right after their intake, before WP-84: WP-90 brings the built Mini App code up to `index-BWBs2Kjq.js`, as WP-34 … WP-39 did for the earlier releases. «Сразу после переноса (Рекомендуется)» | — | WP-90, the queue |
 
 ### 8.2 Questions
 
