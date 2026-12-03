@@ -12,10 +12,11 @@ It owns the IDs `LND-NNN`, `URL-NNN`, `BR-LND-NNN`, `BR-SEO-NNN`, `LB-LND-NNN`, 
 ([`03`](03-legacy-frontend-audit.md)), the Telegram WebApp integration ([`05`](05-telegram-miniapp-audit.md)) and the
 bot (`04`) are referred to by name.
 
-**Release described.** The audit describes legacy landing release `d9bbbc696337`: the production files of 2026-11-19,
-SVN r37 of `demo/landing` (the checkout is at r39). It was first written on 2026-11-09 against release `c63da0e3476a`
-(the mirror restored on 2026-11-08) and brought up to date on 2026-11-20 by the landing intake, which read the four
-releases in between:
+**Release described.** The audit describes legacy landing release `d82e3a08283c`: the production files of 2026-12-01,
+SVN r46 of `demo/landing` (the checkout is at r46; its `docs/RECOVERY.md` is the r49 file, see below). It was first
+written on 2026-11-09 against release `c63da0e3476a` (the mirror restored on 2026-11-08) and brought up to date on
+2026-11-20 by the landing intake, which read the four releases in between, and on 2026-12-03 by the second landing
+intake, which read the three after them:
 
 | Release | Date | What changed (by its `REPORT.md`) |
 | ------- | ---- | --------------------------------- |
@@ -23,10 +24,17 @@ releases in between:
 | `65998117d6ec` | 2026-11-14 | icons of 48, 96 and 192 px on every page, `favicon.ico` rebuilt, the soft link underline |
 | `b1b9a919ecc4` | downloaded 2026-11-18 | `privacy.html` only: dated 15 November; the owner who lists a flat, «Отклики», «Проверенный хозяин» (LND-003) |
 | `d9bbbc696337` | 2026-11-19 | `/` no longer translated by the browser language, the hint bar (LND-067, BR-LND-004, BR-LND-029); privacy without the browser language, home links `uz/`, `en/`, the support-bot block sentence; every HTML comment removed from `index.html` and `privacy.html`; parity 45 → 47 |
+| `1f7feec3b575` | 2026-11-24 (synced into SVN r42 and r43, logged at r44) | the landing calls owners: the header switch «Снять · Сдать» (LND-070), the block «Хозяевам» (LND-071), the line «kvadro² — сервис поиска жилья…» above the showcase (LND-072), a fifth footer column (LND-018), three links to the backend-rendered owners' page (LND-068, BR-LND-030, LB-LND-020); privacy: the section «Реклама в Instagram и Facebook», dated 23 November (LND-003, Q-LND-015); `logo-512.png` as the JSON-LD logo (LND-033, LND-035); 12 text keys × 3 languages (LND-028); glass header, `.own`, `.vit-about` styles; parity 47/47 with no new scenario |
+| `45883ce0211e` | 2026-11-28 | `Organization.sameAs` of the JSON-LD gains Crunchbase, LinkedIn, F6S and Wikidata (LND-033); the first parity run was 46/47 on a photo `src` of the live map card only, then 47/47 |
+| `d82e3a08283c` | 2026-12-01 | `Organization.sameAs` gains the YouTube channel `https://www.youtube.com/@kvadroapp` (LND-033) |
 
-Evidence: `CHG:5-75`; `RPT:67b3942a8340:8-36`, `RPT:65998117d6ec:7-17`, `RPT:b1b9a919ecc4:8-16`,
-`RPT:d9bbbc696337:8-15`. Amendments made by the intake are marked "(*since `<release>`, landing intake*)". Lines
-starting with "HOMI:" name a HOMI decision; the rest of the document describes legacy.
+Evidence: `CHG:5-49` (the three new entries) and `CHG:51-121` (the four before them); `RPT:67b3942a8340:8-36`,
+`RPT:65998117d6ec:7-17`, `RPT:b1b9a919ecc4:8-16`, `RPT:d9bbbc696337:8-15`, `RPT:1f7feec3b575:10-34`,
+`RPT:45883ce0211e:8-20`, `RPT:d82e3a08283c:6-10`. Amendments made by the first intake are marked "(*since
+`<release>`, landing intake*)", those of the second "(*since `<release>`, landing intake of 2026-12-03*)". Lines
+starting with "HOMI:" name a HOMI decision; the rest of the document describes legacy. (*Landing intake of 2026-12-03:*
+the working copy is mixed-revision: `docs/RECOVERY.md` is the r49 file, which changed only §6 (`REC:118-119`, «38 из 39
+файлов `site/`»); every `REC:n` below is read from it, and all other landing files are at r46 or earlier.)
 
 **Status rules used here.**
 
@@ -34,10 +42,10 @@ starting with "HOMI:" name a HOMI decision; the rest of the document describes l
   `CONFIRMED`. Browser effects derived by reading unambiguous code are also `CONFIRMED` and say "derived". Server-side
   generation (`/uz/`, `/en/`, data files, `stats.js` templating) is `DOCUMENTED_ONLY`.
 - **HTML comments.** Since `d9bbbc696337` `index.html` and `privacy.html` carry no HTML comments (32 and 1 removed;
-  comments in JS and CSS remain, `CHG:18`). A claim that rested on such a comment now cites the release diff that
+  comments in JS and CSS remain, `CHG:64`). A claim that rested on such a comment now cites the release diff that
   removed it (`DIFF:…`); the comment is the legacy team's own note, not behaviour.
 - **Backend-rendered pages.** The sync downloads only `/`, `/uz/`, `/en/`, `/privacy.html`, `robots.txt` and the
-  assets they reference (`FET:6-8`, `REC:77-82`). Every page the backend renders (SEO pages, `o-servise/`, listing
+  assets they reference (`FET:6-8`, `REC:79-87`). Every page the backend renders (SEO pages, `o-servise/`, listing
   pages, any owners' page) is outside the mirror: what the landing emits towards them is `CONFIRMED`, the pages
   themselves are `DOCUMENTED_ONLY` or `UNVERIFIED`.
 - **SEO pages.** They are rendered by the unavailable backend and known only from `$KVADRO_ROOT/docs/seo-pages.md`
@@ -52,7 +60,7 @@ has a "Proposed fix:" line and a "URL/SEO impact:" line. Public URLs and deep li
 
 **Numbering.** `LND-001`–`LND-039` cover the landing and `LND-040`–`LND-064` cover the SEO pages. Landing items
 added after the audit continue at `LND-065` and sit in page order among the landing items (LND-065 … LND-069 since
-the landing intake). `URL-NNN` is sequential.
+the landing intake, LND-070 … LND-072 since the landing intake of 2026-12-03). `URL-NNN` is sequential.
 
 **Evidence shorthands.**
 
@@ -73,8 +81,8 @@ the landing intake). `URL-NNN` is sequential.
 | `SCN:n` | `$KVADRO_ROOT/demo/landing/tools/parity/scenarios.mjs:n` |
 | `SRV:n` | `$KVADRO_ROOT/demo/landing/tools/lib/server.mjs:n` (local server that mirrors the prod routes) |
 | `FET:n` | `$KVADRO_ROOT/demo/landing/tools/sync/fetch.mjs:n` (what the sync downloads) |
-| `REL` | `$KVADRO_ROOT/demo/landing/tools/sync/release.json` (prod fingerprint: CSP header, stamps, out-links; now of `d9bbbc696337`) |
-| `APID:n` | `$KVADRO_ROOT/docs/api.md:n` |
+| `REL` | `$KVADRO_ROOT/demo/landing/tools/sync/release.json` (prod fingerprint: CSP header, stamps, out-links; now of `d82e3a08283c`) |
+| `APID:n` | `$KVADRO_ROOT/docs/api.md:n` (read at r47 since the landing intake of 2026-12-03; the file changed at r40, r41, r45 and r47, so every `APID:n` is re-read at r47) |
 | `FND:n` | `$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:n` (Mini App at r38) |
 | `SEO:n` | `$KVADRO_ROOT/docs/seo-pages.md:n` |
 | `ABT:n` | `$KVADRO_ROOT/docs/about.md:n` |
@@ -89,9 +97,11 @@ the landing intake). `URL-NNN` is sequential.
      `-seo-<channel>-<post>`, `-fb12`…) that sit in search caches, chats, ads and printed QR codes.
 
    If the domain changes (Q-SYS-006), every `kvadro.app` path needs a path-for-path `301`. `t.me/KvadroAppBot` links
-   cannot be redirected, so the bot username and the payload grammar must survive. See §6 (URL-001 – URL-066).
+   cannot be redirected, so the bot username and the payload grammar must survive. See §6 (URL-001 – URL-067).
    (*Since `67b3942a8340`, landing intake:* the landing also emits listing pages, filtered SEO addresses and
-   `o-servise/`, URL-063 – URL-065; the Mini App emits the owners' page, URL-066.)
+   `o-servise/`, URL-063 – URL-065; the Mini App emits the owners' page, URL-066. *Since `1f7feec3b575`, landing intake
+   of 2026-12-03:* the landing links that page itself, three times without a query (LND-070, LND-071, LND-018); the
+   privacy text names the ad link `kvadro.app/go/…`, URL-067.)
 2. **The SEO pages exist only as a description.** The renderer, `area.css`, the SVG charts and the uz/en texts of most
    page types are not in our material: 25 of 1 008 pages were sampled, and uz/en only on 4 pages.
    - **Before cut-over:** crawl and archive every sitemap URL, both CSVs and the assets. That archive is the parity
@@ -150,38 +160,50 @@ the landing intake). `URL-NNN` is sequential.
     landing page «Сдать квартиру» (`/sdat-kvartiru/?s=tenant`, URL-066), but that page is not part of the static
     landing, the sync never downloads backend-rendered pages, and legacy's own backend checklist lists it as not done
     (LND-068, Q-LND-012).
-    - HOMI: DEC-97 — WP-61 waits for legacy's page until it starts; if the page is still unknown then, WP-61 writes
-      HOMI's own. Until it exists the survey's landlord block has one button, the bot link (DEC-91).
+    - HOMI: DEC-121 (supersedes DEC-97's wait for legacy) — no legacy source of the page exists, so WP-61 writes
+      HOMI's own page in ru, uz and en at legacy's three addresses, shown only while the owner cabinet is on
+      (`owner_enabled` of `GET /reference`, DEC-81). Until it exists the survey's landlord block has one button, the
+      bot link (DEC-91).
+12. **The landing now calls owners and its privacy text describes Meta ads** (*since `1f7feec3b575`, landing intake of 2026-12-03*). The landing has a header switch
+    «Снять · Сдать», a block «Хозяевам» and a footer column, all leading to the owners' page that no sync downloads
+    (LND-070, LND-071, LND-018, LND-068, LB-LND-020); its privacy page describes an ad link `kvadro.app/go/…` into the
+    bot, a 7-day record of the click and a report to Meta's Conversions API (LND-003, Q-LND-015, URL-067). The
+    company's profile list in the structured data grew to seven links (LND-033).
+    - HOMI: DEC-121 builds the call and HOMI's own page behind the cabinet switch (DEV-070); DEC-122 and DEC-123
+      build Meta ads as WP-63 behind `META_ADS_ENABLED`, off by default; DEC-124 shows legacy's figures ×11 and 40 %
+      as they are; `sameAs` lists HOMI's own profiles from a configuration list, empty until the product owner names
+      them (`25` §2, rule 5).
 
 ## 1. Landing
 
 ### 1.1 Delivery and file map
 
-All 38 files under `site/` are prod files byte for byte, except `privacy.html`, whose Cloudflare email rewrite was
-removed (`REC:107-109`; `RPT:b1b9a919ecc4:33`). There is no build step and no source map (`REC:9-13`). (*Since
+All 39 files under `site/` are prod files byte for byte, except `privacy.html`, whose Cloudflare email rewrite was
+removed (`REC:112-114`; `RPT:b1b9a919ecc4:33`). There is no build step and no source map (`REC:9-13`). (*Since
 `67b3942a8340` and `65998117d6ec`, landing intake:* 35 → 36 → 38 files with `favicon.ico`, `favicon-48.png` and
-`favicon-96.png`. `REC:113` still says «35 из 36»; the release reports and `REL` say 38.) Sizes are bytes / lines of
-release `d9bbbc696337` (`wc -c`, `wc -l`); where `REC:24-35` gives another line count (only `landing.css`: 1 412
-against 1 426), the file wins.
+`favicon-96.png`. *Since `1f7feec3b575`, landing intake of 2026-12-03:* 39 files with `logo-512.png`; `REC:118` says
+«38 из 39» (the r49 file), and `REL` says 39.) Sizes are bytes (rounded to KB) / lines of release `d82e3a08283c`
+(`wc -c`, `wc -l`); `REC:24-35` now gives the same line counts.
 
 | File | Size / lines | Role | Produced by | Status |
 | ---- | ------------ | ---- | ----------- | ------ |
-| `index.html` | 82 KB / 526 | ru landing markup, head, inline v1/v2 script, JSON-LD; no HTML comments since `d9bbbc696337` | hand-written | CONFIRMED |
-| `uz/index.html`, `en/index.html` | 78 KB and 77 KB / 527 each | same page translated; own `<head>`; `<base href="../">`; footer and showcase slugs rewritten (the showcase form's `action` is not, LND-065) | backend `app/api/landing_pages.py` from `index.html` + `landing-i18n.js` (+ Mini App texts) | output CONFIRMED / generator DOCUMENTED_ONLY |
-| `privacy.html` | 28 KB / 189 | privacy policy, ru/uz/en in one file, own inline script | hand-written | CONFIRMED |
-| `landing.js` | 158 KB / 2 689 | all page logic, ES5 IIFE, unminified; 11 sections (`REC:41-53`) | hand-written | CONFIRMED |
-| `landing-i18n.js` | 30 KB / 480 | `window.LANDING_TEXTS`, 146 keys × ru/uz/en (was 106); JSON after the assignment so the server can read it | hand-written | CONFIRMED |
+| `index.html` | 85 KB / 551 | ru landing markup, head, inline v1/v2 script, JSON-LD; no HTML comments since `d9bbbc696337` | hand-written | CONFIRMED |
+| `uz/index.html`, `en/index.html` | 80 KB and 79 KB / 552 each | same page translated; own `<head>`; `<base href="../">`; footer and showcase slugs rewritten (the showcase form's `action` is not, LND-065) | backend `app/api/landing_pages.py` from `index.html` + `landing-i18n.js` (+ Mini App texts) | output CONFIRMED / generator DOCUMENTED_ONLY |
+| `privacy.html` | 32 KB / 198 | privacy policy, ru/uz/en in one file, own inline script | hand-written | CONFIRMED |
+| `landing.js` | 158 KB / 2 699 | all page logic, ES5 IIFE, unminified; 11 sections (`REC:41-53`) | hand-written | CONFIRMED |
+| `landing-i18n.js` | 33 KB / 516 | `window.LANDING_TEXTS`, 158 keys × ru/uz/en (was 146, and 106 before that); JSON after the assignment so the server can read it | hand-written | CONFIRMED |
 | `miniapp-i18n.js` | 20 KB / 573 | `window.MINIAPP_TEXTS`, 188 keys × ru/uz/en | generated by `scripts/landing_miniapp.mjs` in the unavailable `webapp` repo | CONFIRMED / generator DOCUMENTED_ONLY |
 | `miniapp.css` | 74 KB / 1 167 | Mini App styles scoped to `.dev` | generated from `webapp/src/styles.css` by the same script | CONFIRMED / generator DOCUMENTED_ONLY |
-| `landing.css` | 120 KB / 1 426 | landing styles, scroll timelines, v2 steps, the showcase `.vit` (`CSS:278-436`), the hint bar (`CSS:61-74`), the soft link underline (`CSS:28`) | hand-written | CONFIRMED |
+| `landing.css` | 129 KB / 1 533 | landing styles, scroll timelines, v2 steps, the showcase `.vit` (`CSS:350-511`), the hint bar (`CSS:123-136`), the soft link underline (`CSS:28`) | hand-written | CONFIRMED |
 | `stats.js` | 2.5 KB / 55 | PostHog loader (no cookies), visit id, bot-link tagging; key and host written in by the server | backend `app/api/site_stats.py` | CONFIRMED / templating DOCUMENTED_ONLY |
 | `robots.txt`, `site.webmanifest` | — | crawler rules, manifest (both unchanged since the audit) | static | CONFIRMED |
-| Images | 12 at root + 14 in `img/` | `logo.svg`, `favicon.ico` (3 sizes, 3 561 B), `favicon-32.png`, `favicon-48.png`, `favicon-96.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-{ru,uz,en}.jpg` (1200×630, new images since `67b3942a8340`), `map-tashkent.webp`; `img/`: `cluster-{2k,3,4,5}.webp`, `own-{chil,mirzo,yunus}.webp`, `ag-{chil,yakka,shay}.webp`, `unk-yash.webp`, `mirobod-2k.webp`, `mascot-shrug.svg`, `qr-bot.svg` | static | CONFIRMED |
-| `data/*.json`, `img/snap/*.webp` | 3 JSON + 300 photos in the fixture of 2026-11-12 (316 photos on 2026-11-08); 310 data files on prod at the `d9bbbc696337` fetch | landing data snapshot (§1.5) | backend `scripts/landing_snapshot.py`, `live.json` ← `app/api/landing.py`, several times a day | shape CONFIRMED / schedule DOCUMENTED_ONLY |
+| Images | 13 at root + 14 in `img/` | `logo.svg`, `logo-512.png` (512 px, 5 228 B, the JSON-LD logo since `1f7feec3b575`), `favicon.ico` (3 sizes, 3 561 B), `favicon-32.png`, `favicon-48.png`, `favicon-96.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-{ru,uz,en}.jpg` (1200×630, new images since `67b3942a8340`), `map-tashkent.webp`; `img/`: `cluster-{2k,3,4,5}.webp`, `own-{chil,mirzo,yunus}.webp`, `ag-{chil,yakka,shay}.webp`, `unk-yash.webp`, `mirobod-2k.webp`, `mascot-shrug.svg`, `qr-bot.svg` | static | CONFIRMED |
+| `data/*.json`, `img/snap/*.webp` | 3 JSON + 300 photos in the fixture of 2026-11-12 (316 photos on 2026-11-08); 310 data files on prod at the `d9bbbc696337` fetch, 325 at the `d82e3a08283c` fetch | landing data snapshot (§1.5) | backend `scripts/landing_snapshot.py`, `live.json` ← `app/api/landing.py`, several times a day | shape CONFIRMED / schedule DOCUMENTED_ONLY |
 
-Evidence: `REC:22-37`, `REC:55-83`; `$KVADRO_ROOT/demo/landing/README.md:35-41`; `REL` (`fileCount 38`, data
-`fileCount 310`); `RPT:65998117d6ec:13`. (*Landing intake:* `REL` is now the fingerprint of `d9bbbc696337`; the
-audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
+Evidence: `REC:22-37`, `REC:55-88`; `$KVADRO_ROOT/demo/landing/README.md:35-41`; `REL` (`fileCount 39`, data
+`fileCount 325`); `RPT:65998117d6ec:13`. (*Landing intake:* `REL` was the fingerprint of `d9bbbc696337`; the audit's
+`fileCount 35` and data `fileCount 319` were of `c63da0e3476a`. *Landing intake of 2026-12-03:* `REL` is now the
+fingerprint of `d82e3a08283c`, `fileCount 39`, data `fileCount 325`; the earlier 38 and 310 were the counts at `d9bbbc696337`.)
 
 ### 1.2 Pages
 
@@ -199,7 +221,10 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 
   (*Since `67b3942a8340`, landing intake:* the showcase «Квартиры прямо сейчас» (LND-065) sits between the dark
   scene and «Узнавайте первым», the hero carries a count (LND-066), and the footer is in link columns (LND-018).
-  *Since `d9bbbc696337`:* the header can show the language hint bar (LND-067).)
+  *Since `d9bbbc696337`:* the header can show the language hint bar (LND-067). *Since `1f7feec3b575`, landing intake of
+  2026-12-03:* the header holds the switch «Снять · Сдать» (LND-070); the block «Хозяевам» (LND-071) sits between
+  «Хозяин ◐ Риелтор» and «Сразу видно, где дешевле рынка»; the line «kvadro² — сервис поиска жилья…» (LND-072) opens
+  the showcase; the footer has a fifth column (LND-018).)
 - **Head:** `<title>` «Аренда квартир в Ташкенте — все объявления из Telegram | kvadro²», description, og/twitter,
   canonical, hreflang, JSON-LD, icons, manifest, `theme-color` (LND-033).
   - (*Since `67b3942a8340`, landing intake:* `<title>` and `og:title` «Аренда и продажа квартир в Ташкенте — сервис
@@ -207,11 +232,13 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
     новостройки и объявления от хозяев…»; `og:description` «Аренда и продажа квартир из Telegram-каналов в одной
     ленте: без повторов, рекламы и хаоса, хозяева отмечены. Бесплатно.»; `og:image` `og-ru.jpg?v=20261109`, a new
     image. `IDX:6-23`; `DIFF:67b3942a8340/index.html:3-35`.)
+  - (*Since `1f7feec3b575` and `45883ce0211e`, landing intake of 2026-12-03:* the JSON-LD logo is `logo-512.png` and
+    `sameAs` lists seven profiles, LND-033.)
 - **Scripts:** one inline script in `<head>` (LND-021), then `stats.js`, `miniapp-i18n.js`, `landing-i18n.js`,
-  `landing.js`, all `defer` and in that order (`IDX:521-524`).
+  `landing.js`, all `defer` and in that order (`IDX:546-549`).
 - **Without JS:** the markup carries complete ru texts and example numbers. Bot buttons point to the bare
-  `https://t.me/KvadroAppBot` (`IDX:101`, `:418`, `:515`).
-- **Evidence:** `IDX:1-526`; `REC:3-5`, `REC:26`.
+  `https://t.me/KvadroAppBot` (`IDX:104`, `:437`, `:540`).
+- **Evidence:** `IDX:1-551`; `REC:3-5`, `REC:26`.
 
 #### LND-002 — Landing, uz and en (`/uz/`, `/en/`) · CONFIRMED (output) / DOCUMENTED_ONLY (generator)
 
@@ -228,18 +255,22 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - (*Since `67b3942a8340`, landing intake:* the generator also rewrites the showcase links — `vit-rt` and the 12
     district links — and the new footer links, `o-servise/` → `uz/haqida/` or `en/about/` and `bez-posrednikov/` →
     `maklersiz/` or `by-owner/`. It does not rewrite the showcase form's `action`, which stays `arenda/tashkent/` on
-    both pages (`UZ:199`, `EN:199`; LND-065). *Since `d9bbbc696337`:* the hint bar markup is copied too, hidden; it
-    never shows on these pages, because the path decides the language first (BR-LND-029).)
+    both pages (`UZ:203`, `EN:203`; LND-065). *Since `d9bbbc696337`:* the hint bar markup is copied too, hidden; it
+    never shows on these pages, because the path decides the language first (BR-LND-029). *Since `1f7feec3b575`, landing
+    intake of 2026-12-03:* the generator also writes each page's own owners' address and home address into the
+    switch, the block and the footer (`uz/kvartira-ijaraga-berish/`, `en/list-your-apartment/`, `uz/`, `en/`;
+    `UZ:52`, `UZ:386`, `UZ:511`, `EN:52`, `EN:386`, `EN:511`; BR-LND-030), and the JSON-LD stays the ru one with the
+    `sameAs` of LND-033.)
 - **Titles:**
   - uz: «Toshkentda ijaraga kvartira (arenda) — Telegramdagi barcha eʼlonlar | kvadro²»;
   - en: «Apartments for rent in Tashkent — every Telegram listing | kvadro²» (`LI18N meta.title`).
   - (*Since `67b3942a8340`, landing intake:* uz «Toshkentda ijara va sotuvga kvartiralar — uy-joy qidirish xizmati |
     kvadro²», en «Apartments for rent and sale in Tashkent — home search service | kvadro²»; the h1 is
-    «Toshkentda ijara va sotuvga kvartiralar» / «Apartments for rent and sale in Tashkent» (`UZ:7`, `UZ:99`, `EN:7`,
-    `EN:99`).)
+    «Toshkentda ijara va sotuvga kvartiralar» / «Apartments for rent and sale in Tashkent» (`UZ:7`, `UZ:102`, `EN:7`,
+    `EN:102`).)
 - **Client side:** `landing.js` leaves server-translated text alone when the document language already matches
-  (`LJS:2573-2585`).
-- **Evidence:** `UZ:1-30`, `EN:1-30`, `EN:432-505`; `REC:27`, `REC:57-58`; `ABT:328-333`. The generator
+  (`LJS:2575-2587`).
+- **Evidence:** `UZ:1-30`, `EN:1-30`, `EN:451-530`; `REC:27`, `REC:57-58`; `ABT:328-333`. The generator
   `app/api/landing_pages.py` is known only by name.
 
 #### LND-003 — Privacy policy (`/privacy.html`) · CONFIRMED
@@ -248,14 +279,16 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - **Title:** «Конфиденциальность — kvadro²» / «Maxfiylik — kvadro²» / «Privacy — kvadro²».
   - **Date:** «Обновлено 5 ноября 2026». (*Landing intake:* 9 November since `67b3942a8340`, «Обновлено 15 ноября
     2026» since `b1b9a919ecc4`, uz «Yangilangan: 2026-yil 15-noyabr», en «Updated November 15, 2026»; `PRV:40`,
-    `PRV:83`, `PRV:125`.)
+    `PRV:86`, `PRV:131`. *since `1f7feec3b575`, landing intake of 2026-12-03*: «Обновлено 23 ноября 2026», uz «Yangilangan: 2026-yil 23-noyabr», en «Updated
+    November 23, 2026», the same lines.)
   - **Sections:** «Сайт kvadro.app», «Бот и приложение kvadro² в Telegram», «Как удалить свои данные», «Авторам
-    объявлений», «Вопросы»; then «← На главную».
+    объявлений», «Вопросы»; then «← На главную». (*since `1f7feec3b575`, landing intake of 2026-12-03*: «Реклама в Instagram и Facebook» stands between «Сайт
+    kvadro.app» and «Бот и приложение…»; uz «Instagram va Facebookdagi reklama», en «Ads on Instagram and Facebook».)
   - **Head:** `<meta name="theme-color" content="#ffffff">`, `landing.css` plus an inline `<style>`. There is no
     canonical, hreflang, og or JSON-LD. (*Landing intake:* it has a `meta description` «Что сайт kvadro.app и бот
     kvadro² в Telegram хранят о вас и как удалить свои данные.», and since `65998117d6ec` the icons of LND-033;
     `PRV:7-14`.)
-- **Language selection:** an inline script (`PRV:166-186`) picks the language in this order:
+- **Language selection:** an inline script (`PRV:175-195`) picks the language in this order:
   1. `?lang=`;
   2. `localStorage kv-landing-lang`;
   3. browser languages, by the same rule as the landing (BR-LND-020).
@@ -264,10 +297,20 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   to `./?lang=<lang>`.
 
   (*Since `d9bbbc696337`, landing intake:* step 3 is gone — without `?lang=` or a stored choice the page is ru — and
-  the uz/en home links become `uz/` and `en/` (`PRV:173-184`). The script changed, so the privacy sha256 in the CSP
+  the uz/en home links become `uz/` and `en/` (`PRV:182-193`). The script changed, so the privacy sha256 in the CSP
   changed too (`RPT:d9bbbc696337:17-20`).)
 - **Promises the product must keep or rewrite:**
-  - **Site analytics:** no cookies; PostHog EU; a visit number travels into the bot.
+  - **Site analytics:** no cookies; PostHog EU; a visit number travels into the bot. (*since `1f7feec3b575`, landing intake of 2026-12-03*: the section adds «На
+    страницах сайта рекламных счётчиков нет» — uz «Sayt sahifalarida reklama hisoblagichlari yoʻq», en «There are no ad
+    trackers on the site’s pages» — `PRV:43`, `PRV:89`, `PRV:134`.)
+  - (*since `1f7feec3b575`, landing intake of 2026-12-03*) **Ads in Instagram and Facebook.** An ad link goes through `kvadro.app/go/…` straight into the
+    bot: no page and no cookie on that hop. There the server keeps Meta's click label from the link (`fbclid`), the
+    IP address and the browser type for 7 days. At the first bot start through such a link and at the first radar it
+    reports to Meta's Conversions API only that label, the IP address and the browser type — no Telegram ID, name,
+    phone or search. The data is deleted after 7 days, earlier with the bot's `/privacy`; Meta's own policy is
+    linked, and the ad settings of Instagram and Facebook choose what the person is shown (`PRV:47-48`, uz
+    `PRV:93-94`, en `PRV:138-139`; `RPT:1f7feec3b575:22-26`; `CHG:40`). How the link and the reports work on the
+    server is unknown (Q-LND-015, URL-067).
   - **Bot data:** an action log kept for 180 days; `/owner` keeps only a phone hash.
   - **Anti-fraud and waitlist:** anti-fraud signals; a waitlist record.
   - **Gemini:** queries and listing texts are processed, with phones and `@nicks` hidden first.
@@ -277,9 +320,9 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - **Listing authors:** photo copies kept for up to 30 days; withdrawn listings kept for 90 days, then text, phone and
     photo erased; takedowns via `@KvadroSupportBot` or the project mailbox.
   - (*Since `67b3942a8340`, landing intake:*) **Waitlist wording:** «если вход в бот временно закрыт или мест нет»
-    instead of «пока бот в закрытой бете» (`PRV:62`).
+    instead of «пока бот в закрытой бете» (`PRV:65`).
   - (*Since `b1b9a919ecc4`, landing intake:*) **Phones.** «Имя бот не хранит. Телефон — только тот, что вы
-    подтвердили сами кнопкой Telegram», in two cases (`PRV:55-59`):
+    подтвердили сами кнопкой Telegram», in two cases (`PRV:58-62`):
     - an owner who confirmed the number with `/owner`: only its hash and the confirmation date are kept, for the mark
       «Проверенный хозяин · номер подтверждён» (was «Хозяин · номер подтверждён»; uz «Tasdiqlangan uy egasi», en
       «Verified owner»);
@@ -289,19 +332,24 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
       the answers until the owner deletes their data.
   - (*Since `b1b9a919ecc4`, landing intake:*) **«Отклики».** The owner sees the responder's Telegram name (not
     stored), who will live there, the move-in date and the text; an owner-author sees the same about the responder;
-    responses are kept until data deletion (`PRV:60`).
+    responses are kept until data deletion (`PRV:63`).
   - (*Since `d9bbbc696337`, landing intake:*) **Support-bot block.** A user blocked in the support bot keeps, after
-    deletion, only the Telegram ID with the block mark (`PRV:69`).
+    deletion, only the Telegram ID with the block mark (`PRV:72`).
   - (*Landing intake:*) the FAQ answer «Вы видите мои данные?» still says «Имя, телефон и контакты не храним»
-    (`IDX:407`, `LI18N faq.a8`), which the phone paragraph above no longer supports. Recorded here as a text
+    (`IDX:426`, `LI18N faq.a8`), which the phone paragraph above no longer supports. Recorded here as a text
     mismatch; it has no `LB` id.
-- **Analytics:** `stats.js` (`PRV:187`).
-- **Evidence:** `PRV:1-189`; `ABT:264-275`; `RPT:b1b9a919ecc4:12`.
+- **Analytics:** `stats.js` (`PRV:196`).
+- **Evidence:** `PRV:1-198`; `ABT:264-275`; `RPT:b1b9a919ecc4:12`; `CHG:40`, `CHG:45`.
 - HOMI: WP-61 builds the privacy pages; their final wording, the owner cabinet's paragraphs included, is WP-70's.
+  DEC-122 and DEC-123: the section about Meta ads shows only while `META_ADS_ENABLED` is on (WP-63, off by default);
+  the lawyer checks its wording in WP-70.
 
 #### LND-068 — Owners' page «Сдать квартиру» (`/sdat-kvartiru/`) · UNVERIFIED
 
-(*Since Mini App release `index-YX9bFVws.js`, landing intake.*)
+(*Since Mini App release `index-YX9bFVws.js`, landing intake. Since `1f7feec3b575`, landing intake of 2026-12-03: the
+landing itself links the page three times per page — «Сдать» in the header (LND-070), the button of the block
+«Хозяевам» (LND-071) and the footer column (LND-018) — each with no `?s=tenant`, at the address of the page's own
+language (BR-LND-030).*)
 
 - **What:** a landing page for landlords, named by the Mini App and the legacy API document but absent from the
   landing mirror:
@@ -310,15 +358,19 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - per interface language: `/sdat-kvartiru/` (ru), `/uz/kvartira-ijaraga-berish/` (`uz_Latn`),
     `/en/list-your-apartment/` (en); any other locale gets the ru page.
 - **Status of the page:** legacy's own backend checklist lists it as not done: «- [ ] Лендинг отдаёт страницы «Сдать
-  квартиру» …» and «принимает метку `?s=tenant`» (`APID:1411-1412`). The landing sync never downloads a page the
-  backend renders (`FET:6-8`), so even a live page could not reach the mirror. Its existence, content, producer and
+  квартиру» …» and «принимает метку `?s=tenant`» (`APID:1483-1484` at r47). The landing sync never downloads a page the
+  backend renders (`FET:6-8`), so even a live page could not reach the mirror. (*Since `1f7feec3b575`:* `REC:84-87`
+  says the page is rendered by the backend, `app/render/owner_landing.py` (`OWNER_LANDING_PATH`), and that the landing's
+  three links lead to it; the checklist is still unticked at r47, LB-LND-020.) Its existence, content, producer and
   what `?s=tenant` does on it are unknown (Q-LND-012).
 - **What a visitor would get today if the page is missing:** UNVERIFIED. By the prod routing of LND-038 the slashed
   path is not a file, so it is either a backend page or the backend's `404` (Q-LND-006).
-- **Evidence:** `FND:79-92`; `APID:1198-1203`, `APID:1411-1412`; `FET:6-8`; URL-066.
-- HOMI: DEC-97 — WP-61 waits for legacy's page; when WP-61 starts it describes legacy's page if it is known (its
-  documents, or the developer brings it), else writes HOMI's own. Until then the survey's landlord block has one
-  button, the bot link (DEC-91).
+- **Evidence:** `FND:79-92`; `APID:1230-1234`, `APID:1483-1484` (at r47); `REC:84-87`; `CHG:38`; `RPT:1f7feec3b575:52`; `FET:6-8`;
+  URL-066.
+- HOMI: DEC-121 (supersedes DEC-97) — no legacy source of the page exists, so WP-61 writes HOMI's own page in ru, uz
+  and en at the three addresses; its buttons open the owner cabinet of the Mini App; it shows only while the cabinet
+  is on (`owner_enabled` of `GET /reference`, DEC-81). Until it exists the survey's landlord block has one button, the
+  bot link (DEC-91). DEV-070.
 
 #### LND-069 — «О сервисе» page (`o-servise/`) · UNVERIFIED
 
@@ -326,9 +378,9 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 
 - **What:** the footer column «О сервисе» links «Что такое kvadro² и как он работает» to `o-servise/` (uz
   `uz/haqida/` «kvadro² nima va qanday ishlaydi», en `en/about/` «What kvadro² is and how it works»).
-- **Producer:** a backend page like the SEO pages (`REC:81-82`); not in the mirror, never downloaded (`FET:6-8`).
+- **Producer:** a backend page like the SEO pages (`REC:83-84`); not in the mirror, never downloaded (`FET:6-8`).
   Content, languages and whether uz/en exist are unknown (Q-LND-014).
-- **Evidence:** `IDX:480-486`; `UZ` and `EN` footers (`uz/haqida/`, `en/about/`); `REL outLinks` (`o-servise 1`);
+- **Evidence:** `IDX:499-505`; `UZ` and `EN` footers (`uz/haqida/`, `en/about/`); `REL outLinks` (`o-servise 1`);
   URL-065.
 
 ### 1.3 Blocks, in page order
@@ -336,17 +388,19 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 #### LND-004 — Header: logo and language menu · CONFIRMED
 
 - **Logo:** `a.brand` with `logo.svg` and «kvadro²», `href="./"`. After a language switch it becomes `uz/` or `en/`
-  (`LJS:2639`).
+  (`LJS:2645`).
 - **Language menu:**
   - **Button:** `#lang-btn` shows a globe icon and the code (`RU`); `aria-label` «RU — Язык: Русский».
   - **Menu:** `#lang-menu` (`role=menu`) holds three `menuitemradio` buttons with `data-lang` ru/uz/en, labelled
     «Русский», «Oʻzbekcha», «English».
-  - **Closing:** an outside click or Escape closes it, and Escape returns focus to the button (`LJS:2663-2683`).
+  - **Closing:** an outside click or Escape closes it, and Escape returns focus to the button (`LJS:2673-2693`).
 - **Theme:** `body.hero-dark` makes the first screen dark (the comment cites an owner decision of 13.10). (*Since
   `d9bbbc696337`, landing intake:* the comment is gone; it survives in `DIFF:d9bbbc696337/index.html:44`.)
 - **Hint bar:** (*since `d9bbbc696337`, landing intake*) the header also holds the hidden hint bar `#lang-hint`
   (LND-067).
-- **Evidence:** `IDX:47-59`.
+- **Switch:** (*since `1f7feec3b575`, landing intake of 2026-12-03*) the header also holds the switch «Снять · Сдать» next to the language button (LND-070);
+  its container `div.top-end` wraps the two, and the header class is `top site-top`.
+- **Evidence:** `IDX:47-62`.
 
 #### LND-067 — Language hint bar (`#lang-hint`) · CONFIRMED
 
@@ -362,14 +416,42 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   Following a link is an ordinary navigation and stores nothing, so the bar shows again on the next visit to `/`.
 - **Layout:** one line centred under the header (76 px from the top, as wide as its content and at most the screen
   minus 32 px), its own white background over the post cloud, `#0e0e10` on the dark first screen, smaller at
-  ≤ 400 px (`CSS:61-74`).
-- **Pages:** `/uz/` and `/en/` carry the same hidden markup (`UZ:59`, `EN:59`); the path decides their language, so it
+  ≤ 400 px (`CSS:123-136`).
+- **Pages:** `/uz/` and `/en/` carry the same hidden markup (`UZ:62`, `EN:62`); the path decides their language, so it
   never shows there.
 - **Defect:** the links carry no query, so `?s=` and `utm_source` are lost (LB-LND-019).
 - **Parity:** `browser-uz` and `browser-en` (ru page with the bar), `browser-kk` (no bar), `browser-en-phone`,
   `browser-en-menu-uz` (`/uz/` without the bar) (`SCN:156-164`).
-- **Evidence:** `IDX:58`; `LJS:2536-2541`, `LJS:2657`; `CSS:61-74`; `CHG:10-11`, `CHG:16`.
+- **Evidence:** `IDX:61`; `LJS:2538-2543`, `LJS:2667`; `CSS:123-136`; `CHG:56-57`, `CHG:62`.
 - HOMI: DEC-96 — the same bar on HOMI's `/` (WP-61).
+
+#### LND-070 — Header switch «Снять · Сдать» (`nav.top-tabs`) · CONFIRMED
+
+(*Since `1f7feec3b575`, landing intake of 2026-12-03.*)
+
+- **What:** a pill of two links in the header, in `div.top-end` to the left of the language button:
+  - «Снять» (uz «Ijaraga olish», en «Rent»): `data-home-link`, class `on`, `aria-current="page"` — the landing is the
+    «rent» side; its `href` is `./` (`uz/`, `en/` on the other languages);
+  - «Сдать» (uz «Ijaraga berish», en «Rent out»): `data-owner-link`, `href="sdat-kvartiru/"` — the owners' page of
+    LND-068 (BR-LND-030);
+  - the `aria-label` «Снять или сдать» (uz «Ijaraga olish yoki berish», en «Rent or rent out»), keys `top.tabs_aria`,
+    `top.rent`, `top.rent_out`.
+- **Look:** glass capsules like the Mini App's «Список / Карта» (owner's decisions of 15 and 19 November, the comments
+  of `CSS:40-48`): a half-transparent blurred fill with a thin edge, the chosen half filled (dark on the light page,
+  white on the dark first screen, `.hero-dark .top-tabs a.on`); the language button is glass too. On a phone
+  (≤ 760 px) the switch sits exactly in the middle of the header and the language button on the right; the strip
+  `.top-end` ignores taps so the logo below stays clickable (`CSS:40-100`).
+- **Behaviour:** both links are plain links. After load and on every language change `landing.js` points «Сдать» at
+  the page of the current language and «Снять» at the landing's own home page (BR-LND-030). Neither half toggles
+  anything on the page.
+- **Pages:** `/uz/` and `/en/` carry the same nav with their own addresses and texts (`UZ:52`, `EN:52`).
+- **Parity:** no new scenario: the header, the block and the footer are in the `ru`, `uz` and `en` snapshots the DOM
+  comparison already reads, and the link addresses by language are covered by `browser-*` and `menu-lang-*`
+  (`RPT:1f7feec3b575:67-70`).
+- **Evidence:** `IDX:48-62` (the nav `IDX:51`); `LI18N top.*`; `CSS:40-100`; `LJS:2641-2649`; `CHG:35`;
+  `RPT:1f7feec3b575:15`.
+- HOMI: DEC-121 — WP-61 builds the switch, shown only while the owner cabinet is on (`owner_enabled` of
+  `GET /reference`, DEC-81); its «Сдать» leads to HOMI's own owners' page (LND-068). DEV-070.
 
 #### LND-005 — First scene: posts become one card (hero) · CONFIRMED
 
@@ -380,7 +462,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   texts are the same in every language.
 - **`s-back` layer:**
   - **`h1`:** «Аренда квартир в Ташкенте». Per the comment, the H1 is the search query (owner decision of 18.10).
-    (*Landing intake:* «Аренда и продажа квартир в Ташкенте» since `67b3942a8340` (`IDX:98`, `LI18N hero.kicker`);
+    (*Landing intake:* «Аренда и продажа квартир в Ташкенте» since `67b3942a8340` (`IDX:101`, `LI18N hero.kicker`);
     the comment was removed in `d9bbbc696337` and survives in `DIFF:d9bbbc696337/index.html:70`.)
   - **Slogan:** `p.hero-title` «Вся аренда из Telegram. В одной ленте.» (unchanged, although the h1 now names sale).
   - **Lead:** «Без повторов, рекламы и хаоса.».
@@ -389,7 +471,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
     (LND-066).
   - **Caption:** «Семь постов — одна карточка».
 - **`s-front` layer:** the phone and the steps (LND-006, LND-007).
-- **Evidence:** `IDX:62-109`.
+- **Evidence:** `IDX:65-112`.
 
 #### LND-066 — Hero count «Бесплатно · N новых квартир за сутки» (`#hero-count`) · CONFIRMED
 
@@ -404,7 +486,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 - **Texts:** `final.free`, `count.what` (plural), `count.day` / `count.week` (uz «Bepul · N ta yangi kvartira bir
   kunda», en «Free · N new apartments in the past 24 hours»).
 - **Without JS or data:** «Бесплатно» alone.
-- **Evidence:** `IDX:105`; `LJS:2236-2245`, `LJS:2066-2096`; `CSS:207-209`; `CHG:61`.
+- **Evidence:** `IDX:108`; `LJS:2236-2245`, `LJS:2066-2096`; `CSS:269-271`; `CHG:107`.
 
 #### LND-006 — Phone with the Mini App demo · CONFIRMED
 
@@ -426,7 +508,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - **Chrome:** a lock-screen wall, an iOS status bar and Telegram header buttons.
 - **Styles and texts:** `miniapp.css` (generated); texts come from `miniapp-i18n.js` through `data-t` / `data-tp`.
   Every control has `tabindex="-1"` and is inert until live mode (LND-008).
-- **Evidence:** `IDX:129-167`; `REC:31-32`, `REC:46`; `LJS:540-578`.
+- **Evidence:** `IDX:132-170`; `REC:31-32`, `REC:46`; `LJS:540-578`.
 
 #### LND-007 — «Как приложение. Прямо в Telegram.» steps · CONFIRMED
 
@@ -436,7 +518,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - «Карта» — «Цены на карте — видно, что сдаётся рядом.»
 - **Narrow screens:** a segmented progress bar `.st-bar` («Лента · Фильтры · Карта») under the phone. It is
   `aria-hidden`; the list stays available to screen readers.
-- **Evidence:** `IDX:112-120`, `IDX:169-171`.
+- **Evidence:** `IDX:115-123`, `IDX:172-174`.
 
 #### LND-008 — Live price map in the phone · CONFIRMED
 
@@ -472,24 +554,43 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   карту.», the short one «Нажмите на цену или потяните карту», and there is an arrow.
 - **Cue:** `#scroll-cue` «Листайте дальше». A tap scrolls to the lock-screen phase (LND-011), or past the scene when
   that phase is absent. This matters on phones, where a finger on the map drags the map instead of the page.
-- **Evidence:** `IDX:172-178`; `LJS:2183-2196`.
+- **Evidence:** `IDX:175-181`; `LJS:2183-2196`.
 
 #### LND-011 — Lock-screen phase at the end of scene 1 (v1 only) · CONFIRMED
 
 - **When:** only if v1 is active, `timeline-scope` and `animation-timeline: view()` are supported, and reduced motion
-  is off (`LOCK_SCENE`, `LJS:2156`). Scene 1 is then 9 200 px tall (`CSS:1235-1240`).
+  is off (`LOCK_SCENE`, `LJS:2156`). Scene 1 is then 9 200 px tall (`CSS:1342-1347`).
 - **Sequence:** after 250 px of dwell on the live map (`LOCK_DWELL`), the phone moves right and dims to a lock screen.
   Up to 4 pushes about the latest real rentals (`data/live.json`) arrive with scrolling: the first at 12 % of the
   phase, then every 17 %. They leave again when scrolling back.
 - **Left column:** «Узнавайте первым», the lead «Больше не нужно листать каналы: подходящие квартиры сами придут в
   Telegram, как только появятся.» and the counter (BR-LND-007).
-- **Evidence:** `LJS:2149-2215`; `IDX:121-128`, `IDX:156-162`.
+- **Evidence:** `LJS:2149-2215`; `IDX:124-131`, `IDX:159-165`.
+
+#### LND-072 — Line «kvadro² — сервис поиска жилья…» (`.vit-about`) · CONFIRMED
+
+(*Since `1f7feec3b575`, landing intake of 2026-12-03.*)
+
+- **Where:** `p.vit-about`, the first child of the showcase's `.vit-wrap`, above the showcase head «Квартиры прямо
+  сейчас» (LND-065).
+- **Text** (`about.line`, three languages): ru «**kvadro²** — сервис поиска жилья: объявления об аренде и продаже из
+  Telegram-каналов в одном месте, квартиры от хозяев — отдельно. На сайте, в Telegram-боте @KvadroAppBot и в
+  приложении.»; uz «**kvadro²** — uy qidirish xizmati: Telegram kanallaridagi ijara va sotuv eʼlonlari bir joyda, uy
+  egasidan kvartiralar alohida. Saytda, Telegram-bot @KvadroAppBot va ilovada.»; en «**kvadro²** is a home search
+  service: rental and sale listings from Telegram channels in one place, with owner listings kept separate. On the
+  website, in the Telegram bot @KvadroAppBot and in the app.» The bot name is plain text, not a link.
+- **Look:** centred, at most 860 px wide, 21–30 px, weight 500, 56 px below (`CSS:353-354`); the same file gives the
+  shared pill `.kick` to the hero kicker and the block's kicker (`CSS:275-280`).
+- **Evidence:** `IDX:188`, `UZ:189`, `EN:189`; `LI18N about.line`; `CSS:353-354`; `CHG:37`; `RPT:1f7feec3b575:18`.
+- HOMI: WP-61 writes the line in HOMI's own words, naming HOMI's bot (`25` §2, rule 5); it is not shown with legacy's
+  wording.
 
 #### LND-065 — Showcase «Квартиры прямо сейчас» (`#vit`) · CONFIRMED (client) / DOCUMENTED_ONLY (data producer)
 
 (*Since `67b3942a8340`, landing intake.*)
 
 - **Where:** `section.vit#vit`, a white block right after the dark scene and before «Узнавайте первым».
+- **Line above the head:** (*since `1f7feec3b575`, landing intake of 2026-12-03*) `p.vit-about`, the first element of the block (LND-072).
 - **Head:** `h2` «Квартиры прямо сейчас» and the lead «Свежие квартиры из Telegram-каналов, без повторов». With data
   the lead becomes «N новых квартир за сутки — из Telegram-каналов, без повторов» (`vit.lead.n`, BR-LND-026).
 - **Deal switch:** «Снять» / «Купить» (`data-vdeal` `rent` / `sale`, `aria-pressed`, group «Что ищете»). It changes the
@@ -516,13 +617,13 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   owners}`; the code reads only `districts`), loaded two screens ahead (BR-LND-024, §1.5).
 - **Without JS:** the form is a plain GET form to `arenda/tashkent/` with the fields `d`, `rooms`, `max` and
   `owners`, so the district travels as `?d=` rather than in the path. On `/uz/` and `/en/` the `action` stays
-  `arenda/tashkent/`, because the generator rewrites links but not form actions (`UZ:199`, `EN:199`): a search there
+  `arenda/tashkent/`, because the generator rewrites links but not form actions (`UZ:203`, `EN:203`): a search there
   without JS lands in the ru section. What the SEO page does with `d=` is unknown (Q-SEO-022). The row is empty and
   hidden, and the district links have no counts. Recorded here as a no-JS defect; it has no `LB` id.
 - **Data safety:** unlike the rest of the file (`LJS:1-2`), the card is built through `innerHTML` with data values in
   it (LB-LND-017).
 - **Parity:** `vit-sale`, `vit-sale-uz-phone`, `vit-search`, `vit-sheet-phone` (`SCN:143-155`).
-- **Evidence:** `IDX:183-280`; `LJS:2334-2516`; `CSS:278-436`; `LI18N vit.*`; `REC:52`, `REC:71-82`; `CHG:59-60`;
+- **Evidence:** `IDX:186-284`; `LJS:2334-2518`; `CSS:350-511`; `LI18N vit.*`; `REC:52`, `REC:71-84`; `CHG:105-106`;
   `RPT:67b3942a8340:11-13`, `RPT:67b3942a8340:24-28`, `RPT:67b3942a8340:38-41`.
 - HOMI: DEC-95 — WP-61 builds the whole showcase; a card opens the listing in HOMI's Mini App (`l_<number>-web`), the
   search and the districts open its feed with the filter (DEV-067, WP-62); the counts come from `GET /landing/live` →
@@ -533,7 +634,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 - **What:** a standalone grey block with the same heading and lead, a lock-screen phone (390 × 844 points, scaled) and
   the counter `#live-count`.
   - **When shown:** CSS hides it where the lock phase of LND-011 runs, so it serves v2, reduced motion and browsers
-    without scroll timelines (`CSS:1239`).
+    without scroll timelines (`CSS:1346`).
   - **v2:** the phone is bigger and cropped from the top (`lcrop`). The dark scene above slides away with a parallax
     of up to 260 px (`LJS:1813-1834`). (*Since `67b3942a8340`, landing intake:* the lag is measured from the block
     right after the scene, `story.nextElementSibling`, which is now the showcase and no longer this block;
@@ -544,7 +645,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - **Ages:** relative to the snapshot time and refreshed every 30 s.
   - **Without JS:** one example push stays: «kvadro² · только что · 2-комн. квартира · Мирабад · $600/мес · −23% к
     рынку» (BR-LND-014).
-- **Evidence:** `IDX:282-315`; `LJS:1943-2144`.
+- **Evidence:** `IDX:286-319`; `LJS:1943-2144`.
 
 #### LND-013 — «Хозяин ◐ Риелтор» switch · CONFIRMED
 
@@ -564,7 +665,28 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   On phones each set scrolls sideways.
 - **Data:** static cards and photos (`img/own-*.webp`, `img/ag-*.webp`). Card parameters are re-rendered per language
   from `data-params` (`2,60,1,7` → «2‑комн. · 60 м² · 1/7 эт.»).
-- **Evidence:** `IDX:317-373`; `LJS:81-128`, `LJS:2600-2604`.
+- **Evidence:** `IDX:321-377`; `LJS:81-128`, `LJS:2602-2606`.
+
+#### LND-071 — Block «Хозяевам» (`section.own`) · CONFIRMED
+
+(*Since `1f7feec3b575`, landing intake of 2026-12-03.*)
+
+- **Where:** `section.wrap.own`, between «Хозяин ◐ Риелтор» (LND-013) and «Сразу видно, где дешевле рынка»
+  (LND-014), labelled by its `h2` (`aria-labelledby="own-title"`).
+- **Left:** the pill `p.own-kicker.kick` «Хозяевам» (`own.kicker`), `h2` «Сдаёте квартиру сами?» (`own.h2`), the text
+  «Разместите её у нас бесплатно. Жильцы откликнутся в боте, а номер увидят только те, кому вы его дадите.»
+  (`own.text`) and the black button `a.own-btn` «Сдать квартиру» (`own.cta`, `data-owner-link`, `href`
+  `sdat-kvartiru/`; BR-LND-030).
+- **Right:** a white card of two facts: «×11» with «во столько раз чаще в приложении звонят по квартирам хозяев, чем по
+  квартирам риелторов» (`own.calls`) and «40% Радаров аренды настроены «без риелторов»» (`own.radars`).
+- **The figures have no data behind them:** both are fixed text of the markup and of `landing-i18n.js` in all three
+  languages; nothing in `live.json` or the pins files feeds them, and nothing says where they were measured or when.
+- **Layout:** two columns (1.2 : 1) on a wide screen, one column on a phone with a full-width button (`CSS:692-719`).
+- **Pages:** `/uz/` and `/en/` carry the block with their own texts and address (`UZ:380-393`, `EN:380-393`).
+- **Evidence:** `IDX:379-392`; `LI18N own.*`; `CSS:692-719`; `CHG:36`; `RPT:1f7feec3b575:16-17`.
+- HOMI: DEC-121 — WP-61 builds the block, shown only while the owner cabinet is on. DEC-124 — it shows legacy's
+  figures ×11 and 40 % as they are; they are kvadro's measurements, not HOMI's, and the block does not say where they
+  come from. DEV-070.
 
 #### LND-014 — «Сразу видно, где дешевле рынка» savings block · CONFIRMED
 
@@ -579,7 +701,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 - **Data:** `medians` and `bargains_week` of `data/pins-rent.json`. Until the data arrives, hard-coded fallback
   medians are used (BR-LND-008, BR-LND-009).
 - **Bug:** the prod data of 2026-11-08 made it render point medians as districts (LB-LND-004).
-- **Evidence:** `IDX:375-391`; `LJS:2256-2333`; `LI18N pc.*`.
+- **Evidence:** `IDX:394-410`; `LJS:2256-2333`; `LI18N pc.*`.
 
 #### LND-015 — FAQ «Вопросы» · CONFIRMED
 
@@ -602,7 +724,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   (`faq.a2`; `DIFF:67b3942a8340/landing-i18n.js:23-38`). The answer to «Вы видите мои данные?» contradicts the
   privacy policy since `b1b9a919ecc4` (LND-003).
 - **No `FAQPage` JSON-LD.**
-- **Evidence:** `IDX:393-411` (`faq.q0` at `IDX:397`, `faq.q9` at `IDX:408`); `LI18N faq.*` (21 keys).
+- **Evidence:** `IDX:412-430` (`faq.q0` at `IDX:416`, `faq.q9` at `IDX:427`); `LI18N faq.*` (21 keys).
 
 #### LND-016 — Final block · CONFIRMED
 
@@ -615,7 +737,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   error correction M, byte mode. **Decoded content: `https://t.me/KvadroAppBot`**: no `start` payload
   (LB-LND-007).
 - **Phone:** no QR, button only.
-- **Evidence:** `IDX:413-428`; `LJS:2216-2235`, `LJS:2247-2254`; decode of
+- **Evidence:** `IDX:432-447`; `LJS:2216-2235`, `LJS:2247-2254`; decode of
   `$KVADRO_ROOT/demo/landing/site/img/qr-bot.svg`.
 
 #### LND-017 — Footer row · CONFIRMED
@@ -631,7 +753,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   language buttons and Instagram as an icon link (`aria-label` «Instagram»). «Поддержка» moved to the column «О
   сервисе» (LND-018).
 - **Wordmark:** a large «kvadro²» at the bottom (`aria-hidden`).
-- **Evidence:** `IDX:489-502` (OpenStreetMap link `IDX:491`, Instagram `IDX:499`), `IDX:503`; `LJS:2638`.
+- **Evidence:** `IDX:514-527` (OpenStreetMap link `IDX:516`, Instagram `IDX:524`), `IDX:528`; `LJS:2640`.
 
 #### LND-018 — Footer SEO link blocks · CONFIRMED
 
@@ -648,12 +770,18 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - «Цены»: the rent index and sale prices;
   - «О сервисе»: «Что такое kvadro² и как он работает» `o-servise/` (new, LND-069) and «Поддержка».
 
+  - (*since `1f7feec3b575`, landing intake of 2026-12-03*) a fifth column, `nav.foot-col.foot-own`, after the four above: «Хозяевам» (uz «Uy egalariga», en «For
+    owners») with one link, «Сдать квартиру» (uz «Kvartirani ijaraga berish», en «List your apartment»), marked
+    `data-owner-link` (BR-LND-030). On a phone (≤ 760 px) the column spans the whole row (`CSS:837`); the grid has five
+    columns above 1 000 px (`CSS:801`). The link is not a SEO link: it leads to the owners' page (LND-068).
+
   The uz/en pages rewrite the new slugs (`maklersiz/`, `by-owner/`; `uz/haqida/`, `en/about/`). By-owner pages for
   sale are not among the page types of §2.1, which knows them for rent only; whether
   `prodazha/tashkent/bez-posrednikov/` and its uz/en variants exist is unknown (Q-SEO-022). With the showcase
   (LND-065) the page now links `arenda` 34, `prodazha` 4, `novostrojki` 1 and `o-servise` 1 times, and `uz/…` and
-  `en/…` 40 times each (`REL outLinks`; the release reports give the same figures, `RPT:65998117d6ec:15-17`). The
-  table and the counts below are of `c63da0e3476a`.
+  `en/…` 40 times each (`REL outLinks`; the release reports give the same figures, `RPT:65998117d6ec:15-17`). *Since
+  `1f7feec3b575`:* `sdat-kvartiru` 3 more, and `uz/…` and `en/…` 43 each (the three owners' links carry the prefix; `REL
+  outLinks`, `RPT:45883ce0211e:50-51`). The table and the counts below are of `c63da0e3476a`.
 - **Links:**
 
   | Nav | ru links | uz / en prefix |
@@ -668,8 +796,10 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   by the script to addresses from the site root at load and on every switch, so they do not break; the footer's do.)
 - **Counts in the prod fingerprint:** `arenda` 20, `prodazha` 3, `novostrojki` 1, `uz` 24, `en` 24 (`REL outLinks` of
   `c63da0e3476a`).
-- **Evidence:** `IDX:432-488`; `UZ` and `EN` footers (`UZ:433-489`, `EN:433-489`).
-- HOMI: WP-61 leaves these link blocks out; the SEO pages they lead to come in Wave 3 (DEC-38).
+- **Evidence:** `IDX:451-513` (the fifth column `IDX:507-512`); `UZ` and `EN` footers (`UZ:452-514`, `EN:452-514`; the
+  fifth column `UZ:508-513`, `EN:508-513`); `CHG:37`.
+- HOMI: WP-61 leaves these link blocks out; the SEO pages they lead to come in Wave 3 (DEC-38). The column «Хозяевам»
+  is not among them: DEC-121 builds it, shown only while the owner cabinet is on (LND-070).
 
 #### LND-019 — Floating QR (desktop) · CONFIRMED
 
@@ -679,7 +809,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 - **Morph:** when the final block is more than half visible, the card expands into the final block's QR panel. Text
   fades in after it, and the card collapses back when the block leaves. It is computed per frame, with a timer
   fallback for background tabs. Closing hides it for the rest of the page view.
-- **Evidence:** `IDX:506-512`; `LJS:248-333`.
+- **Evidence:** `IDX:531-537`; `LJS:248-333`.
 
 #### LND-020 — Dock (sticky bottom CTA) · CONFIRMED
 
@@ -690,7 +820,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - when the final block (its own CTA or QR) is visible.
 - **v2:** shown only after the first-screen button has scrolled away and nothing of the phone is underneath.
 - **Height:** measured from the real button height, because of iOS toolbar behaviour.
-- **Evidence:** `IDX:514-519`; `LJS:196-248`.
+- **Evidence:** `IDX:539-544`; `LJS:196-248`.
 
 ### 1.4 Behaviours
 
@@ -773,7 +903,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 - (*Since `d9bbbc696337`, landing intake:*) **Browser language:** no longer translates `/`; it only decides whether
   the hint bar shows (BR-LND-004, BR-LND-029). `?lang=` and a stored choice still translate `/` in the page.
 - **Defects:** LB-LND-001, LB-LND-002 (both partly fixed by legacy since the audit), LB-LND-019.
-- **Evidence:** `LJS:2520-2684`; parity scenarios `browser-uz`, `browser-en`, `browser-kk`, `browser-en-phone`,
+- **Evidence:** `LJS:2522-2694`; parity scenarios `browser-uz`, `browser-en`, `browser-kk`, `browser-en-phone`,
   `browser-en-menu-uz`, `query-lang-en`, `stored-lang-uz`, `menu-lang-uz`, `menu-lang-en-from-uz` (`SCN:156-168`).
 
 #### LND-028 — Client-side texts, plurals and numbers · CONFIRMED
@@ -792,9 +922,13 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   `vit.*`, four `foot.*` (`foot.rent.owners`, `foot.sale.owners`, `foot.about`, `foot.about.what`), `faq.q0` / `a0`
   and `faq.q9` / `a9`; none removed; `meta.title`, `meta.desc`, `hero.kicker`, `faq.a2` and `foot.map` changed
   (`DIFF:67b3942a8340/landing-i18n.js`). Counted by parsing the JSON after `window.LANDING_TEXTS =` as text, without
-  running the file; a count of the key lines of the ru object (`LI18N` lines 10-168) gives the same 146. The Mini App
-  texts are unchanged at 188.)
-- **Evidence:** `LJS:6-24`, `LJS:49-59`, `LJS:2560-2604`; `LI18N`; `MI18N`.
+  running the file; a count of the key lines of the ru object (`LI18N` lines 10-167, before the 12 keys) gives the same 146. The Mini App
+  texts are unchanged at 188. *Since `1f7feec3b575`, landing intake of 2026-12-03:* 158 landing keys per language, again
+  complete in all three: the 146 plus 12 — `about.line`, `top.tabs_aria`, `top.rent`, `top.rent_out`, `own.kicker`,
+  `own.h2`, `own.text`, `own.cta`, `own.calls`, `own.radars`, `foot.owners` and `foot.owners.list` (`CHG:39`;
+  `RPT:1f7feec3b575:28`); counted the same way, the key lines of each language object (`LI18N` lines 10-179 for ru) give
+  158.)
+- **Evidence:** `LJS:6-24`, `LJS:49-59`, `LJS:2562-2606`; `LI18N`; `MI18N`.
 
 #### LND-029 — Server-side localisation of `/uz/` and `/en/` · CONFIRMED (output) / DOCUMENTED_ONLY (mechanism)
 
@@ -808,7 +942,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 
 - **Landing buttons:** every `[data-bot-link]` anchor gets `?start=s_web[_<tag>][--v<visit>]` (BR-LND-001). There are
   four of them: hero, final, dock, and the radar «+» inside the phone. (*Landing intake:* the markup has three such
-  anchors, hero `IDX:101`, final `IDX:418` and dock `IDX:515`; the phone's radar «+» and its bot button are `.m-bot`
+  anchors, hero `IDX:104`, final `IDX:437` and dock `IDX:540`; the phone's radar «+» and its bot button are `.m-bot`
   buttons that open the first tagged link, `LJS:1031-1034`, BR-LND-016. No release changed this.)
 - **SEO and other bot links:** `stats.js` tags other bot links that carry `s_…` payloads at click time (BR-LND-003).
 - **Listing links:** Mini App deep links inside the demo come from the data (`startapp=l_<id>-web`) and are not
@@ -836,7 +970,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
 - **Events:** the landing sends no custom events (no `posthog.capture` in `landing.js`). Every event comes from
   PostHog: `$pageview`, `$pageleave`, `$autocapture`, `$rageclick`, web vitals, heatmaps.
 - **Errors:** errors are not posted to `/api/events`; that is Mini App behaviour only.
-- **Evidence:** `STJ:1-55`; `REC:34`, `REC:83`; `PRV:43`.
+- **Evidence:** `STJ:1-55`; `REC:34`, `REC:88`; `PRV:43`.
 
 #### LND-032 — Landing data snapshot loading · CONFIRMED (client) / DOCUMENTED_ONLY (producer, schedule)
 
@@ -858,7 +992,7 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   removed, `DIFF:d9bbbc696337/index.html:58`, `:119`, `:153`, `:181`; `DATA_V` and its JS comment are unchanged,
   `LJS:64-66`.)
 - **Contract:** §1.5.
-- **Evidence:** `LJS:61-75`; `REC:69-76`, `REC:85-96`; `FIX/*.json`.
+- **Evidence:** `LJS:61-75`; `REC:69-78`, `REC:90-101`; `FIX/*.json`.
 
 #### LND-033 — Landing head metadata and structured data · CONFIRMED
 
@@ -878,6 +1012,20 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
     сервис поиска жилья в Узбекистане: аренда и продажа квартир…»), `slogan`, `areaServed` Uzbekistan and `sameAs`
     with the bot and Instagram; the uz/en pages keep the ru JSON-LD (`IDX:24-29`; the comment added in `67b3942a8340` named it «для
     поисковиков и ИИ-ассистентов»; removed in `DIFF:d9bbbc696337/index.html:21`).
+  - (*since `1f7feec3b575`, landing intake of 2026-12-03*) **Logo:** the `ImageObject` now points at `https://kvadro.app/logo-512.png` (`url` and `contentUrl`,
+    512 × 512, caption «kvadro² — логотип»), a new file of 5 228 bytes next to `icon-512.png` (`IDX:26`; `CHG:41`;
+    `RPT:1f7feec3b575:20`).
+  - (*Since `45883ce0211e` and `d82e3a08283c`, landing intake of 2026-12-03:*) **`sameAs`** grows by release, always on
+    `/` and in the server's `/uz/` and `/en/` (`IDX:26`, `UZ:27`, `EN:27`; the parity run never sees a `<script>`, so
+    the three files were compared byte for byte, `RPT:45883ce0211e:84-86`):
+    - since `67b3942a8340`: `https://t.me/KvadroAppBot`, `https://www.instagram.com/kvadro.app/`;
+    - `45883ce0211e` adds `https://www.crunchbase.com/organization/kvadro%C2%B2`,
+      `https://www.linkedin.com/company/kvadro-app/`, `https://www.f6s.com/kvadro` and
+      `https://www.wikidata.org/wiki/Q142289727` (`CHG:22`; `RPT:45883ce0211e:12-18`);
+    - `d82e3a08283c` adds `https://www.youtube.com/@kvadroapp` at the end (`CHG:10`; `RPT:d82e3a08283c:8-9`).
+    These are legacy's own profiles; the rest of the JSON-LD did not change.
+  - HOMI: the brand rule (`25` §2, rule 5) — HOMI's `sameAs` lists HOMI's own profiles from a configuration list,
+    empty until the product owner names them (no `sameAs` property while it is empty); the logo is HOMI's own.
 - **Icons and manifest:** `logo.svg`, `favicon-32.png`, `apple-touch-icon.png`, `site.webmanifest`. (*Since
   `65998117d6ec`, landing intake:* plus `<link rel="icon">` for `favicon-48.png`, `favicon-96.png` and `icon-192.png`
   on every page, `IDX:30-36`; `favicon.ico` exists since `67b3942a8340` but no page links it.)
@@ -903,7 +1051,10 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   stamps the files in prod is unknown (Q-LND-001).
 - (*Since `d9bbbc696337`, landing intake:*) **Privacy hash:** the privacy inline script changed, so its `sha256` in
   the header changed; the `index.html` script and its hash did not (`RPT:d9bbbc696337:17-20`). The header is otherwise
-  the same. Current stamps: `landing.css?v=29641b6b56`, `landing.js?v=949ee9159b` (`REL pages`).
+  the same. Current stamps: `landing.css?v=29641b6b56`, `landing.js?v=949ee9159b` (`REL pages`). (*Since `1f7feec3b575`, landing intake
+  of 2026-12-03:* `landing.css?v=bc2fa8296f`, `landing-i18n.js?v=7bf4fbdd30`, `landing.js?v=e9f0005a97` (`IDX:45`, `IDX:548-549`;
+  `CHG:46`); the CSP and the inline scripts did not change in the three releases, `csp.changed` is empty
+  (`RPT:1f7feec3b575:43`).)
 - **Evidence:** `REL csp`, `REL pages`; `REC:65-68`; `$KVADRO_ROOT/demo/landing/README.md:38`.
 
 #### LND-035 — `robots.txt`, manifest, icons, og images · CONFIRMED
@@ -918,6 +1069,8 @@ audit's `fileCount 35` and data `fileCount 319` were of `c63da0e3476a`.)
   - `start_url` and `scope` `./`, `display: browser`;
   - colours `#0e0e10`;
   - icons 192 and 512.
+- (*Landing intake of 2026-12-03:*) `logo-512.png` is a new file (512 × 512 PNG, SVN r43) used only by the JSON-LD
+  logo (LND-033); the page head does not link it (`CHG:41`).
 - (*Landing intake:*) `robots.txt` and the manifest are unchanged in all four releases; the manifest's name still
   says «вся аренда», though the page now names sale. Icons and og images: LND-033.
 - **Evidence:** `$KVADRO_ROOT/demo/landing/site/robots.txt:1-10`;
@@ -976,7 +1129,7 @@ These parameters are public on prod (LB-LND-015).
 - **What:** on prod, Cloudflare rewrites the `mailto:` links of `privacy.html` (12 replacements) and of the
   methodology page into `/cdn-cgi/l/email-protection#…` and injects `email-decode.min.js`. The mirror keeps the
   original `mailto:`.
-- **Evidence:** `REC:107-109`; `SEO:378`; `RPT:b1b9a919ecc4:33` (the fingerprint of `c63da0e3476a` noted it in `REL
+- **Evidence:** `REC:112-114`; `SEO:378`; `RPT:b1b9a919ecc4:33` (the fingerprint of `c63da0e3476a` noted it in `REL
   notes`; the current one has no notes).
 
 ### 1.5 Landing data contract (as read by `landing.js`)
@@ -993,8 +1146,8 @@ District codes in the data use underscores (`mirzo_ulugbek`), while URL slugs us
 `LJS:2102`, `LJS:2165`, `LJS:2229`, `LJS:2317-2324`. (*Landing intake:* the code copes with the `null` fields — the
 facts line is shorter without a floor (`liveFacts`, `vitCard`), the map card keeps the landmark `point` without a
 district (`liveWhere`), the showcase card then has no place, and the demo's district filter drops such pins:
-`LJS:595-611`, `LJS:2383-2388`; `REC:71-76`; `RPT:b1b9a919ecc4:26-30`, `RPT:d9bbbc696337:24-25`; `CHG:19`,
-`CHG:36`.)
+`LJS:595-611`, `LJS:2385-2390`; `REC:71-78`; `RPT:b1b9a919ecc4:26-30`, `RPT:d9bbbc696337:24-25`; `CHG:65`,
+`CHG:82`.)
 
 HOMI: since the landing intake the contract has `GET /landing/live` → `showcase: {rent: [{district_code, count}],
 sale: [...]}` (legacy's `total` and `owners` are not carried) and allows `floor: null` in `GET /landing/pins`, on
@@ -1012,7 +1165,16 @@ results of `browser-uz` and `browser-en` (now the ru page with the hint bar) and
 changed with `d9bbbc696337` (`SCN:156-158`, `SCN:173-174`). The phone scenarios of the full version send their own
 `resize` first (`resized`, `SCN:85-91`), and Chrome's connection type is pinned to 4G, so lazy showcase photos load the
 same on both sides (`RPT:67b3942a8340:66-83`). The fixtures behind them are the 2026-11-12 snapshot: they have no pin
-with a `null` district or floor, so no scenario covers that case (`RPT:b1b9a919ecc4:26-30`).)
+with a `null` district or floor, so no scenario covers that case (`RPT:b1b9a919ecc4:26-30`).
+*Landing intake of 2026-12-03:* still 47. `svn log -r 40:46` on `tools/parity` lists only the baseline copies of
+`tools/parity/original/`; `scenarios.mjs` was last changed at r34. The three releases brought no scenario, and say so:
+the new header, block and footer are in the snapshots the DOM comparison already reads, the owners' addresses by
+language are covered by `browser-*` and `menu-lang-*`, and the privacy text by `privacy-*` (`RPT:1f7feec3b575:66-70`;
+`CHG:48`, `CHG:59`). The first parity run of `45883ce0211e` was 46/47 — `ru-desktop`, the live map card in the phone
+showed a pin photo `src` instead of the history placeholder, texts equal; two repeats and the run after the
+promotion were 47/47, and the cause was not found (`RPT:45883ce0211e:70-88`; `CHG:28`). Parity does not read
+`<script>` (JSON-LD) at all. The fixtures were not updated: they have no `floor: null` and have `floors_total: null` on
+4 rent pins (`RPT:45883ce0211e:35-46`).)
 
 | Group | Scenarios | Covers |
 | ----- | --------- | ------ |
@@ -1026,7 +1188,7 @@ with a `null` district or floor, so no scenario covers that case (`RPT:b1b9a919e
 | Attribution | `source-tag` (`/?s=Insta_1`); (*since `67b3942a8340`*) `source-tag-chatgpt` (`/?utm_source=chatgpt.com`) (2) | BR-LND-001 |
 | Privacy | `privacy-ru`, `privacy-uz` (`?lang=uz`), `privacy-en-browser`, `privacy-stored-uz` (4) | LND-003, BR-LND-020 |
 
-Evidence: `SCN:94-179`; `CHG:13`, `CHG:65`; `RPT:d9bbbc696337:35-37`.
+Evidence: `SCN:94-179`; `CHG:59`, `CHG:111`; `RPT:d9bbbc696337:35-37`; `RPT:1f7feec3b575:66-70`.
 
 ## 2. SEO pages
 
@@ -1034,7 +1196,7 @@ Evidence: `SCN:94-179`; `CHG:13`, `CHG:65`; `RPT:d9bbbc696337:35-37`.
 
 - **What the sitemap holds:** `sitemap.xml` holds 1 012 URLs: the landing ×3, `privacy.html` and 1 008 SEO pages, 336
   per language. Every URL has `<lastmod>` (dates from 3 to 8 November) and `xhtml:link` alternates for ru/uz/en plus
-  `x-default` (= ru) (`SEO:46-47`). `REC:77` says «около 1020», an approximation; the parse in `seo-pages.md` is the
+  `x-default` (= ru) (`SEO:46-47`). `REC:79` says «около 1020», an approximation; the parse in `seo-pages.md` is the
   better figure.
 - **Pages per language:**
 
@@ -1432,7 +1594,7 @@ All `CONFIRMED` from the production files.
     (`LJS:36-38`).
   - **Applied to:** every `[data-bot-link]` anchor at script start, as `href = href.split("?")[0] + "?start=" + START`.
   - **Length:** at most 59 characters, within Telegram's 64.
-  - *Evidence:* `LJS:26-47`; parity `source-tag-chatgpt`; `CHG:69`.
+  - *Evidence:* `LJS:26-47`; parity `source-tag-chatgpt`; `CHG:115`.
 - **BR-LND-002** · `CONFIRMED` — Visit id.
   - **Generation:** 10 characters from `[a-z0-9]`, from `crypto.getRandomValues` (fallback `Math.random`) with
     `byte % 36`.
@@ -1452,13 +1614,13 @@ All `CONFIRMED` from the production files.
   4. browser languages in order: `uz` or `ru` → that language; `kk`, `ky`, `tg`, `tk`, `be` → `ru`; `en` only if none
      of those appears anywhere in the list; otherwise `ru`.
 
-  The path takes priority over a stored choice. *Evidence:* `LJS:2525-2557`.
+  The path takes priority over a stored choice. *Evidence:* `LJS:2527-2559`.
 
   (*Since `d9bbbc696337`, landing intake:* step 4 no longer picks the language. After steps 1–3 the page is `ru`;
   the browser languages, by the same rule (`langFromBrowser`), only decide whether the hint bar shows (BR-LND-029).
   Steps 1 and 3 still translate `/` in the page under the ru canonical. The code's reason: Google's crawler browses in
-  English and would see the ru page translated, as a copy of `/en/` (`LJS:2536-2538`). Evidence: `LJS:2527-2542`;
-  `CHG:16`, `CHG:24`; parity `browser-en`, `browser-kk`.)
+  English and would see the ru page translated, as a copy of `/en/` (`LJS:2538-2540`). Evidence: `LJS:2529-2544`;
+  `CHG:62`, `CHG:70`; parity `browser-en`, `browser-kk`.)
   - HOMI: DEC-96 — the same order, with `?lang=` and the stored choice answered by a redirect to `/uz/` or `/en/`
     instead of a translation in the page.
 - **BR-LND-005** · `CONFIRMED` — Language switch.
@@ -1467,8 +1629,8 @@ All `CONFIRMED` from the production files.
     and dropping `lang`.
   - **Storage:** stores the choice.
   - **Links:** sets the privacy link `privacy.html[?lang=…]` and the logo link `./` or `<lang>/`.
-  - (*Since `d9bbbc696337`, landing intake:*) **Hint bar:** hides it (`LJS:2657`).
-  - *Evidence:* `LJS:2614-2661`.
+  - (*Since `d9bbbc696337`, landing intake:*) **Hint bar:** hides it (`LJS:2667`).
+  - *Evidence:* `LJS:2616-2671`.
 - **BR-LND-006** · `CONFIRMED` — Plurals and numbers.
   - **Plurals:**
     - ru: three forms (`n%10==1 && n%100!=11` → one; `2..4` except `12..14` → few; otherwise many);
@@ -1517,7 +1679,7 @@ All `CONFIRMED` from the production files.
   - **Deal switch:** switching between rent and sale resets the price.
   - **Display-only:** sale, zones, metro, housing, term and tenants.
   - **Rooms chips:** one value is exact, a second value gives a range, repeating a value or «Любые» resets.
-  - *Evidence:* `LJS:648-664`, `LJS:1052-1173`; `IDX:144-146`.
+  - *Evidence:* `LJS:648-664`, `LJS:1052-1173`; `IDX:147-149`.
 - **BR-LND-012** · `CONFIRMED` — Price tone on pins, cards and pushes. The server sends `delta` (%) and `tone`.
   - **No tone:** `null` or missing → no market line.
   - **`same` or `mixed`:** «≈ рынок».
@@ -1579,7 +1741,7 @@ All `CONFIRMED` from the production files.
   - (*Since `d9bbbc696337`, landing intake:*) **Order now:** `?lang=`, then `kv-landing-lang`, else `ru`; the browser
     language plays no part and there is no hint bar on this page. **Home links now:** `uz/` or `en/` (the comment: «не
     /?lang=: копии русской главной для поиска»). Parity `privacy-en-browser` expects the ru text.
-  - *Evidence:* `PRV:166-186` (`PRV:173-177`, `PRV:181-184`); `CHG:17`.
+  - *Evidence:* `PRV:175-195` (`PRV:182-186`, `PRV:190-193`); `CHG:63`.
 - **BR-LND-021** · `CONFIRMED` — Browser theme colour.
   - **Rule:** `#0e0e10` while the dark first scene is under the toolbar, `#ffffff` afterwards.
   - *Evidence:* `LJS:239-244`.
@@ -1605,7 +1767,7 @@ All `CONFIRMED` from the production files.
     at load, which rewrites the form's `action`, the row link and the district links to addresses from the site root.
   - **No data:** no pins → no cards (the empty row is hidden); no `live.json` or no `showcase` → no district numbers
     and the plain lead. The search and the district links work either way.
-  - *Evidence:* `LJS:2418-2456`, `LJS:2505-2515`, `LJS:2614-2618`; `CSS:339`.
+  - *Evidence:* `LJS:2420-2458`, `LJS:2507-2517`, `LJS:2616-2620`; `CSS:414`.
 - **BR-LND-025** · `CONFIRMED` — Showcase cards (*since `67b3942a8340`, landing intake*).
   - **Selection:** the pins of the current deal that have a `photo`, sorted by `age_min` ascending, the first 10
     (`VIT_CARDS`).
@@ -1620,7 +1782,7 @@ All `CONFIRMED` from the production files.
     unlike the map card), then the age: `age_min` plus the minutes from `live.json → now` to the visitor's clock,
     formatted as in BR-LND-013 (LB-LND-018).
   - **Accessible name:** «price, facts, place».
-  - *Evidence:* `LJS:2372-2412`, `LJS:2341`.
+  - *Evidence:* `LJS:2374-2414`, `LJS:2343`.
 - **BR-LND-026** · `CONFIRMED` (address) — Showcase search, district links and lead (*since `67b3942a8340`, landing
   intake*).
   - **Section:** per deal and language — rent `arenda` / `uz/ijara` / `en/rent`, sale `prodazha` / `uz/sotuv` /
@@ -1637,23 +1799,23 @@ All `CONFIRMED` from the production files.
     `showcase.<deal>.districts.<code>`, nothing when it is missing or 0. The row link is the section's city page.
   - **Lead:** «{n} {what} {when} — из Telegram-каналов, без повторов» (`vit.lead.n`) with the count of BR-LND-007,
     else «Свежие квартиры из Telegram-каналов, без повторов».
-  - *Evidence:* `LJS:2338-2340`, `LJS:2349-2371`, `LJS:2425-2439`, `LJS:2457-2465`; parity `vit-search`
+  - *Evidence:* `LJS:2338-2342`, `LJS:2351-2373`, `LJS:2427-2441`, `LJS:2459-2467`; parity `vit-search`
     (`SCN:147-153`).
 - **BR-LND-027** · `CONFIRMED` — Showcase phone sheet (*since `67b3942a8340`, landing intake*).
   - **Where:** at widths ≤ 760 px the pill replaces the form.
   - **Open:** the pill opens the sheet (`#vit.open`); `html.vit-lock` stops the page from scrolling;
     `history.pushState({vit: 1})` adds a history step; after 60 ms the focus goes to the form itself (`tabindex=-1`,
-    no scroll), and Tab moves through the fields. The dock (LND-020) hides while the sheet is open (`CSS:431-434`).
+    no scroll), and Tab moves through the fields. The dock (LND-020) hides while the sheet is open (`CSS:506-509`).
   - **Close:** Back (`popstate`), Escape, the cross, a tap on the backdrop, or the viewport growing past 760 px. A
     close other than Back calls `history.back()` when the current history state is the sheet's. The focus returns to
     the element that opened it.
-  - *Evidence:* `LJS:2466-2496`; parity `vit-sheet-phone`.
+  - *Evidence:* `LJS:2468-2498`; parity `vit-sheet-phone`.
 - **BR-LND-028** · `CONFIRMED` — Hero count (*since `67b3942a8340`, landing intake*).
   - **Data:** `live.json`, requested at once when the script starts, not when the block comes near.
   - **Rule:** BR-LND-007 — `day ≥ 100` → «N новых квартир за сутки»; else `week ≥ 100` → «… за неделю»; else the
     count part stays hidden and «Бесплатно» stands alone. It counts up over 1.2 s, except under reduced motion.
   - **Language:** re-rendered on every language application.
-  - *Evidence:* `LJS:2236-2245`, `LJS:2066-2096`, `LJS:2627`.
+  - *Evidence:* `LJS:2236-2245`, `LJS:2066-2096`, `LJS:2629`.
 - **BR-LND-029** · `CONFIRMED` — Language hint bar (*since `d9bbbc696337`, landing intake*).
   - **Shows** when `pickLang` falls through `?lang=`, the path and a valid stored choice, and
     `langFromBrowser(navigator.languages || [navigator.language])` is not `ru`: the first of `uz`, `ru` or a
@@ -1662,8 +1824,26 @@ All `CONFIRMED` from the production files.
   - **Never shows** on `/uz/`, `/en/`, with a valid `?lang=` (also `ru`) or with a valid stored choice.
   - **Hides** on a language choice in the menu or the footer; nothing else hides it.
   - **Links:** plain `uz/` and `en/`, without the current query or hash (LB-LND-019); following one stores nothing.
-  - *Evidence:* `LJS:2527-2557`, `LJS:2656-2661`; `IDX:58`; `SCN:156-164`.
+  - *Evidence:* `LJS:2529-2559`, `LJS:2666-2671`; `IDX:61`; `SCN:156-164`.
   - HOMI: DEC-96.
+
+- **BR-LND-030** · `CONFIRMED` — The owners' links follow the page's language (*since `1f7feec3b575`, landing intake of 2026-12-03*).
+  - **Markup:** every `[data-owner-link]` — «Сдать» in the header switch (LND-070), the block's button (LND-071) and the
+    footer link (LND-018), three per page — has a static `href`. On `/` it is the ru address `sdat-kvartiru/`; the
+    server's `/uz/` and `/en/` pages carry their own (`uz/kvartira-ijaraga-berish/`, `en/list-your-apartment/`).
+  - **Rule:** `applyLang` sets each `[data-owner-link]` to `vitRoot() + OWNER_PATH[lang]`, with
+    `OWNER_PATH = { ru: "sdat-kvartiru/", uz: "uz/kvartira-ijaraga-berish/", en: "en/list-your-apartment/" }`. `vitRoot()`
+    is the path without a trailing `/uz/` or `/en/` and without `index.html` or a file name, so the address starts at
+    the site root and does not break after a language switch (unlike the footer's SEO links, LB-LND-001). `applyLang`
+    runs at load and on every language choice.
+  - **Home links:** every `[data-home-link]` («Снять») is set to `./` (ru) or `<lang>/`, like the logo.
+  - **No query:** the links carry no `?s=`, no `utm_source` and no visit id, so the owners' page does not see where the
+    visitor came from (as the hint bar, LB-LND-019); legacy's Mini App link adds `?s=tenant` (LND-068), the landing's
+    do not.
+  - **Comment of the code:** the renderer is the backend's `app/render/owner_landing.py` (`OWNER_LANDING_PATH`).
+  - *Evidence:* `LJS:2340-2341`, `LJS:2352-2354`, `LJS:2641-2649`; `IDX:51`, `IDX:385`, `IDX:510`; `UZ:52`, `UZ:386`,
+    `UZ:511`; `EN:52`, `EN:386`, `EN:511`; `CHG:38`; `RPT:1f7feec3b575:29-31`.
+  - HOMI: DEC-121 — WP-61 sets the same links to HOMI's own page, only while the cabinet is on.
 
 ### 3.2 SEO pages and calculations — `BR-SEO`
 
@@ -1681,9 +1861,9 @@ already captured a rule, the matching `BR-API` item is named.
     the kh sound): `yunusobod`, `shayxontohur`, `chilonzor-19`, `qiyot`, `abdulla-qodiriy`, `toshkent-tumani`,
     `buyuk-ipak-yoli`.
   - **Mapping from data codes:** the landing data uses underscores (`mirzo_ulugbek`) where the slug has a hyphen
-    (`mirzo-ulugbek`) (`CONFIRMED`: `FIX/pins-rent.json` vs `IDX:451`; the showcase holds both side by side,
-    `data-code="mirzo_ulugbek"` on the link `arenda/tashkent/mirzo-ulugbek/` at `IDX:266`, and converts with
-    `LJS:2432`).
+    (`mirzo-ulugbek`) (`CONFIRMED`: `FIX/pins-rent.json` vs `IDX:470`; the showcase holds both side by side,
+    `data-code="mirzo_ulugbek"` on the link `arenda/tashkent/mirzo-ulugbek/` at `IDX:270`, and converts with
+    `LJS:2434`).
   - *Evidence:* `SEO:103-113`.
 - **BR-SEO-003** · `DOCUMENTED_ONLY` — Rooms slugs and ranges.
   - **Slugs:** `N-komnatnye` / `N-xonali` / `N-room`.
@@ -1968,9 +2148,9 @@ already captured a rule, the matching `BR-API` item is named.
     `/uz/<…>/<file>` and `/en/<…>/<file>` with a `301` to the unprefixed file (LND-038), so images, the favicon, lazy
     images, `img/snap` photos, later data fetches and `/en/privacy.html?lang=en` load again, each with one extra
     request. Links without a file name are not covered: the footer's SEO and «О сервисе» links (`/en/arenda/…`, now
-    27: 21 `arenda`, 4 `prodazha`, 1 `novostrojki`, 1 `o-servise`, `IDX:436-483`) and the logo link `/en/en/` still lead under the prefix (presumably a `404`, not observed). The
+    27: 21 `arenda`, 4 `prodazha`, 1 `novostrojki`, 1 `o-servise`, `IDX:455-502`) and the logo link `/en/en/` still lead under the prefix (presumably a `404`, not observed). The
     showcase's links are built from the site root by the script and are not affected.
-  - *Evidence:* `REC:100-106`; `LJS:2614-2661`; `IDX:432-488`; `RPT:67b3942a8340:43-47`.
+  - *Evidence:* `REC:105-111`; `LJS:2616-2671`; `IDX:451-513`; `RPT:67b3942a8340:43-47`.
   - **Proposed fix:**
     - Use root-relative or absolute URLs everywhere.
     - A language switch is a real navigation to the server-rendered `/`, `/uz/`, `/en/` (Next.js locale routes). Each
@@ -1987,8 +2167,8 @@ already captured a rule, the matching `BR-API` item is named.
   - (*Since `d9bbbc696337`, landing intake:*) **Partly fixed by legacy.** The browser-language step is gone: an
     English browser or crawler now gets the ru page with the hint bar (LND-067). `/?lang=uz|en` and a stored choice
     still translate `/` in the page under the ru canonical, so the defect remains for those two cases. The legacy code
-    names the same reason as this item (`LJS:2536-2538`).
-  - *Evidence:* `LJS:2527-2542`, `LJS:2578-2604`, `LJS:2684`; parity `browser-en`, `query-lang-en`, `stored-lang-uz`.
+    names the same reason as this item (`LJS:2538-2540`).
+  - *Evidence:* `LJS:2529-2544`, `LJS:2580-2606`, `LJS:2694`; parity `browser-en`, `query-lang-en`, `stored-lang-uz`.
     *Check:* Q-LND-003.
   - **Proposed fix:**
     - Render `/` always in ru on the server.
@@ -2032,7 +2212,7 @@ already captured a rule, the matching `BR-API` item is named.
   - (*Landing intake:*) `dots` has 1 311 entries in the 2026-11-12 fixture and is still unused. The HTML comments were
     removed in `d9bbbc696337`; `DATA_V` and its JS comment remain. The showcase's ages add a second clock problem
     (LB-LND-018).
-  - *Evidence:* `LJS:61-75`; `REC:87-90`; `DIFF:d9bbbc696337/index.html:58`, `:119`, `:153`, `:181` (the removed
+  - *Evidence:* `LJS:61-75`; `REC:92-95`; `DIFF:d9bbbc696337/index.html:58`, `:119`, `:153`, `:181` (the removed
     comments); `FIX/pins-rent.json`.
   - **Proposed fix:** render the numbers server-side (ISR) from a data snapshot that carries `generated_at`. If client
     loading remains, version the URL with the snapshot hash and drop unused fields.
@@ -2046,7 +2226,7 @@ already captured a rule, the matching `BR-API` item is named.
   - **Text mismatch:** the markup and the JS texts disagree. The markup has «Мы сравниваем с этой ценой каждую
     квартиру…» and «дешевле рынка»; JS has «сравниваем с похожими рядом и в районе…» and «дешевле обычной цены».
     Crawlers and no-JS users see the markup.
-  - *Evidence:* `IDX:379-388`, `IDX:298-300`, `IDX:157-158`; `LJS:2261-2265`; `LI18N pc.what`, `pc.weekRest`.
+  - *Evidence:* `IDX:398-407`, `IDX:302-304`, `IDX:160-161`; `LJS:2261-2265`; `LI18N pc.what`, `pc.weekRest`.
   - **Proposed fix:** server-render from the same snapshot. Hide numeric claims when data is missing, or label example
     content. Keep one source text per key.
   - **URL/SEO impact:** the indexed text becomes truthful and consistent.
@@ -2079,7 +2259,7 @@ already captured a rule, the matching `BR-API` item is named.
   - (*Since `d9bbbc696337`, landing intake:*) the home links go to `uz/` and `en/`, and the browser language no longer
     picks the text (BR-LND-020); the "Home link" gap is closed. The other gaps stand: one URL, the uz/en texts hidden,
     no canonical or hreflang.
-  - *Evidence:* `PRV:1-33`, `PRV:166-186`.
+  - *Evidence:* `PRV:1-33`, `PRV:175-195`.
   - **Proposed fix:**
     - Serve `/privacy.html` (ru), `/uz/privacy.html` and `/en/privacy.html`, or locale routes with an `.html`-less
       alias, each server-rendered with hreflang.
@@ -2116,7 +2296,7 @@ already captured a rule, the matching `BR-API` item is named.
     `/media` policy and outside the privacy promise («копии фото — до 30 дней», removal on takedown). (*Landing
     intake:* 300 in the fixture of 2026-11-12; since `67b3942a8340` the showcase shows them as card photos too.)
   - **Partial cover:** robots blocks them, but they stay publicly fetchable.
-  - *Evidence:* `FIX/pins-*.json`; `$KVADRO_ROOT/demo/landing/site/robots.txt:6-8`; `PRV:72`. Related: LB-API-054 in
+  - *Evidence:* `FIX/pins-*.json`; `$KVADRO_ROOT/demo/landing/site/robots.txt:6-8`; `PRV:75`. Related: LB-API-054 in
     `02-legacy-backend-audit.md`.
   - **Proposed fix:** serve landing photos through the media pipeline: signed or short-lived URLs, purged on takedown
     and withdrawal. Regenerate the snapshot without withdrawn listings.
@@ -2138,7 +2318,7 @@ already captured a rule, the matching `BR-API` item is named.
   - **URL/SEO impact:** none; these URLs are canonicalised to the page anyway.
 - **LB-LND-016** · `decision` · `DOCUMENTED_ONLY` — **The page depends on Cloudflare Email Obfuscation** for the
   `mailto:` links of `privacy.html` and the methodology page. Cloudflare injects a script and `/cdn-cgi/` links, which
-  differs from the origin markup and only works behind Cloudflare. *Evidence:* `REC:107-109`; `SEO:378`.
+  differs from the origin markup and only works behind Cloudflare. *Evidence:* `REC:112-114`; `SEO:378`.
   - **Proposed fix:** render a plain contact link (support bot first, mailbox second) and do not rely on edge
     rewriting.
   - **URL/SEO impact:** `/cdn-cgi/l/email-protection#…` URLs disappear; nothing depends on them.
@@ -2154,7 +2334,7 @@ already captured a rule, the matching `BR-API` item is named.
     the file's own rule that data goes in only as text or attributes (`LJS:1-2`, LND-028): a photo path or a floor
     value with markup in it would be parsed as HTML. The producer is the legacy backend, and no such value is in the
     fixture.
-  - *Evidence:* `LJS:2383-2397`, `LJS:596`; `LI18N rooms.short`; `MI18N title.4`; `FIX/pins-rent.json`,
+  - *Evidence:* `LJS:2385-2399`, `LJS:596`; `LI18N rooms.short`; `MI18N title.4`; `FIX/pins-rent.json`,
     `FIX/pins-sale.json`.
   - **Proposed fix:**
     - A «4+» label per language for `rooms ≥ 4` on every card (showcase, feed, map), with the producer sending the
@@ -2174,7 +2354,7 @@ already captured a rule, the matching `BR-API` item is named.
     3. The blocks disagree. The pushes show ages as at the snapshot, plus the time spent on the page, measured from
        the snapshot's own `now` (BR-LND-014). The showcase shows them at the visitor's clock. One listing can read «5
        мин назад» in a push and «14 ч назад» in the row of the same page.
-  - *Evidence:* `LJS:2372-2377`, `LJS:1989-1991`, `LJS:2104`; `REC:87`.
+  - *Evidence:* `LJS:2374-2379`, `LJS:1989-1991`, `LJS:2104`; `REC:92`.
   - **Proposed fix:** the data carries absolute times (when each listing was first seen) and one `generated_at` per
     snapshot. Every block computes ages against one clock: the server's at render time (ISR), or the snapshot's
     `generated_at` plus the time since load.
@@ -2185,11 +2365,24 @@ already captured a rule, the matching `BR-API` item is named.
     ChatGPT the site's main source since 06.11) or `/?s=<tag>` and follows the bar reaches `/uz/` or `/en/` without
     the query. The bot buttons there then carry `s_web` without the tag (BR-LND-001), and the visit's source is lost.
     A language chosen in the menu keeps the query (`langUrl`, BR-LND-005); the bar does not.
-  - *Evidence:* `IDX:58`; `LJS:30-41`, `LJS:2649-2655`.
+  - *Evidence:* `IDX:61`; `LJS:30-41`, `LJS:2659-2665`.
   - **Proposed fix:** the bar's links carry the current query (without `lang`) and the hash, built like the menu's
     addresses, or rendered by the server with the query.
   - **URL/SEO impact:** none; `/uz/?s=…` and `/en/?utm_source=…` keep their canonical.
   - HOMI: DEC-96 adopts the bar (WP-61).
+
+- **LB-LND-020** · `bug` · `UNVERIFIED` — **The landing's three owners' links lead to a page that legacy's own checklist
+  lists as not done** (*since `1f7feec3b575`, landing intake of 2026-12-03*).
+  - **What:** per page the header switch «Сдать», the block's button and the footer link (LND-070, LND-071, LND-018)
+    lead to `sdat-kvartiru/`, `uz/kvartira-ijaraga-berish/` and `en/list-your-apartment/`. The backend renders that
+    page (`REC:84-87`), so no sync downloads it and we cannot see it (LND-068). Legacy's backend checklist, read at r47
+    (2026-12-03), still has «- [ ] Лендинг отдаёт страницы «Сдать квартиру» …» unticked (`APID:1483-1484`), nine days
+    after the landing began to link it (r42, 2026-11-24). Whether the call leads to a page or to the backend's `404`
+    is unknown (Q-LND-006, Q-LND-012); the defect is the visible call to action in front of an unconfirmed page.
+  - *Evidence:* `APID:1483-1484` (at r47); `REC:84-87`; `IDX:51`, `IDX:385`, `IDX:510`; `LJS:2341`, `LJS:2641-2649`.
+  - **Proposed fix:** HOMI shows the call only while its own page and the owner cabinet exist (DEC-121).
+  - **URL/SEO impact:** the three addresses become HOMI pages (URL-066).
+  - HOMI: DEC-121; DEV-070.
 
 ### 4.2 SEO pages — `LB-SEO`
 
@@ -2282,7 +2475,7 @@ already captured a rule, the matching `BR-API` item is named.
 
 | ID | Question | Check that closes it |
 | -- | -------- | -------------------- |
-| Q-LND-001 | Who stamps `?v=` on JS/CSS in prod (deploy or server), and is anything else derived from file hashes (`REC:67-68`, `REC:117-118`)? | Ask the legacy team; otherwise irrelevant once the new build owns hashing. |
+| Q-LND-001 | Who stamps `?v=` on JS/CSS in prod (deploy or server), and is anything else derived from file hashes (`REC:67-68`, `REC:122-123`)? | Ask the legacy team; otherwise irrelevant once the new build owns hashing. |
 | Q-LND-002 | Schedule and generator of `data/*.json` and `img/snap/*` (`scripts/landing_snapshot.py`, `app/api/landing.py`); do `/api/landing/live` and `/api/landing/pins` exist? (also `08-api-inventory.md`, `GET /api/landing/live`). (*Landing intake:* the HTML comments that named those endpoints are gone since `d9bbbc696337`, `DIFF:d9bbbc696337/index.html:58`; the question stands. The schedule also decides the age error of LB-LND-018.) | Legacy team; or watch `Last-Modified` of the three data files on prod for 48 h (team action, not from this repo). |
 | Q-LND-003 | Does a JS-rendering crawler (Google) see English content on `/` (LB-LND-002)? (*Landing intake:* since `d9bbbc696337` the browser language no longer translates `/`, so only `/?lang=uz\|en` and a stored choice can still show a crawler foreign text under the ru canonical; the question narrows to those.) | Search Console URL Inspection → rendered HTML of `/`; the language of the Google snippet for `kvadro.app`. |
 | Q-LND-004 | How the bot stores and uses `s_web[_<tag>]` and `--v<visit>` (and `s_seo_*`). Where is `docs/analytics.md`, which `landing.js:27` cites but our material lacks? | Legacy team; a `start` payload export or attribution report from the bot DB / PostHog. |
@@ -2293,15 +2486,16 @@ already captured a rule, the matching `BR-API` item is named.
 | Q-LND-009 | Format of the `web_app` button URLs in already-sent bot messages (`BOT:657` 🔶 «URL с id объявления») and whether they survive a domain change of `app.kvadro.app` (redirect plus `#tgWebAppData` fragment). | Legacy team; inspect a sent card's `reply_markup` in a test chat; test a `301` with a staging Mini App. |
 | Q-LND-010 | One definition of «below market» for HOMI: landing «≥ 20 %» (`bargains_week`, savings) vs tone `good` at ≥ 10 % (BR-SEO-014); HOMI's own brief says «about 20 %». | Product decision; record it in `07-business-rules.md`. |
 | Q-LND-011 | Is `?v=1` / `?v=2` (or any debug parameter) used in shared links or ads? | PostHog `$current_url` query scan. |
-| Q-LND-012 | The owners' page «Сдать квартиру» (LND-068): does `/sdat-kvartiru/` (uz `/uz/kvartira-ijaraga-berish/`, en `/en/list-your-apartment/`) exist on prod, who renders it, what it says, and what `?s=tenant` does there (DEC-97)? Legacy's own checklist still lists it as not done (`APID:1411-1412`). | Legacy team or the developer; a read-only `curl -sI` of the three paths (team action); the legacy checklist when it is ticked. Due before WP-61 starts. |
+| Q-LND-012 | The owners' page «Сдать квартиру» (LND-068): does `/sdat-kvartiru/` (uz `/uz/kvartira-ijaraga-berish/`, en `/en/list-your-apartment/`) exist on prod, who renders it, what it says, and what `?s=tenant` does there (DEC-97)? Legacy's own checklist still lists it as not done (`APID:1483-1484` at r47), though the landing links the page three times per page since `1f7feec3b575` (LB-LND-020). (*Landing intake of 2026-12-03:* DEC-121 supersedes DEC-97 — HOMI's page is HOMI's own, so the answer no longer blocks WP-61; the question stays open for parity of content.) | Legacy team or the developer; a read-only `curl -sI` of the three paths (team action); the legacy checklist when it is ticked. Due before WP-61 starts. |
 | Q-LND-013 | `live.json → showcase` (LND-065): who produces it, what a district count counts (active listings of the deal? the same as the SEO page counters?), what `total` and `owners` mean (the code ignores them), and when it is refreshed. Also: does the pins producer cap `rooms` at 4 (LB-LND-017), and when is each pins file written relative to `live.json` (LB-LND-018)? | Legacy team; compare `showcase.rent.districts` with the counters of the district pages on the same day (team action). |
 | Q-LND-014 | «О сервисе» `o-servise/` (LND-069): content, producer, languages (`uz/haqida/`, `en/about/`), indexing and sitemap entry. | The Q-SEO-001 crawl; legacy team. |
+| Q-LND-015 | `/go/<code>` (URL-067, LND-003): the format of the code, what the bot's start payload is, which Conversions API events (names, `action_source`) and fields are sent, how the 7 days and the erasure with `/privacy` work, and whether a click without `fbclid` is kept. The backend is not in the mirror; the privacy text is the only source. HOMI: WP-63 defines its own (DEC-122). | Legacy owner. |
 
 ### 5.2 SEO pages — `Q-SEO`
 
 | ID | Question | Check that closes it |
 | -- | -------- | -------------------- |
-| Q-SEO-001 | Full content of all pages. Only 25 of 1 008 were sampled; `area.css`, the SVGs and the uz/en texts are not mirrored. The sitemap count also needs re-checking (1 012 vs `REC:77` «около 1020»). | Crawl every URL in `sitemap.xml` plus the two CSVs, `area.css` and `og-*.jpg` before cut-over. Store them as the parity baseline (read-only GETs at a polite rate; team action). |
+| Q-SEO-001 | Full content of all pages. Only 25 of 1 008 were sampled; `area.css`, the SVGs and the uz/en texts are not mirrored. The sitemap count also needs re-checking (1 012 vs `REC:79` «около 1020»). | Crawl every URL in `sitemap.xml` plus the two CSVs, `area.css` and `og-*.jpg` before cut-over. Store them as the parity baseline (read-only GETs at a polite rate; team action). |
 | Q-SEO-002 | Exact noindex threshold: is a page with exactly 10 listings indexed? (BR-SEO-035) | Find a slice with 10 listings in the crawl, or ask the legacy team. |
 | Q-SEO-003 | How sitemap `lastmod` is computed (BR-SEO-034). | Compare `lastmod` with the newest card age across crawled pages; legacy team. |
 | Q-SEO-004 | uz and en `<title>` / `description` templates and block texts for every page type (verified on 4 pages only). | From the Q-SEO-001 crawl: extract the head of each type × language. |
@@ -2322,7 +2516,7 @@ already captured a rule, the matching `BR-API` item is named.
 | Q-SEO-019 | Are channels read via `t.me/s/<channel>` (BR-SEO-037)? Also `about.md` §11 item 3. | Legacy team. |
 | Q-SEO-020 | Template of the Tashkent region city page. Are `chirchiq`, `olmaliq`, `zangiota`, `qibray`, `toshkent-tumani` districts or towns in the place model? (tag `s_seo_tashkent-region_chirchiq`) | From the crawl; legacy team. |
 | Q-SEO-021 | Which numbers in the methodology are dynamic («217 каналов», dates)? | From the crawl at two dates. |
-| Q-SEO-022 | The pages the showcase links to (Wave 3). (1) The filter query of the SEO area pages, `?rooms=&max=&owners=1` (`area_pages.SearchFilter`, `REC:79-80`): what `rooms=4` does on rent pages (rooms 1–3 only, BR-SEO-003), whether `max` is inclusive, whether a filtered page is `noindex` and keeps the canonical without the query (BR-SEO-004 says other parameters are ignored), and whether the no-JS form's `d=` is read. (2) The listing pages `obyavlenie/<id>/` (`uz/elon/`, `en/listing/`): existence, content, indexing, the answer for a withdrawn listing. (3) The sale by-owner pages the footer now links (`prodazha/tashkent/bez-posrednikov/` and its uz/en variants), absent from §2.1. | The Q-SEO-001 crawl plus GETs of one filtered page, one listing page and the sale by-owner page (team action); legacy team. |
+| Q-SEO-022 | The pages the showcase links to (Wave 3). (1) The filter query of the SEO area pages, `?rooms=&max=&owners=1` (`area_pages.SearchFilter`, `REC:81-82`): what `rooms=4` does on rent pages (rooms 1–3 only, BR-SEO-003), whether `max` is inclusive, whether a filtered page is `noindex` and keeps the canonical without the query (BR-SEO-004 says other parameters are ignored), and whether the no-JS form's `d=` is read. (2) The listing pages `obyavlenie/<id>/` (`uz/elon/`, `en/listing/`): existence, content, indexing, the answer for a withdrawn listing. (3) The sale by-owner pages the footer now links (`prodazha/tashkent/bez-posrednikov/` and its uz/en variants), absent from §2.1. | The Q-SEO-001 crawl plus GETs of one filtered page, one listing page and the sale by-owner page (team action); legacy team. |
 
 ## 6. Public URL contract
 
@@ -2364,10 +2558,10 @@ domain changes. "Must keep" means the pattern has to keep resolving after cut-ov
 | URL-011 | `/robots.txt` | `/robots.txt` | other | — | 1 | landing app | 301 (new file on the new host) | high | yes | CONFIRMED |
 | URL-012 | `/sitemap.xml` | `/sitemap.xml` | seo | — | 1 (1 012 entries) | landing app (data from backend) | 301 + change of address | high | yes | DOCUMENTED_ONLY |
 | URL-013 | `/site.webmanifest` | — | asset | — | 1 | landing app | 301 | none | no | CONFIRMED |
-| URL-014 | icons `/logo.svg`, `/favicon-32.png`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`; (*since `65998117d6ec`*) `/favicon-48.png`, `/favicon-96.png` | `/icon-512.png` (JSON-LD logo) | asset | — | 7 | landing app | 301 | low | yes | CONFIRMED |
+| URL-014 | icons `/logo.svg`, `/favicon-32.png`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`; (*since `65998117d6ec`*) `/favicon-48.png`, `/favicon-96.png`; (*since `1f7feec3b575`*) `/logo-512.png` | `/logo-512.png` (JSON-LD logo since `1f7feec3b575`; before it `/icon-512.png`) | asset | — | 8 | landing app | 301 | low | yes | CONFIRMED |
 | URL-015 | `/favicon.ico` (a mirrored file since `67b3942a8340`; no page links it) | — | asset | — | 1 | landing app | 301 | none | no | CONFIRMED |
 | URL-016 | `/og-ru.jpg`, `/og-uz.jpg`, `/og-en.jpg` (linked with `?v=20261109` since `67b3942a8340`) | `/og-uz.jpg` | asset | per file | 3 | landing app | 301 | low (cached link previews) | yes | CONFIRMED |
-| URL-017 | landing JS/CSS with `?v=<10 hex>` | `/landing.js?v=949ee9159b` | asset | — | 6 | landing app | none (replaced) | none | no | CONFIRMED |
+| URL-017 | landing JS/CSS with `?v=<10 hex>` | `/landing.js?v=e9f0005a97` | asset | — | 6 | landing app | none (replaced) | none | no | CONFIRMED |
 | URL-018 | landing static images (`/map-tashkent.webp`, `/img/*.webp\|svg`) | `/img/qr-bot.svg` | asset | — | 15 | landing app | none (replaced) | none | no | CONFIRMED |
 | URL-019 | `/data/{live,pins-rent,pins-sale}.json?v=<DATA_V>` | `/data/live.json?v=202610171944` | asset | — | 3 | backend → landing app | none | none | no | CONFIRMED |
 | URL-020 | `/img/snap/<listing_id>.webp` | `/img/snap/<id>.webp` | media | — | ≈ 300 (rotating; 316 on 2026-11-08) | backend (media) | none (dropped, LB-LND-012) | none (disallowed) | no | CONFIRMED |
@@ -2416,16 +2610,21 @@ domain changes. "Must keep" means the pattern has to keep resolving after cut-ov
 | URL-063 | `/obyavlenie/<id>/`, `/uz/elon/<id>/`, `/en/listing/<id>/` (backend listing pages; *since `67b3942a8340`* linked from the showcase cards, LND-065) | `/obyavlenie/<id>/` | seo | ru, uz, en | per listing (10 per deal on the page) | landing app (data from backend) | 301 | unknown (Q-SEO-022) | yes | CONFIRMED (emitted) / UNVERIFIED (target) |
 | URL-064 | `<section>/tashkent/[<district>/]?rooms=<1–4>&max=<USD>&owners=1`, sections `arenda`, `uz/ijara`, `en/rent`, `prodazha`, `uz/sotuv`, `en/sale` (*since `67b3942a8340`* the showcase search, BR-LND-026) | `/arenda/tashkent/yunusobod/?rooms=2&max=700&owners=1` | seo | ru, uz, en | 6 sections × 13 places × filters | landing app | 301 with query | low (filtered variants of URL-024, URL-026; Q-SEO-022) | yes | CONFIRMED (emitted) / UNVERIFIED (target) |
 | URL-065 | `/o-servise/`, `/uz/haqida/`, `/en/about/` (*since `67b3942a8340`* the footer's «О сервисе», LND-069) | `/o-servise/` | landing | ru, uz, en | 3 | landing app | 301 | low (Q-LND-014) | yes | CONFIRMED (emitted) / UNVERIFIED (target) |
-| URL-066 | `/sdat-kvartiru/?s=tenant`, `/uz/kvartira-ijaraga-berish/?s=tenant`, `/en/list-your-apartment/?s=tenant` (emitted by the Mini App's «Нашли жильё?» survey into chats, not by the landing; LND-068, Q-LND-012) | `https://kvadro.app/sdat-kvartiru/?s=tenant` | landing | ru, uz, en | 3 | landing app | 301 with query | low | yes (the links sit in chats) | CONFIRMED (emitted) / UNVERIFIED (target) |
+| URL-066 | `/sdat-kvartiru/?s=tenant`, `/uz/kvartira-ijaraga-berish/?s=tenant`, `/en/list-your-apartment/?s=tenant` (emitted by the Mini App's «Нашли жильё?» survey into chats; *since `1f7feec3b575`* the landing emits the same three addresses without `?s=tenant`, three times per page, LND-070, LND-071, LND-018; LND-068, Q-LND-012) | `https://kvadro.app/sdat-kvartiru/?s=tenant` | landing | ru, uz, en | 3 | landing app | 301 with query | low | yes (the links sit in chats) | CONFIRMED (emitted) / UNVERIFIED (target) |
+| URL-067 | `https://kvadro.app/go/<code>` (the ad link into the bot, from the privacy text; the hop keeps `fbclid`, IP and browser type for 7 days; *since `1f7feec3b575`*, LND-003, Q-LND-015) | `https://kvadro.app/go/<code>` | bot-deeplink | — | per campaign | backend (WP-63) | unknown (Q-LND-015) | none | no (legacy's ad campaigns end with legacy; HOMI runs its own, DEC-122) | DOCUMENTED_ONLY |
 
 Sources per row are in `data/public-urls.json`. The SEO counts add up per language to 3 + 18 + 58 + 46 + 124 + 45 + 1 +
 35 + 1 + 2 + 1 + 1 + 1 = 336 (URL-023 – URL-035). (*Landing intake:* URL-063 – URL-066 are added here;
 `data/public-urls.json` needs the same rows and the changes to URL-014, URL-015, URL-016, URL-020 and URL-031.
-Evidence: URL-063 `LJS:2339`, `LJS:2381`; URL-064 `LJS:2338`, `LJS:2457-2465`, `SCN:147-153`; URL-065
-`IDX:483`, `UZ` and `EN` footers; URL-066 `FND:79-92`, `APID:1198-1203`.)
+Evidence: URL-063 `LJS:2339`, `LJS:2383`; URL-064 `LJS:2338`, `LJS:2459-2467`, `SCN:147-153`; URL-065
+`IDX:502`, `UZ` and `EN` footers; URL-066 `FND:79-92`, `APID:1230-1234`. *Landing intake of 2026-12-03:* URL-067 is
+added (`PRV:47-48`, uz `PRV:93-94`, en `PRV:138-139`); URL-014 gains `/logo-512.png` (the JSON-LD logo); URL-066 is
+also emitted by the landing, `IDX:51`, `IDX:385`, `IDX:510`, `LJS:2341`.)
 
 HOMI: DEC-95 sends the showcase's cards, search and districts into HOMI's Mini App, so HOMI's landing emits neither
-URL-063 nor URL-064 before Wave 3; DEC-97 decides the page behind URL-066.
+URL-063 nor URL-064 before Wave 3; DEC-121 (supersedes DEC-97) gives the pages behind URL-066 as HOMI's own, shown only
+while the owner cabinet is on. DEC-122 and DEC-123: HOMI's own ad link `/go/<code>` (WP-63, `META_ADS_ENABLED`, off by
+default) replaces URL-067, which HOMI does not keep.
 
 ### 6.3 Deep-link grammar in one place
 
@@ -2456,21 +2655,22 @@ Support https://t.me/KvadroSupportBot[?start=l_<id>]
 
 | Kind | Total | CONFIRMED | DOCUMENTED_ONLY | UNVERIFIED | DEPRECATED_CANDIDATE |
 | ---- | ----: | --------: | --------------: | ---------: | -------------------: |
-| `LND` landing (001–039, 065–069) | 44 | 40 | 2 | 2 | 0 |
+| `LND` landing (001–039, 065–072) | 47 | 43 | 2 | 2 | 0 |
 | `LND` SEO (040–064) | 25 | 0 | 24 | 1 | 0 |
 | — of which SEO page types (042–055) | 14 | 0 | 14 | 0 | 0 |
-| `BR-LND` | 29 | 29 | 0 | 0 | 0 |
+| `BR-LND` | 30 | 30 | 0 | 0 | 0 |
 | `BR-SEO` | 38 | 0 | 32 | 6 | 0 |
-| `LB-LND` (bug 5, decision 14) | 19 | 17 | 1 | 1 | 0 |
+| `LB-LND` (bug 6, decision 14) | 20 | 17 | 1 | 2 | 0 |
 | `LB-SEO` (bug 6, decision 6) | 12 | 0 | 11 | 1 | 0 |
-| `Q-LND` | 14 | — | — | — | — |
+| `Q-LND` | 15 | — | — | — | — |
 | `Q-SEO` | 22 | — | — | — | — |
-| `URL` | 66 | 36 | 29 | 1 | 0 |
+| `URL` | 67 | 36 | 30 | 1 | 0 |
 
 An item with two labels («CONFIRMED (client) / DOCUMENTED_ONLY (producer)») is counted under its first. (*Landing
 intake:* LND-065 – LND-069, BR-LND-024 – BR-LND-029, LB-LND-017 – LB-LND-019, Q-LND-012 – Q-LND-014, Q-SEO-022 and
 URL-063 – URL-066 are new (URL-066 counted under CONFIRMED, its first label); URL-015 moved from UNVERIFIED to
-CONFIRMED.)
+CONFIRMED. *Landing intake of 2026-12-03:* LND-070 – LND-072, BR-LND-030, LB-LND-020, Q-LND-015 and URL-067 are new;
+LB-LND-020 is counted under UNVERIFIED, URL-067 under DOCUMENTED_ONLY.)
 
 The `URL` rows by kind are:
 
@@ -2482,24 +2682,24 @@ The `URL` rows by kind are:
 | asset | 7 |
 | media | 3 |
 | call | 1 |
-| bot-deeplink | 7 |
+| bot-deeplink | 8 |
 | miniapp-deeplink | 6 |
 | share | 1 |
 | other | 7 |
 
-`must_keep: true` applies to 53 of the 66.
+`must_keep: true` applies to 53 of the 67.
 
 ### 7.2 Source totals vs this document
 
 | Source item | Counted in source | Here |
 | ----------- | ----------------- | ---- |
-| Files in `site/` | 38 (`REL fileCount`; `REC:113` still says 35 of 36) | all mapped in §1.1; served paths in URL-001 – URL-020 |
-| `index.html` sections + chrome | 7 `<section>` (with the showcase) + header with the hint bar + footer bar + 4 footer columns with 5 `<nav>` + QR aside + dock | LND-004 – LND-020, LND-065 – LND-067 (blocks), LND-001 (page) |
-| `landing.js` sections (`REC:41-53`) | 11 (the showcase and the hero count are new) | LND-008 – LND-032, LND-065 – LND-067 and BR-LND-001 – BR-LND-029 (every section has at least one item) |
-| Landing text keys | 146 × 3 (`LI18N`, parsed as text), 188 × 3 (`MI18N`) | LND-028; texts quoted where they carry rules |
+| Files in `site/` | 39 (`REL fileCount`; `REC:118` says 38 of 39 since r49) | all mapped in §1.1; served paths in URL-001 – URL-020 |
+| `index.html` sections + chrome | 8 `<section>` (with the showcase and the block «Хозяевам») + header with the switch and the hint bar + footer bar + 5 footer columns with 6 `<nav>` + QR aside + dock | LND-004 – LND-020, LND-065 – LND-067, LND-070 – LND-072 (blocks), LND-001 (page) |
+| `landing.js` sections (`REC:41-53`) | 11 (the showcase and the hero count are new) | LND-008 – LND-032, LND-065 – LND-067 and BR-LND-001 – BR-LND-030 (every section has at least one item) |
+| Landing text keys | 158 × 3 (`LI18N`, parsed as text; 146 at `d9bbbc696337`), 188 × 3 (`MI18N`) | LND-028; texts quoted where they carry rules |
 | Parity scenarios | 47 (`SCN`) | §1.6, all 47 grouped |
-| Landing data files | 3 JSON + 300 photos (fixture 303 of 2026-11-12); prod 310 at the last fetch | §1.5, URL-019, URL-020 |
-| Backend pages the landing links (*landing intake*) | listing pages, filtered SEO addresses, `o-servise/`; the owners' page from the Mini App | LND-068, LND-069, URL-063 – URL-066, Q-LND-012, Q-LND-014, Q-SEO-022 |
+| Landing data files | 3 JSON + 300 photos (fixture 303 of 2026-11-12); prod 325 at the last fetch (310 at `d9bbbc696337`) | §1.5, URL-019, URL-020 |
+| Backend pages the landing links (*landing intake*) | listing pages, filtered SEO addresses, `o-servise/`; the owners' page from the Mini App and (since `1f7feec3b575`) from the landing itself, three links per page; the ad link `/go/<code>` named in the privacy text | LND-068, LND-069, LND-070, LND-071, URL-063 – URL-067, Q-LND-012, Q-LND-014, Q-LND-015, Q-SEO-022, LB-LND-020 |
 | `RECOVERY.md` §5 quirks | 2 | LB-LND-001, LB-LND-016 |
 | SEO page types (`SEO:189-205` template rows) | 13 + 404 page | LND-042 – LND-055 (14) |
 | SEO pages | 336 per language, 1 008 total; sitemap 1 012 | §2.1; URL-023 – URL-035 sum to 336 per language |

@@ -11,7 +11,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:1-526; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:26; $KVADRO_ROOT/demo/landing/site/landing.js:2526-2542"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:1-551; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:26; $KVADRO_ROOT/demo/landing/site/landing.js:2528-2544"
   },
   {
     "id": "URL-002",
@@ -100,7 +100,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:2526-2542; $KVADRO_ROOT/demo/landing/site/privacy.html:170-185"
+    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:2528-2544; $KVADRO_ROOT/demo/landing/site/privacy.html:179-194"
   },
   {
     "id": "URL-008",
@@ -148,7 +148,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/privacy.html:1-189; $KVADRO_ROOT/demo/landing/site/landing.js:2638; $KVADRO_ROOT/demo/landing/site/privacy.html:166-186"
+    "source": "$KVADRO_ROOT/demo/landing/site/privacy.html:1-198; $KVADRO_ROOT/demo/landing/site/landing.js:2640; $KVADRO_ROOT/demo/landing/site/privacy.html:175-195"
   },
   {
     "id": "URL-011",
@@ -188,15 +188,15 @@
   },
   {
     "id": "URL-014",
-    "pattern": "/logo.svg | /favicon-32.png | /apple-touch-icon.png | /icon-192.png | /icon-512.png | /favicon-48.png | /favicon-96.png (the last two since 65998117d6ec)",
-    "example": "https://kvadro.app/icon-512.png",
+    "pattern": "/logo.svg | /favicon-32.png | /apple-touch-icon.png | /icon-192.png | /icon-512.png | /favicon-48.png | /favicon-96.png (favicon-48.png and favicon-96.png since 65998117d6ec) | /logo-512.png (the JSON-LD logo, since 1f7feec3b575)",
+    "example": "https://kvadro.app/logo-512.png",
     "kind": "asset",
     "languages": [],
-    "count_estimate": 7,
+    "count_estimate": 8,
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:26,30-35"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:26,30-35; $KVADRO_ROOT/demo/landing/site/logo-512.png"
   },
   {
     "id": "URL-015",
@@ -229,14 +229,14 @@
   {
     "id": "URL-017",
     "pattern": "/{landing.js|landing-i18n.js|miniapp-i18n.js|stats.js|landing.css|miniapp.css}?v=<stamp>",
-    "example": "https://kvadro.app/landing.js?v=7385730cf1",
+    "example": "https://kvadro.app/landing.js?v=e9f0005a97",
     "kind": "asset",
     "languages": [],
     "count_estimate": 6,
     "owner_after_migration": "landing app",
     "must_keep": false,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:44-45,521-524; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:67-68"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:44-45,546-549; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:67-68"
   },
   {
     "id": "URL-018",
@@ -248,7 +248,7 @@
     "owner_after_migration": "landing app",
     "must_keep": false,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/img/; $KVADRO_ROOT/demo/landing/site/index.html:147,326-371,424,508"
+    "source": "$KVADRO_ROOT/demo/landing/site/img/; $KVADRO_ROOT/demo/landing/site/index.html:150,330-375,443,533"
   },
   {
     "id": "URL-019",
@@ -260,7 +260,7 @@
     "owner_after_migration": "backend",
     "must_keep": false,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:63-75; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:69-76,85-96"
+    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:63-75; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:69-78,90-101"
   },
   {
     "id": "URL-020",
@@ -296,7 +296,7 @@
     "owner_after_migration": "external",
     "must_keep": false,
     "status": "DOCUMENTED_ONLY",
-    "source": "$KVADRO_ROOT/demo/landing/docs/RECOVERY.md:107-109; $KVADRO_ROOT/docs/seo-pages.md:378"
+    "source": "$KVADRO_ROOT/demo/landing/docs/RECOVERY.md:112-114; $KVADRO_ROOT/docs/seo-pages.md:378"
   },
   {
     "id": "URL-023",
@@ -440,7 +440,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "DOCUMENTED_ONLY",
-    "source": "$KVADRO_ROOT/docs/seo-pages.md:58,84,98; $KVADRO_ROOT/demo/landing/site/index.html:442,467"
+    "source": "$KVADRO_ROOT/docs/seo-pages.md:58,84,98; $KVADRO_ROOT/demo/landing/site/index.html:461,486"
   },
   {
     "id": "URL-032",
@@ -472,7 +472,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "DOCUMENTED_ONLY",
-    "source": "$KVADRO_ROOT/docs/seo-pages.md:59,86,99; $KVADRO_ROOT/demo/landing/site/en/index.html:477"
+    "source": "$KVADRO_ROOT/docs/seo-pages.md:59,86,99; $KVADRO_ROOT/demo/landing/site/en/index.html:496"
   },
   {
     "id": "URL-034",
@@ -504,7 +504,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "DOCUMENTED_ONLY",
-    "source": "$KVADRO_ROOT/docs/seo-pages.md:59,86,101; $KVADRO_ROOT/demo/landing/site/en/index.html:478"
+    "source": "$KVADRO_ROOT/docs/seo-pages.md:59,86,101; $KVADRO_ROOT/demo/landing/site/en/index.html:497"
   },
   {
     "id": "URL-036",
@@ -644,7 +644,7 @@
     "owner_after_migration": "bot",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:26,101,418,515; $KVADRO_ROOT/demo/landing/site/img/qr-bot.svg (decoded); $KVADRO_ROOT/demo/app/src/lib/chatAccess.js:51"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:26,104,437,540; $KVADRO_ROOT/demo/landing/site/img/qr-bot.svg (decoded); $KVADRO_ROOT/demo/app/src/lib/chatAccess.js:51"
   },
   {
     "id": "URL-046",
@@ -708,7 +708,7 @@
     "owner_after_migration": "external",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:484; $KVADRO_ROOT/demo/landing/site/privacy.html:73,76; $KVADRO_ROOT/docs/seo-pages.md:184"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:503; $KVADRO_ROOT/demo/landing/site/privacy.html:76,79; $KVADRO_ROOT/docs/seo-pages.md:184"
   },
   {
     "id": "URL-051",
@@ -828,7 +828,7 @@
     "owner_after_migration": "external",
     "must_keep": false,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:499; $KVADRO_ROOT/docs/seo-pages.md:184"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:524; $KVADRO_ROOT/docs/seo-pages.md:184"
   },
   {
     "id": "URL-061",
@@ -840,7 +840,7 @@
     "owner_after_migration": "external",
     "must_keep": false,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/privacy.html:76; $KVADRO_ROOT/demo/landing/site/index.html:26"
+    "source": "$KVADRO_ROOT/demo/landing/site/privacy.html:79; $KVADRO_ROOT/demo/landing/site/index.html:26"
   },
   {
     "id": "URL-062",
@@ -852,7 +852,7 @@
     "owner_after_migration": "external",
     "must_keep": true,
     "status": "CONFIRMED",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:491"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:516"
   },
   {
     "id": "URL-063",
@@ -868,7 +868,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED (emitted) / UNVERIFIED (target)",
-    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:2339,2381; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:81"
+    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:2339,2383; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:83"
   },
   {
     "id": "URL-064",
@@ -884,7 +884,7 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED (emitted) / UNVERIFIED (target)",
-    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:2338,2429-2433,2458-2465; $KVADRO_ROOT/demo/landing/site/index.html:198-256,265-279; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:77-81"
+    "source": "$KVADRO_ROOT/demo/landing/site/landing.js:2338,2431-2435,2460-2467; $KVADRO_ROOT/demo/landing/site/index.html:202-260,269-283; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:79-83"
   },
   {
     "id": "URL-065",
@@ -900,11 +900,11 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED (emitted) / UNVERIFIED (target)",
-    "source": "$KVADRO_ROOT/demo/landing/site/index.html:483; $KVADRO_ROOT/demo/landing/site/uz/index.html:484; $KVADRO_ROOT/demo/landing/site/en/index.html:484; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:81-82"
+    "source": "$KVADRO_ROOT/demo/landing/site/index.html:502; $KVADRO_ROOT/demo/landing/site/uz/index.html:503; $KVADRO_ROOT/demo/landing/site/en/index.html:503; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:83-84"
   },
   {
     "id": "URL-066",
-    "pattern": "/sdat-kvartiru/?s=tenant | /uz/kvartira-ijaraga-berish/?s=tenant | /en/list-your-apartment/?s=tenant (the owners' page; emitted by the Mini App survey, not by the landing)",
+    "pattern": "/sdat-kvartiru/?s=tenant | /uz/kvartira-ijaraga-berish/?s=tenant | /en/list-your-apartment/?s=tenant (the owners' page; emitted by the Mini App survey with ?s=tenant and, since 1f7feec3b575, by the landing itself without the query: the header switch, the block «Хозяевам» and the footer column)",
     "example": "https://kvadro.app/sdat-kvartiru/?s=tenant",
     "kind": "landing",
     "languages": [
@@ -916,6 +916,18 @@
     "owner_after_migration": "landing app",
     "must_keep": true,
     "status": "CONFIRMED (emitted) / UNVERIFIED (target)",
-    "source": "$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:80-92 (r38); $KVADRO_ROOT/docs/api.md:1199-1202, :1411-1412"
+    "source": "$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:80-92 (r38); $KVADRO_ROOT/docs/api.md:1230-1234, :1483-1484 (r47); $KVADRO_ROOT/demo/landing/site/index.html:51,385,510; $KVADRO_ROOT/demo/landing/site/landing.js:2341,2641-2649; $KVADRO_ROOT/demo/landing/docs/RECOVERY.md:84-87"
+  },
+  {
+    "id": "URL-067",
+    "pattern": "https://kvadro.app/go/<code> (the ad link into the bot named by the privacy text since 1f7feec3b575; keeps fbclid, IP address and browser type for 7 days; the backend page is not in the mirror)",
+    "example": "https://kvadro.app/go/<code>",
+    "kind": "bot-deeplink",
+    "languages": [],
+    "count_estimate": null,
+    "owner_after_migration": "backend (WP-63)",
+    "must_keep": false,
+    "status": "DOCUMENTED_ONLY",
+    "source": "$KVADRO_ROOT/demo/landing/site/privacy.html:47-48 (uz :93-94, en :138-139); $KVADRO_ROOT/demo/landing/docs/CHANGELOG.md:40"
   }
 ]

@@ -16,7 +16,7 @@ atomically to public storage and removed of any listing the moment it is withdra
 
 ## Legacy reference
 
-- RES-010 (`08` lines 2488-2515); landing contract `03b` §1.5 (lines 982-1001); LND-032 (loader, `max-age=1800`,
+- RES-010 (`08` lines 2488-2515); landing contract `03b` §1.5 (lines 1135-1154); LND-032 (loader, `max-age=1800`,
   rewrite observed 02:02); ENT-054.
 - Fixture `$KVADRO_ROOT/demo/landing/tools/parity/fixtures/data/live.json`; reader
   `$KVADRO_ROOT/demo/landing/site/landing.js:61-75`, `:1115`, `:2102`, `:2165`, `:2229`, `:2243`, `:2508`;

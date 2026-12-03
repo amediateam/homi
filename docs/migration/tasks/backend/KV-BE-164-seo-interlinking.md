@@ -16,7 +16,7 @@ link with its target's current listing count, so the landing app renders the leg
 
 ## Legacy reference
 
-- LND-064 (`03b` lines 1062-1067), LND-041 (owners link on the city page), LND-042 … LND-051 (per-type link lists);
+- LND-064 (`03b` lines 1552-1557), LND-041 (owners link on the city page), LND-042 … LND-051 (per-type link lists);
   `$KVADRO_ROOT/docs/seo-pages.md:144-145`.
 - Rules: BR-SEO-030 (neighbours: rooms, districts, quarters, stations, the other section of the same place, all
   cities; link texts carry the current listing count; city page «N — от хозяев без риелтора» → by-owner page).

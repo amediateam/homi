@@ -17,7 +17,7 @@ deep link `startapp=l_<id>-seo-<channel>-<post>` — and never a phone, the list
 ## Legacy reference
 
 - LND-056 (card markup and sorting), LND-060 (photos), LND-062 (links into the bot and Mini App) in `03b` lines
-  982-1054; `$KVADRO_ROOT/docs/seo-pages.md:210-238`, `:347-371`, `:379-390`.
+  1472-1544; `$KVADRO_ROOT/docs/seo-pages.md:210-238`, `:347-371`, `:379-390`.
 - Rules: BR-SEO-014 (badge: «на N% дешевле рынка», under 10 % «на уровне обычной цены», mixed rule, owner badge
   `b-owner`; a card may carry both or neither), BR-SEO-022 (up to 24 cards, default «Сначала новые»,
   `?sort=cheap|expensive|below#cards`, formats per locale, no phone/text/address), BR-SEO-023 (USD only),

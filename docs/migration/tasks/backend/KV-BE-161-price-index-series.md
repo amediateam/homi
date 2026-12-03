@@ -17,7 +17,7 @@ values stay exactly as published.
 
 ## Legacy reference
 
-- LND-052 (rent index page), LND-053 (sale prices page), LND-054 (methodology) in `03b` lines 926-972;
+- LND-052 (rent index page), LND-053 (sale prices page), LND-054 (methodology) in `03b` lines 1416-1462;
   `$KVADRO_ROOT/docs/seo-pages.md:300-318`, `:242-257`; ENT-033 (published values migrated + rebuilt), ENT-056
   (salary reference, manual).
 - Rules: BR-API-139 and BR-DATA-023 (first-appearance month, last price, past months never change, ≥ 50 listings per

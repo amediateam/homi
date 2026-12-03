@@ -18,7 +18,7 @@ promises hold for the whole HOMI schema, not only for the tables KV-DB-028 alrea
 
 - Public promises `$KVADRO_ROOT/docs/about.md:264-275` (`/privacy`: action log 180 days without texts; withdrawn
   listings 90 days, then phone, text, photos erased; «Удалить мои данные» immediately, backups about two weeks; PostHog
-  deletion) and the photo-copy promise «до 30 дней» (LB-LND-012, `PRV:66`).
+  deletion) and the photo-copy promise «до 30 дней» (LB-LND-012, `PRV:75`).
 - Rules: BR-API-065, BR-API-125, BR-API-129, BR-DATA-004, BR-DATA-006, BR-DATA-031, BR-BOT-093, BR-BOT-094;
   OPQ-5 answered by CF-019 (`10` §3.19).
 - Requirements: SEC-REQ-038 (one Pest time-travel test per rule), SEC-REQ-039 (erasure covers every user-linked

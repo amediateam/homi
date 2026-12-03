@@ -17,7 +17,7 @@ open in spreadsheets.
 
 ## Legacy reference
 
-- RES-018 (`08` lines 1441-1447); LND-061 (`03b` lines 1039-1045); `$KVADRO_ROOT/docs/seo-pages.md:325-345`.
+- RES-018 (`08` lines 1441-1447); LND-061 (`03b` lines 1529-1535); `$KVADRO_ROOT/docs/seo-pages.md:325-345`.
 - Rules: BR-SEO-024 (rent index columns `period,start,rooms,median_usd,listings`, `period` ∈ `month|week`, `start` ISO
   date — the Monday for weeks; sale prices columns `month,district,rooms,median_usd,median_usd_m2,listings`,
   `district=all` and `rooms=0` mean all, `median_usd` empty for `rooms=0`; `text/csv; charset=utf-8`), BR-API-139.
