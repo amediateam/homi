@@ -138,9 +138,9 @@ function createMarkerLayer({ map, maplibre }: MapInstance, select: Select): Mark
   function specsOf(index: ClusterIndex): Spec[] {
     const specs: Spec[] = [];
     for (const feature of index.getClusters(viewportBox(map), clusterZoom(map.getZoom()))) {
-      const [lon, lat] = feature.geometry.coordinates;
-      const lngLat: LngLat = [lon, lat];
       if (isCluster(feature)) {
+        const [lon, lat] = feature.geometry.coordinates;
+        const lngLat: LngLat = [lon, lat];
         const { cluster_id: id, size } = feature.properties;
         specs.push({
           key: `cluster:${id}`,
@@ -153,6 +153,9 @@ function createMarkerLayer({ map, maplibre }: MapInstance, select: Select): Mark
         continue;
       }
       const { group } = feature.properties;
+      // Supercluster 9 gives an unclustered point its coordinates projected and back (69.20000000000003); the group
+      // keeps the exact ones, so a pin or a stack stands where the answer put it.
+      const lngLat: LngLat = [group.lon, group.lat];
       const [first] = group.items;
       const numbers = group.items.map((item) => item.number);
       if (numbers.length === 1) {

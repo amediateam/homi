@@ -48,7 +48,11 @@ describe("buildClusterIndex (WP-27 'Pins, stacks, clusters')", () => {
 
     expect(isCluster(feature)).toBe(false);
     expect((feature as GroupFeature).properties).toEqual({ key: lone.key, size: 2, group: lone });
-    expect(feature.geometry.coordinates).toEqual([69.2, 41.3]);
+    // Supercluster 9 projects an unclustered point and back, so its coordinates are the group's only to 1e-9; the
+    // markers take the group's own (`useClusterMarkers`).
+    const [lon, lat] = feature.geometry.coordinates;
+    expect(lon).toBeCloseTo(69.2, 9);
+    expect(lat).toBeCloseTo(41.3, 9);
   });
 
   it("still clusters groups closer than 48 px at the map's maximum zoom; their leaves come cheapest first, unpriced last", () => {
