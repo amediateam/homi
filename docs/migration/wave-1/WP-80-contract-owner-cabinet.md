@@ -341,8 +341,10 @@ phone request, keyed per route and actor, on top of `owner-writes`), `owner-plac
   Refusals, in this order (WP-84, "Publish and checks"): `409 owner_listing_locked` (`held`, `withdrawn`, `rented`,
   `removed`), and `409 owner_rejected` with its `reason` for a `rejected` listing; `422 validation_failed` whose
   `errors` name the missing parts among `city`, `place` (no point), `rooms` (neither `rooms` nor `room`), `price` and
-  `photos` (none); `409 owner_phone_required` (no confirmed number); `409 owner_limit` (`limit` `account` or `phone`,
-  `max`); `422 validation_failed` naming `price` (outside 50 … 20 000 USD a month) or `point` (outside the country
+  `photos` (none) — since the intake of `index-BWBs2Kjq.js` an implausible monthly rent is a missing `price` (DEC-119:
+  plausible `USD` 10 … 9 999, `UZS` 100 000 … 119 999 999), which replaces the later refusal of a price outside
+  50 … 20 000 USD a month; `409 owner_phone_required` (no confirmed number); `409 owner_limit` (`limit` `account` or `phone`,
+  `max`); `422 validation_failed` naming `point` (outside the country
   or the city); `409 owner_rejected` (`reason: denied`: the number is on the operators' deny list). A listing that
   HOMI's realtor check flags is not refused: the answer is `200` with its `number`, `status: paused`, `held: true`
   and `hold_reason: check_agent`, and the listing waits for the operators (WP-84); the client shows «На проверке». On

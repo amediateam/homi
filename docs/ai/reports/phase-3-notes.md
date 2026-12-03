@@ -2416,8 +2416,17 @@ keys unchanged, the owner dictionary 207 → 210), the decisions, the audit and 
 DEV-068/069; three claims re-read in the main session against the source at r47 — the price table, the PostHog
 filter, the 60 s interval), the pin and rows 56 – 64 of the built code behind it, the new WP-90, the specifications
 WP-23, 24, 29, 30, 31, 32, 33 (the releases' 28 parity scenarios, 130 → 158), 81 and 84, the plan `25` and the queue.
-No stub, fixture or contract change; WP-90 adds `POST /no-access`. The integrator's own reading: WP-84's price sanity
-of 50 … 20 000 dollars is replaced by DEC-119's table, which the client also uses.
+No stub, fixture or contract change; WP-90 adds `POST /no-access`. The integrator's own readings: WP-84's price
+sanity of 50 … 20 000 dollars is replaced by DEC-119's table, which the client also uses, and a live edit of a
+published listing to an implausible rent is refused too (a draft keeps any price).
+
+Review: the external dispatcher could not run (Codex refused its model for the account; Gemini out of quota until
+09.12), so it handed the brief to an `executor` subagent. It reported 21 findings on the decisions and the
+specifications (four high: WP-84's two leftover mentions of the old range, the live edit, and `no_access` missing from
+`server_only`, which would have let any signed-in user forge rows through `POST /events`). Seven of its code claims
+were re-checked in the main session (`ActionLogger::record`, `server_only`, `BFF_RESERVED`, `RateLimits::DEFAULTS`,
+`AccessGate::peek()`, the `deploymentId` guide's path in Next 16.5, `PULL_MIN_SPIN_MS`); all held, and all 21 were
+fixed in the specifications.
 
 Verification, run in the main session: `pnpm test` in `frontend/` → exit 0 (app 273 files / 4 403 tests, i18n 127,
 ui 205, search 245 + 1 todo, testing 103, api-client 16, utils 2); `python3 scripts/migration/collect_ids.py --check`

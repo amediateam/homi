@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | C |
 | Status | TODO |
-| Depends on | WP-40, WP-42, WP-44, WP-46, WP-47 |
+| Depends on | WP-40, WP-42, WP-44, WP-46, WP-47; WP-90 (its exported price table, DEC-119, DEC-120; *added by the intake of `index-BWBs2Kjq.js`*) |
 | Size | about 3 600 changed lines with tests, L — above the guide: two PRs, part A = tables, drafts, form, photos, boundaries and the place lookup, the shown point; part B = the phone window and number, publish and checks, statuses, limits, the operators' commands, the waitlist, the harvester and the demand method, erasure entries, the switch |
 | Behaviour reference | `02` §12a (BR-API-159 … BR-API-178, BR-API-182), LB-API-056; `08` API-037 … API-046, API-050 … API-053; `03` LB-APP-054, LB-APP-061, LB-APP-063; `07` §2.5 (BR-API-057, BR-API-059, BR-API-060); `16` SEC-036, SEC-037, SEC-040, SEC-REQ-051, SEC-REQ-052, SEC-REQ-045 |
 | Needs from the production track | (1) Approval of the migrations: `owner_listings` (with the plain `phone`, `phone_author_key`, the phone consent columns, `photo_token`, the true and the shown point as `geography(Point,4326)`), `owner_listing_photos`, `owner_listing_opens`, `owner_waitlist`, `owner_phone_denials`, `owner_moderation_actions` (append-only by a trigger), `owner_check_results`, `geo_boundaries` (`geometry(MultiPolygon,4326)`), `harvested_medians`, the native number sequence. (2) PostGIS in `homi_db` before the deploy (`docs/infrastructure/deployment.md:140`, its own go). (3) Env `SHOWN_POINT_SECRET` (random, at least 32 bytes, per environment, in the password manager) and `OWNER_MODERATOR_IDS` (blank until the switch-on), through a shared-file PR; `OWNER_CABINET_ENABLED` stays unset and `OWNER_CABINET_ALLOWED_IDS` blank (WP-80); `AUTHOR_KEY_SECRET` (WP-42) is set, because the realtor check and the native author key read it. (4) The CDN host serves `owner/` of the public disk on staging and production. A deleted `owner/` key can stay in the edge cache for up to an hour (`docs/infrastructure/cdn.md`, "What the CDN vhost does"); an automatic purge of such keys, if the production track can offer one, closes that gap, and until then the privacy text says "up to one hour". (5) `php artisan geo:load-boundaries` once per environment after the deploy (Q-DATA-051). (6) The PostgreSQL service of `.github/workflows/backend.yml` (today `postgres:18`) gains PostGIS, a shared-file change, because the migrations and `composer openapi:export` run on it. (7) Before the switch goes on anywhere, Telescope must not record the cabinet's requests and jobs with values: this package's filter does it in code ("Leak protections"); whether `TELESCOPE_RECORD_ALL` changes on the servers is the production track's decision. (8) `upload_max_filesize`, `post_max_size` and nginx `client_max_body_size` of the API host equal `media.max_bytes` |
@@ -153,8 +153,9 @@ Out:
     (`phone_consented_at`, `phone_consent_version`) and erased with the number; the wording of the consent is
     approved by the lawyer before the production switch-on, and marked "pending legal review" until then (DEC-87,
     Q-SEC-021);
-  - defaults of this specification: the sanity range of the price at publish is 50 … 20 000 USD a month (the
-    median's bounds of BR-API-057); the tone of a verdict is `good` at 10 % or more below the median, `same` within
+  - defaults of this specification: the plausible monthly rent is DEC-119's table, `USD` 10 … 9 999 and `UZS`
+    100 000 … 119 999 999, at publish and on a live edit (*changed by the intake of `index-BWBs2Kjq.js`*; it was a
+    sanity range of 50 … 20 000 USD a month, the median's bounds of BR-API-057); the tone of a verdict is `good` at 10 % or more below the median, `same` within
     10 %, `null` above, because the thresholds of `check` and `suspicious` are unknown (Q-API-021); a number that
     reaches the phone limit at its confirmation rejects the listing (`reject_reason: limit`), while a limit reached
     later answers `409 owner_limit` with `limit: phone` at publish; the untouched draft is answered whatever the
@@ -213,7 +214,10 @@ array), `OwnerListingPhoto`, `OwnerListingOpen`, `GeoBoundary`, `OwnerWaitlistEn
   `GET /reference` (`rates.usd_uzs`) at save, and `php artisan owner:reprice` (daily, 05:00 Asia/Tashkent) recomputes
   it for `UZS` rows. A changed point recomputes the shown point. A `held`, `withdrawn`, `rented` or `removed` listing
   → `OwnerListingLocked`.
-- A change of a published listing is live at once (DEC-80, DEV-062): there is no revision and no second save. A save
+- A change of a published listing is live at once (DEC-80, DEV-062): there is no revision and no second save. So
+  that a stored rent of a published listing stays plausible (DEC-119), a save that sets an implausible price on a
+  listing that is not a draft is refused with `422 validation_failed` naming `price`; a draft takes any price, as the
+  client's autosave sends it (*added by the intake of `index-BWBs2Kjq.js`*; the integrator's reading of DEC-119). A save
   that changes the description of an `active` listing, and every photo change of one ("Photos"), dispatches
   `OwnerListingEdited` (listing id, the changed groups `photos` and `description`) after commit; WP-89 folds the
   edits of an hour into one notice to the operators (DEC-73). The same change of a listing the owner paused adds the
@@ -692,7 +696,9 @@ Part B:
   request and publish of another Telegram id → `403 owner_disabled`, its other methods work.
 - Publish: each missing part named; no number → `409 owner_phone_required`; success → `active`, a number at or above
   the floor, `OwnerListingPublished` once; publish of an `active` listing → unchanged, no event; of a `paused` one →
-  stays paused; price 30 USD → `422 errors.price`.
+  stays paused; a price of 5 USD → `422` naming `price` among the missing parts, and 30 USD publishes (DEC-119;
+  *changed by the intake of `index-BWBs2Kjq.js`*); a live edit of an `active` listing to 5 USD → `422 errors.price`,
+  of a draft → saved.
 - Statuses: every row of the table, with its event; `active` for `held` and `withdrawn` → `409`; anything from
   `rented` → `409`; a release of a listing held at its first publish → `active`, `published_at` set,
   `OwnerListingPublished` (`first`).

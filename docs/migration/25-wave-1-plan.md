@@ -30,7 +30,7 @@ The legacy product is the description of the behaviour, not a source of code (DE
 | Client business rules | 128 (`BR-APP`) | `03` §4 |
 | Client defects to fix | 91 (`LB-APP`) | `03` §5, §5b |
 | Telegram integration points | 48, of which 43 in use (TMA-001 … TMA-048) | `05` |
-| API methods the client uses | 55 (API-001 … API-055) | `08` §2 |
+| API methods the client uses | 56 (API-001 … API-056) | `08` §2 |
 | Bot handlers, buttons, texts | 91, 76, 88 | `04`, `data/bot-handlers.json` |
 | Landing items | 44 of the 69 `LND` items at landing release `d9bbbc696337` (39 of 64 at the audit); the other 25 are SEO pages (Wave 3) | `03b` |
 | Texts | 597 keys per locale at the baseline `index-BWBs2Kjq.js`, unchanged since `index-YX9bFVws.js`, and 210 of the owner cabinet's dictionary (`03` §3.1); the bot catalogue of `04` | `$KVADRO_ROOT/demo/app/src/i18n/locales/` |
@@ -346,7 +346,8 @@ Notes on the table:
 exported as OpenAPI.
 
 **The owner cabinet (DEC-69).** Eighteen more pairs, built on stubs by WP-80 and natively by WP-84 and WP-85; the
-route test pins the 41 pairs of the table above until WP-80 adds these (59); WP-90 adds `POST /no-access` (60).
+route test pins the 41 pairs of the table above that exist today (all but `POST /no-access`) until WP-80 adds these
+(59); WP-90 adds `POST /no-access` (60).
 
 | v1 method | Legacy equivalent | Wave 1 driver |
 | --------- | ----------------- | ------------- |

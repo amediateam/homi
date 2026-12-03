@@ -60,42 +60,55 @@ Out:
   `init_data` is `tg.initData()`; nothing is sent when it is empty (outside Telegram). `source` is the launch source as
   it came (`parseLaunch(…).source` of `lib/deeplinks/parse.ts`), also for `blocked` and `paused`, where the bot link
   drops it; `reason` is the screen's reason (`accessReason()` already brings an unknown one to `private`).
-- `NoAccessScreen` sends `shown` once per mount, in an effect that stands before any other of the screen's effects,
-  and `to_bot` / `back`, `post` or `support` in each button's handler after the haptic and before the link opens or
+- `NoAccessScreen` sends `shown` once per mount, on the first render at which the session's status is `denied` and
+  the reason is known (the screen can mount while the sign-in still runs), in an effect that stands before any other
+  of the screen's effects; a reason changed by a re-check sends no second `shown`. It sends `to_bot` / `back`, `post` or `support` in each button's handler after the haptic and before the link opens or
   the app closes. The report does not go through `track()`: the journal stays closed on `denied` (WP-32).
-- The BFF: `app/bff/no-access/route.ts`, a write of the allow-list (`lib/api/bffAllowList.ts`), forwards the body to
-  `POST /api/v1/no-access` with `forwardedForHeaders()` of `lib/api/forwarded.ts` as the session exchange does,
-  without a session, and
-  answers `204` whatever the API answered (the report is fire-and-forget; a `4xx` is reported once as an
-  `app_error`-free log line of the server, not to the client).
+- The BFF: `app/bff/no-access/route.ts`, a route of its own, so `no-access` joins `BFF_RESERVED` of
+  `lib/api/bffAllowList.ts` beside `boot-error` and `session` (not `BFF_WRITES`, the session pass-through). It copies
+  `boot-error`'s same-origin check, JSON content type and 2 KB body cap, forwards the body to `POST /api/v1/no-access`
+  with `forwardedForHeaders()` of `lib/api/forwarded.ts` as the session exchange does, without a session, and
+  answers `204` whatever the API answered (the report is fire-and-forget; an API error is a server log line, never
+  shown to the client).
 - The API, in the public `v1` group of `backend/routes/api.php`: `POST /no-access`, named `no-access.store`, throttled
-  by `throttle:v1-no-access` per address on the route and per Telegram user inside the controller once `init_data` is
-  verified, as the sign-in's `auth` limits are split (`config/rate_limits.php` gains `no_access.per_address` 20 and
-  `no_access.per_user` 30 a minute; the user's excess is answered `204` and dropped, as `events`'). `StoreNoAccessRequest`: `init_data` required string (as the sign-in's, at
-  most its length cap), `action` in `shown`, `to_bot`, `back`, `post`, `support`; `reason` in `private`, `invite`,
+  by `throttle:v1-no-access` per address on the route and, inside the controller after the lookup, per user under
+  the key `no-access:user:<users.id>`, as the sign-in's `auth` limits are split (`RateLimits::DEFAULTS` of
+  `app/Services/Access/RateLimits.php` and the comment of `config/rate_limits.php` gain `no_access.per_address` 20 and
+  `no_access.per_user` 30 a minute; the user's excess is answered `204` and dropped, as `events`'). `StoreNoAccessRequest`:
+  `init_data` required string read from the JSON body only and at most the sign-in's length cap (as
+  `TelegramSignInRequest::validationData()`), `action` in `shown`, `to_bot`, `back`, `post`, `support`; `reason` in `private`, `invite`,
   `full`, `blocked`, `join`, `paused`; `source` nullable string of at most 64 characters, `[a-z0-9_-]` only.
   `NoAccessController` verifies `init_data` with `TelegramInitDataVerifier` (a bad or expired value answers as the
   sign-in does, `401 invalid_init_data` / `auth_expired`), does not count an exchange and creates no user: it
   finds the user by `telegram_user_id`; a user that does not exist (the screen shows only after a refused sign-in,
-  which creates the user) is answered `204` and nothing is written. It writes `ActionLogger::log($user,
-  ActionChannel::App, 'no_access', [...])` and answers `204`. The value of `init_data` never reaches a log, the
+  which creates the user) is answered `204` and nothing is written. A user whom `AccessGate::peek()` grants (not
+  `decide()`, which can take a seat) is answered `204` and nothing is written, so a granted user cannot file reports
+  with a reason of their choosing. Otherwise it writes `ActionLogger::record($user, ActionChannel::App, 'no_access',
+  [...])` and answers `204`. The value of `init_data` never reaches a log, the
   action log or Telescope (as the sign-in's, WP-40).
 - The event catalogue (`backend/config/analytics.php`): `no_access` with `action` and `reason` as enums and `source`
-  as a string of 64. The retention registry has nothing new: the event lives in the action log under its rules.
+  as a string of 64, and `no_access` joins `server_only`: `POST /events` accepts any catalogued name that is not
+  server-only, so without it a signed-in user could write forged `no_access` rows, which `forward_to_posthog` would
+  also send on. The retention registry has nothing new: the event lives in the action log under its rules.
 - The contract: `composer openapi:export`, then `pnpm types:generate`; `docs/api/README.md` gains the method in its
   table (public, no ability). The `/api/v1` route list grows by one.
 
 ### Refresh by a tap on the active tab (row 58)
 
-- `features/shell/TabBar.tsx`, on the active tab: when `window.scrollY < 2`, no layer covers the tab (the rule of
+- `features/shell/TabBar.tsx`, on the active tab: in the radar-return mode of WP-30 the press ends that mode as built
+  (a navigation, which reads the search again) and does not kick; legacy clears the mode and then refreshes, with
+  the same result. Otherwise, when `window.scrollY < 2`, no layer covers the tab (the rule of
   `pullAllowedAt()` without its map and settings exclusions: a root tab, no sheet, overlay or sub-page), the search
   shows as a list and the tab is not «Настройки» under «Мои объявления», the tap asks the shell for a refresh
   (`kickRefresh()` of `lib/ui/shellState.ts`) and does not scroll. Otherwise it scrolls to the top as built.
 - `usePullToRefresh` answers a kick as a released pull past the trigger: the indicator comes in from rest to the
-  spinner, then the refresh runs as below. A kick while a refresh runs is ignored. The kick works on «Настройки»
-  although it takes no pull (legacy's `kickAlways`).
+  spinner, then the refresh runs as below. A kick while a refresh runs is ignored. The kick's listener is attached
+  apart from the touch listeners, whenever a handler is registered for the current address; the touch listeners keep
+  `pullAllowedAt()` (`usePullToRefresh.ts:37`, `:63-67`), so «Настройки» takes the kick but still no pull (legacy's
+  `kickAlways`).
 - «Настройки» registers a refresh handler (`features/settings/SettingsScreen.tsx`) that re-reads what the tab reads
-  (`router.refresh()` of its server part and its client resources) and resolves when they are back.
+  (`router.refresh()` of its server part and its client resources) and resolves at once, as legacy's version
+  counter waits for nothing (`03` BR-APP-124): the spinner holds its minimum and the re-read lands while it turns.
 
 ### The pull's motion (row 59)
 
@@ -106,7 +119,8 @@ Out:
   `linear()`, `var(--ease-out)`.
 - Released past it (or kicked): the indicator settles to the spinner position in 340 ms from the arrow's current
   angle (`readRotation`), the spinner turns, and the refresh starts two animation frames later. The spinner holds at
-  least `PULL_SETTLE_MS + PULL_MIN_SPIN_MS` (340 + 450 ms; was 700 ms from the release), then leaves in
+  least `PULL_SETTLE_MS + PULL_MIN_SPIN_MS`: `PULL_MIN_SPIN_MS` becomes 450 (was 700), counted from the end of the
+  settle, so 790 ms from the release or the kick; then it leaves in
   `PULL_EXIT_MS = 260` (transform and opacity, shrinking). `will-change: transform, opacity` on the indicator.
 - Under `prefers-reduced-motion` the transitions are dropped as built (motion.css); in lite graphics the motion plays,
   as legacy has no lite rule here.
@@ -134,19 +148,22 @@ phase after unmount. A non-custom search keeps opening the radar sheet, with no 
 - `features/owner/form/PriceSection.tsx`: the hint `own.priceSum` / `own.priceSale` / `own.priceRange` under the
   field, `role="alert"`, the field invalid, by legacy's focus rule — while the field has focus only `sum` and `sale`
   in dollars show; after it loses focus, or once «Дальше» has asked for the missing parts, any.
-- The draft's autosave still sends any price (legacy's `PATCH`); only «Дальше» and publish are held.
+- The draft's autosave still sends any price (legacy's `PATCH`); only «Дальше» and publish are held. A published
+  listing's live edit with an implausible price is refused by WP-84 (`422 validation_failed` naming `price`), which
+  the form already shows as a highlighted field (WP-81).
 - The thresholds are one exported table, so WP-84's server rule can be checked against the same numbers (its test
   copies them).
 
 ### Stale chunks (row 62)
 
-- `next.config.ts`: Next reads `NEXT_DEPLOYMENT_ID` at build (`node_modules/next/dist/docs/01-app/03-api-reference/
-  05-config/01-next-config-js/deploymentId.md`); nothing to set in the config. A client of an older build then gets a
+- `next.config.ts`: Next reads `NEXT_DEPLOYMENT_ID` at build (`node_modules/next/dist/docs/app/api-reference/config/
+  next-config-js/deploymentId.md` of Next 16.5); nothing to set in the config. A client of an older build then gets a
   full reload on its next navigation instead of a client-side one.
 - `lib/errors/staleChunk.ts`: `isChunkLoadError(error)` for the failure shapes of a lazy chunk in Next 16.5 with
   Turbopack (read from `node_modules/next/dist` during the package and pinned by a unit test), `claimStaleReload(now,
-  storage)` (allowed when 60 s have passed since the last one, stored in `sessionStorage` `homi-stale-reload`, `null`
-  storage when access is refused). Installed where errors arrive: the window `error` and `unhandledrejection`
+  storage)` (allowed when 60 s have passed since the last one, stored in `sessionStorage` `homi-stale-reload` before
+  the reload; with no storage, or when reading or writing it throws, it is refused — no reload, so a page can never
+  loop). Installed where errors arrive: the window `error` and `unhandledrejection`
   handlers of `lib/errors/` and the error boundaries (`app/global-error.tsx`, `app/[locale]/error.tsx`, the map's
   render-error boundary of WP-37). A claimed failure calls `location.reload()` and is not reported; an unclaimed one
   goes on as built.
@@ -164,6 +181,8 @@ noAccessReport.ts`, `frontend/app/app/bff/no-access/route.ts`, `frontend/app/lib
 (`tests/gates/noAccessReport.test.ts`, `tests/bff/no-access.test.ts`, `tests/errors/staleChunk.test.ts`).
 
 Changed: `backend/routes/api.php`, `backend/config/analytics.php`, `backend/config/rate_limits.php`,
+`backend/app/Services/Access/RateLimits.php` (the two defaults; `tests/Feature/Api/V1/RateLimitTest.php` pins them),
+`tests/Feature/Http/ApiRoutesTest.php` and `tests/Feature/Http/OpenApiDocumentTest.php` (the pinned `/api/v1` pairs),
 `backend/app/Providers/AppServiceProvider.php` (the limiter), `docs/api/openapi.json`, `docs/api/README.md`,
 `frontend/packages/types` (generated); under `frontend/app/`: `features/gates/{accessReason.ts,NoAccessScreen.tsx}`,
 `lib/api/bffAllowList.ts`, `features/shell/{TabBar.tsx,usePullToRefresh.ts,PullToRefresh.tsx}`,
@@ -222,11 +241,14 @@ Feature (Pest, `backend/tests/Feature/Api/V1/NoAccessTest.php`):
 - The value of `init_data` appears in no log line, no action-log row and no recorded response (as WP-40's redaction
   test does for the sign-in).
 - The sign-in's exchange counter is not moved.
+- A user whom the gate grants: `204`, nothing written. A body sent as a query string or a form is refused as the
+  sign-in's is. `no_access` posted to `POST /events` by a signed-in user is answered `204` and not stored
+  (`server_only`).
 
 Unit and component (Vitest + Testing Library):
 
 - `noAccessView()`: the order main → post → support for each reason; `reportNoAccess()`: the body, `keepalive`,
-  nothing outside Telegram, a failure swallowed; `NoAccessScreen`: `shown` once per mount, then one call per button
+  nothing outside Telegram, a failure swallowed; `NoAccessScreen`: `shown` once per mount and only once denied, none for a re-check's new reason, then one call per button
   with the raw source for `blocked` and `paused`.
 - The BFF route forwards the body and answers `204` on every API answer.
 - `TabBar`: a tap on the active tab kicks at the top with nothing over it, scrolls otherwise (scrolled, the map, a
@@ -237,7 +259,8 @@ Unit and component (Vitest + Testing Library):
   a double tap.
 - `priceIssue()`: every row of the table and the plausible bounds; `PriceSection`: the focus rule; `missingParts()`
   lists `price` for an implausible rent.
-- `isChunkLoadError()` on the pinned shapes; `claimStaleReload()` at 0 s, 59 s, 60 s and with storage refused.
+- `isChunkLoadError()` on the pinned shapes; `claimStaleReload()` at 0 s, 59 s, 60 s, and refused with no storage or
+  a throwing one.
 - `beforeSend()`: «ResizeObserver loop» dropped from both message fields; other exceptions kept.
 
 End-to-end (Playwright with the fake Telegram, on stubs): `e2e/gates.spec.ts` gains the button order and the
