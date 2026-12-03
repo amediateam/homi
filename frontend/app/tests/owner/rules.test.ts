@@ -11,6 +11,9 @@ import {
   missingParts,
   parseArea,
   parseFloor,
+  PRICE_RULES,
+  priceIssue,
+  shownPriceIssue,
 } from "@/features/owner/form/rules";
 import { normalizeForm } from "@/features/owner/normalize";
 
@@ -94,5 +97,59 @@ describe("owner form rules (WP-81, SCR-052)", () => {
     expect(fieldsOfError("floor")).toEqual(["floor", "floors_total"]);
     expect(fieldsOfError("point")).toEqual(["lat", "lon"]);
     expect(fieldsOfError("price")).toEqual(["price"]);
+  });
+
+  it("adds the price to the missing parts while it is implausible (WP-90, DEC-119)", () => {
+    expect(missingParts({ ...COMPLETE, price: 1_000_000 }, [PHOTO])).toEqual(["price"]);
+    expect(missingParts({ ...COMPLETE, price: 5 }, [PHOTO])).toEqual(["price"]);
+    expect(missingParts({ ...COMPLETE, price: 7_000_000, currency: "UZS" }, [PHOTO])).toEqual([]);
+    expect(missingParts({ ...COMPLETE, price: 50_000, currency: "UZS" }, [PHOTO])).toEqual(["price"]);
+  });
+});
+
+describe("the price check of the owner form (WP-90, BR-APP-125, DEC-119)", () => {
+  it.each([
+    [null, "USD", null],
+    [0, "USD", null],
+    [9, "USD", "range"],
+    [10, "USD", null],
+    [600, "USD", null],
+    [9_999, "USD", null],
+    [10_000, "USD", "sale"],
+    [999_999, "USD", "sale"],
+    [1_000_000, "USD", "sum"],
+    [7_000_000, "USD", "sum"],
+    [null, "UZS", null],
+    [9_999, "UZS", "range"],
+    [10_000, "UZS", "sale"],
+    [99_999, "UZS", "sale"],
+    [100_000, "UZS", null],
+    [7_000_000, "UZS", null],
+    [119_999_999, "UZS", null],
+    [120_000_000, "UZS", "sale"],
+    [900_000_000, "UZS", "sale"],
+  ] as const)("%s %s → %s", (price, currency, issue) => {
+    expect(priceIssue(price, currency)).toBe(issue);
+  });
+
+  it("keeps legacy's table, so WP-84's server rule can be checked against it", () => {
+    expect(PRICE_RULES).toEqual({
+      USD: { sumFrom: 1_000_000, saleFrom: 10_000, saleBand: null, range: [10, 50_000] },
+      UZS: { sumFrom: null, saleFrom: 120_000_000, saleBand: [10_000, 99_999], range: [100_000, 500_000_000] },
+    });
+  });
+
+  it("while the field has focus shows only sum and sale in dollars; after the blur or «Дальше» any", () => {
+    expect(shownPriceIssue(2_000_000, "USD", true, false)).toBe("sum");
+    expect(shownPriceIssue(20_000, "USD", true, false)).toBe("sale");
+    expect(shownPriceIssue(5, "USD", true, false)).toBeNull();
+    expect(shownPriceIssue(50_000, "UZS", true, false)).toBeNull();
+    expect(shownPriceIssue(5_000, "UZS", true, false)).toBeNull();
+
+    expect(shownPriceIssue(5, "USD", false, false)).toBe("range");
+    expect(shownPriceIssue(50_000, "UZS", false, false)).toBe("sale");
+    expect(shownPriceIssue(5_000, "UZS", true, true)).toBe("range");
+    expect(shownPriceIssue(600, "USD", false, true)).toBeNull();
+    expect(shownPriceIssue(null, "USD", false, true)).toBeNull();
   });
 });
