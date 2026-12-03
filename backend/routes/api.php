@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\Listings\ListingTranslationController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\Media\MediaController;
 use App\Http\Controllers\Api\V1\Media\PresignController;
+use App\Http\Controllers\Api\V1\NoAccessController;
 use App\Http\Controllers\Api\V1\Owner\OwnerContactModeController;
 use App\Http\Controllers\Api\V1\Owner\OwnerDemandController;
 use App\Http\Controllers\Api\V1\Owner\OwnerListingController;
@@ -62,6 +63,9 @@ Route::prefix('v1')->name('api.v1.')->middleware([SetRequestLocale::class, Answe
     // Public (WP-11): sign-in, and what the no-access screen needs without a session.
     // The sign-in counts per address here and per verified user inside `TelegramSignIn`.
     Route::post('auth/telegram', TelegramAuthController::class)->middleware('throttle:v1-auth')->name('auth.telegram');
+    // The no-access screen's report (WP-90, DEC-118): the launch value instead of a token, which a refused sign-in
+    // never issues. Counted per address here and per verified user inside `NoAccessController`.
+    Route::post('no-access', NoAccessController::class)->middleware('throttle:v1-no-access')->name('no-access.store');
 
     Route::middleware('throttle:v1-public')->group(function (): void {
         Route::get('reference', ReferenceController::class)->name('reference.show');

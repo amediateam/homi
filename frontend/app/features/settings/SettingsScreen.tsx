@@ -6,13 +6,15 @@ import type { Locale } from "@homi/config";
 import type { Translate } from "@homi/i18n/format";
 import { Clock, Coins, ErrorState, EyeOff, GalleryHorizontal, Gauge, Globe, Moon, Palette, Spinner } from "@homi/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useSyncExternalStore } from "react";
 
+import { invalidateOwner } from "@/features/owner/store";
 import { getGraphicsMode, useGraphicsMode } from "@/lib/graphics";
 import { nav } from "@/lib/navigation/nav";
 import { routes, type SettingsPage } from "@/lib/navigation/routes";
 import { useSession } from "@/lib/session/SessionProvider";
 import { tg } from "@/lib/telegram";
+import { registerRefresh } from "@/lib/ui/shellState";
 
 import { AboutGroup } from "./AboutGroup";
 import { setCardSample } from "./cardSample";
@@ -78,7 +80,10 @@ export function SettingsFallback() {
  * - «О приложении» (`AboutGroup`).
  *
  * The hidden list and the support account fail silently: their rows are simply absent. A row plays a light impact
- * and pushes its page. No pull-to-refresh on this tab (WP-23). Every state keeps the root `data-route="settings"`.
+ * and pushes its page. No pull-to-refresh on this tab (WP-23), but a tap on its active tab at the top refreshes it
+ * (WP-90, BR-APP-124, legacy `kickAlways`): the handler reads the settings, the hidden list and the owner's reads with
+ * `GET /me` again and resolves at once, as legacy's version counter waits for nothing — the spinner holds its minimum
+ * and the reads land while it turns. Every state keeps the root `data-route="settings"`.
  */
 export function SettingsScreen({ initialSettings, initialHidden, ownerGroup }: SettingsScreenProps) {
   const t = useTranslations();
@@ -94,6 +99,19 @@ export function SettingsScreen({ initialSettings, initialHidden, ownerGroup }: S
   const { settings } = view;
   // The sample card's result outlives its page, not the tab (LB-APP-053).
   useLayoutEffect(() => () => setCardSample("idle"), []);
+  const reread = useEffectEvent(() => {
+    void view.refetch();
+    void hidden.refetch();
+    invalidateOwner();
+  });
+  useEffect(
+    () =>
+      registerRefresh(routes.settings(), () => {
+        reread();
+        return Promise.resolve();
+      }),
+    [],
+  );
 
   const open = (page: SettingsPage) => {
     tg.haptic.impact("light");

@@ -53,6 +53,14 @@ function recordFirstPages(page: Page): string[] {
 }
 const MINI = /(^|\s)chrome-mini(\s|$)/;
 
+/** Expands a collapsed chrome through its mini title: on a collapsed chrome the first tap of a tab only expands it. */
+async function miniTitleIfCollapsed(page: Page): Promise<void> {
+  const html = page.locator("html");
+  await expect(html).toHaveClass(MINI);
+  await page.locator("[data-mini-title]").click();
+  await expect(html).not.toHaveClass(MINI);
+}
+
 /** Light impacts the page asked the fake Telegram for so far (TMA-025). */
 async function impacts(app: LaunchedApp): Promise<number> {
   return (await app.calls()).filter((call) => call.member === "HapticFeedback.impactOccurred" && call.args[0] === "light").length;
@@ -197,6 +205,29 @@ for (const mode of ["cookie", "header"] as const) {
       await press(page, "backButtonClicked");
       await expect(page).toHaveURL(/\/ru$/);
       await expect(cards(page).first()).toBeVisible();
+      expect(firstPages).toHaveLength(1);
+    });
+
+    test("a tap on the active tab at the top refreshes the feed with the spinner; scrolled it only scrolls (WP-90)", { annotation: [{ type: "screen", description: "SCR-006" }] }, async ({ page }) => {
+      await open(page, mode, "/");
+      await expect(route(page, "feed")).toBeVisible();
+      await expect(cards(page).first()).toBeVisible();
+      const indicator = page.locator("[data-ptr]");
+      const firstPages = recordFirstPages(page);
+
+      await tab(page, "search").click();
+      await expect(indicator).toHaveAttribute("data-ptr", "refreshing");
+      await expect.poll(() => firstPages.length).toBe(1);
+      await expect(indicator).toHaveAttribute("data-ptr", "idle");
+      await expect(cards(page).first()).toBeVisible();
+
+      // Scrolled, the tap only scrolls to the top: no spinner, no read.
+      await scrollTo(page, 1200);
+      await miniTitleIfCollapsed(page);
+      await tab(page, "search").click();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      await nextFrames(page);
+      expect(await indicator.getAttribute("data-ptr")).toBe("idle");
       expect(firstPages).toHaveLength(1);
     });
 

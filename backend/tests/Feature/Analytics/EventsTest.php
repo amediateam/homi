@@ -86,7 +86,7 @@ it('answers 204 and stores nothing for an unknown name, a server-only name or a 
     $this->postJson('/api/v1/events', ['name' => $name, 'props' => ['listing_id' => 100012]])->assertNoContent();
 
     expect(ActionLogEntry::query()->count())->toBe(0);
-})->with(['something_new', 'contact_disclosed', 'Not-A-Name', 'owner_entry']);
+})->with(['something_new', 'contact_disclosed', 'no_access', 'Not-A-Name', 'owner_entry']);
 
 it('treats an empty string as an absent key', function (): void {
     $this->postJson('/api/v1/events', ['name' => 'contact_call', 'props' => ['listing_id' => 7, 'via' => '', 'src' => 'text']])->assertNoContent();

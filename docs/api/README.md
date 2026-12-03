@@ -151,6 +151,14 @@ sign-in revokes the oldest. The access gate decides before a token is issued: a 
 its `reason` and no token. Every other bearer method passes the same gate first (`POST /events` only refuses
 `blocked` and `paused`); a decision is cached for at most 2 s, and `access:block` drops it at once.
 
+`POST /no-access` (WP-90, DEC-118) is the no-access screen's report: a refused sign-in issues no token, so the body
+carries the same `init_data` (JSON body only, at most 4 096 bytes) beside `action` (`shown`, `to_bot`, `back`, `post`,
+`support`), `reason` (one of the gate's six) and `source` (the launch source, `[a-z0-9_-]`, at most 64, or `null`). The
+value is verified as the sign-in's (`401 invalid_init_data`, `401 auth_expired`) without moving its exchange count, and
+no user is created. The answer is `204` with no body; an event `no_access` of the action log is written only for a
+known user whom the gate refuses (a granted user, an unknown one or a user over 30 reports a minute gets the same `204`
+and nothing is written). A token sent with it is ignored. `no_access` is server-only: `POST /events` drops it.
+
 ## Request limits
 
 Since WP-40 every `/api/v1` route has a named limiter of its own (counts in `backend/config/rate_limits.php`,
@@ -161,6 +169,7 @@ the API believes it only from `TRUSTED_PROXIES`.
 | Limiter | Count | Routes |
 | ------- | ----- | ------ |
 | `v1-auth` | 10 a minute per address; inside the sign-in also 5 a minute per verified user | `POST /auth/telegram` |
+| `v1-no-access` | 20 a minute per address; inside the method also 10 a minute per verified user, whose excess is answered `204` and dropped | `POST /no-access` |
 | `v1-public` | 60 a minute per address | `GET /reference`, `GET /cities`, `GET /landing/*` |
 | `v1-me` | 30 a minute | `GET /me` |
 | `v1-reads` | 300 a minute | the feed, count, new, flow and map; `GET /settings`, `GET /radars`, `GET /favorites`, `GET /history`, `GET /hidden`; the owner's reads of `/owner/listings` |
@@ -287,9 +296,9 @@ set, carry the floor variants: `100022` is on the ground-level floor (`floor: 0`
 
 ## Methods (Wave 1)
 
-The `/api/v1` surface built so far (the first table of `25` §4.2 and the owner cabinet of WP-80): 59 pairs of a
-method and a path. "Public" methods need no token; the others need a bearer token with `app:read` for
-reads and `app:write` for writes. The driver is the Wave 1 target. Sign-in, `GET /me`, `GET /settings` and
+The `/api/v1` surface built so far (the first table of `25` §4.2, the owner cabinet of WP-80 and WP-90's no-access
+report): 60 pairs of a method and a path. "Public" methods need no token; the others need a bearer token with
+`app:read` for reads and `app:write` for writes. The driver is the Wave 1 target. Sign-in, `GET /me`, `GET /settings` and
 `PATCH /settings` answer natively since WP-40 (`meta.source = native`; their stubs only behind `SOURCES_NATIVE_STUBS`
 in `local` and `testing`); every other method answers from stubs (`meta.source = stub`) until its legacy or native
 package lands, and `php artisan sources:list` shows the current driver of each source method.
@@ -297,6 +306,7 @@ package lands, and `php artisan sources:list` shows the current driver of each s
 | Method | Route name | Access | Wave 1 driver |
 | ------ | ---------- | ------ | ------------- |
 | `POST /auth/telegram` | `api.v1.auth.telegram` | public | native |
+| `POST /no-access` | `api.v1.no-access.store` | public (`init_data` in the body) | native |
 | `GET /me` | `api.v1.me.show` | `app:read` | native |
 | `GET /settings`, `PATCH /settings` | `api.v1.settings.show`, `.update` | `app:read`, `app:write` | native |
 | `POST /settings/card-sample` | `api.v1.settings.card-sample` | `app:write` | native |

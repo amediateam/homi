@@ -105,13 +105,58 @@ export function defaultsFor(form: OwnerForm, profileCity: string | null): FormCh
   return form.city === null && profileCity !== null ? { city: profileCity } : {};
 }
 
+/** What is wrong with a monthly rent (WP-90, BR-APP-125, DEC-119): dollars typed as sum, a sale price, or a typo. */
+export type PriceIssue = "sum" | "sale" | "range";
+
+/**
+ * Legacy's table of an implausible monthly rent (`OwnerForm.jsx` of `index-BWBs2Kjq`, `PRICE_RANGE` and
+ * `priceIssue`), exported so WP-84's server rule is checked against the same numbers (DEC-119): in dollars from
+ * `sumFrom` it is sum, from `saleFrom` a sale; in sum from `saleFrom`, or between `saleBand` (a sale price typed in
+ * dollars into the sum field), a sale; outside `range` a typo. The upper ends of `range` are kept as legacy has them,
+ * though the sale rules come first.
+ */
+export const PRICE_RULES = {
+  USD: { sumFrom: 1_000_000, saleFrom: 10_000, saleBand: null, range: [10, 50_000] },
+  UZS: { sumFrom: null, saleFrom: 120_000_000, saleBand: [10_000, 99_999], range: [100_000, 500_000_000] },
+} as const satisfies Record<
+  OwnerForm["currency"],
+  { sumFrom: number | null; saleFrom: number; saleBand: readonly [number, number] | null; range: readonly [number, number] }
+>;
+
+/** The issue of `price` in `currency`, or `null` when it is plausible or not entered (0 or none). */
+export function priceIssue(price: number | null, currency: OwnerForm["currency"]): PriceIssue | null {
+  if (price === null || price <= 0) {
+    return null;
+  }
+  const rules = PRICE_RULES[currency];
+  if (rules.sumFrom !== null && price >= rules.sumFrom) {
+    return "sum";
+  }
+  if (price >= rules.saleFrom || (rules.saleBand !== null && price >= rules.saleBand[0] && price <= rules.saleBand[1])) {
+    return "sale";
+  }
+  return price < rules.range[0] || price > rules.range[1] ? "range" : null;
+}
+
+/**
+ * The issue the hint under the price shows (legacy's focus rule): while the field has focus only `sum` and `sale` in
+ * dollars; once it lost the focus, or once «Дальше» asked for the missing parts, any.
+ */
+export function shownPriceIssue(price: number | null, currency: OwnerForm["currency"], focused: boolean, asked: boolean): PriceIssue | null {
+  const issue = priceIssue(price, currency);
+  if (issue === null) {
+    return null;
+  }
+  return !focused || asked || (currency === "USD" && issue !== "range") ? issue : null;
+}
+
 /** What «Дальше» needs (BR-APP-081), in the order of `own.need.*`. */
 export type Need = "city" | "place" | "rooms" | "price" | "photos";
 
 /**
  * The missing parts of the form, in their order: a city, a place (a district, a landmark or a point), rooms or
- * «Комната», a price (with its currency, always set) and at least one photo. The floor rule is separate
- * (`floorAboveFloors`).
+ * «Комната», a plausible price (with its currency, always set; `priceIssue`, WP-90) and at least one photo. The floor
+ * rule is separate (`floorAboveFloors`).
  */
 export function missingParts(form: OwnerForm, photos: readonly OwnerPhoto[]): Need[] {
   const needs: Need[] = [];
@@ -124,7 +169,7 @@ export function missingParts(form: OwnerForm, photos: readonly OwnerPhoto[]): Ne
   if (!form.room && (form.rooms === null || form.rooms <= 0)) {
     needs.push("rooms");
   }
-  if (form.price === null || form.price <= 0) {
+  if (form.price === null || form.price <= 0 || priceIssue(form.price, form.currency) !== null) {
     needs.push("price");
   }
   if (photos.length === 0) {

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 
 /*
  * WP-47: the catalogue of the action log, `config('analytics.events')` — the 21 names of WP-11 a client may send, each
- * with typed keys and caps, and the server's own `contact_disclosed`.
+ * with typed keys and caps, and the server's own `contact_disclosed` and `no_access` (WP-90).
  */
 
 /** The legacy vocabulary of WP-11 (`03` §3.3), written out here as the test's own oracle. */
@@ -26,14 +26,19 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
 });
 
-it('holds every name of WP-11 and the server-only contact_disclosed, nothing else', function (): void {
+it('holds every name of WP-11 and the server-only contact_disclosed and no_access, nothing else', function (): void {
     $names = array_keys(config('analytics.events'));
     $client = array_values(array_diff($names, config('analytics.server_only')));
 
     expect($client)->toHaveCount(21)
         ->and($client)->toEqualCanonicalizing(CATALOGUE_CLIENT_NAMES)
-        ->and(config('analytics.server_only'))->toBe(['contact_disclosed'])
-        ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']]);
+        ->and(config('analytics.server_only'))->toBe(['contact_disclosed', 'no_access'])
+        ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']])
+        ->and(config('analytics.events.no_access'))->toBe([
+            'action' => ['type' => 'enum', 'values' => ['shown', 'to_bot', 'back', 'post', 'support']],
+            'reason' => ['type' => 'enum', 'values' => ['private', 'invite', 'full', 'blocked', 'join', 'paused']],
+            'source' => ['type' => 'string', 'max' => 64],
+        ]);
 });
 
 it('gives every key a type, every enum its values and every string its cap', function (string $name): void {

@@ -14,10 +14,11 @@ import { usePathname } from "@/i18n/navigation";
 import { nav } from "@/lib/navigation/nav";
 import { matchRoute, routes } from "@/lib/navigation/routes";
 import { tg } from "@/lib/telegram";
-import { lastSavedHref, lastSearchHref, rememberHref } from "@/lib/ui/shellState";
+import { kickRefresh, lastSavedHref, lastSearchHref, rememberHref } from "@/lib/ui/shellState";
 
 import type { ShellTab } from "./shellVariant";
 
+import { kickAllowedAt, layerOpen } from "./usePullToRefresh";
 import { expandChrome } from "./useMiniChrome";
 
 /** Legacy shrinks a label longer than this (some uz and en texts) with the `long` class. */
@@ -50,8 +51,10 @@ const TABS: readonly { key: ShellTab; label: MessageKey; Icon: LucideIcon; href:
  * the text colour at 55 %). A press on collapsed chrome
  * only expands it (`expandChrome`). Otherwise a press is a light impact (TMA-025), a replace to the tab's address that
  * clears the history stack (`nav.tab`) — search returns to the last list or map with its filters, saved to the last of
- * favourites and history — and a scroll to the top; on the active tab it only scrolls, and forgets the search list's
- * scroll memory (WP-38, BR-APP-105). The replace is a transition that keeps the old tab on screen until the new one
+ * favourites and history — and a scroll to the top. On the active tab, at the top (`scrollY < 2`) with nothing over
+ * it (`kickAllowedAt`: a root tab other than the map, no layer; no sheet or listing class on `body`), it asks the shell
+ * for a refresh with the spinner (`kickRefresh`, WP-90, BR-APP-123) and does not scroll; otherwise it only scrolls, and
+ * forgets the search list's scroll memory (WP-38, BR-APP-105). The replace is a transition that keeps the old tab on screen until the new one
  * arrives, so the scroll waits for the new tab: it runs in the commit that makes it active, before the paint, and the
  * old tab never jumps to its top. On arrival at the search tab with a remembered list position the scroll is the
  * list's own (`FeedScreen` restores it, or goes to the top for another list). Collapsed
@@ -61,8 +64,9 @@ const TABS: readonly { key: ShellTab; label: MessageKey; Icon: LucideIcon; href:
  * A radar's feed («Смотреть найденное», a search root with `from=radar`, WP-30) is not the user's search until a tab
  * press makes it so (legacy `switchTab` ended the radar return): a press on the search tab there replaces the address
  * with the same one without `from` and clears the stack, so Back no longer reopens the radar sheet and the shell
- * remembers it as the search (`rememberHref`); a press on another tab remembers it first, so the search tab returns
- * to the radar's filters. Every press forgets a stored radar return (`clearRadarReturn`).
+ * remembers it as the search (`rememberHref`), and that navigation reads the search again, so it does not kick (legacy
+ * cleared the mode and then refreshed, with the same result); a press on another tab remembers it first, so the search
+ * tab returns to the radar's filters. Every press forgets a stored radar return (`clearRadarReturn`).
  */
 export function TabBar({ active }: { active: ShellTab }) {
   const t = useTranslations();
@@ -74,7 +78,9 @@ export function TabBar({ active }: { active: ShellTab }) {
     }
   }, [pending]);
   const scrollOnArrival = useRef(false);
-  const radarFeed = radarFeedAsSearch(usePathname(), useSearchParams()?.toString() ?? "");
+  const pathname = usePathname();
+  const query = useSearchParams()?.toString() ?? "";
+  const radarFeed = radarFeedAsSearch(pathname, query);
 
   useLayoutEffect(() => {
     if (scrollOnArrival.current) {
@@ -95,6 +101,9 @@ export function TabBar({ active }: { active: ShellTab }) {
     if (key === active) {
       if (radarFeed !== null) {
         nav.tab(radarFeed);
+      } else if (window.scrollY < 2 && !layerOpen() && kickAllowedAt(pathname, new URLSearchParams(query))) {
+        kickRefresh();
+        return;
       }
       forgetFeedScroll();
       window.scrollTo(0, 0);

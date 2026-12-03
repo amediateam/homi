@@ -2,13 +2,15 @@
 
 import { FilterChip, PriceInput, SegmentedControl } from "@homi/ui";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useReference } from "@/lib/reference/useReference";
 
 import type { OwnerForm } from "../normalize";
 import { Chips, Field } from "./Field";
-import { PRICE_DIGITS_MAX } from "./rules";
+import { PRICE_DIGITS_MAX, type PriceIssue, shownPriceIssue } from "./rules";
+
+const ISSUE_TEXTS = { sum: "own.priceSum", sale: "own.priceSale", range: "own.priceRange" } as const satisfies Record<PriceIssue, string>;
 
 const grouped = (value: number | null) => (value === null ? "" : new Intl.NumberFormat("ru-RU").format(value).replace(/ /g, " "));
 const digits = (text: string) => {
@@ -20,24 +22,34 @@ const digits = (text: string) => {
  * The price «В месяц» (digits only, at most 12, grouped), the currency «$» / «сум» (USD by default), the usual price
  * (`usual`, WP-81 step 10), the renovation chips of `renovations.owner` and the furniture in three states (a second
  * press of the chosen one clears it).
+ *
+ * An implausible rent (WP-90, BR-APP-125, DEC-119; `priceIssue`) shows its hint under the field — «нажмите „сум“», «цена
+ * продажи» or «опечатка», `role="alert"` — and marks the field invalid, by legacy's focus rule (`shownPriceIssue`):
+ * while the field has focus only the sum and sale issues in dollars; after it lost the focus, or once «Дальше» asked
+ * for the missing parts (`asked`), any. The draft's autosave still sends the price; «Дальше» lists it as missing.
  */
 export function PriceSection({
   form,
   invalid,
   edit,
   usual,
+  asked = false,
 }: {
   form: OwnerForm;
   invalid: ReadonlySet<string>;
   edit: (change: Partial<OwnerForm>) => void;
   usual?: ReactNode;
+  /** «Дальше» has asked for the missing parts. */
+  asked?: boolean;
 }) {
   const t = useTranslations();
+  const [focused, setFocused] = useState(false);
+  const issue = shownPriceIssue(form.price, form.currency, focused, asked);
   const { reference } = useReference();
   const renovations = reference.renovations?.owner ?? [];
   return (
     <>
-      <Field label={t("own.price")} focus="price" invalid={invalid.has("price")}>
+      <Field label={t("own.price")} focus="price" invalid={invalid.has("price") || issue !== null}>
         <div className="flex items-center gap-2">
           <PriceInput
             data-field="price"
@@ -48,6 +60,9 @@ export function PriceSection({
             toText={grouped}
             parse={digits}
             onValueChange={(price) => edit({ price })}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            aria-invalid={issue !== null ? true : undefined}
             className="flex-1"
           />
           <SegmentedControl
@@ -60,6 +75,11 @@ export function PriceSection({
             onValueChange={(currency) => edit({ currency })}
           />
         </div>
+        {issue !== null ? (
+          <p data-price-issue={issue} role="alert" className="mt-[6px] text-[13px] leading-[1.35] text-danger">
+            {t(ISSUE_TEXTS[issue])}
+          </p>
+        ) : null}
         {usual}
       </Field>
       {renovations.length > 0 ? (

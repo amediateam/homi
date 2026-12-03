@@ -20,6 +20,8 @@ final class RateLimits
     public const array DEFAULTS = [
         'auth.per_address' => 10,
         'auth.per_user' => 5,
+        'no_access.per_address' => 20,
+        'no_access.per_user' => 10,
         'public.per_minute' => 60,
         'me.per_minute' => 30,
         'reads.per_minute' => 300,

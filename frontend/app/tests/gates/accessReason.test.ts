@@ -82,13 +82,18 @@ describe("the main button", () => {
   });
 });
 
-describe("the rows (SCR-003, in order)", () => {
-  it("a channel-and-post start parameter adds the post first", () => {
+describe("the rows (SCR-003, in the order of index-BWBs2Kjq: main, post, support; WP-90)", () => {
+  it("a channel-and-post start parameter adds the post after the main button", () => {
     expect(view({ launch: launchOf("l_123-seo-chan-45") }).rows).toEqual([
-      { action: "post", url: "https://t.me/chan/45" },
       { action: "toBot", url: "https://t.me/homi_test_bot?start=s_seo--l123" },
+      { action: "post", url: "https://t.me/chan/45" },
     ]);
-    expect(view({ launch: launchOf("l_123-homi_rent-7") }).rows[0]).toEqual({ action: "post", url: "https://t.me/homi_rent/7" });
+    expect(view({ launch: launchOf("l_123-homi_rent-7") }).rows[1]).toEqual({ action: "post", url: "https://t.me/homi_rent/7" });
+  });
+
+  it.each(ACCESS_REASONS)("%s: main → post → support", (reason) => {
+    const rows = view({ reason, launch: launchOf("l_123-seo-chan-45"), supportUsername: "homi_support" }).rows;
+    expect(rows.map((row) => row.action)).toEqual([reason === "blocked" || reason === "paused" ? "back" : "toBot", "post", "support"]);
   });
 
   it.each(["l_123", "l_123-web", "l_123-fb12", "l_123-seo"])("%s has no post row", (startParam) => {
@@ -103,8 +108,8 @@ describe("the rows (SCR-003, in order)", () => {
 
   it("blocked keeps the post and support rows; only the main button changes", () => {
     expect(view({ reason: "blocked", launch: launchOf("l_123-seo-chan-45"), supportUsername: "homi_support" }).rows).toEqual([
-      { action: "post", url: "https://t.me/chan/45" },
       { action: "back" },
+      { action: "post", url: "https://t.me/chan/45" },
       { action: "support", url: "https://t.me/homi_support" },
     ]);
   });

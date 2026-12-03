@@ -69,6 +69,7 @@ it('queues nothing for a server-only or unknown name, or while capture is not co
     Queue::assertNothingPushed();
 })->with([
     'contact_disclosed' => ['contact_disclosed', []],
+    'no_access' => ['no_access', []],
     'an unknown name' => ['owner_entry', []],
     'no host' => ['listing_shared', ['analytics.posthog.host' => '']],
     'no project key' => ['listing_shared', ['analytics.posthog.project_key' => ' ']],

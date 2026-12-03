@@ -233,7 +233,7 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
           </PhotosSection>
           <WhereSection form={form} invalid={highlighted} onCity={onCity} onDistrict={(district_code) => edit({ district_code })} />
           <RoomsSection form={form} invalid={highlighted} edit={edit} />
-          <PriceSection form={form} invalid={highlighted} edit={edit} usual={<UsualPrice demand={demand} form={form} />} />
+          <PriceSection form={form} invalid={highlighted} edit={edit} asked={needs.length > 0} usual={<UsualPrice demand={demand} form={form} />} />
           <TenantsSection form={form} edit={edit} />
           <DescriptionSection value={form.description} onChange={(description) => edit({ description })} />
         </div>

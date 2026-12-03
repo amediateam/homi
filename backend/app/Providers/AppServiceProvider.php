@@ -171,6 +171,8 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('v1-auth', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('auth.per_address'))->by((string) $request->ip()));
+        // The no-access screen's report (WP-90): per address here, per user inside `NoAccessController`.
+        RateLimiter::for('v1-no-access', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('no_access.per_address'))->by((string) $request->ip()));
         RateLimiter::for('v1-public', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('public.per_minute'))->by((string) $request->ip()));
         RateLimiter::for('v1-me', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('me.per_minute'))->by($this->actorKey($request)));
         RateLimiter::for('v1-reads', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('reads.per_minute'))->by($this->actorKey($request)));

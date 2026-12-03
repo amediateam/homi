@@ -423,8 +423,9 @@ final class ErasureService
      * - `radar:<radar id>:options` of the user's radars (`RadarRelaxOptions::key()`);
      * - `listing-opens:user:<id>` and its `…:<number>` markers of the cards viewed in the last day
      *   (`CountListingOpens`);
-     * - the limiter buckets: `auth:user:<id>` (`TelegramSignIn::limitUser()`), `v1-translation:user:<id>`
-     *   (`TranslationService::limiterKey()`), the named route limiters of `USER_LIMITERS` and `owner-publish` per route;
+     * - the limiter buckets: `auth:user:<id>` (`TelegramSignIn::limitUser()`), `no-access:user:<id>`
+     *   (`NoAccessController::countUser()`), `v1-translation:user:<id>` (`TranslationService::limiterKey()`), the named
+     *   route limiters of `USER_LIMITERS` and `owner-publish` per route;
      * - the locks `radar:deliver:<id>` (`DeliverRadarItems`) and `radar:<id>` (`RadarService`, outside PostgreSQL).
      *
      * @param  list<string>  $radars
@@ -453,7 +454,7 @@ final class ErasureService
             Cache::forget('listing-opens:user:'.$id.':'.$number);
         }
 
-        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, TranslationService::limiterKey($user)] as $bucket) {
+        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user)] as $bucket) {
             RateLimiter::clear($bucket);
         }
 

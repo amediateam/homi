@@ -1,7 +1,7 @@
 "use client";
 
 import { filtersHash, isCustomFilters, type SearchFilters, toSearchParams } from "@homi/search";
-import { Button, RadarIcon, X } from "@homi/ui";
+import { Button, RadarIcon, SaveState, saveButtonProps, useSavePhase, X } from "@homi/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
@@ -10,6 +10,7 @@ import { RadarSweep } from "@/features/radars/RadarSweep";
 import { useSubscribe } from "@/features/radars/subscribe";
 import { useRadars } from "@/features/radars/useRadars";
 import { track } from "@/lib/analytics/events";
+import { reportError } from "@/lib/errors/report";
 import { type DevFlags, devFlags } from "@/lib/flags";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
@@ -55,14 +56,30 @@ export interface FeedRadarCardProps {
  *
  * The button plays a medium impact and starts the close streak of the nudges again; custom filters turn the radar on
  * through the subscribe flow (`entry: "feed"`, BR-APP-073), default ones open «Новый радар» with this search and
- * `entry=feed`. × hides the card on every search for 7 days (`feedOff`) and sends `feed_radar_closed`, without
+ * `entry=feed`. For custom filters the button takes the save phases (WP-90, BR-APP-126; `useSavePhase` of WP-39): busy
+ * at the tap, disabled outside `idle`, the tick once a new radar is on (`confirm`, which the flow calls only after a
+ * success with the success haptic). Whenever `confirm` did not run — an error, a declined chat access, a radar that was
+ * already on («…уже включён», no haptic) — the button returns to `idle`: legacy keeps it busy until the card unmounts
+ * (`03` BR-APP-126, inferred), but HOMI's card hides only once the radar list holds the search. A tap while busy does
+ * nothing, and nothing touches the phase after the card unmounts. `FeedScreen` keys the card by `filtersHash`, so
+ * another search starts from `idle` even while a tick of the last one still shows. × hides the card on every search for 7 days (`feedOff`) and sends `feed_radar_closed`, without
  * counting towards the nudges' streak. `feed_radar_shown` goes once 60 % of the card is visible (`IntersectionObserver`,
  * threshold 0.6), once per search in a launch, and never where `IntersectionObserver` is missing.
  */
 export function FeedRadarCard({ filters, flags = devFlags }: FeedRadarCardProps) {
   const t = useTranslations();
   const { subscribe } = useSubscribe({ flags });
+  const savePhase = useSavePhase();
   const card = useRef<HTMLElement>(null);
+  /** A subscribe of this card is on its way: a second tap does nothing. */
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const custom = isCustomFilters(filters);
   const hash = filtersHash(filters);
 
@@ -87,13 +104,33 @@ export function FeedRadarCard({ filters, flags = devFlags }: FeedRadarCardProps)
   }, [hash, custom]);
 
   const enable = () => {
+    if (saving.current) {
+      return;
+    }
     tg.haptic.impact("medium");
     resetNudgeCloses();
-    if (custom) {
-      void subscribe(filters, "feed");
-    } else {
+    if (!custom) {
       nav.push(routes.radarNew(toSearchParams(filters), "feed"));
+      return;
     }
+    saving.current = true;
+    savePhase.setPhase("busy");
+    let confirmed = false;
+    const confirm = () => {
+      confirmed = true;
+      return mounted.current ? savePhase.confirm() : Promise.resolve();
+    };
+    const settle = () => {
+      saving.current = false;
+      if (mounted.current && !confirmed) {
+        savePhase.setPhase("idle");
+      }
+    };
+    void subscribe(filters, "feed", undefined, { confirm }).then(settle, (error: unknown) => {
+      confirmed = false;
+      settle();
+      reportError(error, { kind: "error", where: "subscribe" });
+    });
   };
 
   const close = () => {
@@ -110,9 +147,17 @@ export function FeedRadarCard({ filters, flags = devFlags }: FeedRadarCardProps)
       <RadarSweep size={56} blips={2} className="mb-[6px]" />
       <b className="pr-[28px] text-[22px] leading-[1.15] font-bold tracking-[-0.03em] text-text">{t(feedRadarTitleKey(filters.deal))}</b>
       <span className="text-[15px] leading-[1.35] text-hint">{t("feedRadar.what")}</span>
-      <Button data-action="enable" className="mt-[10px] h-[48px] w-full px-[20px] text-[16px]" onClick={enable}>
-        <RadarIcon size={18} />
-        {t(feedRadarButtonKey(filters))}
+      <Button
+        data-action="enable"
+        {...(custom ? saveButtonProps(savePhase.phase) : {})}
+        disabled={custom && savePhase.phase !== "idle"}
+        className="mt-[10px] h-[48px] w-full px-[20px] text-[16px]"
+        onClick={enable}
+      >
+        <SaveState phase={custom ? savePhase.phase : "idle"}>
+          <RadarIcon size={18} />
+          {t(feedRadarButtonKey(filters))}
+        </SaveState>
       </Button>
       <button
         type="button"

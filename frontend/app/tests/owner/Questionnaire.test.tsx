@@ -120,6 +120,53 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     expect(state.push).not.toHaveBeenCalled();
   });
 
+  describe("the price check (WP-90, BR-APP-125, DEC-119)", () => {
+    const price = () => document.querySelector<HTMLInputElement>('[data-field="price"]')!;
+    const hint = () => document.querySelector<HTMLElement>("[data-price-issue]");
+    const field = () => document.querySelector('[data-focus="price"]')!;
+
+    it("while typing in dollars: a sum amount shows «нажмите „сум“» at once, as an alert, and marks the field; the draft still saves it", async () => {
+      render(withIntl(<Questionnaire listing={listingOf()} />));
+      fireEvent.focus(price());
+      fireEvent.change(price(), { target: { value: "2000000" } });
+
+      expect(hint()?.getAttribute("data-price-issue")).toBe("sum");
+      expect(hint()?.getAttribute("role")).toBe("alert");
+      expect(hint()?.textContent).toBe("Похоже, это сумы — нажмите «сум» справа.");
+      expect(field().hasAttribute("data-invalid")).toBe(true);
+      expect(price().getAttribute("aria-invalid")).toBe("true");
+
+      await act(() => vi.advanceTimersByTimeAsync(600));
+      expect(state.update).toHaveBeenCalledWith({ id: ID, fields: { price: 2_000_000, currency: "USD" } });
+
+      fireEvent.change(price(), { target: { value: "650" } });
+      expect(hint()).toBeNull();
+      expect(field().hasAttribute("data-invalid")).toBe(false);
+    });
+
+    it("a typo or a sum sale price waits for the blur", () => {
+      render(withIntl(<Questionnaire listing={listingOf({}, { price: null, currency: "UZS" })} />));
+      fireEvent.focus(price());
+      fireEvent.change(price(), { target: { value: "50000" } });
+      expect(hint()).toBeNull();
+
+      fireEvent.blur(price());
+      expect(hint()?.getAttribute("data-price-issue")).toBe("sale");
+      expect(hint()?.textContent).toBe("Похоже, это цена продажи. Здесь пока только аренда надолго — напишите цену в месяц.");
+    });
+
+    it("«Дальше» names an implausible price as missing and shows its hint, even with the focus in the field", async () => {
+      render(withIntl(<Questionnaire listing={listingOf({}, { price: 5 })} />));
+      fireEvent.focus(price());
+      expect(hint()).toBeNull();
+
+      await act(async () => fireEvent.click(next()));
+      expect(note()).toBe("Заполните: цену");
+      expect(hint()?.getAttribute("data-price-issue")).toBe("range");
+      expect(state.push).not.toHaveBeenCalled();
+    });
+  });
+
   it("«Дальше» when complete flushes, then pushes the phone step; with phone_set the mode step", async () => {
     const { unmount } = render(withIntl(<Questionnaire listing={listingOf()} />));
     await act(async () => fireEvent.click(next()));

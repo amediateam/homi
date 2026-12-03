@@ -66,6 +66,7 @@ import { FeedRadarCard, useFeedRadar } from "@/features/nudges/FeedRadarCard";
 import { emptyNudgeState, readNudgeState, resetNudgeMemory, snoozeFeedRadar } from "@/features/nudges/storage";
 import { normalizeRadar } from "@/features/radars/normalize";
 import { clearTracked, recentTracked } from "@/lib/analytics/events";
+import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
 import { resetReference } from "@/lib/reference/useReference";
 
 import { previewOf, translator } from "../helpers/listing";
@@ -145,6 +146,7 @@ beforeEach(() => {
   resetNudgeMemory();
   resetFeedRadarSeen();
   clearTracked();
+  clearRecentErrors();
   feedReference({ reference: { radars_enabled: true } });
   fake = fakeTelegram({ version: "8.0" });
 });
@@ -184,8 +186,102 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
     fireEvent.click(button());
     expect(impacts(fake)).toEqual(["medium"]);
     expect(readNudgeState().closed).toBe(0);
-    expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "feed");
+    expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "feed", undefined, { confirm: expect.any(Function) });
     expect(state.push).not.toHaveBeenCalled();
+  });
+
+  describe("the save phases of «Включить радар» (WP-90, BR-APP-126)", () => {
+    type Result = { ok: boolean };
+    type Options = { confirm?: () => Promise<void> };
+    let finish: (result: Result) => void = () => undefined;
+    let options: Options = {};
+    const phase = () => button().getAttribute("data-phase");
+
+    beforeEach(() => {
+      state.subscribe.mockImplementation((_filters: SearchFilters, _entry: string, _relaxed: unknown, given: Options) => {
+        options = given;
+        return new Promise<Result>((resolve) => {
+          finish = resolve;
+        });
+      });
+    });
+
+    it("busy at the tap with the spinner, disabled; a new radar draws the tick and stays done", async () => {
+      mount(CUSTOM);
+      expect(phase()).toBe("idle");
+      expect(button().hasAttribute("disabled")).toBe(false);
+
+      fireEvent.click(button());
+      expect(phase()).toBe("busy");
+      expect(button().hasAttribute("disabled")).toBe(true);
+      expect(button().querySelector('[data-slot="save-spinner"]')).not.toBeNull();
+
+      let ticked = false;
+      act(() => {
+        void options.confirm?.().then(() => (ticked = true));
+      });
+      expect(phase()).toBe("done");
+      await act(() => vi.advanceTimersByTimeAsync(900));
+      expect(ticked).toBe(true);
+      await act(async () => finish({ ok: true }));
+      expect(phase()).toBe("done");
+    });
+
+    it.each([
+      ["an error or a declined chat access", { ok: false }],
+      ["a radar that was already on (kind: existing, no confirm)", { ok: true }],
+    ])("goes back to idle after %s", async (_, result) => {
+      mount(CUSTOM);
+      fireEvent.click(button());
+      expect(phase()).toBe("busy");
+
+      await act(async () => finish(result));
+      expect(phase()).toBe("idle");
+      expect(button().hasAttribute("disabled")).toBe(false);
+    });
+
+    it("goes back to idle after a rejected flow, and reports it", async () => {
+      state.subscribe.mockImplementationOnce(() => Promise.reject(new Error("flow failed")));
+      mount(CUSTOM);
+      fireEvent.click(button());
+      expect(phase()).toBe("busy");
+
+      await act(async () => undefined);
+      expect(phase()).toBe("idle");
+      expect(recentErrors().map((entry) => entry.context)).toEqual([{ kind: "error", where: "subscribe" }]);
+    });
+
+    it("a double tap sends one subscribe", () => {
+      mount(CUSTOM);
+      fireEvent.click(button());
+      fireEvent.click(button());
+      expect(state.subscribe).toHaveBeenCalledTimes(1);
+      expect(impacts(fake)).toEqual(["medium"]);
+    });
+
+    it("touches nothing after the card unmounts", async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const view = mount(CUSTOM);
+      fireEvent.click(button());
+      view.unmount();
+
+      let ticked = false;
+      await act(async () => {
+        void options.confirm?.().then(() => (ticked = true));
+      });
+      expect(ticked).toBe(true);
+      await act(async () => finish({ ok: false }));
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it("default filters keep opening the radar sheet, with no phase", () => {
+      mount(SALE);
+      expect(button().hasAttribute("data-phase")).toBe(false);
+      fireEvent.click(button());
+      fireEvent.click(button());
+      expect(state.push).toHaveBeenCalledTimes(2);
+      expect(button().hasAttribute("disabled")).toBe(false);
+    });
   });
 
   it("«Настроить радар» for default filters: «Новый радар» with this search and entry=feed", () => {
@@ -316,5 +412,24 @@ describe("FeedScreen: the card in the list's inline slot", () => {
     feed(CUSTOM);
     fireEvent.click(card()!.querySelector('[data-action="close"]')!);
     expect(card()).toBeNull();
+  });
+
+  it("another search starts the card from rest, though the last one's subscribe still runs (review of WP-90)", () => {
+    state.subscribe.mockImplementation(() => new Promise(() => undefined));
+    const enable = () => card()!.querySelector<HTMLElement>('[data-action="enable"]')!;
+    const OTHER: SearchFilters = { ...DEFAULT, rooms_min: 3, rooms_max: 3 };
+    state.search = toSearchParams(CUSTOM).toString();
+    const view = render(
+      withIntl(<FeedScreen initial={{ key: feedListKey(CUSTOM, "new", FIRST_VERSION), result: page(range(1, 20)) }} serverSmallOnly={false} />),
+    );
+    fireEvent.click(enable());
+    expect(enable().getAttribute("data-phase")).toBe("busy");
+
+    state.search = toSearchParams(OTHER).toString();
+    view.rerender(
+      withIntl(<FeedScreen initial={{ key: feedListKey(OTHER, "new", FIRST_VERSION), result: page(range(1, 20)) }} serverSmallOnly={false} />),
+    );
+    expect(enable().getAttribute("data-phase")).toBe("idle");
+    expect(enable().hasAttribute("disabled")).toBe(false);
   });
 });

@@ -229,4 +229,18 @@ describe("the options and before_send", () => {
     const snapshot = { uuid: "s", event: "$snapshot", properties: { $snapshot_data: [{ text: "+998901234567" }] } } as never;
     expect(beforeSend(snapshot)).toBe(snapshot);
   });
+
+  it("before_send drops a «ResizeObserver loop» exception, by its first entry or its message; other exceptions pass (WP-90, row 63)", () => {
+    const exception = (properties: Record<string, unknown>) => beforeSend({ uuid: "e", event: "$exception", properties } as never);
+
+    expect(exception({ $exception_list: [{ type: "Error", value: "ResizeObserver loop completed with undelivered notifications." }] })).toBeNull();
+    expect(exception({ $exception_list: [{ type: "Error", value: "ResizeObserver loop limit exceeded" }] })).toBeNull();
+    expect(exception({ $exception_message: "ResizeObserver loop limit exceeded" })).toBeNull();
+
+    expect(exception({ $exception_list: [{ type: "TypeError", value: "x is undefined" }], $exception_message: "ResizeObserver loop" })).not.toBeNull();
+    expect(exception({ $exception_list: [{ type: "TypeError", value: "x is undefined" }] })?.event).toBe("$exception");
+    expect(exception({})?.event).toBe("$exception");
+    const click = beforeSend({ uuid: "c", event: "$autocapture", properties: { $exception_message: "ResizeObserver loop" } } as never);
+    expect(click?.event).toBe("$autocapture");
+  });
 });

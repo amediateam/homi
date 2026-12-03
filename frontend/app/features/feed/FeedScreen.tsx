@@ -1,5 +1,6 @@
 "use client";
 
+import { filtersHash } from "@homi/search";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { FeedRadarCard, useFeedRadar } from "@/features/nudges/FeedRadarCard";
@@ -7,7 +8,7 @@ import { usePathname } from "@/i18n/navigation";
 import { measureScrollPerformance } from "@/lib/graphics";
 import { matchRoute, routes } from "@/lib/navigation/routes";
 import { useScreenSearchState } from "@/lib/search/useScreenSearchState";
-import { registerRefresh } from "@/lib/ui/shellState";
+import { cappedWait, registerRefresh } from "@/lib/ui/shellState";
 
 import { FeedEmpty } from "./FeedEmpty";
 import { FIRST_VERSION, feedEpoch, feedListKey, feedQuery, feedSearchKey, subscribeFeedEpoch } from "./feedQuery";
@@ -50,7 +51,7 @@ let measured = false;
  * the list is neither re-created nor scrolled. The list key is the canonical query of the search and the refresh
  * version (`feedListKey`), the key `readFirstPage` gave the server's page one. A pull bumps the version of this
  * search, re-creates the list from page one through `/bff/listings`, and the indicator spins until page one has
- * answered; another search resets the version, so the server's page one of any later search is adopted. A bump of the
+ * answered, 6 s at most (`cappedWait`, WP-90); another search resets the version, so the server's page one of any later search is adopted. A bump of the
  * feed epoch (WP-38: a long return, the fresh pill, WP-31) counts as one more pull without the indicator, taken when
  * the feed is shown again if it was hidden. A new key scrolls to the top before it is painted (SCR-007), never on the
  * first render and never while the feed is covered. The list's position is remembered when it stops being its own
@@ -98,7 +99,7 @@ export function FeedScreen({ initial, serverSmallOnly, profileCity }: FeedScreen
     const unregister = registerRefresh(
       routes.feed(),
       () =>
-        new Promise<void>((resolve) => {
+        cappedWait((resolve) => {
           waiting.current.push(resolve);
           setRefreshed((current) => ({
             search: searchKey,
@@ -181,7 +182,7 @@ export function FeedScreen({ initial, serverSmallOnly, profileCity }: FeedScreen
       serverSmallOnly={serverSmallOnly}
       few={{ context: few, render: (visible) => <FewResultsNote search={search} count={visible} /> }}
       emptySlot={<FeedEmpty source="feed" search={search} />}
-      inline={radarCard ? <FeedRadarCard filters={filters} /> : undefined}
+      inline={radarCard ? <FeedRadarCard key={filtersHash(filters)} filters={filters} /> : undefined}
       onFirstPage={settlePulls}
     />
   );

@@ -128,6 +128,7 @@ beforeEach(() => {
   openLink = vi.spyOn(tg, "openLink").mockReturnValue(true);
   close = vi.spyOn(tg, "close").mockImplementation(() => undefined);
   impact = vi.spyOn(tg.haptic, "impact").mockImplementation(() => undefined);
+  fetchSpy.mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", fetchSpy);
 });
 
@@ -155,8 +156,8 @@ describe("NoAccessScreen: the refusal (SCR-003)", () => {
       expect(screenEl()?.querySelector("h1 + p")?.textContent).toBe(text);
       expect(buttons().map((element) => element.textContent)).toEqual(
         reason === "blocked" || reason === "paused"
-          ? [LINES[locale].post, LINES[locale].back, LINES[locale].support]
-          : [LINES[locale].post, LINES[locale].toBot, LINES[locale].support],
+          ? [LINES[locale].back, LINES[locale].post, LINES[locale].support]
+          : [LINES[locale].toBot, LINES[locale].post, LINES[locale].support],
       );
       expect(checkingLine()?.textContent ?? null).toBe(reason === "blocked" ? null : LINES[locale].checking);
       expect(renderedStrings().filter((value) => BETA.test(value))).toEqual([]);
@@ -195,13 +196,13 @@ describe("NoAccessScreen: the rows", () => {
     expect(document.querySelector('[data-slot="spinner"], [aria-busy="true"]')).toBeNull();
   });
 
-  it("the post row shows only for a channel-and-post start parameter, first and accented", () => {
+  it("the post row shows only for a channel-and-post start parameter, after the accented main button (WP-90)", () => {
     show({ startParam: "l_123-web" });
     expect(actions()).toEqual(["toBot"]);
     cleanup();
 
     show({ startParam: "l_123-homi_rent-7" });
-    expect(actions()).toEqual(["post", "toBot"]);
+    expect(actions()).toEqual(["toBot", "post"]);
     expect(buttons().map((element) => element.dataset.variant)).toEqual(["primary", "secondary"]);
   });
 
@@ -261,11 +262,95 @@ describe("NoAccessScreen: the rows", () => {
     expect(impact.mock.calls).toEqual([["light"], ["light"]]);
   });
 
-  it("sends no request", () => {
+});
+
+/** The bodies of the reports sent so far (`POST /bff/no-access`), without the launch value. */
+function reports(): Record<string, unknown>[] {
+  return fetchSpy.mock.calls.map((call) => {
+    const [url, init] = call as [string, RequestInit];
+    expect(url).toBe("/bff/no-access");
+    const { init_data: initData, ...rest } = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(initData).toBe(tg.initData());
+    return rest;
+  });
+}
+
+describe("NoAccessScreen: the report (WP-90, BR-APP-122)", () => {
+  it("sends shown once when the refusal shows, with the reason and the launch source", () => {
+    const { rerender } = show({ startParam: "l_123-web" });
+    rerender(inLocale("ru", <NoAccessScreen />));
+
+    expect(reports()).toEqual([{ action: "shown", reason: "join", source: "web" }]);
+    expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({ method: "POST", keepalive: true });
+  });
+
+  it("waits for the refusal: nothing while signing in, shown once it is denied", () => {
+    state.status = "booting";
+    const { rerender } = show({ startParam: "l_123" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    state.status = "denied";
+    rerender(inLocale("ru", <NoAccessScreen />));
+    expect(reports()).toEqual([{ action: "shown", reason: "join", source: "share" }]);
+  });
+
+  it("sends no second shown for a reason a re-check changed", () => {
+    const { rerender } = show({ startParam: "l_123" });
+    state.reason = "full";
+    rerender(inLocale("ru", <NoAccessScreen />));
+
+    expect(screenEl()?.getAttribute("data-reason")).toBe("full");
+    expect(reports()).toEqual([{ action: "shown", reason: "join", source: "share" }]);
+  });
+
+  it("an unknown reason is reported as private, a launch from the menu with no source", () => {
+    state.reason = "beta";
+    show();
+    expect(reports()).toEqual([{ action: "shown", reason: "private", source: null }]);
+  });
+
+  it("each button reports once, after its haptic and before its link opens", () => {
     show({ startParam: "l_123-seo-chan-45", support: "homi_support" });
     for (const element of buttons()) {
       act(() => element.click());
     }
+
+    expect(reports()).toEqual([
+      { action: "shown", reason: "join", source: "seo" },
+      { action: "to_bot", reason: "join", source: "seo" },
+      { action: "post", reason: "join", source: "seo" },
+      { action: "support", reason: "join", source: "seo" },
+    ]);
+    const [, toBot, post, support] = fetchSpy.mock.invocationCallOrder;
+    expect(impact.mock.invocationCallOrder[0]).toBeLessThan(toBot!);
+    expect(openLink.mock.invocationCallOrder).toEqual([
+      expect.toSatisfy((order: number) => order > toBot! && order < post!),
+      expect.toSatisfy((order: number) => order > post! && order < support!),
+      expect.toSatisfy((order: number) => order > support!),
+    ]);
+  });
+
+  it.each(["blocked", "paused"] as const)("%s reports the raw source although its bot link drops it, and back before closing", (reason) => {
+    state.reason = reason;
+    show({ startParam: "l_123-fb12" });
+    act(() => button("back").click());
+
+    expect(reports()).toEqual([
+      { action: "shown", reason, source: "fb12" },
+      { action: "back", reason, source: "fb12" },
+    ]);
+    expect(fetchSpy.mock.invocationCallOrder[1]).toBeLessThan(close.mock.invocationCallOrder[0]!);
+  });
+
+  it("sends nothing outside Telegram (no launch value)", () => {
+    vi.spyOn(tg, "initData").mockReturnValue("");
+    setReference({
+      reference: { loaded: true, data: { ...EMPTY_REFERENCE, bot: { username: null, support_username: null } } },
+      cities: { loaded: false, data: [] },
+    });
+    render(inLocale("ru", <NoAccessScreen />));
+    act(() => button("back").click());
+
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
