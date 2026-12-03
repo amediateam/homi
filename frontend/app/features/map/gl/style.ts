@@ -59,7 +59,7 @@ export type StyleFeature = {
 /**
  * Inline GeoJSON of a `geojson` source: the mask of `maskGeometry()` (`mask.ts`). A structural shape, so the pure
  * modules need no GeoJSON types; MapLibre's `data` type is mutable `@types/geojson` (resolved through
- * `@types/supercluster`), hence the casts where the sources are built.
+ * `supercluster`), hence the casts where the sources are built.
  */
 export type StyleGeoJSON = { type: "FeatureCollection"; features: readonly StyleFeature[] };
 
