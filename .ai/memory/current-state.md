@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29 (WP-46 radar matching merged as #142 `c58b956`, Horizon #141 `59369dc`, env #140 `03a03cc`; DEC-114, DEC-115; WP-45 merged as #136 `77a2e97`)
+updated: 2026-12-04 (WP-47 action log merged as #149 `ec38878`; frontend packages #148 `e524a38`; intake `index-BWBs2Kjq` #150 `ff1d275`; landing intake `d82e3a08283c` #151 `9345148`; WP-46 merged as #142 `c58b956`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -177,8 +177,22 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     36 skipped; PostgreSQL 4 395 passed; Pgsql suite 36 passed; `openapi:check` exit 0; CI #142 green (ci 4m15s,
     e2e 32m29s, first attempt).
 
+- **WP-47 (merged as #149 `ec38878`, env keys #144 `e28d8d8`; not deployed — its four migrations run before the code,
+  `ERASURE_SUBJECT_KEY` must be set first, else every first sign-in answers `503`):**
+  - **Tables:** `user_action_log` (monthly partitions, `config/partitions.php`), `erasure_requests` (with `key_id` and
+    the PostHog first pass), the age indexes of the retention rules (`2026_11_29_090838`, `_125227`, `_145859`,
+    `_145900`).
+  - **Registries:** `config/retention.php` (every table has a rule or `kept` with its reason; `RetentionRegistryTest`),
+    `config/erasure.php`; `config/analytics.php` (PostHog server keys, `server_only` events).
+  - **Code:** `App\Services\Analytics\{ActionLogger,EventIngest,ServerEvents,PartitionManager,PostHogClient}`,
+    `App\Services\Privacy\{ErasureService,ErasureLedger,SubjectKey}`; commands `partitions:ensure` (03:50),
+    `partitions:drop-expired` (04:20), `privacy:purge-operational` (04:30, all Asia/Tashkent, one server),
+    `privacy:retry-posthog` (hourly), `privacy:erase-user`, `privacy:replay-erasures` (for the restore procedure).
+    DEC-116, DEC-117; AM-137, AM-138 (`docs/ai/reports/phase-3-notes.md`). Schedule lines read in
+    `backend/routes/console.php` on `9345148`; the rest of this entry is from the merged diff, tests not re-run here.
+
 ## Frontend (`frontend/`)
-- pnpm 11.24 workspace, Node 26, Next 16.4.5 × 3 apps on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
+- pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
 - `packages/`: `@homi/config`, `@homi/types`, `@homi/utils`, `@homi/api-client`, `@homi/ui`, `@homi/i18n` (WP-20; `./format` since WP-22), `@homi/search` (WP-22) — each with lint/typecheck/test scripts (since #70 the `lint` scripts run the app's ESLint binary with `packages/eslint.config.mjs`; KI-29 resolved); `app` uses `@homi/config`, `@homi/i18n` and `@homi/ui` since WP-20, `@homi/search`, `@homi/api-client` and `@homi/types` since WP-22.
 - Since WP-03 (#39, merged 2026-11-15):
   - **Packages:** the 31 Wave 1 npm packages are installed (lockfile 665 entries). The install scripts of `@parcel/watcher`, `@swc/core` and `core-js` are denied in `allowBuilds`. The map packages are used since WP-27 and WP-28; `posthog-js` is not imported yet.
