@@ -468,11 +468,12 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
   erasure, a deadlock run again, three deadlocks given up).
 - A test that freezes a date and writes the action log calls `ActionLogPartitions::cover()`, so its month has a
   partition on PostgreSQL whatever month the suite runs in.
-- Checks run by the integrator on `b2b4b792`:
+- Checks run by the integrator on `97ff26b3` (the low finding's fix and `main` at #148 merged in):
   - Pint passed; PHPStan: 0 errors;
-  - the SQLite suite: 4 726 tests, 4 662 passed, 64 skipped, 0 failed;
-  - PostgreSQL (`homi_test`), the whole run: 4 726 passed;
-  - `--testsuite=Pgsql --fail-on-skipped`: 64 passed.
+  - the SQLite suite: 4 727 tests, 4 663 passed, 64 skipped, 0 failed;
+  - PostgreSQL (`homi_test`), the whole run: 4 727 passed;
+  - `--testsuite=Pgsql --fail-on-skipped`: 64 passed;
+  - `migrate:fresh` on PostgreSQL, then `composer openapi:check`: exit 0, `docs/api/openapi.json` unchanged.
 
 **Reviews**
 
