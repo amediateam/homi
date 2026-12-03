@@ -97,6 +97,8 @@ Out:
 - DEC-87: the consent text the phone step shows is approved by the lawyer before the production switch-on and marked
   "pending legal review" until then; `consent_version` names the version in force.
 - DEC-88: `owner.allowed_ids` is the staging run's allow-list of staff accounts before the legal gate (WP-89).
+- DEC-119: publish refuses an implausible monthly rent as a missing `price`, on the client's thresholds (step 2 of
+  "Publish and checks"); the client's half is WP-90's (*added by the intake of `index-BWBs2Kjq.js`*).
 - DEC-48: HOMI's report votes act on native listings too, and are never passed to legacy.
 - DEC-51: while radars are off, `GET /owner/demand` answers `count: 0` with `few: false`, and `stats.sent` is 0.
 - DEC-12 (retention, open): the 90-day period below is a configurable default.
@@ -356,11 +358,17 @@ WP-85 adds its columns to the same mechanisms; the bot side (the contact branch 
    until `owner:release`. With `owner.allowed_ids` set, a caller outside it was already refused by the middleware
    (`403 owner_disabled`).
 2. Missing parts → `422` naming `city`, `place` (no point), `rooms` (neither `rooms` nor `room`), `price`, `photos`
-   (none).
+   (none). Since legacy release `index-B8IA72mi.js` an implausible monthly rent is a missing `price` too (DEC-119),
+   on the client's table in the listing's own currency: `USD` below 10 or from 10 000, `UZS` below 100 000 or from
+   120 000 000 (`03` BR-APP-125; WP-90 exports the same table on the client, and a test here copies its numbers)
+   (*added by the intake of `index-BWBs2Kjq.js`*).
 3. No number → `OwnerPhoneRequired`.
 4. The account limit → `OwnerLimitReached` (`account`); the phone limit reached since the confirmation →
    `OwnerLimitReached` (`phone`).
-5. Sanity: `price_usd` within 50 … 20 000 (`errors.price`); the point check (`errors.point`).
+5. Sanity: the point check (`errors.point`). *Changed by the intake of `index-BWBs2Kjq.js`*: the price sanity
+   `price_usd` within 50 … 20 000 (`errors.price`) is gone, replaced by step 2's table — it refused rents the client
+   lets through (10 … 49 dollars, 100 000 сум and a little more) with an error the client cannot foresee, which legacy
+   warns against (`$KVADRO_ROOT/docs/api.md` §16, r47); the integrator's reading of DEC-119's «same thresholds».
 6. `active` already → the listing unchanged (DEC-80); `paused` → stays paused; neither runs the checks again.
 7. `OwnerChecks::check($listing)`: `denied` sets `status: rejected`, `reject_reason: denied` and the entry's
    `last_hit_at`, and answers `OwnerRejected`; an `agent` signal (while `owner.checks.agent` is on) holds the
@@ -525,8 +533,9 @@ cards for every reason except `paused` (WP-89, "Sent cards of a native listing t
 `checks.rule_version`, `consent_version` (a string; raised in the same PR as any change of `own.phoneKept`,
 `contact.noteLimit`, `contact.noteRelay` or the privacy page), `retention_days` (90), `drafts.max_age_days` (180),
 `denials.max_age_days` (1 095), `medians.max_age_days` (60), `demand.cache_minutes` (5), `demand.exact_from` (5,
-DEC-84), `holds.remind_after_hours` (24, DEC-83), `price_usd.min` (50) and
-`price_usd.max` (20 000). `limits.listings` is read for the account and the phone alike; `allowed_ids` (WP-80) is
+DEC-84), `holds.remind_after_hours` (24, DEC-83) and `price_plausible` (the table of DEC-119: `usd` `[10, 9 999]`,
+`uzs` `[100 000, 119 999 999]`; *changed by the intake of `index-BWBs2Kjq.js`*, which removed `price_usd.min` (50)
+and `price_usd.max` (20 000)). `limits.listings` is read for the account and the phone alike; `allowed_ids` (WP-80) is
 read by the middleware. `backend/config/media.php` gains `max_pixels` (40 000 000).
 
 ## Files

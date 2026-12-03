@@ -2394,3 +2394,35 @@ ASSUMPTION_MISMATCH AM-138 (2026-11-29, WP-47):
   after `created_at` and an `author_marks` row of a `phone:` key 3 years after its last mark (`realtor_marked_at`,
   else `created_at`).
 
+
+## AN. Development track, 2026-12-03 — intake of `index-D95lzbQ1` … `index-BWBs2Kjq`, four releases
+
+**Why.** After WP-47 (#149) the developer asked whether the latest legacy changes were in HOMI; they were not. Four
+Mini App releases had come after the pin `index-YX9bFVws.js`: `index-D95lzbQ1.js` (SVN r40: the no-access screen's
+order and its report `POST /api/noaccess`), `index-K96obfF-.js` (r41: the refresh by a press on the active tab, the
+new pull), `index-B8IA72mi.js` (r45: the owner form's price check, the feed radar card's save phases, `409 duplicate`
+of a radar) and `index-BWBs2Kjq.js` (r47: the reload after a stale chunk, PostHog's «ResizeObserver loop»); r42 – r44
+and r46 are landing only. The developer: «После WP-47 перенеси эти релизы», then «да, переноси релизы».
+
+**The developer's answers** (asked one at a time with options): DEC-118 (the no-access report as an event `no_access`
+of the action log through a public `POST /no-access` verified by `initData`; the first answer, «Событие в /events»,
+rested on the integrator's wrong premise that a refused user holds a token — corrected and asked again), DEC-119 (the
+price check on the client and at the server's publish), DEC-120 (the catch-up package WP-90 right after the intake).
+All three are the recommended option (`docs/migration/decisions/2026-12-03-developer-answers.md`).
+
+**The intake** (branch `docs/intake-index-BWBs2Kjq` on `main` = `ec38878`): the legacy catalogue re-imported (591
+keys unchanged, the owner dictionary 207 → 210), the decisions, the audit and the registers at r47 (written by a
+`mechanic` subagent from an id map fixed beforehand: API-056, BR-API-198/199, Q-API-091/092, BR-APP-122 … BR-APP-128,
+DEV-068/069; three claims re-read in the main session against the source at r47 — the price table, the PostHog
+filter, the 60 s interval), the pin and rows 56 – 64 of the built code behind it, the new WP-90, the specifications
+WP-23, 24, 29, 30, 31, 32, 33 (the releases' 28 parity scenarios, 130 → 158), 81 and 84, the plan `25` and the queue.
+No stub, fixture or contract change; WP-90 adds `POST /no-access`. The integrator's own reading: WP-84's price sanity
+of 50 … 20 000 dollars is replaced by DEC-119's table, which the client also uses.
+
+Verification, run in the main session: `pnpm test` in `frontend/` → exit 0 (app 273 files / 4 403 tests, i18n 127,
+ui 205, search 245 + 1 todo, testing 103, api-client 16, utils 2); `python3 scripts/migration/collect_ids.py --check`
+→ exit 0 (2 593 ids); `python3 -m json.tool` on both edited JSON registers → exit 0.
+
+Not done here: the landing intake of the three landing releases after `d9bbbc696337` (`1f7feec3b575`,
+`45883ce0211e`, `d82e3a08283c`), its own PR. Found on the way, not fixed: `scripts/migration/collect_ids.py` matches
+`DEC-\d{2}` only, so DEC-100 and later are not in `data/ids.csv` (also on `main`).

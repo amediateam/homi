@@ -187,7 +187,12 @@ personal data (SEC-REQ-047).
   phones and author labels stays as a second layer.
 - `before_send`: for `$current_url`, `$referrer`, `$initial_current_url`, `$pathname` and every other string that
   parses as an address of the app, keep origin and path only (`stripUrl`); then `scrubDeep` every property except
-  `$snapshot`. A drawn search area, filters and deep-link parameters therefore never reach PostHog.
+  `$snapshot`. A drawn search area, filters and deep-link parameters therefore never reach PostHog. Since legacy
+  release `index-BWBs2Kjq.js` an exception whose message (`$exception_list[0].value`, else `$exception_message`)
+  matches `/ResizeObserver loop/` is dropped (`return null`) (`03` BR-APP-128; *added by the intake of
+  `index-BWBs2Kjq.js`*; row 63, WP-90). The no-access screen's report of `index-D95lzbQ1.js` is not an event of
+  `track()`: the journal stays closed on `denied`, and the screen posts to HOMI's public `POST /no-access` (DEC-118,
+  WP-90).
 - Super properties: `env`, `build`, `team`, `locale`, `session_mode` (`cookie` or `header`; lets the
   risk of RK-30 be watched and lets WP-33 recognise the mode of a device). `screen` is registered with each
   pageview.

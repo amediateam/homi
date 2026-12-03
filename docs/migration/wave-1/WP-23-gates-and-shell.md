@@ -484,7 +484,10 @@ Part D — gates and error screens (two commits: D1 steps 12, 13, 18, 19 and `cr
 - Checking line `noAccess.checking` «Только что нажали «Старт»? Подождите пару секунд — проверяем доступ…» while
   an automatic re-check is scheduled or running (`useBootRetryState().checking`); never for `blocked`; buttons stay
   enabled. A plain `<p>`, as legacy, with no live region.
-- Buttons, in order:
+- Buttons, in order (since legacy release `index-D95lzbQ1.js` the main button comes first, then the post, then
+  support; and the screen reports its show, once per mount, and each button to HOMI's public `POST /no-access` with
+  the launch's `initData`, the reason and the launch source as it came, also for `blocked` and `paused` — `03`
+  SCR-003, BR-APP-122, DEC-118; *added by the intake of `index-BWBs2Kjq.js`*; rows 56, 57, WP-90):
   - «📢 Открыть пост в канале» (`noAccess.openPost`) only when the start parameter carries a channel and a post
     (`l_<id>-[seo-]<channel>-<post>`, TMA-011); opens `launch.postUrl`, which the launch parser of WP-21 already
     built (`channelPostUrl()` is not called). It also shows for `blocked`, as legacy.
@@ -623,7 +626,11 @@ Part D — gates and error screens (two commits: D1 steps 12, 13, 18, 19 and `cr
   `lastSearchHref()`, saved → `lastSavedHref()`); the scroll to top runs when the new tab commits (a layout effect
   on the active tab, before the paint), not on the press: `nav.tab` is a transition, and an immediate scroll showed
   the old tab at its top until the new one arrived (legacy switched synchronously, then scrolled). Pressing the
-  active tab is a light haptic and a scroll to top, no navigation. A tab change no press asked for (SettingsButton,
+  active tab is a light haptic and a scroll to top, no navigation. Since legacy release `index-K96obfF-.js` that
+  press refreshes the tab with the spinner instead when the page is at the very top (`scrollY < 2`) and nothing covers
+  the tab — the search only as a list, «Сохранённые» and «Радар» always, «Настройки» only this way (it takes no pull)
+  and not under «Мои объявления» (`03` SCR-006, BR-APP-123; *added by the intake of `index-BWBs2Kjq.js`*; row 58,
+  WP-90). A tab change no press asked for (SettingsButton,
   the launch) does not scroll. A press therefore ends the radar-return mode of WP-30, as legacy.
 - Scroll memory of the search list (DEC-63; legacy since `index-CIa0Ldj2.js`, `03` BR-APP-105): the search tab is not
   scrolled to the top when a scroll memory matches its list key — the list returns to where it was left (the memory
@@ -693,7 +700,11 @@ Part D — gates and error screens (two commits: D1 steps 12, 13, 18, 19 and `cr
 - Gesture: one finger, `touchstart` with `scrollY = 0`. The indicator follows at half the finger distance, at
   most 110 px; at 72 px it is armed with one light haptic and disarmed below. Release while armed: spinner for at
   least 700 ms while the handler's promise runs, then settle; `touchcancel` ends a pull as a release does, as
-  legacy. Two fingers, or a pull that turns into an upward scroll, reset and disarm it (legacy kept it armed;
+  legacy. Since legacy release `index-K96obfF-.js` the arrow also grows with the pull (scale 0.6 → 1), a short release
+  springs back in 340 ms (CSS `linear()`, else `--ease-out`), an armed one settles into the spinner from the arrow's
+  angle and starts the refresh two frames later, the spinner holds at least 340 + 450 ms and shrinks out in 260 ms,
+  and a press of the active tab can start the same refresh (`03` SCR-010, BR-APP-124; *added by the intake of
+  `index-BWBs2Kjq.js`*; row 59, WP-90). Two fingers, or a pull that turns into an upward scroll, reset and disarm it (legacy kept it armed;
   KV-FE-046 says no refresh). Pulls during a refresh are ignored. A rejected or throwing handler still settles and
   goes to `reportError(error, { kind: 'rejection', source: 'pull-to-refresh' })` (no `ApiError` / `AbortError` skip
   until the global handler of WP-32).
