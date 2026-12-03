@@ -30,6 +30,10 @@ pages). The static assets that external caches and the JSON-LD point to — icon
   продажа квартир в Ташкенте — сервис поиска жилья», og images carry `?v=20261109`, `favicon.ico` is in the mirror
   (`site/favicon.ico`), and every page links icons of 48, 96 and 192 px (`/favicon-48.png`, `/favicon-96.png` new;
   `index.html:30-35`).
+- *Since landing releases `1f7feec3b575`, `45883ce0211e` and `d82e3a08283c` (landing intake of 2026-12-03):*
+  `Organization.logo` is `logo-512.png`, and `sameAs` lists legacy's bot, Instagram, Crunchbase, LinkedIn, F6S,
+  Wikidata and YouTube (`03b` LND-033, LND-035). HOMI: its own logo, and `sameAs` from `brand.profiles`, left out
+  while that list is empty (DEC-40, WP-61).
 - Rules: BR-SEO-007 (head of every page), BR-SEO-009 (title templates, via KV-FE-102).
 - Evidence: `$KVADRO_ROOT/demo/landing/site/index.html:5-36`, `$KVADRO_ROOT/demo/landing/site/uz/index.html:1-47`,
   `$KVADRO_ROOT/demo/landing/site/site.webmanifest`; `$KVADRO_ROOT/docs/seo-pages.md:139-170`.

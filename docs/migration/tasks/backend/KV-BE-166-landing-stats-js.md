@@ -20,7 +20,7 @@ project and production keeps the legacy project for continuity.
 - RES-014 (`08` lines 1400-1409): `GET /stats.js?v=20261020b`, server-templated by `app/api/site_stats.py` with the
   PostHog key, host, assets host, SDK version, `env`, `clicks`; creates `kv-visit` → `window.KV_VISIT`; appends
   `--v<visit>` to bot links on SEO pages.
-- LND-031 (`03b` lines 544-560): init options (`cookieless_mode: "always"`, `person_profiles: "identified_only"`,
+- LND-031 (`03b` lines 957-973): init options (`cookieless_mode: "always"`, `person_profiles: "identified_only"`,
   pageview/pageleave, autocapture without copied text, rageclick, heatmaps, web vitals, no recording or surveys),
   super-properties `env`, `site: "kvadro.app"`, `visit`; LND-063 (SEO analytics, unverified).
 - File `$KVADRO_ROOT/demo/landing/site/stats.js:1-55` (key value not reproduced).

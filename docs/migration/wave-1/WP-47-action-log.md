@@ -23,7 +23,8 @@ the PostHog client, server-side capture and person deletion; `ErasureService` wi
 test; the retention registry, its purge command and policy test; scheduler entries. The registry gains, later, the
 owner listings with their number and photos, the waitlist and the requests as seeker and as owner; WP-84, WP-85,
 WP-87 and WP-89 (`bot_notices`, `SeekerNoticeEraser`) register them. The ledger also gets a copy outside the database
-and a replay after a restore ("Erasure — the service the bot calls") (*added by the owner-cabinet plan*).
+and a replay after a restore ("Erasure — the service the bot calls") (*added by the owner-cabinet plan*). WP-63
+registers the Meta ad clicks `ad_clicks`: purged 7 days after the click, erased by `user_id` (*added by the landing intake of 2026-12-03*).
 
 Out: the PostHog SDK in the Mini App (stage B); the bot's «Удалить мои данные» dialogue and the bot's own events
 (WP-56 and WP-58 call the services built here); the legal texts (WP-70).

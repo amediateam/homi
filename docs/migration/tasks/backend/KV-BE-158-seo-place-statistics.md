@@ -18,7 +18,7 @@ sentence — written into each slice's `stats` by the hourly refresh, from the s
 ## Legacy reference
 
 - LND-046 (district: price tiles, rank sentence), LND-047 (quarter), LND-048 (metro hub), LND-049 (station), LND-050
-  (by owner) in `03b` lines 853-913; §2.5 items 2 and 6; `$KVADRO_ROOT/docs/seo-pages.md:194-205`, `:253-257`,
+  (by owner) in `03b` lines 1343-1403; §2.5 items 2 and 6; `$KVADRO_ROOT/docs/seo-pages.md:194-205`, `:253-257`,
   `:263-287`, `:320-323`.
 - Rules: BR-SEO-012 (rank: the district's median for that room count vs the other districts of the city that have
   one; ties and room choice open), BR-SEO-013 (near usual price: rent 12 nearest same rooms, sale 15 nearest per m²,

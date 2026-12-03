@@ -19,7 +19,7 @@ endpoint cannot be used as a write sink.
 
 - RES-015 (`08` lines 1411-1419): `POST /api/csp-report`, browser-generated `application/csp-report` JSON; behaviour,
   response and storage unknown (Q-API-050).
-- Landing CSP with `report-uri /api/csp-report`: LND-034 (`03b` lines 595-613), `$KVADRO_ROOT/demo/landing/docs/RECOVERY.md:56-57`,
+- Landing CSP with `report-uri /api/csp-report`: LND-034 (`03b` lines 1035-1059), `$KVADRO_ROOT/demo/landing/docs/RECOVERY.md:56-57`,
   `$KVADRO_ROOT/docs/seo-pages.md:376-377`, `$KVADRO_ROOT/docs/about.md:304`; BR-API-138.
 - ENT-057 (not migrated, operational data only); SEC-025 (unauthenticated write sink); LB-LND-009 (keep a report
   endpoint, add `report-to`).

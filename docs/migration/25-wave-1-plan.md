@@ -32,7 +32,7 @@ The legacy product is the description of the behaviour, not a source of code (DE
 | Telegram integration points | 48, of which 43 in use (TMA-001 … TMA-048) | `05` |
 | API methods the client uses | 56 (API-001 … API-056) | `08` §2 |
 | Bot handlers, buttons, texts | 91, 76, 88 | `04`, `data/bot-handlers.json` |
-| Landing items | 44 of the 69 `LND` items at landing release `d9bbbc696337` (39 of 64 at the audit); the other 25 are SEO pages (Wave 3) | `03b` |
+| Landing items | 47 of the 72 `LND` items at landing release `d82e3a08283c` (44 of 69 at `d9bbbc696337`, 39 of 64 at the audit); the other 25 are SEO pages (Wave 3) | `03b` |
 | Texts | 597 keys per locale at the baseline `index-BWBs2Kjq.js`, unchanged since `index-YX9bFVws.js`, and 210 of the owner cabinet's dictionary (`03` §3.1); the bot catalogue of `04` | `$KVADRO_ROOT/demo/app/src/i18n/locales/` |
 
 The audit describes legacy release `index-BWBs2Kjq.js`, pinned in `wave-1/baseline.md` by its intake of 2026-12-03
@@ -514,11 +514,15 @@ listing a change of an active listing's photos or description (to their private 
 The full legacy landing on `homi.uz` in three languages: frame, hero with the phone demo, the live map in the phone,
 live pushes, the owner and agent switch, the savings block, the showcase «Квартиры прямо сейчас», the FAQ and the
 privacy pages (KV-FE-100, KV-FE-102 … KV-FE-113), at the landing release pinned in `wave-1/baseline.md`
-(`d9bbbc696337` since the landing intake of 2026-11-20). Its live data comes from `GET /landing/*`; the legacy driver
+(`d82e3a08283c` since the landing intake of 2026-12-03; `d9bbbc696337` before it). Its live data comes from `GET /landing/*`; the legacy driver
 reads the public data files of the legacy landing (RES-010 … RES-013), which need no key. SEO pages, sitemap entries
 for them and interlinking are Wave 3; the showcase, whose legacy links lead to SEO pages, leads into the Mini App
 instead (DEC-95, WP-62). `/` is Russian unless a language was asked for or chosen, with a hint bar for browsers in
-Uzbek or English (DEC-96). The privacy page is where the answer to Q-SEC-021 lands. It also covers the cabinet: the owner's number, the
+Uzbek or English (DEC-96). While the owner cabinet is on, the landing calls owners — the header switch «Снять · Сдать»,
+the block «Хозяевам» with legacy's figures, a footer column — and serves the owners' page «Сдать квартиру» (from a copy of
+legacy's production page, else HOMI's own) at legacy's three addresses (DEC-121, DEC-124). Meta ads — the link `/go/<code>` into the bot, the click's `fbclid`, IP
+address and browser kept 7 days, Meta's Conversions API at the first bot start and the first radar — are WP-63,
+behind `META_ADS_ENABLED` (DEC-122, DEC-123). The privacy page is where the answer to Q-SEC-021 lands. It also covers the cabinet: the owner's number, the
 photos and the requests with the seeker's first name, and the relay to the operator.
 
 ## 8. Legacy baseline and release intake
@@ -544,7 +548,9 @@ photos and the requests with the seeker's first name, and the relay to the opera
    public `POST /no-access`; `wave-1/baseline.md`). The legacy landing has its own changelog and pin: its
    intake on 2026-11-20 read four landing releases (`67b3942a8340` … `d9bbbc696337`; three decisions DEC-95 …
    DEC-97, the package WP-62, the `showcase` counts and a nullable pin `floor` on stubs; `wave-1/baseline.md`, "The
-   landing pin").
+   landing pin"); its intake on 2026-12-03 read three more (`1f7feec3b575` … `d82e3a08283c`: the call to owners,
+   Meta ads in the privacy text, the structured data's logo and profiles; four decisions DEC-121 … DEC-124, the
+   package WP-63, no contract change).
 3. **End.** Intake stops for a surface when HOMI no longer reads it from legacy.
 
 ## 9. Acceptance and tests
@@ -636,7 +642,7 @@ table of record with statuses is `wave-1/README.md`.
 | B Mini App on stubs | WP-20 … WP-39, WP-80 … WP-83, WP-90 | Foundation, Telegram layer and session, data layer, gates and shell, feed, filters, listing, both map engines, saved, radars, settings, analytics, acceptance on stubs; the legacy intakes and the catch-up packages WP-34 … WP-39 and WP-90 that bring merged screens up to the pin; the owner cabinet on stubs: contract, owner form, owner lists and signals, seeker side |
 | C API | WP-40 … WP-48, WP-84 … WP-87 | Sign-in and users, legacy driver, listings, contact and share, personal lists, radars, matching, action log, stubs off; owner listings, contact requests, the mixed feed, the relay |
 | D Bot | WP-50 … WP-59, WP-88, WP-89 | Webhook and client, router and texts, commands, cards, wizard, radar screens, settings and privacy, sending, profile and tests, the support bot; the owner's phone, requests and answers, the cabinet's switch-on |
-| E Landing | WP-60 … WP-62 | Landing data, landing pages, the Mini App launch with a search filter |
+| E Landing | WP-60 … WP-63 | Landing data, landing pages, the Mini App launch with a search filter, Meta ads |
 | F Launch | WP-70, WP-71 | Hardening, launch and watch |
 
 Three places where a package needs something a later package builds are bridged inside the specifications by a

@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | F |
 | Status | TODO |
-| Depends on | WP-48, WP-58, WP-61 |
+| Depends on | WP-48, WP-58, WP-61, WP-63 |
 | Size | about 2 000 changed lines, M: tests, scans, three small commands, one endpoint, documents |
 | Behaviour reference | `16` §3 (findings), §4 (SEC-REQ-001 … SEC-REQ-050; SEC-036 … SEC-040 and SEC-REQ-051 … SEC-REQ-053 of the owner cabinet, *added by the owner-cabinet plan*), §5 (test plan), §6.1; `25` §2 rule 7, §3.9, §3.10, §9, §14 item 7; `24` §8.2 (Q-SEC-021), §8.3 (RK-25, RK-27); `17` §12 (signals); task files KV-QA-015, KV-QA-016, KV-QA-017, KV-QA-020, KV-QA-022, KV-INF-004, KV-INF-011, KV-INF-012, KV-INF-013, KV-INF-025, KV-INF-026 |
 | Needs from the production track | Every item of "Requests to the production track" in "Design": (1) scrape `GET /api/internal/metrics` and arm the alert rules of the table; (2) the scheduler heartbeat check; (3) PostgreSQL backups with point-in-time recovery, nothing older than 14 days, a timed restore drill; since the owner cabinet, a restore procedure that replays WP-47's erasure ledger for every erasure after the dump's time before the restored database serves traffic, and a place outside the database's backups for the ledger's copy (*added by the owner-cabinet plan*); (4) nginx: the header set per host, no second CSP header, access logs without query strings on `api.*`, `app.*`, `hook.*`; framing of `app.*` by Telegram Web allowed; (5) `TELESCOPE_ENABLED=false` on production, a review of the basic-auth users of the dashboard locations (the gate exists: nginx basic auth plus `App\Http\DashboardAccess`), `METRICS_TOKEN` and `METRICS_ALLOWED_IPS` in the server env; (6) run `php artisan security:check` after every change of a server env file and send the output (names only); (7) confirm the log retention of each log on the servers. No migration |
@@ -24,6 +24,9 @@ In:
 - The security review of the owner cabinet: the findings SEC-036 … SEC-040 and the requirements SEC-REQ-051 …
   SEC-REQ-053 (rows 51 – 53 below), and SEC-REQ-045 for the realtor check of DEC-77, which labels people; the cabinet
   stays switched off on production until this review and the legal texts are done (DEC-81) (*added by the owner-cabinet plan*).
+- The security and legal review of WP-63's Meta ads: the click records (`fbclid`, IP address, browser) and their 7
+  days, the transfer of those three to Meta's Conversions API, the redactions; `META_ADS_ENABLED` stays off on
+  production until this review and the ads paragraphs of both privacy texts are approved (DEC-123) (*added by the landing intake of 2026-12-03*).
 - A log redaction processor, the leak scans, the secret scan in CI, `security:check`.
 - The header and CSP checks for the Mini App and the landing; the CORS test.
 - The limiter matrix, the IDOR matrix and their tests.
@@ -343,6 +346,8 @@ of WP-51, WP-56) and the landing page (WP-61) are written from it in ru, uz and 
 | Retention: action log 180 days, raw updates 14 days, backups 14 days; owner listings 90 days after they left the feed (*added by the owner-cabinet plan*) | WP-47, WP-50, WP-84, production track |
 | Deletion: «Удалить мои данные» in the bot, immediate in the database; what an author of a listing can ask for; that a person blocked in the support bot keeps only the Telegram id with the block mark (legacy's text since landing release `d9bbbc696337`; *added by the landing intake*) | WP-56, WP-57, WP-59 |
 | The site: no cookies, a visit number that travels into the bot | WP-61 |
+| Meta ads, while `META_ADS_ENABLED` is on: the ad link `/go/…`, the click's `fbclid`, IP address and browser kept 7 days, the two events sent to Meta's Conversions API with only those three, erasure by `/privacy`; no ad counter on the site's pages (*added by the landing intake of 2026-12-03*) | WP-63 |
+| The landing's block «Хозяевам» shows legacy's figures «×11» and «40%» (DEC-124): they are another product's measurements stated as facts on HOMI's page; the lawyer says whether they may stand as they are (*added by the landing intake of 2026-12-03*) | WP-61, product owner |
 
 The step is done when the three languages are approved, the "pending legal review" marks are removed from the
 translation status file, and `PrivacyPromisesTest` of WP-56 has no `todo` left. If the lawyer's answer is missing,

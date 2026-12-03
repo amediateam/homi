@@ -351,7 +351,8 @@ payloads have no builder until Wave 3.
 Parser order: (1) longer than 64 bytes or a character outside `[A-Za-z0-9_-]` → `Unknown`, not storable; (2) strip
 one trailing `--v[a-z0-9]{10}` → `visitId`; (3) strip one trailing `--l<digits>` (positive integer) →
 `listingNumber`; (4) lower-case the rest and match the prefix. The kind follows the prefix; a listing number may
-accompany any `s_…` kind.
+accompany any `s_…` kind. WP-63 adds a step (3b) for the `go_` prefix: one trailing `--c[a-z0-9]{16}` is split off
+as `clickToken`, and the row stores `go_<code>` without it (row 12) (*added by the landing intake of 2026-12-03*).
 
 | # | Payload | Parsed as | Reply |
 | - | ------- | --------- | ----- |
@@ -366,6 +367,7 @@ accompany any `s_…` kind.
 | 9 | anything else, `l_abc`, a tag with a wrong character (BOT-034) | `Unknown` | welcome |
 | 10 | `owner_new`, `owner-new` (TMA-046) | `OwnerNew`, built by WP-88 | welcome, then a Mini App button to the owner form (`MiniAppUrl::ownerNew()`, the page query `owner=new`); while `OWNER_CABINET_ENABLED` is off the welcome only (DEC-81) (*added by the owner-cabinet plan*) |
 | 11 | `owner_phone` | `OwnerPhone`, built by WP-88 | welcome, then the share prompt of the owner cabinet for a client below 6.9 (WP-88, "Clients below 6.9") (*added by the owner-cabinet plan*) |
+| 12 | `go_<code>`, `go_<code>--c<click>` (`<code>` `[a-z0-9_]{1,32}`, `<click>` `[a-z0-9]{16}`) | `Ad`, built by WP-63; until then `Unknown` | welcome; WP-63 links the click of a Meta ad and, for a new user, reports the start to Meta (DEC-122) (*added by the landing intake of 2026-12-03*) |
 
 Storage (BR-BOT-096, BR-BOT-098):
 
