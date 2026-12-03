@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -363,6 +363,11 @@ with them, with
 the scenarios of that release under the acceptance checklist. The numbers in the headings below are unchanged
 (*added by the intake of `index-YX9bFVws.js`*).
 
+Since the intake of `index-BWBs2Kjq.js` (with `index-D95lzbQ1.js`, `index-K96obfF-.js` and `index-B8IA72mi.js`) the
+audit also holds BR-APP-122 … BR-APP-128; their lines are in the specification of WP-90 (all seven; the server's half
+of BR-APP-125 is WP-84's, DEC-119) and join this checklist with it, with the scenarios of those releases under the
+acceptance checklist. The numbers in the headings below are unchanged (*added by the intake of `index-BWBs2Kjq.js`*).
+
 ### Rules (74)
 
 | # | Rules | Package | Proved by |
@@ -693,6 +698,47 @@ merged (*added by the intake of `index-YX9bFVws.js`*).
 | 16 | cabinet 4 | `owner-form-limit-shake` | WP-81 | typing beyond 600 shakes the ring |
 | 17 | cabinet 4 | `owner-form-photo-upload` | WP-81 | the ring with the percent, the waiting pulse, the tick on the new photo (DEC-92) |
 
+### Scenarios of legacy releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` (28)
+
+Those four releases added 28 scenarios to legacy's base parity suite (130 → 158; `$KVADRO_ROOT/demo/app/tools/parity/
+mocks.mjs` at r47; `no-access-403` changed, not new). One line per scenario, next to the screen row it belongs to
+("cabinet n" is a row of "Screens of the owner cabinet"; "—" is a rule of the whole app). All are WP-90's; they are
+ticked once WP-90 is merged, the cabinet's lines only with the cabinet switched on (DEC-89), the radar card's with
+radars switched on (DEC-51), and the no-access lines on stubs and in the end-to-end suite, since the access gate is
+open on staging and production (DEC-43). HOMI's report goes to its own `POST /no-access` (DEC-118), and its stale-chunk
+mark is `homi-stale-reload` (*added by the intake of `index-BWBs2Kjq.js`*).
+
+| # | Screen row | Legacy scenario | Package | What to tick |
+| - | ---------- | --------------- | ------- | ------------ |
+| 1 | 3 | `no-access-buttons` | WP-90 | from a channel post with support set: «Перейти в бота», then «Открыть пост», then «Написать в поддержку»; one `shown` report |
+| 2 | 3 | `no-access-to-bot` | WP-90 | the report `to_bot` with the source, then the bot link `s_<source>--l<number>` |
+| 3 | 3 | `no-access-post` | WP-90 | the report `post`, then the post's link |
+| 4 | 3 | `no-access-support` | WP-90 | the report `support`, then the support link |
+| 5 | 3 | `no-access-paused-back` | WP-90 | `paused` from a post: «Вернуться в бот» closes the app; the report `back` keeps the raw source |
+| 6 | 3 | `no-access-unknown-reason` | WP-90 | an unknown reason shows and reports as `private` |
+| 7 | 6 | `retap-search` | WP-90 | a tap on the active search tab at the top: the spinner, page one read again |
+| 8 | 6 | `retap-favorites` | WP-90 | the same on «Сохранённые», settled when page one has answered |
+| 9 | 6 | `retap-radar` | WP-90 | the same on «Радар» |
+| 10 | 6 | `retap-settings` | WP-90 | the same on «Настройки», which takes no pull |
+| 11 | 6 | `retap-search-scrolled` | WP-90 | scrolled by 40 px: only the scroll to the top, no request |
+| 12 | 6 | `retap-search-map` | WP-90 | on the map: no refresh |
+| 13 | 6 | `retap-settings-mine` | WP-90 | under «Мои объявления»: no refresh |
+| 14 | 10 | `pull-short` | WP-90 | a pull short of the trigger springs back with the arrow turning; no request |
+| 15 | 10 | `pull-refresh` | WP-90 | a full pull settles into the spinner from the arrow's angle; page one read again; the spinner shrinks out |
+| 16 | cabinet 4 | `owner-form-price-sale` | WP-90 | a draft at 50 000 dollars: the price section invalid, «похоже, это цена продажи» |
+| 17 | cabinet 4 | `owner-form-price-sum` | WP-90 | 2 000 000 dollars: «похоже, это сумы» |
+| 18 | cabinet 4 | `owner-form-price-uzs` | WP-90 | 50 000 сум: the sale hint |
+| 19 | cabinet 4 | `owner-form-price-typing` | WP-90 | typing «5» with the focus in the field: no hint yet |
+| 20 | cabinet 4 | `owner-form-price-typing-sum` | WP-90 | typing 2 000 000 dollars: the sum hint at once |
+| 21 | cabinet 4 | `owner-form-price-blur` | WP-90 | «5» and the focus out: «опечатка» |
+| 22 | cabinet 4 | `owner-form-price-needs` | WP-90 | a draft at 5 dollars: «Дальше» lists the price as missing |
+| 23 | 47 | `feed-radar-custom-phase` | WP-90 | «Включить радар» on the card: spinner, then the tick |
+| 24 | 47 | `feed-radar-duplicate` | WP-90 | a radar with the same filters: HOMI's «уже включён» answer (`kind: existing`), the button back to rest |
+| 25 | 47 | `feed-radar-limit` | WP-90 | the limit: its toast, the button back to rest |
+| 26 | — | `stale-chunk-reload` | WP-90 | a lost chunk reloads the page once and sets the mark; a second one at once does not reload |
+| 27 | — | `stale-chunk-throttled` | WP-90 | a mark younger than 60 s: no reload |
+| 28 | — | `stale-chunk-expired` | WP-90 | a mark older than 60 s: one reload |
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -701,6 +747,8 @@ merged (*added by the intake of `index-YX9bFVws.js`*).
       Rows 26 … 31 carry the staging screenshot of the "soon" state and local screenshots of the radar screens;
       rows 40, 46 and 47 a staging screenshot of the feed without them and local screenshots of each; all of them
       are ticked inside Telegram in WP-57 (DEC-51).
+- [ ] The 28 scenarios of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` are ticked; rows 16 – 22 on a local stack with
+      the cabinet on, rows 23 – 25 with radars on, rows 1 – 6 on stubs (*added by the intake of `index-BWBs2Kjq.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.

@@ -110,7 +110,9 @@ app/[locale]/(main)/page.tsx
   the refresh version of the search shown; any other search, a return to an earlier one included, starts again at
   version 0, the version of the server's page one. The pull settles when page one of the new list has answered
   (`ListingFeed`'s `onFirstPage`), or when the search changes, the feed is hidden or it unmounts, so the indicator
-  never hangs. A new list key scrolls to the top in a layout effect, before the new list is painted, only while the
+  never hangs. Since legacy release `index-K96obfF-.js` it also settles after 6 s at the latest (`REFRESH_WAIT_MS`),
+  and a press of the active search tab at the top starts the same refresh (`03` BR-APP-123, BR-APP-124; *added by
+  the intake of `index-BWBs2Kjq.js`*; rows 58, 59, WP-90). A new list key scrolls to the top in a layout effect, before the new list is painted, only while the
   feed's own address shows: never on the first render, under a layer or below a sheet loaded directly. It also
   starts `measureScrollPerformance()` of `lib/graphics.ts` once per launch, on the first scroll of the feed (the lite
   measurement of `03` §1.7, which WP-21 left to this package).

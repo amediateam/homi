@@ -49,11 +49,13 @@
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx",
       "$KVADRO_ROOT/demo/app/src/app/useAppBootstrap.js",
-      "$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js"
+      "$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js",
+      "$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js"
     ],
     "apis": [
       "GET /api/meta",
-      "GET /api/bot"
+      "GET /api/bot",
+      "POST /api/noaccess (since index-D95lzbQ1.js)"
     ],
     "storage_keys": [],
     "analytics_events": [],
@@ -228,11 +230,14 @@
     "name": "Pull-to-refresh",
     "kind": "overlay",
     "entry_points": [
-      "pull down at scrollY 0 on search list, favorites, history or radar"
+      "pull down at scrollY 0 on search list, favorites, history or radar",
+      "a press on the active tab at the top of the page (since index-K96obfF-.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/components/PullToRefresh.jsx",
-      "$KVADRO_ROOT/demo/app/src/app/App.jsx"
+      "$KVADRO_ROOT/demo/app/src/app/App.jsx",
+      "$KVADRO_ROOT/demo/app/src/styles/pull-to-refresh.css",
+      "$KVADRO_ROOT/demo/app/src/features/feed/useInfiniteFeed.js"
     ],
     "apis": [
       "GET /api/feed",

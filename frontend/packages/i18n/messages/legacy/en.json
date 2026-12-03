@@ -747,6 +747,9 @@
     "needs": "Please add: {what}",
     "saveFailed": "Could not save the form. Tap again, and if it still fails, write to support.",
     "floorBad": "The floor can't be higher than the number of floors in the building.",
+    "priceSale": "That looks like a sale price. For now we only list long-term rentals — enter the monthly rent.",
+    "priceSum": "Looks like this is in sum — tap “sum” on the right.",
+    "priceRange": "Looks like a typo — enter the full monthly amount.",
     "fixFields": "Check the fields marked in red — we saved the rest.",
     "need": {
       "city": "city",

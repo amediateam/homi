@@ -46,7 +46,7 @@
       "$KVADRO_ROOT/demo/app/src/features/listing/ListingActionsSheet.jsx:46"
     ],
     "status": "CONFIRMED",
-    "notes": "{username, support}; non-2xx -> client fallback {username:null}. server logic DOCUMENTED_ONLY. Q-API-056. Since index-CBlEKxdL.js support is also read by the owner panel and by «Мои объявления», for the «Поддержка» button of a held or withdrawn owner listing."
+    "notes": "{username, support}; non-2xx -> client fallback {username:null}. server logic DOCUMENTED_ONLY. Q-API-056. Since index-CBlEKxdL.js support is also read by the owner panel and by «Мои объявления», for the «Поддержка» button of a held or withdrawn owner listing. Since index-D95lzbQ1.js the first button of the no-access screen (the bot link) comes before the post and support buttons (r47)."
   },
   {
     "id": "API-004",
@@ -321,7 +321,7 @@
       "$KVADRO_ROOT/demo/app/src/app/App.jsx:752"
     ],
     "status": "CONFIRMED",
-    "notes": "Body {filters, entry: filters|empty|few|prompt, relaxed?}; since index-DY_DH7h-.js entry also feed (in-feed radar card) | return (return banner), sent directly for custom filters or from the create-radar sheet for default filters; relaxed only from a filters sheet (App.jsx lines at the pin); 409 no_chat before any write; 409 limit without no_chat. SubscriptionMutationResult with relaxed[] always. server logic DOCUMENTED_ONLY. LB-API-013, -014, -033..037; Q-API-027, -031, -033, -034."
+    "notes": "Body {filters, entry: filters|empty|few|prompt, relaxed?}; since index-DY_DH7h-.js entry also feed (in-feed radar card) | return (return banner), sent directly for custom filters or from the create-radar sheet for default filters; relaxed only from a filters sheet (App.jsx lines at the pin); 409 no_chat before any write; 409 limit without no_chat. SubscriptionMutationResult with relaxed[] always. server logic DOCUMENTED_ONLY. LB-API-013, -014, -033..037; Q-API-027, -031, -033, -034. Since index-B8IA72mi.js a 409 with detail duplicate (a radar with the same filters) shows toast.alreadyOn and counts as a failure; any other 409 stays the limit (subscriptionActions.js:167-177 at r47; Doc r47:91-97; BR-API-199; Q-API-092)."
   },
   {
     "id": "API-020",
@@ -352,7 +352,7 @@
       "$KVADRO_ROOT/demo/app/src/features/radar/RadarScreen.jsx:151"
     ],
     "status": "CONFIRMED",
-    "notes": "One of {active:true|false}, {mode:instant|digest}, {unhide:true}; returns {subscription, starter?, ask_found?}. server logic DOCUMENTED_ONLY. LB-API-013, -033, -034; Q-API-030, -032, -033. Since index-CIa0Ldj2.js: every failure on the radar tab shows «Не получилось сохранить», a 409 limit on the switch included (LB-APP-081); the contract (r35 :81-84) still says the switch rolls it back silently."
+    "notes": "One of {active:true|false}, {mode:instant|digest}, {unhide:true}; returns {subscription, starter?, ask_found?}. server logic DOCUMENTED_ONLY. LB-API-013, -033, -034; Q-API-030, -032, -033. Since index-CIa0Ldj2.js: every failure on the radar tab shows «Не получилось сохранить», a 409 limit on the switch included (LB-APP-081); the contract (r35 :81-84) still says the switch rolls it back silently. Since index-B8IA72mi.js PATCH {active: true} made by the feed card or the return banner may answer 409 {detail: duplicate}; the client reads it like the create path (BR-API-199)."
   },
   {
     "id": "API-022",
@@ -644,7 +644,7 @@
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:245-337"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. Body: only the changed OwnerListingForm fields, null clears one; autosaved 600 ms after an edit. 409 or missing:status = no longer editable; 422 invalid:<fields> names the rejected fields; the accepted ranges are not documented. The server must hide phone numbers in the description. Whether a change of a published listing goes live at once is unknown (LB-APP-055). server logic DOCUMENTED_ONLY. BR-API-164, BR-API-165; Q-API-069, Q-API-070."
+    "notes": "Since index-CBlEKxdL.js. Body: only the changed OwnerListingForm fields, null clears one; autosaved 600 ms after an edit. 409 or missing:status = no longer editable; 422 invalid:<fields> names the rejected fields; the accepted ranges are not documented. The server must hide phone numbers in the description. Whether a change of a published listing goes live at once is unknown (LB-APP-055). server logic DOCUMENTED_ONLY. BR-API-164, BR-API-165; Q-API-069, Q-API-070. Since index-B8IA72mi.js the client's own price check (BR-APP-125) does not change this call: any price is sent; the contract asks the server to hold the same thresholds or looser for publish (Q-API-092)."
   },
   {
     "id": "API-041",
@@ -718,7 +718,7 @@
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:668-741"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. No body; also saves the edits of a published listing. Refusals: missing:<fields> (city, place, rooms, price, photos, phone, limit, status), 409 status:..., rejected:<reason> (agent, fraud, limit). No check of photos or text before going live is documented; the feed and radar fan-out is inferred from the Mini App's texts. server logic DOCUMENTED_ONLY. BR-API-174, BR-API-175; Q-API-070, Q-API-071."
+    "notes": "Since index-CBlEKxdL.js. No body; also saves the edits of a published listing. Refusals: missing:<fields> (city, place, rooms, price, photos, phone, limit, status), 409 status:..., rejected:<reason> (agent, fraud, limit). No check of photos or text before going live is documented; the feed and radar fan-out is inferred from the Mini App's texts. server logic DOCUMENTED_ONLY. BR-API-174, BR-API-175; Q-API-070, Q-API-071. Since index-B8IA72mi.js the client counts an implausible price as missing (BR-APP-125); the contract asks the server to hold the same thresholds or looser (Q-API-092); HOMI refuses it with missing:price (DEV-069)."
   },
   {
     "id": "API-046",
@@ -849,6 +849,23 @@
     ],
     "status": "CONFIRMED",
     "notes": "Since index-CBlEKxdL.js. Body {who, people, move_in, message}; returns {status}, which becomes my_request of the card. 409 no_chat is answered before a request is created (write-access flow, one repeat); the other detail codes are limit_fast, limit_day, limit_week, blocked, harvest, closed, own, open, and their HTTP statuses are not documented. The owner answers in the bot or in the cabinet (API-049). Parity mock tools/parity/mocks.mjs:295. server logic DOCUMENTED_ONLY. BR-API-183, BR-API-184, BR-API-185, BR-API-186, BR-API-187; LB-APP-057, LB-APP-073, LB-APP-074, LB-APP-076; Q-API-075, Q-API-076."
+  },
+  {
+    "id": "API-056",
+    "method": "POST",
+    "path": "/api/noaccess",
+    "auth": "tma <initData> required (sent for a user whom GET /api/meta has just refused)",
+    "access": "a gated user (private, invite, full, blocked, join, paused)",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r47, release index-D95lzbQ1.js) :194, :1346-1370, :1485-1486, :1529-1531",
+    "client_call_sites": [
+      "$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js:11-21",
+      "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:32-35",
+      "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:67",
+      "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:84",
+      "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:96"
+    ],
+    "status": "CONFIRMED",
+    "notes": "Since index-D95lzbQ1.js. Body {action: shown|to_bot|back|post|support, reason: private|invite|full|blocked|join|paused, source: string|null}; keepalive; the answer and every error are ignored (204 recommended; the parity mock answers 204). The server must verify the signature and not answer 403 for a gated user. What the server stores, whether `shown` is de-duplicated and the rate are not documented (UNVERIFIED, Q-API-091). HOMI does not relay it: its own public POST /no-access (no token, initData verified, rate-limited) writes the event no_access into the action log (DEC-118, DEV-068, WP-90). Client files at r47. server logic UNVERIFIED. BR-API-198; Q-API-091."
   },
   {
     "id": "RES-001",

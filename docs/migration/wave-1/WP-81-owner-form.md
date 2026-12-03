@@ -461,7 +461,13 @@ Changed:
   text, the demand line — then «Мои объявления» when locked, then «Дальше: подтвердить номер», or «Дальше» when
   `phone_set`, disabled while busy or uploading.
 - «Дальше» (BR-APP-081): required a city, a place (district, landmark or point), rooms or «Комната», a price with
-  its currency, at least one photo and a floor not above the floors. Missing → highlights, the note with only the
+  its currency, at least one photo and a floor not above the floors. Since legacy release `index-B8IA72mi.js` an
+  implausible monthly rent counts as a missing price: `USD` from 1 000 000 «похоже, это сумы» (`own.priceSum`),
+  from 10 000 «похоже, это цена продажи» (`own.priceSale`), below 10 «опечатка» (`own.priceRange`); `UZS` from
+  120 000 000 or 10 000 … 99 999 `own.priceSale`, below 10 000 `own.priceRange`; the hint shows under the field —
+  while it has focus only the two dollar hints, after it loses focus or a refused «Дальше» any — and the autosave
+  still sends the price (`03` SCR-052, BR-APP-125, DEC-119; *added by the intake of `index-BWBs2Kjq.js`*; row 61,
+  WP-90; the server's half is WP-84's). Missing → highlights, the note with only the
   missing `own.need.*` items and the warning haptic; then a flush (failure: error haptic and the save-failed text);
   then the phone step, or the mode step when `phone_set`. Medium haptic on the tap.
 - `?focus=` (BR-APP-093, set by WP-82's fill hints): `photos`, `area_m2`, `floor`, `renovation`, `description` scroll

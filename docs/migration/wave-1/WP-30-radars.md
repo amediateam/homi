@@ -675,7 +675,12 @@ without the few-results note. It is not a nudge: it scrolls with the list and ne
   по этому поиску придут в Telegram сразу, как появятся.»; button `feedRadar.enable` «Включить радар» for custom
   filters or `feedRadar.setup` «Настроить радар» for default filters.
 - Button: closes reset to 0; custom filters → `subscribe(filters, 'feed')`; default filters →
-  `nav.push(routes.radarNew(toSearchParams(filters), 'feed'))`, without `sort` as above (BR-APP-073).
+  `nav.push(routes.radarNew(toSearchParams(filters), 'feed'))`, without `sort` as above (BR-APP-073). Since legacy
+  release `index-B8IA72mi.js` the button of custom filters goes spinner → tick through the save phase of WP-39, is
+  disabled outside rest, ignores a second tap, and returns to rest unless the radar was switched on; legacy's
+  `409 {"detail":"duplicate"}` (the toast «уже включён») needs nothing in HOMI, whose contract already answers
+  `kind: existing` or `reactivated` and `409 radar_duplicate` (`03` SCR-047, BR-APP-126; *added by the intake of
+  `index-BWBs2Kjq.js`*; row 60, WP-90).
 - × → `feedOff = now + 7 days`, hidden on every search; `track('feed_radar_closed', { custom })`. This close does
   not count towards the streak of the nudges.
 - `track('feed_radar_shown', { custom })` once 60 % of the card is visible (`IntersectionObserver`, threshold 0.6,

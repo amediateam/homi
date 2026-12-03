@@ -113,7 +113,9 @@ top bar with the title tabs «Избранное» / «Смотрели», the t
     render (as `FeedScreen`).
 - Pull-to-refresh: each screen registers a reload with WP-23's `PullToRefresh` (`registerRefresh`); the reload
   bumps the version, so the list starts again from the first page, and the indicator spins until page one has
-  answered.
+  answered — since legacy release `index-K96obfF-.js` for 6 s at most, and a press of the active tab at the top
+  starts the same reload (`03` BR-APP-123, BR-APP-124; *added by the intake of `index-BWBs2Kjq.js`*; rows 58, 59,
+  WP-90).
 - «Очистить»: `features/saved/ClearHistoryButton.tsx`, in the slot above the first card, only while a card is
   visible. The markup follows legacy's `.feed-tools` (`ListingFeed.jsx:120-127`):
   - a right-aligned row with 2 px side padding;

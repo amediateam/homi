@@ -92,7 +92,9 @@ next-intl documentation.
 - A row opens its page with `router.push(routes.settingsPage(name), { scroll: false })` after a light haptic.
 - A hidden listing opens with `router.push(routes.listing(number))`; the `@overlay` slot shows it over the hidden
   page, and Back returns to the list.
-- No pull-to-refresh on this tab (rule of WP-23).
+- No pull-to-refresh on this tab (rule of WP-23). Since legacy release `index-K96obfF-.js` a press of the active
+  «Настройки» tab at the top refreshes it with the spinner (it re-reads what the tab reads), but not while «Мои
+  объявления» is open (`03` SCR-006, BR-APP-123; *added by the intake of `index-BWBs2Kjq.js`*; row 58, WP-90).
 
 ### Modules
 

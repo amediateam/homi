@@ -20,7 +20,9 @@ Five catch-up specifications, WP-34 … WP-38, were added on 2026-11-19 by the i
 places where merged code is behind the pinned legacy release. They are smaller than rule 3 asks (about 250 to 630
 changed lines each), because each is cut to be reviewed alone; they did not go through the verification pass. A
 sixth, WP-39 (motion and small UX, about 2 100 lines), was added on 2026-11-20 by the intake of `index-YX9bFVws.js`
-(DEC-93).
+(DEC-93). A seventh, WP-90 (the no-access report, the tab refresh and the pull, the owner form's price check, the feed
+radar card, the reload after a stale chunk and the PostHog filter; about 800 lines), was added on 2026-12-03 by the
+intake of the four releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js`, and goes right after it (DEC-120).
 
 Ten specifications of the owner cabinet, WP-80 … WP-89, were added on 2026-11-20 by the owner-cabinet plan (DEC-69 …
 DEC-88), about 24 000 changed lines; they did not go through the verification pass. Their numbers follow no stage: a
@@ -162,8 +164,10 @@ its row is its place in the queue.
 | [WP-44](WP-44-personal-lists.md) | Personal lists, reports, surveys | WP-40 | WAITING (merged in #134; the production track approves the eight additive migrations, which run with the deploy; the vote thresholds and voters are DEC-112's, proposals until the product owner confirms them) |
 | [WP-45](WP-45-radars-service.md) | Radars: service, limits, relax, previews | WP-42, WP-44 | WAITING (merged in #136, env keys #135; DEC-113: at most 50 radars per user; the production track approves the two additive migrations and sets `RADAR_REQUIRE_CHAT=false`, `RADAR_STARTER_ENABLED=false`; `RADAR_CREATION_ENABLED` stays unset until WP-57) |
 | [WP-46](WP-46-radar-matching.md) | Radar matching and delivery planning | WP-45 | WAITING (merged in #142, Horizon `supervisor-radar` #141, env keys #140; DEC-114: at most once, DEC-115: no seat, no message; the production track approves the four additive migrations and keeps `RADAR_MATCHING_ENABLED=false` until WP-57; the staging test needs a real legacy key, AM-136) |
-| [WP-47](WP-47-action-log.md) | Action log, server-side analytics, retention, erasure | WP-44 | REVIEW (`feat/wp-47-action-log`; env keys #144 merged) |
-| [WP-84](WP-84-owner-listings-native.md) | Owner listings: native service, boundaries, harvested medians | WP-40, WP-42, WP-44, WP-46, WP-47 | TODO |
+| [WP-47](WP-47-action-log.md) | Action log, server-side analytics, retention, erasure | WP-44 | WAITING (merged in #149 on 2026-12-03, env keys #144; DEC-116, DEC-117; the production track: the four migrations, `ERASURE_SUBJECT_KEY` set before the code serves — while it is blank every first sign-in answers `503` —, the private ledger disk, the PostHog keys, `privacy:replay-erasures` in the restore procedure and the scheduler; the specification's Handoff) |
+| [Intake `index-BWBs2Kjq`](baseline.md#intake-log) | Legacy release intake (rule 7): the four releases of 21 Nov – 1 Dec 2026 (`index-D95lzbQ1.js`, `index-K96obfF-.js`, `index-B8IA72mi.js`, `index-BWBs2Kjq.js`) — the no-access report and button order, the refresh by a tap on the active tab and the new pull, the owner form's price check, the feed radar card's phases, `409 duplicate` of a radar, the reload after a stale chunk, the PostHog filter — audit, the developer's decisions DEC-118 … DEC-120, specifications, the `legacy` catalogue; no stub or contract change in the intake itself (WP-90 adds HOMI's public `POST /no-access`, DEC-118). It defines the catch-up package WP-90 ([`baseline.md`](baseline.md#built-code-behind-the-pin), rows 56 – 64) | WP-47 | DONE (merged in #150 on 2026-12-03; docs and the `legacy` catalogue only, nothing for the production track) |
+| [WP-90](WP-90-catch-up-access-refresh-price.md) | Catch-up: the no-access report, the tab refresh and the pull, the price check, the radar card, stale chunks | intake `index-BWBs2Kjq` | TODO |
+| [WP-84](WP-84-owner-listings-native.md) | Owner listings: native service, boundaries, harvested medians | WP-40, WP-42, WP-44, WP-46, WP-47, WP-90 | TODO |
 | [WP-85](WP-85-contact-requests.md) | Contact requests: native service and the owner's answers | WP-84, WP-43 | TODO |
 | [WP-86](WP-86-mixed-feed.md) | The mixed feed: owner listings in feed, count, new, flow, map and card | WP-84, WP-85, WP-42, WP-46 | TODO |
 | [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | TODO |

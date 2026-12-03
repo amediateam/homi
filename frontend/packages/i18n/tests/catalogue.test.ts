@@ -182,10 +182,11 @@ describe("the legacy layer", () => {
   const layers = { ru: legacyRu, uz: legacyUz, en: legacyEn } as Record<string, Tree>;
 
   it("matches the key list of the pinned release, which keeps the legacy names", () => {
-    expect(keyList.release).toBe("index-YX9bFVws.js");
-    // 591 keys of the main dictionary and the 207 of the owner dictionary (WP-81), which keep their legacy names.
-    expect(keyList.keys).toHaveLength(798);
-    expect(keyList.owner?.keys).toHaveLength(207);
+    expect(keyList.release).toBe("index-BWBs2Kjq.js");
+    // 591 keys of the main dictionary and the 210 of the owner dictionary (WP-81; the three price hints of
+    // `index-B8IA72mi.js` among them), which keep their legacy names.
+    expect(keyList.keys).toHaveLength(801);
+    expect(keyList.owner?.keys).toHaveLength(210);
     expect(keyList.owner?.keys.every((key) => key.startsWith("own.") && keyList.keys.includes(key))).toBe(true);
     for (const layer of Object.values(layers)) {
       expect(Object.keys(flatten(layer)).map(legacyName).sort()).toEqual([...keyList.keys].sort());

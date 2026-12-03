@@ -1,5 +1,5 @@
 {
-  "release": "index-YX9bFVws.js",
+  "release": "index-BWBs2Kjq.js",
   "keys": [
     "tab.search",
     "tab.favorites",
@@ -658,6 +658,9 @@
     "own.needs",
     "own.saveFailed",
     "own.floorBad",
+    "own.priceSale",
+    "own.priceSum",
+    "own.priceRange",
     "own.fixFields",
     "own.need.city",
     "own.need.place",
@@ -877,6 +880,9 @@
       "own.needs",
       "own.saveFailed",
       "own.floorBad",
+      "own.priceSale",
+      "own.priceSum",
+      "own.priceRange",
       "own.fixFields",
       "own.need.city",
       "own.need.place",
