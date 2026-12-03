@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import Supercluster from "supercluster";
+import Supercluster, { type ClusterFeature as SuperclusterCluster, type PointFeature } from "supercluster";
 
 import { GL_MAX_ZOOM } from "../camera";
 import type { MapGroup, MapPoint } from "../types";
@@ -26,9 +26,9 @@ export type ClusterProperties = { size: number };
 
 export type ClusterIndex = Supercluster<GroupProperties, ClusterProperties>;
 
-export type ClusterFeature = Supercluster.ClusterFeature<ClusterProperties>;
+export type ClusterFeature = SuperclusterCluster<ClusterProperties>;
 
-export type GroupFeature = Supercluster.PointFeature<GroupProperties>;
+export type GroupFeature = PointFeature<GroupProperties>;
 
 export function isCluster(feature: ClusterFeature | GroupFeature): feature is ClusterFeature {
   return "cluster" in feature.properties && feature.properties.cluster === true;
