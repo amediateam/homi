@@ -2435,3 +2435,50 @@ ui 205, search 245 + 1 todo, testing 103, api-client 16, utils 2); `python3 scri
 Not done here: the landing intake of the three landing releases after `d9bbbc696337` (`1f7feec3b575`,
 `45883ce0211e`, `d82e3a08283c`), its own PR. Found on the way, not fixed: `scripts/migration/collect_ids.py` matches
 `DEC-\d{2}` only, so DEC-100 and later are not in `data/ids.csv` (also on `main`).
+
+## AO. Development track, 2026-12-03 … 04 — intake of the legacy landing `1f7feec3b575` … `d82e3a08283c`
+
+**Why.** The intake of section AN left the three landing releases after the landing pin `d9bbbc696337` for their own
+PR, as the landing intake of 2026-11-20 had been (#96): `1f7feec3b575` (24 Nov, SVN r42/r43: the call to owners — the
+header switch «Снять · Сдать», the block «Хозяевам», a footer column — the line «… — сервис поиска жилья …» above the
+showcase, and the privacy text's section on Meta ads), `45883ce0211e` (28 Nov, r44: seven profiles in `sameAs`, the
+512 px logo) and `d82e3a08283c` (1 Dec, r46: wording and the showcase's floor nulls). The developer: «после зелёного
+e2e сливай #150 и задавай вопросы по одному с вариантами ответа». #150 (section AN) was merged as `ff1d275` after its
+e2e failed twice on KI-63's pull test (`shell.spec.ts:170`) and passed on the third run.
+
+**The developer's answers** (one at a time with options; `docs/migration/decisions/2026-12-03-landing-answers.md`):
+1 «Реализуем», clarified as 1a «Призыв + своя страница (Рекомендуется)» → DEC-121 (the call and the owners' page
+only while the owner cabinet is on, supersedes DEC-97); 2 «Новый пакет сейчас» → DEC-122 (Meta ads as the new
+WP-63; not the recommended option); 3 «После WP-52 и WP-61 (Рекомендуется)» → DEC-123 (`META_ADS_ENABLED`, off by
+default); 4 «Цифры legacy как есть» → DEC-124 (the block's ×11 and 40 %; not the recommended option). After the
+review, 1b «Сначала копия legacy» amended DEC-121: question 1a had said legacy has no page, while legacy's recovery
+notes name its backend renderer; HOMI only has no copy. WP-61 step 1 now asks the developer for a copy of the
+production page in three languages and describes HOMI's page from it; HOMI writes its own only without one.
+
+**The intake** (branch `docs/intake-landing-d82e3a08283c`): the audit `03b` at r46 (the backend checklist at r47) —
+LND-070 … LND-072, BR-LND-030, LB-LND-020, Q-LND-015, URL-067 and amendments of LND-003, LND-018, LND-033, LND-065,
+LND-068, §1.6, written by a `mechanic` subagent from an id map fixed beforehand and moved in `09` by the main session
+(LB-LND-020 is covered by DEV-070, so `09` §4.1 counts 84 covered / 132 open); the registers `07`, `09` (DEV-070,
+F-LANDING-014), `20`, `data/*`; the landing pin `d82e3a08283c` with three rows of its releases table and the
+intake-log row; the new WP-63 (`/go/<code>`, the 7-day `ad_clicks`, the Conversions API at the first bot start and
+the first radar, the privacy sections behind `meta_ads` of `GET /reference`); the specifications WP-61 (44 → 47
+landing items), WP-52 (payload row 12 and the parser's `--c` step), WP-47, WP-56, WP-70, WP-82, WP-88, the task files
+KV-FE-103/108/112/113 and the line references of ten KV-BE task files; the plan `25` and the queue. Documents only.
+
+Review: the external dispatcher still could not run (Codex refused its model, Gemini out of quota), so an `executor`
+subagent reviewed the diff and reported 18 findings (high: `/go/` inside the call page's limiter group, a 7-day purge
+with no hourly executor, the first start read as the creation of the user, the first radar not limited to `Created`,
+the click token kept in `user_attributions`). Five of its code claims were re-checked in the main session — the group
+`public-pages` (`bootstrap/app.php:53-55`), the limiter `call-page` (`AppServiceProvider.php:204-208`), the daily
+`privacy:purge-operational` at 04:30 (`routes/console.php:38`), the cases of `RadarMutationKind`, the `/call` filter
+of `TelescopeServiceProvider` — and all held. Seventeen were fixed in the specifications; finding 3 (the premise of
+question 1a) was put to the developer as 1b.
+
+Verification, run in the main session: `python3 scripts/migration/collect_ids.py --check` → exit 0 (2 602 ids);
+`python3 scripts/migration/build_open_questions.py` → 292 questions; `python3 -m json.tool` on every JSON register
+→ exit 0. No code changed, so no test suite was run.
+
+Waiting for the developer: a copy of legacy's owners' page `/sdat-kvartiru/`, `/uz/kvartira-ijaraga-berish/`,
+`/en/list-your-apartment/` before WP-61 starts (DEC-121, Q-LND-012). Not done here: the older line references of
+`index.html`, `landing.js` and the privacy page in KV-FE-108 … KV-FE-113 and KV-BE-154/155 (they point at
+`d9bbbc696337`); `23-coverage-audit.md` was not re-run; `collect_ids.py` still matches `DEC-\d{2}` only.
