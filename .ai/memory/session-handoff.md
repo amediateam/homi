@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29 (WP-46 radar matching merged as #142 `c58b956`; DEC-114, DEC-115; AM-133 … AM-136; next WP-47)
+updated: 2026-12-04 (WP-47 merged as #149 `ec38878`; frontend packages #148; intakes `index-BWBs2Kjq` #150 and landing `d82e3a08283c` #151; DEC-116 … DEC-124; next WP-90)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -8,39 +8,38 @@ source-of-truth: this session; overwritten every session — owned by the develo
 Written for whoever continues the **development track**. The production track's state is in `docs/ai/reports/production-notes.md`.
 
 ## Developer's standing instruction
-- 2026-11-09 … 2026-11-23 (verbatim in earlier handoffs and `docs/migration/decisions/`): «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 6; no new dependencies, staging or production without the first developer; «задай все свои вопросы по одному и с вариантами ответа».
-- 2026-11-21, **in force** (rule 8 of `docs/migration/wave-1/README.md`): «мы достаточно детальный план разработки сделали! так что не нужно ждатьь моего одоброение надо без останоки по плану делать! Ели только вопросы не возникнуть!».
-- 2026-11-26 … 2026-11-28: «тебе самом сложно проверить .env делай сам не срашивай» (`php artisan config:show <key>`); DEC-104 … DEC-113.
-- 2026-11-28 … 29 (this session): «продолжай WP-46», «продолжай по плану» (repeatedly); «сливай #140 и #141»; DEC-114 «Не больше одного раза (Рекомендуется)»; DEC-115 «Как Mini App (Рекомендуется)»; on #142 «Сливай #142 (Рекомендуется)».
+- In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md` (2026-11-21, work the plan without waiting, stop only for questions); questions «по одному и с вариантами ответа».
+- 2026-12-03 … 04 (this session): «не забивай advisor fable 5.4 у тебя для механических задач есть sonnet 5.5 сложные делай сам»; «После WP-47 перенеси эти релизы»; «после зелёного e2e открывай PR и сливай»; «после слияния продолжай WP-47»; «после зелёного CI сливай #149»; «да, переноси релизы»; «после зелёного e2e сливай #150 и задавай вопросы по одному с вариантами ответа».
 
 ## State at handoff
-- `main` = `c58b956` (#142 WP-46; #141 `supervisor-radar`, #140 env keys; #137 model tiers and #139 external dispatcher of another session, ADR-0021). The main checkout is fast-forwarded to it.
-- This session's last branch: `chore/session-save-wp46` (worktree `.worktrees/session-wp46`, this memory PR). Remove the worktree and the local branch by hand after its merge (`gh pr merge --delete-branch` leaves both).
-- **Next package: WP-47** in queue order; the second session (DEC-109) has WP-62 — check `gh pr list` and grep its PRs for DEC/AM numbers before a push.
-- **Waiting for the production track:** WP-42 … WP-45 as before (migrations, `AUTHOR_KEY_SECRET`, the call page's nginx location, `CALL_LINK_SIGNING_KEY`, the bot's token, `RADAR_REQUIRE_CHAT=false`, `RADAR_STARTER_ENABLED=false`); **WP-46:** four migrations (`2026_11_28_194641/43/44`, `2026_11_29_000335_add_activated_at_to_radars_table`), Horizon restart, the scheduler every minute, `RADAR_MATCHING_ENABLED=false` until WP-57. No flag changes.
-- Verify (from a worktree's `backend/`, no `.env` there): `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` (4 395 tests, 4 359 passed, 36 skipped) **and** with `DB_CONNECTION=pgsql DB_DATABASE=homi_test DB_HOST=127.0.0.1 DB_USERNAME=$USER DB_PASSWORD=` (4 395 passed), `--testsuite=Pgsql --fail-on-skipped` (36 passed); `vendor/bin/phpstan analyse` (0 errors); `APP_ENV=testing APP_NAME=HOMI` + the pgsql variables: `migrate:fresh --force`, `composer openapi:check` (exit 0). All run on `607f635d` by this session.
+- `main` = `9345148` (#151). This memory PR: branch `chore/session-save-landing-intake`, worktree `.worktrees/session-landing`; remove both by hand after its merge.
+- The main checkout is still at `e28d8d8` with the developer's own uncommitted edits (`HANDOFF.md`, `backend/composer.lock`, `backend/package-lock.json`, `backend/package.json`, `frontend/app/package.json`). It was **not** fast-forwarded: #148 on `main` changes `frontend/app/package.json` too, with other versions (`git diff e28d8d84 origin/main -- frontend/app/package.json`).
+- **Next package: WP-90** (catch-up with `index-BWBs2Kjq`, DEC-120: right after the intake), then the queue order. WP-63 (Meta ads) waits for WP-52 and WP-61 (DEC-123).
+- Waiting for the production track: WP-40 … WP-47 (their queue rows); WP-47 adds four migrations and needs `ERASURE_SUBJECT_KEY` before the code serves.
+- Verify the documents: `python3 scripts/migration/collect_ids.py --check` → exit 0 (2 602 ids, run on #151's head). Code: the WP-46 recipe of the earlier handoff (worktree `backend/`, `APP_KEY=… php artisan test --compact`, the PostgreSQL run, `phpstan`); not re-run in this save.
 
 ## Done this session
-- WP-46 built in two stages by subagents, then a security review (6 medium, 8 low, 3 info) and a specification review (4 bugs, 5 gaps, 4 nits) on a snapshot with probes; fix round 1 (18 items); a narrow re-review with 35 probes (0 high, 8 medium, 10 low, 9 info — one a double send under a blocked claim); fix round 2 (15 items + 2 follow-ups). Every fix test-first (reported, not re-run on the old code).
-- Integrator's own checks on `607f635d`: the four runs above; the re-review's race probes copied in → 13 passed, F3b/F4/two seat cases flipped; a mutation of the at-most-once token → 2 tests red; `collect_ids.py --check` exit 0; two PostgreSQL tests fixed that depended on the time of day (`08cc38af`).
-- DEC-114, DEC-115 recorded (`decisions/2026-11-29-developer-answers.md`, the strategy table, the index); AM-133 … AM-136; the spec's As built and Handoff; queue row WAITING.
-- #140, #141, #142 merged after green CI (`gh pr checks`; #142 e2e passed on the first attempt).
+- #148 frontend packages (the safe set: Next 16.5.0 in three apps and others) merged as `e524a38` after green CI.
+- WP-47 (action log, retention and erasure registries, PostHog server side) merged as #149 `ec38878` after green CI; DEC-116, DEC-117, AM-137, AM-138.
+- Intake of `index-D95lzbQ1` … `index-BWBs2Kjq` merged as #150 `ff1d275`: DEC-118 … DEC-120, new WP-90; e2e green on attempt 3 (KI-63 twice).
+- Landing intake of `1f7feec3b575` … `d82e3a08283c` merged as #151 `9345148`: DEC-121 (amended by answer 1b «Сначала копия legacy»), DEC-122 … DEC-124, new WP-63. An `executor` review gave 18 findings; five code claims re-checked in `backend/` and held; all fixed or asked. Checks: `collect_ids.py --check` exit 0, `build_open_questions.py` 292 questions, `json.tool` exit 0. Docs only, so no CI workflow ran (path filters). Details: `docs/ai/reports/phase-3-notes.md` §AN, §AO.
 
 ## Waiting for the developer (do NOT start on your own)
-1. **`php artisan migrate` on the local dev database** (`homi_db`): 20 pending after WP-46 (16 before + 4; not re-run) — the developer's database, not migrated by an agent.
-2. **Env keys in the local `backend/.env`** (blank = defaults): the WP-42/43/45 lines of the previous handoffs, plus `! printf '\nRADAR_MATCHING_ENABLED=\nRADAR_POLL_INTERVAL=\nRADAR_POLL_BUDGET_PER_MINUTE=\n' >> backend/.env`.
-3. **One real `initData` of the dev bot** checked with `php <scratchpad>/wp40/check-initdata.php <file>` (pass/fail only).
-4. **Production track:** the needs under "State at handoff"; the WP-46 staging test needs a real legacy key (AM-136).
-5. **Product owner / legacy owner:** `config/votes.php` (DEC-112); WP-45 Handoff item 4; WP-46 Handoff item 7 (what `posted_at` means and how `sort=new` orders; the watermark tolerance is 30 minutes).
-6. **Shared-file PRs, proposed, not opened:** P-N3 (`supervisor-radar` timeout 120 s vs `retry_after` 90 s in `config/horizon.php`); CLAUDE.md sentences for WP-40 … 46; a pointer in `HANDOFF.md` §7 / `setup.md`.
-7. **Dependabot #5, #57 … #60** and **`chore/php-8.6`**: only with the first developer.
+1. **A copy of legacy's owners' page** `/sdat-kvartiru/`, `/uz/kvartira-ijaraga-berish/`, `/en/list-your-apartment/` (saved pages, or leave to open them read-only) before WP-61 starts (DEC-121, Q-LND-012).
+2. **The main checkout:** settle the local edits against `main` (#148) before `git pull`.
+3. **`php artisan migrate` on the local `homi_db`:** 20 pending after WP-46 plus WP-47's four (not re-run).
+4. **Local `backend/.env`:** the keys of #140 and #144 (WP-47: `ERASURE_SUBJECT_KEY`, `ERASURE_LEDGER_DISK`, the `POSTHOG_*` keys, `ANALYTICS_FORWARD_TO_POSTHOG`); a blank `ERASURE_SUBJECT_KEY` makes every first sign-in answer `503`. Edits of `.env` are denied to agents: hand a `! printf … >> backend/.env` line.
+5. One real `initData` of the dev bot checked with the WP-40 script (pass/fail only).
+6. Product owner, legal: `config/votes.php` (DEC-112); WP-45/46 Handoff items; WP-61 asks for HOMI's profiles and `logo-512.png`; WP-70 checks the Meta ads paragraph and the figures ×11 and 40 % (DEC-124).
+7. Shared-file PRs proposed, not opened: P-N3 (`supervisor-radar` timeout vs `retry_after`); CLAUDE.md sentences for WP-40 … WP-47.
+8. Dependabot #5, #60, #145, #147 and the branch `chore/php-8.6`: only with the first developer.
 
 ## Gotchas learned this session
-- PostgreSQL children of `concurrently()` run on the real clock: a claim test must give its user no quiet hours (default 23–08 Tashkent), or it fails at night only.
-- A test that reads SQL text must allow PostgreSQL's trailing `for update`.
-- A subagent's "every fix had a failing test" is a report: re-run the reviewer's probes on the new head and mutation-check the key invariant yourself.
-- Since #137 (`CLAUDE.md`, `.ai/agents/README.md`): delegate to `executor` (decisions) or `mechanic` (mechanical), not `general-purpose`; external reviews through `scripts/ai/run.py` (ADR-0021).
-- Next numbers: AM-137, KI-73, ADR-0022, DEC-116.
+- A PR that changes only `docs/` runs no CI workflow (`.github/workflows/*.yml` path filters): `gh pr checks` says "no checks"; merge on the local checks and the review.
+- A review can show that an answered question rested on a wrong premise: ask the developer again with the corrected premise and record both answers (DEC-118's first answer, landing answer 1b).
+- KI-73: the external dispatcher cannot review (Codex refuses its model, Gemini out of quota until 2026-12-09); reviews go to `executor`.
+- KI-74: `collect_ids.py` skips DEC ids of three digits; take the next DEC from `24` §8.1.
+- Next numbers: DEC-125, AM-139, KI-75, ADR-0022, WP-64.
 
 ## Active subagent work at handoff
 - None running.

@@ -2476,7 +2476,8 @@ question 1a) was put to the developer as 1b.
 
 Verification, run in the main session: `python3 scripts/migration/collect_ids.py --check` → exit 0 (2 602 ids);
 `python3 scripts/migration/build_open_questions.py` → 292 questions; `python3 -m json.tool` on every JSON register
-→ exit 0. No code changed, so no test suite was run.
+→ exit 0. No code changed, so no test suite was run. Merged as #151 `9345148` on 2026-12-04; no CI workflow
+matches a change of documents only (`.github/workflows/*.yml` path filters).
 
 Waiting for the developer: a copy of legacy's owners' page `/sdat-kvartiru/`, `/uz/kvartira-ijaraga-berish/`,
 `/en/list-your-apartment/` before WP-61 starts (DEC-121, Q-LND-012). Not done here: the older line references of
