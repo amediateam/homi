@@ -271,7 +271,8 @@ heading, for each setting its title and current value, an italic last line (time
 `/privacy` sends the policy (TXT-BOT-083, `tb:850–865`) with the button `🗑 Удалить мои данные` (BTN-076). The legacy
 text names the product, the support bot, the site and the LLM vendor; all four come from the brand layer. Legacy
 names one fixed vendor; HOMI names whichever provider the team has configured (DEC-55), or says that none is
-used.
+used. Since legacy landing release `1f7feec3b575` legacy's privacy text also describes its Meta ads (`03b` LND-003);
+HOMI's paragraph on them is added by WP-63 and shown only while `META_ADS_ENABLED` is on (DEC-122, DEC-123) (*added by the landing intake of 2026-12-03*).
 
 Promise table — one test case each in `PrivacyPromisesTest`; a row whose mechanism belongs to a later package is a
 Pest `todo` that names it.

@@ -32,6 +32,10 @@ sticky dock — with language switching as a real navigation (LB-LND-001 fix) an
   whose languages resolve to uz or en, legacy's hint bar «Oʻzbek tilida ochish · Open in English» with links to
   `/uz/` and `/en/` that keep the query without `lang` (fix of LB-LND-019; legacy's links are bare) (`index.html:58`; BR-LND-029, `03b` LND-067); `?lang=` and a stored choice lead to `/uz/` or
   `/en/` (DEV-038, KV-FE-100).
+- *Since landing release `1f7feec3b575` (landing intake of 2026-12-03):* the header switch «Снять · Сдать» (LND-070)
+  and a fifth footer column «Хозяевам» with «Сдать квартиру» (LND-018), both leading to the owners' page of the
+  page's language (BR-LND-030); HOMI renders them only while `owner_enabled` of `GET /reference` is true, and the
+  page is HOMI's own (DEC-121, DEV-070, WP-61).
 - URL-001…URL-003, URL-017, URL-018 (versioned assets and images, replaced by the build), URL-050, URL-060, URL-062.
   URL-051 (`t.me/KvadroSupportBot?start=l_<id>`) is emitted only by the Mini App (KV-FE-071); the landing footer emits
   the bare support link URL-050.

@@ -35,6 +35,10 @@ point medians); and the eight-question FAQ — all server-rendered from the same
 - *Since landing release `67b3942a8340` (landing intake):* the FAQ has ten questions, `faq.q0` … `faq.q9` (new: `faq.q0` «Есть ли
   Telegram-бот для поиска квартир в Ташкенте?», first and open, and `faq.q9` «Видно, если цена снизилась?»;
   `index.html:393-411`).
+- *Since landing release `1f7feec3b575` (landing intake of 2026-12-03):* the block «Хозяевам» between LND-013 and the
+  savings block (`03b` LND-071: «Сдаёте квартиру сами?», «Сдать квартиру», the figures ×11 and 40 %) and the line
+  «… — сервис поиска жилья …» above the showcase (LND-072). HOMI: the block only while `owner_enabled` is true, with
+  legacy's figures (DEC-121, DEC-124); the line with HOMI's name and bot (WP-61).
 - Source: `$KVADRO_ROOT/demo/landing/site/index.html:282-411`; `$KVADRO_ROOT/demo/landing/site/landing.js:81-128`,
   `:1943-2144`, `:2256-2333`, `:2600-2604`.
 

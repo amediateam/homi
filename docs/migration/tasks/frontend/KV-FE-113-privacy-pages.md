@@ -30,6 +30,9 @@ real behaviour before the switch, and the page and the bot's `/privacy` text com
   «если вход в бот временно закрыт или мест нет»), 15 November 2026 (`b1b9a919ecc4`: what is kept for an owner who lists a
   flat, the paragraph «Отклики», the mark «Проверенный хозяин · номер подтверждён», «Имя бот не хранит»), and the
   sentence on a user blocked in the support bot (`d9bbbc696337`); step 2 reviews the current text.
+- *Since landing release `1f7feec3b575` (landing intake of 2026-12-03):* «Обновлено» 23 November 2026 and the section
+  «Реклама в Instagram и Facebook» (`privacy.html:47-48`; `03b` LND-003): HOMI's section is WP-63's, shown only while
+  `META_ADS_ENABLED` is on (DEC-122, DEC-123).
 - Defects and deviations: LB-LND-008 → DEV-041, LB-LND-016 → DEV-044.
 - Source: `$KVADRO_ROOT/demo/landing/site/privacy.html:1-189` (inline script `:166-186`); promises summarised in
   `03b` LND-003 and `$KVADRO_ROOT/docs/about.md:264-275`.
