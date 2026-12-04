@@ -180,35 +180,65 @@ final class LegacyListingSource implements ListingSource
             return new ListingPage([], null);
         }
 
+        $slice = $this->feedSlice($query, $at, $context);
+
+        return new ListingPage($slice->items, $slice->end === null ? null : $this->cursor($slice->end));
+    }
+
+    /**
+     * The feed's page as `feed()` reads it — up to `limit` items after the caller's exclusions, topped up — from the
+     * state `$at` (`null`: the start), with the state that resumes right after each item and after the last one
+     * (WP-86: the mixed feed takes only some of the items and resumes the legacy stream after the last one it took).
+     * `$query->cursor` is not read. A `null` state means the stream has ended there.
+     */
+    public function feedSlice(ListingQuery $query, ?LegacyFeedCursor $at, SourceContext $context): LegacyFeedSlice
+    {
+        $at ??= new LegacyFeedCursor(null, 0);
         $limit = max(1, $query->limit);
         $topUps = max(0, Config::integer('legacy.feed.top_up_pages'));
         $items = [];
+        $after = [];
 
         for ($read = 0; ; $read++) {
             ['items' => $page, 'next_cursor' => $next] = $this->feedPage($query, $at->legacy, $context);
             $excluded = array_flip($this->exclusion->excluded($page, $query->filters, $context));
             $position = $at->offset;
+            $last = count($page) - 1;
 
             for (; $position < count($page) && count($items) < $limit; $position++) {
                 if (! isset($excluded[$page[$position]->number])) {
                     $items[] = $page[$position];
+                    $after[] = match (true) {
+                        $position < $last => new LegacyFeedCursor($at->legacy, $position + 1),
+                        $next === null => null,
+                        default => new LegacyFeedCursor($next, 0),
+                    };
                 }
             }
 
             if ($position < count($page)) {
-                return new ListingPage($items, $this->cursor(new LegacyFeedCursor($at->legacy, $position)));
+                return new LegacyFeedSlice($items, $after, new LegacyFeedCursor($at->legacy, $position));
             }
 
             if ($next === null) {
-                return new ListingPage($items, null);
+                return new LegacyFeedSlice($items, $after, null);
             }
 
             if (count($items) >= $limit / 2 || $read >= $topUps) {
-                return new ListingPage($items, $this->cursor(new LegacyFeedCursor($next, 0)));
+                return new LegacyFeedSlice($items, $after, new LegacyFeedCursor($next, 0));
             }
 
             $at = new LegacyFeedCursor($next, 0);
         }
+    }
+
+    /**
+     * The encoded `l1.` cursor of a state, or `null` when it is too long for the client to send back (the list ends,
+     * with an error logged); also for the mixed feed's `l` part (WP-86), which has the same bound.
+     */
+    public function encodedCursor(LegacyFeedCursor $cursor): ?string
+    {
+        return $this->cursor($cursor);
     }
 
     public function count(SearchFilters $filters, SourceContext $context): int

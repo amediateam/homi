@@ -7,6 +7,7 @@ use App\Enums\Deal;
 use App\Enums\PropertyType;
 use App\Enums\Tenant;
 use App\Models\HarvestedMedian;
+use App\Services\Listings\Native\NativeGeometry;
 use App\Services\Owner\Data\OwnerListingForm;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\GeoPoint;
@@ -30,7 +31,8 @@ use App\Services\Sources\Data\GeoPoint;
  * - `below_median`: the price is below the harvested median given; without one it never matches.
  * - `posted_days`: always matches, the flat is about to be published.
  * - `polygon`: the shown point lies inside it (ray casting), never the true point (SEC-REQ-052); without a shown point
- *   (`GET /owner/demand` has none) a polygon never matches.
+ *   (`GET /owner/demand` has none) a polygon never matches. The polygon rule is `NativeGeometry::contains()`, which the
+ *   feed's `NativeListingFilter` reads too.
  */
 final class DemandMatcher
 {
@@ -55,7 +57,7 @@ final class DemandMatcher
             && (! ($filters->pets || $filters->petsOnly) || $form->pets === true)
             && ($filters->tenant === null || $form->tenants === [] || in_array(self::tenant($filters->tenant), $form->tenants, true))
             && (! $filters->belowMedian || ($price !== null && $median !== null && $price < $median->value_usd))
-            && ($filters->polygon === null || ($shown !== null && self::inside($shown, $filters->polygon)));
+            && ($filters->polygon === null || ($shown !== null && NativeGeometry::contains($shown, $filters->polygon)));
     }
 
     /** A value inside the bounds; an unknown value never matches a set bound. */
@@ -76,28 +78,5 @@ final class DemandMatcher
             Tenant::Men => 'boys',
             Tenant::Women => 'girls',
         };
-    }
-
-    /**
-     * Ray casting with longitude as x and latitude as y; the polygon is open (its last vertex joins the first).
-     *
-     * @param  list<GeoPoint>  $polygon
-     */
-    private static function inside(GeoPoint $point, array $polygon): bool
-    {
-        $inside = false;
-        $count = count($polygon);
-
-        for ($i = 0, $j = $count - 1; $i < $count; $j = $i++) {
-            $a = $polygon[$i];
-            $b = $polygon[$j];
-
-            if (($a->lat > $point->lat) !== ($b->lat > $point->lat)
-                && $point->lon < ($b->lon - $a->lon) * ($point->lat - $a->lat) / ($b->lat - $a->lat) + $a->lon) {
-                $inside = ! $inside;
-            }
-        }
-
-        return $inside;
     }
 }

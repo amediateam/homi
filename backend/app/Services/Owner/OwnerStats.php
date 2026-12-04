@@ -67,6 +67,12 @@ final class OwnerStats
         );
     }
 
+    /** The seekers' card reads of a published listing (`opened`), alone: the views of its public card (WP-86). */
+    public static function views(OwnerListing $listing): int
+    {
+        return $listing->number === null ? 0 : self::count('listing_views', $listing->number, $listing->user_id);
+    }
+
     /** The rows of `$table` with the native number, its owner's own (a read, a favourite, a delivery) aside. */
     private static function count(string $table, int $number, int $ownerId): int
     {

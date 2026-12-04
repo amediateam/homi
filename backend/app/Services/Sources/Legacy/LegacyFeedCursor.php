@@ -35,7 +35,7 @@ final readonly class LegacyFeedCursor
 
     public function encode(): string
     {
-        $json = json_encode(['c' => $this->legacy, 'o' => $this->offset], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = json_encode($this->state(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return self::PREFIX.rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
     }
@@ -60,6 +60,23 @@ final readonly class LegacyFeedCursor
             return null;
         }
 
+        return self::fromState($data);
+    }
+
+    /**
+     * The decoded body `{"c": …, "o": …}`, also as the `l` part of the mixed feed's `m1.` cursor (WP-86,
+     * `MergeCursor`), which carries this state unencoded.
+     *
+     * @return array{c: string|null, o: int}
+     */
+    public function state(): array
+    {
+        return ['c' => $this->legacy, 'o' => $this->offset];
+    }
+
+    /** The state `state()` wrote, by the rules of `decode()`; `null` for anything else. */
+    public static function fromState(mixed $data): ?self
+    {
         if (! is_array($data) || count($data) !== 2 || ! array_key_exists('c', $data) || ! array_key_exists('o', $data)) {
             return null;
         }

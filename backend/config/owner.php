@@ -17,6 +17,8 @@ use Illuminate\Support\Env;
 | `renovations`: the cabinet's renovation codes with a name per locale, until legacy's `owner` list is known.
 | `native_number_floor`: the first number of HOMI's own listings (`App\Services\Listings\ListingNumber`); the sequence
 | `owner_listing_numbers` starts there (WP-84).
+| `renovation_map` (WP-86): a cabinet renovation code → the long-rent codes of the filter it matches (the identity
+| today); `merge.native_cap`: the most native rows the mixed feed reads for one search (the newest kept, RK-36).
 | `shown_point` (WP-84, SEC-REQ-052): the shown point is derived from the owner and the `grid_m` Web-Mercator cell of
 | the true point with `secret` (SHOWN_POINT_SECRET; blank works in `local` and `testing` only, with a fixed stand-in),
 | `min_offset_m` … `max_offset_m` ground metres from the cell's centre; seekers see a circle of `geo_radius_m`.
@@ -84,6 +86,8 @@ return [
         ['code' => 'none', 'name' => ['ru' => 'Без ремонта', 'uz' => 'Taʼmirsiz', 'en' => 'No renovation']],
     ],
     'native_number_floor' => 10000000,
+    'renovation_map' => ['euro' => ['euro'], 'cosmetic' => ['cosmetic'], 'none' => ['none']],
+    'merge' => ['native_cap' => 1000],
     'shown_point' => [
         'secret' => (string) env('SHOWN_POINT_SECRET', ''),
         'grid_m' => 100,
