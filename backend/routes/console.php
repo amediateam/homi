@@ -58,3 +58,6 @@ Schedule::command('owner:remind-holds')->hourly()->withoutOverlapping(30)->onOne
 // Owner retention (WP-84 part B): listings 90 days after they left the feed, drafts unchanged for 180 days and
 // deny-list entries three years after their last hit, at 04:45 in Tashkent after the operational purge (04:30).
 Schedule::command('owner:purge')->dailyAt('04:45')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+// Owner prices (WP-84 part B): owner:reprice recomputes price_usd of the UZS-priced owner listings from the day's
+// reference rate, daily at 05:00 Asia/Tashkent, on one server. Its overlap mutex expires after 30 minutes.
+Schedule::command('owner:reprice')->dailyAt('05:00')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();

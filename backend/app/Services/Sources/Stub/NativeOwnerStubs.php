@@ -9,11 +9,13 @@ use App\Exceptions\Owner\OwnerCabinetDisabled;
 use App\Exceptions\Owner\OwnerLimitReached;
 use App\Http\Controllers\Api\V1\Owner\OwnerErrors;
 use App\Http\Requests\Api\V1\Owner\OrderOwnerPhotosRequest;
+use App\Http\Requests\Api\V1\Owner\OwnerDemandRequest;
 use App\Http\Requests\Api\V1\Owner\OwnerPlaceRequest;
 use App\Http\Requests\Api\V1\Owner\StoreOwnerPhotoRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateContactModeRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerListingRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerStatusRequest;
+use App\Http\Resources\Api\V1\OwnerDemandResource;
 use App\Http\Resources\Api\V1\OwnerListingResource;
 use App\Http\Resources\Api\V1\OwnerListingsResource;
 use App\Http\Resources\Api\V1\OwnerPlaceResource;
@@ -28,9 +30,9 @@ use Illuminate\Support\Facades\Config;
 /**
  * The stub answers of the owner cabinet's methods whose controllers WP-84 part A replaced (WP-40's rule, see
  * `NativeStubs`): the list, a new draft, the listing, a change of its form, its delete, the three photo methods and the
- * place lookup, moved here unchanged from the WP-80 controllers. They answer the scenarios of `StubOwner` and store
- * nothing, so the end-to-end suite stays on stubs while `sources.native_stubs` is on; no query touches the cabinet's
- * tables then. A route parameter is read from the request (`id`, `photo`), as the container calls these methods.
+ * place lookup, moved here unchanged from the WP-80 controllers; part B moved the demand alike. They answer the
+ * scenarios of `StubOwner` and store nothing, so the end-to-end suite stays on stubs while `sources.native_stubs` is
+ * on; no query touches the cabinet's tables then. A route parameter is read from the request (`id`, `photo`), as the container calls these methods.
  */
 final readonly class NativeOwnerStubs
 {
@@ -192,6 +194,12 @@ final readonly class NativeOwnerStubs
         $this->stubs->check($request);
 
         return self::sourced(new OwnerPlaceResource($this->owner->place($request->lat(), $request->lon())));
+    }
+
+    /** `GET /owner/demand` (DEC-84). Scenario: `demand_few` (`count: null`, `few: true`). */
+    public function demand(OwnerDemandRequest $request): JsonResponse
+    {
+        return self::sourced(new OwnerDemandResource($this->owner->demand($this->stubs->check($request))));
     }
 
     private static function id(Request $request): string
