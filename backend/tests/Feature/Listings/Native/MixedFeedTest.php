@@ -301,3 +301,35 @@ it('repeats and skips no legacy item when the first legacy page changes after a 
     'three arrived at the top' => [[100501, 100502, 100503], []],
     'two left above the cut' => [[], [100405, 100410]],
 ]);
+
+it('walks a page of native items alone while the legacy slice waits, then the legacy stream from its start', function (int $limit): void {
+    foreach ([10000201, 10000202, 10000203] as $offset => $number) {
+        NativeListings::publish(['number' => $number, 'published_at' => now()->subMinutes(1 + $offset)]);
+    }
+    NativeListings::legacyFeed(array_map(fn (int $id): array => NativeListings::legacyItem($id, ListingSort::New, now()->subHours($id - 100400)->getTimestamp()), range(100401, 100405)));
+
+    $walk = NativeListings::walk(ListingSort::New, $limit);
+
+    expect($walk['numbers'])->toBe([10000201, 10000202, 10000203, 100401, 100402, 100403, 100404, 100405])
+        ->and($walk['pages'][0])->toBe(array_slice([10000201, 10000202, 10000203], 0, $limit));
+})->with([1, 2, 3]);
+
+it('walks the mixed feed over HTTP with the m1 cursor, every item once', function (): void {
+    NativeListings::publish(['number' => 10000201, 'published_at' => now()->subMinutes(90)]);
+    NativeListings::publish(['number' => 10000202, 'published_at' => now()->subMinutes(250)]);
+    NativeListings::legacyFeed(array_map(fn (int $id): array => NativeListings::legacyItem($id, ListingSort::New, now()->subHours($id - 100400)->getTimestamp()), range(100401, 100410)));
+    Sanctum::actingAs(User::factory()->create(), ['app:read']);
+    $seen = [];
+    $cursors = [];
+    $query = 'city=tashkent&deal=rent_long&sort=new&limit=3';
+
+    for ($cursor = null, $pages = 0; $pages === 0 || $cursor !== null; $pages++) {
+        $response = $this->getJson('/api/v1/listings?'.$query.($cursor === null ? '' : '&cursor='.urlencode($cursor)))->assertOk()->assertJsonPath('meta.source', 'legacy');
+        $seen = [...$seen, ...array_column($response->json('data'), 'number')];
+        $cursor = $response->json('meta.next_cursor');
+        $cursors[] = $cursor === null ? null : substr($cursor, 0, 3);
+    }
+
+    expect($seen)->toBe([100401, 10000201, 100402, 100403, 100404, 10000202, 100405, 100406, 100407, 100408, 100409, 100410])
+        ->and($cursors)->toBe(['m1.', 'l1.', 'l1.', null]);
+});

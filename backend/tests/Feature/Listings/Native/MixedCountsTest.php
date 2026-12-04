@@ -56,6 +56,21 @@ it('adds the native listings of the last seven days to the flow\'s week and keep
     $response->assertJsonPath('data.week', 23)->assertJsonPath('data.days', 7)->assertJsonPath('data.options', []);
 });
 
+it('counts a native listing published exactly at since as not new, and one a second later as new', function (): void {
+    $since = now()->subHour();
+    NativeListings::publish(['number' => 10000405, 'published_at' => $since]);
+
+    $this->getJson("/api/v1/listings/new?city=tashkent&deal=rent_long&since={$since->getTimestamp()}")->assertOk()->assertJsonPath('data.count', 12);
+    $this->getJson('/api/v1/listings/new?city=tashkent&deal=rent_long&since='.($since->getTimestamp() - 1))->assertOk()->assertJsonPath('data.count', 13);
+});
+
+it('counts a native listing published exactly seven days ago in the week, and one a second earlier not', function (): void {
+    NativeListings::publish(['number' => 10000406, 'published_at' => now()->subDays(7)]);
+    NativeListings::publish(['number' => 10000407, 'published_at' => now()->subDays(7)->subSecond()]);
+
+    $this->getJson('/api/v1/listings/flow?city=tashkent&deal=rent_long')->assertOk()->assertJsonPath('data.week', 22);
+});
+
 it('keeps the counts legacy\'s alone without native rows', function (): void {
     $this->getJson('/api/v1/listings/count?city=tashkent&deal=rent_long')->assertJsonPath('data.count', 24);
     $this->getJson('/api/v1/listings/flow?city=tashkent&deal=rent_long')->assertJsonPath('data.week', 21);
