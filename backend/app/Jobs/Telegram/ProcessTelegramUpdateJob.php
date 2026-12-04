@@ -6,6 +6,7 @@ use App\Casts\EncryptedJsonPayload;
 use App\Enums\TelegramUpdateStatus;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
+use App\Telegram\Updates\UpdateProcessingFailed;
 use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRedactor;
 use DateTimeInterface;
@@ -31,8 +32,8 @@ use Throwable;
  * 5. The row becomes `done` with the payload of `UpdateRedactor::afterProcessing()` (no text, no media). A row the
  *    processor erased meanwhile is not an error.
  *
- * An exception of the processor puts the row back to `received` and is rethrown; after the third, `failed()` marks the
- * row `failed` with the exception's class and a scrubbed message, and tells the processor. Queries run through
+ * An exception of the processor puts the row back to `received` and is rethrown as `UpdateProcessingFailed` (scrubbed,
+ * no previous); after the third, `failed()` marks the row `failed` with that message, and tells the processor. Queries run through
  * `PersonalWrites`, so a failed one is recorded with its placeholders only (its bindings hold the chat id).
  */
 class ProcessTelegramUpdateJob implements ShouldQueue
@@ -89,9 +90,13 @@ class ProcessTelegramUpdateJob implements ShouldQueue
                 ->where('status', TelegramUpdateStatus::Processing->value)
                 ->update(['status' => TelegramUpdateStatus::Received->value, 'updated_at' => now()]));
 
-            throw $e;
+            throw UpdateProcessingFailed::from($e);
         }
 
+        // The handlers have run: from here the row never goes back to `received`, which would run them again and
+        // double their effects. If the seal or the done write throws, the row stays `processing` with its stored
+        // payload, no later run claims it inside the orphan timeout, and `telegram:close-abandoned` closes it as
+        // `failed` with its processed payload once it is older than the job's window.
         $done = EncryptedJsonPayload::seal($redactor->afterProcessing($update));
 
         PersonalWrites::run(fn (): int => TelegramUpdate::query()
@@ -116,7 +121,7 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         PersonalWrites::run(fn (): int => TelegramUpdate::query()
             ->whereKey($row->id)
             ->where('status', '!=', TelegramUpdateStatus::Done->value)
-            ->update(['status' => TelegramUpdateStatus::Failed->value, 'error' => self::describe($e), 'updated_at' => now()]));
+            ->update(['status' => TelegramUpdateStatus::Failed->value, 'error' => self::errorOf($e), 'updated_at' => now()]));
 
         try {
             $row->refresh();
@@ -154,6 +159,12 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         ) ?? '';
 
         return mb_substr($e::class.($message === '' ? '' : ': '.mb_substr($message, 0, 200)), 0, 400);
+    }
+
+    /** The `error` of a failed row: the message of an `UpdateProcessingFailed`, scrubbed already, else `describe()`. */
+    private static function errorOf(?Throwable $e): string
+    {
+        return $e instanceof UpdateProcessingFailed ? mb_substr($e->getMessage(), 0, 400) : self::describe($e);
     }
 
     private function row(): ?TelegramUpdate

@@ -10,6 +10,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Tests\Support\Telegram\RecordingUpdateProcessor;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -48,21 +49,28 @@ it('stores a new update once, answers ok at once and queues one job on the teleg
         ->and($row->update_id)->toBe($update['update_id'])
         ->and($row->update_type)->toBe('message')
         ->and($row->chat_id)->toBe(UpdateFactory::FIRST_USER_ID)
+        ->and($row->from_user_id)->toBe(UpdateFactory::FIRST_USER_ID)
         ->and($row->status)->toBe(TelegramUpdateStatus::Received)
         ->and($row->payload['message']['text'])->toBe('/start');
     Queue::assertPushedOn('telegram', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === LEDGER_BOT_ID && $job->updateId === $update['update_id']);
     Queue::assertCount(1);
 });
 
-it('answers a repeated update with duplicate, keeps one row and queues no second job', function (): void {
+it('answers a repeated update with duplicate, keeps one row and processes it once', function (): void {
+    $processor = new RecordingUpdateProcessor;
+    app()->instance(UpdateProcessor::class, $processor);
     $update = $this->factory->command('/start');
 
     $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true]);
     $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
     $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
+    runQueuedUpdateJobs();
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
 
-    expect(TelegramUpdate::query()->count())->toBe(1);
-    Queue::assertCount(1);
+    expect(TelegramUpdate::query()->count())->toBe(1)
+        ->and(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Done)
+        ->and($processor->updateIds())->toBe([$update['update_id']]);
+    Queue::assertCount(3);
 });
 
 it('keeps the same update_id of two bots apart and processes both', function (): void {
@@ -80,16 +88,71 @@ it('keeps the same update_id of two bots apart and processes both', function ():
         ->and($processor->updateIds())->toBe([$update['update_id'], $update['update_id']]);
 });
 
-it('stores the chat of a callback and of a membership change, and a group chat', function (): void {
+it('stores the chat and the sender of a callback, a membership change, a group message and an inline callback', function (): void {
     $this->factory->post($this->factory->callback('noop:1'))->assertOk();
     $this->factory->post($this->factory->myChatMember('kicked'))->assertOk();
+    $this->factory->post($this->factory->inlineCallback())->assertOk();
     $this->factory->post($this->factory->inGroup()->text())->assertOk();
+    $this->factory->post($this->factory->myChatMember('member'))->assertOk();
 
-    expect(TelegramUpdate::query()->orderBy('update_id')->get(['update_type', 'chat_id'])->toArray())->toBe([
-        ['update_type' => 'callback_query', 'chat_id' => UpdateFactory::FIRST_USER_ID],
-        ['update_type' => 'my_chat_member', 'chat_id' => UpdateFactory::FIRST_USER_ID],
-        ['update_type' => 'message', 'chat_id' => UpdateFactory::GROUP_ID],
+    $user = UpdateFactory::FIRST_USER_ID;
+    expect(TelegramUpdate::query()->orderBy('update_id')->get(['update_type', 'chat_id', 'from_user_id'])->toArray())->toBe([
+        ['update_type' => 'callback_query', 'chat_id' => $user, 'from_user_id' => $user],
+        ['update_type' => 'my_chat_member', 'chat_id' => $user, 'from_user_id' => $user],
+        ['update_type' => 'callback_query', 'chat_id' => null, 'from_user_id' => $user],
+        ['update_type' => 'message', 'chat_id' => UpdateFactory::GROUP_ID, 'from_user_id' => $user],
+        ['update_type' => 'my_chat_member', 'chat_id' => UpdateFactory::GROUP_ID, 'from_user_id' => $user],
     ]);
+});
+
+it('queues the job again when Telegram repeats an update whose first job was never queued', function (): void {
+    Queue::swap(new class(app()) extends QueueFake
+    {
+        public bool $failedOnce = false;
+
+        public function push($job, $data = '', $queue = null): mixed
+        {
+            if (! $this->failedOnce) {
+                $this->failedOnce = true;
+
+                throw new RuntimeException('The synthetic queue is down.');
+            }
+
+            return parent::push($job, $data, $queue);
+        }
+    });
+    $update = $this->factory->text();
+
+    $this->factory->post($update)->assertServerError();
+    expect(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Received);
+    Queue::assertNothingPushed();
+
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
+
+    Queue::assertPushedOn('telegram', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->updateId === $update['update_id']);
+    Queue::assertCount(1);
+    expect(TelegramUpdate::query()->count())->toBe(1);
+});
+
+it('queues nothing for a repeated update that is being processed, done or failed', function (TelegramUpdateStatus $status): void {
+    $update = $this->factory->text();
+    $this->factory->post($update)->assertOk();
+    TelegramUpdate::query()->update(['status' => $status->value]);
+
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
+
+    Queue::assertCount(1);
+})->with([TelegramUpdateStatus::Processing, TelegramUpdateStatus::Done, TelegramUpdateStatus::Failed]);
+
+it('reads the pepper only for an update it stores', function (): void {
+    config(['telegram.phone_hmac_pepper' => '']);
+
+    $this->factory->post('{"update_id": "x"}')->assertStatus(400)->assertExactJson(['ok' => false]);
+    $this->factory->post($this->factory->inlineQuery())->assertOk()->assertExactJson(['ok' => true]);
+    $this->factory->post($this->factory->text())->assertServerError();
+
+    expect(TelegramUpdate::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
 });
 
 it('answers ok to a type outside allowed_updates and stores nothing', function (string $type): void {

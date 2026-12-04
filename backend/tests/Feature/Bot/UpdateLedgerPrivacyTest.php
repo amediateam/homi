@@ -13,6 +13,7 @@ use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\EnvOverride;
 use Tests\Support\Telegram\RecordingUpdateProcessor;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -176,6 +177,29 @@ it('prunes the rows older than the retention and keeps the newer ones', function
         ->and(TelegramUpdate::query()->find($old->id))->toBeNull();
 });
 
+it('reads the retention from TELEGRAM_UPDATES_RETENTION_DAYS and falls back to 14 days when it is blank or not positive', function (?string $env, int $days): void {
+    $config = EnvOverride::with('TELEGRAM_UPDATES_RETENTION_DAYS', $env, fn (): array => require config_path('telegram.php'));
+
+    expect($config['updates_retention_days'])->toBe($days);
+})->with([
+    'not set' => [null, 14],
+    'blank' => ['', 14],
+    'zero' => ['0', 14],
+    'negative' => ['-3', 14],
+    'not a number' => ['fortnight', 14],
+    'thirty' => ['30', 30],
+]);
+
+it('never prunes a row younger than a day, whatever the configured retention', function (mixed $days): void {
+    config(['telegram.updates_retention_days' => $days]);
+    $row = TelegramUpdate::factory()->create();
+    $this->travel(2)->hours();
+
+    $this->artisan('model:prune', ['--model' => [TelegramUpdate::class]])->assertSuccessful();
+
+    expect(TelegramUpdate::query()->find($row->id))->not->toBeNull();
+})->with(['zero' => [0], 'negative' => [-5], 'null' => [null], 'a word' => ['x']]);
+
 it('deletes the rows of one chat only, and the erasure deletes the rows of the user\'s Telegram id', function (): void {
     TelegramUpdate::factory()->count(2)->forChat(20_000_001)->create();
     TelegramUpdate::factory()->forChat(20_000_001)->create(['bot_id' => 987654321]);
@@ -191,6 +215,30 @@ it('deletes the rows of one chat only, and the erasure deletes the rows of the u
     expect(app(TelegramUpdatesEraser::class)->erase($user))->toBe(3)
         ->and(TelegramUpdate::query()->pluck('chat_id')->all())->toBe([$other->telegram_user_id])
         ->and(config('erasure.tables.telegram_updates'))->toBe(['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class]);
+});
+
+it('erases the rows where the user is only the sender: group messages, group memberships and inline callbacks', function (): void {
+    $erased = UpdateFactory::FIRST_USER_ID + 40;
+    $kept = UpdateFactory::FIRST_USER_ID + 41;
+    $mine = (new UpdateFactory(600_000_001))->fromUser($erased)->inGroup();
+    $theirs = (new UpdateFactory(700_000_001))->fromUser($kept)->inGroup();
+
+    $mine->post($mine->myChatMember('member'))->assertOk();
+    $mine->post($mine->text())->assertOk();
+    $mine->post($mine->inlineCallback())->assertOk();
+    $theirs->post($theirs->text())->assertOk();
+    $theirs->post($theirs->inlineCallback())->assertOk();
+
+    expect(TelegramUpdate::query()->whereNull('chat_id')->count())->toBe(2)
+        ->and(TelegramUpdate::query()->where('from_user_id', $erased)->count())->toBe(3)
+        ->and(TelegramUpdate::query()->forChat($erased)->count())->toBe(0)
+        ->and(TelegramUpdate::query()->forUser($erased)->count())->toBe(3);
+
+    $user = User::factory()->telegram()->create(['telegram_user_id' => $erased]);
+
+    expect(app(TelegramUpdatesEraser::class)->erase($user))->toBe(3)
+        ->and(TelegramUpdate::query()->pluck('from_user_id')->unique()->values()->all())->toBe([$kept])
+        ->and(TelegramUpdate::query()->count())->toBe(2);
 });
 
 it('erases nothing for a user without a Telegram id', function (): void {

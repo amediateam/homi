@@ -59,10 +59,47 @@ it('refuses a wrong secret, another environment\'s secret and a secret that diff
 ]);
 
 it('compares the secret as bytes, never as numbers', function (): void {
-    config(['telegram.webhook.secret' => '1e3']);
+    config(['telegram.webhook.secret' => '1'.str_repeat('0', 40)]);
 
-    $this->factory->post($this->factory->command(), secret: '1000')->assertForbidden();
+    $this->factory->post($this->factory->command(), secret: '1e40')->assertForbidden();
     expectRefusedWithoutTrace();
+});
+
+it('refuses every request while the secret is not 32 to 256 characters of A-Z a-z 0-9 _ -', function (string $secret): void {
+    config(['telegram.webhook.secret' => $secret]);
+
+    $this->factory->post($this->factory->command(), secret: $secret)->assertForbidden();
+    expectRefusedWithoutTrace();
+})->with([
+    'short' => 'short-secret-0123456789',
+    'a space' => 'test webhook secret 0123456789 ABCDEFGHIJ',
+    'a dot' => 'test.webhook.secret.0123456789.ABCDEFGHIJ',
+    'non-ASCII' => 'тест-webhook-secret-0123456789-ABCDEFGHIJ',
+    'too long' => str_repeat('a', 257),
+]);
+
+it('never takes a previous secret of another format, and keeps taking the current one', function (string $previous): void {
+    // A typo in the previous secret of a rotation must not take the webhook down: only the old secret is refused.
+    config(['telegram.webhook.secret_previous' => $previous, 'telegram.webhook.secret_rotated_at' => '2026-12-01T10:00:00Z']);
+    $this->travelTo('2026-12-01 10:01:00');
+
+    $this->factory->post($this->factory->command(), secret: $previous)->assertForbidden();
+    $this->factory->post($this->factory->command())->assertOk();
+})->with([
+    'short' => 'short-previous',
+    'wrong alphabet' => 'test-previous-secret:9876543210/ZYXWVUTSRQ',
+]);
+
+it('takes a secret of the allowed alphabet at both ends of the length', function (int $length): void {
+    $secret = substr(str_repeat('Az09_-', 50), 0, $length);
+    config(['telegram.webhook.secret' => $secret]);
+
+    $this->factory->post($this->factory->command(), secret: $secret)->assertOk();
+})->with([32, 256]);
+
+it('runs with a synthetic secret of the allowed format', function (): void {
+    expect(preg_match('/^[A-Za-z0-9_-]{32,256}$/D', (string) config('telegram.webhook.secret')))->toBe(1)
+        ->and(preg_match('/^[A-Za-z0-9_-]{32,256}$/D', PREVIOUS_SECRET))->toBe(1);
 });
 
 it('refuses every request while the secret is not configured', function (?string $configured, ?string $header): void {

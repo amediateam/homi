@@ -18,10 +18,11 @@ use RuntimeException;
  *
  * `accept()` ignores a type outside `telegram.webhook.allowed_updates`; otherwise it redacts the update
  * (`UpdateRedactor::beforeStore()`), encrypts it with the ledger key (`EncryptedJsonPayload::seal()`), and inserts it
- * with `insertOrIgnore` on the unique pair. Only the request whose insert wrote the row queues the job, after the
- * commit; every other delivery is a `Duplicate`. An exception (a missing token, key or pepper, a database that does not
- * answer) is not caught: the webhook answers 5xx and Telegram delivers the update again later. A failed query is
- * rethrown by `PersonalWrites` with its placeholders only, because its bindings hold the chat id.
+ * with `insertOrIgnore` on the unique pair. The request whose insert wrote the row queues the job, after the commit;
+ * every other delivery is a `Duplicate`, which queues the job again only while the row is still `received`. An
+ * exception (a missing token, key or pepper, a database that does not answer) is not caught: the webhook answers 5xx
+ * and Telegram delivers the update again later. A failed query is rethrown by `PersonalWrites` with its placeholders
+ * only, because its bindings hold Telegram ids.
  */
 final readonly class UpdateLedger
 {
@@ -61,6 +62,7 @@ final readonly class UpdateLedger
             'update_id' => $updateId,
             'update_type' => $type,
             'chat_id' => self::chatOf($type, $update),
+            'from_user_id' => self::senderOf($type, $update),
             'payload' => $payload,
             'status' => TelegramUpdateStatus::Received->value,
             'created_at' => $now,
@@ -68,12 +70,33 @@ final readonly class UpdateLedger
         ]));
 
         if ($inserted === 0) {
+            $this->requeueIfWaiting($botId, $updateId);
+
             return LedgerResult::Duplicate;
         }
 
         ProcessTelegramUpdateJob::dispatch($botId, $updateId)->afterCommit();
 
         return LedgerResult::Stored;
+    }
+
+    /**
+     * A repeated delivery of a row that is still `received` queues its job again (security review L1): the first
+     * delivery's insert may have committed while its dispatch threw or its process died, and Telegram, which saw a 5xx,
+     * delivers the update again. A second job of a row that does have one is harmless: the job's atomic claim lets one
+     * run only. A row that is `processing`, `done` or `failed` gets nothing.
+     */
+    private function requeueIfWaiting(int $botId, int $updateId): void
+    {
+        $waiting = PersonalWrites::run(fn (): bool => TelegramUpdate::query()
+            ->where('bot_id', $botId)
+            ->where('update_id', $updateId)
+            ->where('status', TelegramUpdateStatus::Received->value)
+            ->exists());
+
+        if ($waiting) {
+            ProcessTelegramUpdateJob::dispatch($botId, $updateId)->afterCommit();
+        }
     }
 
     /**
@@ -106,6 +129,18 @@ final readonly class UpdateLedger
         };
 
         return is_int($chat) ? $chat : null;
+    }
+
+    /**
+     * The Telegram id of the user the update comes from: `from.id` of its message, callback or membership change.
+     *
+     * @param  array<array-key, mixed>  $update
+     */
+    public static function senderOf(string $type, array $update): ?int
+    {
+        $sender = in_array($type, ['message', 'callback_query', 'my_chat_member'], true) ? ($update[$type]['from']['id'] ?? null) : null;
+
+        return is_int($sender) ? $sender : null;
     }
 
     /** @return list<string> */

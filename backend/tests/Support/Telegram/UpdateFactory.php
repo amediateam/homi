@@ -109,6 +109,22 @@ final class UpdateFactory
     }
 
     /**
+     * A callback of a button under an inline message (sent through inline mode): it has no `message`, so no chat.
+     *
+     * @return array<string, mixed>
+     */
+    public function inlineCallback(string $data = 'noop:1'): array
+    {
+        return $this->update('callback_query', [
+            'id' => (string) ($this->updateId * 10),
+            'from' => $this->user,
+            'inline_message_id' => 'synthetic-inline-message-'.$this->updateId,
+            'chat_instance' => '-1234567890123456780',
+            'data' => $data,
+        ]);
+    }
+
+    /**
      * A contact shared through the `request_contact` button: it belongs to the sender unless `$userId` says otherwise.
      *
      * @return array<string, mixed>

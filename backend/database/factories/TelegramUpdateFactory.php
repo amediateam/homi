@@ -27,6 +27,7 @@ class TelegramUpdateFactory extends Factory
             'update_id' => $updateId,
             'update_type' => 'message',
             'chat_id' => $chatId,
+            'from_user_id' => fn (array $attributes): mixed => $attributes['chat_id'],
             'payload' => fn (array $attributes): array => [
                 'update_id' => $attributes['update_id'],
                 'message' => [

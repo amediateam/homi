@@ -27,6 +27,7 @@ use App\Services\Telegram\PhoneHmac;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\NullUpdateProcessor;
 use App\Telegram\Updates\UpdateProcessor;
+use App\Telegram\Updates\UpdateRedactor;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -76,8 +77,11 @@ class AppServiceProvider extends ServiceProvider
             : new NotConfiguredPersonEraser);
 
         // The update ledger (WP-50): the contact hash with the pepper of the moment (a blank or short pepper throws, so no
-        // update is stored without it), and no processor until the bot's router (WP-51) binds its own here.
+        // update is stored without it). The redactor reads it only when it redacts an update to store, never when it is
+        // built, so a malformed body or an ignored type is answered without the pepper. No processor until the bot's
+        // router (WP-51) binds its own here.
         $this->app->bind(PhoneHmac::class, fn (): PhoneHmac => PhoneHmac::fromConfig());
+        $this->app->bind(UpdateRedactor::class, fn (): UpdateRedactor => new UpdateRedactor);
         $this->app->bind(UpdateProcessor::class, NullUpdateProcessor::class);
 
         // Built on each resolution, so the token and the window are read from the configuration of the moment.

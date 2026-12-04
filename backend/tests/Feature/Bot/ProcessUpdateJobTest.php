@@ -3,6 +3,7 @@
 use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
+use App\Telegram\Updates\UpdateProcessingFailed;
 use App\Telegram\Updates\UpdateProcessor;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -170,10 +171,11 @@ it('puts the row back after each exception and marks it failed after the third, 
     updateJob($update['update_id'])->failed($last);
 
     $row = ledgerRow($update['update_id']);
-    expect($last)->toBeInstanceOf(RuntimeException::class)
+    expect($last)->toBeInstanceOf(UpdateProcessingFailed::class)
+        ->and($last?->getPrevious())->toBeNull()
         ->and($this->processor->processed)->toHaveCount(3)
         ->and($row->status)->toBe(TelegramUpdateStatus::Failed)
-        ->and($row->error)->toBe('RuntimeException: The synthetic handler failed.')
+        ->and($row->error)->toMatch('/^RuntimeException: The synthetic handler failed\. \(RecordingUpdateProcessor\.php:\d+\)$/')
         ->and($row->error)->not->toContain('Synthetic private words')
         ->and($this->processor->failedCalls)->toHaveCount(1);
 });

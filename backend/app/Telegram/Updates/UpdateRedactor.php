@@ -19,8 +19,15 @@ use App\Services\Telegram\PhoneHmac;
  *   `phone_number`, `new_chat_title`, signatures), so a field this list does not know cannot carry a name into the
  *   ledger.
  *
- * `afterProcessing()` runs when the job has processed the update: it removes the texts, captions, entities, media,
- * places, contacts, replies and link previews at any depth and the callback's `data`. Ids, types and dates stay.
+ * `afterProcessing()` runs when the job has processed the update, and rebuilds it from an allow-list (security review
+ * L2): a message keeps its ids, dates, chat, sender, sender chat, the forward and topic flags, its media group and a
+ * `kind` naming the content it had (`text`, `photo`, `contact`, …) without the content; a callback keeps `id`, `from`,
+ * its message rebuilt the same way, `inline_message_id` and `chat_instance`; a membership change keeps `chat`, `from`,
+ * `date` and the old and new member's `status` and `user`. Keyboards, links, invite links, payments, passport data and
+ * every other field are gone, whether they were known when this was written or not.
+ *
+ * The pepper of the contact hash is read only when `beforeStore()` runs (no pepper, no stored update), so an update
+ * that is malformed or of an ignored type is answered without it.
  */
 final readonly class UpdateRedactor
 {
@@ -39,22 +46,43 @@ final readonly class UpdateRedactor
     /** Keys never stored, at any depth. */
     private const array BANNED_KEYS = ['first_name', 'last_name', 'username', 'usernames', 'active_usernames', 'title', 'vcard', 'phone_number', 'sender_user_name', 'author_signature', 'forward_signature', 'forward_sender_name', 'bio', 'new_chat_title'];
 
-    /** What the processed update loses, at any depth. */
-    private const array CONTENT_KEYS = [
-        'text', 'caption', 'entities', 'caption_entities', 'voice', 'audio', 'contact', 'location', 'venue',
-        'reply_to_message', 'photo', 'document', 'sticker', 'video', 'video_note', 'animation',
-        'quote', 'external_reply', 'pinned_message', 'poll', 'web_app_data', 'link_preview_options',
+    /** The update types whose object is a message. */
+    private const array MESSAGE_TYPES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'business_message', 'edited_business_message'];
+
+    /** The update types whose object is a membership change. */
+    private const array MEMBER_TYPES = ['my_chat_member', 'chat_member'];
+
+    /** The integer fields of a processed message, in their order. */
+    private const array MESSAGE_INTEGERS = ['message_id', 'message_thread_id', 'date', 'edit_date'];
+
+    /** The user and chat objects of a processed message, in their order. */
+    private const array MESSAGE_PERSONS = ['chat', 'from', 'sender_chat'];
+
+    /** The flags of a processed message, in their order. */
+    private const array MESSAGE_FLAGS = ['is_topic_message', 'is_automatic_forward', 'has_protected_content'];
+
+    /** The content keys a message's `kind` is named after: the first of them the message has. */
+    private const array KINDS = [
+        'text', 'animation', 'audio', 'document', 'paid_media', 'photo', 'sticker', 'story', 'video', 'video_note',
+        'voice', 'checklist', 'contact', 'dice', 'game', 'poll', 'venue', 'location', 'invoice', 'successful_payment',
+        'refunded_payment', 'passport_data', 'web_app_data', 'users_shared', 'chat_shared', 'write_access_allowed',
+        'new_chat_members', 'left_chat_member', 'new_chat_title', 'new_chat_photo', 'delete_chat_photo',
+        'group_chat_created', 'supergroup_chat_created', 'channel_chat_created', 'migrate_to_chat_id',
+        'migrate_from_chat_id', 'pinned_message', 'giveaway', 'giveaway_winners',
     ];
 
-    public function __construct(private PhoneHmac $phones) {}
+    /** @param  PhoneHmac|null  $phones  the contact hash; null reads the configured pepper on each `beforeStore()` */
+    public function __construct(private ?PhoneHmac $phones = null) {}
 
     /**
      * @param  array<array-key, mixed>  $update
      * @return array<array-key, mixed>
+     *
+     * @throws \RuntimeException when the phone pepper is not configured
      */
     public function beforeStore(#[\SensitiveParameter] array $update): array
     {
-        return $this->dropBanned($this->redact($update));
+        return $this->dropBanned($this->redact($update, $this->phones ?? PhoneHmac::fromConfig()));
     }
 
     /**
@@ -63,20 +91,149 @@ final readonly class UpdateRedactor
      */
     public function afterProcessing(#[\SensitiveParameter] array $update): array
     {
-        $update = $this->dropContent($update);
+        $out = [];
 
-        if (isset($update['callback_query']) && is_array($update['callback_query'])) {
-            unset($update['callback_query']['data']);
+        foreach ($update as $key => $value) {
+            if ($key === 'update_id') {
+                if (is_int($value)) {
+                    $out['update_id'] = $value;
+                }
+
+                continue;
+            }
+
+            if (! is_string($key) || ! is_array($value)) {
+                continue;
+            }
+
+            $out[$key] = match (true) {
+                in_array($key, self::MESSAGE_TYPES, true) => $this->processedMessage($value),
+                $key === 'callback_query' => $this->processedCallback($value),
+                in_array($key, self::MEMBER_TYPES, true) => $this->processedMember($value),
+                default => [],
+            };
         }
 
-        return $update;
+        return $out;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $message
+     * @return array<string, mixed>
+     */
+    private function processedMessage(array $message): array
+    {
+        $out = [];
+
+        foreach (self::MESSAGE_INTEGERS as $key) {
+            if (is_int($message[$key] ?? null)) {
+                $out[$key] = $message[$key];
+            }
+        }
+
+        foreach (self::MESSAGE_PERSONS as $key) {
+            if (is_array($message[$key] ?? null)) {
+                $out[$key] = $this->person($message[$key]);
+            }
+        }
+
+        if (($message['is_forwarded'] ?? false) === true || array_intersect_key($message, array_flip(self::FORWARD_KEYS)) !== []) {
+            $out['is_forwarded'] = true;
+        }
+
+        foreach (self::MESSAGE_FLAGS as $key) {
+            if (is_bool($message[$key] ?? null)) {
+                $out[$key] = $message[$key];
+            }
+        }
+
+        if (is_string($message['media_group_id'] ?? null)) {
+            $out['media_group_id'] = $message['media_group_id'];
+        }
+
+        $out['kind'] = $this->kindOf($message);
+
+        return $out;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $callback
+     * @return array<string, mixed>
+     */
+    private function processedCallback(array $callback): array
+    {
+        $out = [];
+
+        if (is_string($callback['id'] ?? null)) {
+            $out['id'] = $callback['id'];
+        }
+
+        if (is_array($callback['from'] ?? null)) {
+            $out['from'] = $this->person($callback['from']);
+        }
+
+        if (is_array($callback['message'] ?? null)) {
+            $out['message'] = $this->processedMessage($callback['message']);
+        }
+
+        foreach (['inline_message_id', 'chat_instance'] as $key) {
+            if (is_string($callback[$key] ?? null)) {
+                $out[$key] = $callback[$key];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $change
+     * @return array<string, mixed>
+     */
+    private function processedMember(array $change): array
+    {
+        $out = [];
+
+        foreach (['chat', 'from'] as $key) {
+            if (is_array($change[$key] ?? null)) {
+                $out[$key] = $this->person($change[$key]);
+            }
+        }
+
+        if (is_int($change['date'] ?? null)) {
+            $out['date'] = $change['date'];
+        }
+
+        foreach (['old_chat_member', 'new_chat_member'] as $key) {
+            $member = $change[$key] ?? null;
+
+            if (is_array($member)) {
+                $out[$key] = array_filter([
+                    'status' => is_string($member['status'] ?? null) ? $member['status'] : null,
+                    'user' => is_array($member['user'] ?? null) ? $this->person($member['user']) : null,
+                ], fn (mixed $value): bool => $value !== null);
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param  array<array-key, mixed>  $message */
+    private function kindOf(array $message): string
+    {
+        foreach (array_keys($message) as $key) {
+            if (in_array($key, self::KINDS, true)) {
+                return (string) $key;
+            }
+        }
+
+        return 'other';
     }
 
     /**
      * @param  array<array-key, mixed>  $node
      * @return array<array-key, mixed>
      */
-    private function redact(array $node): array
+    private function redact(array $node, PhoneHmac $phones): array
     {
         $out = [];
         $forwarded = false;
@@ -97,8 +254,8 @@ final readonly class UpdateRedactor
             $out[$key] = match (true) {
                 in_array($key, self::PERSON_KEYS, true) => $this->person($value),
                 in_array($key, self::PERSON_LIST_KEYS, true) => array_map(fn (mixed $item): mixed => is_array($item) ? $this->person($item) : null, $value),
-                $key === 'contact' => $this->contact($value),
-                default => $this->redact($value),
+                $key === 'contact' => $this->contact($value, $phones),
+                default => $this->redact($value, $phones),
             };
         }
 
@@ -117,7 +274,7 @@ final readonly class UpdateRedactor
     {
         $kept = array_intersect_key($person, array_flip(self::PERSON_FIELDS));
         $kept = array_filter($kept, fn (mixed $value): bool => is_scalar($value));
-        $kept['has_username'] = is_string($person['username'] ?? null) && $person['username'] !== '';
+        $kept['has_username'] = ($person['has_username'] ?? false) === true || (is_string($person['username'] ?? null) && $person['username'] !== '');
 
         return $kept;
     }
@@ -126,13 +283,13 @@ final readonly class UpdateRedactor
      * @param  array<array-key, mixed>  $contact
      * @return array{user_id: int|null, phone_hmac: string|null}
      */
-    private function contact(#[\SensitiveParameter] array $contact): array
+    private function contact(#[\SensitiveParameter] array $contact, PhoneHmac $phones): array
     {
         $phone = is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '';
 
         return [
             'user_id' => is_int($contact['user_id'] ?? null) ? $contact['user_id'] : null,
-            'phone_hmac' => PhoneHmac::normalise($phone) === '' ? null : $this->phones->hash($phone),
+            'phone_hmac' => PhoneHmac::normalise($phone) === '' ? null : $phones->hash($phone),
         ];
     }
 
@@ -147,23 +304,6 @@ final readonly class UpdateRedactor
                 unset($node[$key]);
             } elseif (is_array($value)) {
                 $node[$key] = $this->dropBanned($value);
-            }
-        }
-
-        return $node;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $node
-     * @return array<array-key, mixed>
-     */
-    private function dropContent(array $node): array
-    {
-        foreach ($node as $key => $value) {
-            if (in_array($key, self::CONTENT_KEYS, true)) {
-                unset($node[$key]);
-            } elseif (is_array($value)) {
-                $node[$key] = $this->dropContent($value);
             }
         }
 

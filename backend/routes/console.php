@@ -70,3 +70,8 @@ Schedule::command('requests:prune-texts')->dailyAt('05:10')->timezone('Asia/Tash
 // deleted daily at 03:30 in Tashkent, on one server. Only this model is named, so the prune never reaches another
 // Prunable model by accident. Its overlap mutex expires after 30 minutes.
 Schedule::command('model:prune', ['--model' => [TelegramUpdate::class]])->dailyAt('03:30')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// Abandoned ledger rows (WP-50): every five minutes, the rows still `received` or `processing` 15 minutes after they
+// arrived — no job of theirs can still run — become `failed` and lose their text (telegram:close-abandoned). Its overlap
+// mutex expires after 10 minutes.
+Schedule::command('telegram:close-abandoned')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();

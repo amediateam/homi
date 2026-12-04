@@ -9,9 +9,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The body limits of the Telegram webhook (WP-50, KV-TG-001), after the secret check: a declared `Content-Length`
- * above `telegram.webhook.max_body_bytes` answers `413` before the body is read; a media type other than
- * `application/json` (parameters such as `charset` allowed) answers `415`; a body without a declared length that turns
- * out longer than the limit answers `413` as well. nginx enforces `client_max_body_size 1m` in front of this.
+ * above `telegram.webhook.max_body_bytes` answers `413`; a media type other than `application/json` (parameters such
+ * as `charset` allowed) answers `415`; a body without a declared length that turns out longer than the limit answers
+ * `413` as well. nginx enforces `client_max_body_size 1m` in front of the application, which decodes a JSON body when
+ * it captures the request; these answers keep an oversized or foreign body away from the ledger.
  */
 class LimitTelegramBody
 {
