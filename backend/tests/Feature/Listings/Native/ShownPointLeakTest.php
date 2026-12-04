@@ -47,7 +47,7 @@ beforeEach(function (): void {
 });
 
 /** A square of half-side `$metres` around `$centre`, as the polygon parameter (five decimals). */
-function leakSquare(GeoPoint $centre, float $metres): string
+function shownLeakSquare(GeoPoint $centre, float $metres): string
 {
     $dLat = $metres / 111_195.0;
     $dLon = $metres / (111_195.0 * cos(deg2rad($centre->lat)));
@@ -56,8 +56,8 @@ function leakSquare(GeoPoint $centre, float $metres): string
     return implode(';', array_map(fn (array $c): string => sprintf('%.5f,%.5f', $centre->lat + $c[0] * $dLat, $centre->lon + $c[1] * $dLon), $corners));
 }
 
-/** Whether the square of `leakSquare()` holds `$point`, by its own rounded corners. */
-function leakHolds(GeoPoint $centre, float $metres, GeoPoint $point): bool
+/** Whether the square of `shownLeakSquare()` holds `$point`, by its own rounded corners. */
+function shownLeakHolds(GeoPoint $centre, float $metres, GeoPoint $point): bool
 {
     $dLat = $metres / 111_195.0;
     $dLon = $metres / (111_195.0 * cos(deg2rad($centre->lat)));
@@ -67,7 +67,7 @@ function leakHolds(GeoPoint $centre, float $metres, GeoPoint $point): bool
 }
 
 /** @return array{feed: bool, map: bool} whether the native number is in the feed and on the map of the polygon */
-function leakFound(string $polygon): array
+function shownLeakFound(string $polygon): array
 {
     $query = 'city=tashkent&deal=rent_long&polygon='.urlencode($polygon);
     $feed = test()->getJson("/api/v1/listings?{$query}")->assertOk()->json('data');
@@ -87,17 +87,17 @@ it('keeps the shown point within 491 m of the true point, inside the card\'s 500
 });
 
 it('finds the listing in a shrinking square around the shown point every time', function (float $metres): void {
-    expect(leakFound(leakSquare($this->shown, $metres)))->toBe(['feed' => true, 'map' => true]);
+    expect(shownLeakFound(shownLeakSquare($this->shown, $metres)))->toBe(['feed' => true, 'map' => true]);
 })->with([2000.0, 800.0, 300.0, 100.0, 30.0, 10.0]);
 
 it('finds the listing in a shrinking square around the true point only while the square holds the shown point', function (): void {
     $answers = [];
 
     foreach ([2000.0, 800.0, 491.0, 300.0, 150.0, 60.0, 20.0, 5.0] as $metres) {
-        $holds = leakHolds($this->true, $metres, $this->shown);
+        $holds = shownLeakHolds($this->true, $metres, $this->shown);
         $answers[] = $holds;
 
-        expect(leakFound(leakSquare($this->true, $metres)))->toBe(['feed' => $holds, 'map' => $holds]);
+        expect(shownLeakFound(shownLeakSquare($this->true, $metres)))->toBe(['feed' => $holds, 'map' => $holds]);
     }
 
     expect($answers)->toContain(true)->toContain(false);
