@@ -16,7 +16,7 @@ it('recomputes price_usd of UZS listings at the day\'s rate and touches nothing 
     $draft = OwnerListing::factory()->create(['price' => 6_400_000, 'currency' => Currency::Uzs, 'price_usd' => 533]);
     $usd = OwnerListing::factory()->active()->create(['price' => 600, 'currency' => Currency::Usd, 'price_usd' => 600]);
     $none = OwnerListing::factory()->create(['price' => null, 'currency' => Currency::Uzs, 'price_usd' => null]);
-    $updated = OwnerListing::query()->pluck('updated_at', 'id')->map(fn ($at): string => (string) $at)->all();
+    $updated = OwnerListing::query()->orderBy('id')->pluck('updated_at', 'id')->map(fn ($at): string => (string) $at)->all();
 
     $this->travelTo('2026-12-04 05:00:00');
     $modelEvents = ['eloquent.saving: '.OwnerListing::class, 'eloquent.updated: '.OwnerListing::class];
@@ -27,7 +27,7 @@ it('recomputes price_usd of UZS listings at the day\'s rate and touches nothing 
         ->and($draft->fresh()?->price_usd)->toBe(500)
         ->and($usd->fresh()?->price_usd)->toBe(600)
         ->and($none->fresh()?->price_usd)->toBeNull()
-        ->and(OwnerListing::query()->pluck('updated_at', 'id')->map(fn ($at): string => (string) $at)->all())->toBe($updated);
+        ->and(OwnerListing::query()->orderBy('id')->pluck('updated_at', 'id')->map(fn ($at): string => (string) $at)->all())->toBe($updated);
     Event::assertNotDispatched($modelEvents[0]);
     Event::assertNotDispatched($modelEvents[1]);
 

@@ -73,7 +73,7 @@ it('records the mapped exception of a refused write inside a queued job, without
 
     withOwnerCheck('photo_token is null', function () use ($listing): void {
         WritePublicPhotos::dispatch($listing->id);
-        $this->artisan('queue:work', ['connection' => 'database', '--queue' => (string) config('media.queue', 'media'), '--stop-when-empty' => true, '--backoff' => 0, '--sleep' => 0])->assertExitCode(0);
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => (string) config('media.queue', 'media'), '--stop-when-empty' => true, '--backoff' => 0, '--sleep' => 0, '--memory' => 2048])->assertExitCode(0);
     });
 
     $token = basename((string) (Storage::disk('public')->directories('owner')[0] ?? ''));
