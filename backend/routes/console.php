@@ -54,3 +54,7 @@ Schedule::command('privacy:retry-posthog')->hourly()->withoutOverlapping(30)->on
 // Owner holds (WP-84 part B, DEC-83): an automatic hold that waited owner.holds.remind_after_hours without an
 // operator's decision is reminded once, hourly, on one server. Its overlap mutex expires after 30 minutes.
 Schedule::command('owner:remind-holds')->hourly()->withoutOverlapping(30)->onOneServer();
+
+// Owner retention (WP-84 part B): listings 90 days after they left the feed, drafts unchanged for 180 days and
+// deny-list entries three years after their last hit, at 04:45 in Tashkent after the operational purge (04:30).
+Schedule::command('owner:purge')->dailyAt('04:45')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();

@@ -129,9 +129,9 @@ it('replays nothing older than --since', function (): void {
 });
 
 it('fails on an entry of a kind it cannot replay yet, and without --since', function (): void {
-    app(ErasureLedger::class)->record('owner_listing', hash('sha256', 'x'), 'purge');
+    app(ErasureLedger::class)->record('saved_search', hash('sha256', 'x'), 'purge');
 
-    $this->artisan('privacy:replay-erasures', ['--since' => now()->subMinute()->toIso8601String()])->expectsOutputToContain('owner_listing')->assertFailed();
+    $this->artisan('privacy:replay-erasures', ['--since' => now()->subMinute()->toIso8601String()])->expectsOutputToContain('saved_search')->assertFailed();
     $this->artisan('privacy:replay-erasures')->expectsOutputToContain('--since is required')->assertFailed();
 });
 

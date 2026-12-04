@@ -11,6 +11,7 @@ use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Owner\Contracts\PlaceLookup;
 use App\Services\Owner\Data\OwnerListingForm;
+use App\Services\Privacy\ErasureLedger;
 use App\Services\Sources\Data\GeoPoint;
 use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\SourceContext;
@@ -34,7 +35,8 @@ use Illuminate\Validation\ValidationException;
  *   implausible monthly rent (`errors.price`, DEC-119); `price_usd` from the reference rate; a moved point gets a new
  *   shown point. A change of a published listing is live at once (DEC-80); its description change sets off
  *   `OwnerListingChanges`.
- * - `destroy()`: a draft or a rejected listing, with its photo references; anything else is locked.
+ * - `destroy()`: a draft or a rejected listing, with its photo references, and an `owner_listing` entry `delete` in the
+ *   erasure ledger after the commit (`OwnerRetention`); anything else is locked.
  */
 final class OwnerListingService
 {
@@ -51,6 +53,7 @@ final class OwnerListingService
         private readonly SourceManager $sources,
         private readonly OwnerPhotoService $photos,
         private readonly OwnerListingChanges $changes,
+        private readonly ErasureLedger $ledger,
     ) {}
 
     /** @return array{0: OwnerListing, 1: bool} the draft and whether it was created */
@@ -149,7 +152,9 @@ final class OwnerListingService
 
     public function destroy(OwnerListing $listing): void
     {
-        PersonalWrites::run(fn () => DB::transaction(function () use ($listing): void {
+        $hash = OwnerRetention::hashOf($listing->id);
+
+        PersonalWrites::run(fn () => DB::transaction(function () use ($listing, $hash): void {
             $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
 
             if (! in_array($locked->status, [OwnerListingStatus::Draft, OwnerListingStatus::Rejected], true)) {
@@ -158,6 +163,7 @@ final class OwnerListingService
 
             $this->photos->forget($locked);
             $locked->delete();
+            DB::afterCommit(fn () => $this->ledger->record(ErasureLedger::KIND_OWNER_LISTING, $hash, ErasureLedger::MODE_DELETE));
         }));
     }
 

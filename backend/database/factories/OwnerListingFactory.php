@@ -67,7 +67,6 @@ class OwnerListingFactory extends Factory
         ]);
     }
 
-    /** Published, then paused by its owner. */
     /**
      * A confirmed number: the phone, its author key (with `contacts.author_key_secret`, else a fixed stand-in) and the
      * consent of the phone step.
@@ -84,6 +83,7 @@ class OwnerListingFactory extends Factory
         ]);
     }
 
+    /** Published, then paused by its owner. */
     public function paused(): static
     {
         return $this->active()->state(fn (): array => ['status' => OwnerListingStatus::Paused]);

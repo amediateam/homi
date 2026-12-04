@@ -181,5 +181,7 @@ it('deletes the photos, the originals and the copies with a deleted draft', func
 
     $this->deleteJson("/api/v1/owner/listings/{$draft->id}")->assertNoContent();
 
-    expect(OwnerListingPhoto::query()->count())->toBe(0)->and(Storage::disk('local')->allFiles())->toBe([]);
+    expect(OwnerListingPhoto::query()->count())->toBe(0)
+        ->and(array_values(array_filter(Storage::disk('local')->allFiles(), fn (string $path): bool => ! str_starts_with($path, 'erasure-ledger/'))))->toBe([])
+        ->and(Storage::disk('local')->allFiles('erasure-ledger'))->toHaveCount(1);
 });

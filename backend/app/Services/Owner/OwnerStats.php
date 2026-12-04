@@ -6,8 +6,6 @@ use App\Models\OwnerListing;
 use App\Models\OwnerListingOpen;
 use App\Services\Owner\Data\OwnerListingStats;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,12 +14,15 @@ use Illuminate\Support\Facades\DB;
  * radars are off), all by its number; `daily` the opens of the last 7 days in Asia/Tashkent, oldest first, today
  * last (`owner_listing_opens`); `days_listed` whole days since `published_at` there; `pending`, `requests`, `given`
  * WP-85's, 0 until then; `price_delta` and `price_tone` from the harvested median (`MedianBook`, `MarketVerdict`),
- * `null` without one. The counts read the partial indexes on native numbers (`listing_number >= floor`, the floor as a
- * literal so the planner always uses them).
+ * `null` without one. The counts read the partial indexes on native numbers: their predicate is repeated as a literal,
+ * so a plan for a bound number still uses them.
  */
 final class OwnerStats
 {
     private const string ZONE = 'Asia/Tashkent';
+
+    /** The predicate of the partial indexes (`owner.native_number_floor`, `2026_12_04_100007_add_native_number_indexes`). */
+    private const string NATIVE = 'listing_number >= 10000000';
 
     public function for(OwnerListing $listing): ?OwnerListingStats
     {
@@ -57,8 +58,6 @@ final class OwnerStats
     /** The rows of `$table` with the native number. */
     private static function count(string $table, int $number): int
     {
-        return DB::table($table)->where('listing_number', $number)
-            ->where(fn (Builder $query) => $query->whereRaw('listing_number >= '.Config::integer('owner.native_number_floor')))
-            ->count();
+        return DB::table($table)->where('listing_number', $number)->whereRaw(self::NATIVE)->count();
     }
 }

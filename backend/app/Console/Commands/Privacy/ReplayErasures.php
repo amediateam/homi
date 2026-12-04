@@ -3,7 +3,9 @@
 namespace App\Console\Commands\Privacy;
 
 use App\Exceptions\Privacy\ErasureKeyMissing;
+use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Owner\OwnerRetention;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
@@ -25,8 +27,12 @@ use Throwable;
  *   (`ErasureService::replay()`); when no such user exists (the subject signed up after the dump, or signed up again
  *   after the erasure and a later run of the replay meets him) its ledger row and block mark are put back
  *   (`ErasureService::restoreLedgerRow()`), so DEC-116 holds after the restore;
- * - another kind (WP-84's `owner_listing`) is not known yet: it is counted, named, and the command exits non-zero, so a
- *   restore procedure stops instead of serving an erasure it did not repeat.
+ * - kind `owner_listing` (WP-84 part B), after the users: the owner listing whose ledger hash (`SubjectKey::hashValue()`
+ *   of its ULID, over every listing of the restored database) equals it is deleted again (mode `delete`) or purged
+ *   again (mode `purge`, also when the restored listing is still in the feed) by `OwnerRetention`; a listing the
+ *   restored database does not hold is counted unchanged;
+ * - another kind, or another mode of an owner listing, is not known: it is counted, named, and the command exits
+ *   non-zero, so a restore procedure stops instead of serving an erasure it did not repeat.
  *
  * It fails closed on its input: an object that does not read (a truncated write, a missing field), one of another
  * `ERASURE_SUBJECT_KEY` (its key id differs: the key changed, so its hash matches nobody) and one whose signature is
@@ -45,7 +51,7 @@ class ReplayErasures extends Command
     /** ISO 8601 with an explicit offset: a date, `T`, the time to the minute or more, then `Z` or `±hh:mm`. */
     private const string SINCE = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/';
 
-    public function handle(ErasureLedger $ledger, ErasureService $erasure): int
+    public function handle(ErasureLedger $ledger, ErasureService $erasure, OwnerRetention $owner): int
     {
         $since = $this->since();
 
@@ -81,8 +87,15 @@ class ReplayErasures extends Command
         $users = $entries === [] ? [] : self::usersByHash();
         $counts = ['replayed' => 0, 'restored' => 0, 'unchanged' => 0, 'unknown' => 0];
         $latest = [];
+        $listingEntries = [];
 
         foreach ($entries as $entry) {
+            if ($entry['kind'] === ErasureLedger::KIND_OWNER_LISTING && in_array($entry['mode'], [ErasureLedger::MODE_DELETE, ErasureLedger::MODE_PURGE], true)) {
+                $listingEntries[] = $entry;
+
+                continue;
+            }
+
             if ($entry['kind'] !== ErasureLedger::KIND_USER) {
                 $counts['unknown']++;
                 $this->components->warn("No replay for an entry of kind {$entry['kind']} ({$entry['at']->toIso8601String()}).");
@@ -107,6 +120,19 @@ class ReplayErasures extends Command
             $counts[$erasure->restoreLedgerRow($hash, $entry['blocked'], $entry['at']) ? 'restored' : 'unchanged']++;
         }
 
+        if ($listingEntries !== []) {
+            $listings = self::listingsByHash();
+            $again = 0;
+
+            foreach ($listingEntries as $entry) {
+                $id = $listings[$entry['hash']] ?? null;
+                $done = $id !== null && ($entry['mode'] === ErasureLedger::MODE_DELETE ? $owner->deleteStale($id, replay: true) : $owner->purge($id, replay: true));
+                $done ? $again++ : $counts['unchanged']++;
+            }
+
+            $this->line("Owner listings deleted or purged again: {$again}.");
+        }
+
         $this->components->info(sprintf(
             '%d ledger entries since %s: %d users erased again, %d ledger rows put back, %d unchanged, %d of an unknown kind, %d objects refused.',
             count($entries), $since->toIso8601String(), $counts['replayed'], $counts['restored'], $counts['unchanged'], $counts['unknown'], $refused,
@@ -126,6 +152,24 @@ class ReplayErasures extends Command
 
             return null;
         }
+    }
+
+    /**
+     * The ledger hash of every owner listing of the database, to its id.
+     *
+     * @return array<string, string>
+     */
+    private static function listingsByHash(): array
+    {
+        $listings = [];
+
+        OwnerListing::query()->select('id')->chunkById(1000, function ($chunk) use (&$listings): void {
+            foreach ($chunk as $listing) {
+                $listings[SubjectKey::hashValue($listing->id)] = $listing->id;
+            }
+        });
+
+        return $listings;
     }
 
     /**
