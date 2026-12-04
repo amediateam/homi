@@ -1,0 +1,54 @@
+<?php
+
+use App\Models\Favorite;
+use App\Models\ListingView;
+use App\Models\OwnerListing;
+use App\Models\OwnerListingOpen;
+use App\Models\RadarDelivery;
+use App\Models\User;
+use App\Services\Listings\ViewRecorder;
+use App\Services\Owner\OwnerStats;
+use App\Services\Sources\Data\ListingDetails;
+use Laravel\Sanctum\Sanctum;
+use Tests\Support\ListingArrays;
+
+/*
+ * WP-84 part B, "Stats of a listing": `null` for a draft; opens, favourites and deliveries by the number; the last
+ * seven days of opens in Asia/Tashkent, today last; whole days listed.
+ */
+
+it('gives a draft no stats and a published listing its counts by number', function (): void {
+    $this->travelTo(now('Asia/Tashkent')->setTime(12, 0));
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $draft = OwnerListing::factory()->for($user)->create();
+    $listing = OwnerListing::factory()->for($user)->active()->create(['number' => 10000777, 'published_at' => now()->subDays(3)]);
+
+    ListingView::factory()->count(2)->create(['listing_number' => 10000777]);
+    ListingView::factory()->create(['listing_number' => 10000778]);
+    Favorite::factory()->create(['listing_number' => 10000777]);
+    RadarDelivery::factory()->create(['listing_number' => 10000777]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => now('Asia/Tashkent')->subDays(6)->toDateString(), 'opens' => 4]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => now('Asia/Tashkent')->subDays(7)->toDateString(), 'opens' => 9]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => now('Asia/Tashkent')->toDateString(), 'opens' => 2]);
+
+    $this->getJson("/api/v1/owner/listings/{$draft->id}")->assertOk()->assertJsonPath('data.stats', null);
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()
+        ->assertJsonPath('data.stats.opened', 2)->assertJsonPath('data.stats.favorites', 1)->assertJsonPath('data.stats.sent', 1)
+        ->assertJsonPath('data.stats.daily', [4, 0, 0, 0, 0, 0, 2])->assertJsonPath('data.stats.days_listed', 3)
+        ->assertJsonPath('data.stats.pending', 0)->assertJsonPath('data.stats.price_delta', null);
+});
+
+it('adds today\'s open when a native card is read, and none for a legacy number', function (): void {
+    $listing = OwnerListing::factory()->active()->create(['number' => 10000001]);
+    config(['sources.native_stubs' => false]);
+    $recorder = app(ViewRecorder::class);
+    $reader = User::factory()->create();
+
+    $recorder->record($reader, ListingDetails::fromArray(ListingArrays::details(['number' => 10000001])));
+    $recorder->record($reader, ListingDetails::fromArray(ListingArrays::details(['number' => 10000001])));
+    $recorder->record($reader, ListingDetails::fromArray(ListingArrays::details(['number' => 100012])));
+
+    expect(OwnerListingOpen::query()->sole()->only(['owner_listing_id', 'opens']))->toBe(['owner_listing_id' => $listing->id, 'opens' => 2])
+        ->and(app(OwnerStats::class)->for($listing->fresh() ?? $listing)?->daily[6])->toBe(2);
+});

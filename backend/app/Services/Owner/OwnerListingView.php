@@ -20,11 +20,13 @@ use Illuminate\Support\Facades\Storage;
  * names its public copies (`PublicPhotoWriter::url()`, the media form of WP-80 from which the client derives `.s.jpg`)
  * while they show its current photos (`photo_set` equals `PublicPhotoWriter::signature()`); otherwise — a draft, a
  * held or gone listing, or the seconds after a photo change until the copies are written again after the commit — the
- * owner sees a temporary address of each original on the private disk (`media.temporary_url_minutes`). Part A of
- * WP-84 has no stats, phone or rejection yet: `stats` is `null`, `phone_set` false.
+ * owner sees a temporary address of each original on the private disk (`media.temporary_url_minutes`). `stats` is
+ * `OwnerStats`' (`null` before the first number); the phone is shown in display form only (DEC-72).
  */
 final class OwnerListingView
 {
+    public function __construct(private readonly OwnerStats $stats) {}
+
     public function one(OwnerListing $listing): OwnerListingData
     {
         $shown = $listing->shown_location;
@@ -39,7 +41,7 @@ final class OwnerListingView
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
             form: self::form($listing),
-            stats: null,
+            stats: $this->stats->for($listing),
             contactMode: $listing->contact_mode,
             phoneSet: $listing->phone !== null,
             phoneDisplay: $listing->phoneForOwnerView(),

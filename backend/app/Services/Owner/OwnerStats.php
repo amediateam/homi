@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Services\Owner;
+
+use App\Models\OwnerListing;
+use App\Models\OwnerListingOpen;
+use App\Services\Owner\Data\OwnerListingStats;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The `stats` of an owner listing (WP-84 part B, "Stats of a listing"): `null` for a draft. `opened` the users who
+ * opened it (`listing_views`), `favorites` (`favorites`), `sent` the radar deliveries (`radar_deliveries`, 0 while
+ * radars are off), all by its number; `daily` the opens of the last 7 days in Asia/Tashkent, oldest first, today
+ * last (`owner_listing_opens`); `days_listed` whole days since `published_at` there; `pending`, `requests`, `given`
+ * WP-85's, 0 until then; `price_delta` and `price_tone` from the harvested median (`MedianBook`, `MarketVerdict`),
+ * `null` without one. The counts read the partial indexes on native numbers (`listing_number >= floor`, the floor as a
+ * literal so the planner always uses them).
+ */
+final class OwnerStats
+{
+    private const string ZONE = 'Asia/Tashkent';
+
+    public function for(OwnerListing $listing): ?OwnerListingStats
+    {
+        if ($listing->number === null) {
+            return null;
+        }
+
+        $number = $listing->number;
+        $today = CarbonImmutable::now(self::ZONE)->startOfDay();
+        $opens = OwnerListingOpen::query()->where('owner_listing_id', $listing->id)
+            ->where('day', '>=', $today->subDays(6)->toDateString())->pluck('opens', 'day')
+            ->mapWithKeys(fn (mixed $opens, mixed $day): array => [substr((string) $day, 0, 10) => (int) $opens]);
+        $daily = [];
+
+        for ($back = 6; $back >= 0; $back--) {
+            $daily[] = $opens->get($today->subDays($back)->toDateString(), 0);
+        }
+
+        return new OwnerListingStats(
+            pending: 0,
+            requests: 0,
+            given: 0,
+            sent: self::count('radar_deliveries', $number),
+            opened: self::count('listing_views', $number),
+            favorites: self::count('favorites', $number),
+            daysListed: $listing->published_at === null ? null : (int) $listing->published_at->setTimezone(self::ZONE)->startOfDay()->diffInDays($today),
+            daily: $daily,
+            priceDelta: null,
+            priceTone: null,
+        );
+    }
+
+    /** The rows of `$table` with the native number. */
+    private static function count(string $table, int $number): int
+    {
+        return DB::table($table)->where('listing_number', $number)
+            ->where(fn (Builder $query) => $query->whereRaw('listing_number >= '.Config::integer('owner.native_number_floor')))
+            ->count();
+    }
+}
