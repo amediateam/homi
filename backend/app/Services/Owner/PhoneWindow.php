@@ -10,6 +10,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Listings\AuthorKey;
+use App\Services\Listings\ListingRefs;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
@@ -26,14 +27,16 @@ use Illuminate\Support\Facades\DB;
  *   (`status: rejected`, `reject_reason`). A published listing (one with a number) keeps its previous number instead:
  *   a refused new number is not stored and the listing stays as it was, so a number cannot be swapped onto a listing
  *   in the feed past the checks. The realtor signal is the publish's matter and never rejects. The Mini App learns the
- *   outcome from its poll of `GET /owner/listings/{id}`.
+ *   outcome from its poll of `GET /owner/listings/{id}`. A new number on a listing with a number moves its filed
+ *   author in `listing_refs` to the new key after the commit (WP-86, spec review), so blocks and the overlay follow
+ *   the key votes already read.
  *
  * The number arrives as an `OwnerPhone`, so no plain number is an argument of a frame of this class. The locks follow
  * the cabinet's order (`OwnerPublisher`): the number's key, the account, the listing.
  */
 final class PhoneWindow
 {
-    public function __construct(private readonly OwnerChecks $checks) {}
+    public function __construct(private readonly OwnerChecks $checks, private readonly ListingRefs $refs) {}
 
     public function open(OwnerListing $listing): OwnerListing
     {
@@ -58,6 +61,17 @@ final class PhoneWindow
     }
 
     public function accept(int $senderTelegramId, int $contactUserId, OwnerPhone $phone): ?OwnerListing
+    {
+        $listing = $this->take($senderTelegramId, $contactUserId, $phone);
+
+        if ($listing?->number !== null && $listing->phone_author_key !== null && $listing->wasChanged('phone_author_key')) {
+            $this->refs->refreshNativeAuthor($listing->number, new AuthorKey($listing->phone_author_key, 'phone'));
+        }
+
+        return $listing;
+    }
+
+    private function take(int $senderTelegramId, int $contactUserId, OwnerPhone $phone): ?OwnerListing
     {
         return PersonalWrites::run(fn (): ?OwnerListing => DB::transaction(function () use ($senderTelegramId, $contactUserId, $phone): ?OwnerListing {
             $user = User::query()->where('telegram_user_id', $senderTelegramId)->first();

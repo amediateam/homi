@@ -17,16 +17,40 @@ final class MedianBook
 
     public static function for(string $city, ?string $district, int $rooms, string $deal = 'rent_long'): ?HarvestedMedian
     {
-        $oldest = self::oldestKept();
         $scopes = $district !== null && $district !== '' ? [$district, ''] : [''];
+        $rows = HarvestedMedian::query()
+            ->where('city', $city)->whereIn('district_code', $scopes)->where('rooms', $rooms)->where('deal', $deal)
+            ->get();
 
-        foreach ($scopes as $scope) {
-            $median = HarvestedMedian::query()
-                ->where('city', $city)->where('district_code', $scope)->where('rooms', $rooms)->where('deal', $deal)
-                ->first();
+        return self::pick($rows->all(), $district, $rooms);
+    }
 
-            if ($median !== null && $median->updated->greaterThanOrEqualTo($oldest)) {
-                return $median;
+    /**
+     * Every median row of a city and deal, for a caller that looks up many flats of one city (WP-86's mixed feed):
+     * one query, then `pick()` per flat by the rule of `for()`.
+     *
+     * @return array<int, HarvestedMedian>
+     */
+    public static function forCity(string $city, string $deal = 'rent_long'): array
+    {
+        return HarvestedMedian::query()->where('city', $city)->where('deal', $deal)->get()->all();
+    }
+
+    /**
+     * The rule of `for()` over rows already read: the district row, else the city row, each ignored when it is older
+     * than `oldestKept()`.
+     *
+     * @param  array<int, HarvestedMedian>  $rows  rows of one city and deal
+     */
+    public static function pick(array $rows, ?string $district, int $rooms): ?HarvestedMedian
+    {
+        $oldest = self::oldestKept();
+
+        foreach ($district !== null && $district !== '' ? [$district, ''] : [''] as $scope) {
+            foreach ($rows as $median) {
+                if ($median->district_code === $scope && $median->rooms === $rooms && $median->updated->greaterThanOrEqualTo($oldest)) {
+                    return $median;
+                }
             }
         }
 

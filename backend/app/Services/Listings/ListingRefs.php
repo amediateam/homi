@@ -78,6 +78,62 @@ final class ListingRefs
         );
     }
 
+    /**
+     * Moves the filed author of a native number to the owner's new phone key (WP-86): `PhoneWindow::accept()` calls it
+     * after a new number was stored on a listing with a number. Only a row that is filed and not retired changes: a
+     * listing never filed (held at its first publish) gets no row from it, and a retired one stays retired.
+     */
+    public function refreshNativeAuthor(int $number, AuthorKey $author): void
+    {
+        ListingRef::query()->whereKey($number)->whereNull('gone_at')->update(['author_key' => $author->key, 'author_kind' => $author->kind]);
+    }
+
+    /**
+     * Retires the row of a native number whose listing was erased or purged (WP-86): no author key or kind, `gone_at`
+     * now. A number without a row is left without one.
+     */
+    public function forgetNative(int $number): void
+    {
+        ListingRef::query()->whereKey($number)->update(['author_key' => null, 'author_kind' => null, 'gone_at' => now()]);
+    }
+
+    /**
+     * Files a native number (WP-86, `RememberNativeListingRef`): no channel or post, the owner's phone author key and
+     * the district, each kept by the class's rule where this call does not know it; neither merged nor gone.
+     */
+    public function rememberNative(int $number, ?AuthorKey $author, ?string $districtCode): void
+    {
+        $district = self::fits($districtCode);
+        $now = now();
+        $update = ['merged_into', 'last_seen_at', 'gone_at'];
+
+        if ($district !== null) {
+            $update[] = 'district_code';
+        }
+
+        if ($author !== null) {
+            $update['author_key'] = self::kept('author_key', $author);
+            $update['author_kind'] = self::kept('author_kind', $author);
+        }
+
+        ListingRef::query()->upsert(
+            [[
+                'listing_number' => $number,
+                'source_channel' => null,
+                'source_post_id' => null,
+                'author_key' => $author?->key,
+                'author_kind' => $author?->kind,
+                'district_code' => $district,
+                'merged_into' => null,
+                'first_seen_at' => $now,
+                'last_seen_at' => $now,
+                'gone_at' => null,
+            ]],
+            ['listing_number'],
+            $update,
+        );
+    }
+
     /** The channel and post of a number, both `null` when HOMI has no row for it. */
     public function pointer(int $number): ListingPointer
     {

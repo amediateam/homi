@@ -22,7 +22,12 @@ final class ResponseTime
 
     public function forOwner(User $owner): ?int
     {
-        $id = (int) $owner->getKey();
+        return $this->forOwnerId((int) $owner->getKey());
+    }
+
+    /** `forOwner()` by the account's id, for a reader that holds only the listing (WP-86's native card). */
+    public function forOwnerId(int $id): ?int
+    {
         /** @var array{m: int|null} $cached */
         $cached = Cache::remember(self::key($id), max(1, Config::integer('owner.requests.response_cache_minutes')) * 60, fn (): array => ['m' => self::median($id)]);
 

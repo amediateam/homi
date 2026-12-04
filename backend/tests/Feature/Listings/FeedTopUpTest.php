@@ -124,7 +124,7 @@ it('tops a page with 12 of 20 excluded up from one more legacy page', function (
 
     expect(numbersOf($page))->toBe([...pageNumbers(1, 13, 20), ...pageNumbers(2, 1, 12)])
         ->and(LegacyListingsHttp::sent('/api/feed'))->toHaveCount(2)
-        ->and(LegacyFeedCursor::decode((string) $page->nextCursor))->toEqual(new LegacyFeedCursor('p2', 12));
+        ->and(LegacyFeedCursor::decode((string) $page->nextCursor))->toEqual(new LegacyFeedCursor('p2', 12, 2012));
 });
 
 it('does not top up a page with three excluded', function (): void {
@@ -177,9 +177,9 @@ it('resumes inside a partly used legacy page', function (): void {
     $first = feedPage(limit: 5);
     $second = feedPage($first->nextCursor, 5);
 
-    expect(LegacyFeedCursor::decode((string) $first->nextCursor))->toEqual(new LegacyFeedCursor(null, 5))
+    expect(LegacyFeedCursor::decode((string) $first->nextCursor))->toEqual(new LegacyFeedCursor(null, 5, 1005))
         ->and(numbersOf($second))->toBe(pageNumbers(1, 6, 10))
-        ->and(LegacyFeedCursor::decode((string) $second->nextCursor))->toEqual(new LegacyFeedCursor(null, 10));
+        ->and(LegacyFeedCursor::decode((string) $second->nextCursor))->toEqual(new LegacyFeedCursor(null, 10, 1010));
 });
 
 it('counts a position over the excluded items too, so the next page starts after the last one delivered', function (): void {
@@ -188,7 +188,7 @@ it('counts a position over the excluded items too, so the next page starts after
     $first = feedPage(limit: 5);
 
     expect(numbersOf($first))->toBe(pageNumbers(1, 4, 8))
-        ->and(LegacyFeedCursor::decode((string) $first->nextCursor))->toEqual(new LegacyFeedCursor(null, 8));
+        ->and(LegacyFeedCursor::decode((string) $first->nextCursor))->toEqual(new LegacyFeedCursor(null, 8, 1008));
 
     // Listing 1004 is hidden after it was delivered: the walk goes on at 1009 all the same.
     excludeNumbers([1001, 1002, 1003, 1004]);
@@ -286,4 +286,85 @@ it('ends the list with an error logged when a legacy cursor of 256 bytes encodes
         ->and($page->items)->toHaveCount(20)
         ->and($page->nextCursor)->toBeNull()
         ->and($errors->getArrayCopy())->toBe([['path' => '/api/feed', 'problem' => 'too long to pass on', 'keys' => ['next_cursor']]]);
+});
+
+/**
+ * A legacy feed whose first page is read again as listings arrive or leave: `$numbers` is the whole stream, newest
+ * first, paged 20 at a time with the cursor `p<page>`.
+ *
+ * @param  ArrayObject<int, int>  $numbers
+ */
+function liveFeed(ArrayObject $numbers): void
+{
+    LegacyListingsHttp::fake(function (Request $request) use ($numbers): mixed {
+        if (LegacyListingsHttp::path($request) !== '/api/feed') {
+            return null;
+        }
+
+        parse_str(LegacyListingsHttp::query($request), $query);
+        $page = isset($query['cursor']) ? (int) substr((string) $query['cursor'], 1) : 1;
+        $slice = array_slice($numbers->getArrayCopy(), ($page - 1) * 20, 20);
+
+        return Http::response([
+            'items' => array_map(fn (int $number): array => ['id' => $number, 'photos_preview' => []], $slice),
+            'next_cursor' => $page * 20 < count($numbers) ? 'p'.($page + 1) : null,
+        ]);
+    });
+}
+
+it('resumes a partly used page right after the last item delivered when listings arrived or left above it', function (array $change, array $next): void {
+    $numbers = new ArrayObject(range(1001, 1030));
+    liveFeed($numbers);
+
+    $first = feedPage(limit: 5);
+    expect(numbersOf($first))->toBe(range(1001, 1005))
+        ->and(LegacyFeedCursor::decode((string) $first->nextCursor))->toEqual(new LegacyFeedCursor(null, 5, 1005));
+
+    $numbers->exchangeArray([...$change['arrived'], ...array_values(array_diff(range(1001, 1030), $change['left']))]);
+
+    expect(numbersOf(feedPage($first->nextCursor, 5)))->toBe($next);
+})->with([
+    'three arrived' => [['arrived' => [901, 902, 903], 'left' => []], range(1006, 1010)],
+    'two left above' => [['arrived' => [], 'left' => [1002, 1003]], range(1006, 1010)],
+    'the anchor itself left: the position' => [['arrived' => [], 'left' => [1005]], range(1007, 1011)],
+]);
+
+it('finds the anchor in the next page when arrivals pushed it there', function (): void {
+    $numbers = new ArrayObject(range(1001, 1040));
+    liveFeed($numbers);
+
+    $first = feedPage(limit: 18);
+    $numbers->exchangeArray([901, 902, 903, ...range(1001, 1040)]);
+
+    expect(LegacyFeedCursor::decode((string) $first->nextCursor))->toEqual(new LegacyFeedCursor(null, 18, 1018))
+        ->and(numbersOf(feedPage($first->nextCursor, 5)))->toBe(range(1019, 1023));
+});
+
+it('reads at most one legacy page more for an anchor it cannot find, and uses that page for the top-up', function (): void {
+    $numbers = new ArrayObject(range(1001, 1060));
+    liveFeed($numbers);
+    $cursor = fn (string $json): string => 'l1.'.rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+    $reads = fn (): int => count(Http::recorded(fn (Request $request): bool => LegacyListingsHttp::path($request) === '/api/feed'));
+
+    excludeNumbers(range(1006, 1040));
+    feedPage($cursor('{"c":null,"o":5}'), 20);
+    $plain = $reads();
+    feedPage($cursor('{"c":null,"o":5,"a":999}'), 20);
+
+    expect($plain)->toBe(3)
+        ->and($reads() - $plain)->toBe(3);
+});
+
+it('takes back an l1 cursor made before the anchor, and refuses a bad anchor', function (): void {
+    $plain = 'l1.'.rtrim(strtr(base64_encode('{"c":null,"o":5}'), '+/', '-_'), '=');
+    $encode = fn (string $json): string => 'l1.'.rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+
+    expect(LegacyFeedCursor::decode($plain))->toEqual(new LegacyFeedCursor(null, 5))
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":1005}')))->toEqual(new LegacyFeedCursor(null, 5, 1005))
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":0}')))->toBeNull()
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":10000001}')))->toBeNull()
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":"1005"}')))->toBeNull()
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"x":1}')))->toBeNull()
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":1005,"x":1}')))->toBeNull()
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":0,"a":1005}')))->toBeNull();
 });

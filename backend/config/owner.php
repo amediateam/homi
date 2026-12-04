@@ -12,11 +12,15 @@ use Illuminate\Support\Env;
 | `allowed_ids`: Telegram ids allowed to create, request a phone and publish while it is set (WP-84), split by commas
 | or spaces; a value that is set but holds no valid id refuses everybody (`[0]`) rather than opening the cabinet. It is
 | read raw, so `null`, `false` or `empty` (which `env()` turns into nothing) refuse everybody as well.
-| `public`: native listings in the feed (WP-86); only `false` turns it off — a blank value reads as `''`, which a
-| boolean cast would turn off too.
+| `public`: native listings in the feed (WP-86), the lever that takes them all out at once. Blank or unset is on (a
+| blank value reads as `''`, which a boolean cast would turn off); `true`, `1`, `yes` and `on` are on; any other value —
+| `false`, `0`, `off`, `no` or a typo — is off, so the lever fails closed. It is read raw, so `null`, `(null)` and
+| `empty` (which `env()` turns into nothing) are off as well; `(true)` is on and `(false)` off, as `env()` reads them.
 | `renovations`: the cabinet's renovation codes with a name per locale, until legacy's `owner` list is known.
 | `native_number_floor`: the first number of HOMI's own listings (`App\Services\Listings\ListingNumber`); the sequence
 | `owner_listing_numbers` starts there (WP-84).
+| `renovation_map` (WP-86): a cabinet renovation code → the long-rent codes of the filter it matches (the identity
+| today); `merge.native_cap`: the most native rows the mixed feed reads for one search (the newest kept, RK-36).
 | `shown_point` (WP-84, SEC-REQ-052): the shown point is derived from the owner and the `grid_m` Web-Mercator cell of
 | the true point with `secret` (SHOWN_POINT_SECRET; blank works in `local` and `testing` only, with a fixed stand-in),
 | `min_offset_m` … `max_offset_m` ground metres from the cell's centre; seekers see a circle of `geo_radius_m`.
@@ -56,7 +60,13 @@ return [
 
         return trim($raw) !== '' && $ids === [] ? [0] : $ids;
     })((string) Env::getRepository()->get('OWNER_CABINET_ALLOWED_IDS')),
-    'public' => env('OWNER_LISTINGS_PUBLIC') !== false,
+    'public' => (static function (?string $raw): bool {
+        if ($raw === null || trim($raw) === '') {
+            return true;
+        }
+
+        return filter_var(trim(trim($raw), '()'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true;
+    })(Env::getRepository()->get('OWNER_LISTINGS_PUBLIC')),
     'limits' => [
         'listings' => 2,
         'photos' => 10,
@@ -84,6 +94,8 @@ return [
         ['code' => 'none', 'name' => ['ru' => 'Без ремонта', 'uz' => 'Taʼmirsiz', 'en' => 'No renovation']],
     ],
     'native_number_floor' => 10000000,
+    'renovation_map' => ['euro' => ['euro'], 'cosmetic' => ['cosmetic'], 'none' => ['none']],
+    'merge' => ['native_cap' => 1000],
     'shown_point' => [
         'secret' => (string) env('SHOWN_POINT_SECRET', ''),
         'grid_m' => 100,

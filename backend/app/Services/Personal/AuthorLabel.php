@@ -46,6 +46,17 @@ final class AuthorLabel
     }
 
     /**
+     * The label of a native listing's owner (WP-86): the card's own author label («Хозяин»), with every digit removed
+     * — the owner's number never shows, not even masked — and cut to the column; `HIDDEN_PHONE` without one.
+     */
+    public static function owner(?string $cardLabel): string
+    {
+        $label = trim((string) preg_replace('/\s{2,}/u', ' ', (string) preg_replace('/[0-9*+]/', '', $cardLabel ?? '')));
+
+        return $label === '' ? self::HIDDEN_PHONE : mb_substr($label, 0, self::MAX_LENGTH);
+    }
+
+    /**
      * `@` and the channel's handle: the characters of a Telegram handle only, digits included — the handle is public
      * and the card shows it in its sources, so its digits are kept even when they look like a phone (review of stage
      * A, F6).

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Listings;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Resources\Api\V1\TranslationResource;
 use App\Models\User;
+use App\Services\Listings\OwnerListingMerge;
 use App\Services\Listings\TranslationService;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
@@ -33,6 +34,6 @@ class ListingTranslationController extends ApiController
 
         $translation = $translations->translate($user, $number, $context);
 
-        return $this->sourced(new TranslationResource($translation), $sources->listings('source.listings.translation', $context)->driver);
+        return $this->sourced(new TranslationResource($translation), OwnerListingMerge::driverFor($sources->listings('source.listings.translation', $context), $number));
     }
 }
