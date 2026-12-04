@@ -2,6 +2,7 @@
 
 namespace App\Services\Owner;
 
+use App\Enums\ContactMode;
 use App\Enums\Currency;
 use App\Enums\OwnerListingStatus;
 use App\Exceptions\Owner\OwnerLimitReached;
@@ -118,6 +119,22 @@ final class OwnerListingService
             if ($locked->description !== $before['description']) {
                 $this->changes->changed($locked, 'description');
             }
+
+            return $locked;
+        }));
+    }
+
+    /** The way a seeker reaches the owner: `request` or `phone`; a locked listing is refused. */
+    public function contactMode(OwnerListing $listing, string $mode): OwnerListing
+    {
+        return PersonalWrites::run(fn (): OwnerListing => DB::transaction(function () use ($listing, $mode): OwnerListing {
+            $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->locked()) {
+                throw new OwnerListingLocked;
+            }
+
+            $locked->forceFill(['contact_mode' => ContactMode::from($mode)])->save();
 
             return $locked;
         }));

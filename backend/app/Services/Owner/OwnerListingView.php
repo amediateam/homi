@@ -41,10 +41,10 @@ final class OwnerListingView
             form: self::form($listing),
             stats: null,
             contactMode: $listing->contact_mode,
-            phoneSet: false,
-            phoneDisplay: null,
-            phoneError: null,
-            rejectReason: null,
+            phoneSet: $listing->phone !== null,
+            phoneDisplay: $listing->phoneForOwnerView(),
+            phoneError: $listing->phone_error,
+            rejectReason: $listing->reject_reason,
             shownPoint: $shown === null ? null : new ShownPointData(round($shown->lat, 5), round($shown->lon, 5), Config::integer('owner.geo_radius_m')),
         );
     }

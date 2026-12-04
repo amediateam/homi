@@ -50,3 +50,7 @@ Schedule::command('auth:clear-resets')->dailyAt('04:55')->timezone('Asia/Tashken
 // erasures and queues the job of a deletion whose job was never queued; the job is unique per subject and pass, so a
 // deletion still in its back-off gets no second job. Its overlap mutex expires after 30 minutes.
 Schedule::command('privacy:retry-posthog')->hourly()->withoutOverlapping(30)->onOneServer();
+
+// Owner holds (WP-84 part B, DEC-83): an automatic hold that waited owner.holds.remind_after_hours without an
+// operator's decision is reminded once, hourly, on one server. Its overlap mutex expires after 30 minutes.
+Schedule::command('owner:remind-holds')->hourly()->withoutOverlapping(30)->onOneServer();

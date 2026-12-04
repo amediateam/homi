@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Services\Owner;
+
+use App\Enums\OwnerListingStatus;
+use App\Enums\OwnerPhoneError;
+use App\Enums\OwnerRejectReason;
+use App\Exceptions\Owner\OwnerListingLocked;
+use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\OwnerListing;
+use App\Models\User;
+use App\Services\Listings\AuthorKey;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The owner's number (WP-84 part B, "The phone window and the number").
+ *
+ * - `open()` — `POST /owner/listings/{id}/phone-request`: the window is open for `owner.phone_window_minutes` (10)
+ *   from now, a second call extends it, and `phone_error` is cleared.
+ * - `accept()` — the seam WP-88's contact branch calls before WP-50's redactor hashes the contact: the newest listing
+ *   of the sender whose window is open takes the number (none → `null`, the contact goes on as today). A contact of
+ *   someone else → `not_own`; a number that is not Uzbek → `not_uz`; else the number, its author key, the consent of
+ *   the phone step, the window closed, and the `denied` and `limit` checks — a refused number rejects the listing
+ *   (`status: rejected`, `reject_reason`). A published listing (one with a number) keeps its previous number instead:
+ *   a refused new number is not stored and the listing stays as it was, so a number cannot be swapped onto a listing
+ *   in the feed past the checks. The realtor signal is the publish's matter and never rejects. The Mini App learns the
+ *   outcome from its poll of `GET /owner/listings/{id}`.
+ *
+ * The number arrives as an `OwnerPhone`, so no plain number is an argument of a frame of this class.
+ */
+final class PhoneWindow
+{
+    public function __construct(private readonly OwnerChecks $checks) {}
+
+    public function open(OwnerListing $listing): OwnerListing
+    {
+        return PersonalWrites::run(fn (): OwnerListing => DB::transaction(function () use ($listing): OwnerListing {
+            $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->locked() || $locked->status === OwnerListingStatus::Rejected) {
+                throw new OwnerListingLocked;
+            }
+
+            $locked->forceFill([
+                'phone_window_until' => now()->addMinutes(Config::integer('owner.phone_window_minutes')),
+                'phone_error' => null,
+            ])->save();
+
+            return $locked;
+        }));
+    }
+
+    public function accept(int $senderTelegramId, int $contactUserId, OwnerPhone $phone): ?OwnerListing
+    {
+        return PersonalWrites::run(fn (): ?OwnerListing => DB::transaction(function () use ($senderTelegramId, $contactUserId, $phone): ?OwnerListing {
+            $user = User::query()->where('telegram_user_id', $senderTelegramId)->first();
+
+            if ($user === null) {
+                return null;
+            }
+
+            $listing = OwnerListing::query()->whereBelongsTo($user)
+                ->where('phone_window_until', '>', now())
+                ->orderByDesc('phone_window_until')->orderByDesc('id')
+                ->lockForUpdate()->first();
+
+            if ($listing === null || $listing->locked()) {
+                return null;
+            }
+
+            if ($contactUserId !== $senderTelegramId) {
+                $listing->forceFill(['phone_error' => OwnerPhoneError::NotOwn])->save();
+
+                return $listing;
+            }
+
+            if (! $phone->uzbek()) {
+                $listing->forceFill(['phone_error' => OwnerPhoneError::NotUz])->save();
+
+                return $listing;
+            }
+
+            $key = AuthorKey::forPhone($phone->reveal()) ?? throw new SourceUnavailable;
+
+            $listing->forceFill([
+                'phone' => $phone,
+                'phone_author_key' => $key->key,
+                'phone_error' => null,
+                'phone_window_until' => null,
+                'phone_consented_at' => now(),
+                'phone_consent_version' => Config::string('owner.consent_version'),
+            ]);
+
+            $reason = match (true) {
+                $this->checks->denied($listing) => OwnerRejectReason::Denied,
+                $this->checks->limitReached($listing) => OwnerRejectReason::Limit,
+                default => null,
+            };
+
+            if ($reason !== null && $listing->number !== null) {
+                $listing->forceFill([
+                    'phone' => $listing->getOriginal('phone'),
+                    'phone_author_key' => $listing->getOriginal('phone_author_key'),
+                    'phone_consented_at' => $listing->getOriginal('phone_consented_at'),
+                    'phone_consent_version' => $listing->getOriginal('phone_consent_version'),
+                ]);
+            } elseif ($reason !== null) {
+                $listing->forceFill(['status' => OwnerListingStatus::Rejected, 'reject_reason' => $reason]);
+            }
+
+            $listing->save();
+
+            return $listing;
+        }));
+    }
+}

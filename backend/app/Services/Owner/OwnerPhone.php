@@ -16,7 +16,15 @@ final class OwnerPhone implements JsonSerializable, Stringable
 {
     private const string HIDDEN = '[hidden]';
 
-    private function __construct(#[\SensitiveParameter] private readonly string $e164) {}
+    /** The process's random mask: the digits are held XOR-ed with it, so `var_export()` or an array cast shows none. */
+    private static ?string $mask = null;
+
+    private readonly string $sealed;
+
+    private function __construct(#[\SensitiveParameter] string $e164)
+    {
+        $this->sealed = self::xor($e164);
+    }
 
     /** A stored E.164 value as it comes from the column. */
     public static function stored(#[\SensitiveParameter] string $e164): self
@@ -42,19 +50,19 @@ final class OwnerPhone implements JsonSerializable, Stringable
     /** Whether it is an Uzbek number: `+998` and nine digits. */
     public function uzbek(): bool
     {
-        return preg_match('/^\+998\d{9}$/', $this->e164) === 1;
+        return preg_match('/^\+998\d{9}$/', $this->reveal()) === 1;
     }
 
     /** The digits; read only by the two paths of `OwnerListing`. */
     public function reveal(): string
     {
-        return $this->e164;
+        return self::xor($this->sealed);
     }
 
     /** Whether two numbers are the same, without revealing either. */
     public function equals(self $other): bool
     {
-        return hash_equals($this->e164, $other->e164);
+        return hash_equals($this->reveal(), $other->reveal());
     }
 
     public function __toString(): string
@@ -77,6 +85,13 @@ final class OwnerPhone implements JsonSerializable, Stringable
     public function __serialize(): array
     {
         return [self::HIDDEN];
+    }
+
+    private static function xor(#[\SensitiveParameter] string $value): string
+    {
+        self::$mask ??= random_bytes(32);
+
+        return $value ^ substr(str_repeat(self::$mask, intdiv(strlen($value), 32) + 1), 0, strlen($value));
     }
 
     /** @param  array<int, mixed>  $data */

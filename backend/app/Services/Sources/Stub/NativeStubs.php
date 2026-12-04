@@ -169,6 +169,10 @@ final readonly class NativeStubs
         'api.v1.owner.listings.photos.destroy' => [NativeOwnerStubs::class, 'destroyPhoto'],
         'api.v1.owner.listings.photos.order' => [NativeOwnerStubs::class, 'orderPhotos'],
         'api.v1.owner.place' => [NativeOwnerStubs::class, 'place'],
+        'api.v1.owner.listings.contact-mode' => [NativeOwnerStubs::class, 'contactMode'],
+        'api.v1.owner.listings.phone-request' => [NativeOwnerStubs::class, 'phoneRequest'],
+        'api.v1.owner.listings.publish' => [NativeOwnerStubs::class, 'publish'],
+        'api.v1.owner.listings.status' => [NativeOwnerStubs::class, 'status'],
     ];
 
     public function __construct(private Container $container) {}

@@ -12,7 +12,7 @@ use InvalidArgumentException;
  * model holds an object that prints as `[hidden]`. Only an `OwnerPhone` or `null` is written, so no plain number passes
  * through a setter.
  *
- * @implements CastsAttributes<OwnerPhone|null, OwnerPhone|null>
+ * @implements CastsAttributes<OwnerPhone|null, mixed>  the setter takes anything and refuses all but an `OwnerPhone`
  */
 class OwnerPhoneCast implements CastsAttributes
 {

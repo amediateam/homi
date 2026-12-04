@@ -2,14 +2,18 @@
 
 namespace App\Services\Sources\Stub;
 
+use App\Enums\OwnerListingStatus;
 use App\Enums\SourceDriver;
 use App\Exceptions\MediaException;
+use App\Exceptions\Owner\OwnerCabinetDisabled;
 use App\Exceptions\Owner\OwnerLimitReached;
 use App\Http\Controllers\Api\V1\Owner\OwnerErrors;
 use App\Http\Requests\Api\V1\Owner\OrderOwnerPhotosRequest;
 use App\Http\Requests\Api\V1\Owner\OwnerPlaceRequest;
 use App\Http\Requests\Api\V1\Owner\StoreOwnerPhotoRequest;
+use App\Http\Requests\Api\V1\Owner\UpdateContactModeRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerListingRequest;
+use App\Http\Requests\Api\V1\Owner\UpdateOwnerStatusRequest;
 use App\Http\Resources\Api\V1\OwnerListingResource;
 use App\Http\Resources\Api\V1\OwnerListingsResource;
 use App\Http\Resources\Api\V1\OwnerPlaceResource;
@@ -126,6 +130,52 @@ final readonly class NativeOwnerStubs
         $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
 
         return self::sourced(new OwnerListingResource($this->owner->orderPhotos($id, $request->ids(), $context)));
+    }
+
+    /** `PUT /owner/listings/{id}/contact-mode`. */
+    public function contactMode(UpdateContactModeRequest $request): JsonResponse
+    {
+        $id = self::id($request);
+        $this->owner->entry($id);
+        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
+
+        return self::sourced(new OwnerListingResource($this->owner->contactMode($id, $request->string('mode')->toString(), $context)));
+    }
+
+    /** `POST /owner/listings/{id}/phone-request`. */
+    public function phoneRequest(Request $request): JsonResponse
+    {
+        $id = self::id($request);
+        $this->owner->entry($id);
+        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
+
+        return self::sourced(new OwnerListingResource($this->owner->find($id, $context)));
+    }
+
+    /** `POST /owner/listings/{id}/publish`. */
+    public function publish(Request $request): JsonResponse
+    {
+        $id = self::id($request);
+        $this->owner->entry($id);
+        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled', 'owner_limit', 'rejected_denied', 'rejected_limit']));
+
+        return self::sourced(new OwnerListingResource($this->owner->publish($id, $context)));
+    }
+
+    /** `PUT /owner/listings/{id}/status`: a resume is a content write, refused while the switch is off. */
+    public function status(UpdateOwnerStatusRequest $request): JsonResponse
+    {
+        $id = self::id($request);
+        $status = $request->enum('status', OwnerListingStatus::class) ?? OwnerListingStatus::Active;
+
+        if ($status === OwnerListingStatus::Active && ! Config::boolean('owner.enabled')) {
+            throw new OwnerCabinetDisabled;
+        }
+
+        $this->owner->entry($id);
+        $context = $this->stubs->check($request, $status === OwnerListingStatus::Active ? OwnerErrors::of(['owner_disabled']) : []);
+
+        return self::sourced(new OwnerListingResource($this->owner->status($id, $status, $context)));
     }
 
     /** `GET /owner/place`. */
