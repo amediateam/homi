@@ -1,16 +1,21 @@
 <?php
 
 use App\Enums\ListingSort;
+use App\Enums\OwnerListingStatus;
+use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingPublished;
 use App\Models\BlockedAuthor;
 use App\Models\ListingRef;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Listings\AuthorKey;
+use App\Services\Privacy\ErasureService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\ErasureFixtures;
 use Tests\Support\LegacyFixtures;
 use Tests\Support\NativeListings;
 
@@ -122,4 +127,46 @@ it('omits every listing of the blocked owner from that user\'s feed, and not fro
     expect($before)->toBe([10000505, 10000506, 100201, 100203, 100202])
         ->and($after)->toBe([10000506, 100203])
         ->and($others)->toBe($before);
+});
+
+it('retires the ref of a purged native listing: no author key, gone, and a late publish event files nothing again', function (): void {
+    Storage::fake('erasure-ledger');
+    Storage::fake('public');
+    config(['erasure.subject_key' => ErasureFixtures::KEY, 'erasure.ledger_disk' => 'erasure-ledger']);
+    $listing = publishedNativeWithPhone(10000507);
+    $listing->forceFill(['status' => OwnerListingStatus::Removed, 'left_feed_at' => now()])->save();
+
+    $this->travel(91)->days();
+    $this->artisan('owner:purge')->expectsOutputToContain('1 owner listings purged')->assertSuccessful();
+    $ref = ListingRef::query()->findOrFail(10000507);
+
+    expect([$ref->author_key, $ref->author_kind])->toBe([null, null])
+        ->and($ref->gone_at)->not->toBeNull();
+
+    OwnerListingPublished::dispatch($listing->id, 10000507, 'first');
+
+    expect(ListingRef::query()->findOrFail(10000507)->author_key)->toBeNull()
+        ->and(ListingRef::query()->findOrFail(10000507)->gone_at)->not->toBeNull();
+});
+
+it('retires the ref of a native listing erased with its owner', function (): void {
+    Storage::fake('erasure-ledger');
+    Storage::fake('public');
+    config(['erasure.subject_key' => ErasureFixtures::KEY, 'erasure.ledger_disk' => 'erasure-ledger']);
+    $listing = publishedNativeWithPhone(10000508);
+
+    app(ErasureService::class)->erase($listing->user()->firstOrFail(), 'bot');
+    $ref = ListingRef::query()->findOrFail(10000508);
+
+    expect(OwnerListing::query()->find($listing->id))->toBeNull()
+        ->and([$ref->author_key, $ref->author_kind])->toBe([null, null])
+        ->and($ref->gone_at)->not->toBeNull();
+});
+
+it('leaves a legacy number\'s ref alone on an erase event', function (): void {
+    ListingRef::query()->create(['listing_number' => 100201, 'author_key' => nativeOwnerKey(), 'author_kind' => 'phone', 'first_seen_at' => now(), 'last_seen_at' => now()]);
+
+    OwnerListingErased::dispatch('01JCK5V6Q4X3M0A7B8C9D0E1F2', 100201, 'purged');
+
+    expect(ListingRef::query()->findOrFail(100201)->author_key)->toBe(nativeOwnerKey());
 });

@@ -188,7 +188,8 @@ it('compares with the district median, else the city median, else not at all', f
 ]);
 
 it('answers the unlisted card of a listing out of the feed', function (array $columns): void {
-    $listing = nativeWithPhotos(OwnerListing::factory()->active()->withPhone()->create(['number' => 10000301, 'contact_mode' => ContactMode::Phone, ...$columns]));
+    $listing = nativeWithPhotos(OwnerListing::factory()->active()->withPhone()->create(['number' => 10000301, 'contact_mode' => ContactMode::Phone, 'pets' => true, ...$columns]));
+    HarvestedMedian::factory()->create(['value_usd' => 500]);
 
     $card = nativeCard($listing->number);
 
@@ -204,7 +205,11 @@ it('answers the unlisted card of a listing out of the feed', function (array $co
         ->and($card->facts)->toBe([])
         ->and($card->photoItems)->toBe([])
         ->and($card->preview->photosPreview)->toBe([])
-        ->and($card->hasPhone)->toBeFalse();
+        ->and($card->hasPhone)->toBeFalse()
+        ->and([$card->preview->floor, $card->preview->floorsTotal, $card->preview->petsOk])->toBe([null, null, false])
+        ->and([$card->priceHistory, $card->views, $card->authorCount, $card->contactMode])->toBe([[], 0, 0, null])
+        ->and([$card->geoRadiusM, $card->comparison, $card->owner->responseMinutes])->toBe([null, null, null])
+        ->and([$card->preview->medianDelta, $card->preview->marketTone])->toBe([null, null]);
 })->with([
     'paused' => [['status' => OwnerListingStatus::Paused]],
     'held' => [['held_at' => now()]],

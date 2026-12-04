@@ -15,8 +15,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
  * blocked-author step and WP-44's blocks, votes and personal lists work for a native number as for a legacy one, and a
  * block of the owner also hides the legacy listings filed under the same number's key.
  *
- * Queue `default`; an upsert by number, so a repeated or a late run changes nothing more. A listing that has no number,
- * is gone or has no phone author key files only its number and district (its author cannot be blocked).
+ * Queue `default`; an upsert by number, so a repeated or a late run changes nothing more. A listing erased or purged
+ * meanwhile is not filed again (`ForgetNativeListingRef` retired its row); one without a phone author key files only
+ * its number and district (its author cannot be blocked).
  */
 final class RememberNativeListingRef implements ShouldQueue
 {
@@ -31,7 +32,7 @@ final class RememberNativeListingRef implements ShouldQueue
         }
 
         $listing = OwnerListing::query()->where('id', $event->listingId)->where('number', $event->number)
-            ->first(['id', 'number', 'district_code', 'phone_author_key']);
+            ->whereNull('purged_at')->first(['id', 'number', 'district_code', 'phone_author_key']);
 
         if ($listing === null) {
             return;

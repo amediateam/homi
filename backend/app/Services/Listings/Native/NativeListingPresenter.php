@@ -27,7 +27,9 @@ use Illuminate\Support\Facades\Config;
  *   owner's number; the number itself is never read here.
  * - A row out of the feed (`paused`, `rented`, `removed`, held or withdrawn) gives the unlisted card: `status_text`
  *   «Снято с публикации», the title, price, deal and district, without description, landmark, point, centre distance,
- *   market, facts or photos, and `contact.has_phone: false`.
+ *   market, facts, photos, floor, pets, price history, views, the owner's listing count, response time or contact
+ *   mode, and `contact.has_phone: false` — a listing out of the feed tells no more than its title (security review of
+ *   WP-86: its numbers are sequential, so an unlisted card can be read by walking them).
  */
 final class NativeListingPresenter
 {
@@ -80,8 +82,8 @@ final class NativeListingPresenter
             'price' => $this->price($row, $view),
             'rooms' => $row->roomsCounted(),
             'area_total' => $row->areaM2,
-            'floor' => $row->floor,
-            'floors_total' => $row->floorsTotal,
+            'floor' => $listed ? $row->floor : null,
+            'floors_total' => $listed ? $row->floorsTotal : null,
             'district' => $district,
             'place' => null,
             'landmark' => $listed && $row->landmark !== null ? PhoneMasker::mask($row->landmark) : null,
@@ -96,7 +98,7 @@ final class NativeListingPresenter
                 'cover' => null,
             ],
             'has_video' => false,
-            'pets_ok' => $row->pets === true,
+            'pets_ok' => $listed && $row->pets === true,
             'is_owner' => true,
             'owner_verified' => true,
             'posted' => [
@@ -132,9 +134,9 @@ final class NativeListingPresenter
                     ->diffInDays($view->now->setTimezone('Asia/Tashkent')->startOfDay()),
                 'publications' => 1,
                 'channels' => 0,
-                'views' => $extras->views,
+                'views' => $listed ? $extras->views : 0,
             ],
-            'price_history' => $row->publishedAt === null ? [] : [[
+            'price_history' => ! $listed || $row->publishedAt === null ? [] : [[
                 'at' => $row->publishedAt->toIso8601String(),
                 'channel' => null,
                 'url' => null,
@@ -144,13 +146,13 @@ final class NativeListingPresenter
                 'change_pct' => null,
             ]],
             'geo_radius_m' => $listed && $row->shown !== null ? Config::integer('owner.geo_radius_m') : null,
-            'author' => ['kind' => 'phone', 'label' => self::t('listings.author', [], $view->locale), 'count' => $extras->authorCount],
+            'author' => ['kind' => 'phone', 'label' => self::t('listings.author', [], $view->locale), 'count' => $listed ? $extras->authorCount : 0],
             'owner_label' => null,
             'contact' => [
                 'has_phone' => $listed && $row->contactMode === ContactMode::Phone,
                 'contact_url' => null,
                 'contact_paid' => false,
-                'mode' => $row->contactMode->value,
+                'mode' => $listed ? $row->contactMode->value : null,
                 'request' => null,
             ],
             'summary' => null,
@@ -162,7 +164,7 @@ final class NativeListingPresenter
                 'tier' => 'self',
                 'mine' => false,
                 'listing_id' => null,
-                'response_minutes' => $extras->responseMinutes,
+                'response_minutes' => $listed ? $extras->responseMinutes : null,
                 'description' => $listed ? $row->description : null,
             ],
         ];

@@ -5,6 +5,7 @@ namespace App\Services\Personal;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Jobs\Listings\ResolveListingRef;
 use App\Models\ListingRef;
+use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
@@ -23,6 +24,10 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  *    duplicate answers its survivor), without channel and post unless `listing_refs` files that survivor as live, and
  *    `filed: false`. The caller writes its row and then calls `backfill()`, which queues `ResolveListingRef` — after the
  *    write, so the job finds the row (the `sync` queue of the tests runs it at once).
+ *
+ * A native number (WP-86) skips step 1: HOMI's own table answers at once, and only its card source knows whether the
+ * listing still has a card and whether `owner.public` is on, so a write on a purged native listing, or on any while
+ * the switch is off, is `404` although `listing_refs` files the number.
  *
  * A number below 1 is `404` without a query. A list delete never resolves through the source: it removes the caller's
  * rows under the asked number, its survivor and every number of the caller's rows merged into that survivor since
@@ -45,7 +50,7 @@ final readonly class ListingResolver
             throw new SourceNotFound('Listing not found.');
         }
 
-        $filed = $this->live($this->survivor($number));
+        $filed = ListingNumber::isNative($number) ? null : $this->live($this->survivor($number));
 
         if ($filed !== null) {
             return $filed;

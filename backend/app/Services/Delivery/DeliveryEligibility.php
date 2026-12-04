@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Listings\Contracts\OverlayData;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
+use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Radar\ChatReachability;
 use App\Services\Radar\RadarHideRuleService;
@@ -42,6 +43,9 @@ use Throwable;
  * | `hide_rule`        | a hide rule of the radar keeps the listing out (`HideRuleSet::excludes()`)                 |
  * | `listing_rented`   | HOMI's votes mark the listing as rented (`OverlayData::rentedByVotes()`, its kill switch included) |
  * | `listing_gone`     | `listing_refs` marks the listing withdrawn (`gone_at`: legacy answered `404` for it)       |
+ * |                    | — or, for a native number, it is not in the feed now (WP-86: paused, let, removed, held,   |
+ * |                    | withdrawn, purged, or `owner.public` off; `NativeListingSource::isListed()`), asked right  |
+ * |                    | after `listing_hidden`                                                                     |
  * | `listing_merged`   | `listing_refs` marks the listing merged into another (`merged_into`): a duplicate          |
  *
  * The item carries only the listing's number, channel and post, so the district code and the author key come from
@@ -147,6 +151,10 @@ final readonly class DeliveryEligibility
 
         if (HiddenListing::query()->where('user_id', $user->id)->where('listing_number', $listing->number)->exists()) {
             return 'listing_hidden';
+        }
+
+        if (ListingNumber::isNative($listing->number) && ! NativeListingSource::isListed($listing->number)) {
+            return 'listing_gone';
         }
 
         $ref = ListingRef::query()->find($listing->number);

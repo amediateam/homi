@@ -62,6 +62,16 @@ final class NativeListingSource
     }
 
     /**
+     * Whether a native number is in the feed now: public, `active`, neither held, withdrawn nor purged (one indexed
+     * query). WP-46's delivery check asks it, so a radar item planned before a pause, a hold or the switch-off does not
+     * leave.
+     */
+    public static function isListed(int $number): bool
+    {
+        return self::public() && self::listedQuery()->where('number', $number)->exists();
+    }
+
+    /**
      * The matching listings as previews, in the order of the sort (`FeedSortKey::precedes()`).
      *
      * @return list<ListingSummary>
@@ -133,11 +143,11 @@ final class NativeListingSource
     {
         $listing = $this->carded([$number])[$number] ?? throw new SourceNotFound('Listing not found.');
         $row = $this->row($listing, $listing->city === null ? null : MedianBook::for($listing->city, $listing->district_code, $listing->room ? 1 : (int) $listing->rooms));
-        $extras = new NativeCardExtras(
+        $extras = $listing->listed() ? new NativeCardExtras(
             views: OwnerStats::views($listing),
-            authorCount: $this->listed()->where('user_id', $listing->user_id)->count(),
+            authorCount: self::listedQuery()->where('user_id', $listing->user_id)->count(),
             responseMinutes: $this->responses->forOwnerId($listing->user_id),
-        );
+        ) : new NativeCardExtras(0, 0, null);
 
         return $this->presenter->details($row, $this->view($context, $listing->city, CarbonImmutable::now()), $extras);
     }
@@ -184,7 +194,7 @@ final class NativeListingSource
         }
 
         $cap = max(1, Config::integer('owner.merge.native_cap'));
-        $query = $this->listed()->select(NativeRow::COLUMNS)->where('city', $filters->city)
+        $query = self::listedQuery()->select(NativeRow::COLUMNS)->where('city', $filters->city)
             ->orderByDesc('published_at')->orderByDesc('number')->limit($cap + 1);
         $listings = ($photos ? $query->with('photos') : $query)->get();
 
@@ -208,7 +218,7 @@ final class NativeListingSource
     }
 
     /** @return Builder<OwnerListing> the listings in the feed */
-    private function listed(): Builder
+    private static function listedQuery(): Builder
     {
         return OwnerListing::query()->where('status', OwnerListingStatus::Active->value)->whereNotNull('number')
             ->whereNull('held_at')->whereNull('withdrawn_at')->whereNull('purged_at');

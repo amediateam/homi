@@ -2,12 +2,15 @@
 
 use App\Enums\ContactMode;
 use App\Enums\ListingSort;
+use App\Enums\OwnerListingStatus;
 use App\Models\ContactRequest;
+use App\Models\ListingRef;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\EnvOverride;
 use Tests\Support\LegacyFixtures;
 use Tests\Support\NativeListings;
 use Tests\Support\RequestFixtures;
@@ -119,4 +122,49 @@ it('keeps the owner\'s answer to a pending request working while the switch is o
 
     Sanctum::actingAs($this->owner, ['app:read', 'app:write']);
     $this->postJson("/api/v1/owner/requests/{$pending->id}/answer", ['action' => 'give'])->assertOk()->assertJsonPath('data.status', 'given');
+});
+
+it('reads OWNER_LISTINGS_PUBLIC fail-closed: blank, unset and the true words are on, anything else is off', function (?string $raw, bool $public): void {
+    expect(EnvOverride::with('OWNER_LISTINGS_PUBLIC', $raw, fn (): array => require config_path('owner.php'))['public'])->toBe($public);
+})->with([
+    'unset' => [null, true],
+    'blank' => ['', true],
+    'spaces' => ['  ', true],
+    'true' => ['true', true],
+    '1' => ['1', true],
+    'yes' => ['yes', true],
+    'on' => ['on', true],
+    'false' => ['false', false],
+    '(false)' => ['(false)', false],
+    '0' => ['0', false],
+    'off' => ['off', false],
+    'no' => ['no', false],
+    'False with a space' => ['False ', false],
+    'a typo' => ['ture', false],
+]);
+
+it('refuses a personal write on a native number with 404 while the switch is off or once the listing is purged, though listing_refs files it', function (string $write): void {
+    $listing = NativeListings::publish(['number' => 10000611]);
+    ListingRef::query()->create(['listing_number' => 10000611, 'first_seen_at' => now(), 'last_seen_at' => now()]);
+    Sanctum::actingAs(User::factory()->create(), ['app:read', 'app:write']);
+    [$method, $path] = explode(' ', $write);
+
+    config(['owner.public' => false]);
+    $this->json($method, $path)->assertNotFound()->assertJsonPath('code', 'not_found');
+
+    config(['owner.public' => true]);
+    $listing->forceFill(['status' => OwnerListingStatus::Removed, 'purged_at' => now()])->save();
+    $this->json($method, $path)->assertNotFound()->assertJsonPath('code', 'not_found');
+})->with([
+    'favourite' => 'PUT /api/v1/favorites/10000611',
+    'hide' => 'PUT /api/v1/hidden/listings/10000611',
+    'block the author' => 'PUT /api/v1/listings/10000611/blocked-author',
+]);
+
+it('accepts a personal write on a listed native number', function (): void {
+    NativeListings::publish(['number' => 10000612]);
+    Sanctum::actingAs(User::factory()->create(), ['app:read', 'app:write']);
+
+    $this->putJson('/api/v1/favorites/10000612')->assertSuccessful();
+    $this->putJson('/api/v1/hidden/listings/10000612')->assertSuccessful();
 });

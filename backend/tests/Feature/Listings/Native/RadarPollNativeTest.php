@@ -1,12 +1,15 @@
 <?php
 
 use App\Enums\ListingSort;
+use App\Enums\OwnerListingStatus;
 use App\Events\Delivery\DeliveryDue;
 use App\Jobs\Radar\PollFilterSet;
 use App\Models\OwnerListing;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
+use App\Services\Delivery\DeliveryEligibility;
+use App\Services\Listings\ListingPointer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -99,3 +102,21 @@ it('does not plan a native listing while owner.public is off, and plans it once 
     pollNativeSet($this->set);
     expect(nativePlanned())->toBe([10000704]);
 });
+
+it('lets a planned native item leave only while its listing is in the feed and the switch is on', function (string $change): void {
+    $listing = NativeListings::publish(['number' => 10000702]);
+    $user = $this->radar->user()->firstOrFail();
+    $eligible = fn (): ?string => app(DeliveryEligibility::class)->check($user, $this->radar, new ListingPointer(10000702, null, null));
+
+    expect($eligible())->toBeNull();
+
+    match ($change) {
+        'paused' => $listing->forceFill(['status' => OwnerListingStatus::Paused])->save(),
+        'held' => $listing->forceFill(['held_at' => now()])->save(),
+        'withdrawn' => $listing->forceFill(['withdrawn_at' => now()])->save(),
+        'purged' => $listing->forceFill(['status' => OwnerListingStatus::Removed, 'purged_at' => now()])->save(),
+        'switch off' => config(['owner.public' => false]),
+    };
+
+    expect($eligible())->toBe('listing_gone');
+})->with(['paused', 'held', 'withdrawn', 'purged', 'switch off']);
