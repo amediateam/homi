@@ -472,8 +472,11 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
   state — `given` on a listing full for the day or held, `cancelled` on a let flat, `declined` where he was marked —
   and step 4 applies to new requests only. Step 4 runs before step 3, so a listing out of the feed answers
   `request_closed` whatever its contact mode and does not tell that mode. The write takes an advisory lock on the
-  **seeker** (`pg_advisory_xact_lock`, wider than the pair the spec names), then the owner listing's row lock — the
-  lock `OwnerStatuses` takes for «Сдано» — and repeats steps 5, 4, 3, 6 and the limits (`check(fresh: true)`, from the
+  **seeker** (`pg_advisory_xact_lock`, wider than the pair the spec names), then the owner's and the seeker's account
+  rows `FOR KEY SHARE` (the lock the new row's foreign keys take anyway, taken first in the cabinet's order — account
+  before listing, as `OwnerPublisher`, `PhoneWindow` and the erasure lock — so the owner's phone request cannot
+  deadlock with it, `tests/Pgsql/Requests/RequestLockOrderTest`), then the owner listing's row lock — the lock
+  `OwnerStatuses` takes for «Сдано» — and repeats steps 5, 4, 3, 6 and the limits (`check(fresh: true)`, from the
   table, not the memo) before it inserts. So one seeker's requests on two listings cannot pass his limits together;
   two on one listing give `201` and `200`; the requests of different seekers on one listing take its daily cap one
   after the other, so the cap is exact; and a request cannot slip past a concurrent «Сдано» or realtor mark
@@ -500,7 +503,14 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
   write of `refusal_sent_at` (a column added for it) lets one send. A `reason_agent` straight from `pending` queues it
   after the same `undo_minutes` as a decline, though no undo is possible, so the timing does not tell the seeker why
   (DEC-85); a `late` mark refuses nothing (the seeker had the number). An `undo` back to `pending` on a listing let
-  meanwhile ends `cancelled` with `closed_at` and `RequestsCancelledByRent`, as «Сдано» would have left it. The
+  meanwhile ends `cancelled` with `closed_at` and `RequestsCancelledByRent`, as «Сдано» would have left it; an answer
+  takes a shared lock on its owner listing's row before the request's row (listing before request, the order of
+  «Сдано», of a new request and of the owner's erasure), so an undo and a concurrent «Сдано» take turns. A
+  `FinalizeDecline` that runs while the undo window is still open (a worker's clock ahead, a retry, a run by hand) is
+  released until the window's end, and an undo clears `refusal_sent_at`; the claim is written before
+  `RequestDeclined`, so WP-89's listener must be queued (a synchronous listener that throws would lose the refusal).
+  After an undo that ends `cancelled`, `RequestsCancelledByRent` comes before `RequestAnswered(undo)`: WP-89 sends one
+  message for it, the let flat's. The
   warning of a seeker marked by three owners is logged once: only a mark that adds an `owner_seeker_blocks` row checks
   the count. A `give` is disclosed and told to the seeker (WP-89) at once, so an `undo` of it within ten minutes closes
   the number from then on but cannot take back a number already read — the spec's table, kept.
@@ -522,9 +532,10 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
   required argument of `ContactDisclosed`.
 - **Texts.** The owner sees the seeker's first name through `PhoneMasker` as well as `message` and `move_in` (the
   name is free text the seeker controls); `message` and `move_in` lose the characters `SeekerFirstName` removes from
-  the name (control characters but line breaks and tabs, format, private-use and surrogate code points) before they
-  are stored, so a number between zero-width characters is masked and no bidirectional override reaches the owner or
-  WP-89's messages. The reason an operator types for `requests:block` goes through `PhoneMasker` before it is stored
+  the name (control characters but line breaks and tabs, format, private-use and surrogate code points; a zero-width
+  joiner only where no symbol follows it, so emoji sequences stay whole) before they are stored, so a number between
+  zero-width characters is masked and no bidirectional override reaches the owner or WP-89's messages; invalid UTF-8
+  is replaced by `?` first, so a broken byte does not empty the text. The reason an operator types for `requests:block` goes through `PhoneMasker` before it is stored
   or logged; `owner_seeker_blocks` and `request_blocks` join `PersonalWrites::TABLES`, and Telescope keeps no cache
   entry of `requests:<user id>` or `requests:response:<id>`. A warning of a limiter whose cache store is down is rate-
   limited by the process's own clock as well. The stub answer (`StubOwner::answer()`) leaves `can_undo` as the native
@@ -543,7 +554,9 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
 - **Kept**: no seeders for the three models (the repository seeds only `Source` and user settings, as WP-84); the
   service failures are described in prose, not `@throws` tags, which the OpenAPI export reads as answers; the rent
   listener runs in the owner's request (a failure leaves the requests to expire, nothing retries it); an unknown
-  legacy number answers `409 request_closed` until WP-87.
+  legacy number answers `409 request_closed` until WP-87; the card of a `phone`-mode listing still says
+  `contact.has_phone: true` to a seeker its owner marked, whose disclosure then answers `404` as for a let flat (the
+  overlay reads no block; whether the button should hide is a product question).
 - **For WP-87**: `contact_requests.owner_listing_id` and `owner_id` are not nullable, so the relayed legacy requests
   the spec puts "in the same table" need a migration of their own there.
 - **Open (the developer's decision, recorded in the PR)**: an erasure deletes `request_blocks` and
