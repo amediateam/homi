@@ -178,6 +178,14 @@ final readonly class NativeOwnerStubs
         return self::sourced(new OwnerListingResource($this->owner->status($id, $status, $context)));
     }
 
+    /** `PUT /owner/waitlist`: `204`, nothing stored. */
+    public function waitlist(Request $request): Response
+    {
+        $this->stubs->check($request);
+
+        return response()->noContent();
+    }
+
     /** `GET /owner/place`. */
     public function place(OwnerPlaceRequest $request): JsonResponse
     {

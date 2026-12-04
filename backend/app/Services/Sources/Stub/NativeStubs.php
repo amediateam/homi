@@ -173,6 +173,7 @@ final readonly class NativeStubs
         'api.v1.owner.listings.phone-request' => [NativeOwnerStubs::class, 'phoneRequest'],
         'api.v1.owner.listings.publish' => [NativeOwnerStubs::class, 'publish'],
         'api.v1.owner.listings.status' => [NativeOwnerStubs::class, 'status'],
+        'api.v1.owner.waitlist.update' => [NativeOwnerStubs::class, 'waitlist'],
     ];
 
     public function __construct(private Container $container) {}
