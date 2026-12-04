@@ -55,7 +55,7 @@ final readonly class NativeRow
 
     /** The columns `from()` reads: never `location`, `phone` or `phone_author_key`. */
     public const array COLUMNS = [
-        'id', 'user_id', 'number', 'status', 'held_at', 'withdrawn_at', 'purged_at', 'photo_token', 'published_at',
+        'id', 'user_id', 'number', 'status', 'held_at', 'withdrawn_at', 'purged_at', 'photo_token', 'photo_set', 'published_at',
         'city', 'district_code', 'landmark', 'shown_location', 'room', 'rooms', 'floor', 'floors_total', 'area_m2', 'price',
         'currency', 'price_usd', 'renovation', 'furniture', 'pets', 'tenants', 'description', 'contact_mode',
     ];
