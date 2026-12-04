@@ -66,7 +66,7 @@ final class OwnerPublisher
 
         $this->assertComplete($locked);
 
-        if ($locked->phone === null) {
+        if (! $locked->hasPhone()) {
             throw new OwnerPhoneRequired;
         }
 

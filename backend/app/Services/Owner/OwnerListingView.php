@@ -43,7 +43,7 @@ final class OwnerListingView
             form: self::form($listing),
             stats: $this->stats->for($listing),
             contactMode: $listing->contact_mode,
-            phoneSet: $listing->phone !== null,
+            phoneSet: $listing->hasPhone(),
             phoneDisplay: $listing->phoneForOwnerView(),
             phoneError: $listing->phone_error,
             rejectReason: $listing->reject_reason,

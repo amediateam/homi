@@ -106,6 +106,12 @@ class OwnerListing extends Model
         return (string) Str::ulid();
     }
 
+    /** Whether a confirmed number is stored; its digits are not read. */
+    public function hasPhone(): bool
+    {
+        return $this->phone !== null;
+    }
+
     /** The owner's own number in display form, `+998 90 123-45-67`, for the owner listing object only (DEC-72). */
     public function phoneForOwnerView(): ?string
     {
