@@ -862,6 +862,56 @@ rounds), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image 
   listing, a media deletion without the owner-photo check, a private media record without `ensureStored()`, no
   release of a refused upload's key.
 
+### Part B
+
+Part B is built on `feat/wp-84b-owner-listings`, stacked on part A, after the shared-file PR #157
+(`OWNER_MODERATOR_IDS`). Every owner method is native now; the WP-80 stub bodies of contact mode, phone request,
+publish, status, the waitlist and demand moved unchanged to `NativeOwnerStubs` (`sources.native_stubs`, the e2e suite
+unaffected). The requests are WP-85's. Points decided in the code (rule 6):
+
+- **The number inside `OwnerPhone`.** The object keeps its digits XOR-masked with a 32-byte mask drawn once per process,
+  so not even `print_r()`, `var_export()` or a heap dump of the object shows them; every string form is `[hidden]`.
+  `PhoneWindow::accept(int $senderTelegramId, int $contactUserId, OwnerPhone $phone)` takes the contact's number
+  already wrapped (`OwnerPhone::fromContact()`), so a trace with arguments shows no digits. The null checks read
+  `OwnerListing::hasPhone()`. Besides the two read paths, `reveal()` is called by the cast (the write), `PhoneWindow`
+  and `owner:deny-phone` (the author key) and `OwnerPhone` itself; `PhoneLeakTest` pins every read of a `phone`
+  property or key and every `reveal(` call in `app/` to its reviewed list, so a new one fails until it is reviewed.
+- **A refused new number of a published listing** (denied or over the limit) keeps the old number, its key and its
+  consent: the listing is not rejected, it stays as it was; a draft's refused number rejects the draft. The window is
+  refused (`OwnerListingLocked`) for a held, withdrawn, gone or rejected listing.
+- **The consent version** is `owner.consent_version` (`2026-12-04`), stored with the number; raise it in the PR that
+  changes the privacy text of the phone step (WP-81, DEC-87).
+- **Publish** answers a deny-list rejection after its commit (`status: rejected`, `reject_reason: denied` stay stored);
+  the other refusals roll back. The realtor signal holds instead of publishing (`paused`, `check_agent`, the counts in
+  `owner_check_results`, a `system` entry in `owner_moderation_actions`); the number is drawn either way.
+- **Votes** (DEC-112): `VoteService::report()` raises `App\Events\Personal\VoteThresholdCrossed` (number, kind,
+  voters, weight; `ShouldDispatchAfterCommit`) when a recount crosses a kind's threshold; the listener
+  `HoldOwnerListingByVotes` holds a native number only (`votes_rented`, `votes_agent`, `votes_fraud`, the counts as
+  evidence). A legacy number raises the event and nothing is held.
+- **Moderation**: `owner:hold`, `owner:release`, `owner:withdraw` (by number or ULID, `--by=` required) and
+  `owner:deny-phone` (a listing, or numbers on `--stdin`); each writes `owner_moderation_actions` with `system_user`
+  (`app` in HTTP and the tests, else `SUDO_USER` or the process owner). `owner:remind-holds` runs hourly on one server.
+- **The waitlist** is open while the switch is off (it is no content write); `GET /me`'s `owner` comes from
+  `OwnerSummary` (`has_listings` counts drafts), `pending` stays `0` until WP-85.
+- **Stats** (`OwnerStats`): `opened`, `favorites` and `sent` count rows by the native number. No index of
+  `listing_views`, `favorites` or `radar_deliveries` leads with the number, so `…100007_add_native_number_indexes`
+  adds partial indexes on PostgreSQL (`listing_number >= 10000000`), and the counts repeat that predicate as a literal
+  so a plan for a bound number uses them. `daily` is seven values, oldest first, today (Asia/Tashkent) last;
+  `ViewRecorder` adds today's open of a native card (not while `sources.native_stubs` is on).
+- **Retention** (`OwnerRetention`, `owner:purge` daily at 04:45 Tashkent): the 180-day rule deletes rejected listings as
+  well as drafts (a rejected listing never leaves the feed, so the 90-day purge would never reach its number). The
+  purge also clears `paused_edits`, `phone_error` and the photo token and set. `owner_listing_opens` and
+  `owner_check_results` stay with a purged listing (counts only) and go with its row. The ledger hash is
+  `SubjectKey::hashValue()` of the ULID; without a usable `ERASURE_SUBJECT_KEY` outside `local`/`testing` the purge
+  refuses to run and `DELETE /owner/listings/{id}` answers `503 source_unavailable` (an unrecorded deletion would come
+  back with a restore). `privacy:replay-erasures` replays `owner_listing` entries after the users: `delete` deletes
+  the listing again, `purge` purges it again, and a listing the restored copy still shows in the feed is taken out
+  (`status: removed`) as it is purged. A replay writes no object and raises no event.
+- **The erasure** raises `OwnerListingWithdrawn` (`removed`) for a listing in the feed and `OwnerListingErased`
+  (`erased`) for every numbered listing, after the commit.
+- **Kept as is**: the `owner_moderation_actions` trigger refuses `UPDATE` and `DELETE` per row; `TRUNCATE` (the Pgsql
+  suite's truncation) is not refused.
+
 ## Handoff
 
 ### Part A — production track (item 1 before the deploy that carries part A; the rest before `OWNER_CABINET_ENABLED`)
@@ -888,6 +938,18 @@ rounds), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image 
    or `media.max_pixels` comes down (about 24 MP) in a shared-file PR; otherwise such an upload is a fatal error, not
    a clean `422`.
 
-### Part B
+### Part B — production track (item 1 with the deploy that carries part B; the rest before `OWNER_CABINET_ENABLED`)
 
-Empty.
+1. **Seven migrations**: `2026_12_04_100001_add_phone_columns_to_owner_listings_table`, `…100002_create_owner_waitlist_table`,
+   `…100003_create_owner_phone_denials_table`, `…100004_create_owner_moderation_actions_table` (with its PL/pgSQL
+   trigger), `…100005_create_owner_check_results_table`, `…100006_create_harvested_medians_table`,
+   `…100007_add_native_number_indexes` (three partial indexes, `CREATE INDEX` without `CONCURRENTLY`: a short write
+   lock on `listing_views`, `favorites` and `radar_deliveries`, small while the cabinet is off).
+2. **`OWNER_MODERATOR_IDS`** per environment (#157); blank tells nobody.
+3. **`ERASURE_SUBJECT_KEY`** must be set (WP-47) before the cabinet opens: without it `owner:purge` refuses and an
+   owner's draft delete answers `503`.
+4. **Scheduler**: `owner:remind-holds` hourly, `owner:purge` daily at 04:45 and `owner:reprice` daily at 05:00
+   (Asia/Tashkent), all on one server; the scheduler already runs every minute (WP-46).
+5. **Restore procedure**: `privacy:replay-erasures --since=<the dump's time>` now also deletes and purges the owner
+   listings of the ledger; it still exits non-zero on an entry it cannot replay.
+6. **Queue**: `HarvestMedian` runs on `default`; no new supervisor.
