@@ -3,32 +3,30 @@
 namespace App\Http\Controllers\Api\V1\Owner;
 
 use App\Enums\SourceDriver;
-use App\Exceptions\Owner\OwnerLimitReached;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerListingRequest;
 use App\Http\Resources\Api\V1\OwnerListingResource;
 use App\Http\Resources\Api\V1\OwnerListingsResource;
-use App\Services\Sources\Stub\StubOwner;
-use App\Services\Sources\Stub\StubResponder;
+use App\Models\OwnerListing;
+use App\Services\Owner\OwnerListingService;
+use App\Services\Owner\OwnerListingView;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Config;
 
 /**
- * The owner's listings on stubs (WP-80; real from WP-84): the list, a new draft, the listing, a change of its form and
- * the delete of a draft or a rejected listing. Scenarios: `owner_empty`, `owner_returning` (list, store),
- * `owner_limit`, `owner_disabled` (store, update), `phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_*`,
- * `held_check` (show), `listing_locked` (update, delete).
+ * The owner's listings (WP-80; native since WP-84): the list, a new draft, the listing, a change of its form and the
+ * delete of a draft or a rejected listing. Every query is scoped to the caller, so another user's id is `404`
+ * (SEC-REQ-014). The stub bodies of WP-80 answer from `NativeOwnerStubs` while `sources.native_stubs` is on.
  */
 class OwnerListingController extends ApiController
 {
-    public function __construct(private readonly StubResponder $stubs, private readonly StubOwner $owner) {}
+    public function __construct(private readonly OwnerListingService $listings, private readonly OwnerListingView $view) {}
 
     /** `GET /owner/listings`: every listing of the caller, drafts and history included, newest first. */
     public function index(Request $request): JsonResponse
     {
-        return $this->sourced(new OwnerListingsResource($this->owner->listings($this->stubs->check($request))), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingsResource($this->view->all($this->signedInUser($request))), SourceDriver::Native);
     }
 
     /**
@@ -37,47 +35,41 @@ class OwnerListingController extends ApiController
      */
     public function store(Request $request): JsonResponse
     {
-        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled', 'owner_limit']));
+        [$draft, $created] = $this->listings->draft($this->signedInUser($request));
+        $resource = new OwnerListingResource($this->view->one($draft->load('photos')));
 
-        if ($context->scenario === 'owner_empty' || $context->scenario === 'owner_returning') {
-            return $this->sourced(new OwnerListingResource($this->owner->newDraft('tashkent')), SourceDriver::Stub, status: 201);
+        if (! $created) {
+            return $this->sourced($resource, SourceDriver::Native);
         }
 
-        $listings = $this->owner->listings($context);
-
-        foreach ($listings->items as $item) {
-            if ($item->id === StubOwner::UNTOUCHED_DRAFT) {
-                return $this->sourced(new OwnerListingResource($item), SourceDriver::Stub);
-            }
-        }
-
-        if (! $listings->canAdd) {
-            throw new OwnerLimitReached('account', Config::integer('owner.limits.listings'));
-        }
-
-        return $this->sourced(new OwnerListingResource($this->owner->newDraft('tashkent')), SourceDriver::Stub, status: 201);
+        return $this->sourced($resource, SourceDriver::Native, status: 201);
     }
 
     /** `GET /owner/listings/{id}`: also the phone poll; with the owner's writes the only answer with the true point. */
     public function show(Request $request, string $id): JsonResponse
     {
-        return $this->sourced(new OwnerListingResource($this->owner->find($id, $this->stubs->check($request))), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($this->view->one($this->own($request, $id)->load('photos'))), SourceDriver::Native);
     }
 
     /** `PATCH /owner/listings/{id}`: the changed form keys; a published listing changes at once (DEC-80). */
     public function update(UpdateOwnerListingRequest $request, string $id): JsonResponse
     {
-        $this->owner->entry($id);
-        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
+        $listing = $this->listings->update($this->own($request, $id), $request->changes());
 
-        return $this->sourced(new OwnerListingResource($this->owner->update($id, $request->changes(), $context)), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($this->view->one($listing->load('photos'))), SourceDriver::Native);
     }
 
     /** `DELETE /owner/listings/{id}`: a draft or a rejected listing (DEV-056); anything else is locked. */
     public function destroy(Request $request, string $id): Response
     {
-        $this->owner->destroy($id, $this->stubs->check($request));
+        $this->listings->destroy($this->own($request, $id));
 
         return response()->noContent();
+    }
+
+    /** The caller's listing; another user's or a missing one is `404 not_found`. */
+    private function own(Request $request, string $id): OwnerListing
+    {
+        return OwnerListing::query()->whereBelongsTo($this->signedInUser($request))->findOrFail($id);
     }
 }

@@ -120,7 +120,7 @@ final class GeoLoadBoundaries extends Command
             $features[] = [
                 'kind' => $kind,
                 'code' => $code,
-                'city_code' => $kind === GeoBoundary::DISTRICT && is_string($cityCode) ? $cityCode : null,
+                'city_code' => $kind === GeoBoundary::DISTRICT ? $cityCode : null,
                 'geometry' => json_encode($geometry, JSON_THROW_ON_ERROR),
             ];
         }

@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Services\Owner;
+
+use App\Enums\MediaVisibility;
+use App\Models\MediaFile;
+use App\Models\OwnerListingPhoto;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * The originals of the owner photos on the private disk (WP-84, "Photos"; SEC-REQ-016). Identical uploads share one
+ * original (`originals/{sha256}.{ext}`, `HashedUploader`), with the media module's private files too, so an
+ * `owner_listing_photos` row is a reference, not the object. An original is deleted only when no owner photo and no
+ * `media_files` row names its key, checked under a lock on the key (a PostgreSQL advisory lock for the transaction;
+ * SQLite runs one writer) after the commit that deleted the reference; an upload takes the same lock before it records
+ * its reference and stores the object again if a deletion took it meanwhile.
+ */
+final class OwnerOriginals
+{
+    /** Takes the lock of `$key` until the current transaction ends. */
+    public function lock(string $key): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 84))', ['owner-original:'.$key]);
+        }
+    }
+
+    /** Whether an owner photo or a private media file names the key. */
+    public function referenced(string $key): bool
+    {
+        return OwnerListingPhoto::query()->where('original_path', $key)->exists()
+            || MediaFile::query()->where('disk', MediaVisibility::Private->disk())->where('key', $key)->exists();
+    }
+
+    /**
+     * After the commit, deletes each original that no reference names any more.
+     *
+     * @param  array<int, string|null>  $keys
+     */
+    public function releaseLater(array $keys): void
+    {
+        $keys = array_values(array_unique(array_filter($keys, is_string(...))));
+
+        if ($keys === []) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($keys): void {
+            foreach ($keys as $key) {
+                DB::transaction(function () use ($key): void {
+                    $this->lock($key);
+
+                    if (! $this->referenced($key)) {
+                        Storage::disk(MediaVisibility::Private->disk())->delete($key);
+                    }
+                });
+            }
+        });
+    }
+}

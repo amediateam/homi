@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Privacy\Erasers\OwnerListingEraser;
 use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 
 /*
@@ -67,6 +68,7 @@ return [
         'personal_access_tokens' => ['strategy' => 'tokens'],
         'media_file_references' => ['strategy' => 'references'],
         'telegram_updates' => ['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class],
+        'owner_listings' => ['strategy' => 'custom', 'callback' => OwnerListingEraser::class],
         'users' => ['strategy' => 'last'],
     ],
 

@@ -37,10 +37,6 @@ final class GeoPointCast implements CastsAttributes
             return null;
         }
 
-        if (! $value instanceof GeoPoint) {
-            throw new InvalidArgumentException("The point of [{$key}] must be a GeoPoint.");
-        }
-
         return self::ewkt($value);
     }
 

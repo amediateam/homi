@@ -7,6 +7,8 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function (): void {
     Sanctum::actingAs(User::factory()->create(), ['app:read', 'app:write']);
+    // The stub answers of WP-80 come from `NativeOwnerStubs` since WP-84 replaced the controllers' bodies.
+    config(['sources.native_stubs' => true]);
 });
 
 it('publish refuses a rejected listing with its reason, and publishes the complete draft once its number is confirmed', function (): void {
