@@ -507,7 +507,9 @@ contract does not move. Points decided in the code (rule 6), each with its test:
 Integrator's checks on the branch head: the full SQLite suite (only `ExampleTest` red, no Vite manifest in a
 worktree), the same suite on PostgreSQL `homi_test`, `--testsuite=Pgsql --fail-on-skipped`, PHPStan level 7, Pint,
 `composer openapi:check` after `migrate:fresh`, `scripts/migration/collect_ids.py --check`, and mutations of the slice
-boundary, the keyless-legacy rule, the shown point, the public switch and the native routing (each turned a test red).
+boundary, the legacy slice position, the keyless-legacy rule, the shown point (selecting and reading `location`), the
+public switch of the candidates and of the cards, and the native routing of the card and the contact (each turned a
+test red); `NativeRowColumnsTest` pins that the true point and the number are never selected.
 The local walk of step 10 (the Mini App on the legacy driver with two native listings) was **not** done: the
 developer's database `homi_db` is not migrated by an agent (its migrations are pending), so the end-to-end check waits for
 staging.
