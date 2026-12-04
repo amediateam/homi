@@ -1,0 +1,177 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "country",
+    "code": "uz"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       56.0,
+       37.0
+      ],
+      [
+       74.0,
+       37.0
+      ],
+      [
+       74.0,
+       46.0
+      ],
+      [
+       56.0,
+       46.0
+      ],
+      [
+       56.0,
+       37.0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "city",
+    "code": "tashkent"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       69.1,
+       41.2
+      ],
+      [
+       69.45,
+       41.2
+      ],
+      [
+       69.45,
+       41.42
+      ],
+      [
+       69.1,
+       41.42
+      ],
+      [
+       69.1,
+       41.2
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "district",
+    "code": "chilonzor",
+    "city_code": "tashkent"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       69.15,
+       41.25
+      ],
+      [
+       69.24,
+       41.25
+      ],
+      [
+       69.24,
+       41.31
+      ],
+      [
+       69.15,
+       41.31
+      ],
+      [
+       69.15,
+       41.25
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "district",
+    "code": "yunusobod",
+    "city_code": "tashkent"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       69.26,
+       41.33
+      ],
+      [
+       69.35,
+       41.33
+      ],
+      [
+       69.35,
+       41.4
+      ],
+      [
+       69.26,
+       41.4
+      ],
+      [
+       69.26,
+       41.33
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "city",
+    "code": "andijan"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       72.3,
+       40.74
+      ],
+      [
+       72.4,
+       40.74
+      ],
+      [
+       72.4,
+       40.82
+      ],
+      [
+       72.3,
+       40.82
+      ],
+      [
+       72.3,
+       40.74
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
