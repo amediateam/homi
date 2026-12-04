@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-04 (WP-90 catch-up merged as #153 `2bb4d44`; WP-47 action log #149 `ec38878`; intakes #150, #151; WP-84 started, PR #154 open)
+updated: 2026-12-04 (WP-84 owner listings native merged as #156 `22c13ad` and #158 `3b4e4df`, env keys #154, #157; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`; intakes #150, #151)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -204,6 +204,24 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     minute, never offline); PostHog drops `ResizeObserver loop` exceptions.
   - **Checks:** CI on `a4d3adb2` green (ci, e2e 33m31s); app unit tests 4 527 passed locally; local e2e not run (the
     local `homi_db` lacks the WP-46/47 migrations, so `/bff/session` answers 502).
+
+- **WP-84 (part A merged as #156 `22c13ad`, part B as #158 `3b4e4df`, 2026-12-04; env keys #154, #157; not
+  deployed):** every `/owner/*` method is native (the WP-80 stub bodies stay in `NativeOwnerStubs` while
+  `sources.native_stubs` is on, as in the e2e suite). Twelve additive migrations (part A: `owner_listings` with
+  `geography(Point,4326)` points and the number sequence from 10 000 000, `owner_listing_photos`,
+  `owner_listing_opens`, `geo_boundaries`, PostGIS; part B: the phone columns, `owner_waitlist`,
+  `owner_phone_denials`, `owner_moderation_actions` with an append-only trigger, `owner_check_results`,
+  `harvested_medians`, partial indexes on native numbers). The specification's "As built" lists the choices.
+  - **Services (`App\Services\Owner`):** `OwnerListingService`, `OwnerPhotoService` (originals under a key lock,
+    public copies by `WritePublicPhotos`), `ShownPoint`, `PostgisPlaceLookup`, `OwnerPhone` (masked digits,
+    `[hidden]`), `PhoneWindow`, `OwnerPublisher` / `OwnerChecks` (locks: the number's key, the account, then
+    listings by id), `OwnerStatuses`, `OwnerModeration` and the `owner:hold|release|withdraw|deny-phone|remind-holds`
+    commands, `OwnerSummary`, `OwnerStats`, `MedianBook` / `MarketVerdict` / `DemandMatcher` / `DemandEstimator`
+    (`HarvestMedian` on `LegacyCardFetched`), `OwnerRetention` (`owner:purge` 04:45, `owner:reprice` 05:00 Tashkent),
+    the erasure-ledger kinds `owner_listing` `delete` / `purge` replayed by `privacy:replay-erasures`.
+  - **Checks on `a456accc`:** CI green (ci 5m47s, e2e 44m45s); locally SQLite 4 988 of 5 073 (84 skipped,
+    `ExampleTest` only red: no Vite manifest in a worktree), PostgreSQL 5 072 of 5 073, `--testsuite=Pgsql` 84,
+    PHPStan 0, `openapi:check` exit 0 (the contract did not move).
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
