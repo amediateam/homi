@@ -73,7 +73,7 @@ it('names every missing part, an implausible rent among them', function (): void
     publishOwn($draft)->assertUnprocessable()->assertJsonValidationErrors(['city', 'place', 'rooms', 'price', 'photos']);
 });
 
-it('asks for the number before anything else is checked', function (): void {
+it('asks for the number of a complete draft before the limits and the point are checked', function (): void {
     $draft = publishableDraft($this->user);
     $draft->forceFill(['phone' => null, 'phone_author_key' => null])->save();
 

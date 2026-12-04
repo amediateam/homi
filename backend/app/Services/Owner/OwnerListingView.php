@@ -3,6 +3,7 @@
 namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
+use App\Enums\OwnerListingStatus;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\User;
@@ -34,7 +35,7 @@ final class OwnerListingView
         return new OwnerListingData(
             id: $listing->id,
             number: $listing->number,
-            status: $listing->status,
+            status: $listing->held_at !== null && in_array($listing->status->value, OwnerListing::COUNTED, true) ? OwnerListingStatus::Paused : $listing->status,
             withdrawn: $listing->withdrawn_at !== null,
             held: $listing->held_at !== null,
             holdReason: $listing->hold_reason,

@@ -7,7 +7,8 @@
 | `enabled`: the switch of DEC-81. While it is off the cabinet's content is frozen (`403 owner_disabled`) and every
 | way down stays open; `GET /api/v1/reference` reports it as `owner_enabled`. The servers leave
 | OWNER_CABINET_ENABLED unset until DEC-81's gates; the local stack and the tests set it to true.
-| `allowed_ids`: Telegram ids allowed to create, request a phone and publish while it is set (WP-84).
+| `allowed_ids`: Telegram ids allowed to create, request a phone and publish while it is set (WP-84), split by commas
+| or spaces; a value that is set but holds no valid id refuses everybody (`[0]`) rather than opening the cabinet.
 | `public`: native listings in the feed (WP-86); only `false` turns it off — a blank value reads as `''`, which a
 | boolean cast would turn off too.
 | `renovations`: the cabinet's renovation codes with a name per locale, until legacy's `owner` list is known.
@@ -33,7 +34,11 @@
 
 return [
     'enabled' => (bool) env('OWNER_CABINET_ENABLED', false),
-    'allowed_ids' => array_values(array_map('intval', array_filter(array_map('trim', explode(',', (string) env('OWNER_CABINET_ALLOWED_IDS', ''))), static fn (string $id): bool => ctype_digit($id)))),
+    'allowed_ids' => (static function (string $raw): array {
+        $ids = array_values(array_map('intval', array_filter(preg_split('/[\s,;]+/', $raw) ?: [], static fn (string $id): bool => ctype_digit($id) && $id !== str_repeat('0', strlen($id)))));
+
+        return trim($raw) !== '' && $ids === [] ? [0] : $ids;
+    })((string) env('OWNER_CABINET_ALLOWED_IDS', '')),
     'public' => env('OWNER_LISTINGS_PUBLIC') !== false,
     'limits' => [
         'listings' => 2,
@@ -59,7 +64,7 @@ return [
     ],
     'phone_window_minutes' => 10,
     'consent_version' => '2026-12-04',
-    'moderator_ids' => array_values(array_map('intval', array_filter(array_map('trim', explode(',', (string) env('OWNER_MODERATOR_IDS', '')))))),
+    'moderator_ids' => array_values(array_map('intval', array_filter(preg_split('/[\s,;]+/', (string) env('OWNER_MODERATOR_IDS', '')) ?: [], static fn (string $id): bool => ctype_digit($id)))),
     'checks' => [
         'agent' => true,
         'agent_min_numbers' => 3,

@@ -25,6 +25,7 @@ class OwnerDemandController extends ApiController
             $request->boolean('room'),
             $request->filled('price') ? $request->integer('price') : null,
             $request->enum('currency', Currency::class) ?? Currency::Usd,
+            $this->signedInUser($request)->id,
         );
 
         return $this->sourced(new OwnerDemandResource($answer), SourceDriver::Native);

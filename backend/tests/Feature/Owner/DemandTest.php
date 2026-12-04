@@ -4,6 +4,7 @@ use App\Models\HarvestedMedian;
 use App\Models\Radar;
 use App\Models\User;
 use App\Services\Delivery\FilterSetRegistry;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -139,4 +140,33 @@ it('gives the usual price ± 10 % around the harvested median, the city\'s witho
     $this->getJson('/api/v1/owner/demand?city=tashkent&room=1')->assertJsonPath('data.usual_low_usd', 360)->assertJsonPath('data.usual_high_usd', 440);
     $this->getJson('/api/v1/owner/demand?city=tashkent')->assertJsonPath('data.usual_low_usd', null)->assertJsonPath('data.usual_high_usd', null);
     $this->getJson('/api/v1/owner/demand?city=nowhere&rooms=2')->assertOk()->assertJsonPath('data', ['count' => 0, 'few' => false, 'usual_low_usd' => null, 'usual_high_usd' => null]);
+});
+
+it('never counts the caller\'s own radars, so he cannot pad the count to read a small one', function (): void {
+    $caller = User::factory()->create();
+    Sanctum::actingAs($caller, ['app:read']);
+    demandRadars(2, ['price_max' => 700]);
+
+    foreach ([700, 800, 900] as $max) {
+        $radar = Radar::factory()->for($caller)->filters(['price_max' => $max])->create();
+        app(FilterSetRegistry::class)->sync($radar);
+    }
+
+    $this->getJson(DEMAND_FLAT)->assertJsonPath('data.count', null)->assertJsonPath('data.few', true);
+});
+
+it('answers 0 for a city no active radar searches and keeps no answer of it, and bands a price above the plausible rent as the top one', function (): void {
+    demandRadars(5, ['price_max' => 700]);
+    $this->getJson(DEMAND_FLAT)->assertJsonPath('data.count', 5);
+    $written = [];
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
+        $written[] = $event->key;
+    });
+
+    $this->getJson(str_replace('city=tashkent', 'city=nowhere', DEMAND_FLAT))->assertJsonPath('data.count', 0);
+    expect($written)->toBe([]);
+
+    $this->getJson(str_replace('price=600', 'price=10000', DEMAND_FLAT))->assertJsonPath('data.count', 0);
+    $this->getJson(str_replace('price=600', 'price=99999999', DEMAND_FLAT))->assertJsonPath('data.count', 0);
+    expect($written)->toHaveCount(1);
 });

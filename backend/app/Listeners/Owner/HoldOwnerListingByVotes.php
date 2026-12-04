@@ -34,7 +34,7 @@ final class HoldOwnerListingByVotes
         $listing = OwnerListing::query()->where('number', $event->number)->first();
 
         if ($listing !== null) {
-            $this->moderation->hold($listing, $reason, 'votes', ['voters' => $event->voters, 'weight' => $event->weight]);
+            $this->moderation->hold($listing, $reason, 'system', ['voters' => $event->voters, 'weight' => $event->weight]);
         }
     }
 }

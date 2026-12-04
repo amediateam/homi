@@ -53,6 +53,7 @@ final class OwnerPhotoService
                 $photo->listing()->associate($locked);
                 $photo->save();
                 $this->changes->changed($locked, 'photos');
+                $locked->touch();
 
                 return $locked;
             }));
@@ -73,6 +74,7 @@ final class OwnerPhotoService
             $this->renumber($locked, self::photoIds($locked));
             $this->originals->releaseLater([$photo->original_path]);
             $this->changes->changed($locked, 'photos');
+            $locked->touch();
 
             return $locked;
         }));
@@ -93,6 +95,7 @@ final class OwnerPhotoService
             if ($ids !== $current) {
                 $this->renumber($locked, $ids);
                 $this->changes->changed($locked, 'photos');
+                $locked->touch();
             }
 
             return $locked;

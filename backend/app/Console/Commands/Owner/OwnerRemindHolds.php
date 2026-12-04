@@ -28,13 +28,13 @@ class OwnerRemindHolds extends Command
         $due = now()->subHours(Config::integer('owner.holds.remind_after_hours'));
         $reminded = 0;
 
-        $ids = OwnerListing::query()->whereNotNull('held_at')->whereNull('hold_reminded_at')->whereNull('withdrawn_at')
+        $ids = OwnerListing::query()->whereNotNull('held_at')->whereNull('hold_reminded_at')->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)
             ->where('held_at', '<=', $due)->whereIn('hold_reason', array_map(fn (OwnerHoldReason $r): string => $r->value, $reasons))
             ->pluck('id');
 
         foreach ($ids as $id) {
             $reminded += PersonalWrites::run(fn (): int => DB::transaction(function () use ($id, $due): int {
-                $listing = OwnerListing::query()->whereKey($id)->whereNull('hold_reminded_at')->whereNotNull('held_at')
+                $listing = OwnerListing::query()->whereKey($id)->whereNull('hold_reminded_at')->whereNotNull('held_at')->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)
                     ->where('held_at', '<=', $due)->lockForUpdate()->first();
 
                 if ($listing === null || $listing->number === null || $listing->held_at === null || $listing->hold_reason === null) {

@@ -7,6 +7,7 @@ use App\Models\ListingRef;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The checks of an owner's number (WP-84 part B, DEC-77), on the listing's `phone_author_key`:
@@ -60,6 +61,17 @@ final class OwnerChecks
     }
 
     /** Whether the key already stands on the limit of counted listings, this one aside. */
+    /**
+     * Orders, until the commit, every check of one number's limit (`pg_advisory_xact_lock` on PostgreSQL): two publishes
+     * or confirmations of one number in two accounts cannot both pass it. Taken after the listing's row lock.
+     */
+    public function lockPhone(?string $authorKey): void
+    {
+        if ($authorKey !== null && DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 84))', ['owner-phone:'.$authorKey]);
+        }
+    }
+
     public function limitReached(OwnerListing $listing): bool
     {
         $key = $listing->phone_author_key;

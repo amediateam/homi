@@ -8,9 +8,10 @@ use Stringable;
 
 /**
  * The owner's number (WP-84 part B, DEC-72, SEC-REQ-051): an E.164 number that prints as `[hidden]` in every form a log
- * line, an exception context, a dump, a JSON body or a serialised payload could take. `reveal()` gives the digits; it is
- * called only by `OwnerListing::phoneForOwnerView()` and `OwnerListing::phoneForDisclosure()`, which `PhoneLeakTest`
- * holds to. An owner phone is never serialised: a queued job carries the listing's id.
+ * line, an exception context, a dump, a JSON body or a serialised payload could take. `reveal()` gives the digits: to a
+ * reader only through `OwnerListing::phoneForOwnerView()` and `OwnerListing::phoneForDisclosure()`; besides, the cast
+ * (the write), the author key of `PhoneWindow` and `owner:deny-phone`, and this class's own checks call it, the list
+ * `PhoneLeakTest` holds to. An owner phone is never serialised: a queued job carries the listing's id.
  */
 final class OwnerPhone implements JsonSerializable, Stringable
 {

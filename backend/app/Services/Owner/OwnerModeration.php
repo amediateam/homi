@@ -12,6 +12,7 @@ use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
 use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
+use App\Services\Listings\PhoneMasker;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -77,8 +78,8 @@ final class OwnerModeration
                 return $locked;
             }
 
-            if ($locked->held_at === null || $locked->withdrawn_at !== null || $locked->number === null) {
-                throw new RuntimeException('The listing is neither held nor rejected.');
+            if ($locked->held_at === null || $locked->withdrawn_at !== null || $locked->number === null || in_array($locked->status->value, OwnerListing::GONE, true)) {
+                throw new RuntimeException('The listing is neither held nor rejected, or it has left the feed for good.');
             }
 
             $first = $locked->published_at === null;
@@ -109,7 +110,7 @@ final class OwnerModeration
                 throw new RuntimeException('The listing cannot be withdrawn.');
             }
 
-            $locked->forceFill(['withdrawn_at' => now(), 'withdraw_reason' => mb_substr($reason, 0, 32), 'left_feed_at' => now()])->save();
+            $locked->forceFill(['withdrawn_at' => now(), 'withdraw_reason' => mb_substr(PhoneMasker::mask($reason), 0, 32), 'left_feed_at' => now()])->save();
             WritePublicPhotos::dispatch($locked->id);
             [$id, $number] = [$locked->id, (int) $locked->number];
             DB::afterCommit(fn () => OwnerListingWithdrawn::dispatch($id, $number, 'withdrawn'));
@@ -123,12 +124,12 @@ final class OwnerModeration
     public function denyPhone(string $authorKey, string $reason, string $by, ?string $listingId = null): int
     {
         return PersonalWrites::run(fn (): int => DB::transaction(function () use ($authorKey, $reason, $by, $listingId): int {
-            OwnerPhoneDenial::query()->firstOrCreate(['phone_author_key' => $authorKey], ['reason' => mb_substr($reason, 0, 64), 'added_by' => mb_substr($by, 0, 64)]);
+            OwnerPhoneDenial::query()->firstOrCreate(['phone_author_key' => $authorKey], ['reason' => mb_substr(PhoneMasker::mask($reason), 0, 64), 'added_by' => mb_substr($by, 0, 64)]);
             $this->record($listingId, 'deny_phone', $reason, $by);
             $withdrawn = 0;
 
             $listed = OwnerListing::query()->where('phone_author_key', $authorKey)->whereNotNull('number')
-                ->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)->get();
+                ->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)->lockForUpdate()->get();
 
             foreach ($listed as $listing) {
                 $this->withdraw($listing, 'deny_phone', $by);
@@ -155,7 +156,7 @@ final class OwnerModeration
         OwnerModerationAction::query()->create([
             'owner_listing_id' => $listingId,
             'action' => $action,
-            'reason' => mb_substr($reason, 0, 255),
+            'reason' => mb_substr(PhoneMasker::mask($reason), 0, 255),
             'by' => mb_substr($by, 0, 64),
             'system_user' => self::systemUser(),
         ]);

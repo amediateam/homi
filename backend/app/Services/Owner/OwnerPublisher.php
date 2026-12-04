@@ -15,6 +15,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Jobs\Owner\WritePublicPhotos;
 use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
+use App\Models\User;
 use App\Services\Owner\Contracts\PlaceLookup;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -51,9 +52,14 @@ final class OwnerPublisher
         return $published;
     }
 
-    /** The publish inside its transaction; a rejection by the deny list is committed and answered by the caller. */
+    /**
+     * The publish inside its transaction; a rejection by the deny list is committed and answered by the caller. The
+     * account's row is locked first (as a new draft and the erasure lock it), then the listing, then the number's key, so
+     * two publishes of one account or of one number take their limits one after the other.
+     */
     private function publishLocked(OwnerListing $listing): OwnerListing
     {
+        User::query()->whereKey($listing->user_id)->lockForUpdate()->first();
         $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
 
         if ($locked->locked()) {
@@ -70,6 +76,7 @@ final class OwnerPublisher
             throw new OwnerPhoneRequired;
         }
 
+        $this->checks->lockPhone($locked->phone_author_key);
         $this->assertLimits($locked);
 
         if ($locked->location === null || $locked->city === null || ! $this->places->loaded() || ! $this->places->inside($locked->location, $locked->city)) {

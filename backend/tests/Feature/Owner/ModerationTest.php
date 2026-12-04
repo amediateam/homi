@@ -4,12 +4,14 @@ use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerHoldOverdue;
 use App\Events\Owner\OwnerListingPublished;
+use App\Events\Owner\OwnerListingRented;
 use App\Events\Owner\OwnerListingWithdrawn;
 use App\Models\OwnerListing;
 use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
 use App\Models\User;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -132,4 +134,64 @@ it('keeps a held listing from being resumed and a draft from any status', functi
     $this->putJson("/api/v1/owner/listings/{$held->id}/status", ['status' => 'active'])->assertConflict()->assertJsonPath('code', 'owner_listing_locked');
     $this->putJson("/api/v1/owner/listings/{$held->id}/status", ['status' => 'removed'])->assertOk();
     $this->putJson("/api/v1/owner/listings/{$draft->id}/status", ['status' => 'paused'])->assertUnprocessable()->assertJsonValidationErrors(['status']);
+});
+
+it('shows a held listing to its owner as paused, keeps the stored status for the release, and refuses a second pause', function (): void {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $listing = OwnerListing::factory()->for($user)->active()->create();
+
+    $this->artisan('owner:hold', ['listing' => $listing->id, '--by' => 'op'])->assertSuccessful();
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()->assertJsonPath('data.status', 'paused')->assertJsonPath('data.held', true);
+    $this->putJson("/api/v1/owner/listings/{$listing->id}/status", ['status' => 'paused'])->assertUnprocessable()->assertJsonValidationErrors(['status']);
+    Event::assertDispatchedTimes(OwnerListingWithdrawn::class, 1);
+
+    $this->artisan('owner:release', ['listing' => $listing->id, '--by' => 'op'])->assertSuccessful();
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()->assertJsonPath('data.status', 'active')->assertJsonPath('data.held', false);
+});
+
+it('never releases a held listing its owner let or removed, nor reminds of it', function (string $gone): void {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $held = OwnerListing::factory()->for($user)->active()->create(['held_at' => now()->subDays(2), 'hold_reason' => 'votes_fraud']);
+
+    $this->putJson("/api/v1/owner/listings/{$held->id}/status", ['status' => $gone])->assertOk()->assertJsonPath('data.status', $gone);
+    $this->artisan('owner:release', ['listing' => $held->id, '--by' => 'op'])->assertFailed();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+
+    expect($held->fresh()?->status->value)->toBe($gone)
+        ->and($held->fresh()?->hold_reminded_at)->toBeNull();
+    Event::assertNotDispatched(OwnerListingPublished::class);
+    Event::assertNotDispatched(OwnerHoldOverdue::class);
+})->with(['rented', 'removed']);
+
+it('raises the rented and removed events, resumes with no fields, and locks a withdrawn listing', function (): void {
+    Event::fake([OwnerListingPublished::class, OwnerListingWithdrawn::class, OwnerListingRented::class]);
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    [$let, $removed, $resumed] = OwnerListing::factory()->for($user)->count(3)->sequence(['status' => 'active'], ['status' => 'paused'], ['status' => 'paused'])->active()->create();
+    $resumed->forceFill(['status' => 'paused'])->save();
+    $removed->forceFill(['status' => 'paused'])->save();
+    $withdrawn = OwnerListing::factory()->for($user)->active()->create(['withdrawn_at' => now(), 'withdraw_reason' => 'fraud']);
+
+    $this->putJson("/api/v1/owner/listings/{$let->id}/status", ['status' => 'rented'])->assertOk();
+    $this->putJson("/api/v1/owner/listings/{$removed->id}/status", ['status' => 'removed'])->assertOk();
+    $this->putJson("/api/v1/owner/listings/{$resumed->id}/status", ['status' => 'active'])->assertOk();
+    $this->putJson("/api/v1/owner/listings/{$withdrawn->id}/status", ['status' => 'paused'])->assertConflict()->assertJsonPath('code', 'owner_listing_locked');
+
+    Event::assertDispatched(OwnerListingRented::class, fn (OwnerListingRented $e): bool => $e->listingId === $let->id && $e->number === $let->number);
+    Event::assertDispatched(OwnerListingWithdrawn::class, fn (OwnerListingWithdrawn $e): bool => $e->listingId === $removed->id && $e->reason === 'removed');
+    Event::assertDispatched(OwnerListingPublished::class, fn (OwnerListingPublished $e): bool => $e->listingId === $resumed->id && $e->reason === 'resumed' && $e->fields === []);
+    expect($let->fresh()?->left_feed_at)->not->toBeNull()->and($removed->fresh()?->left_feed_at)->not->toBeNull();
+});
+
+it('masks a number in a moderation reason, the audit row\'s and the listing\'s, and logs the listing id only', function (): void {
+    Log::spy();
+    $listing = OwnerListing::factory()->active()->create();
+
+    $this->artisan('owner:withdraw', ['listing' => $listing->id, '--by' => 'op', '--reason' => 'call +998 90 123 45 67'])->assertSuccessful();
+
+    expect(OwnerModerationAction::query()->sole()->reason)->not->toContain('123 45 67')->not->toContain('1234567')
+        ->and($listing->fresh()?->withdraw_reason)->not->toContain('123 45 67');
+    Log::shouldHaveReceived('info')->with('Owner moderation', ['listing' => $listing->id, 'action' => 'withdraw', 'by' => 'op']);
 });

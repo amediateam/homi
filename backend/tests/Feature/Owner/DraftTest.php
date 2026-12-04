@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserSetting;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\EnvOverride;
 
 /*
  * WP-84, "Drafts and the form": the untouched draft is reused whatever the limit (DEV-054), the account limit counts
@@ -149,3 +150,13 @@ it('answers the newest open draft instead of a new one past the open-draft cap',
 
     expect(OwnerListing::query()->count())->toBe(2)->and($older->fresh())->not->toBeNull();
 });
+
+it('reads the allow-list split by commas or spaces, and refuses everybody when it is set but holds no id', function (string $raw, array $ids): void {
+    expect(EnvOverride::with('OWNER_CABINET_ALLOWED_IDS', $raw, fn (): array => require config_path('owner.php'))['allowed_ids'])->toBe($ids);
+})->with([
+    'unset' => ['', []],
+    'commas' => ['123, 456', [123, 456]],
+    'spaces' => ['123 456', [123, 456]],
+    'nothing valid' => ['abc', [0]],
+    'zero only' => ['0', [0]],
+]);

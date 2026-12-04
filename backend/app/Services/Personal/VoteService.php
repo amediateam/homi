@@ -9,6 +9,7 @@ use App\Events\Personal\VoteThresholdCrossed;
 use App\Models\AuthorMark;
 use App\Models\ListingMark;
 use App\Models\ListingVote;
+use App\Models\OwnerListing;
 use App\Models\User;
 use App\Models\VoteDecision;
 use App\Services\Listings\ListingNumber;
@@ -78,7 +79,7 @@ final readonly class VoteService
             throw new InvalidArgumentException('A report detail goes only with wrong_data.');
         }
 
-        $author = $this->refs->author($pointer->number)?->key;
+        $author = $this->authorOf($pointer->number);
         $subject = $this->subjectOf($pointer->number, $reason, $author);
         $detecting = $subject !== null && $this->detecting($reason);
         $hiding = match ($reason) {
@@ -251,6 +252,21 @@ final readonly class VoteService
                     ->whereNull('author_key')->update(['author_key' => $author]);
             }
         }
+    }
+
+    /**
+     * The author key a vote of the listing counts towards: a native listing's `phone_author_key` (WP-84 part B; WP-80,
+     * "Listing items and the card"), else the author of its `listing_refs` row.
+     */
+    private function authorOf(int $number): ?string
+    {
+        if (! ListingNumber::isNative($number)) {
+            return $this->refs->author($number)?->key;
+        }
+
+        $key = OwnerListing::query()->where('number', $number)->value('phone_author_key');
+
+        return is_string($key) ? $key : null;
     }
 
     /** The subject a vote counts towards, `null` when its reason has no effect for everybody there. */

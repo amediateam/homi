@@ -32,6 +32,10 @@ final class OwnerStatuses
                 throw new OwnerListingLocked;
             }
 
+            if ($locked->held_at !== null && $next === OwnerListingStatus::Paused) {
+                throw ValidationException::withMessages(['status' => 'A held listing is paused already.']);
+            }
+
             $allowed = match ($locked->status) {
                 OwnerListingStatus::Active => [OwnerListingStatus::Paused, OwnerListingStatus::Rented, OwnerListingStatus::Removed],
                 OwnerListingStatus::Paused => [OwnerListingStatus::Active, OwnerListingStatus::Rented, OwnerListingStatus::Removed],

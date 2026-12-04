@@ -40,7 +40,7 @@ it('gives a draft no stats and a published listing its counts by number', functi
         ->assertJsonPath('data.stats.pending', 0)->assertJsonPath('data.stats.price_delta', null);
 });
 
-it('adds today\'s open when a native card is read, and none for a legacy number', function (): void {
+it('adds today\'s open when a native card is read, and none for a legacy number or the owner\'s own read', function (): void {
     $listing = OwnerListing::factory()->active()->create(['number' => 10000001]);
     config(['sources.native_stubs' => false]);
     $recorder = app(ViewRecorder::class);
@@ -49,6 +49,7 @@ it('adds today\'s open when a native card is read, and none for a legacy number'
     $recorder->record($reader, ListingDetails::fromArray(ListingArrays::details(['number' => 10000001])));
     $recorder->record($reader, ListingDetails::fromArray(ListingArrays::details(['number' => 10000001])));
     $recorder->record($reader, ListingDetails::fromArray(ListingArrays::details(['number' => 100012])));
+    $recorder->record(User::query()->findOrFail($listing->user_id), ListingDetails::fromArray(ListingArrays::details(['number' => 10000001])));
 
     expect(OwnerListingOpen::query()->sole()->only(['owner_listing_id', 'opens']))->toBe(['owner_listing_id' => $listing->id, 'opens' => 2])
         ->and(app(OwnerStats::class)->for($listing->fresh() ?? $listing)?->daily[6])->toBe(2);

@@ -62,7 +62,7 @@ final class PhoneWindow
 
             $listing = OwnerListing::query()->whereBelongsTo($user)
                 ->where('phone_window_until', '>', now())
-                ->orderByDesc('phone_window_until')->orderByDesc('id')
+                ->orderByDesc('created_at')->orderByDesc('id')
                 ->lockForUpdate()->first();
 
             if ($listing === null || $listing->locked()) {
@@ -92,6 +92,7 @@ final class PhoneWindow
                 'phone_consent_version' => Config::string('owner.consent_version'),
             ]);
 
+            $this->checks->lockPhone($listing->phone_author_key);
             $reason = match (true) {
                 $this->checks->denied($listing) => OwnerRejectReason::Denied,
                 $this->checks->limitReached($listing) => OwnerRejectReason::Limit,

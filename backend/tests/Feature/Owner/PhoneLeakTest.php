@@ -42,6 +42,7 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
         'reveal' => '/->reveal\(/',
         'phone property' => '/->phone\b/',
         'phone key' => '/\[\s*[\'"]phone[\'"]\s*\]|(?:getAttribute|getRawOriginal|getOriginal|getAttributeValue)\(\s*[\'"]phone[\'"]/',
+        'raw column' => '/(?:pluck|value)\(\s*[\'"](?:owner_listings\.)?phone[\'"]|->select\([^)]*[\'"](?:owner_listings\.)?phone[\'"]|DB::table\(\s*[\'"]owner_listings[\'"]\)/',
     ];
     $expected = [
         'reveal' => [
@@ -70,6 +71,8 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
             'app/Services/Sources/Legacy/Translators/ListingDetailsTranslator.php' => 1,
             'app/Services/Sources/Stub/StubListingSource.php' => 2,
         ],
+        // The column read past the cast (the base query, a plucked or selected column): none.
+        'raw column' => [],
     ];
     $found = array_fill_keys(array_keys($patterns), []);
 

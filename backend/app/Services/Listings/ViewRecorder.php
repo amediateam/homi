@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * know them keeps the recorded pair (it is replaced whole or not at all). A preview read never records: the
  * card controller calls this only for the full card. While `sources.native_stubs` is on (WP-40) nothing is recorded,
  * so the end-to-end suite leaves no rows behind (`25` §4.4). A read of a native number also adds today's open (Asia/
- * Tashkent) to `owner_listing_opens`, the owner's `stats.daily` (WP-84 part B).
+ * Tashkent) to `owner_listing_opens`, the owner's `stats.daily` (WP-84 part B), unless its owner reads it.
  */
 final readonly class ViewRecorder
 {
@@ -55,16 +55,16 @@ final readonly class ViewRecorder
         );
 
         if (ListingNumber::isNative($preview->number)) {
-            $this->countOpen($preview->number);
+            $this->countOpen($preview->number, $user->id);
         }
 
         return $card->withPreview($preview->withFlags(viewed: true));
     }
 
-    /** Today's open of a native listing in Asia/Tashkent (WP-84 part B, the owner's `stats.daily`). */
-    private function countOpen(int $number): void
+    /** Today's open of a native listing in Asia/Tashkent (WP-84 part B, the owner's `stats.daily`); not its owner's. */
+    private function countOpen(int $number, int $readerId): void
     {
-        $id = OwnerListing::query()->where('number', $number)->value('id');
+        $id = OwnerListing::query()->where('number', $number)->where('user_id', '!=', $readerId)->value('id');
 
         if (! is_string($id)) {
             return;
