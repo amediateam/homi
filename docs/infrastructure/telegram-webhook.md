@@ -73,16 +73,20 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
   minutes of its dispatch (`retryUntil`), at most three exceptions, timeout 25 s, back-off 2 s and 10 s. Updates of
   one chat run in `update_id` order: a job waits (release 1 s) while an earlier row of the chat, inserted within the
   last ten minutes, is `received` or `processing`. An atomic `UPDATE … WHERE status = 'received' OR (processing and
-  older than 60 s)` lets one run only. A failure after the processor ran is never put back to `received`.
-- **Errors.** A processor's exception is replaced by `UpdateProcessingFailed` (class, scrubbed message, `file:line`,
-  no previous exception), so `failed_jobs`, Horizon, the log and Telescope never see the raw message. `error` holds the
-  class and at most 200 scrubbed characters.
+  older than 60 s)` lets one run at a time. A failure after the processor ran is never put back to `received`. A
+  repeated delivery of a row still `received` re-arms it (`created_at` becomes now) and queues its job again; a job
+  that fails leaves a row another job has just claimed. Delivery is at least once: a done write that fails after the
+  handlers ran can be re-claimed after 60 s, so handlers stay idempotent on their target state.
+- **Errors.** A processor's exception is replaced by `UpdateProcessingFailed`, which carries the original's class and
+  `file:line` only, with no previous exception: `failed_jobs`, Horizon, the log, Telescope and `error` never see what
+  the processor said. Other failures (`error` from `describe()`) keep the class and at most 200 scrubbed characters.
 - **`telegram:close-abandoned`**, every five minutes: a row still `received` or `processing` 15 minutes after it
-  arrived (the job's window plus five) becomes `failed` (`abandoned`) and loses its text.
+  arrived or was re-armed (the job's window plus five) becomes `failed` (`abandoned`) and loses its text.
 - **Prune.** `model:prune --model=App\Models\TelegramUpdate` daily at 03:30 Asia/Tashkent deletes rows older than
-  `TELEGRAM_UPDATES_RETENTION_DAYS` (blank, zero or negative = 14).
+  `TELEGRAM_UPDATES_RETENTION_DAYS` (blank, zero, negative or anything but whole days = 14).
 - **Erasure.** `TelegramUpdate::forUser($telegramId)` matches `chat_id` or `from_user_id` (group messages, groups the
-  user added the bot to, taps on inline messages); `scopeForChat()` stays for its other users.
+  user added the bot to, taps on inline messages); `scopeForChat()` stays for the packages that name it. Other users'
+  ids inside a stored update (`reply_to_message.from`, `contact.user_id`) go with the prune.
 - **Queries** of the ledger and the job run through `PersonalWrites::run()`: a failed query is reported without its
   bindings (they hold Telegram ids).
 
