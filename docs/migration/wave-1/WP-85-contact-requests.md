@@ -559,15 +559,25 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
   overlay reads no block; whether the button should hide is a product question).
 - **For WP-87**: `contact_requests.owner_listing_id` and `owner_id` are not nullable, so the relayed legacy requests
   the spec puts "in the same table" need a migration of their own there.
-- **Open (the developer's decision, recorded in the PR)**: an erasure deletes `request_blocks` and
-  `owner_seeker_blocks` with the user, as the spec's erasure section says, so the same Telegram account signs in again
-  without the operator's block or the owners' realtor marks; WP-47 keeps an access block across an erasure through
-  the ledger (DEC-116). Whether request blocks follow that pattern is a product and ЗРУ-547 question.
+- **DEC-125** (asked after the merge, the security review's M1; built in a follow-up PR): an erasure still deletes
+  `request_blocks` and `owner_seeker_blocks` with the user, but the ledger row keeps `requests_blocked_at` and how
+  many owners marked him within the warning's window (`seeker_marks`, a number, no owner, at most 50; `SeekerMarks`),
+  and the ledger's copy keeps both in a `user` object, signed (a copy written before DEC-125 reads as not knowing
+  them). The number counts while the erasure is within the window (30 days) and `privacy:purge-operational` clears it
+  then, along a new index on `db_erased_at`; a replay of an existing user sets `db_erased_at` to the replay's time, so
+  its number counts from then. A first contact of the same Telegram account gets a `request_blocks` row back (reason
+  `carried over an erasure`, by `erasure`) in the transaction that creates it (`UserResolverRaceTest` on PostgreSQL);
+  the several-owners warning reads the carried number from the ledger by the subject hash, also fires at the first
+  new mark of a returning seeker whose carried number alone reaches the threshold, and never fails the owner's answer
+  (a read that fails is one warning line). Two marks committed at the same moment can make the warning fire twice or
+  not at all (read after each commit without a lock; accepted, monitoring only). A user without a Telegram id carries
+  nothing. The erasure section of the spec above describes the state before DEC-125.
 
 ## Handoff
 
-Production track, with the deploy that carries this package: the three additive migrations
+Production track, with the deploy that carries this package: the four additive migrations
 (`2026_12_04_113703_create_contact_requests_table`, `…113705_create_owner_seeker_blocks_table`,
-`…113706_create_request_blocks_table`); the four `REQUEST_*` keys of #160 blank; the scheduler already runs
+`…113706_create_request_blocks_table`, and DEC-125's `2026_12_04_144712_add_request_carry_to_erasure_requests_table`,
+two nullable columns); the four `REQUEST_*` keys of #160 blank; the scheduler already runs
 `schedule:run`, which picks up `requests:expire` and `requests:prune-texts`. Nothing is switched on: the seeker's side
 of a native number waits for native listings in the feed (WP-86) and `OWNER_CABINET_ENABLED`.

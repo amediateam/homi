@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The owner's answers to a request (WP-85, "The owner's answers"; BR-API-180, BR-API-181, BR-APP-090), under a shared
@@ -40,7 +41,8 @@ use Illuminate\Support\Facades\Log;
  * `409 request_answer_closed`. The request is read through the caller's owner listings, so another owner's id is
  * `404 not_found`. `RequestAnswered` is dispatched after commit for every action. Answers work while the cabinet's
  * switch is off (DEC-81). When a new mark makes three owners who marked one seeker within 30 days, one warning is
- * logged with his user id (an input of WP-70's monitoring); nothing blocks him by itself.
+ * logged with his user id (an input of WP-70's monitoring; the marks an erasure of his account carried over count,
+ * DEC-125); nothing blocks him by itself.
  */
 final readonly class RequestAnswers
 {
@@ -190,17 +192,30 @@ final readonly class RequestAnswers
         }
     }
 
-    /** One warning when the seeker's marks reach `owner.requests.agent_alert.owners` owners within its days. */
+    /**
+     * One warning when the seeker's marks reach `owner.requests.agent_alert.owners` owners within its days, the marks an
+     * erasure of his account carried over included (DEC-125, `SeekerMarks`). A returning seeker whose carried marks
+     * alone reach the threshold is warned of at his first new mark, so the warning names his new id. It runs after the
+     * answer's commit and is monitoring only: a read that fails is one warning line, never the owner's error, and the
+     * answer's own events still go. Two marks committed at the same moment can both miss or both meet the threshold
+     * (the counts are read after each commit, without a lock): a warning may then be logged twice or not at all.
+     */
     private static function alertIfMarkedByMany(int $seekerId, CarbonImmutable $now): void
     {
-        $owners = max(1, Config::integer('owner.requests.agent_alert.owners'));
-        $marked = OwnerSeekerBlock::query()
-            ->where('seeker_id', $seekerId)
-            ->where('created_at', '>', $now->subDays(max(1, Config::integer('owner.requests.agent_alert.days'))))
-            ->count();
+        try {
+            $owners = max(1, Config::integer('owner.requests.agent_alert.owners'));
+            $live = SeekerMarks::live($seekerId, $now);
+            $carried = SeekerMarks::carried($seekerId, $now);
+        } catch (Throwable $failure) {
+            Log::warning('The several-owners warning could not be checked.', ['user_id' => $seekerId, 'exception' => $failure::class]);
 
-        if ($marked === $owners) {
-            Log::warning('A seeker was marked a realtor or late by several owners.', ['user_id' => $seekerId, 'owners' => $marked]);
+            return;
+        }
+
+        $marked = $live + $carried;
+
+        if ($marked === $owners || ($carried > 0 && $live === 1 && $marked > $owners)) {
+            Log::warning('A seeker was marked a realtor or late by several owners.', ['user_id' => $seekerId, 'owners' => $marked, 'carried' => $carried]);
         }
     }
 

@@ -337,6 +337,7 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
     A plain `CREATE INDEX` takes `SHARE` on its table while it builds. The tables are new and small on the servers.
 - Beyond the design, `erasure_requests` holds:
   - `blocked_at` (DEC-116);
+  - `requests_blocked_at` and `seeker_marks`, added by WP-85's follow-up (DEC-125);
   - `key_id`, the id of the `ERASURE_SUBJECT_KEY` that made the row's hash (`SubjectKey::keyId()`);
   - `posthog_pending`, the distinct ids still to delete, encrypted with the application key;
   - `posthog_first_pass_at`.
@@ -438,6 +439,9 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
   - A write the ledger disk refuses is one critical line, and the erasure stands.
 - **DEC-116** (a block survives an erasure): `UserResolver::createForTelegramId()` creates a first contact whose hash
   carries `blocked_at` together with a `blocked` access grant, in one transaction. The ledger's copy carries the flag.
+  DEC-125 (WP-85) does the same for a block of the contact requests and keeps how many owners marked the subject
+  within the warning's window; the copy's two new fields are written for `user` objects only and signed only when
+  present, so the copies written before, and an owner listing's after, keep the six-field form.
 - **DEC-117** (the day's limits survive an erasure): when the ledger holds an erasure of the same Asia/Tashkent day,
   the new user's card opens of the day (`CountListingOpens::exhaustUntil()`) and contact limits of the day
   (`ContactDisclosure::exhaustToday()`) count as used up until the day ends. The contact limits are unset on the

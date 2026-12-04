@@ -116,7 +116,7 @@ it('writes one ledger row with the hash and no Telegram id, and one copy outside
         ->and($row->posthog_pending)->toBe([$user->analytics_distinct_id])
         ->and(json_encode($row->getAttributes()))->not->toContain((string) ERASED_TELEGRAM_ID)->not->toContain($user->analytics_distinct_id)
         ->and($files)->toHaveCount(1)
-        ->and(array_keys($object))->toBe(['kind', 'hash', 'mode', 'blocked', 'at', 'key_id', 'mac'])
+        ->and(array_keys($object))->toBe(['kind', 'hash', 'mode', 'blocked', 'at', 'key_id', 'requests_blocked', 'marks', 'mac'])
         ->and($object)->toMatchArray(['kind' => 'user', 'hash' => $receipt->subjectHash, 'mode' => 'delete', 'blocked' => false]);
 });
 
