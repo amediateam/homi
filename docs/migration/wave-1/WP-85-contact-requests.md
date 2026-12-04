@@ -471,8 +471,11 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
   limits together, and two on one listing give `201` and `200` (`tests/Pgsql/Requests/OneOpenRequestRaceTest`). The
   partial unique index (`seeker_id`, `listing_number`) `WHERE status <> 'expired'` is created on both drivers (SQLite
   has partial indexes). The per-listing cap counts the listing's rows created since the Tashkent midnight, whatever
-  their status, and — step 4 before step 5 — a seeker with an open request on a listing that is full that day is
-  answered `request_closed`, not his status.
+  their status, and — step 4 before step 5 — a seeker with an open request on a listing that is full that day, or no
+  longer listed, is answered `request_closed`, not his status. The owner's block is the exception: step 4 checks it
+  only when the seeker has no open request on the listing, so on the listing he was marked on he reads his request
+  as `declined` (step 5 and the Tests line "after `agent` → `200 declined`"), and DEC-85 closes the owner's *other*
+  listings — the spec's step 4 read that way.
 - **Limits.** `requests_fast` refuses the request after `burst` (3) within `pause_minutes`: three pass, the **fourth**
   is `429` (the table of "Limits"; the Tests line "the third request" read as the fourth). `Retry-After`: until the
   oldest of the window is `pause_minutes` old; until the next Tashkent midnight; until the oldest of the seven days
