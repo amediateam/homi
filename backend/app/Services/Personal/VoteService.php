@@ -5,6 +5,7 @@ namespace App\Services\Personal;
 use App\Enums\Personal\HiddenReason;
 use App\Enums\Personal\ReportDetail;
 use App\Enums\Personal\ReportReason;
+use App\Events\Personal\VoteThresholdCrossed;
 use App\Models\AuthorMark;
 use App\Models\ListingMark;
 use App\Models\ListingVote;
@@ -86,17 +87,21 @@ final readonly class VoteService
             default => null,
         };
 
-        [$before, $after] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
+        [$before, $after, $voters, $cents] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
             $this->cast($user, $pointer, $reason, $detail, $author);
 
             if ($hiding !== null) {
                 $this->hidden->record($user, $pointer, $hiding);
             }
 
-            return $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false];
+            return $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false, 0, 0];
         });
 
         $this->afterCommit($pointer, $subject, $before, $after);
+
+        if ($subject !== null && ! $before && $after) {
+            VoteThresholdCrossed::dispatch($pointer->number, $reason->value, $voters, $cents / 100);
+        }
 
         $agentMarked = $subject !== null && $subject->isAuthor() && $detecting
             && ($after && (! $before || self::alreadyMarkedCounts()));
@@ -276,7 +281,8 @@ final readonly class VoteService
      * Locks the subject, counts its live votes and writes the crossing, if any: upwards after a report (`$mark`), while
      * the detector is on; downwards after a withdrawal.
      *
-     * @return array{0: bool, 1: bool} whether the subject was crossed before the recount, and after it
+     * @return array{0: bool, 1: bool, 2: int, 3: int} whether the subject was crossed before the recount, and after it;
+     *                                                 the distinct voters and the weight sum in hundredths it counted
      */
     private function recount(VoteSubject $subject, bool $detecting, bool $mark): array
     {
@@ -289,17 +295,17 @@ final readonly class VoteService
             $this->write($subject, true);
             $this->decide($subject, $voters, $cents, $threshold, 'marked');
 
-            return [false, true];
+            return [false, true, $voters, $cents];
         }
 
         if (! $mark && ! $reached && $before) {
             $this->write($subject, false);
             $this->decide($subject, $voters, $cents, $threshold, 'unmarked');
 
-            return [true, false];
+            return [true, false, $voters, $cents];
         }
 
-        return [$before, $before];
+        return [$before, $before, $voters, $cents];
     }
 
     /** Inserts the subject's mark row without a time unless it exists, locks it, and says whether it is crossed. */
