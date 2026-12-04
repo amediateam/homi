@@ -898,6 +898,22 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
   adds partial indexes on PostgreSQL (`listing_number >= 10000000`), and the counts repeat that predicate as a literal
   so a plan for a bound number uses them. `daily` is seven values, oldest first, today (Asia/Tashkent) last;
   `ViewRecorder` adds today's open of a native card (not while `sources.native_stubs` is on).
+- **Medians and demand.** `LegacyCardFetched` is built from the translated card only (number, district, rooms, deal,
+  comparison). `HarvestMedian` (queue `default`; `shouldQueue()` drops what it would skip) also skips a per-m² median
+  (`metric: m2`, which would spoil the by-rooms verdict), a value below 1, `n` below 1, an unreadable or future date
+  and a district that is in no city or in more than one; rooms come from the comparison, else the card; the write is
+  `insertOrIgnore` and a locked read, the dates compared in PHP. A median of exactly 60 days (Tashkent) is kept.
+  `MarketVerdict`'s `delta` is the unrounded fraction; the tone boundaries are decided in whole numbers. `DemandMatcher`
+  follows WP-86's table row by row (`posted_days` always matches a new flat; renovation codes compared as they are
+  until a renovation map exists; a USD price only, the caller converts) and takes the median as an optional fourth
+  argument for `below_median`. `DemandEstimator` reads the filter sets of the city with an active radar (deal
+  `rent_long`), counts each matching set's active radars (a polygon set only the radars it holds; a query has no
+  point, so polygon radars never count) and matches the flat at the lower bound of its 50-USD band, so the cached
+  answer depends on the cache key alone; an unknown city answers `0` and no usual prices, a set whose filters do not
+  parse is skipped silently. `owner:reprice` writes only `price_usd`, row by row on the base query (no `updated_at`,
+  no model events), so an untouched draft stays untouched for the 180-day rule. The stats read the same
+  `MedianBook`/`MarketVerdict` for `price_delta` and `price_tone`. WP-86's shared table against `NativeListingFilter`
+  runs once that class exists.
 - **Retention** (`OwnerRetention`, `owner:purge` daily at 04:45 Tashkent): the 180-day rule deletes rejected listings as
   well as drafts (a rejected listing never leaves the feed, so the 90-day purge would never reach its number). The
   purge also clears `paused_edits`, `phone_error` and the photo token and set. `owner_listing_opens` and
