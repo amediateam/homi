@@ -14,7 +14,10 @@ use Illuminate\Foundation\Queue\Queueable;
  * job was queued for — `RequestDeclined` goes out with its reason, and WP-89 sends the soft refusal. After an undo, or
  * an undo and a new decline (whose own job follows), it does nothing. `answered_at` is kept in whole seconds, so a
  * decline, an undo and a decline within one second queue two jobs that both match: the conditional write of
- * `refusal_sent_at` lets one of them send, so the refusal goes out at most once. The payload holds the request id and a
+ * `refusal_sent_at` lets one of them send, so the refusal goes out at most once (an undo clears it). A job that runs
+ * while the undo window is still open — a worker's clock ahead, a retry or a run by hand — queues itself again for the
+ * window's end instead of sending. The claim is written before `RequestDeclined` is dispatched, so WP-89's listener
+ * must be queued: a synchronous listener that throws would lose the refusal. The payload holds the request id and a
  * time only.
  */
 class FinalizeDecline implements ShouldQueue
@@ -30,11 +33,17 @@ class FinalizeDecline implements ShouldQueue
 
     public function handle(): void
     {
-        $request = ContactRequest::query()->find($this->requestId, ['id', 'status', 'reason', 'answered_at']);
+        $request = ContactRequest::query()->find($this->requestId, ['id', 'status', 'reason', 'answered_at', 'undo_until']);
 
         if (! $request instanceof ContactRequest
             || $request->status->forSeeker() !== ContactRequestStatus::Declined
             || $request->answered_at?->getTimestamp() !== $this->answeredAt) {
+            return;
+        }
+
+        if ($request->undo_until !== null && now()->lessThan($request->undo_until)) {
+            self::dispatch($request->id, $this->answeredAt)->delay($request->undo_until);
+
             return;
         }
 

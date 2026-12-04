@@ -58,7 +58,8 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
         ],
         'phone property' => [
             'app/Models/OwnerListing.php' => 3, // hasPhone() and the two paths
-            // Contacts of other sources, not the owner column:
+            // The contact object every source answers (since WP-85 the owner's number too, read by NativeContact), not
+            // the owner column:
             'app/Http/Controllers/Pages/CallPageController.php' => 1,
             'app/Http/Resources/Api/V1/ContactResource.php' => 1,
             'app/Services/Listings/ContactService.php' => 3,

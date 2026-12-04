@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The owner's answers to a request (WP-85, "The owner's answers"; BR-API-180, BR-API-181, BR-APP-090), under a lock
- * on the request's row:
+ * The owner's answers to a request (WP-85, "The owner's answers"; BR-API-180, BR-API-181, BR-APP-090), under a shared
+ * lock on its owner listing's row and then a lock on the request's row — listing before request, the order of
+ * «Сдано», of a new request and of the owner's erasure — so an answer and «Сдано» take turns:
  *
  * | Action | Allowed when | Result |
  * | `give` | `pending` | `given`; the undo window (`owner.requests.undo_minutes`) and the late window (`late_days`) open |
@@ -50,11 +51,13 @@ final readonly class RequestAnswers
     public function answer(User $owner, string $requestId, OwnerRequestAction $action): ContactRequest
     {
         $request = PersonalWrites::run(fn (): ContactRequest => DB::transaction(function () use ($owner, $requestId, $action): ContactRequest {
-            $request = ContactRequest::query()
+            $listingId = ContactRequest::query()
                 ->whereKey($requestId)
                 ->whereIn('owner_listing_id', OwnerListing::query()->whereBelongsTo($owner)->select('id'))
-                ->lockForUpdate()
-                ->firstOrFail();
+                ->firstOrFail(['owner_listing_id'])
+                ->owner_listing_id;
+            $listing = OwnerListing::query()->whereKey($listingId)->sharedLock()->firstOrFail(['id', 'status']);
+            $request = ContactRequest::query()->whereKey($requestId)->where('owner_listing_id', $listingId)->lockForUpdate()->firstOrFail();
             $now = CarbonImmutable::now();
 
             match ($action) {
@@ -63,7 +66,7 @@ final readonly class RequestAnswers
                 OwnerRequestAction::ReasonFound => $this->reasonFound($request),
                 OwnerRequestAction::ReasonAgent => $this->mark($request, $now, ContactRequest::REASON_AGENT),
                 OwnerRequestAction::Late => $this->mark($request, $now, ContactRequest::REASON_LATE),
-                OwnerRequestAction::Undo => $this->undo($request, $now),
+                OwnerRequestAction::Undo => $this->undo($request, $now, $listing->status),
             };
 
             $request->save();
@@ -165,7 +168,7 @@ final readonly class RequestAnswers
         }
     }
 
-    private function undo(ContactRequest $request, CarbonImmutable $now): void
+    private function undo(ContactRequest $request, CarbonImmutable $now, OwnerListingStatus $listingStatus): void
     {
         self::require(self::canUndo($request) && $request->status !== ContactRequestStatus::Agent);
 
@@ -176,10 +179,10 @@ final readonly class RequestAnswers
             'answered_at' => null,
             'undo_until' => null,
             'late_until' => null,
+            'refusal_sent_at' => null,
         ]);
 
-        if ($request->status === ContactRequestStatus::Pending
-            && OwnerListing::query()->whereKey($request->owner_listing_id)->value('status') === OwnerListingStatus::Rented) {
+        if ($request->status === ContactRequestStatus::Pending && $listingStatus === OwnerListingStatus::Rented) {
             $request->forceFill(['status' => ContactRequestStatus::Cancelled, 'closed_at' => $now]);
             $listing = $request->owner_listing_id;
             $id = $request->id;

@@ -42,7 +42,10 @@ use Illuminate\Support\Facades\DB;
  * 8. the bot cannot write to the seeker (WP-45): `409 no_chat`, because the owner's answer reaches him only there;
  * 9. `SeekerFirstName`: the launch data verified, the name read; a failure is `422` naming `init_data`;
  * 10. one transaction under the seeker's lock (an advisory lock on PostgreSQL, which also orders his requests on other
- *     listings, so his limits hold under concurrency), then the listing's row lock (which `OwnerStatuses` takes for
+ *     listings, so his limits hold under concurrency), then the owner's and the seeker's account rows `FOR KEY SHARE`
+ *     (the lock the new row's foreign keys take anyway, taken first because the cabinet locks an account before its
+ *     listing — `OwnerPublisher`, `PhoneWindow`, the erasure — so a phone request of the owner cannot deadlock with
+ *     the request), then the listing's row lock (which `OwnerStatuses` takes for
  *     «Сдано», so a let flat cancels every request it took, and which orders the requests of different seekers, so
  *     the per-listing cap is exact): steps 3 … 7 again, fresh; the `pending` row, expiring after
  *     `owner.requests.expire_hours`; `RequestLimiter::hit()`; after commit `ContactRequested`. `201 {status: pending}`.
@@ -93,6 +96,7 @@ final readonly class ContactRequestService
 
         $result = PersonalWrites::run(fn (): ContactRequestResult => DB::transaction(function () use ($seeker, $listing, $number, $form, $name): ContactRequestResult {
             self::lockSeeker($seeker);
+            User::query()->whereKey([$listing->user_id, $seeker->getKey()])->orderBy('id')->lock('for key share')->get(['id']);
             $listing = OwnerListing::query()->whereKey($listing->id)->lockForUpdate()->first() ?? throw new RequestClosed;
             $open = $this->open($seeker, $number);
 

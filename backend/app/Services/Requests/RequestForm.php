@@ -31,13 +31,15 @@ final readonly class RequestForm
     }
 
     /**
-     * The text without the characters that hide what it says — control characters but the line break and the tab,
-     * format characters (zero-width joiners, bidirectional overrides), private-use and surrogate code points — as
-     * `SeekerFirstName` cleans the name, so a phone number written between zero-width characters is still masked by
-     * `PhoneMasker` and no bidirectional override reaches the owner's cabinet or WP-89's messages; then trimmed.
+     * The text without the characters that hide what it says — control characters but line breaks and tabs, format
+     * characters (zero-width spaces, bidirectional overrides; a zero-width joiner only where no symbol follows it, so
+     * emoji sequences stay whole), private-use and surrogate code points — as `SeekerFirstName` cleans the name, so a
+     * phone number written between zero-width characters is still masked by `PhoneMasker` and no bidirectional
+     * override reaches the owner's cabinet or WP-89's messages; then trimmed. Invalid UTF-8 is replaced by `?` first,
+     * so a broken byte does not empty the text.
      */
     private static function clean(string $value): string
     {
-        return trim((string) preg_replace('/[^\P{Cc}\n\t]|[\p{Cf}\p{Co}\p{Cs}]/u', '', $value));
+        return trim((string) preg_replace('/[^\P{Cc}\n\t\r]|\x{200D}(?!\p{So})|[^\P{Cf}\x{200D}]|[\p{Co}\p{Cs}]/u', '', mb_scrub($value, 'UTF-8')));
     }
 }
