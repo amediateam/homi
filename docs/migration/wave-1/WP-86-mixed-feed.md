@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | REVIEW |
+| Status | WAITING |
 | Depends on | WP-84, WP-85, WP-42, WP-46 |
 | Size | about 2 400 changed lines with tests, L |
 | Behaviour reference | `02` BR-API-167, BR-API-175, BR-API-188, BR-API-196; `07` §2.2 (the filter rules), §2.5 (BR-API-057 … BR-API-062); `08` API-004 … API-008, API-035; `09` F-OWNER-009; `16` SEC-040, SEC-REQ-052 |
