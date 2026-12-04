@@ -78,6 +78,43 @@ final class ListingRefs
         );
     }
 
+    /**
+     * Files a native number (WP-86, `RememberNativeListingRef`): no channel or post, the owner's phone author key and
+     * the district, each kept by the class's rule where this call does not know it; neither merged nor gone.
+     */
+    public function rememberNative(int $number, ?AuthorKey $author, ?string $districtCode): void
+    {
+        $district = self::fits($districtCode);
+        $now = now();
+        $update = ['merged_into', 'last_seen_at', 'gone_at'];
+
+        if ($district !== null) {
+            $update[] = 'district_code';
+        }
+
+        if ($author !== null) {
+            $update['author_key'] = self::kept('author_key', $author);
+            $update['author_kind'] = self::kept('author_kind', $author);
+        }
+
+        ListingRef::query()->upsert(
+            [[
+                'listing_number' => $number,
+                'source_channel' => null,
+                'source_post_id' => null,
+                'author_key' => $author?->key,
+                'author_kind' => $author?->kind,
+                'district_code' => $district,
+                'merged_into' => null,
+                'first_seen_at' => $now,
+                'last_seen_at' => $now,
+                'gone_at' => null,
+            ]],
+            ['listing_number'],
+            $update,
+        );
+    }
+
     /** The channel and post of a number, both `null` when HOMI has no row for it. */
     public function pointer(int $number): ListingPointer
     {

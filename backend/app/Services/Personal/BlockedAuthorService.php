@@ -6,6 +6,7 @@ use App\Exceptions\Sources\SourceNotFound;
 use App\Models\BlockedAuthor as BlockedAuthorEntry;
 use App\Models\User;
 use App\Services\Listings\AuthorKey;
+use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Listings\ListingRefs;
 use App\Services\Sources\Data\ListingDetails;
@@ -108,7 +109,8 @@ final readonly class BlockedAuthorService
 
     /**
      * The plain-text label of the entry: a source author's `@channel`; a phone author's number as the source masks it
-     * (`ListingSource::authorPhoneLabel()`, no disclosure), else the card's own label reduced (`AuthorLabel::phone()`).
+     * (`ListingSource::authorPhoneLabel()`, no disclosure), else the card's own label reduced (`AuthorLabel::phone()`);
+     * the owner of a native listing the card's «Хозяин» (WP-86), never a digit of the owner's number.
      */
     private function label(AuthorKey $author, string $kind, ListingPointer $pointer, ?ListingDetails $card, SourceContext $context): string
     {
@@ -117,6 +119,13 @@ final readonly class BlockedAuthorService
         }
 
         $source = $this->sources->listings('source.listings.card', $context)->source;
+
+        if (ListingNumber::isNative($pointer->number)) {
+            $card ??= $source->details($pointer->number, $context);
+
+            return AuthorLabel::owner($card->authorLabel);
+        }
+
         $masked = $source->authorPhoneLabel($pointer->number, $context);
 
         if ($masked === null) {

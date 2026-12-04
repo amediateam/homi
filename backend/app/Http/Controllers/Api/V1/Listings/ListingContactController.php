@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Resources\Api\V1\ContactResource;
 use App\Models\User;
 use App\Services\Listings\ContactService;
+use App\Services\Listings\OwnerListingMerge;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use Illuminate\Auth\AuthenticationException;
@@ -33,6 +34,6 @@ class ListingContactController extends ApiController
 
         $contact = $contacts->disclose($user, $number, $context, ContactService::APP);
 
-        return $this->sourced(new ContactResource($contact), $sources->listings('source.listings.contact', $context)->driver);
+        return $this->sourced(new ContactResource($contact), OwnerListingMerge::driverFor($sources->listings('source.listings.contact', $context), $number));
     }
 }

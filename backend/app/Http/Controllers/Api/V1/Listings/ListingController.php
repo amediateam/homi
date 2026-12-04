@@ -11,6 +11,7 @@ use App\Http\Requests\Api\V1\Listings\ShowListingRequest;
 use App\Http\Resources\Api\V1\ListingDetailsResource;
 use App\Http\Resources\Api\V1\ListingPreviewResource;
 use App\Services\Listings\ListingOverlay;
+use App\Services\Listings\OwnerListingMerge;
 use App\Services\Listings\ViewRecorder;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
@@ -20,7 +21,8 @@ use Illuminate\Http\JsonResponse;
  * The feed and the card of `/listings` (WP-12, API-004 and API-008). HOMI's overlay (WP-42) runs on the answer of every
  * driver: the feed leaves out what the caller hid, blocked or HOMI's votes mark, and the flags are HOMI's; a full card
  * read is recorded in the caller's view history (never a preview). Both are skipped while `sources.native_stubs` is on.
- * The overlay is taken per call, not in the constructor: the router keeps a controller, and the overlay is scoped to
+ * `meta.source` of the card is `native` for a native number on the merged legacy driver (WP-86), else the driver. The
+ * overlay is taken per call, not in the constructor: the router keeps a controller, and the overlay is scoped to
  * one request (it keeps the caller's sets for the legacy feed pager of the same request).
  */
 class ListingController extends ApiController
@@ -65,7 +67,7 @@ class ListingController extends ApiController
         $resolved = $this->sources->listings('source.listings.card', $context);
 
         if ($request->wantsPreview()) {
-            return $this->sourced(new ListingPreviewResource($overlay->preview($resolved->source->preview($number, $context), $context)), $resolved->driver);
+            return $this->sourced(new ListingPreviewResource($overlay->preview($resolved->source->preview($number, $context), $context)), OwnerListingMerge::driverFor($resolved, $number));
         }
 
         if ($resolved->driver === SourceDriver::Stub && $context->scenario === 'daily_limit') {
@@ -78,6 +80,6 @@ class ListingController extends ApiController
             $card = $this->views->record($context->user, $card);
         }
 
-        return $this->sourced(new ListingDetailsResource($card), $resolved->driver);
+        return $this->sourced(new ListingDetailsResource($card), OwnerListingMerge::driverFor($resolved, $number));
     }
 }
