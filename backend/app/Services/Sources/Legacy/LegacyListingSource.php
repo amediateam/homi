@@ -2,6 +2,7 @@
 
 namespace App\Services\Sources\Legacy;
 
+use App\Events\Listings\LegacyCardFetched;
 use App\Exceptions\AccessDenied;
 use App\Exceptions\ApiException;
 use App\Exceptions\Listings\ContactUnavailable;
@@ -592,6 +593,7 @@ final class LegacyListingSource implements ListingSource
         $details = ListingDetails::fromArray($card);
         $answered = $details->preview->number;
         $this->refs->remember($details, AuthorKey::fromCard($answer));
+        LegacyCardFetched::dispatch($answered, $details->preview->districtCode, $details->preview->rooms, $details->preview->deal?->value, $details->comparison);
         $this->refs->markMerged($asked, $answered);
 
         $contact = LegacyContact::fromCard($answer)->kept(Config::string('legacy.contact.mode'));

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ListingSort;
+use App\Events\Listings\LegacyCardFetched;
 use App\Exceptions\AccessDenied;
 use App\Exceptions\Listings\DailyLimitReached;
 use App\Exceptions\Sources\LegacyContractError;
@@ -19,6 +20,7 @@ use App\Services\Sources\Stub\StubReferenceSource;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -927,6 +929,8 @@ it('reads the district codes without the caller\'s stub scenario', function (str
 
 it('reads the district codes in the context it was given, a foreground one (the call page) included, without its scenario', function (bool $foreground): void {
     LegacyListingsHttp::fake();
+    // `HarvestMedian` (WP-84) reads the reference in its own context; it is queued, but the test queue runs it inline.
+    Event::fake([LegacyCardFetched::class]);
     $stub = app(StubReferenceSource::class);
     $seen = new ArrayObject;
     app()->instance(StubReferenceSource::class, new class($stub, $seen) implements ReferenceSource

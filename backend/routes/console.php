@@ -54,3 +54,7 @@ Schedule::command('privacy:retry-posthog')->hourly()->withoutOverlapping(30)->on
 // Owner holds (WP-84 part B, DEC-83): an automatic hold that waited owner.holds.remind_after_hours without an
 // operator's decision is reminded once, hourly, on one server. Its overlap mutex expires after 30 minutes.
 Schedule::command('owner:remind-holds')->hourly()->withoutOverlapping(30)->onOneServer();
+
+// Owner prices (WP-84 part B): owner:reprice recomputes price_usd of the UZS-priced owner listings from the day's
+// reference rate, daily at 05:00 Asia/Tashkent, on one server. Its overlap mutex expires after 30 minutes.
+Schedule::command('owner:reprice')->dailyAt('05:00')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();

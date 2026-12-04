@@ -242,8 +242,11 @@ final class OwnerListingService
         return $this->places->inside($point, $city);
     }
 
-    /** The whole USD of a price at the reference rate; null without a price or above the column's range. */
-    private function priceUsd(?int $price, Currency $currency): ?int
+    /**
+     * The whole USD of a price at the reference rate; null without a price or above the column's range. Also read by
+     * `owner:reprice` and `DemandEstimator`.
+     */
+    public function priceUsd(?int $price, Currency $currency): ?int
     {
         if ($price === null) {
             return null;
