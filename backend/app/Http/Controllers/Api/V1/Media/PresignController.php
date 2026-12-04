@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Media;
 
 use App\Enums\MediaOwnerType;
+use App\Enums\SourceDriver;
 use App\Exceptions\MediaException;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Media\PresignRequest;
@@ -49,13 +50,14 @@ class PresignController extends ApiController
 
         ['url' => $url, 'headers' => $headers] = $disk->temporaryUploadUrl($key, $expiresAt, ['ContentType' => $mime]);
 
-        return $this->success([
+        return $this->sourced([
             'method' => 'PUT',
             'url' => $url,
+            /** @var array<string, list<string>> the headers the PUT must carry, as the S3 client signs them */
             'headers' => $headers,
             'key' => $key,
             'expires_at' => $expiresAt->toIso8601String(),
-        ], status: 201);
+        ], SourceDriver::Native, status: 201);
     }
 
     /**
@@ -81,7 +83,7 @@ class PresignController extends ApiController
             GenerateImageVariantsJob::dispatch($media)->afterCommit();
         }
 
-        return $this->success(new MediaFileResource($media), status: 201);
+        return $this->sourced(new MediaFileResource($media), SourceDriver::Native, status: 201);
     }
 
     /**

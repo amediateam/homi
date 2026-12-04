@@ -1421,8 +1421,10 @@ export interface components {
             status: "pending" | "ready" | "failed";
             urls: {
                 original: string;
-                /** @description width => URL (WebP) */
-                variants: string[];
+                /** @description width => URL (WebP), an object keyed by the width */
+                variants: {
+                    [key: string]: string;
+                };
             };
             created_at: string | null;
         };
@@ -3328,9 +3330,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: components["schemas"]["MediaFileResource"];
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -3397,9 +3402,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: components["schemas"]["MediaFileResource"];
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -4165,16 +4173,22 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: {
                             /** @constant */
                             method: "PUT";
                             url: string;
-                            headers: string;
+                            /** @description the headers the PUT must carry, as the S3 client signs them */
+                            headers: {
+                                [key: string]: string[];
+                            };
                             key: string;
                             expires_at: string;
                         };
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -4211,9 +4225,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: components["schemas"]["MediaFileResource"];
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };

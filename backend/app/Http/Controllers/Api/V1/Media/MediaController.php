@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Media;
 
 use App\Enums\MediaOwnerType;
+use App\Enums\SourceDriver;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Media\StoreMediaRequest;
 use App\Http\Resources\Api\V1\MediaFileResource;
@@ -46,7 +47,7 @@ class MediaController extends ApiController
             GenerateImageVariantsJob::dispatch($media)->afterCommit();
         }
 
-        return $this->success(new MediaFileResource($media), status: 201);
+        return $this->sourced(new MediaFileResource($media), SourceDriver::Native, status: 201);
     }
 
     /**
@@ -57,7 +58,7 @@ class MediaController extends ApiController
         $file = MediaFile::query()->ownedBy($this->actor($request))->findOrFail($media);
         Gate::authorize('view', $file);
 
-        return $this->success(new MediaFileResource($file));
+        return $this->sourced(new MediaFileResource($file), SourceDriver::Native);
     }
 
     /**

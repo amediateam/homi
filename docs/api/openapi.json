@@ -3611,19 +3611,24 @@
                                         "success": {
                                             "type": "boolean"
                                         },
-                                        "message": {
-                                            "type": "null"
-                                        },
                                         "data": {
                                             "$ref": "#/components/schemas/MediaFileResource"
                                         },
                                         "meta": {
-                                            "type": "string"
+                                            "type": "object",
+                                            "properties": {
+                                                "source": {
+                                                    "$ref": "#/components/schemas/SourceDriver"
+                                                }
+                                            },
+                                            "required": [
+                                                "source"
+                                            ],
+                                            "additionalProperties": {}
                                         }
                                     },
                                     "required": [
                                         "success",
-                                        "message",
                                         "data",
                                         "meta"
                                     ]
@@ -3715,19 +3720,24 @@
                                         "success": {
                                             "type": "boolean"
                                         },
-                                        "message": {
-                                            "type": "null"
-                                        },
                                         "data": {
                                             "$ref": "#/components/schemas/MediaFileResource"
                                         },
                                         "meta": {
-                                            "type": "string"
+                                            "type": "object",
+                                            "properties": {
+                                                "source": {
+                                                    "$ref": "#/components/schemas/SourceDriver"
+                                                }
+                                            },
+                                            "required": [
+                                                "source"
+                                            ],
+                                            "additionalProperties": {}
                                         }
                                     },
                                     "required": [
                                         "success",
-                                        "message",
                                         "data",
                                         "meta"
                                     ]
@@ -5112,9 +5122,6 @@
                                         "success": {
                                             "type": "boolean"
                                         },
-                                        "message": {
-                                            "type": "null"
-                                        },
                                         "data": {
                                             "type": "object",
                                             "properties": {
@@ -5126,7 +5133,14 @@
                                                     "type": "string"
                                                 },
                                                 "headers": {
-                                                    "type": "string"
+                                                    "type": "object",
+                                                    "description": "the headers the PUT must carry, as the S3 client signs them",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
                                                 },
                                                 "key": {
                                                     "type": "string"
@@ -5144,12 +5158,20 @@
                                             ]
                                         },
                                         "meta": {
-                                            "type": "string"
+                                            "type": "object",
+                                            "properties": {
+                                                "source": {
+                                                    "$ref": "#/components/schemas/SourceDriver"
+                                                }
+                                            },
+                                            "required": [
+                                                "source"
+                                            ],
+                                            "additionalProperties": {}
                                         }
                                     },
                                     "required": [
                                         "success",
-                                        "message",
                                         "data",
                                         "meta"
                                     ]
@@ -5204,19 +5226,24 @@
                                         "success": {
                                             "type": "boolean"
                                         },
-                                        "message": {
-                                            "type": "null"
-                                        },
                                         "data": {
                                             "$ref": "#/components/schemas/MediaFileResource"
                                         },
                                         "meta": {
-                                            "type": "string"
+                                            "type": "object",
+                                            "properties": {
+                                                "source": {
+                                                    "$ref": "#/components/schemas/SourceDriver"
+                                                }
+                                            },
+                                            "required": [
+                                                "source"
+                                            ],
+                                            "additionalProperties": {}
                                         }
                                     },
                                     "required": [
                                         "success",
-                                        "message",
                                         "data",
                                         "meta"
                                     ]
@@ -8493,9 +8520,9 @@
                                 "type": "string"
                             },
                             "variants": {
-                                "type": "array",
-                                "description": "width => URL (WebP)",
-                                "items": {
+                                "type": "object",
+                                "description": "width => URL (WebP), an object keyed by the width",
+                                "additionalProperties": {
                                     "type": "string"
                                 }
                             }
