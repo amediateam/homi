@@ -760,6 +760,93 @@ Part B:
 - [ ] On staging the switch stays off and `POST /api/v1/owner/listings` answers `403 owner_disabled`; the end-to-end
       run with the switch on belongs to WP-89.
 
+## As built
+
+### Part A
+
+Part A is built as designed, in four commits on `feat/wp-84a-owner-listings` (the leak protections; the tables,
+PostGIS, the shown point, the place lookup and the upload size probe; the native drafts, form, photos and place
+lookup), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image of CI). Points decided in the code
+(rule 6):
+
+- **What is native.** The list, a new draft, the listing, `PATCH`, `DELETE`, the three photo methods and
+  `GET /owner/place` (`OwnerListingController`, `OwnerPhotoController`, `OwnerPlaceController`, `meta.source:
+  native`). Publish, status, contact mode, phone request, the requests, demand and the waitlist stay on their WP-80
+  stubs until part B: they know only the stub ids, so a native draft's id answers `404` there. The switch stays off on
+  the servers (DEC-81), so nothing changes for users. The stub bodies of the nine methods moved unchanged to
+  `App\Services\Sources\Stub\NativeOwnerStubs`, registered in `NativeStubs::ROUTES` as a class and method pair;
+  WP-80's contract tests turn `sources.native_stubs` on, and `NativeOwnerStubsTablesTest` checks that no stub answer
+  touches a cabinet table.
+- **Brought forward from part B** because `update` and the photo methods need them: `OwnerListingEdited` (after the
+  commit, `photos` or `description`, for an `active` listing) and `paused_edits` (`OwnerListingChanges`), and the
+  plausible rent of DEC-119 (`owner.price_plausible`: USD 10 … 9 999, UZS 100 000 … 119 999 999; a draft takes any
+  price). The resume that clears `paused_edits` is part B's.
+- **The untouched draft** is one with `status: draft`, `room: false`, no photo, every content column `null`,
+  `tenants: []` and `currency: USD`; the city of the settings does not count. The newest such draft is answered. The
+  user's row is locked while the draft is chosen, so two concurrent `POST`s give one draft.
+- **The point check** runs when `lat`/`lon` or `city` changes: a city change that leaves the stored point outside the
+  new city is refused with `errors.point`, not silently cleared; a city change drops a district the new city does not
+  have; a city that is not in the reference answers `errors.city`. With no boundaries loaded every point is refused,
+  and one error line (`The owner cabinet refuses every point: no boundaries are loaded`) is written at most once an
+  hour (`Cache::add`). Without `SHOWN_POINT_SECRET` outside `local`/`testing` a point is stored with no shown point;
+  part B's publish refuses such a listing.
+- **`price_usd`** is the whole USD at the reference rate (`usdUzs` of the `source.reference` driver, 12 800 on stubs),
+  `null` above the column's range. `owner:reprice` is part B (step 14).
+- **The owner sees temporary addresses of the originals** for every photo, a published listing's too
+  (`OwnerListingView`): the public copies are written after the commit under a new token and the previous token's
+  copies are deleted then, so an answer built in the request could name copies that do not exist yet or no longer
+  exist. `PublicPhotoWriter::url()` builds the public address for the answers to seekers (part B and WP-86).
+- **Originals and their lock** (`OwnerOriginals`): `pg_advisory_xact_lock(hashtextextended('owner-original:' || key,
+  84))` on PostgreSQL, none on SQLite. An upload stores the object first (outside the transaction), then under the
+  listing's row lock and the key's lock records its reference and stores the object again if a release deleted it
+  meanwhile; a failed upload releases its key. A release runs after the commit, in its own transaction under the key's
+  lock, and deletes the object only when no `owner_listing_photos` row and no private `media_files` row names it.
+- **Positions** are renumbered in two passes (`position + 1000`, then 1 … n), so the unique (listing, position) never
+  sees two rows at one position.
+- **Public copies** (`PublicPhotoWriter`, `WritePublicPhotos` on the `media` queue, unique per listing until it is
+  processed, three tries, dispatched after the commit, through `PersonalWrites::run()`): JPEG at quality 85, long side
+  at most 2 048 and 480 px; no cache header is stored with a copy, so the CDN gives `owner/…` its one hour of "any
+  other key" (`docs/infrastructure/cdn.md`) and a deleted copy leaves the edge within the hour.
+- **`HashedUploader`** sniffs the type first, then reads the declared canvas (`getimagesizefromstring()`), then
+  decodes: the probe still runs before any decoding. The allow-list argument narrows `media.allowed_mimes`; the
+  cabinet passes JPEG, PNG and WebP. `media.max_pixels` is a config value (40 000 000), no env key.
+- **Erasure and retention in part A**: a minimal `OwnerListingEraser` (strategy `custom`) deletes the user's
+  listings with their photo references and releases the originals and public copies after the commit, so the WP-47
+  registry passes; part B adds `OwnerListingErased` and the ledger's entry. `config/retention.php` keeps
+  `owner_listings`, `owner_listing_photos`, `owner_listing_opens` and `geo_boundaries` with `kept` reasons until part
+  B's `owner:purge`.
+- **Leak protections** as designed. The Telescope filter drops by controller or by the decoded, slash-collapsed path
+  (`#^/api/v1/(?:owner(?:/|$)|listings/[^/]*/contact)#i`), by job class, by SQL naming a cabinet table and by model;
+  the mapped `PersonalDataWriteFailed` carries `sql` and `sqlstate` in its log context. A trace prints a string
+  argument of up to 15 characters while `zend.exception_ignore_args` is `Off` (it is `On` on the servers, WP-41): part
+  B passes the number only inside `OwnerPhone`, never as a plain string argument, and `PhoneLeakTest` forces the
+  setting off.
+- **Checks run by the integrator** on the last commit: the full SQLite suite and Unit + Feature on PostgreSQL pass
+  except `ExampleTest`, which needs the Vite build that a worktree does not have; `--testsuite=Pgsql
+  --fail-on-skipped` 77 passed; PHPStan 0 errors; `composer openapi:check` exit 0 (the contract does not move).
+  Mutations that each turned a test red: no reference check of an original, an unscoped listing or photo query in
+  each controller, a point check that accepts everything, no reuse of the untouched draft, no Telescope cabinet
+  filter, no `PersonalWrites::run()` around the job's write.
+
 ## Handoff
+
+### Part A — production track (nothing to do while the cabinet is off, all before `OWNER_CABINET_ENABLED`)
+
+1. **Five migrations**: `2026_12_03_231834_enable_postgis_extension` (`CREATE EXTENSION IF NOT EXISTS postgis`; it
+   needs a role that may create the extension — otherwise create PostGIS 3.7 in the database first; staging has it
+   since DEC-09, `homi_db` needs its own go), `…231835_create_owner_listings_table` (with the sequence
+   `owner_listing_numbers` from 10 000 000), `…231837_create_owner_listing_photos_table`,
+   `…231838_create_owner_listing_opens_table`, `…231839_create_geo_boundaries_table`.
+2. **`SHOWN_POINT_SECRET`** per environment (`docs/infrastructure/environments.md`), before the cabinet stores a point.
+3. **Boundaries**: `php artisan geo:load-boundaries <file> --source=… --licence=… --attribution=…` once per environment
+   from the boundaries dataset of DEC-79 (a GeoJSON FeatureCollection with `kind` `country` / `city` / `district`,
+   `code`, `city_code` for a district; codes must be those of `GET /reference`). The repository holds only the
+   synthetic test file. Without boundaries every point is refused and one error line an hour is logged.
+4. **CDN and CSP**: the public bucket serves `owner/<token>/<n>.jpg` and `.s.jpg` under the existing rule for "any
+   other key"; the Mini App's `img-src` must allow the host of the private disk's temporary addresses (WP-81's
+   staging check).
+5. **Queue**: `WritePublicPhotos` runs on the `media` queue of the existing supervisor; no new supervisor.
+
+### Part B
 
 Empty.

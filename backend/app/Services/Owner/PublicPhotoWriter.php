@@ -16,7 +16,9 @@ use Intervention\Image\ImageManager;
  * `<MEDIA_PUBLIC_URL>/owner/<token>/<n>.jpg?v=<version>` — the `…/<digits>/<digits>.jpg?…` form from which the Mini App
  * derives the small variant. `<token>` is 20 random digits, new for every version of the copies, so no path holds the
  * listing number and the CDN, which ignores query strings, serves a new path for every change. The new token is
- * stored after its copies exist, then the previous token's copies are deleted. A listing that may not show photos
+ * stored after its copies exist, then the previous token's copies are deleted. No cache header is stored with a copy:
+ * the CDN vhost gives every key outside `originals/` and `derived/` one hour, so a deleted copy is gone from the edge
+ * within the hour (docs/infrastructure/cdn.md). A listing that may not show photos
  * (held, withdrawn, let, removed, or never published) has none.
  */
 final class PublicPhotoWriter
@@ -49,11 +51,7 @@ final class PublicPhotoWriter
 
             foreach ([self::LARGE => '.jpg', self::SMALL => '.s.jpg'] as $side => $suffix) {
                 $copy = (string) $this->images->decodeBinary($bytes)->scaleDown($side, $side)->encode(new JpegEncoder(quality: 85));
-                $public->put("owner/{$token}/{$photo->position}{$suffix}", $copy, [
-                    'visibility' => 'public',
-                    'ContentType' => 'image/jpeg',
-                    'CacheControl' => 'public, max-age=31536000, immutable',
-                ]);
+                $public->put("owner/{$token}/{$photo->position}{$suffix}", $copy, ['visibility' => 'public', 'ContentType' => 'image/jpeg']);
             }
         }
 
