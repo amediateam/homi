@@ -53,15 +53,15 @@ it('keeps no digit run of the listing\'s phone in the row', function (): void {
 });
 
 it('records the channel of the event: bot for the bot\'s «Показать номер»', function (): void {
-    ContactDisclosed::dispatch($this->user->id, 100001, 'bot');
+    ContactDisclosed::dispatch($this->user->id, 100001, 'bot', ContactDisclosed::LEGACY);
 
     expect(ActionLogEntry::query()->sole()->only(['channel', 'name', 'props']))
         ->toBe(['channel' => 'bot', 'name' => 'contact_disclosed', 'props' => ['listing_id' => 100001]]);
 });
 
 it('records nothing for a user who no longer exists or an unknown channel', function (): void {
-    ContactDisclosed::dispatch($this->user->id + 1000, 100001, 'app');
-    ContactDisclosed::dispatch($this->user->id, 100001, 'web');
+    ContactDisclosed::dispatch($this->user->id + 1000, 100001, 'app', ContactDisclosed::LEGACY);
+    ContactDisclosed::dispatch($this->user->id, 100001, 'web', ContactDisclosed::LEGACY);
 
     expect(ActionLogEntry::query()->count())->toBe(0);
 });

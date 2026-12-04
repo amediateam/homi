@@ -6,6 +6,7 @@ use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerListingErased;
 use App\Exceptions\Privacy\ErasureKeyMissing;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
 use App\Services\Privacy\ErasureLedger;
@@ -91,6 +92,7 @@ final class OwnerRetention
             }
 
             $this->photos->forget($listing);
+            ContactRequest::query()->where('owner_listing_id', $listing->id)->delete();
             $listing->forceFill([
                 'phone' => null, 'phone_author_key' => null, 'phone_error' => null, 'phone_window_until' => null,
                 'phone_consented_at' => null, 'phone_consent_version' => null, 'description' => null, 'landmark' => null,

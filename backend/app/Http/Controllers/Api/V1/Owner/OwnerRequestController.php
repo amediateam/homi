@@ -8,33 +8,32 @@ use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Owner\AnswerOwnerRequestRequest;
 use App\Http\Requests\Api\V1\Personal\ListPersonalRequest;
 use App\Http\Resources\Api\V1\OwnerRequestResource;
-use App\Services\Sources\Stub\StubCursor;
-use App\Services\Sources\Stub\StubOwner;
-use App\Services\Sources\Stub\StubResponder;
+use App\Services\Requests\OwnerRequestList;
+use App\Services\Requests\RequestAnswers;
 use Illuminate\Http\JsonResponse;
 
 /**
- * The requests on an owner's listing on stubs (WP-80; real from WP-85): a cursor list, newest first, and the owner's
- * answer. Works with the switch off. Scenario: `request_answer_closed` (answer).
+ * The requests on an owner's listing (WP-80 contract, WP-85): a cursor list, newest first, 20 a page by default, and
+ * the owner's answer. The listing and the request are read through the caller's owner listings, so another owner's id
+ * is `404 not_found` (`RequestIdorTest`). Works while the cabinet's switch is off (DEC-81). While
+ * `sources.native_stubs` is on, `NativeOwnerStubs` answers the stub bodies of WP-80 instead.
  */
 class OwnerRequestController extends ApiController
 {
-    public function __construct(private readonly StubResponder $stubs, private readonly StubOwner $owner) {}
+    public function __construct(private readonly OwnerRequestList $list, private readonly RequestAnswers $answers) {}
 
     public function index(ListPersonalRequest $request, string $id): JsonResponse
     {
-        $this->stubs->check($request);
-        [$items, $next] = StubCursor::page($this->owner->requests($id), $request->cursor(), $request->limit());
+        [$items, $next] = $this->list->page($this->signedInUser($request), $id, $request->cursor(), $request->limit());
 
-        return $this->cursorPage(OwnerRequestResource::collection($items), $next, SourceDriver::Stub);
+        return $this->cursorPage(OwnerRequestResource::collection($items), $next, SourceDriver::Native);
     }
 
     public function answer(AnswerOwnerRequestRequest $request, string $id): JsonResponse
     {
-        $this->owner->request($id);
-        $this->stubs->check($request, OwnerErrors::of(['request_answer_closed']));
         $action = $request->enum('action', OwnerRequestAction::class) ?? OwnerRequestAction::Give;
+        $answered = $this->answers->answer($this->signedInUser($request), $id, $action);
 
-        return $this->sourced(new OwnerRequestResource($this->owner->answer($id, $action)), SourceDriver::Stub);
+        return $this->sourced(new OwnerRequestResource(OwnerRequestList::view($answered)), SourceDriver::Native);
     }
 }

@@ -2,9 +2,13 @@
 
 namespace App\Services\Listings;
 
+use App\Enums\ContactMode;
+use App\Enums\ContactRequestStatus;
 use App\Events\Listings\ContactDisclosed;
 use App\Exceptions\Listings\ContactUnavailable;
 use App\Models\User;
+use App\Services\Requests\NativeContact;
+use App\Services\Requests\RequestStates;
 use App\Services\Sources\Data\ListingContact;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
@@ -25,7 +29,13 @@ use InvalidArgumentException;
  *    whose link then fails (`404`, a host HOMI does not allow, `503`) has used its place of the day's quota and
  *    raises no event;
  * 4. `ContactDisclosure::record()`;
- * 5. `ContactDisclosed` (user id, listing number, channel).
+ * 5. `ContactDisclosed` (user id, listing number, channel, origin `legacy`).
+ *
+ * A native number (`ListingNumber::isNative()`, WP-85) takes step 1 from `NativeContact` instead of the source: an
+ * owner listing in the feed with a confirmed number, while `owner.public` is on. Its `contact_mode` then decides: a
+ * `hidden` listing is `404 contact_unavailable`; a `request` listing answers only a caller whose request is `given`,
+ * and that disclosure skips step 2 — counted by the quota, never refused by it (integrator default 23); a `phone`
+ * listing runs step 2 as any listing. Steps 3 … 5 follow with HOMI's call link and origin `native`.
  *
  * The quota and the event behave alike on every driver, the stub included. While `sources.native_stubs` is on, the
  * route's stub answers instead and nothing here runs (`NativeStubs`, WP-40).
@@ -40,6 +50,8 @@ final readonly class ContactService
         private SourceManager $sources,
         private ContactDisclosure $disclosure,
         private CallLinkService $links,
+        private NativeContact $native,
+        private RequestStates $requests,
     ) {}
 
     /**
@@ -53,6 +65,10 @@ final readonly class ContactService
     {
         if (! in_array($channel, [self::APP, self::BOT], true)) {
             throw new InvalidArgumentException("Unknown contact channel \"{$channel}\".");
+        }
+
+        if (ListingNumber::isNative($number)) {
+            return $this->discloseNative($user, $number, $context, $channel);
         }
 
         $source = $this->sources->listings('source.listings.contact', $context)->source;
@@ -69,7 +85,30 @@ final readonly class ContactService
 
         $contact = $found->phone === null ? $found : $this->homiLink($user, $number, $context, $found);
         $this->disclosure->record($user, $number);
-        ContactDisclosed::dispatch($user->id, $number, $channel);
+        ContactDisclosed::dispatch($user->id, $number, $channel, ContactDisclosed::LEGACY);
+
+        return $contact;
+    }
+
+    /**
+     * A native number (WP-85): `NativeContact` in place of the source. A `request`-mode listing answers only a caller
+     * whose request is `given`, counted by the quota and never refused by it (integrator default 23); a `hidden` one
+     * never; a `phone`-mode one like any listing, under the quota.
+     */
+    private function discloseNative(User $user, int $number, SourceContext $context, string $channel): ListingContact
+    {
+        $listing = $this->native->find($number);
+        $given = $listing->contact_mode === ContactMode::Request && ($this->requests->forUser($user, [$number])[$number] ?? null)?->status === ContactRequestStatus::Given;
+
+        if ($listing->contact_mode === ContactMode::Hidden
+            || ($listing->contact_mode === ContactMode::Request && ! $given)
+            || (! $given && ! $this->disclosure->decide($user, $number))) {
+            throw new ContactUnavailable;
+        }
+
+        $contact = $this->homiLink($user, $number, $context, $this->native->read($listing));
+        $this->disclosure->record($user, $number);
+        ContactDisclosed::dispatch($user->id, $number, $channel, ContactDisclosed::NATIVE);
 
         return $contact;
     }

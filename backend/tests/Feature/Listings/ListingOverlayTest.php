@@ -5,6 +5,7 @@ use App\Http\Resources\Api\V1\ListingDetailsResource;
 use App\Http\Resources\Api\V1\ListingPreviewResource;
 use App\Models\ListingRef;
 use App\Models\ListingView;
+use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Listings\Contracts\ListingExclusion;
 use App\Services\Listings\Contracts\OwnerOverlayData;
@@ -245,16 +246,37 @@ it('writes owner.entry (DEC-94): an owner\'s listing that is not the caller\'s o
 
     expect(overlay()->card(cardOf(100012), overlayContext($user))->owner->entry)->toBeTrue()
         ->and(overlay()->card(cardOf(100012, ['is_owner' => false]), overlayContext($user))->owner->entry)->toBeFalse()
-        ->and(overlay()->card(cardOf(100012, ['owner' => [...$owners, 'mine' => true, 'listing_id' => '01JF0000000000000000000003']]), overlayContext($user))->owner->entry)->toBeFalse();
+        ->and(overlay()->card(cardOf(100012, ['owner' => [...$owners, 'mine' => true, 'listing_id' => '01JF0000000000000000000003']]), overlayContext($user))->owner->entry)->toBeTrue();
+
+    $own = OwnerListing::factory()->active()->for($user)->create(['number' => 10000008]);
+    $card = overlay()->card(cardOf(10000008, ['origin' => 'native']), overlayContext($user));
+
+    expect($card->owner->mine)->toBeTrue()
+        ->and($card->owner->listingId)->toBe($own->id)
+        ->and($card->owner->entry)->toBeFalse();
 
     config(['owner.enabled' => false]);
     expect(overlay()->card(cardOf(100012), overlayContext($user))->owner->entry)->toBeFalse();
 });
 
-it('leaves the source\'s owner and request parts while no owner data is bound, and writes them once one is', function (): void {
+it('leaves the source\'s owner and request parts while the owner data has no source, and writes them once it has', function (): void {
     $user = User::factory()->create();
     $mineCard = cardOf(10000008, ['origin' => 'native', 'owner' => [...(array) ListingArrays::details()['owner'], 'mine' => true, 'listing_id' => '01JF0000000000000000000003']]);
     $requestCard = cardOf(10000003, ['origin' => 'native', 'contact' => ['has_phone' => false, 'contact_url' => null, 'contact_paid' => false, 'mode' => 'request', 'request' => ['status' => 'pending', 'sent_at' => null]]]);
+
+    app()->instance(OwnerOverlayData::class, new class implements OwnerOverlayData
+    {
+        public function ownListings(User $user, array $numbers): ?array
+        {
+            return null;
+        }
+
+        public function contactRequests(User $user, array $numbers): ?array
+        {
+            return null;
+        }
+    });
+    app()->forgetScopedInstances();
 
     expect(overlay()->card($mineCard, overlayContext($user))->owner->listingId)->toBe('01JF0000000000000000000003')
         ->and(overlay()->card($requestCard, overlayContext($user))->contactRequest?->status)->toBe(ContactRequestStatus::Pending);

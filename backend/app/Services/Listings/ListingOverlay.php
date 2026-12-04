@@ -39,9 +39,9 @@ use WeakMap;
  *    it leaves out.
  *
  * Without a user (a system context) only the vote part of step 1 and step 4 run. The card also gets the owner
- * cabinet's part: `owner.mine` and `owner.listing_id`, `contact.request` (and, for a `request`-mode listing,
- * `contact.has_phone` only with a `given` request) from `OwnerOverlayData`, left as the source gave them while that
- * has no data source (WP-84, WP-85); then `owner.entry` (DEC-94): true while the cabinet is on, for an owner's listing
+ * cabinet's part from `OwnerOverlayData` (HOMI's tables since WP-85): `owner.mine` and `owner.listing_id` for the
+ * caller's own native listing, `contact.request` — his latest request on the number, in the seeker's form — and, for a
+ * `request`-mode listing, `contact.has_phone` only with a `given` request; then `owner.entry` (DEC-94): true while the cabinet is on, for an owner's listing
  * that is not the caller's own. While `sources.native_stubs` is on (WP-40) nothing is overlaid, so the end-to-end
  * suite keeps the fixed flags of the fixtures (`25` §4.4).
  *

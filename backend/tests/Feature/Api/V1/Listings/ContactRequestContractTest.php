@@ -1,10 +1,17 @@
 <?php
 
+use App\Models\OwnerListing;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 
+/*
+ * The contract of WP-80 on its stub bodies, which `NativeOwnerStubs` answers while `sources.native_stubs` is on (WP-85
+ * moved them there); the native bodies are tested in `tests/Feature/Requests`.
+ */
 beforeEach(function (): void {
-    Sanctum::actingAs(User::factory()->create(), ['app:read', 'app:write']);
+    config(['sources.native_stubs' => true]);
+    $this->user = User::factory()->create();
+    Sanctum::actingAs($this->user, ['app:read', 'app:write']);
 });
 
 /** @return array<string, mixed> */
@@ -64,8 +71,11 @@ it('native cards: origin, owner and the request state; their contact only when g
 });
 
 it('owner.entry follows DEC-94: an owner listing, not the caller own, only with the cabinet on', function (): void {
-    $this->getJson('/api/v1/listings/10000001')->assertJsonPath('data.owner.entry', true);
-    $this->getJson('/api/v1/listings/10000008')->assertJsonPath('data.owner.entry', false);
+    config(['sources.native_stubs' => false]);
+    OwnerListing::factory()->active()->for($this->user)->create(['number' => 10000008]);
+
+    $this->getJson('/api/v1/listings/10000001')->assertJsonPath('data.owner.entry', true)->assertJsonPath('data.owner.mine', false);
+    $this->getJson('/api/v1/listings/10000008')->assertJsonPath('data.owner.entry', false)->assertJsonPath('data.owner.mine', true);
     config(['owner.enabled' => false]);
     $this->getJson('/api/v1/listings/10000001')->assertJsonPath('data.owner.entry', false);
 });

@@ -196,7 +196,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             EntryType::JOB => is_string($name = $entry->content['name'] ?? null) && preg_match(self::CABINET_JOBS, ltrim($name, '\\')) === 1,
             EntryType::QUERY => is_string($sql = $entry->content['sql'] ?? null) && PersonalWrites::names($sql),
             EntryType::MODEL => is_string($model = $entry->content['model'] ?? null) && preg_match(self::CABINET_MODELS, ltrim($model, '\\')) === 1,
-            EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && str_starts_with($command, 'owner:'),
+            EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && (str_starts_with($command, 'owner:') || str_starts_with($command, 'requests:')),
             default => false,
         };
     }

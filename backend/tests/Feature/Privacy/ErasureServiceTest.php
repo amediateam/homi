@@ -87,7 +87,8 @@ it('leaves nothing of a user with every Wave 1 relation anywhere in the database
             'radar_outbox' => 1, 'radar_deliveries' => 1, 'radars' => 1, 'user_settings' => 1, 'access_grants' => 1,
             'favorites' => 1, 'listing_views' => 1, 'hidden_listings' => 1, 'blocked_authors' => 1, 'listing_votes' => 1,
             'found_answers' => 1, 'sessions' => 0, 'user_action_log' => 2, 'personal_access_tokens' => 1, 'media_file_references' => 2,
-            'telegram_updates' => 0, 'owner_waitlist' => 1, 'owner_listings' => 1, 'users' => 1,
+            'telegram_updates' => 0, 'owner_waitlist' => 1, 'contact_requests' => 2, 'owner_seeker_blocks' => 2,
+            'request_blocks' => 1, 'owner_listings' => 1, 'users' => 1,
         ])
         ->and($receipt->subjectHash)->toBe(hash_hmac('sha256', (string) ERASED_TELEGRAM_ID, ERASURE_KEY))
         ->and(RadarHideRule::query()->count())->toBe(0)

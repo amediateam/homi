@@ -2,12 +2,22 @@
 
 namespace App\Services\Sources\Stub;
 
+use App\Enums\ContactRequestStatus;
 use App\Enums\OwnerListingStatus;
+use App\Enums\OwnerRequestAction;
 use App\Enums\SourceDriver;
 use App\Exceptions\MediaException;
 use App\Exceptions\Owner\OwnerCabinetDisabled;
 use App\Exceptions\Owner\OwnerLimitReached;
+use App\Exceptions\Radar\NoChat;
+use App\Exceptions\Requests\ContactOpen;
+use App\Exceptions\Requests\OwnListing;
+use App\Exceptions\Requests\RequestClosed;
+use App\Exceptions\Requests\RequestLimitReached;
+use App\Exceptions\Requests\RequestsBlocked;
 use App\Http\Controllers\Api\V1\Owner\OwnerErrors;
+use App\Http\Requests\Api\V1\Listings\StoreContactRequestRequest;
+use App\Http\Requests\Api\V1\Owner\AnswerOwnerRequestRequest;
 use App\Http\Requests\Api\V1\Owner\OrderOwnerPhotosRequest;
 use App\Http\Requests\Api\V1\Owner\OwnerDemandRequest;
 use App\Http\Requests\Api\V1\Owner\OwnerPlaceRequest;
@@ -15,10 +25,14 @@ use App\Http\Requests\Api\V1\Owner\StoreOwnerPhotoRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateContactModeRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerListingRequest;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerStatusRequest;
+use App\Http\Requests\Api\V1\Personal\ListPersonalRequest;
+use App\Http\Resources\Api\V1\ContactRequestResultResource;
 use App\Http\Resources\Api\V1\OwnerDemandResource;
 use App\Http\Resources\Api\V1\OwnerListingResource;
 use App\Http\Resources\Api\V1\OwnerListingsResource;
 use App\Http\Resources\Api\V1\OwnerPlaceResource;
+use App\Http\Resources\Api\V1\OwnerRequestResource;
+use App\Services\Sources\SourceContext;
 use finfo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,12 +44,25 @@ use Illuminate\Support\Facades\Config;
 /**
  * The stub answers of the owner cabinet's methods whose controllers WP-84 part A replaced (WP-40's rule, see
  * `NativeStubs`): the list, a new draft, the listing, a change of its form, its delete, the three photo methods and the
- * place lookup, moved here unchanged from the WP-80 controllers; part B moved the demand alike. They answer the
- * scenarios of `StubOwner` and store nothing, so the end-to-end suite stays on stubs while `sources.native_stubs` is
- * on; no query touches the cabinet's tables then. A route parameter is read from the request (`id`, `photo`), as the container calls these methods.
+ * place lookup, moved here unchanged from the WP-80 controllers; part B moved the demand alike, and WP-85 the request
+ * method with the owner's request list and answer. They answer the scenarios of `StubOwner` and store nothing, so the
+ * end-to-end suite stays on stubs while `sources.native_stubs` is on; no query touches the cabinet's tables then. A
+ * route parameter is read from the request (`id`, `photo`, `number`), as the container calls these methods.
  */
 final readonly class NativeOwnerStubs
 {
+    /** The request method's stub answer by number (WP-80, "Scenarios"): a new request, an existing one's status, a refusal. */
+    private const array REQUESTS_BY_NUMBER = [
+        10000001 => 'created',
+        10000005 => 'created',
+        10000002 => 'pending',
+        10000003 => 'given',
+        10000004 => 'declined',
+        10000006 => 'closed',
+        10000007 => 'open',
+        10000008 => 'own',
+    ];
+
     public function __construct(private StubResponder $stubs, private StubOwner $owner) {}
 
     /** `GET /owner/listings`: every listing of the caller, drafts and history included, newest first. */
@@ -200,6 +227,65 @@ final readonly class NativeOwnerStubs
     public function demand(OwnerDemandRequest $request): JsonResponse
     {
         return self::sourced(new OwnerDemandResource($this->owner->demand($this->stubs->check($request))));
+    }
+
+    /**
+     * `POST /listings/{number}/contact-request` (WP-80, moved here by WP-85): `201 {status: pending}` for a new request,
+     * `200` with the status of an existing one, by number (`10000001` … `10000008`, the gate listing with `relay_on`),
+     * else the refusals of the scenarios; an unknown number is `404 not_found` before any scenario. `init_data` is
+     * checked by its rules of form only.
+     */
+    public function contactRequest(StoreContactRequestRequest $request, StubListingSource $listings): JsonResponse
+    {
+        $number = (int) $request->route('number');
+        $listings->preview($number, SourceContext::fromRequest($request));
+
+        $context = $this->stubs->check($request, [
+            'no_chat' => fn (): NoChat => new NoChat,
+            'request_limit_fast' => fn (): RequestLimitReached => new RequestLimitReached('requests_fast', 600),
+            'request_limit_day' => fn (): RequestLimitReached => new RequestLimitReached('requests_day', 3600),
+            'request_limit_week' => fn (): RequestLimitReached => new RequestLimitReached('requests_week', 86400),
+            'requests_blocked' => fn (): RequestsBlocked => new RequestsBlocked,
+            'request_closed' => fn (): RequestClosed => new RequestClosed,
+            'own_listing' => fn (): OwnListing => new OwnListing,
+            'contact_open' => fn (): ContactOpen => new ContactOpen,
+        ]);
+
+        $answer = $context->scenario === 'relay_on' && $number === StubListingSource::GATE ? 'created' : (self::REQUESTS_BY_NUMBER[$number] ?? 'closed');
+
+        return match ($answer) {
+            'created' => self::sourced(new ContactRequestResultResource(ContactRequestStatus::Pending), 201),
+            'pending' => self::sourced(new ContactRequestResultResource(ContactRequestStatus::Pending)),
+            'given' => self::sourced(new ContactRequestResultResource(ContactRequestStatus::Given)),
+            'declined' => self::sourced(new ContactRequestResultResource(ContactRequestStatus::Declined)),
+            'open' => throw new ContactOpen,
+            'own' => throw new OwnListing,
+            default => throw new RequestClosed,
+        };
+    }
+
+    /** `GET /owner/listings/{id}/requests` (WP-80, moved here by WP-85): the stub list, newest first. */
+    public function requests(ListPersonalRequest $request): JsonResponse
+    {
+        $this->stubs->check($request);
+        [$items, $next] = StubCursor::page($this->owner->requests(self::id($request)), $request->cursor(), $request->limit());
+
+        return response()->json([
+            'success' => true,
+            'data' => OwnerRequestResource::collection($items),
+            'meta' => ['next_cursor' => $next, 'source' => SourceDriver::Stub],
+        ]);
+    }
+
+    /** `POST /owner/requests/{id}/answer` (WP-80, moved here by WP-85). Scenario: `request_answer_closed`. */
+    public function answerRequest(AnswerOwnerRequestRequest $request): JsonResponse
+    {
+        $id = self::id($request);
+        $this->owner->request($id);
+        $this->stubs->check($request, OwnerErrors::of(['request_answer_closed']));
+        $action = $request->enum('action', OwnerRequestAction::class) ?? OwnerRequestAction::Give;
+
+        return self::sourced(new OwnerRequestResource($this->owner->answer($id, $action)));
     }
 
     private static function id(Request $request): string

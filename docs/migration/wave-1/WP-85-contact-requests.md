@@ -458,6 +458,67 @@ configuration change.
 - [ ] `owner.pending` of `GET /me` is correct; no separate pending call exists.
 - [ ] The migrations and the env keys are named in the PR; `make ci-backend` and `make test-pgsql` are green.
 
+## As built
+
+Built on `feat/wp-85-contact-requests` after the shared-file PR #160 (the four `REQUEST_*` keys). The request method
+and the owner's request list and answer are native; their WP-80 stub bodies moved unchanged to `NativeOwnerStubs`
+(`sources.native_stubs`, the e2e suite unaffected), and the OpenAPI contract does not move. Points decided in the code
+(rule 6):
+
+- **Creating a request** follows the ten steps in their order. The write takes an advisory lock on the **seeker**
+  (`pg_advisory_xact_lock`, wider than the pair the spec names), then repeats step 5 and the limits (`check(fresh:
+  true)`, from the table, not the memo) before it inserts; so one seeker's requests on two listings cannot pass his
+  limits together, and two on one listing give `201` and `200` (`tests/Pgsql/Requests/OneOpenRequestRaceTest`). The
+  partial unique index (`seeker_id`, `listing_number`) `WHERE status <> 'expired'` is created on both drivers (SQLite
+  has partial indexes). The per-listing cap counts the listing's rows created since the Tashkent midnight, whatever
+  their status, and — step 4 before step 5 — a seeker with an open request on a listing that is full that day is
+  answered `request_closed`, not his status.
+- **Limits.** `requests_fast` refuses the request after `burst` (3) within `pause_minutes`: three pass, the **fourth**
+  is `429` (the table of "Limits"; the Tests line "the third request" read as the fourth). `Retry-After`: until the
+  oldest of the window is `pause_minutes` old; until the next Tashkent midnight; until the oldest of the seven days
+  leaves the window. The memo `requests:<user id>` holds the Unix times of the last seven days for an hour, filled
+  under `Cache::lock`, forgotten by `hit()` and by an erasure; a store or table that cannot answer is `503
+  source_unavailable`, with one warning a minute. The env keys are read raw: blank, non-numeric or not positive keeps
+  the default.
+- **The first name** (`SeekerFirstName`): the window is `access.token_ttl_minutes` × 60 (the session's lifetime);
+  the `user` pair is decoded again only after the verification; control, format, private-use and surrogate
+  characters go, then whitespace runs, then the cut at 64. Nothing of the value or the name is logged; a refusal is
+  `422` naming `init_data` with a fixed message.
+- **Answers.** `reason_agent` and `late` are final: they close the undo window and write the owner's block (DEC-85).
+  `reason_found` keeps the window, and an `undo` within it returns `pending` without the reason. `undo` returns
+  `previous_status` and clears `answered_at` and both windows. `FinalizeDecline` carries the `answered_at` it was
+  queued for, so the job of an undone decline does nothing even after a new decline; it dispatches `RequestDeclined`
+  while the seeker's form is `declined` (a decline, or `agent` after a decline). A `reason_agent` straight from
+  `pending` queues it without a delay (no undo window); a `late` mark refuses nothing (the seeker had the number). The
+  warning of a seeker marked by three owners is logged once, when the count of his blocks within 30 days reaches three.
+- **The card.** `NativeOwnerOverlayData` is bound in place of WP-42's null source (removed): `owner.mine` and
+  `owner.listing_id` come from `owner_listings` for native numbers, so a source's own `mine` no longer stands, and
+  `contact.request` from `RequestStates` (the latest request by `created_at`; `sent_at` in ISO 8601 with its offset,
+  as the fixtures write it) for every number.
+- **The disclosure.** `ContactService::disclose()` sends a native number to `discloseNative()`: `NativeContact::find()`
+  (in the feed, a confirmed number, `owner.public` on; an unknown number `404 not_found`), the mode rule, the quota
+  (`decide()` skipped for a `given` request, `record()` always), `NativeContact::read()` — the only caller of
+  `phoneForDisclosure()` — HOMI's call link, `ContactDisclosed` with `origin: native`. The mode rule reads the owner
+  listing's `contact_mode`, so it applies to native numbers only; a legacy `gate` listing is `hidden` without a contact
+  entry until WP-87. `origin` is a required argument of `ContactDisclosed`.
+- **The owner's list** orders by the request id (a ULID, so by creation) and pages with the cursor `r1.<ulid>`; a
+  foreign cursor ends it quietly. `stats.given` counts the requests whose status is `given` now (a `late` mark leaves
+  it); `owner.pending` comes from `OwnerSummary` with the rest of `owner`.
+- **`response_minutes`** is the median in whole minutes (the mean of the two middle values for an even sample, rounded
+  down), cached as `requests:response:<owner id>`, which an erasure forgets. WP-86's presenter reads it.
+- **Expiry, rent, retention.** `requests:expire` every five minutes; the listener on `OwnerListingRented` runs in the
+  owner's request after the status commit. `requests:prune-texts` daily at 05:10 Tashkent (after `owner:purge`), and
+  `owner:purge` deletes the purged listing's requests. `contact_requests` and `owner_seeker_blocks` are erased by two
+  custom erasers (both columns each), `request_blocks` by `user_id`. Telescope keeps no `requests:*` command entry.
+- **Commands.** `requests:block {user} --reason= --by=` and `requests:unblock {user} --by= [--reason=]` take an
+  internal user id (`AccessCommand::targetUser()`); `system_user` as in `OwnerModeration::systemUser()`.
+- **Kept**: no seeders for the three models (the repository seeds only `Source` and user settings, as WP-84); the
+  service failures are described in prose, not `@throws` tags, which the OpenAPI export reads as answers.
+
 ## Handoff
 
-Empty.
+Production track, with the deploy that carries this package: the three additive migrations
+(`2026_12_04_113703_create_contact_requests_table`, `…113705_create_owner_seeker_blocks_table`,
+`…113706_create_request_blocks_table`); the four `REQUEST_*` keys of #160 blank; the scheduler already runs
+`schedule:run`, which picks up `requests:expire` and `requests:prune-texts`. Nothing is switched on: the seeker's side
+of a native number waits for native listings in the feed (WP-86) and `OWNER_CABINET_ENABLED`.

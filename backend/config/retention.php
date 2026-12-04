@@ -71,7 +71,7 @@ return [
         'media_file_references' => ['kept' => 'Kept while its holder keeps the file; the erasure removes a user\'s.'],
 
         // Owner cabinet (WP-84).
-        'owner_listings' => ['rule' => ['action' => 'null_columns', 'columns' => ['phone', 'phone_author_key', 'phone_error', 'phone_window_until', 'phone_consented_at', 'phone_consent_version', 'description', 'landmark', 'location', 'shown_location', 'paused_edits', 'photo_token', 'photo_set'], 'column' => 'left_feed_at', 'days' => 90, 'executor' => 'owner:purge', 'condition' => 'Left the feed for good (owner.retention_days); the photos go too and purged_at is set, price, city, district, rooms and area stay. The same command deletes a draft or rejected listing unchanged for 180 days (owner.drafts.max_age_days). Each writes an owner_listing entry to the erasure ledger.']],
+        'owner_listings' => ['rule' => ['action' => 'null_columns', 'columns' => ['phone', 'phone_author_key', 'phone_error', 'phone_window_until', 'phone_consented_at', 'phone_consent_version', 'description', 'landmark', 'location', 'shown_location', 'paused_edits', 'photo_token', 'photo_set'], 'column' => 'left_feed_at', 'days' => 90, 'executor' => 'owner:purge', 'condition' => 'Left the feed for good (owner.retention_days); the photos and the contact requests go too and purged_at is set, price, city, district, rooms and area stay. The same command deletes a draft or rejected listing unchanged for 180 days (owner.drafts.max_age_days). Each writes an owner_listing entry to the erasure ledger.']],
         'owner_waitlist' => ['kept' => $whileUser],
         'owner_check_results' => ['kept' => 'The evidence of an automatic hold, counts only: deleted with its listing (foreign key, cascade).'],
         'owner_moderation_actions' => ['kept' => 'The append-only audit of the cabinet\'s moderation (SEC-REQ-046): no user link, a PostgreSQL trigger refuses changes.'],
@@ -80,6 +80,11 @@ return [
         'owner_listing_photos' => ['kept' => 'Kept with its owner listing: deleted with it (foreign key, cascade), by the delete of a photo and by owner:purge; the original goes with its last reference.'],
         'owner_listing_opens' => ['kept' => 'Opens per day of an owner listing, no user: kept for the statistics of a purged listing and deleted with the listing (foreign key, cascade).'],
         'geo_boundaries' => ['kept' => 'HOMI\'s boundaries (DEC-79): a public dataset, no user data; replaced by geo:load-boundaries.'],
+
+        // Contact requests (WP-85).
+        'contact_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_first_name', 'message', 'move_in'], 'column' => ['closed_at', 'answered_at'], 'days' => 90, 'executor' => 'requests:prune-texts', 'condition' => 'A request that is not pending, 90 days after it closed, else after its answer (owner.requests.texts_retention_days); the row keeps its status and times, texts_erased_at is set. The rows themselves go with their owner listing: owner:purge deletes them when it purges the listing, and a deleted listing takes them (foreign key, cascade).']],
+        'owner_seeker_blocks' => ['kept' => 'An owner\'s block of a seeker (DEC-85): kept while both users exist; the erasure of either removes it.'],
+        'request_blocks' => ['kept' => $whileUser],
 
         // Intake (Phase 3, paused WIP).
         'sources' => ['kept' => 'The collectors\' registry: a handful of rows, no user data.'],

@@ -21,6 +21,8 @@ use App\Services\Owner\OwnerOriginals;
 use App\Services\Personal\VoteService;
 use App\Services\Privacy\Contracts\CustomEraser;
 use App\Services\Radar\FoundAskPolicy;
+use App\Services\Requests\RequestLimiter;
+use App\Services\Requests\ResponseTime;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -427,6 +429,7 @@ final class ErasureService
      * - the limiter buckets: `auth:user:<id>` (`TelegramSignIn::limitUser()`), `no-access:user:<id>`
      *   (`NoAccessController::countUser()`), `v1-translation:user:<id>` (`TranslationService::limiterKey()`), the named
      *   route limiters of `USER_LIMITERS` and `owner-publish` per route;
+     * - `requests:<id>` (`RequestLimiter`) and `requests:response:<id>` (`ResponseTime`, WP-85);
      * - the locks `radar:deliver:<id>` (`DeliverRadarItems`) and `radar:<id>` (`RadarService`, outside PostgreSQL).
      *
      * @param  list<string>  $radars
@@ -446,6 +449,8 @@ final class ErasureService
         }
 
         Cache::forget(FoundAskPolicy::key($user));
+        Cache::forget(RequestLimiter::key($user));
+        Cache::forget(ResponseTime::key($id));
 
         foreach ($radars as $radar) {
             Cache::forget("radar:{$radar}:options");

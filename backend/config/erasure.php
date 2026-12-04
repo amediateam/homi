@@ -1,6 +1,8 @@
 <?php
 
+use App\Services\Privacy\Erasers\ContactRequestEraser;
 use App\Services\Privacy\Erasers\OwnerListingEraser;
+use App\Services\Privacy\Erasers\OwnerSeekerBlockEraser;
 use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 
 /*
@@ -29,6 +31,8 @@ use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 |   rows a write in flight added, and once more `media.presign_minutes` + 1 minutes after it for the raw uploads of a
 |   presigned PUT still in flight; both passes also delete Telescope's `Auth:<id>` tags of the user. `sessions` are the
 |   framework sessions of the frozen web UI (no foreign key).
+|   `contact_requests` (WP-85) go by `seeker_id` and by `owner_id`, before `owner_listings`; `owner_seeker_blocks` by
+|   `owner_id` and by `seeker_id`.
 | - `allow`: the stores with a user link that the registry leaves alone, each with its reason and how it ages out
 |   (`horizon` is Redis, not a table). `ErasureRegistryTest` fails when a table with `user_id`, `tokenable_id`,
 |   `owner_id`, `telegram_user_id`, `telegram_id`, `chat_id`, `analytics_distinct_id`, `distinct_id` or a foreign key
@@ -69,6 +73,9 @@ return [
         'media_file_references' => ['strategy' => 'references'],
         'telegram_updates' => ['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class],
         'owner_waitlist' => ['strategy' => 'delete', 'column' => 'user_id'],
+        'contact_requests' => ['strategy' => 'custom', 'callback' => ContactRequestEraser::class],
+        'owner_seeker_blocks' => ['strategy' => 'custom', 'callback' => OwnerSeekerBlockEraser::class],
+        'request_blocks' => ['strategy' => 'delete', 'column' => 'user_id'],
         'owner_listings' => ['strategy' => 'custom', 'callback' => OwnerListingEraser::class],
         'users' => ['strategy' => 'last'],
     ],
