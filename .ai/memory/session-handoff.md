@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-04 (WP-85 contact requests merged as #161 `62380ea`, env keys #160, DEC-125 follow-up #162 `0bbef76`; next WP-86)
+updated: 2026-12-05 (WP-86 mixed feed merged as #164 `cd1ec15`; #165 `2a40de2` RequestLimiterTest order fix; next WP-48)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -10,36 +10,36 @@ Written for whoever continues the **development track**. The production track's 
 ## Developer's standing instruction
 - In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md` (2026-11-21, work the plan without waiting, stop only for questions); questions «по одному и с вариантами ответа».
 - 2026-12-03: «не забивай advisor fable 5.4 у тебя для механических задач есть sonnet 5.5 сложные делай сам».
-- 2026-12-04: «продолжай WP-90»; «продолжай по плану»; «после зелёного CI сливай #153»; DEC-125 «Блок оператора и отметки» (`docs/migration/decisions/2026-12-04-developer-answers.md`).
+- 2026-12-04: «продолжай WP-90»; «продолжай по плану»; «после зелёного CI сливай #153»; DEC-125 «Блок оператора и отметки».
 
 ## State at handoff
-- `main` = `0bbef76` (#162). This memory PR: branch `chore/session-save-wp85`, worktree `.worktrees/session-wp85`; remove both by hand after its merge. The WP-85 worktrees and branches are removed (locally and on GitHub). A folder `.worktrees/wp47review` that `git worktree list` does not show was left untouched (not made in this part of the session).
-- **WP-85 is WAITING** (queue row): the four additive migrations of its Handoff (`2026_12_04_113703`, `…113705`, `…113706`, `2026_12_04_144712_add_request_carry_to_erasure_requests_table`), the four `REQUEST_*` keys of #160 blank; nothing is switched on.
-- **Next package: WP-86** (the mixed feed), first not-`DONE` row after WP-85 in queue order; check `gh pr list` first.
+- `main` = `cd1ec15` (#164 WP-86), after `2a40de2` (#165). This memory PR: branch `chore/session-save-wp86`, worktree `.worktrees/session-wp86`; remove both by hand after its merge. The WP-86 and #165 worktrees and branches are removed (locally and on GitHub).
+- **WP-86 is WAITING** (queue row): the regular deploy, no migration, env key or flag change.
+- **Next package: WP-48** (stubs off: contract tests across drivers, flags to real sources), first not-`DONE` row after WP-86; check `gh pr list` first.
 - The main checkout is still at `e28d8d8` with the developer's own uncommitted edits (`HANDOFF.md`, `backend/composer.lock`, `backend/package-lock.json`, `backend/package.json`, `frontend/app/package.json`); not fast-forwarded.
-- Verify (from a worktree's `backend/`, `vendor` copied in): `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` (5 363 tests, 5 271 passed, 91 skipped, `ExampleTest` red: no Vite manifest in a worktree); the same with `DB_CONNECTION=pgsql DB_DATABASE=homi_test DB_HOST=127.0.0.1 DB_USERNAME=$USER DB_PASSWORD=` (5 362 of 5 363) and `--testsuite=Pgsql --fail-on-skipped` (91); `vendor/bin/phpstan analyse` (0); `APP_ENV=testing APP_NAME=HOMI` + the pgsql variables: `migrate:fresh --force`, `composer openapi:check` (exit 0). All run on `d747ca3d` by this session.
+- Verify (from a worktree's `backend/`, `vendor` copied in with `cp -Rc`): `DB_CONNECTION=pgsql DB_DATABASE=homi_test DB_HOST=127.0.0.1 DB_USERNAME=$USER DB_PASSWORD= APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` (5 951 of 5 952, `ExampleTest` red: no Vite manifest in a worktree), `--testsuite=Pgsql --fail-on-skipped` (96); `vendor/bin/phpstan analyse --memory-limit=2G` (0); `APP_ENV=testing APP_NAME=HOMI` + the pgsql variables: `migrate:fresh --force`, `composer openapi:check` (exit 0). All run on `f92e1996` by this session.
 
-## Done this session (since the WP-84 save #159)
-- #160 (WP-85 env keys) merged. **WP-85 (#161)**: built, then a security and a specification review, fix round 1 (`87206df8`, `2696768c`), a narrow re-review (1 medium: the new listing lock inverted the cabinet's account → listing order) and fix round 2 (`4cb39bb2`, `cd0a5584`; `RequestLockOrderTest` turns red without the account lock). Mutation checks: 17 + 12 + 6 single mutations, all red. CI green (`gh pr checks`), merged at `5e78ec6f`.
-- **DEC-125** (the reviews' open M1) asked after the merge, one question with options; answer «Блок оператора и отметки» (not the recommended option). Built as #162: `erasure_requests.requests_blocked_at` and `seeker_marks` (a number of owners within 30 days, no owner; cleared by `privacy:purge-operational` 30 days after the erasure), the ledger's copy fields for `user` objects only, the request block back at a first contact, the warning counting the carried number. A narrow security review: no high; its M1 (the first build kept mark times, more than «число») fixed before the merge, with L3 … L5, I2, I4, T1. 16 mutations red. CI green on e2e attempt 2 (KI-63 again), merged at `d747ca3d`.
+## Done this session (since the WP-85 save #163)
+- **WP-86 (#164):** built in stages (core, routing, test kit, tests by `mechanic`), then a security review (F1–F9), a specification review with probes (5 bugs, 5 gaps) and a narrow security re-review (R1 medium: a replayed purge kept the native ref). Fixed: native refs retired on erase, purge and replay; the radar send check of a native number; personal writes through the card source; the trimmed unlisted card; the fail-closed raw switch; the legacy cursor's anchor (re-read pages neither repeat nor skip); keyless order and the price text; the author key after a phone change; no card for a never-published listing; Remember under the listing's lock; one legacy read at most for an anchor. Every fix mutation-checked (red). CI and e2e green on the first attempt; merged at `f92e1996`.
+- **#165:** `RequestLimiterTest` (WP-85) failed whenever it was the first test of its process to use the erasure stand-in key (alone, or first in a `--parallel` worker; red on `origin/main` too); it now sets `erasure.subject_key`. CI green, merged.
 
 ## Waiting for the developer (do NOT start on your own)
-1. **`php artisan migrate` on the local `homi_db`:** the WP-46/47 and WP-84 migrations and now WP-85's four (PostGIS first: `CREATE EXTENSION postgis` in `homi_db` is the developer's step). Until then local e2e signs in with `502`.
+1. **`php artisan migrate` on the local `homi_db`** (WP-46/47, WP-84, WP-85 migrations; PostGIS first: `CREATE EXTENSION postgis`). WP-86's Mini App walk (step 10) waits for it or for staging.
 2. **The main checkout:** settle the local edits against `main` before `git pull`.
 3. **Local `backend/.env`:** the keys of #140, #144, #154 (`SHOWN_POINT_SECRET=`), #157 (`OWNER_MODERATOR_IDS=`) and #160 (`REQUEST_*`); blank works locally. Hand a `! printf … >> backend/.env` line; agents cannot edit `.env`.
 4. A copy of legacy's owners' page before WP-61 (DEC-121, Q-LND-012).
 5. One real `initData` of the dev bot checked with the WP-40 script (pass/fail only).
-6. Product owner, legal: `config/votes.php` (DEC-112); WP-45/46 Handoff items; WP-61 profiles and `logo-512.png`; WP-70 checks (DEC-124); DEC-87 consent text; WP-84's and WP-85's choices to review (#158, #161, #162 bodies); the privacy policy must say that an erasure keeps an access block (DEC-116) and a request block with the number of owners' marks (DEC-125).
-7. Shared-file PRs proposed, not opened: P-N3 (`supervisor-radar` timeout vs `retry_after`); CLAUDE.md sentences for WP-40 … WP-47, WP-84, WP-85 and WP-90.
+6. **Product owner:** WP-86 Handoff "Open" 1–7 (keyless `new` order and the radar poll, F3 block linkage, F7 two digits, room vs one-room median, a resumed listing's `published_at`, the cap before filters, the `since` boundary) and the WP-80/85 points R4/R7 there; earlier: `config/votes.php` (DEC-112), WP-45/46 Handoff items, WP-61 profiles, WP-70 checks (DEC-124), DEC-87 consent text, WP-84/85 choices to review, the privacy-policy lines of DEC-116 and DEC-125.
+7. **Shared-file PRs proposed, not opened:** `.env.example` comment of `OWNER_LISTINGS_PUBLIC` (now fails closed: only blank/`true`/`1`/`yes`/`on` are on); P-N3 (`supervisor-radar` timeout vs `retry_after`); CLAUDE.md sentences for WP-40 … WP-47, WP-84 … WP-86 and WP-90.
 8. Dependabot #5, #60, #145, #147 and the branch `chore/php-8.6`: only with the first developer.
 
 ## Gotchas learned this session
-- A mutation script that restores with `git checkout -- file` wipes uncommitted edits: commit first and restore from a copy. One with a hard-coded `cd` mutates another worktree: run it from the worktree (`MUT_DIR` / `$PWD`).
-- A PHP fatal error (memory) in a Pest run prints no JSON result: run the file alone to see which test dies.
-- `gh pr checks --watch` can stop on a network error ("can't assign requested address") while a job still runs: wait on `gh run view <id> --json status,conclusion`.
-- `scripts/migration/collect_ids.py` always rewrites `docs/migration/data/ids.csv`: commit it when only line numbers moved by your own edits.
-- `concurrently()` children do not see the parent's `config()`: pass `erasure.subject_key` (and any other value) into the child.
+- zsh does not split an unquoted `$T`: pass a test command to a mutation script as an array (`T=(php artisan test …)`, `"${T[@]}"`), or every mutation reports RED without running.
+- Pest helper functions are global across files: a second `leakFound()` is a fatal redeclare in the full suite only. Prefix them per file.
+- `use ArrayObject;` in a test file without a namespace warns ("no effect"), which fails a `--parallel` run although a single-file run passes.
+- `env()` turns `null`, `(null)`, `empty` into nothing: read a fail-closed switch raw with `Env::getRepository()->get()`.
+- A single-file run can fail on a once-per-process log (`SubjectKey`'s stand-in warning) that the full single-process CI run hides.
 - Next numbers: DEC-126, AM-139, KI-75, ADR-0022, WP-64.
 
 ## Active subagent work at handoff
-- None running. The WP-85 test-writing subagent (finished long ago) kept sending its old report again; its tests are in `main` through #161.
+- None running.

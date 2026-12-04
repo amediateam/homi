@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-04 (WP-85 contact requests merged as #161 `62380ea`, env keys #160, DEC-125 follow-up #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-05 (WP-86 mixed feed merged as #164 `cd1ec15`; #165 `2a40de2` test-order fix of `RequestLimiterTest`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -240,6 +240,25 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   - **Checks:** #161 on `5e78ec6f` and #162 on `d747ca3d`: CI green (#162 e2e on attempt 2, KI-63); locally on
     `d747ca3d` SQLite 5 271 of 5 363 (91 skipped, `ExampleTest` only red: no Vite manifest in a worktree), PostgreSQL
     5 362 of 5 363, `--testsuite=Pgsql` 91, PHPStan 0, `pint --test` passed, `openapi:check` exit 0.
+
+- **WP-86 (merged as #164 `cd1ec15`, 2026-12-05; no migration, no env key; not deployed):** the mixed feed. On the
+  `legacy` driver `SourceManager::listings()` wraps the source in `App\Services\Listings\OwnerListingMerge`: feed (all
+  sorts; cursor `m1.` from `MergeCursor`, legacy's own `l1.` once the natives run out), count, new-since, the flow's
+  `week`, the map, card, preview and personal lists show `origin: native` listings (`NativeListingSource`,
+  `NativeListingPresenter`, `NativeListingFilter`; cap `owner.merge.native_cap` 1 000, day counter
+  `listings:native:capped:<Y-m-d>`); the stub driver is never merged. `FeedSortKey` / `PostedWhenParser` give the
+  cross-source order (a keyless legacy item keeps its place only in `new`; `cheap`/`expensive` read the dollar amount
+  of the price text when `usd` is missing). WP-42's `l1.` state gained an optional anchor `a`, so a re-read legacy
+  page neither repeats nor skips items. `listing_refs` files native numbers (`RememberNativeListingRef`, under the
+  listing's lock) and retires them on erasure and purge (`ForgetNativeListingRef`, and the purge itself, replay
+  included); `PhoneWindow::accept()` moves the filed key after a phone change. `OWNER_LISTINGS_PUBLIC` fails closed
+  (read raw; blank/`true`/`1`/`yes`/`on` on). The unlisted card holds title, price, deal and district only; a
+  never-published or purged number is `404`; personal writes and radar sends on a native number follow the card
+  source and the feed.
+  - **Checks:** #164 on `f92e1996`: CI and e2e green (first attempt); locally PostgreSQL 5 951 of 5 952 (`ExampleTest`
+    only), `--testsuite=Pgsql` 96, PHPStan 0, `pint --test` passed, `openapi:check` exit 0; SQLite `--parallel`
+    5 952 with `ExampleTest` and `RequestLimiterTest` red — the latter an order-dependent test of WP-85, red on
+    `origin/main` too, fixed by #165.
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
