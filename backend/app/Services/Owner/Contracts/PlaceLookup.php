@@ -15,8 +15,8 @@ interface PlaceLookup
     /** The city whose polygon covers the point and the district of that city that covers it; either `null`. */
     public function at(GeoPoint $point): OwnerPlace;
 
-    /** Whether the point lies inside the country's polygon and inside the polygon of `$city`. */
-    public function inside(GeoPoint $point, string $city): bool;
+    /** Whether the point lies inside the country's polygon and, with a city, inside the polygon of `$city`. */
+    public function inside(GeoPoint $point, ?string $city): bool;
 
     /** Whether boundaries are loaded at all: a country and at least one city. */
     public function loaded(): bool;

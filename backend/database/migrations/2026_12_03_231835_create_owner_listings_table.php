@@ -27,6 +27,7 @@ return new class extends Migration
             $table->string('hold_reason', 16)->nullable();
             $table->string('withdraw_reason', 32)->nullable();
             $table->char('photo_token', 20)->nullable();
+            $table->char('photo_set', 64)->nullable();
             $table->json('paused_edits')->nullable();
             $table->timestampTz('published_at')->nullable();
             $table->timestampTz('left_feed_at')->nullable();

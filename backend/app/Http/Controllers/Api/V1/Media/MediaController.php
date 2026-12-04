@@ -9,6 +9,7 @@ use App\Http\Resources\Api\V1\MediaFileResource;
 use App\Jobs\Media\GenerateImageVariantsJob;
 use App\Models\MediaFile;
 use App\Services\Media\HashedUploader;
+use App\Services\Owner\OwnerOriginals;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -103,15 +104,26 @@ class MediaController extends ApiController
     /**
      * Remove the original and the whole derived directory (a running job may have written
      * variants the row does not list yet), unless the same bytes were recorded again meanwhile.
+     * Under the key's lock, an original an owner photo names stays (WP-84, SEC-REQ-016).
      */
     private function deleteObjects(MediaFile $file): void
     {
-        if ($file->contentIsRecorded()) {
-            return;
-        }
+        $originals = app(OwnerOriginals::class);
 
-        $disk = Storage::disk($file->disk);
-        $disk->delete($file->key);
-        $disk->deleteDirectory(config('media.paths.derived').'/'.$file->sha256);
+        DB::transaction(function () use ($file, $originals): void {
+            $originals->lock($file->key);
+
+            if ($file->contentIsRecorded()) {
+                return;
+            }
+
+            $disk = Storage::disk($file->disk);
+
+            if (! $originals->namedByOwnerPhoto($file->disk, $file->key)) {
+                $disk->delete($file->key);
+            }
+
+            $disk->deleteDirectory(config('media.paths.derived').'/'.$file->sha256);
+        });
     }
 }

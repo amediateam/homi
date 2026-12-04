@@ -16,6 +16,8 @@
 | `shown_point` (WP-84, SEC-REQ-052): the shown point is derived from the owner and the `grid_m` Web-Mercator cell of
 | the true point with `secret` (SHOWN_POINT_SECRET; blank works in `local` and `testing` only, with a fixed stand-in),
 | `min_offset_m` … `max_offset_m` ground metres from the cell's centre; seekers see a circle of `geo_radius_m`.
+| `drafts.max_open`: a new draft past this many open drafts of the account answers the newest of them instead (the
+| storage bound of untouched-but-edited drafts until the purge of stale drafts, WP-84).
 | `price_plausible` (DEC-119): the plausible monthly rent per currency, `[min, max]` inclusive — WP-90's client table;
 | a save of a listing that is not a draft, and publish, refuse a price outside it.
 | `phone_window_minutes` (WP-84 part B): how long `POST /owner/listings/{id}/phone-request` waits for the owner's
@@ -51,6 +53,7 @@ return [
         'max_offset_m' => 420,
     ],
     'geo_radius_m' => 500,
+    'drafts' => ['max_open' => 10],
     'price_plausible' => [
         'USD' => [10, 9999],
         'UZS' => [100000, 119999999],

@@ -123,3 +123,29 @@ it('lists the caller\'s listings newest first with the limit, can_add and past',
         ->and($response->json('data.past'))->toBe(1)
         ->and($response->json('data.items.0.form'))->not->toHaveKeys(['lat', 'lon']);
 });
+
+it('lets only the allow-listed Telegram ids create a draft while the allow-list is set, and keeps the reads open', function (): void {
+    $this->user->forceFill(['telegram_user_id' => 700000001])->save();
+    config(['owner.allowed_ids' => [700000002]]);
+
+    $this->postJson('/api/v1/owner/listings')->assertForbidden()->assertJsonPath('code', 'owner_disabled');
+    $this->getJson('/api/v1/owner/listings')->assertOk();
+    expect(OwnerListing::query()->count())->toBe(0);
+
+    config(['owner.allowed_ids' => [700000001, 700000002]]);
+    $this->postJson('/api/v1/owner/listings')->assertCreated();
+
+    config(['owner.allowed_ids' => []]);
+    $this->user->forceFill(['telegram_user_id' => null])->save();
+    $this->postJson('/api/v1/owner/listings')->assertOk();
+});
+
+it('answers the newest open draft instead of a new one past the open-draft cap', function (): void {
+    config(['owner.drafts.max_open' => 2]);
+    $older = OwnerListing::factory()->for($this->user)->create(['landmark' => 'one', 'updated_at' => now()->subHour()]);
+    $newer = OwnerListing::factory()->for($this->user)->create(['landmark' => 'two', 'updated_at' => now()->subMinute()]);
+
+    $this->postJson('/api/v1/owner/listings')->assertOk()->assertJsonPath('data.id', $newer->id);
+
+    expect(OwnerListing::query()->count())->toBe(2)->and($older->fresh())->not->toBeNull();
+});

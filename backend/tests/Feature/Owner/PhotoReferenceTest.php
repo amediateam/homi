@@ -5,6 +5,7 @@ use App\Models\MediaFile;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\User;
+use App\Services\Media\HashedUploader;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -66,4 +67,42 @@ it('keeps an original that a private media file names', function (): void {
     $this->deleteJson("/api/v1/owner/listings/{$draft->id}")->assertNoContent();
 
     expect(Storage::disk('local')->exists($key))->toBeTrue();
+});
+
+it('keeps an owner photo\'s original when a media file with the same bytes is deleted', function (): void {
+    $bytes = OwnerPhotoBytes::jpeg(seed: 33);
+    $owner = User::factory()->create();
+    $draft = OwnerListing::factory()->for($owner)->create();
+    uploadAs($owner, $draft, $bytes);
+    $key = (string) OwnerListingPhoto::query()->sole()->original_path;
+
+    Sanctum::actingAs(User::factory()->create(), ['media:write']);
+    $media = $this->post('/api/v1/media', ['file' => UploadedFile::fake()->createWithContent('m.jpg', $bytes), 'visibility' => 'private'], ['Accept' => 'application/json'])
+        ->assertCreated()->json('data.id');
+    expect(MediaFile::query()->sole()->key)->toBe($key);
+
+    $this->deleteJson("/api/v1/media/{$media}")->assertNoContent();
+
+    expect(MediaFile::query()->count())->toBe(0)
+        ->and(Storage::disk('local')->exists($key))->toBeTrue();
+
+    Sanctum::actingAs($owner, ['app:read', 'app:write']);
+    $this->deleteJson("/api/v1/owner/listings/{$draft->id}")->assertNoContent();
+
+    expect(Storage::disk('local')->exists($key))->toBeFalse();
+});
+
+it('stores a media file\'s original again when an owner release took it before the record', function (): void {
+    $bytes = OwnerPhotoBytes::jpeg(seed: 34);
+    $owner = User::factory()->create();
+    $draft = OwnerListing::factory()->for($owner)->create();
+    uploadAs($owner, $draft, $bytes);
+    $key = (string) OwnerListingPhoto::query()->sole()->original_path;
+
+    $stored = app(HashedUploader::class)->storeBytes($bytes, MediaVisibility::Private);
+    Storage::disk('local')->delete($key);
+
+    MediaFile::recordFor(User::factory()->create(), $stored, MediaVisibility::Private);
+
+    expect(Storage::disk('local')->get($key))->toBe($stored->encoded);
 });

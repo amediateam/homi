@@ -764,9 +764,9 @@ Part B:
 
 ### Part A
 
-Part A is built as designed, in four commits on `feat/wp-84a-owner-listings` (the leak protections; the tables,
-PostGIS, the shown point, the place lookup and the upload size probe; the native drafts, form, photos and place
-lookup), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image of CI). Points decided in the code
+Part A is built as designed on `feat/wp-84a-owner-listings` (the leak protections; the tables, PostGIS, the shown
+point, the place lookup and the upload size probe; the native drafts, form, photos and place lookup; two review
+rounds), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image of CI). Points decided in the code
 (rule 6):
 
 - **What is native.** The list, a new draft, the listing, `PATCH`, `DELETE`, the three photo methods and
@@ -783,30 +783,52 @@ lookup), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image 
   price). The resume that clears `paused_edits` is part B's.
 - **The untouched draft** is one with `status: draft`, `room: false`, no photo, every content column `null`,
   `tenants: []` and `currency: USD`; the city of the settings does not count. The newest such draft is answered. The
-  user's row is locked while the draft is chosen, so two concurrent `POST`s give one draft.
+  user's row is locked while the draft is chosen, so concurrent `POST`s give one draft (`tests/Pgsql/Owner/
+  DraftRaceTest`). Past `owner.drafts.max_open` (10) open drafts of the account a `POST` answers the newest of them
+  (`200`) instead of a new one: the storage bound of edited drafts until part B's purge of stale drafts, inside the
+  contract (no new `limit` value).
+- **The allow-list** (DEC-88): `EnsureOwnerCabinetEnabled:allowlist` on `POST /owner/listings` answers
+  `403 owner_disabled` to a caller whose `telegram_user_id` is not in a non-empty `owner.allowed_ids`; part B adds it
+  to phone-request and publish.
 - **The point check** runs when `lat`/`lon` or `city` changes: a city change that leaves the stored point outside the
-  new city is refused with `errors.point`, not silently cleared; a city change drops a district the new city does not
+  new city is refused with `errors.point`, not silently cleared; with the city cleared (`null`) the point is checked
+  against the country only, so the autosave of a cleared city keeps the point (publish needs both); a city change drops a district the new city does not
   have; a city that is not in the reference answers `errors.city`. With no boundaries loaded every point is refused,
   and one error line (`The owner cabinet refuses every point: no boundaries are loaded`) is written at most once an
   hour (`Cache::add`). Without `SHOWN_POINT_SECRET` outside `local`/`testing` a point is stored with no shown point;
   part B's publish refuses such a listing.
 - **`price_usd`** is the whole USD at the reference rate (`usdUzs` of the `source.reference` driver, 12 800 on stubs),
   `null` above the column's range. `owner:reprice` is part B (step 14).
-- **The owner sees temporary addresses of the originals** for every photo, a published listing's too
-  (`OwnerListingView`): the public copies are written after the commit under a new token and the previous token's
-  copies are deleted then, so an answer built in the request could name copies that do not exist yet or no longer
-  exist. `PublicPhotoWriter::url()` builds the public address for the answers to seekers (part B and WP-86).
+- **Photo addresses for the owner** (`OwnerListingView`): a listing that shows photos names its public copies in
+  WP-80's media form (`owner/<token>/<n>.jpg?v=<version>`, so the client derives `.s.jpg`) while they show its
+  current photos — `photo_set`, the hash of the ids, positions and versions the copies were written from, equals the
+  current one; otherwise (a draft, a held or gone listing, and the seconds after a photo change until the copies are
+  written again after the commit) a temporary address of each original. So an answer never names copies of another
+  order or set; the answer to a photo write itself is built before its copies exist and names temporary addresses.
 - **Originals and their lock** (`OwnerOriginals`): `pg_advisory_xact_lock(hashtextextended('owner-original:' || key,
   84))` on PostgreSQL, none on SQLite. An upload stores the object first (outside the transaction), then under the
-  listing's row lock and the key's lock records its reference and stores the object again if a release deleted it
-  meanwhile; a failed upload releases its key. A release runs after the commit, in its own transaction under the key's
-  lock, and deletes the object only when no `owner_listing_photos` row and no private `media_files` row names it.
+  listing's row lock and the key's lock records its reference and stores the same bytes again if a release deleted it
+  meanwhile (`HashedUploader::ensureStored()`, from the encoded bytes `StoredOriginal` carries for the request); a
+  failed upload releases its key. A release runs after the commit, in its own transaction under the key's lock, and
+  deletes the object only when no `owner_listing_photos` row and no private `media_files` row names it. The media
+  module keeps the rule from its side (security review F1): `MediaFile::recordFor()` of a private file takes the key's
+  lock and stores the bytes again, and both deletions of a media file's objects (`DELETE /media/{id}` and the
+  erasure) take the lock and keep an original an owner photo names. The lock order is listing row, then key; the
+  media paths take the key alone (before the media row in `recordFor`, after their commit when deleting). The lock
+  itself is a no-op on SQLite and no multi-process test races two uploads against a release (a fake disk does not
+  cross processes); the single-process paths are tested. Private originals are now stored with `Cache-Control:
+  private, …` (was `public`), so a shared cache never keeps a temporary address's answer.
 - **Positions** are renumbered in two passes (`position + 1000`, then 1 … n), so the unique (listing, position) never
   sees two rows at one position.
 - **Public copies** (`PublicPhotoWriter`, `WritePublicPhotos` on the `media` queue, unique per listing until it is
   processed, three tries, dispatched after the commit, through `PersonalWrites::run()`): JPEG at quality 85, long side
-  at most 2 048 and 480 px; no cache header is stored with a copy, so the CDN gives `owner/…` its one hour of "any
-  other key" (`docs/infrastructure/cdn.md`) and a deleted copy leaves the edge within the hour.
+  at most 2 048 and 480 px (one decode per photo); no cache header is stored with a copy, so the CDN gives `owner/…`
+  its one hour of "any other key" (`docs/infrastructure/cdn.md`) and a deleted copy leaves the edge within the hour.
+  Runs of one listing never overlap (a cache lock, `owner-public-photos:<id>`); a run writes its copies first, then
+  stores the token and `photo_set` under the row's lock only if the listing still shows photos — else, and after a
+  failure halfway, it deletes its own copies — and only then deletes the previous token's. `forget()` reads the token
+  under the row's lock. So a hold, a removal or an erasure during a run leaves no copies under a token no row names
+  (security review F3, `PublicCopiesTest`). An original that is gone is skipped with a warning naming the photo id.
 - **`HashedUploader`** sniffs the type first, then reads the declared canvas (`getimagesizefromstring()`), then
   decodes: the probe still runs before any decoding. The allow-list argument narrows `media.allowed_mimes`; the
   cabinet passes JPEG, PNG and WebP. `media.max_pixels` is a config value (40 000 000), no env key.
@@ -814,27 +836,41 @@ lookup), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image 
   listings with their photo references and releases the originals and public copies after the commit, so the WP-47
   registry passes; part B adds `OwnerListingErased` and the ledger's entry. `config/retention.php` keeps
   `owner_listings`, `owner_listing_photos`, `owner_listing_opens` and `geo_boundaries` with `kept` reasons until part
-  B's `owner:purge`.
+  B's `owner:purge`. A user deleted outside the erasure (no such path exists) would cascade the photo rows without
+  releasing their originals; `OwnerListingEraser` is the only way users leave.
 - **Leak protections** as designed. The Telescope filter drops by controller or by the decoded, slash-collapsed path
   (`#^/api/v1/(?:owner(?:/|$)|listings/[^/]*/contact)#i`), by job class, by SQL naming a cabinet table and by model;
+  `geo_boundaries` counts as a cabinet table (`PersonalWrites::TABLES`), because the place lookups bind the true
+  point, and `GET /owner/place` runs inside `PersonalWrites::run()` (security review F2);
   the mapped `PersonalDataWriteFailed` carries `sql` and `sqlstate` in its log context. A trace prints a string
   argument of up to 15 characters while `zend.exception_ignore_args` is `Off` (it is `On` on the servers, WP-41): part
   B passes the number only inside `OwnerPhone`, never as a plain string argument, and `PhoneLeakTest` forces the
   setting off.
-- **Checks run by the integrator** on the last commit: the full SQLite suite and Unit + Feature on PostgreSQL pass
-  except `ExampleTest`, which needs the Vite build that a worktree does not have; `--testsuite=Pgsql
-  --fail-on-skipped` 77 passed; PHPStan 0 errors; `composer openapi:check` exit 0 (the contract does not move).
+- **`geo_boundaries`** is unique on (`kind`, `city_code`, `code`) with `NULLS NOT DISTINCT`: a district code is unique
+  within its city, as the reference has it.
+- **Reviews**: a security review (2 medium, 2 medium-low, 3 low, 3 info) and a specification review (3 bugs, 5 gaps,
+  4 nits) of the first three commits; every bug and gap is fixed in the review commits except these, kept: the
+  reference read inside the row-locked transaction of `PATCH` (cached; a legacy driver would make it an HTTP call
+  under the lock — WP-86 reads it before the lock if the driver changes), a trace of a failed public-copy delete
+  naming the 20-digit token (public once published), and GD's memory on a 40 MP image (Handoff item 6).
+- **Checks run by the integrator** on the last commit: the full SQLite suite (4 810 passed) and Unit + Feature on
+  PostgreSQL pass except `ExampleTest`, which needs the Vite build that a worktree does not have; `--testsuite=Pgsql
+  --fail-on-skipped` 78 passed; PHPStan 0 errors; `composer openapi:check` exit 0 (the contract does not move).
   Mutations that each turned a test red: no reference check of an original, an unscoped listing or photo query in
   each controller, a point check that accepts everything, no reuse of the untouched draft, no Telescope cabinet
-  filter, no `PersonalWrites::run()` around the job's write.
+  filter, no `PersonalWrites::run()` around the job's write, a public-copy run that stores its token on a held
+  listing, a media deletion without the owner-photo check, a private media record without `ensureStored()`, no
+  release of a refused upload's key.
 
 ## Handoff
 
-### Part A — production track (nothing to do while the cabinet is off, all before `OWNER_CABINET_ENABLED`)
+### Part A — production track (item 1 before the deploy that carries part A; the rest before `OWNER_CABINET_ENABLED`)
 
-1. **Five migrations**: `2026_12_03_231834_enable_postgis_extension` (`CREATE EXTENSION IF NOT EXISTS postgis`; it
-   needs a role that may create the extension — otherwise create PostGIS 3.7 in the database first; staging has it
-   since DEC-09, `homi_db` needs its own go), `…231835_create_owner_listings_table` (with the sequence
+1. **Five migrations, and PostGIS before them**: the migrations run on the next deploy whatever the switch says, and
+   the `geography`/`geometry` columns fail without PostGIS, so PostGIS 3.7 must exist in the database before that
+   deploy (staging has it since DEC-09; `homi_db` needs its own go). `2026_12_03_231834_enable_postgis_extension`
+   (`CREATE EXTENSION IF NOT EXISTS postgis`) needs a role that may create the extension, or the extension created
+   beforehand; `…231835_create_owner_listings_table` (with the sequence
    `owner_listing_numbers` from 10 000 000), `…231837_create_owner_listing_photos_table`,
    `…231838_create_owner_listing_opens_table`, `…231839_create_geo_boundaries_table`.
 2. **`SHOWN_POINT_SECRET`** per environment (`docs/infrastructure/environments.md`), before the cabinet stores a point.
@@ -845,7 +881,12 @@ lookup), after the shared-file PR #154 (`SHOWN_POINT_SECRET`, the PostGIS image 
 4. **CDN and CSP**: the public bucket serves `owner/<token>/<n>.jpg` and `.s.jpg` under the existing rule for "any
    other key"; the Mini App's `img-src` must allow the host of the private disk's temporary addresses (WP-81's
    staging check).
-5. **Queue**: `WritePublicPhotos` runs on the `media` queue of the existing supervisor; no new supervisor.
+5. **Queue**: `WritePublicPhotos` runs on the `media` queue of the existing supervisor; no new supervisor. Its runs
+   take a cache lock (Redis), so the cache store must support locks (it does: ADR-0005).
+6. **Memory**: GD decodes an accepted image of up to `media.max_pixels` (40 MP) into about 160 MB, and the re-encode
+   can double that. The PHP-FPM pool of the API host and the `media` workers need a `memory_limit` of at least 512 MB,
+   or `media.max_pixels` comes down (about 24 MP) in a shared-file PR; otherwise such an upload is a fatal error, not
+   a clean `422`.
 
 ### Part B
 

@@ -16,12 +16,12 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * An owner listing in the shapes of WP-80 (`App\Services\Owner\Data`), for its owner only: the object carries the true
- * point (`form.lat`, `form.lon`); `OwnerListingItemResource` leaves it out of the list. The owner sees every photo,
- * a published listing's too, through a temporary address of its original on the private disk
- * (`media.temporary_url_minutes`): the public copies are written after the commit under a new token and the previous
- * token's copies are deleted then, so an answer built in the request could name copies that do not exist yet or no
- * longer exist. The public copies (`PublicPhotoWriter::url()`) are for the answers to seekers. Part A of WP-84 has no
- * stats, phone or rejection yet: `stats` is `null`, `phone_set` false.
+ * point (`form.lat`, `form.lon`); `OwnerListingItemResource` leaves it out of the list. A listing that shows photos
+ * names its public copies (`PublicPhotoWriter::url()`, the media form of WP-80 from which the client derives `.s.jpg`)
+ * while they show its current photos (`photo_set` equals `PublicPhotoWriter::signature()`); otherwise — a draft, a
+ * held or gone listing, or the seconds after a photo change until the copies are written again after the commit — the
+ * owner sees a temporary address of each original on the private disk (`media.temporary_url_minutes`). Part A of
+ * WP-84 has no stats, phone or rejection yet: `stats` is `null`, `phone_set` false.
  */
 final class OwnerListingView
 {
@@ -86,6 +86,12 @@ final class OwnerListingView
     /** @return list<OwnerPhoto> */
     private function photos(OwnerListing $listing): array
     {
+        $token = $listing->photo_token;
+
+        if ($token !== null && $listing->showsPhotos() && $listing->photo_set === PublicPhotoWriter::signature($listing->photos)) {
+            return array_values($listing->photos->map(fn (OwnerListingPhoto $photo): OwnerPhoto => new OwnerPhoto($photo->id, PublicPhotoWriter::url($token, $photo)))->all());
+        }
+
         $private = Storage::disk(MediaVisibility::Private->disk());
         $until = now()->addMinutes(Config::integer('media.temporary_url_minutes'));
 

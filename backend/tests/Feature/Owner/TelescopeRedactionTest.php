@@ -73,6 +73,7 @@ it('keeps no query that names a cabinet table, and keeps the others', function (
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'update "owner_listings" set "landmark" = \'near the bazaar\' where "id" = \'01JH\''])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'select * from owner_check_results'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'select * from "contact_requests" where "id" = 1'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'select "city_code" from "geo_boundaries" where ST_Covers(geom, ST_SetSRID(ST_MakePoint(69.2401, 41.2995), 4326))'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'select * from "owner_listing_photos"'])))->toBeTrue()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'select * from "users" where "id" = 1'])))->toBeTrue();
 });

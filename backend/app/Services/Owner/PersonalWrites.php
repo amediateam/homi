@@ -21,8 +21,11 @@ use Throwable;
  */
 final class PersonalWrites
 {
-    /** The tables whose failed queries are mapped (WP-85 adds `contact_requests`). */
-    public const array TABLES = ['owner_listings', 'owner_check_results', 'contact_requests'];
+    /**
+     * The tables whose failed queries are mapped (WP-85 adds `contact_requests`), and whose queries Telescope never
+     * keeps; `geo_boundaries` because its lookups bind the owner's true point.
+     */
+    public const array TABLES = ['owner_listings', 'owner_check_results', 'contact_requests', 'geo_boundaries'];
 
     /**
      * Runs a write of the cabinet; a failed query inside it is rethrown as `PersonalDataWriteFailed`.

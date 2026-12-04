@@ -43,7 +43,9 @@ it('checks a point against the country and the city of the form', function (): v
         ->and($lookup->inside(new GeoPoint(41.28512, 69.20345), 'tashkent'))->toBeTrue()
         ->and($lookup->inside(new GeoPoint(41.28512, 69.20345), 'andijan'))->toBeFalse()
         ->and($lookup->inside(new GeoPoint(40.78, 72.35), 'andijan'))->toBeTrue()
-        ->and($lookup->inside(new GeoPoint(55.75, 37.62), 'tashkent'))->toBeFalse();
+        ->and($lookup->inside(new GeoPoint(55.75, 37.62), 'tashkent'))->toBeFalse()
+        ->and($lookup->inside(new GeoPoint(41.28512, 69.20345), null))->toBeTrue()
+        ->and($lookup->inside(new GeoPoint(55.75, 37.62), null))->toBeFalse();
 });
 
 it('stores the dataset\'s source, licence and attribution with every row, and replaces the rows on a reload', function (): void {

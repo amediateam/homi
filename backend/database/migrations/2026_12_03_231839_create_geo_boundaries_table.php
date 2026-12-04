@@ -25,7 +25,7 @@ return new class extends Migration
             $table->string('attribution');
             $table->timestampTz('loaded_at');
 
-            $table->unique(['kind', 'code']);
+            $table->unique(['kind', 'city_code', 'code'])->nullsNotDistinct();
         });
 
         if (DB::getDriverName() === 'pgsql') {

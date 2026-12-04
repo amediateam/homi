@@ -73,6 +73,13 @@ final class OwnerListingService
                 return [$untouched, false];
             }
 
+            $open = OwnerListing::query()->whereBelongsTo($user)->where('status', OwnerListingStatus::Draft)
+                ->latest('updated_at')->limit(Config::integer('owner.drafts.max_open'))->get();
+
+            if ($open->count() >= Config::integer('owner.drafts.max_open')) {
+                return [$open->firstOrFail(), false];
+            }
+
             $limit = Config::integer('owner.limits.listings');
             $counted = OwnerListing::query()->whereBelongsTo($user)->whereIn('status', OwnerListing::COUNTED)->whereNull('withdrawn_at')->count();
 
@@ -232,7 +239,7 @@ final class OwnerListingService
             return false;
         }
 
-        return $city !== null && $this->places->inside($point, $city);
+        return $this->places->inside($point, $city);
     }
 
     /** The whole USD of a price at the reference rate; null without a price or above the column's range. */

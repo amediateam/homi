@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\Storage;
  * `owner_listing_photos` row is a reference, not the object. An original is deleted only when no owner photo and no
  * `media_files` row names its key, checked under a lock on the key (a PostgreSQL advisory lock for the transaction;
  * SQLite runs one writer) after the commit that deleted the reference; an upload takes the same lock before it records
- * its reference and stores the object again if a deletion took it meanwhile.
+ * its reference and stores the object again if a deletion took it meanwhile. The media module keeps the same rule for
+ * its private files: `MediaFile::recordFor()` takes the lock before it records a private file, and a deletion of a
+ * media file's objects takes it and keeps an original an owner photo names (`namedByOwnerPhoto()`).
  */
 final class OwnerOriginals
 {
@@ -31,6 +33,12 @@ final class OwnerOriginals
     {
         return OwnerListingPhoto::query()->where('original_path', $key)->exists()
             || MediaFile::query()->where('disk', MediaVisibility::Private->disk())->where('key', $key)->exists();
+    }
+
+    /** Whether an owner photo names the object: only a private original can be one. */
+    public function namedByOwnerPhoto(string $disk, string $key): bool
+    {
+        return $disk === MediaVisibility::Private->disk() && OwnerListingPhoto::query()->where('original_path', $key)->exists();
     }
 
     /**
