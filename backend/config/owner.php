@@ -14,7 +14,8 @@ use Illuminate\Support\Env;
 | read raw, so `null`, `false` or `empty` (which `env()` turns into nothing) refuse everybody as well.
 | `public`: native listings in the feed (WP-86), the lever that takes them all out at once. Blank or unset is on (a
 | blank value reads as `''`, which a boolean cast would turn off); `true`, `1`, `yes` and `on` are on; any other value —
-| `false`, `0`, `off`, `no` or a typo — is off, so the lever fails closed.
+| `false`, `0`, `off`, `no` or a typo — is off, so the lever fails closed. It is read raw, so `null`, `(null)` and
+| `empty` (which `env()` turns into nothing) are off as well; `(true)` is on and `(false)` off, as `env()` reads them.
 | `renovations`: the cabinet's renovation codes with a name per locale, until legacy's `owner` list is known.
 | `native_number_floor`: the first number of HOMI's own listings (`App\Services\Listings\ListingNumber`); the sequence
 | `owner_listing_numbers` starts there (WP-84).
@@ -60,12 +61,12 @@ return [
         return trim($raw) !== '' && $ids === [] ? [0] : $ids;
     })((string) Env::getRepository()->get('OWNER_CABINET_ALLOWED_IDS')),
     'public' => (static function (mixed $raw): bool {
-        if ($raw === null || $raw === true || (is_string($raw) && trim($raw) === '')) {
+        if ($raw === null || (is_string($raw) && trim($raw) === '')) {
             return true;
         }
 
-        return is_string($raw) && filter_var(trim($raw), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true;
-    })(env('OWNER_LISTINGS_PUBLIC')),
+        return is_string($raw) && filter_var(trim(trim($raw), '()'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true;
+    })(Env::getRepository()->get('OWNER_LISTINGS_PUBLIC')),
     'limits' => [
         'listings' => 2,
         'photos' => 10,

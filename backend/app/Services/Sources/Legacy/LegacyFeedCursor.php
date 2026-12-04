@@ -17,7 +17,8 @@ use JsonException;
  * It comes back from the client and its `c` goes on to legacy, so `decode()` refuses anything it did not write: more
  * than `MAX_BYTES`, another prefix (a stub cursor after a flag switch), a character outside base64url, a body that is
  * not a JSON object of exactly `c` (a non-empty string of at most `MAX_LEGACY_BYTES` bytes, or `null`), `o` (a whole
- * number ≥ 0 below `MAX_OFFSET`) and, optionally, `a` (a legacy listing number: ≥ 1, below the native floor). The feed answers such a cursor with an empty page and a `null` cursor.
+ * number ≥ 0 below `MAX_OFFSET`) and, optionally, `a` (a legacy listing number: ≥ 1, below the native floor; only
+ * with `o` ≥ 1, as the anchor is the item before the position). The feed answers such a cursor with an empty page and a `null` cursor.
  *
  * The caps agree: legacy's cursor is at most `MAX_LEGACY_BYTES` (a longer one is a contract error of the feed page,
  * `ListingSummaryTranslator::page()`), and such a cursor without JSON escapes encodes in at most 365 bytes, inside
@@ -93,7 +94,7 @@ final readonly class LegacyFeedCursor
 
         if (($legacy !== null && (! is_string($legacy) || $legacy === '' || strlen($legacy) > self::MAX_LEGACY_BYTES))
             || ! is_int($offset) || $offset < 0 || $offset >= self::MAX_OFFSET
-            || (array_key_exists('a', $data) && (! is_int($anchor) || $anchor < 1 || ListingNumber::isNative($anchor)))) {
+            || (array_key_exists('a', $data) && (! is_int($anchor) || $anchor < 1 || ListingNumber::isNative($anchor) || $offset < 1))) {
             return null;
         }
 

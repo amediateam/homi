@@ -27,9 +27,10 @@ use Illuminate\Support\Facades\Config;
  *   owner's number; the number itself is never read here.
  * - A row out of the feed (`paused`, `rented`, `removed`, held or withdrawn) gives the unlisted card: `status_text`
  *   «Снято с публикации», the title, price, deal and district, without description, landmark, point, centre distance,
- *   market, facts, photos, floor, pets, price history, views, the owner's listing count, response time or contact
- *   mode, and `contact.has_phone: false` — a listing out of the feed tells no more than its title (security review of
- *   WP-86: its numbers are sequential, so an unlisted card can be read by walking them).
+ *   market, facts, photos, floor, pets, price history, views, the owner's listing count, response time, contact mode
+ *   or publication time (`posted.when` empty, `posted.at` null, `days_listed` 0), and `contact.has_phone: false` — a
+ *   listing out of the feed tells no more than its title (security review of WP-86: its numbers are sequential, so an
+ *   unlisted card can be read by walking them).
  */
 final class NativeListingPresenter
 {
@@ -103,8 +104,8 @@ final class NativeListingPresenter
             'owner_verified' => true,
             'posted' => [
                 'label' => self::t('listings.posted', [], $view->locale),
-                'when' => $this->when($row, $view),
-                'at' => $row->publishedAt?->toIso8601String(),
+                'when' => $listed ? $this->when($row, $view) : '',
+                'at' => $listed ? $row->publishedAt?->toIso8601String() : null,
             ],
             'status_text' => $listed ? null : self::t('listings.unlisted', [], $view->locale),
             'market' => [
@@ -130,7 +131,7 @@ final class NativeListingPresenter
             'facts' => $listed ? $this->facts($row, $view) : [],
             'nearby' => [],
             'stats' => [
-                'days_listed' => $row->publishedAt === null ? 0 : (int) $row->publishedAt->setTimezone('Asia/Tashkent')->startOfDay()
+                'days_listed' => ! $listed || $row->publishedAt === null ? 0 : (int) $row->publishedAt->setTimezone('Asia/Tashkent')->startOfDay()
                     ->diffInDays($view->now->setTimezone('Asia/Tashkent')->startOfDay()),
                 'publications' => 1,
                 'channels' => 0,

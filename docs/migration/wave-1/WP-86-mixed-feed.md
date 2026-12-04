@@ -478,8 +478,9 @@ contract does not move. Points decided in the code (rule 6), each with its test:
   arrived above the cut and skipped items when some left. WP-42's state now carries the number of the last item before
   the position (`"a"`, optional; `LegacyFeedCursor`), and `feedSlice()` resumes right after it in the re-read page,
   else in the page that follows (arrivals pushed it there; one more legacy read in that case only), else at the
-  position (the anchor itself left). An `l1.` without `a` (made before this package) is still taken; one with an `a`
-  below 1, at or above the native floor or of another type, or with another key, ends the list. A WP-42 feed of legacy
+  position (the anchor itself left). A following page read for the anchor and not used is the next top-up's page, so
+  an anchor costs at most one legacy read more. An `l1.` without `a` (made before this package) is still taken; one
+  with an `a` below 1, at or above the native floor, of another type or at `o` 0, or with another key, ends the list. A WP-42 feed of legacy
   alone gets the same anchor inside a page (`FeedTopUpTest`), which only matters when a page is cut by the exclusions.
 - **The sort key** (`FeedSortKey`): `new` — `posted.at`, else `posted.when` through `PostedWhenParser`, which reads
   the latest moment the label allows in Asia/Tashkent («вчера» → the start of today, «на днях» → the start of
@@ -497,7 +498,7 @@ contract does not move. Points decided in the code (rule 6), each with its test:
   no photo.
 - **Cards.** `active` and listed → the full card; `paused`, `rented`, `removed`, held or withdrawn → the unlisted card
   of the spec, trimmed further after the security review: no floor, pets, price history, views, owner's listing count,
-  response time or contact mode either (their numbers are sequential, so an unlisted card can be read by walking them);
+  response time, contact mode or publication time (`posted.when` empty, `posted.at` null, `days_listed` 0) either (their numbers are sequential, so an unlisted card can be read by walking them);
   a draft, a rejected or a purged row, a row never published (held at its first publish: a number, no
   `published_at`) and an unknown number → `SourceNotFound`. Photos are named only
   while `photo_token` is set, `showsPhotos()` holds and `photo_set` equals `PublicPhotoWriter::signature()` of the
@@ -517,8 +518,10 @@ contract does not move. Points decided in the code (rule 6), each with its test:
   `liveCountsOfAuthors`), since the card is not read. In the seconds before the queued listener files it, a block of
   a native number is `404` ("the listing has no author"): the native card files no reference. After the reviews:
   `ForgetNativeListingRef` (synchronous, on `OwnerListingErased`) retires the row of an erased or purged listing
-  (`ListingRefs::forgetNative()`: no author key or kind, `gone_at` now), and `RememberNativeListingRef` files no
-  purged listing again; a new number accepted by `PhoneWindow::accept()` on a listing with a number moves its filed
+  (`ListingRefs::forgetNative()`: no author key or kind, `gone_at` now), and the purge retires it in its own
+  transaction too, so a replayed purge (`privacy:replay-erasures`, which raises no event) does; `RememberNativeListingRef`
+  reads the listing under the row lock the erasure and the purge take and files in the same transaction, so a late run
+  files no erased or purged listing again; a new number accepted by `PhoneWindow::accept()` on a listing with a number moves its filed
   author to the new key after the commit (`ListingRefs::refreshNativeAuthor()`), so blocks and the overlay read the key
   votes already read.
 - **Routing.** `contact()` of a native number through the merge is `ContactUnavailable`, `hasContact()` false and
@@ -530,17 +533,21 @@ contract does not move. Points decided in the code (rule 6), each with its test:
 - **Radar sends.** WP-46's `DeliveryEligibility::check()` answers `listing_gone` for a native number that is not in
   the feed at the claim (paused, let, removed, held, withdrawn, purged, or the switch off;
   `NativeListingSource::isListed()`), so an item planned before the change does not leave.
-- **The switch.** `owner.public` fails closed: blank or unset, `true`, `1`, `yes` and `on` (any case, spaces trimmed)
-  are on; anything else — `false`, `0`, `off`, `no`, a typo — is off (`NativePublicSwitchTest`).
+- **The switch.** `owner.public` fails closed: blank or unset, `true`, `1`, `yes` and `on` (any case, spaces and
+  parentheses trimmed) are on; anything else — `false`, `0`, `off`, `no`, `null`, `empty`, a typo — is off. It is read
+  raw (`Env::getRepository()`, as `allowed_ids`), so the words `env()` turns into nothing are off too
+  (`NativePublicSwitchTest`).
 - **Texts.** `backend/lang/{ru,uz,en}/listings.php` hold the titles, prices, age, facts and values of the presenter;
   the uz and en texts are the integrator's (no legacy source for a native card), listed for the reviewer.
 
-Reviews: a security review (0 high; F1, F2 and F9 medium-to-info as below) and a specification review with probes
-(5 bugs, 5 gaps). Fixed: the native reference retired on erasure and purge (F1, and the spec review's bug 3), the
+Reviews: a security review (0 high; F1 … F9, medium to info), a specification review with probes (5 bugs, 5 gaps)
+and a narrow security re-review of the fixes (R1 medium: the replayed purge; R2 … R7 low or info). Fixed: the native reference retired on erasure and purge (F1, and the spec review's bug 3), the
 radar send check (F2), the fail-closed switch (F4), personal writes through the card source (F5), the trimmed
 unlisted card (F6); the legacy cursor's anchor (bug 1), the keyless order and the price text (bug 2), the author key
 after a phone change (bug 4), the doc of a zoneless `posted_at` (bug 5), no card for a never-published listing, the
-area rounding and the median read without rows. Each fix has a test that a mutation of the fix turns red. Left open:
+area rounding and the median read without rows; after the re-review the replayed purge (R1), the locked
+`RememberNativeListingRef` (R2), the reused read-ahead page and the anchor only at `o` ≥ 1 (R3), the raw switch (R5),
+the unlisted card without its dates (R6) and the listener's docblock (R7). Each fix has a test that a mutation of the fix turns red. Left open:
 "Handoff".
 
 Integrator's checks on the branch head: the full SQLite suite (only `ExampleTest` red, no Vite manifest in a
@@ -590,3 +597,9 @@ staging.
   6. The cap (`owner.merge.native_cap`, 1 000) is applied before the filters, so in a city above it a filtered search
      and the counts miss older matches; every page re-reads up to the cap (security review F8).
   7. `newSince` counts listings published strictly after `since`; legacy's own rule is unknown (Q-API-066).
+- **Open, for the owner of WP-80 / WP-85 (pre-existing, re-review R4 and R7):** `POST /listings/{number}/contact-request`
+  answers `request_closed` for a known native number while the switch is off and `404` for an unknown one, and
+  `NativeContact::find()` `ContactUnavailable` against `404`, so a walk of the sequential numbers tells which ones
+  exist, purged or never published included; the votes (`listing_votes.author_key`) and the users' blocks keep their
+  copy of an erased or purged owner's phone key. The contract of WP-80 names those answers, so they are not changed
+  here.

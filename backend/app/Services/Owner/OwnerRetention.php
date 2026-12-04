@@ -9,6 +9,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
+use App\Services\Listings\ListingRefs;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
@@ -21,8 +22,9 @@ use Illuminate\Support\Facades\DB;
  *
  * - a listing that left the feed for good (`left_feed_at`) more than `owner.retention_days` ago is purged: its phone
  *   with the consent and the author key, texts, points, paused edits and photos (the originals with their last
- *   reference) go, `purged_at` is set; price, city, district, rooms and area stay for statistics. A numbered listing
- *   raises `OwnerListingErased` (`purged`) after the commit;
+ *   reference) go, `purged_at` is set; price, city, district, rooms and area stay for statistics. A numbered listing's
+ *   row of `listing_refs` is retired in the same transaction (`ListingRefs::forgetNative()`, WP-86), a replay
+ *   included, and the listing raises `OwnerListingErased` (`purged`) after the commit;
  * - a draft or a `rejected` listing unchanged for `owner.drafts.max_age_days` is deleted with its photo references
  *   (the same deletion as the owner's `DELETE`);
  * - a deny-list entry goes `owner.denials.max_age_days` after its last hit (else its creation).
@@ -34,7 +36,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class OwnerRetention
 {
-    public function __construct(private readonly OwnerPhotoService $photos, private readonly ErasureLedger $ledger) {}
+    public function __construct(private readonly OwnerPhotoService $photos, private readonly ErasureLedger $ledger, private readonly ListingRefs $refs) {}
 
     /** The ledger hash of a listing; outside `local` and `testing` without `ERASURE_SUBJECT_KEY` → `503`. */
     public static function hashOf(string $listingId): string
@@ -99,6 +101,10 @@ final class OwnerRetention
                 'location' => null, 'shown_location' => null, 'paused_edits' => null, 'photo_token' => null,
                 'photo_set' => null, 'purged_at' => now(),
             ])->save();
+
+            if ($listing->number !== null) {
+                $this->refs->forgetNative($listing->number);
+            }
 
             if (! $replay) {
                 [$id, $number] = [$listing->id, $listing->number];

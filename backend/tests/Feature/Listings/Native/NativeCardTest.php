@@ -219,7 +219,8 @@ it('answers the unlisted card of a listing out of the feed', function (array $co
         ->and([$card->preview->floor, $card->preview->floorsTotal, $card->preview->petsOk])->toBe([null, null, false])
         ->and([$card->priceHistory, $card->views, $card->authorCount, $card->contactMode])->toBe([[], 0, 0, null])
         ->and([$card->geoRadiusM, $card->comparison, $card->owner->responseMinutes])->toBe([null, null, null])
-        ->and([$card->preview->medianDelta, $card->preview->marketTone])->toBe([null, null]);
+        ->and([$card->preview->medianDelta, $card->preview->marketTone])->toBe([null, null])
+        ->and([$card->preview->postedWhen, $card->preview->postedAt, $card->daysListed])->toBe(['', null, 0]);
 })->with([
     'paused' => [['status' => OwnerListingStatus::Paused]],
     'held' => [['held_at' => now()]],

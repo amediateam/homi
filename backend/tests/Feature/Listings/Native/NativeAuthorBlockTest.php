@@ -10,6 +10,7 @@ use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Listings\AuthorKey;
 use App\Services\Owner\OwnerPhone;
+use App\Services\Owner\OwnerRetention;
 use App\Services\Owner\PhoneWindow;
 use App\Services\Privacy\ErasureService;
 use Carbon\CarbonImmutable;
@@ -183,4 +184,15 @@ it('moves the filed author of a native number to the owner\'s new phone key', fu
 
     expect(ListingRef::query()->findOrFail(10000509)->author_key)->toBe(nativeOwnerKey('+998938462715'))
         ->and($listing->fresh()?->phone_author_key)->toBe(nativeOwnerKey('+998938462715'));
+});
+
+it('retires the ref of a native listing purged by a replay, which raises no event', function (): void {
+    Storage::fake('public');
+    $listing = publishedNativeWithPhone(10000510);
+
+    expect(app(OwnerRetention::class)->purge($listing->id, true))->toBeTrue();
+    $ref = ListingRef::query()->findOrFail(10000510);
+
+    expect([$ref->author_key, $ref->author_kind])->toBe([null, null])
+        ->and($ref->gone_at)->not->toBeNull();
 });

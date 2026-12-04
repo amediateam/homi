@@ -292,8 +292,8 @@ The feed's `next_cursor` of a mixed page starts with `m1.` (legacy's own `l1.` o
 may be shorter than `limit` while the legacy part is short. A native listing that left the feed (paused, let,
 removed, held or withdrawn) still answers its card in a short form — title, price, deal and district, without a
 description, landmark, point, facts, photos, floor, pets, price history, views, the owner's listing count, response
-time or contact mode — and a purged one, or one never published, is `404`. While `OWNER_LISTINGS_PUBLIC` is anything
-but blank, `true`, `1`, `yes` or `on`, no answer holds a native listing and a favourite, hide or block of a native
+time, contact mode or publication time — and a purged one, or one never published, is `404`. While
+`OWNER_LISTINGS_PUBLIC` is anything but blank, `true`, `1`, `yes` or `on`, no answer holds a native listing and a favourite, hide or block of a native
 number is `404`; a radar send of a native listing that left the feed is dropped. Gaps: the order across the two kinds
 is approximate where legacy omits `posted.at` (in the order by `new` such an item keeps its legacy place; Q-API-083,
 RK-36) or, in a price order, shows no dollar amount at all (the amount of the price text stands in for a missing

@@ -199,8 +199,13 @@ final class LegacyListingSource implements ListingSource
         $items = [];
         $after = [];
 
+        $readAhead = null;
+
         for ($read = 0; ; $read++) {
-            ['items' => $page, 'next_cursor' => $next] = $this->feedPage($query, $at->legacy, $context);
+            ['items' => $page, 'next_cursor' => $next] = $readAhead !== null && $readAhead['cursor'] === $at->legacy
+                ? $readAhead['page']
+                : $this->feedPage($query, $at->legacy, $context);
+            $readAhead = null;
             $position = self::after($page, $at->anchor);
 
             if ($position === null && $at->anchor !== null && $next !== null) {
@@ -210,6 +215,8 @@ final class LegacyListingSource implements ListingSource
                 if ($position !== null) {
                     $at = new LegacyFeedCursor($next, $position);
                     ['items' => $page, 'next_cursor' => $next] = $following;
+                } else {
+                    $readAhead = ['cursor' => $next, 'page' => $following];
                 }
             }
 
@@ -247,8 +254,9 @@ final class LegacyListingSource implements ListingSource
     /**
      * The position right after the anchor in a read page, or `null` when the page does not hold it. `feedSlice()` looks
      * for the anchor of a partly used page there first: listings that arrived or left above the cut moved it within the
-     * page; then in the page that follows, where enough arrivals pushed it; and resumes at the cursor's position only
-     * when neither holds it (it left, or the cursor has none). So a page re-read after a change repeats nothing and,
+     * page; then in the page that follows, where enough arrivals pushed it (a page read for that and not used is the
+     * next top-up's page, so an anchor costs at most one read more); and resumes at the cursor's position only when
+     * neither holds it (it left, or the cursor has none). So a page re-read after a change repeats nothing and,
      * unless the anchor itself left, skips nothing (spec review of WP-86).
      *
      * @param  list<ListingSummary>  $page

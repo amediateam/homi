@@ -141,6 +141,11 @@ it('reads OWNER_LISTINGS_PUBLIC fail-closed: blank, unset and the true words are
     'no' => ['no', false],
     'False with a space' => ['False ', false],
     'a typo' => ['ture', false],
+    'null' => ['null', false],
+    '(null)' => ['(null)', false],
+    'empty' => ['empty', false],
+    '(true)' => ['(true)', true],
+    '(empty)' => ['(empty)', false],
 ]);
 
 it('refuses a personal write on a native number with 404 while the switch is off or once the listing is purged, though listing_refs files it', function (string $write): void {

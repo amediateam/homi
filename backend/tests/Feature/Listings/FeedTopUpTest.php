@@ -340,6 +340,21 @@ it('finds the anchor in the next page when arrivals pushed it there', function (
         ->and(numbersOf(feedPage($first->nextCursor, 5)))->toBe(range(1019, 1023));
 });
 
+it('reads at most one legacy page more for an anchor it cannot find, and uses that page for the top-up', function (): void {
+    $numbers = new ArrayObject(range(1001, 1060));
+    liveFeed($numbers);
+    $cursor = fn (string $json): string => 'l1.'.rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+    $reads = fn (): int => count(Http::recorded(fn (Request $request): bool => LegacyListingsHttp::path($request) === '/api/feed'));
+
+    excludeNumbers(range(1006, 1040));
+    feedPage($cursor('{"c":null,"o":5}'), 20);
+    $plain = $reads();
+    feedPage($cursor('{"c":null,"o":5,"a":999}'), 20);
+
+    expect($plain)->toBe(3)
+        ->and($reads() - $plain)->toBe(3);
+});
+
 it('takes back an l1 cursor made before the anchor, and refuses a bad anchor', function (): void {
     $plain = 'l1.'.rtrim(strtr(base64_encode('{"c":null,"o":5}'), '+/', '-_'), '=');
     $encode = fn (string $json): string => 'l1.'.rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
@@ -350,5 +365,6 @@ it('takes back an l1 cursor made before the anchor, and refuses a bad anchor', f
         ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":10000001}')))->toBeNull()
         ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":"1005"}')))->toBeNull()
         ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"x":1}')))->toBeNull()
-        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":1005,"x":1}')))->toBeNull();
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":5,"a":1005,"x":1}')))->toBeNull()
+        ->and(LegacyFeedCursor::decode($encode('{"c":null,"o":0,"a":1005}')))->toBeNull();
 });
