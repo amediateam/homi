@@ -282,6 +282,21 @@ when HOMI's exclusions shrink it: follow `next_cursor` until it is `null`. Photo
 answers `404` for and answers `503 source_unavailable` when any other preview cannot be read within the wait of
 DEC-110; a retry then mostly answers from the card cache.
 
+On the `legacy` driver the listings HOMI's owners placed are merged in (WP-86, DEC-70): feed items, map points and
+previews with `origin: native` and numbers from `10000000`, at the shown point everywhere (the polygon filter reads
+it too; the card's circle of `geo_radius_m: 500` holds the true point). Lists keep `meta.source: legacy`; the card,
+the preview and the contact of a native number answer `meta.source: native`. Count, the new-since
+count and the flow's `week` add the matching native listings, and the map adds them to `total` and `with_point`.
+The feed's `next_cursor` of a mixed page starts with `m1.` (legacy's own `l1.` once no native item is left); a page
+may be shorter than `limit` while the legacy part is short. A native listing that left the feed (paused, let,
+removed, held or withdrawn) still answers its card in a short form without a description, landmark, point, facts or
+photos, and a purged one is `404`. With `OWNER_LISTINGS_PUBLIC=false` no answer holds a native listing. Gaps: the
+order across the two kinds is approximate where legacy omits `posted.at` or `price.usd` (such an item keeps its
+legacy place; Q-API-083, RK-36); `flow.days` and `flow.options` count legacy only; a native listing has no metro and
+matches no `zones[]` or `near_metro` search; its market verdict is sparse until HOMI's own medians fill (DEC-78);
+the translation of a native number is `404 not_found` (the owner's text has no original in another language). The
+`stub` driver is never merged: its catalogue has its own native entries.
+
 Stub scenarios of the listing methods: `empty`, `few`, `page2_error` (feed); `new_none`, `new_one` (new-since);
 `map_cut` (map: the first half of the points, with `with_point` and `total` unchanged); `daily_limit` (the full
 card: `429 rate_limited`, `reason: "daily"`, `Retry-After: 3600`); `contact_unavailable`; `translation_unavailable`;

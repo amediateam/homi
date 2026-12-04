@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | TODO |
+| Status | REVIEW |
 | Depends on | WP-84, WP-85, WP-42, WP-46 |
 | Size | about 2 400 changed lines with tests, L |
 | Behaviour reference | `02` BR-API-167, BR-API-175, BR-API-188, BR-API-196; `07` §2.2 (the filter rules), §2.5 (BR-API-057 … BR-API-062); `08` API-004 … API-008, API-035; `09` F-OWNER-009; `16` SEC-040, SEC-REQ-052 |
@@ -447,6 +447,84 @@ server; native rows come from WP-84's factories with the cabinet switch on (`php
 - [ ] On staging (cabinet switch off, no native rows) every listing method answers as before this package.
 - [ ] `make ci-backend` and `make test-pgsql` are green; production flags are unchanged.
 
+## As built
+
+Built on `feat/wp-86-mixed-feed`. No migration, no env key, no route, form request or resource changes: the OpenAPI
+contract does not move. Points decided in the code (rule 6), each with its test:
+
+- **The wrap.** `SourceManager::listings()` wraps the resolved source when it is a `LegacyListingSource` (not in
+  `resolveAs()`, which keeps its generic type); the stub, a fake and every other driver are returned as they are
+  (`StubNeverMixesTest`). `OwnerListingMerge::driverFor()` gives the per-number controllers (card, preview, contact,
+  translation) `meta.source: native` for a native number through the merge only; a native stub number on the `stub`
+  driver still answers `stub`.
+- **The feed merge.** Page one with no native candidate, and any `l1.` cursor, is legacy's own answer, so a search
+  without owner listings answers exactly as before. Otherwise `LegacyListingSource::feedSlice()` (the old top-up loop,
+  now also returning the legacy position after each item kept, `LegacyFeedSlice`) gives the legacy part, and the merge
+  takes at most `limit` items. A legacy item **without a key** for the sort (no `posted.at` and an unparsable `when`,
+  no `price.usd`, no delta or distance) goes before the native head: legacy placed it by a value HOMI does not see, so
+  it keeps its legacy place rather than sinking to the end. A native item is taken only while the slice still holds a
+  legacy item to compare it with, or once the legacy stream has ended — so a page may be shorter than `limit`, and a
+  native item never jumps ahead of a legacy item the next slice would have shown first (`MixedFeedTest`, the short-slice
+  case). On an equal key the higher number goes first, which puts a native item before a legacy one.
+- **The cursor.** `m1.` + base64url JSON `{"s": sort, "l": legacy state or null, "n": [] | [key, number] | null}`,
+  at most 512 bytes (`MergeCursor`); over that the list ends with an error logged. `l` reuses WP-42's
+  `LegacyFeedCursor` state (`state()` / `fromState()`, the validation `decode()` used). Once the natives have run out
+  the next cursor is legacy's own `l1.`, so the rest of the walk costs nothing extra; `null` once both have. A cursor of
+  another sort, an unknown prefix or garbage ends the list (`[]`, `null`), as WP-42 answers a bad `l1.`.
+- **The sort key** (`FeedSortKey`): `new` — `posted.at`, else `posted.when` through `PostedWhenParser`, which reads
+  the latest moment the label allows in Asia/Tashkent («вчера» → the start of today, «на днях» → the start of
+  yesterday, «N дней назад» → the start of day N − 1), so a legacy item never overtakes a native one it should
+  follow; a time without a zone in `posted.at` is read in Tashkent. `cheap` / `expensive` — `price.usd`; `deal` —
+  `market.median_delta`; `center` — `center_km`; `ppm` — none (every item keeps the stream's order, legacy first).
+- **Candidates.** One query: `active`, a number, `held_at`, `withdrawn_at` and `purged_at` null, the search's city,
+  newest first, `owner.merge.native_cap + 1` rows; over the cap the newest `cap` are kept, one warning an hour, and
+  the day counter `listings:native:capped:<Y-m-d>` in the cache (kept two days, as WP-42's `legacy:v1:listings:
+  counter:*`), in place of the spec's metric `native_merge_capped_total` — HOMI has no metrics registry yet. A deal
+  other than `rent_long` reads nothing. The photos of the feed's rows are loaded eagerly; counts and map points read
+  no photo.
+- **Cards.** `active` and listed → the full card; `paused`, `rented`, `removed`, held or withdrawn → the unlisted card
+  of the spec; a draft, a rejected or a purged row and an unknown number → `SourceNotFound`. Photos are named only
+  while `photo_token` is set, `showsPhotos()` holds and `photo_set` equals `PublicPhotoWriter::signature()` of the
+  current photos, so a stale copy is never named (`NativeCardTest`). The comparison and the verdict use the district
+  median of the rooms, else the city median (`MedianBook::forCity()` / `pick()`, one query per city and request).
+- **Money.** USD cards show `$N` and `≈ X,X млн сум` (`млрд` from 999 950 000); UZS cards show the owner's own sum
+  when the form is in UZS, else `price_usd × usd_uzs` rounded to thousands, with `≈ $N`. ru and uz group thousands
+  with a space and use a decimal comma; en uses `,` and `.`.
+- **The author.** `RememberNativeListingRef` (discovered once from `app/Listeners`, checked with `event:list`) calls
+  the new `ListingRefs::rememberNative()`: no channel or post, the author key only when the listing has one (the
+  `kept()` rule of WP-42). `BlockedAuthorService::label()` needed a native branch, against the spec's "without a
+  change": a native card has no phone label, and the generic path would have written `HIDDEN_PHONE`
+  (`+998 ** *** ** **`) as the block's label. It now writes `AuthorLabel::owner()` of the card's label («Хозяин»,
+  «Uy egasi», «Owner» by the request locale), with digits, `*` and `+` stripped (`NativeAuthorBlockTest`). The block
+  answer's `count` is the live count of `listing_refs` under the key (WP-44's `liveCountsOfAuthors`), not the card's.
+- **Routing.** `contact()` of a native number through the merge is `ContactUnavailable`, `hasContact()` false and
+  `authorPhoneLabel()` null; `POST /listings/{number}/contact` still discloses through WP-85's branch of
+  `ContactService::disclose()`, which runs before the source (`NativeRoutingTest`). `translation()` of a native number
+  is `SourceNotFound` in the merge (the spec put it on `NativeListingSource`; there is nothing to translate).
+- **Texts.** `backend/lang/{ru,uz,en}/listings.php` hold the titles, prices, age, facts and values of the presenter;
+  the uz and en texts are the integrator's (no legacy source for a native card), listed for the reviewer.
+
+Integrator's checks on the branch head: the full SQLite suite (only `ExampleTest` red, no Vite manifest in a
+worktree), the same suite on PostgreSQL `homi_test`, `--testsuite=Pgsql --fail-on-skipped`, PHPStan level 7, Pint,
+`composer openapi:check` after `migrate:fresh`, `scripts/migration/collect_ids.py --check`, and mutations of the slice
+boundary, the keyless-legacy rule, the shown point, the public switch and the native routing (each turned a test red).
+The local walk of step 10 (the Mini App on the legacy driver with two native listings) was **not** done: the
+developer's database `homi_db` is not migrated by an agent (its migrations are pending), so the end-to-end check waits for
+staging.
+
 ## Handoff
 
-Empty.
+- **Production track:** the regular deploy; no migration, no env key, no flag change. `OWNER_LISTINGS_PUBLIC` is read
+  as `env(...) !== false`: only `false` (or `(false)`) turns native listings off; `0`, `off` or `no` leave them on.
+  With the cabinet switch off there are no native rows, so every listing method answers as before this package.
+- **Names that differ from this text:** `candidates()` is the private `rows()` behind the public `feedItems()`,
+  `count()`, `newSince()`, `week()` and `points()`; `NativeView` (locale, currency, rate, city, now) and
+  `NativeCardExtras` (views, the owner's listing count, response time) are new small value classes; WP-84's
+  `MedianBook` gained `forCity()` and `pick()`, `OwnerStats` the static `views()`, WP-85's `ResponseTime`
+  `forOwnerId()`, WP-42's `LegacyFeedCursor` `state()` / `fromState()`, WP-44's `ListingRefs` `rememberNative()` and
+  `AuthorLabel` `owner()`; the test kit is `tests/Support/NativeListings.php`.
+- **For WP-48 / WP-89:** the native part follows the `legacy` driver of each listing method; switching a method to
+  `native` later means giving `OwnerListingMerge` another shared driver, not a new merge.
+- **Open, for the product owner:** the order of a legacy item without a key (kept in its legacy place) and the
+  `PostedWhenParser` upper bound are approximations until legacy sends `posted_at` and `usd` on every item
+  (Q-API-083, RK-36).

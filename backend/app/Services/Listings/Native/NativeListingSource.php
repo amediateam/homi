@@ -31,10 +31,11 @@ use Illuminate\Support\Facades\Log;
  * The native part of every listing answer (WP-86, "Native candidates"): the owner listings HOMI's owners placed, read
  * from WP-84's `owner_listings` per request and never cached across users.
  *
- * - Candidates of a search: one query — `active`, neither held nor withdrawn (`OwnerListing::listed()`), with a number,
- *   in the search's city — then `NativeListingFilter::matches()` on every row. At most `owner.merge.native_cap` rows
- *   are read, the newest kept; above that one warning is logged an hour and the day's counter `native_merge_capped`
- *   counts it (RK-36). A search of another deal than long-term rent reads nothing (the cabinet has rent only).
+ * - Candidates of a search: one query — `active`, neither held, withdrawn nor purged, with a number, in the search's
+ *   city — then `NativeListingFilter::matches()` on every row. At most `owner.merge.native_cap` rows are read, the
+ *   newest kept; above that one warning is logged an hour and the day counter `listings:native:capped:<Y-m-d>` (kept
+ *   two days, as WP-42's legacy counters) counts it (RK-36). A search of another deal than long-term rent reads
+ *   nothing (the cabinet has rent only).
  * - The count, the new-since count, the flow's week and the map points are counts and projections of the candidates.
  * - A card, a preview and previews by number: `active` and listed → the card of the presenter; `paused`, `rented`,
  *   `removed`, or held or withdrawn → its unlisted card; purged, a draft, a rejected row or an unknown number →
