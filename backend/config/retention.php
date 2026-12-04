@@ -72,6 +72,11 @@ return [
 
         // Intake (Phase 3, paused WIP).
         'owner_listings' => ['kept' => 'Part B of WP-84 adds its purges (owner:purge): the number, texts, points and photos 90 days after the listing left the feed for good, and drafts unchanged for 180 days. Until then the cabinet stays off on the servers (DEC-81); the erasure removes a user\'s listings.'],
+        'owner_waitlist' => ['kept' => $whileUser],
+        'owner_check_results' => ['kept' => 'The evidence of an automatic hold, counts only: deleted with its listing (foreign key, cascade).'],
+        'owner_moderation_actions' => ['kept' => 'The append-only audit of the cabinet\'s moderation (SEC-REQ-046): no user link, a PostgreSQL trigger refuses changes.'],
+        'harvested_medians' => ['kept' => 'Aggregates of legacy cards, no user data: a row is overwritten by a newer one and ignored once older than owner.medians.max_age_days.'],
+        'owner_phone_denials' => ['kept' => 'Until owner:purge (WP-84 part B, step 15) deletes an entry three years after its last hit; author keys only, no number.'],
         'owner_listing_photos' => ['kept' => 'Kept with its owner listing: deleted with it (foreign key, cascade) and by the delete of a photo; the original goes with its last reference.'],
         'owner_listing_opens' => ['kept' => 'Opens per day of an owner listing, no user: deleted with the listing (foreign key, cascade).'],
         'geo_boundaries' => ['kept' => 'HOMI\'s boundaries (DEC-79): a public dataset, no user data; replaced by geo:load-boundaries.'],
