@@ -465,17 +465,21 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
 (`sources.native_stubs`, the e2e suite unaffected), and the OpenAPI contract does not move. Points decided in the code
 (rule 6):
 
-- **Creating a request** follows the ten steps in their order. The write takes an advisory lock on the **seeker**
-  (`pg_advisory_xact_lock`, wider than the pair the spec names), then repeats step 5 and the limits (`check(fresh:
-  true)`, from the table, not the memo) before it inserts; so one seeker's requests on two listings cannot pass his
-  limits together, and two on one listing give `201` and `200` (`tests/Pgsql/Requests/OneOpenRequestRaceTest`). The
-  partial unique index (`seeker_id`, `listing_number`) `WHERE status <> 'expired'` is created on both drivers (SQLite
-  has partial indexes). The per-listing cap counts the listing's rows created since the Tashkent midnight, whatever
-  their status, and — step 4 before step 5 — a seeker with an open request on a listing that is full that day, or no
-  longer listed, is answered `request_closed`, not his status. The owner's block is the exception: step 4 checks it
-  only when the seeker has no open request on the listing, so on the listing he was marked on he reads his request
-  as `declined` (step 5 and the Tests line "after `agent` → `200 declined`"), and DEC-85 closes the owner's *other*
-  listings — the spec's step 4 read that way.
+- **Creating a request** takes the spec's steps in the order 1, 2, **5, 4, 3**, 6 … 10 (review round 1). The
+  steps contradict each other: step 4 refuses a marked seeker before step 5 answers his status, while step 5's note,
+  the Tests line "after `agent` → `200 declined`", the acceptance item "a repeat answers the current status" and
+  DEC-85 ("that owner's *other* listings") all want the status. So a repeat answers its status whatever the listing's
+  state — `given` on a listing full for the day or held, `cancelled` on a let flat, `declined` where he was marked —
+  and step 4 applies to new requests only. Step 4 runs before step 3, so a listing out of the feed answers
+  `request_closed` whatever its contact mode and does not tell that mode. The write takes an advisory lock on the
+  **seeker** (`pg_advisory_xact_lock`, wider than the pair the spec names), then the owner listing's row lock — the
+  lock `OwnerStatuses` takes for «Сдано» — and repeats steps 5, 4, 3, 6 and the limits (`check(fresh: true)`, from the
+  table, not the memo) before it inserts. So one seeker's requests on two listings cannot pass his limits together;
+  two on one listing give `201` and `200`; the requests of different seekers on one listing take its daily cap one
+  after the other, so the cap is exact; and a request cannot slip past a concurrent «Сдано» or realtor mark
+  (`tests/Pgsql/Requests/OneOpenRequestRaceTest`). The partial unique index (`seeker_id`, `listing_number`) `WHERE
+  status <> 'expired'` is created on both drivers (SQLite has partial indexes). The per-listing cap counts the
+  listing's rows created since the Tashkent midnight, whatever their status.
 - **Limits.** `requests_fast` refuses the request after `burst` (3) within `pause_minutes`: three pass, the **fourth**
   is `429` (the table of "Limits"; the Tests line "the third request" read as the fourth). `Retry-After`: until the
   oldest of the window is `pause_minutes` old; until the next Tashkent midnight; until the oldest of the seven days
@@ -491,19 +495,40 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
   `reason_found` keeps the window, and an `undo` within it returns `pending` without the reason. `undo` returns
   `previous_status` and clears `answered_at` and both windows. `FinalizeDecline` carries the `answered_at` it was
   queued for, so the job of an undone decline does nothing even after a new decline; it dispatches `RequestDeclined`
-  while the seeker's form is `declined` (a decline, or `agent` after a decline). A `reason_agent` straight from
-  `pending` queues it without a delay (no undo window); a `late` mark refuses nothing (the seeker had the number). The
-  warning of a seeker marked by three owners is logged once, when the count of his blocks within 30 days reaches three.
+  while the seeker's form is `declined` (a decline, or `agent` after a decline), and at most once: `answered_at` has
+  whole seconds, so a decline, an undo and a decline within one second queue two matching jobs, and the conditional
+  write of `refusal_sent_at` (a column added for it) lets one send. A `reason_agent` straight from `pending` queues it
+  after the same `undo_minutes` as a decline, though no undo is possible, so the timing does not tell the seeker why
+  (DEC-85); a `late` mark refuses nothing (the seeker had the number). An `undo` back to `pending` on a listing let
+  meanwhile ends `cancelled` with `closed_at` and `RequestsCancelledByRent`, as «Сдано» would have left it. The
+  warning of a seeker marked by three owners is logged once: only a mark that adds an `owner_seeker_blocks` row checks
+  the count. A `give` is disclosed and told to the seeker (WP-89) at once, so an `undo` of it within ten minutes closes
+  the number from then on but cannot take back a number already read — the spec's table, kept.
 - **The card.** `NativeOwnerOverlayData` is bound in place of WP-42's null source (removed): `owner.mine` and
   `owner.listing_id` come from `owner_listings` for native numbers, so a source's own `mine` no longer stands, and
   `contact.request` from `RequestStates` (the latest request by `created_at`; `sent_at` in ISO 8601 with its offset,
   as the fixtures write it) for every number.
-- **The disclosure.** `ContactService::disclose()` sends a native number to `discloseNative()`: `NativeContact::find()`
-  (in the feed, a confirmed number, `owner.public` on; an unknown number `404 not_found`), the mode rule, the quota
-  (`decide()` skipped for a `given` request, `record()` always), `NativeContact::read()` — the only caller of
-  `phoneForDisclosure()` — HOMI's call link, `ContactDisclosed` with `origin: native`. The mode rule reads the owner
-  listing's `contact_mode`, so it applies to native numbers only; a legacy `gate` listing is `hidden` without a contact
-  entry until WP-87. `origin` is a required argument of `ContactDisclosed`.
+- **The disclosure.** `ContactService::disclose()` sends a native number to `discloseNative()`:
+  `NativeContact::forCaller()` — `find()` (in the feed, a confirmed number, `owner.public` on; an unknown number `404
+  not_found`), then the mode rule and the owner's block: a `hidden` listing, a `request` listing without the caller's
+  `given` request, and every listing of an owner who marked the caller (`owner_seeker_blocks`, DEC-85 "closed his
+  flats", `phone` mode included) are `404 contact_unavailable` — then the quota (`decide()` skipped for a `given`
+  request, `record()` always), `NativeContact::read()` — the only caller of `phoneForDisclosure()` — HOMI's call link,
+  `ContactDisclosed` with `origin: native`. HOMI's call page (`CallPageController`) reads a native number through the
+  same `forCaller()` for the token's user **on every visit**, so a let or withdrawn listing, an undone `give` or a
+  realtor mark closes a link already issued (`404 call/missing`); its title is «Объявление № <number>» (`call.listing`)
+  until WP-86 gives owner listings a card title. The mode rule reads the owner listing's `contact_mode`, so it applies
+  to native numbers only; a legacy `gate` listing is `hidden` without a contact entry until WP-87. `origin` is a
+  required argument of `ContactDisclosed`.
+- **Texts.** The owner sees the seeker's first name through `PhoneMasker` as well as `message` and `move_in` (the
+  name is free text the seeker controls); `message` and `move_in` lose the characters `SeekerFirstName` removes from
+  the name (control characters but line breaks and tabs, format, private-use and surrogate code points) before they
+  are stored, so a number between zero-width characters is masked and no bidirectional override reaches the owner or
+  WP-89's messages. The reason an operator types for `requests:block` goes through `PhoneMasker` before it is stored
+  or logged; `owner_seeker_blocks` and `request_blocks` join `PersonalWrites::TABLES`, and Telescope keeps no cache
+  entry of `requests:<user id>` or `requests:response:<id>`. A warning of a limiter whose cache store is down is rate-
+  limited by the process's own clock as well. The stub answer (`StubOwner::answer()`) leaves `can_undo` as the native
+  table does: after `give` and `decline`, kept by a found reason.
 - **The owner's list** orders by the request id (a ULID, so by creation) and pages with the cursor `r1.<ulid>`; a
   foreign cursor ends it quietly. `stats.given` counts the requests whose status is `given` now (a `late` mark leaves
   it); `owner.pending` comes from `OwnerSummary` with the rest of `owner`.
@@ -516,7 +541,15 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
 - **Commands.** `requests:block {user} --reason= --by=` and `requests:unblock {user} --by= [--reason=]` take an
   internal user id (`AccessCommand::targetUser()`); `system_user` as in `OwnerModeration::systemUser()`.
 - **Kept**: no seeders for the three models (the repository seeds only `Source` and user settings, as WP-84); the
-  service failures are described in prose, not `@throws` tags, which the OpenAPI export reads as answers.
+  service failures are described in prose, not `@throws` tags, which the OpenAPI export reads as answers; the rent
+  listener runs in the owner's request (a failure leaves the requests to expire, nothing retries it); an unknown
+  legacy number answers `409 request_closed` until WP-87.
+- **For WP-87**: `contact_requests.owner_listing_id` and `owner_id` are not nullable, so the relayed legacy requests
+  the spec puts "in the same table" need a migration of their own there.
+- **Open (the developer's decision, recorded in the PR)**: an erasure deletes `request_blocks` and
+  `owner_seeker_blocks` with the user, as the spec's erasure section says, so the same Telegram account signs in again
+  without the operator's block or the owners' realtor marks; WP-47 keeps an access block across an erasure through
+  the ledger (DEC-116). Whether request blocks follow that pattern is a product and ЗРУ-547 question.
 
 ## Handoff
 
