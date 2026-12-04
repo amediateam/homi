@@ -33,7 +33,21 @@ use Illuminate\Support\Env;
 | a listing after it left the feed; `drafts.max_age_days`: an unchanged draft is deleted; `denials.max_age_days`: a
 | deny-list entry after its last hit. `medians.max_age_days`: a harvested median older than this is ignored.
 | `demand`: `GET /owner/demand` caches an answer `cache_minutes` and gives the count from `exact_from` (DEC-84).
+| `limits.requests` (WP-85): a seeker's contact requests — `day` a Tashkent day (REQUEST_LIMIT_DAY), `week` the last
+| 7 × 24 hours (REQUEST_LIMIT_WEEK), the pause of `pause_minutes` (REQUEST_PAUSE_MINUTES) after `burst` requests within
+| that many minutes, and `per_listing_day` new requests one listing takes a Tashkent day; a blank or invalid key keeps
+| the default. `requests`: an unanswered request expires after `expire_hours` (REQUEST_EXPIRE_HOURS); the owner may
+| undo an answer for `undo_minutes` and mark a given request late for `late_days`; `response_minutes` is the median of
+| the owner's last `response_sample` answers, `null` below `response_minimum`, cached `response_cache_minutes`; the
+| texts of a closed request are erased after `texts_retention_days`; one warning is logged when `agent_alert.owners`
+| owners mark one seeker within `agent_alert.days`.
 */
+
+$positive = static function (string $key, int $default): int {
+    $raw = Env::getRepository()->get($key);
+
+    return is_string($raw) && ctype_digit(trim($raw)) && (int) trim($raw) > 0 ? (int) trim($raw) : $default;
+};
 
 return [
     'enabled' => (bool) env('OWNER_CABINET_ENABLED', false),
@@ -46,7 +60,23 @@ return [
     'limits' => [
         'listings' => 2,
         'photos' => 10,
-        'requests' => ['day' => 10, 'week' => 30, 'pause_minutes' => 10],
+        'requests' => [
+            'day' => $positive('REQUEST_LIMIT_DAY', 10),
+            'week' => $positive('REQUEST_LIMIT_WEEK', 30),
+            'pause_minutes' => $positive('REQUEST_PAUSE_MINUTES', 10),
+            'burst' => 3,
+            'per_listing_day' => 30,
+        ],
+    ],
+    'requests' => [
+        'expire_hours' => $positive('REQUEST_EXPIRE_HOURS', 48),
+        'undo_minutes' => 10,
+        'late_days' => 7,
+        'response_sample' => 20,
+        'response_minimum' => 3,
+        'response_cache_minutes' => 10,
+        'texts_retention_days' => 90,
+        'agent_alert' => ['owners' => 3, 'days' => 30],
     ],
     'renovations' => [
         ['code' => 'euro', 'name' => ['ru' => 'Евроремонт', 'uz' => 'Yevroremont', 'en' => 'Euro-style renovation']],

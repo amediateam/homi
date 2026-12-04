@@ -167,7 +167,7 @@ final class OwnerModeration
     }
 
     /** `SUDO_USER`, else the process owner, for a command; `app` inside the application. */
-    private static function systemUser(): string
+    public static function systemUser(): string
     {
         if (! app()->runningInConsole() || app()->runningUnitTests()) {
             return 'app';

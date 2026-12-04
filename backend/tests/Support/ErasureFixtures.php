@@ -6,6 +6,7 @@ use App\Enums\Personal\ReportReason;
 use App\Models\AccessGrant;
 use App\Models\ActionLogEntry;
 use App\Models\BlockedAuthor;
+use App\Models\ContactRequest;
 use App\Models\Favorite;
 use App\Models\FoundAnswer;
 use App\Models\HiddenListing;
@@ -17,11 +18,13 @@ use App\Models\MediaFileReference;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingOpen;
 use App\Models\OwnerListingPhoto;
+use App\Models\OwnerSeekerBlock;
 use App\Models\OwnerWaitlistEntry;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarHideRule;
 use App\Models\RadarOutboxItem;
+use App\Models\RequestBlock;
 use App\Models\User;
 use App\Models\UserSetting;
 
@@ -76,6 +79,12 @@ final class ErasureFixtures
         OwnerListingPhoto::factory()->for($owned, 'listing')->create();
         OwnerListingOpen::factory()->for($owned, 'listing')->create();
         OwnerWaitlistEntry::factory()->for($user)->create();
+        $theirs = OwnerListing::factory()->for($other)->active()->create();
+        ContactRequest::factory()->on($theirs)->create(['seeker_id' => $user->id]);
+        ContactRequest::factory()->on($owned)->create(['seeker_id' => $other->id]);
+        OwnerSeekerBlock::factory()->create(['owner_id' => $user->id, 'seeker_id' => $other->id]);
+        OwnerSeekerBlock::factory()->create(['owner_id' => $other->id, 'seeker_id' => $user->id]);
+        RequestBlock::factory()->create(['user_id' => $user->id]);
 
         return ['user' => $user, 'other' => $other, 'voted' => self::VOTED, 'alone' => $alone, 'shared' => $shared];
     }

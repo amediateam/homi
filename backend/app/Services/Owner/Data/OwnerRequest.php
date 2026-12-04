@@ -33,10 +33,11 @@ final readonly class OwnerRequest
     {
         $message = Fields::nullableString($data, 'message');
         $moveIn = Fields::nullableString($data, 'move_in');
+        $name = Fields::nullableString($data, 'name');
 
         return new self(
             id: Fields::string($data, 'id'),
-            name: Fields::nullableString($data, 'name'),
+            name: $name === null ? null : PhoneMasker::mask($name),
             who: RequestWho::tryFrom(Fields::string($data, 'who')) ?? throw new \InvalidArgumentException('Unknown "who".'),
             people: Fields::int($data, 'people'),
             moveIn: $moveIn === null ? null : PhoneMasker::mask($moveIn),

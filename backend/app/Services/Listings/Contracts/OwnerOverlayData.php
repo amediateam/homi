@@ -9,9 +9,9 @@ use App\Services\Sources\Data\ContactRequestState;
  * The owner cabinet's per-user part of a card (WP-42 "Overlay", added by the owner-cabinet plan): the caller's own
  * listings (WP-84, written by WP-85) and his contact requests (WP-85). Never cached with the card.
  *
- * `null` means no data source is bound yet: the overlay then leaves the source's own values (`owner.mine`,
- * `owner.listing_id`, `contact.request`, `contact.has_phone`) as they came. WP-42 binds
- * `App\Services\Listings\NullOwnerOverlayData`, which has none; WP-84 and WP-85 bind the real ones.
+ * `null` means no data source: the overlay then leaves the source's own values (`owner.mine`, `owner.listing_id`,
+ * `contact.request`, `contact.has_phone`) as they came. WP-85 binds `App\Services\Requests\NativeOwnerOverlayData`,
+ * which reads HOMI's tables (WP-42 bound one without a source until then).
  */
 interface OwnerOverlayData
 {

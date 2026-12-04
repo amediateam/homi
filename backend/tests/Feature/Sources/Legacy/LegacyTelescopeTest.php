@@ -86,7 +86,7 @@ it('keeps no Redis command on a translation, contact or listing card key, even w
         Telescope::flushEntries();
     }
 
-    $commands = DB::table('telescope_entries')->where('type', 'redis')->pluck('content')->map(fn (string $content): string => (string) (json_decode($content, true)['command'] ?? ''))->all();
+    $commands = DB::table('telescope_entries')->where('type', 'redis')->orderBy('sequence')->pluck('content')->map(fn (string $content): string => (string) (json_decode($content, true)['command'] ?? ''))->all();
 
     expect($commands)->toBe([
         "get {$prefix}legacy:v1:listings:count:ru:abc",

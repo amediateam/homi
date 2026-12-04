@@ -5,6 +5,7 @@ namespace App\Services\Owner;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingOpen;
 use App\Services\Owner\Data\OwnerListingStats;
+use App\Services\Requests\RequestCounts;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -12,13 +13,15 @@ use Illuminate\Support\Facades\DB;
  * The `stats` of an owner listing (WP-84 part B, "Stats of a listing"): `null` for a draft. `opened` the users who
  * opened it (`listing_views`), `favorites` (`favorites`), `sent` the radar deliveries (`radar_deliveries`, 0 while
  * radars are off), all by its number; `daily` the opens of the last 7 days in Asia/Tashkent, oldest first, today
- * last (`owner_listing_opens`); `days_listed` whole days since `published_at` there; `pending`, `requests`, `given`
- * WP-85's, 0 until then; `price_delta` and `price_tone` from the harvested median (`MedianBook`, `MarketVerdict`),
+ * last (`owner_listing_opens`); `days_listed` whole days since `published_at` there; `pending`, `requests` (all) and
+ * `given` of its contact requests (WP-85, `RequestCounts`); `price_delta` and `price_tone` from the harvested median (`MedianBook`, `MarketVerdict`),
  * `null` without one. The counts read the partial indexes on native numbers: their predicate is repeated as a literal,
  * so a plan for a bound number still uses them.
  */
 final class OwnerStats
 {
+    public function __construct(private readonly RequestCounts $requests) {}
+
     private const string ZONE = 'Asia/Tashkent';
 
     /** The predicate of the partial indexes (`owner.native_number_floor`, `2026_12_04_100007_add_native_number_indexes`). */
@@ -48,10 +51,12 @@ final class OwnerStats
             $daily[] = $opens->get($today->subDays($back)->toDateString(), 0);
         }
 
+        $requests = $this->requests->forListing($listing);
+
         return new OwnerListingStats(
-            pending: 0,
-            requests: 0,
-            given: 0,
+            pending: $requests['pending'],
+            requests: $requests['requests'],
+            given: $requests['given'],
             sent: self::count('radar_deliveries', $number, $listing->user_id),
             opened: self::count('listing_views', $number, $listing->user_id),
             favorites: self::count('favorites', $number, $listing->user_id),

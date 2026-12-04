@@ -9,8 +9,7 @@ use Illuminate\Support\Facades\Config;
 /**
  * The user object of `GET /me`, also `data.user` of a sign-in (WP-40), in the shape `MeResource` reads: the user's
  * choices from his settings, `team` from `users.is_team`, the analytics settings of the client (his own
- * `distinct_id`, the rest from `config/analytics.php`), and the owner cabinet's signals (`OwnerSummary`, WP-84;
- * `pending` stays `0` until WP-85).
+ * `distinct_id`, the rest from `config/analytics.php`), and the owner cabinet's signals (`OwnerSummary`, WP-84, WP-85).
  */
 final readonly class MeProfile
 {
@@ -42,7 +41,7 @@ final readonly class MeProfile
                 'replay' => self::flag('analytics.client.replay', false),
                 'replay_rate' => self::rate('analytics.client.replay_rate', 0.0),
             ],
-            'owner' => ['pending' => 0, ...$this->owner->for($user)],
+            'owner' => $this->owner->for($user),
         ];
     }
 

@@ -9,6 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Listings\CallLinkClaims;
 use App\Services\Listings\CallLinkService;
+use App\Services\Listings\ListingNumber;
+use App\Services\Requests\NativeContact;
+use App\Services\Sources\Data\ListingContact;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use Illuminate\Http\Request;
@@ -27,7 +30,9 @@ use Illuminate\Http\Response;
  * | the listing source cannot answer                            | `503` `call/unavailable`                       |
  * | more than 30 pages a minute from one address (`call-page`)  | `429` `call/unavailable`                       |
  *
- * The number comes from `ListingSource::contact()` and then the title from `ListingSource::preview()` on every visit,
+ * HOMI's own listing (`ListingNumber::isNative()`, WP-85) is read through `NativeContact` with its mode rule for the
+ * token's user instead, on every visit. Any other number comes from `ListingSource::contact()` and then the title from
+ * `ListingSource::preview()` on every visit,
  * so a withdrawn listing is `404` at once and a token for one listing never shows another; in that order a cold page
  * costs legacy one card read (the contact entry's refill caches the card, whose preview the title then reads). Both
  * are read in `SourceContext::foreground()` of the token's language: no user and no scenario, as a system context —
@@ -48,7 +53,7 @@ class CallPageController extends Controller
         'X-Content-Type-Options' => 'nosniff',
     ];
 
-    public function __invoke(Request $request, #[\SensitiveParameter] string $token, CallLinkService $links, SourceManager $sources): Response
+    public function __invoke(Request $request, #[\SensitiveParameter] string $token, CallLinkService $links, SourceManager $sources, NativeContact $native): Response
     {
         $claims = $links->verify($token);
 
@@ -60,7 +65,7 @@ class CallPageController extends Controller
             return self::page('call.expired', 410, $claims->locale);
         }
 
-        return $this->callPage($claims, $sources);
+        return $this->callPage($claims, $sources, $native);
     }
 
     /**
@@ -77,7 +82,7 @@ class CallPageController extends Controller
         return new Response($html, $status, ['Content-Type' => 'text/html; charset=UTF-8'] + self::HEADERS + $headers);
     }
 
-    private function callPage(CallLinkClaims $claims, SourceManager $sources): Response
+    private function callPage(CallLinkClaims $claims, SourceManager $sources, NativeContact $native): Response
     {
         $user = User::query()->find($claims->userId);
 
@@ -85,12 +90,10 @@ class CallPageController extends Controller
             return self::page('call.missing', 404, $claims->locale);
         }
 
-        $drivers = new SourceContext($claims->locale, 'USD', $user);
-        $page = SourceContext::foreground($claims->locale);
-
         try {
-            $contact = $sources->listings('source.listings.contact', $drivers)->source->contact($claims->number, $page);
-            $listing = $sources->listings('source.listings.card', $drivers)->source->preview($claims->number, $page);
+            [$contact, $title] = ListingNumber::isNative($claims->number)
+                ? self::native($claims, $user, $native)
+                : self::sourced($claims, $user, $sources);
         } catch (SourceNotFound|ContactUnavailable) {
             return self::page('call.missing', 404, $claims->locale);
         } catch (ApiException) {
@@ -104,9 +107,39 @@ class CallPageController extends Controller
         }
 
         return self::page('call.show', 200, $claims->locale, [
-            'title' => $listing->title,
+            'title' => $title,
             'phone' => $phone,
             'display' => $contact->phoneDisplay ?? $phone,
         ]);
+    }
+
+    /**
+     * A legacy (or stub) listing: the number from `ListingSource::contact()`, then the title from its preview.
+     *
+     * @return array{0: ListingContact, 1: string}
+     */
+    private static function sourced(CallLinkClaims $claims, User $user, SourceManager $sources): array
+    {
+        $drivers = new SourceContext($claims->locale, 'USD', $user);
+        $page = SourceContext::foreground($claims->locale);
+        $contact = $sources->listings('source.listings.contact', $drivers)->source->contact($claims->number, $page);
+
+        return [$contact, $sources->listings('source.listings.card', $drivers)->source->preview($claims->number, $page)->title];
+    }
+
+    /**
+     * HOMI's own listing (WP-85): `NativeContact::forCaller()` for the token's user on every visit — so a let or
+     * withdrawn listing, an undone `give` or the owner's realtor mark closes a link already issued — then its number;
+     * the title is the listing's number until WP-86 gives owner listings their card title.
+     *
+     * @return array{0: ListingContact, 1: string}
+     */
+    private static function native(CallLinkClaims $claims, User $user, NativeContact $native): array
+    {
+        $contact = $native->read($native->forCaller($user, $claims->number)['listing']);
+
+        $title = __('call.listing', ['number' => $claims->number], $claims->locale);
+
+        return [$contact, is_string($title) ? $title : (string) $claims->number];
     }
 }

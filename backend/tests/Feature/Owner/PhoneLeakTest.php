@@ -58,7 +58,8 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
         ],
         'phone property' => [
             'app/Models/OwnerListing.php' => 3, // hasPhone() and the two paths
-            // Contacts of other sources, not the owner column:
+            // The contact object every source answers (since WP-85 the owner's number too, read by NativeContact), not
+            // the owner column:
             'app/Http/Controllers/Pages/CallPageController.php' => 1,
             'app/Http/Resources/Api/V1/ContactResource.php' => 1,
             'app/Services/Listings/ContactService.php' => 3,
@@ -97,6 +98,20 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
         ksort($expected[$name]);
         expect($files)->toBe($expected[$name], "The {$name} reads changed: review each new one against DEC-72, then update this list.");
     }
+});
+
+it('discloses the owner number to a seeker through NativeContact only (WP-85)', function (): void {
+    $callers = [];
+
+    foreach (Finder::create()->files()->in(base_path('app'))->name('*.php') as $file) {
+        $count = preg_match_all('/->phoneForDisclosure\(/', $file->getContents());
+
+        if ($count > 0) {
+            $callers['app/'.str_replace('\\', '/', $file->getRelativePathname())] = $count;
+        }
+    }
+
+    expect($callers)->toBe(['app/Services/Requests/NativeContact.php' => 1]);
 });
 
 it('prints the number as [hidden] in every form a string or a dump takes', function (): void {

@@ -22,7 +22,7 @@ it('lists the requests of a listing as a cursor list, newest first, every flag p
 });
 
 it('answers: give, decline, a reason, undo, late; an answer the flags do not allow is 409', function (): void {
-    $this->postJson('/api/v1/owner/requests/01JF0000000000000000000201/answer', ['action' => 'give'])->assertOk()->assertJsonPath('data.status', 'given')->assertJsonPath('data.can_late', true);
+    $this->postJson('/api/v1/owner/requests/01JF0000000000000000000201/answer', ['action' => 'give'])->assertOk()->assertJsonPath('data.status', 'given')->assertJsonPath('data.can_late', true)->assertJsonPath('data.can_undo', true);
     $this->postJson('/api/v1/owner/requests/01JF0000000000000000000201/answer', ['action' => 'decline'])->assertOk()->assertJsonPath('data.status', 'declined')->assertJsonPath('data.can_undo', true);
     $this->postJson('/api/v1/owner/requests/01JF0000000000000000000203/answer', ['action' => 'undo'])->assertOk()->assertJsonPath('data.status', 'pending');
     $this->postJson('/api/v1/owner/requests/01JF0000000000000000000203/answer', ['action' => 'reason_agent'])->assertOk()->assertJsonPath('data.status', 'agent')->assertJsonPath('data.agent_marked', true);

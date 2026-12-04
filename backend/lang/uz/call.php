@@ -8,6 +8,7 @@
 return [
     'brand' => 'HOMI',
     'heading' => 'Eʼlon muallifiga qoʻngʻiroq',
+    'listing' => 'Eʼlon № :number',
     'call' => 'Qoʻngʻiroq',
     'expired' => 'Havola eskirgan — eʼlonni ilovada qaytadan oching',
     'missing' => 'Havola yaroqsiz — eʼlonni ilovada qaytadan oching',

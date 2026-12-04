@@ -6,8 +6,8 @@ use App\Services\Listings\Contracts\ListingExclusion;
 use App\Services\Listings\Contracts\OverlayData;
 use App\Services\Listings\Contracts\OwnerOverlayData;
 use App\Services\Listings\ListingOverlay;
-use App\Services\Listings\NullOwnerOverlayData;
 use App\Services\Personal\EloquentOverlayData;
+use App\Services\Requests\NativeOwnerOverlayData;
 use App\Services\Sources\Legacy\LegacyFakeServer;
 use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceManager;
@@ -45,7 +45,7 @@ class SourceServiceProvider extends ServiceProvider
         $this->app->scoped(ListingOverlay::class);
         $this->app->bind(ListingExclusion::class, ListingOverlay::class);
         $this->app->bind(OverlayData::class, EloquentOverlayData::class);
-        $this->app->bind(OwnerOverlayData::class, NullOwnerOverlayData::class);
+        $this->app->bind(OwnerOverlayData::class, NativeOwnerOverlayData::class);
     }
 
     public function boot(): void
