@@ -53,7 +53,6 @@ return [
         'max_offset_m' => 420,
     ],
     'geo_radius_m' => 500,
-    'drafts' => ['max_open' => 10],
     'price_plausible' => [
         'USD' => [10, 9999],
         'UZS' => [100000, 119999999],
@@ -68,7 +67,7 @@ return [
     ],
     'holds' => ['remind_after_hours' => 24],
     'retention_days' => 90,
-    'drafts' => ['max_age_days' => 180],
+    'drafts' => ['max_open' => 10, 'max_age_days' => 180],
     'denials' => ['max_age_days' => 1095],
     'medians' => ['max_age_days' => 60],
     'demand' => ['cache_minutes' => 5, 'exact_from' => 5],

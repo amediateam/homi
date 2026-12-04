@@ -173,3 +173,16 @@ it('answers a paused listing unchanged', function (): void {
     publishOwn($paused)->assertOk()->assertJsonPath('data.status', 'paused');
     Event::assertNotDispatched(OwnerListingPublished::class);
 });
+
+it('lets only the allow-listed Telegram ids ask for the phone and publish while the allow-list is set', function (): void {
+    $draft = publishableDraft($this->user);
+    $this->user->forceFill(['telegram_user_id' => 700000011])->save();
+    config(['owner.allowed_ids' => [700000012]]);
+
+    test()->postJson("/api/v1/owner/listings/{$draft->id}/phone-request")->assertForbidden()->assertJsonPath('code', 'owner_disabled');
+    publishOwn($draft)->assertForbidden()->assertJsonPath('code', 'owner_disabled');
+    expect($draft->fresh()?->status)->toBe(OwnerListingStatus::Draft);
+
+    config(['owner.allowed_ids' => [700000011]]);
+    publishOwn($draft)->assertOk()->assertJsonPath('data.status', 'active');
+});

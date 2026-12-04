@@ -159,8 +159,8 @@ Route::prefix('v1')->name('api.v1.')->middleware([SetRequestLocale::class, Answe
                         Route::delete('listings/{id}/photos/{photo}', [OwnerPhotoController::class, 'destroy'])->whereUlid('id')->whereUlid('photo')->name('listings.photos.destroy');
                         Route::put('listings/{id}/photos/order', [OwnerPhotoController::class, 'order'])->whereUlid('id')->name('listings.photos.order');
                         Route::put('listings/{id}/contact-mode', OwnerContactModeController::class)->whereUlid('id')->name('listings.contact-mode');
-                        Route::post('listings/{id}/phone-request', OwnerPhoneRequestController::class)->whereUlid('id')->middleware('throttle:owner-publish')->name('listings.phone-request');
-                        Route::post('listings/{id}/publish', OwnerPublishController::class)->whereUlid('id')->middleware('throttle:owner-publish')->name('listings.publish');
+                        Route::post('listings/{id}/phone-request', OwnerPhoneRequestController::class)->whereUlid('id')->middleware([EnsureOwnerCabinetEnabled::class.':allowlist', 'throttle:owner-publish'])->name('listings.phone-request');
+                        Route::post('listings/{id}/publish', OwnerPublishController::class)->whereUlid('id')->middleware([EnsureOwnerCabinetEnabled::class.':allowlist', 'throttle:owner-publish'])->name('listings.publish');
                     });
                 });
             });

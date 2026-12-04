@@ -17,6 +17,7 @@ use App\Models\MediaFileReference;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingOpen;
 use App\Models\OwnerListingPhoto;
+use App\Models\OwnerWaitlistEntry;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarHideRule;
@@ -74,6 +75,7 @@ final class ErasureFixtures
         $owned = OwnerListing::factory()->for($user)->active()->create();
         OwnerListingPhoto::factory()->for($owned, 'listing')->create();
         OwnerListingOpen::factory()->for($owned, 'listing')->create();
+        OwnerWaitlistEntry::factory()->for($user)->create();
 
         return ['user' => $user, 'other' => $other, 'voted' => self::VOTED, 'alone' => $alone, 'shared' => $shared];
     }
