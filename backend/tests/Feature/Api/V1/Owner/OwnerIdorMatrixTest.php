@@ -3,6 +3,7 @@
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\User;
+use App\Services\Owner\OwnerPhone;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -10,8 +11,8 @@ use Tests\Support\OwnerPhotoBytes;
 
 /*
  * WP-84 (SEC-REQ-014): every owner method with another user's `{id}`, or with the caller's listing and another
- * listing's `{photo}`, answers `404 not_found` and changes nothing. The methods still on stubs in part A (publish,
- * status, contact mode, phone request, requests) know no native id and answer `404` as well.
+ * listing's `{photo}`, answers `404 not_found` and changes nothing, whether that listing is a draft or published with a
+ * confirmed number (part B: publish, status, contact mode and phone request are native; the requests are WP-85's).
  */
 
 beforeEach(function (): void {
@@ -35,7 +36,11 @@ function victimState(OwnerListing $listing): array
     ];
 }
 
-it('answers 404 for another user\'s listing and changes nothing', function (string $method, string $path, array $body): void {
+it('answers 404 for another user\'s listing and changes nothing', function (string $method, string $path, array $body, string $state): void {
+    if ($state === 'published') {
+        $this->listing->forceFill(['status' => 'active', 'number' => 10000555, 'published_at' => now(), 'phone' => OwnerPhone::stored('+998901112233'), 'phone_author_key' => 'phone:'.str_repeat('a', 32)])->save();
+    }
+
     $before = victimState($this->listing);
     $names = ['{id}' => $this->listing->id, '{photo}' => $this->photo->id];
     $uri = '/api/v1/owner/listings/'.strtr($path, $names);
@@ -55,7 +60,7 @@ it('answers 404 for another user\'s listing and changes nothing', function (stri
     'publish' => ['POST', '{id}/publish', []],
     'status' => ['PUT', '{id}/status', ['status' => 'paused']],
     'requests' => ['GET', '{id}/requests', []],
-]);
+])->with(['draft', 'published']);
 
 it('answers 404 for a photo upload to another user\'s listing and stores nothing', function (): void {
     $this->post("/api/v1/owner/listings/{$this->listing->id}/photos", ['file' => UploadedFile::fake()->createWithContent('p.jpg', OwnerPhotoBytes::jpeg())], ['Accept' => 'application/json'])
