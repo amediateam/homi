@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\Owner\OwnerDenyPhone;
 use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerHoldOverdue;
@@ -10,9 +11,13 @@ use App\Models\OwnerListing;
 use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Tests\Support\DatabaseScan;
 
 /*
  * WP-84 part B, "Moderation" and "Statuses and their effects": the operators' commands with their audit rows, the
@@ -105,6 +110,69 @@ it('reminds an automatic hold once after a day, never an operator\'s own', funct
     Event::assertDispatchedTimes(OwnerHoldOverdue::class, 1);
     Event::assertDispatched(OwnerHoldOverdue::class, fn (OwnerHoldOverdue $e): bool => $e->listingId === $auto->id && $e->holdReason === 'votes_fraud');
     expect($fresh->fresh()?->hold_reminded_at)->toBeNull()->and($manual->fresh()?->hold_reminded_at)->toBeNull();
+});
+
+it('reminds an automatic hold after exactly a day, once, keeps it held, and reminds a new hold after a release', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC'));
+    $listing = OwnerListing::factory()->active()->create();
+    $this->artisan('owner:hold', ['listing' => $listing->id, '--reason' => 'check_agent', '--by' => 'op'])->assertSuccessful();
+
+    $this->travel(23 * 60 + 59)->minutes();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertNotDispatched(OwnerHoldOverdue::class);
+    expect($listing->fresh()?->hold_reminded_at)->toBeNull();
+
+    $this->travel(2)->minutes();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertDispatchedTimes(OwnerHoldOverdue::class, 1);
+    expect($listing->fresh()?->hold_reminded_at?->equalTo(now()))->toBeTrue();
+
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertDispatchedTimes(OwnerHoldOverdue::class, 1);
+
+    $this->travel(7)->days();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertDispatchedTimes(OwnerHoldOverdue::class, 1);
+    expect($listing->fresh()?->held_at)->not->toBeNull()->and($listing->fresh()?->hold_reason)->toBe(OwnerHoldReason::CheckAgent);
+
+    $this->artisan('owner:release', ['listing' => $listing->id, '--by' => 'op'])->assertSuccessful();
+    expect($listing->fresh()?->hold_reminded_at)->toBeNull();
+    $this->artisan('owner:hold', ['listing' => $listing->id, '--reason' => 'votes_agent', '--by' => 'op'])->assertSuccessful();
+
+    $this->travel(23 * 60 + 59)->minutes();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertDispatchedTimes(OwnerHoldOverdue::class, 1);
+
+    $this->travel(2)->minutes();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertDispatchedTimes(OwnerHoldOverdue::class, 2);
+    Event::assertDispatched(OwnerHoldOverdue::class, fn (OwnerHoldOverdue $e): bool => $e->listingId === $listing->id && $e->holdReason === 'votes_agent');
+});
+
+it('denies one number read from standard input, storing only its author key, and takes no number as an argument', function (): void {
+    $listed = OwnerListing::factory()->active()->withPhone('+998905172839')->create();
+    $untouched = OwnerListing::factory()->active()->withPhone('+998906283941')->create();
+    $stdin = fopen('php://memory', 'r+') ?: throw new LogicException('No memory stream.');
+    fwrite($stdin, "+998 90 517-28-39\n+998906283941\n");
+    rewind($stdin);
+    $command = app(OwnerDenyPhone::class);
+    $command->setLaravel(app());
+    $input = new ArrayInput(['--stdin' => true, '--reason' => 'fraud', '--by' => 'op'], $command->getDefinition());
+    $input->setStream($stdin);
+    $output = new BufferedOutput;
+
+    expect($command->run($input, $output))->toBe(0)
+        ->and($output->fetch())->toContain('1 listing(s) withdrawn')
+        ->and(OwnerPhoneDenial::query()->sole()->phone_author_key)->toBe($listed->phone_author_key)
+        ->and($listed->fresh()?->withdrawn_at)->not->toBeNull()
+        ->and($untouched->fresh()?->withdrawn_at)->toBeNull()
+        ->and(array_filter(DatabaseScan::find(['998905172839', '905172839', '5172839']), fn (string $hit): bool => ! str_starts_with($hit, 'owner_listings.phone ')))->toBe([])
+        ->and(array_keys($command->getDefinition()->getArguments()))->toBe(['listing']);
+
+    $this->artisan('owner:deny-phone', ['listing' => '+998906283941', '--reason' => 'fraud', '--by' => 'op'])->assertFailed();
+    $this->artisan('owner:deny-phone', ['listing' => '998906283941', '--reason' => 'fraud', '--by' => 'op'])->assertFailed();
+    expect(OwnerPhoneDenial::query()->count())->toBe(1)->and($untouched->fresh()?->withdrawn_at)->toBeNull();
 });
 
 it('lets the owner pause, resume with the paused edits, let and remove', function (): void {

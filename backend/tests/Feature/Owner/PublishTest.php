@@ -73,6 +73,16 @@ it('names every missing part, an implausible rent among them', function (): void
     publishOwn($draft)->assertUnprocessable()->assertJsonValidationErrors(['city', 'place', 'rooms', 'price', 'photos']);
 });
 
+it('refuses a draft at 5 USD naming the price only, and publishes it at 30 USD (DEC-119)', function (): void {
+    $cheap = publishableDraft($this->user);
+    $cheap->forceFill(['price' => 5, 'price_usd' => 5])->save();
+    publishOwn($cheap)->assertUnprocessable()->assertJsonValidationErrors(['price'])->assertJsonMissingValidationErrors(['city', 'rooms', 'photos']);
+
+    $cheap->forceFill(['price' => 30, 'price_usd' => 30])->save();
+    publishOwn($cheap)->assertOk()->assertJsonPath('data.status', 'active');
+    expect($cheap->fresh()?->status)->toBe(OwnerListingStatus::Active);
+});
+
 it('asks for the number of a complete draft before the limits and the point are checked', function (): void {
     $draft = publishableDraft($this->user);
     $draft->forceFill(['phone' => null, 'phone_author_key' => null])->save();

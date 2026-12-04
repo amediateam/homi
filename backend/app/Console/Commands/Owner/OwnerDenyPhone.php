@@ -8,6 +8,7 @@ use App\Services\Owner\OwnerPhone;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Input\StreamableInputInterface;
 
 /**
  * The deny list of owner numbers (WP-84 part B): from a listing's own number, or one number read from standard input
@@ -34,7 +35,7 @@ class OwnerDenyPhone extends Command
         $listingId = null;
 
         if ($this->option('stdin') === true) {
-            $phone = OwnerPhone::fromContact(trim((string) fgets(STDIN)));
+            $phone = OwnerPhone::fromContact(trim((string) fgets($this->stdin())));
             $key = $phone === null ? null : AuthorKey::forPhone($phone->reveal())?->key;
         } else {
             $listing = $this->ownerListing((string) $this->argument('listing'));
@@ -52,5 +53,18 @@ class OwnerDenyPhone extends Command
         $this->info("Denied; {$withdrawn} listing(s) withdrawn.");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The stream of `--stdin`: the input's own stream when one is set (a test feeds it through `setStream()`), else the
+     * process's standard input.
+     *
+     * @return resource
+     */
+    private function stdin(): mixed
+    {
+        $stream = $this->input instanceof StreamableInputInterface ? $this->input->getStream() : null;
+
+        return is_resource($stream) ? $stream : STDIN;
     }
 }

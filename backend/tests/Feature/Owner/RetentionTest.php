@@ -3,9 +3,11 @@
 use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingWithdrawn;
+use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\OwnerPhoneDenial;
+use App\Models\OwnerWaitlistEntry;
 use App\Models\User;
 use App\Services\Owner\OwnerListingService;
 use App\Services\Privacy\ErasureService;
@@ -15,6 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\DatabaseScan;
 use Tests\Support\ErasureFixtures;
+use Tests\Support\OwnerPhotoBytes;
 
 /*
  * WP-84 part B, "Erasure and retention": `owner:purge` (90 days after the feed, stale drafts, old deny-list entries),
@@ -179,6 +182,38 @@ it('raises the erasure of every numbered listing of an erased owner once, and th
     Event::assertDispatched(OwnerListingErased::class, fn (OwnerListingErased $event): bool => $event->reason === 'erased');
     Event::assertDispatchedTimes(OwnerListingWithdrawn::class, 1);
     Event::assertDispatched(OwnerListingWithdrawn::class, fn (OwnerListingWithdrawn $event): bool => $event->listingId === $listed->id && $event->reason === 'removed');
+});
+
+it('removes an erased owner\'s photo references, their originals no one else names, the public copies, check results and waitlist row', function (): void {
+    Event::fake([OwnerListingErased::class, OwnerListingWithdrawn::class]);
+    config(['media.disks.private' => 'local', 'media.disks.public' => 'public']);
+    $user = User::factory()->create();
+    $listed = OwnerListing::factory()->for($user)->active()->create(['photo_token' => '12345678901234567890']);
+    $draft = OwnerListing::factory()->for($user)->create();
+    $other = OwnerListing::factory()->active()->create(['photo_token' => '98765432109876543210']);
+    foreach (['originals/own.jpg', 'originals/draft.jpg', 'originals/shared.jpg'] as $key) {
+        Storage::disk('local')->put($key, OwnerPhotoBytes::jpeg());
+    }
+    OwnerListingPhoto::factory()->for($listed, 'listing')->create(['position' => 1, 'original_path' => 'originals/own.jpg']);
+    OwnerListingPhoto::factory()->for($listed, 'listing')->create(['position' => 2, 'original_path' => 'originals/shared.jpg']);
+    OwnerListingPhoto::factory()->for($draft, 'listing')->create(['position' => 1, 'original_path' => 'originals/draft.jpg']);
+    OwnerListingPhoto::factory()->for($other, 'listing')->create(['position' => 1, 'original_path' => 'originals/shared.jpg']);
+    Storage::disk('public')->put('owner/12345678901234567890/1.jpg', 'copy');
+    Storage::disk('public')->put('owner/98765432109876543210/1.jpg', 'copy');
+    OwnerCheckResult::factory()->for($listed, 'listing')->create();
+    $kept = OwnerCheckResult::factory()->for($other, 'listing')->create();
+    OwnerWaitlistEntry::factory()->for($user)->create();
+    $waiting = OwnerWaitlistEntry::factory()->create();
+
+    app(ErasureService::class)->erase($user, 'bot');
+
+    expect(OwnerListingPhoto::query()->pluck('owner_listing_id')->all())->toBe([$other->id])
+        ->and(Storage::disk('local')->exists('originals/own.jpg'))->toBeFalse()
+        ->and(Storage::disk('local')->exists('originals/draft.jpg'))->toBeFalse()
+        ->and(Storage::disk('local')->exists('originals/shared.jpg'))->toBeTrue()
+        ->and(Storage::disk('public')->allFiles())->toBe(['owner/98765432109876543210/1.jpg'])
+        ->and(OwnerCheckResult::query()->pluck('id')->all())->toBe([$kept->id])
+        ->and(OwnerWaitlistEntry::query()->pluck('user_id')->all())->toBe([$waiting->user_id]);
 });
 
 it('refuses to purge, and answers 503 to a draft delete, while ERASURE_SUBJECT_KEY is unusable outside local and testing', function (): void {

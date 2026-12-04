@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Listings\ViewRecorder;
 use App\Services\Owner\OwnerStats;
 use App\Services\Sources\Data\ListingDetails;
+use Carbon\CarbonImmutable;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\ListingArrays;
 
@@ -63,4 +64,15 @@ it('gives the price delta and tone against the harvested median of the district'
 
     $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()
         ->assertJsonPath('data.stats.price_delta', -0.1)->assertJsonPath('data.stats.price_tone', 'good');
+});
+
+it('dates the seven days in Tashkent: at 23:30 UTC today is already the next day there', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 23:30:00', 'UTC'));
+    $listing = OwnerListing::factory()->active()->create(['published_at' => CarbonImmutable::parse('2026-12-01 00:00:00', 'UTC')]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => '2026-12-11', 'opens' => 3]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => '2026-12-10', 'opens' => 5]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => '2026-12-05', 'opens' => 7]);
+    OwnerListingOpen::factory()->for($listing, 'listing')->create(['day' => '2026-12-04', 'opens' => 9]);
+
+    expect(app(OwnerStats::class)->for($listing)?->daily)->toBe([7, 0, 0, 0, 0, 5, 3]);
 });

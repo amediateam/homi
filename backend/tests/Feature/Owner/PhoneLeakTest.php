@@ -9,6 +9,7 @@ use App\Services\Owner\PhoneWindow;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\Finder\Finder;
@@ -19,7 +20,10 @@ use Tests\Support\OwnerPhotoBytes;
  * WP-84 part B, SEC-REQ-051 / DEC-72: the owner's number leaves the column only through `phoneForOwnerView()` and
  * `phoneForDisclosure()`. The scan of `app/` pins every read of a `phone` property or key and every call of `reveal(`
  * to the files below, so a new one fails here and is reviewed; the flow test drives a confirmation, a publish and a
- * show and finds no digit run of the number in the log, the queued payloads or any other column of the database.
+ * show and finds no digit run of the number in the log, the queued payloads or any other column of the database —
+ * the update ledger (`telegram_updates`) and the action log of the analytics (`user_action_log`) among them; the
+ * queued payloads hold any `CapturePostHogEvents`. Nothing of the owner flow writes either table yet: the webhook is a
+ * stub and the bot's contact branch is WP-88's.
  */
 
 const LEAK_PHONE = '+998937182645';
@@ -140,5 +144,6 @@ it('leaves no digit run of the number in the log, the queued payloads or another
     expect(leakFound(implode("\n", $logged)))->toBeFalse()
         ->and($payloads)->not->toBe('')->and(leakFound($payloads))->toBeFalse()
         ->and($columns)->toBe([])
+        ->and(array_column(Schema::getTables(), 'name'))->toContain('telegram_updates', 'user_action_log')
         ->and(leakFound($trace))->toBeFalse();
 });

@@ -60,6 +60,19 @@ it('takes the owner\'s own Uzbek number inside the window and shows it to the ow
     expect($this->getJson('/api/v1/owner/listings')->getContent())->not->toContain('901234567')->not->toContain('123-45-67');
 });
 
+it('gives the number to the newest listing by creation when two windows are open', function (): void {
+    $newest = $this->draft;
+    $older = OwnerListing::factory()->for($this->user)->filled()->create(['created_at' => now()->subHour()]);
+    expect(strcmp($older->id, $newest->id))->toBeGreaterThan(0);
+    $this->postJson("/api/v1/owner/listings/{$older->id}/phone-request")->assertOk();
+    $this->postJson("/api/v1/owner/listings/{$newest->id}/phone-request")->assertOk();
+
+    expect(shareContact(OWNER_TG, '+998901234567')?->id)->toBe($newest->id)
+        ->and($newest->fresh()?->phone?->reveal())->toBe('+998901234567')
+        ->and($older->fresh()?->phone)->toBeNull()
+        ->and($older->fresh()?->phone_window_until)->not->toBeNull();
+});
+
 it('refuses a forwarded contact and a foreign number, and ignores a contact outside the window', function (): void {
     $this->postJson("/api/v1/owner/listings/{$this->draft->id}/phone-request")->assertOk();
 
