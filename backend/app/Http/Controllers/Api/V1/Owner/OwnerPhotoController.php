@@ -3,61 +3,49 @@
 namespace App\Http\Controllers\Api\V1\Owner;
 
 use App\Enums\SourceDriver;
-use App\Exceptions\MediaException;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Owner\OrderOwnerPhotosRequest;
 use App\Http\Requests\Api\V1\Owner\StoreOwnerPhotoRequest;
 use App\Http\Resources\Api\V1\OwnerListingResource;
-use App\Services\Sources\Stub\StubOwner;
-use App\Services\Sources\Stub\StubResponder;
-use finfo;
+use App\Models\OwnerListing;
+use App\Services\Owner\OwnerListingView;
+use App\Services\Owner\OwnerPhotoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Config;
 
 /**
- * The photos of an owner listing on stubs (WP-80; real from WP-84, through `HashedUploader`, never `POST /media`): add
- * one (`201`, last), remove one, set the order. Scenarios: `owner_disabled`, `listing_locked`.
+ * The photos of an owner listing (WP-80; native since WP-84): an upload (`201`, the listing), a delete and the order;
+ * each answers the listing. Scoped to the caller: another user's listing or photo is `404`.
  */
 class OwnerPhotoController extends ApiController
 {
-    public function __construct(private readonly StubResponder $stubs, private readonly StubOwner $owner) {}
+    public function __construct(private readonly OwnerPhotoService $photos, private readonly OwnerListingView $view) {}
 
     public function store(StoreOwnerPhotoRequest $request, string $id): JsonResponse
     {
-        $this->owner->entry($id);
-        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
         $file = $request->file('file');
-        $bytes = $file instanceof UploadedFile ? (string) file_get_contents($file->getRealPath()) : '';
+        $listing = $this->photos->store($this->own($request, $id), $file instanceof UploadedFile ? $file : throw new \LogicException('The form request requires a file.'));
 
-        // The checks of `HashedUploader`, which WP-84 calls; the stub stores nothing.
-        if (strlen($bytes) > Config::integer('media.max_bytes')) {
-            throw MediaException::tooLarge(strlen($bytes), Config::integer('media.max_bytes'));
-        }
-
-        $mime = (string) ((new finfo(FILEINFO_MIME_TYPE))->buffer($bytes) ?: 'application/octet-stream');
-
-        if (! array_key_exists($mime, Config::array('media.allowed_mimes'))) {
-            throw MediaException::unsupportedMime($mime);
-        }
-
-        return $this->sourced(new OwnerListingResource($this->owner->addPhoto($id, $context)), SourceDriver::Stub, status: 201);
+        return $this->sourced(new OwnerListingResource($this->view->one($listing->load('photos'))), SourceDriver::Native, status: 201);
     }
 
     public function destroy(Request $request, string $id, string $photo): JsonResponse
     {
-        $this->owner->entry($id);
-        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
+        $listing = $this->photos->destroy($this->own($request, $id), $photo);
 
-        return $this->sourced(new OwnerListingResource($this->owner->removePhoto($id, $photo, $context)), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($this->view->one($listing->load('photos'))), SourceDriver::Native);
     }
 
     public function order(OrderOwnerPhotosRequest $request, string $id): JsonResponse
     {
-        $this->owner->entry($id);
-        $context = $this->stubs->check($request, OwnerErrors::of(['owner_disabled']));
+        $listing = $this->photos->order($this->own($request, $id), $request->ids());
 
-        return $this->sourced(new OwnerListingResource($this->owner->orderPhotos($id, $request->ids(), $context)), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($this->view->one($listing->load('photos'))), SourceDriver::Native);
+    }
+
+    private function own(Request $request, string $id): OwnerListing
+    {
+        return OwnerListing::query()->whereBelongsTo($this->signedInUser($request))->findOrFail($id);
     }
 }

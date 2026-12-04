@@ -70,6 +70,12 @@ return [
         'media_files' => ['kept' => 'Kept while a reference holds the file; the last reference\'s delete removes the row and its objects (WP-00).'],
         'media_file_references' => ['kept' => 'Kept while its holder keeps the file; the erasure removes a user\'s.'],
 
+        // Owner cabinet (WP-84).
+        'owner_listings' => ['kept' => 'Part B of WP-84 adds its purges (owner:purge): the number, texts, points and photos 90 days after the listing left the feed for good, and drafts unchanged for 180 days. Until then the cabinet stays off on the servers (DEC-81); the erasure removes a user\'s listings.'],
+        'owner_listing_photos' => ['kept' => 'Kept with its owner listing: deleted with it (foreign key, cascade) and by the delete of a photo; the original goes with its last reference.'],
+        'owner_listing_opens' => ['kept' => 'Opens per day of an owner listing, no user: deleted with the listing (foreign key, cascade).'],
+        'geo_boundaries' => ['kept' => 'HOMI\'s boundaries (DEC-79): a public dataset, no user data; replaced by geo:load-boundaries.'],
+
         // Intake (Phase 3, paused WIP).
         'sources' => ['kept' => 'The collectors\' registry: a handful of rows, no user data.'],
         'source_listings' => ['kept' => 'Intake WIP (Phase 3, ADR-0009): the listing pipeline that resumes the intake sets its retention with the listing PII rules of KV-BE-049.'],

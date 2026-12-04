@@ -25,6 +25,9 @@ return [
     // Validation limits for images (master prompt §7.4).
     'max_bytes' => (int) env('MEDIA_MAX_BYTES', 25 * 1024 * 1024),
     'max_dimension' => (int) env('MEDIA_MAX_DIMENSION', 8000),
+    // The declared canvas is read before decoding and refused above this many pixels (WP-84, SEC-REQ-023): a small file
+    // declaring a huge canvas would cost the worker its memory once decoded.
+    'max_pixels' => 40_000_000,
     'allowed_mimes' => [
         'image/jpeg' => 'jpg',
         'image/png' => 'png',

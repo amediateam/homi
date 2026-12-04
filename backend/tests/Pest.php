@@ -1,9 +1,11 @@
 <?php
 
+use App\Services\Owner\Contracts\PlaceLookup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Concurrency;
 use Tests\DuskTestCase;
 use Tests\PgsqlTestCase;
+use Tests\Support\FakePlaceLookup;
 use Tests\Support\PairFailureGuard;
 use Tests\TestCase;
 
@@ -38,6 +40,14 @@ pest()->extend(PgsqlTestCase::class)
 pest()->beforeEach(function (): void {
     PairFailureGuard::install(fn (): bool => ($this->allowPairFailures ?? false) === true);
 })->in('Feature/Delivery', 'Pgsql');
+
+/*
+| The owner cabinet's place lookup (WP-84): the Feature suites run on SQLite locally and on PostgreSQL in CI, so they
+| bind the fake over the synthetic boundaries whatever the driver; `tests/Pgsql/Owner` asks PostGIS itself.
+*/
+pest()->beforeEach(function (): void {
+    $this->app->instance(PlaceLookup::class, FakePlaceLookup::fromFixture());
+})->in('Feature');
 
 /*
 |--------------------------------------------------------------------------

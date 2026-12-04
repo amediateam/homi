@@ -14,6 +14,9 @@ use App\Models\ListingView;
 use App\Models\ListingVote;
 use App\Models\MediaFile;
 use App\Models\MediaFileReference;
+use App\Models\OwnerListing;
+use App\Models\OwnerListingOpen;
+use App\Models\OwnerListingPhoto;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
 use App\Models\RadarHideRule;
@@ -68,6 +71,9 @@ final class ErasureFixtures
         MediaFileReference::factory()->for($alone)->heldBy($user)->create();
         MediaFileReference::factory()->for($shared)->heldBy($user)->create();
         MediaFileReference::factory()->for($shared)->heldBy($other)->create();
+        $owned = OwnerListing::factory()->for($user)->active()->create();
+        OwnerListingPhoto::factory()->for($owned, 'listing')->create();
+        OwnerListingOpen::factory()->for($owned, 'listing')->create();
 
         return ['user' => $user, 'other' => $other, 'voted' => self::VOTED, 'alone' => $alone, 'shared' => $shared];
     }

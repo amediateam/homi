@@ -23,11 +23,6 @@ class MediaException extends RuntimeException
         parent::__construct($message);
     }
 
-    public static function unsupportedMime(string $mime): self
-    {
-        return new self("Unsupported file type \"{$mime}\". Allowed: JPEG, PNG, WebP, GIF.", 'unsupported_mime');
-    }
-
     public static function tooLarge(int $bytes, int $max): self
     {
         return new self(sprintf('The file is %d bytes; the limit is %d bytes.', $bytes, $max), 'too_large');
@@ -36,6 +31,16 @@ class MediaException extends RuntimeException
     public static function tooBig(int $width, int $height, int $max): self
     {
         return new self(sprintf('The image is %dx%d px; each side may be at most %d px.', $width, $height, $max), 'too_big');
+    }
+
+    public static function tooManyPixels(int $width, int $height, int $max): self
+    {
+        return new self(sprintf('The image is %dx%d px; it may have at most %d pixels.', $width, $height, $max), 'too_big');
+    }
+
+    public static function unsupportedMime(string $mime, ?string $allowed = null): self
+    {
+        return new self("Unsupported file type \"{$mime}\". Allowed: ".($allowed ?? 'JPEG, PNG, WebP, GIF').'.', 'unsupported_mime');
     }
 
     public static function undecodable(): self

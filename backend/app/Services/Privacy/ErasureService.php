@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Delivery\SqlState;
 use App\Services\Listings\ContactDisclosure;
 use App\Services\Listings\TranslationService;
+use App\Services\Owner\OwnerOriginals;
 use App\Services\Personal\VoteService;
 use App\Services\Privacy\Contracts\CustomEraser;
 use App\Services\Radar\FoundAskPolicy;
@@ -499,15 +500,21 @@ final class ErasureService
     {
         $failed = [];
 
-        foreach ($files as $file) {
-            if ($file->contentIsRecorded()) {
-                continue;
-            }
+        $originals = app(OwnerOriginals::class);
 
-            $disk = Storage::disk($file->disk);
-            $failed[$file->disk] ??= 0;
-            $failed[$file->disk] += ($disk->delete($file->key) ? 0 : 1)
-                + ($disk->deleteDirectory(Config::string('media.paths.derived').'/'.$file->sha256) ? 0 : 1);
+        foreach ($files as $file) {
+            $failed[$file->disk] = ($failed[$file->disk] ?? 0) + DB::transaction(function () use ($file, $originals): int {
+                $originals->lock($file->key);
+
+                if ($file->contentIsRecorded()) {
+                    return 0;
+                }
+
+                $disk = Storage::disk($file->disk);
+                $original = $originals->namedByOwnerPhoto($file->disk, $file->key) || $disk->delete($file->key);
+
+                return ($original ? 0 : 1) + ($disk->deleteDirectory(Config::string('media.paths.derived').'/'.$file->sha256) ? 0 : 1);
+            });
         }
 
         foreach (array_filter($failed) as $disk => $count) {

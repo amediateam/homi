@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\GeoPointCast;
+use App\Enums\ContactMode;
+use App\Enums\Currency;
+use App\Enums\OwnerHoldReason;
+use App\Enums\OwnerListingStatus;
+use App\Services\Sources\Data\GeoPoint;
+use Carbon\CarbonImmutable;
+use Database\Factories\OwnerListingFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+/**
+ * An owner listing (WP-84, DEC-70): HOMI's own listing, a draft until its first publish gives it a number. Every query
+ * of the cabinet is scoped to its owner (`whereBelongsTo($user)`), so a foreign id is not found (SEC-REQ-014).
+ * `location` is the true point, `shown_location` the point every public use reads (SEC-REQ-052). The cabinet's writes
+ * run through `PersonalWrites`; Telescope keeps no entry of this model.
+ *
+ * @property string $id
+ * @property int $user_id
+ * @property int|null $number
+ * @property OwnerListingStatus $status
+ * @property CarbonImmutable|null $withdrawn_at
+ * @property CarbonImmutable|null $held_at
+ * @property CarbonImmutable|null $hold_reminded_at
+ * @property OwnerHoldReason|null $hold_reason
+ * @property string|null $withdraw_reason
+ * @property string|null $photo_token
+ * @property string|null $photo_set the photos the copies under `photo_token` show (`PublicPhotoWriter::signature()`)
+ * @property list<string>|null $paused_edits
+ * @property CarbonImmutable|null $published_at
+ * @property CarbonImmutable|null $left_feed_at
+ * @property CarbonImmutable|null $purged_at
+ * @property string|null $city
+ * @property string|null $district_code
+ * @property string|null $landmark
+ * @property GeoPoint|null $location
+ * @property GeoPoint|null $shown_location
+ * @property bool $room
+ * @property int|null $rooms
+ * @property int|null $floor
+ * @property int|null $floors_total
+ * @property string|null $area_m2
+ * @property int|null $price
+ * @property Currency $currency
+ * @property int|null $price_usd
+ * @property string|null $renovation
+ * @property bool|null $furniture
+ * @property bool|null $pets
+ * @property list<string> $tenants
+ * @property string|null $description
+ * @property ContactMode $contact_mode
+ * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
+ */
+class OwnerListing extends Model
+{
+    /** @use HasFactory<OwnerListingFactory> */
+    use HasFactory, HasUlids;
+
+    /** The statuses that count against the limits: in the feed or paused by the owner (drafts never count). */
+    public const array COUNTED = ['active', 'paused'];
+
+    /** The statuses after which a listing has left the feed for good. */
+    public const array GONE = ['rented', 'removed'];
+
+    protected $fillable = [
+        'status', 'city', 'district_code', 'landmark', 'location', 'shown_location', 'room', 'rooms', 'floor',
+        'floors_total', 'area_m2', 'price', 'currency', 'price_usd', 'renovation', 'furniture', 'pets', 'tenants',
+        'description', 'contact_mode', 'paused_edits', 'photo_token', 'photo_set',
+    ];
+
+    protected $attributes = [
+        'status' => 'draft',
+        'room' => false,
+        'currency' => 'USD',
+        'tenants' => '[]',
+        'contact_mode' => 'request',
+    ];
+
+    public function newUniqueId(): string
+    {
+        return (string) Str::ulid();
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return HasMany<OwnerListingPhoto, $this> */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(OwnerListingPhoto::class)->orderBy('position');
+    }
+
+    /** @return HasMany<OwnerListingOpen, $this> */
+    public function opens(): HasMany
+    {
+        return $this->hasMany(OwnerListingOpen::class);
+    }
+
+    /** Whether the owner can no longer change it: held, withdrawn, let or removed (`OwnerListingLocked`). */
+    public function locked(): bool
+    {
+        return $this->held_at !== null || $this->withdrawn_at !== null || in_array($this->status->value, self::GONE, true);
+    }
+
+    /** Whether the listing is in the feed: active, neither held nor withdrawn. */
+    public function listed(): bool
+    {
+        return $this->status === OwnerListingStatus::Active && $this->held_at === null && $this->withdrawn_at === null;
+    }
+
+    /** Whether its public photo copies may exist: in the feed, or paused by its owner (WP-84, "Photos"). */
+    public function showsPhotos(): bool
+    {
+        return in_array($this->status->value, self::COUNTED, true) && $this->held_at === null && $this->withdrawn_at === null && $this->number !== null;
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'status' => OwnerListingStatus::class,
+            'hold_reason' => OwnerHoldReason::class,
+            'currency' => Currency::class,
+            'contact_mode' => ContactMode::class,
+            'withdrawn_at' => 'immutable_datetime',
+            'held_at' => 'immutable_datetime',
+            'hold_reminded_at' => 'immutable_datetime',
+            'published_at' => 'immutable_datetime',
+            'left_feed_at' => 'immutable_datetime',
+            'purged_at' => 'immutable_datetime',
+            'location' => GeoPointCast::class,
+            'shown_location' => GeoPointCast::class,
+            'room' => 'boolean',
+            'rooms' => 'integer',
+            'floor' => 'integer',
+            'floors_total' => 'integer',
+            'area_m2' => 'decimal:1',
+            'price' => 'integer',
+            'price_usd' => 'integer',
+            'furniture' => 'boolean',
+            'pets' => 'boolean',
+            'tenants' => 'array',
+            'paused_edits' => 'array',
+        ];
+    }
+}

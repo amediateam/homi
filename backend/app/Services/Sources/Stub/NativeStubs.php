@@ -93,6 +93,9 @@ use Throwable;
  * fixture or a scenario, and `DELETE` answers as usual. No query touches `radars` or `radar_hide_rules` while
  * `sources.native_stubs` is on.
  *
+ * WP-84 (part A) moved the bodies of nine owner methods of WP-80 to `NativeOwnerStubs`, unchanged: the list, a new
+ * draft, the listing, a change of its form, its delete, the three photo methods and the place lookup.
+ *
  * WP-47 moved here `POST /events` of WP-11, unchanged: it validates (`422` and `413` as before), checks the stub
  * scenario and answers `204`; nothing is stored or forwarded, so the analytics run of the end-to-end suite
  * (`E2E_ANALYTICS=1`) writes no row.
@@ -125,7 +128,7 @@ final readonly class NativeStubs
      */
     public const array SETTINGS_SCENARIOS = ['card_rich' => 'settings/card_rich'];
 
-    /** @var array<string, string> route name => the method of this class that answers it */
+    /** @var array<string, string|array{0: class-string, 1: string}> route name => the method of this class, or a class and method, that answers it */
     private const array ROUTES = [
         'api.v1.auth.telegram' => 'signIn',
         'api.v1.me.show' => 'me',
@@ -157,6 +160,15 @@ final readonly class NativeStubs
         'api.v1.radars.destroy' => 'deleteRadar',
         'api.v1.radars.relax' => 'relaxRadar',
         'api.v1.events.store' => 'event',
+        'api.v1.owner.listings.index' => [NativeOwnerStubs::class, 'listings'],
+        'api.v1.owner.listings.store' => [NativeOwnerStubs::class, 'store'],
+        'api.v1.owner.listings.show' => [NativeOwnerStubs::class, 'show'],
+        'api.v1.owner.listings.update' => [NativeOwnerStubs::class, 'update'],
+        'api.v1.owner.listings.destroy' => [NativeOwnerStubs::class, 'destroy'],
+        'api.v1.owner.listings.photos.store' => [NativeOwnerStubs::class, 'storePhoto'],
+        'api.v1.owner.listings.photos.destroy' => [NativeOwnerStubs::class, 'destroyPhoto'],
+        'api.v1.owner.listings.photos.order' => [NativeOwnerStubs::class, 'orderPhotos'],
+        'api.v1.owner.place' => [NativeOwnerStubs::class, 'place'],
     ];
 
     public function __construct(private Container $container) {}
@@ -178,7 +190,8 @@ final readonly class NativeStubs
      */
     public function answer(string $route): Response
     {
-        $answer = $this->container->call([$this, self::ROUTES[$route]]);
+        $target = self::ROUTES[$route];
+        $answer = $this->container->call(is_array($target) ? [$this->container->make($target[0]), $target[1]] : [$this, $target]);
 
         return $answer instanceof Response ? $answer : throw new LogicException("The stub of {$route} gave no answer.");
     }

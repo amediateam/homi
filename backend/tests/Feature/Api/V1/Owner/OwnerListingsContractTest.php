@@ -7,6 +7,8 @@ use Tests\Support\JsonShape;
 
 beforeEach(function (): void {
     Sanctum::actingAs(User::factory()->create(), ['app:read', 'app:write']);
+    // The stub answers of WP-80 come from `NativeOwnerStubs` since WP-84 replaced the controllers' bodies.
+    config(['sources.native_stubs' => true]);
 });
 
 /** The active listing of `owner/list.json` (number 10000008). */

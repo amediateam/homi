@@ -5,6 +5,8 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function (): void {
     Sanctum::actingAs(User::factory()->create(), ['app:read', 'app:write']);
+    // The stub answers of WP-80 come from `NativeOwnerStubs` since WP-84 replaced the controllers' bodies.
+    config(['sources.native_stubs' => true]);
 });
 
 it('the place of a point near Tashkent, and none elsewhere; both coordinates required', function (): void {
