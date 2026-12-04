@@ -25,12 +25,16 @@ Options:
 Answer: «Блок оператора и отметки». Registered as **DEC-125**. Not the recommended option. Consequences:
 
 - `erasure_requests` gains `requests_blocked_at` and `seeker_marks`; the ledger's copy outside the database gains
-  `requests_blocked` and `marks`, signed with the other fields. A copy written before DEC-125 still verifies and reads
-  as "not known": a replay then takes both from the restored database.
-- The marks are kept as their times (Unix seconds in the row, UTC times in the copy), never with an owner, and only
-  those of the warning's window (`owner.requests.agent_alert.days`, 30) at the erasure, at most 50 of the newest
-  (`SeekerMarks`): the warning counts owners within that window, so a number without times could not be counted
-  correctly. A second erasure joins the earlier marks with the new account's.
+  `requests_blocked` and `marks` in a `user` object, signed with the other fields. A copy written before DEC-125
+  still verifies and reads as "not known": a replay then takes both from the restored database. An owner listing's
+  object keeps WP-47's six fields.
+- The marks are kept as the option says, a number only: how many owners marked the subject within the warning's
+  window (`owner.requests.agent_alert.days`, 30) at the erasure, at most 50, with no owner and no time (`SeekerMarks`).
+  The number counts while the erasure is within the window — its marks are all older than the erasure, so it counts at
+  most one window longer than they would — and `privacy:purge-operational` clears it 30 days after the erasure. A
+  second erasure adds the earlier number, while it still counts, to the new account's marks. A first build kept the
+  marks' times; the security review found that more than the option allowed, and it was changed before the merge.
+  Nothing is carried for a user without a Telegram id, whose hash no first contact can meet.
 - A first contact whose ledger row has `requests_blocked_at` is created with a `request_blocks` row (reason
   `carried over an erasure`, by `erasure`; the old reason is not kept) in the same transaction, until an operator's
   `requests:unblock`.
