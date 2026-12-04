@@ -83,18 +83,21 @@ final readonly class UpdateLedger
     /**
      * A repeated delivery of a row that is still `received` queues its job again (security review L1): the first
      * delivery's insert may have committed while its dispatch threw or its process died, and Telegram, which saw a 5xx,
-     * delivers the update again. A second job of a row that does have one is harmless: the job's atomic claim lets one
-     * run only. A row that is `processing`, `done` or `failed` gets nothing.
+     * delivers the update again. The row is re-armed — `created_at` becomes now — because the new job has ten minutes of
+     * its own: `telegram:close-abandoned` and the per-chat wait count from `created_at`, and must not give the row up
+     * while that job can still run (re-review L3). A second job of a row that does have one is harmless: the claim lets
+     * one run at a time, and a failing job leaves a row another has claimed. A row that is `processing`, `done` or
+     * `failed` gets nothing.
      */
     private function requeueIfWaiting(int $botId, int $updateId): void
     {
-        $waiting = PersonalWrites::run(fn (): bool => TelegramUpdate::query()
+        $rearmed = PersonalWrites::run(fn (): int => TelegramUpdate::query()
             ->where('bot_id', $botId)
             ->where('update_id', $updateId)
             ->where('status', TelegramUpdateStatus::Received->value)
-            ->exists());
+            ->update(['created_at' => now(), 'updated_at' => now()]));
 
-        if ($waiting) {
+        if ($rearmed === 1) {
             ProcessTelegramUpdateJob::dispatch($botId, $updateId)->afterCommit();
         }
     }

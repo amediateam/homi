@@ -187,7 +187,12 @@ it('reads the retention from TELEGRAM_UPDATES_RETENTION_DAYS and falls back to 1
     'zero' => ['0', 14],
     'negative' => ['-3', 14],
     'not a number' => ['fortnight', 14],
+    'a number with a word' => ['7days', 14],
+    'a boolean word' => ['true', 14],
+    'an exponent' => ['1e3', 14],
+    'a fraction' => ['0.5', 14],
     'thirty' => ['30', 30],
+    'thirty with spaces' => [' 30 ', 30],
 ]);
 
 it('never prunes a row younger than a day, whatever the configured retention', function (mixed $days): void {

@@ -90,8 +90,11 @@ return [
     ],
 
     // Ledger rows are pruned this many days after they were received (model:prune, daily at 03:30 Tashkent). A blank,
-    // zero, negative or non-numeric value means the default 14: a retention of 0 days would prune rows before their job.
-    'updates_retention_days' => max(0, (int) env('TELEGRAM_UPDATES_RETENTION_DAYS')) ?: 14,
+    // zero, negative or anything but whole days (`7days`, `1e3`, `true`) means the default 14: a retention of 0 days
+    // would prune rows before their job.
+    'updates_retention_days' => (static function (mixed $raw): int {
+        return is_string($raw) && preg_match('/^\s*0*[1-9]\d{0,4}\s*$/D', $raw) === 1 ? (int) trim($raw) : 14;
+    })(env('TELEGRAM_UPDATES_RETENTION_DAYS')),
 
     // The pepper of `PhoneHmac` (WP-50, SEC-REQ-036): a shared contact's number is stored only as its HMAC-SHA-256 with
     // this value. At least 32 bytes, its own per environment; blank or shorter refuses every update (5xx).

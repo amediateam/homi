@@ -175,7 +175,7 @@ it('puts the row back after each exception and marks it failed after the third, 
         ->and($last?->getPrevious())->toBeNull()
         ->and($this->processor->processed)->toHaveCount(3)
         ->and($row->status)->toBe(TelegramUpdateStatus::Failed)
-        ->and($row->error)->toMatch('/^RuntimeException: The synthetic handler failed\. \(RecordingUpdateProcessor\.php:\d+\)$/')
+        ->and($row->error)->toMatch('/^RuntimeException at RecordingUpdateProcessor\.php:\d+$/')
         ->and($row->error)->not->toContain('Synthetic private words')
         ->and($this->processor->failedCalls)->toHaveCount(1);
 });
@@ -226,6 +226,23 @@ it('leaves a row that another worker is processing right now', function (): void
 
     expect(ledgerRow(14)->status)->toBe(TelegramUpdateStatus::Processing)
         ->and($this->processor->processed)->toBe([]);
+});
+
+it('leaves a row another job has just claimed when its own job fails', function (): void {
+    // Two jobs of one row exist after a repeat was queued again (re-review L2): the failure of the first must not mark
+    // failed, nor announce as failed, the row the second is processing.
+    TelegramUpdate::factory()->processing()->create(['update_id' => 17, 'updated_at' => now()->subSeconds(5)]);
+
+    updateJob(17)->failed(new RuntimeException('The first job ran out of time.'));
+
+    expect(ledgerRow(17)->status)->toBe(TelegramUpdateStatus::Processing)
+        ->and($this->processor->failedCalls)->toBe([]);
+
+    TelegramUpdate::query()->where('update_id', 17)->update(['updated_at' => now()->subSeconds(61)]);
+    updateJob(17)->failed(new RuntimeException('The first job ran out of time.'));
+
+    expect(ledgerRow(17)->status)->toBe(TelegramUpdateStatus::Failed)
+        ->and($this->processor->failedCalls)->toHaveCount(1);
 });
 
 it('does not touch a row that is done or failed already', function (TelegramUpdateStatus $status): void {

@@ -134,6 +134,22 @@ it('queues the job again when Telegram repeats an update whose first job was nev
     expect(TelegramUpdate::query()->count())->toBe(1);
 });
 
+it('re-arms a waiting row it queues again, so the sweep counts from the new job', function (): void {
+    // The repeat may come after the first job's ten minutes; the new job gets ten of its own, and the sweep, which
+    // counts from created_at, must not close the row while that job can still run (re-review L3).
+    $update = $this->factory->text();
+    $this->factory->post($update)->assertOk();
+    TelegramUpdate::query()->update(['created_at' => now()->subMinutes(14), 'updated_at' => now()->subMinutes(14)]);
+
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
+    Queue::assertCount(2);
+    expect(TelegramUpdate::query()->sole()->created_at->greaterThan(now()->subMinute()))->toBeTrue();
+
+    $this->travel(14)->minutes();
+    $this->artisan('telegram:close-abandoned')->assertSuccessful();
+    expect(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Received);
+});
+
 it('queues nothing for a repeated update that is being processed, done or failed', function (TelegramUpdateStatus $status): void {
     $update = $this->factory->text();
     $this->factory->post($update)->assertOk();

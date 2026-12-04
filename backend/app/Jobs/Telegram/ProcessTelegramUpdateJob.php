@@ -11,6 +11,7 @@ use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRedactor;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
@@ -118,10 +119,14 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             return;
         }
 
-        PersonalWrites::run(fn (): int => TelegramUpdate::query()
-            ->whereKey($row->id)
-            ->where('status', '!=', TelegramUpdateStatus::Done->value)
+        // Only a row no other run holds: after a repeat was queued again two jobs of one row can exist, and the failure
+        // of one must not mark failed (or announce as failed) the row the other has just claimed.
+        $marked = PersonalWrites::run(fn (): int => $this->claimable(TelegramUpdate::query()->whereKey($row->id))
             ->update(['status' => TelegramUpdateStatus::Failed->value, 'error' => self::errorOf($e), 'updated_at' => now()]));
+
+        if ($marked !== 1) {
+            return;
+        }
 
         try {
             $row->refresh();
@@ -186,19 +191,27 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             ->exists());
     }
 
+    /**
+     * The rows no run holds: `received`, or `processing` with no sign of life for `processing_timeout` (a killed worker).
+     *
+     * @param  Builder<TelegramUpdate>  $query
+     * @return Builder<TelegramUpdate>
+     */
+    private function claimable(Builder $query): Builder
+    {
+        $orphanedBefore = now()->subSeconds(Config::integer('telegram.updates.processing_timeout', 60));
+
+        return $query->where(fn (Builder $query): Builder => $query
+            ->where('status', TelegramUpdateStatus::Received->value)
+            ->orWhere(fn (Builder $query): Builder => $query
+                ->where('status', TelegramUpdateStatus::Processing->value)
+                ->where('updated_at', '<', $orphanedBefore)));
+    }
+
     private function claim(TelegramUpdate $row): bool
     {
-        $now = now();
-        $orphanedBefore = $now->subSeconds(Config::integer('telegram.updates.processing_timeout', 60));
-
-        $claimed = PersonalWrites::run(fn (): int => TelegramUpdate::query()
-            ->whereKey($row->id)
-            ->where(fn ($query) => $query
-                ->where('status', TelegramUpdateStatus::Received->value)
-                ->orWhere(fn ($query) => $query
-                    ->where('status', TelegramUpdateStatus::Processing->value)
-                    ->where('updated_at', '<', $orphanedBefore)))
-            ->update(['status' => TelegramUpdateStatus::Processing->value, 'updated_at' => $now]));
+        $claimed = PersonalWrites::run(fn (): int => $this->claimable(TelegramUpdate::query()->whereKey($row->id))
+            ->update(['status' => TelegramUpdateStatus::Processing->value, 'updated_at' => now()]));
 
         if ($claimed !== 1) {
             return false;
