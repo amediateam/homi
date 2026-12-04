@@ -262,9 +262,9 @@ two media types of the contract change (below), so `openapi.json` and the genera
   contract documented a `message: null` and a string `meta` they never sent, `urls.variants` as a list (it is an object
   keyed by width) and the presign's `headers` as a string (an object of string lists). They now answer through
   `sourced(…, native)` like every other method, and the annotations give the true types. Nothing in the frontend calls
-  them yet. The strict validator also found the error keys outside the shared schema: `ApiError` now documents
-  `reason` (`access_denied`, `rate_limited`, `owner_rejected`, the media codes) and `limit` and `max`
-  (`owner_limit`). `POST /settings/card-sample` answers `503 source_unavailable` where stubs are forbidden, as an
+  them yet. The strict validator also found `reason` of `access_denied` outside the shared schema: `ApiError` now
+  documents every key the renderer adds to a code, `reason` (`access_denied`, `rate_limited`, `owner_rejected`, the
+  media codes) and `limit` and `max` (`owner_limit`, taken from the code; no sample answers it). `POST /settings/card-sample` answers `503 source_unavailable` where stubs are forbidden, as an
   answer rather than a thrown exception, so the taps until WP-57 file no error reports; the `503` is documented.
 - **Stub isolation is wider than `StubResponder`.** Any class of `app/Services/Sources/Stub/` is named outside that
   folder only by the boot (the fixture store), the native-stub middleware, the stub-photo command and the card sample;

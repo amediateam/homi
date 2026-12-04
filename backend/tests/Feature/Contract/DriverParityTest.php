@@ -284,7 +284,8 @@ function parityFilled(mixed $value, string $at, array &$paths): void
  * keep the shapes equal. Across all samples of a method, a field one driver fills and the other never fills must be a
  * known gap: legacy's feed items carry no deal, type or source reference and its cards no type (WP-42,
  * `LegacyFixtures::PREVIEW_GAPS` and `CARD_GAPS`); the legacy-only ones are fields the stub catalogue does not fill.
- * The samples of a page mixed with owner listings count apart (`mixed`), so owner items cannot hide a legacy gap.
+ * The samples of a page mixed with owner listings count apart (`mixed`) and run last, so owner items cannot hide a
+ * legacy gap of another method; the card's preview counts apart from the full card.
  */
 const PARITY_GAPS = [
     'feed' => [
@@ -299,6 +300,10 @@ const PARITY_GAPS = [
         'stub only' => [],
         'legacy only' => ['.options.*.filters.zones'],
     ],
+    'preview' => [
+        'stub only' => ['.type'],
+        'legacy only' => [],
+    ],
     'card' => [
         'stub only' => ['.type'],
         'legacy only' => [
@@ -311,12 +316,17 @@ const PARITY_GAPS = [
 it('fills on each driver every field the other fills, across the samples of a method, but the known gaps', function (): void {
     $filled = [];
 
-    foreach (paritySamples() as $name => [$features, $request, $status]) {
+    // The samples that publish owner listings run last: the database is not reset between samples, and an owner item
+    // under the legacy driver fills fields that legacy items leave empty.
+    $samples = paritySamples();
+    uksort($samples, fn (string $a, string $b): int => (int) str_starts_with($a, 'mixed') <=> (int) str_starts_with($b, 'mixed'));
+
+    foreach ($samples as $name => [$features, $request, $status]) {
         if ($status >= 300) {
             continue;
         }
 
-        $method = (string) strtok($name, ' ,');
+        $method = str_contains($name, 'preview') ? 'preview' : (string) strtok($name, ' ,');
 
         foreach (['stub', 'legacy'] as $driver) {
             LegacyListingsHttp::answer(null);
