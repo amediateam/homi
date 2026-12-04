@@ -460,9 +460,11 @@ contract does not move. Points decided in the code (rule 6), each with its test:
 - **The feed merge.** Page one with no native candidate, and any `l1.` cursor, is legacy's own answer, so a search
   without owner listings answers exactly as before. Otherwise `LegacyListingSource::feedSlice()` (the old top-up loop,
   now also returning the legacy position after each item kept, `LegacyFeedSlice`) gives the legacy part, and the merge
-  takes at most `limit` items. A legacy item **without a key** for the sort (no `posted.at` and an unparsable `when`,
-  no `price.usd`, no delta or distance) goes before the native head: legacy placed it by a value HOMI does not see, so
-  it keeps its legacy place rather than sinking to the end. A native item is taken only while the slice still holds a
+  takes at most `limit` items. A legacy item **without a key** for the sort sorts last, as the table of "Cross-source
+  order" says, except in the order by `new`, where it keeps its legacy place (no `posted.at` and a `when` the parser
+  does not read). For `cheap` / `expensive` a legacy item that omits `usd` takes the dollar amount of its price text
+  (`price.display` «$1 500», else `price.alt` «≈ $390»; `FeedSortKey::usd()`), so only a price in sum alone, or none,
+  is keyless there. A native item is taken only while the slice still holds a
   legacy item to compare it with, or once the legacy stream has ended — so a page may be shorter than `limit`, and a
   native item never jumps ahead of a legacy item the next slice would have shown first (`MixedFeedTest`, the short-slice
   case). On an equal key the higher number goes first, which puts a native item before a legacy one.
@@ -471,11 +473,22 @@ contract does not move. Points decided in the code (rule 6), each with its test:
   `LegacyFeedCursor` state (`state()` / `fromState()`, the validation `decode()` used). Once the natives have run out
   the next cursor is legacy's own `l1.`, so the rest of the walk costs nothing extra; `null` once both have. A cursor of
   another sort, an unknown prefix or garbage ends the list (`[]`, `null`), as WP-42 answers a bad `l1.`.
+- **Resuming inside a legacy page** (spec review). A mixed page that took a native item usually stops inside a legacy
+  page, and the next page reads that legacy page again. Resuming by position alone repeated items when listings
+  arrived above the cut and skipped items when some left. WP-42's state now carries the number of the last item before
+  the position (`"a"`, optional; `LegacyFeedCursor`), and `feedSlice()` resumes right after it in the re-read page,
+  else in the page that follows (arrivals pushed it there; one more legacy read in that case only), else at the
+  position (the anchor itself left). An `l1.` without `a` (made before this package) is still taken; one with an `a`
+  below 1, at or above the native floor or of another type, or with another key, ends the list. A WP-42 feed of legacy
+  alone gets the same anchor inside a page (`FeedTopUpTest`), which only matters when a page is cut by the exclusions.
 - **The sort key** (`FeedSortKey`): `new` — `posted.at`, else `posted.when` through `PostedWhenParser`, which reads
   the latest moment the label allows in Asia/Tashkent («вчера» → the start of today, «на днях» → the start of
   yesterday, «N дней назад» → the start of day N − 1), so a legacy item never overtakes a native one it should
-  follow; a time without a zone in `posted.at` is read in Tashkent. `cheap` / `expensive` — `price.usd`; `deal` —
-  `market.median_delta`; `center` — `center_km`; `ppm` — none (every item keeps the stream's order, legacy first).
+  follow. A `posted_at` without a zone never reaches the key: WP-42's translator turns it into `null` (Q-API-083), so
+  such an item falls back to its `when`. The parser reads the Russian forms of the stub catalogue and of WP-42's
+  fixtures (which hold Russian only) and HOMI's own uz and en forms of `lang/*/listings.php`, whatever the locale.
+  `cheap` / `expensive` — `price.usd`, else the price text (above); `deal` — `market.median_delta`; `center` —
+  `center_km`; `ppm` — none (every item keeps the stream's order, legacy first).
 - **Candidates.** One query: `active`, a number, `held_at`, `withdrawn_at` and `purged_at` null, the search's city,
   newest first, `owner.merge.native_cap + 1` rows; over the cap the newest `cap` are kept, one warning an hour, and
   the day counter `listings:native:capped:<Y-m-d>` in the cache (kept two days, as WP-42's `legacy:v1:listings:
@@ -483,10 +496,14 @@ contract does not move. Points decided in the code (rule 6), each with its test:
   other than `rent_long` reads nothing. The photos of the feed's rows are loaded eagerly; counts and map points read
   no photo.
 - **Cards.** `active` and listed → the full card; `paused`, `rented`, `removed`, held or withdrawn → the unlisted card
-  of the spec; a draft, a rejected or a purged row and an unknown number → `SourceNotFound`. Photos are named only
+  of the spec, trimmed further after the security review: no floor, pets, price history, views, owner's listing count,
+  response time or contact mode either (their numbers are sequential, so an unlisted card can be read by walking them);
+  a draft, a rejected or a purged row, a row never published (held at its first publish: a number, no
+  `published_at`) and an unknown number → `SourceNotFound`. Photos are named only
   while `photo_token` is set, `showsPhotos()` holds and `photo_set` equals `PublicPhotoWriter::signature()` of the
   current photos, so a stale copy is never named (`NativeCardTest`). The comparison and the verdict use the district
-  median of the rooms, else the city median (`MedianBook::forCity()` / `pick()`, one query per city and request).
+  median of the rooms, else the city median (`MedianBook::forCity()` / `pick()`, one query per city and request, none
+  when no row came back). An area is rounded to one decimal before the decimal is chosen (54.96 → «55 м²»).
 - **Money.** USD cards show `$N` and `≈ X,X млн сум` (`млрд` from 999 950 000); UZS cards show the owner's own sum
   when the form is in UZS, else `price_usd × usd_uzs` rounded to thousands, with `≈ $N`. ru and uz group thousands
   with a space and use a decimal comma; en uses `,` and `.`.
@@ -495,14 +512,36 @@ contract does not move. Points decided in the code (rule 6), each with its test:
   `kept()` rule of WP-42). `BlockedAuthorService::label()` needed a native branch, against the spec's "without a
   change": a native card has no phone label, and the generic path would have written `HIDDEN_PHONE`
   (`+998 ** *** ** **`) as the block's label. It now writes `AuthorLabel::owner()` of the card's label («Хозяин»,
-  «Uy egasi», «Owner» by the request locale), with digits, `*` and `+` stripped (`NativeAuthorBlockTest`). The block
-  answer's `count` is the live count of `listing_refs` under the key (WP-44's `liveCountsOfAuthors`), not the card's.
+  «Uy egasi», «Owner» by the request locale), with digits, `*` and `+` stripped (`NativeAuthorBlockTest`). Once the
+  number is filed, the block answer's `count` is the live count of `listing_refs` under the key (WP-44's
+  `liveCountsOfAuthors`), since the card is not read. In the seconds before the queued listener files it, a block of
+  a native number is `404` ("the listing has no author"): the native card files no reference. After the reviews:
+  `ForgetNativeListingRef` (synchronous, on `OwnerListingErased`) retires the row of an erased or purged listing
+  (`ListingRefs::forgetNative()`: no author key or kind, `gone_at` now), and `RememberNativeListingRef` files no
+  purged listing again; a new number accepted by `PhoneWindow::accept()` on a listing with a number moves its filed
+  author to the new key after the commit (`ListingRefs::refreshNativeAuthor()`), so blocks and the overlay read the key
+  votes already read.
 - **Routing.** `contact()` of a native number through the merge is `ContactUnavailable`, `hasContact()` false and
   `authorPhoneLabel()` null; `POST /listings/{number}/contact` still discloses through WP-85's branch of
   `ContactService::disclose()`, which runs before the source (`NativeRoutingTest`). `translation()` of a native number
   is `SourceNotFound` in the merge (the spec put it on `NativeListingSource`; there is nothing to translate).
+  `ListingResolver::resolve()` skips its `listing_refs` step for a native number, so a personal write (favourite,
+  hide, block) on a purged native number, or on any while the switch is off, is `404` although the number is filed.
+- **Radar sends.** WP-46's `DeliveryEligibility::check()` answers `listing_gone` for a native number that is not in
+  the feed at the claim (paused, let, removed, held, withdrawn, purged, or the switch off;
+  `NativeListingSource::isListed()`), so an item planned before the change does not leave.
+- **The switch.** `owner.public` fails closed: blank or unset, `true`, `1`, `yes` and `on` (any case, spaces trimmed)
+  are on; anything else — `false`, `0`, `off`, `no`, a typo — is off (`NativePublicSwitchTest`).
 - **Texts.** `backend/lang/{ru,uz,en}/listings.php` hold the titles, prices, age, facts and values of the presenter;
   the uz and en texts are the integrator's (no legacy source for a native card), listed for the reviewer.
+
+Reviews: a security review (0 high; F1, F2 and F9 medium-to-info as below) and a specification review with probes
+(5 bugs, 5 gaps). Fixed: the native reference retired on erasure and purge (F1, and the spec review's bug 3), the
+radar send check (F2), the fail-closed switch (F4), personal writes through the card source (F5), the trimmed
+unlisted card (F6); the legacy cursor's anchor (bug 1), the keyless order and the price text (bug 2), the author key
+after a phone change (bug 4), the doc of a zoneless `posted_at` (bug 5), no card for a never-published listing, the
+area rounding and the median read without rows. Each fix has a test that a mutation of the fix turns red. Left open:
+"Handoff".
 
 Integrator's checks on the branch head: the full SQLite suite (only `ExampleTest` red, no Vite manifest in a
 worktree), the same suite on PostgreSQL `homi_test`, `--testsuite=Pgsql --fail-on-skipped`, PHPStan level 7, Pint,
@@ -516,17 +555,38 @@ staging.
 
 ## Handoff
 
-- **Production track:** the regular deploy; no migration, no env key, no flag change. `OWNER_LISTINGS_PUBLIC` is read
-  as `env(...) !== false`: only `false` (or `(false)`) turns native listings off; `0`, `off` or `no` leave them on.
-  With the cabinet switch off there are no native rows, so every listing method answers as before this package.
+- **Production track:** the regular deploy; no migration, no env key, no flag change. `OWNER_LISTINGS_PUBLIC` fails
+  closed (above): only blank, `true`, `1`, `yes` or `on` keeps native listings public. `.env.example` (a shared file,
+  not edited here) still says that only `false` turns it off; its comment belongs in the next shared-files PR. With
+  the cabinet switch off there are no native rows, so every listing method answers as before this package.
+- **Cursor after a rollback:** a feed cursor written by this package (`m1.`, or `l1.` with `"a"`) is refused by the
+  code before it, which ends that list quietly; the client starts the feed again. No stored data depends on it.
+- **Monitoring (production track, F9):** the cap has no metric; the day counter `listings:native:capped:<Y-m-d>` in
+  the cache and the hourly warning «The native listings of a city exceed the mixed feed's cap; the newest are kept.» are the signals until HOMI has a metrics
+  registry.
 - **Names that differ from this text:** `candidates()` is the private `rows()` behind the public `feedItems()`,
   `count()`, `newSince()`, `week()` and `points()`; `NativeView` (locale, currency, rate, city, now) and
   `NativeCardExtras` (views, the owner's listing count, response time) are new small value classes; WP-84's
   `MedianBook` gained `forCity()` and `pick()`, `OwnerStats` the static `views()`, WP-85's `ResponseTime`
-  `forOwnerId()`, WP-42's `LegacyFeedCursor` `state()` / `fromState()`, WP-44's `ListingRefs` `rememberNative()` and
-  `AuthorLabel` `owner()`; the test kit is `tests/Support/NativeListings.php`.
+  `forOwnerId()`, WP-42's `LegacyFeedCursor` `state()` / `fromState()` and the anchor, WP-44's `ListingRefs`
+  `rememberNative()`, `forgetNative()` and `refreshNativeAuthor()` and `AuthorLabel` `owner()`, WP-84's `PhoneWindow`
+  a `ListingRefs` dependency; the test kit is `tests/Support/NativeListings.php`.
 - **For WP-48 / WP-89:** the native part follows the `legacy` driver of each listing method; switching a method to
   `native` later means giving `OwnerListingMerge` another shared driver, not a new merge.
-- **Open, for the product owner:** the order of a legacy item without a key (kept in its legacy place) and the
-  `PostedWhenParser` upper bound are approximations until legacy sends `posted_at` and `usd` on every item
-  (Q-API-083, RK-36).
+- **Open, for the product owner:**
+  1. In the order by `new`, a legacy item without `posted_at` keeps its legacy place, and «сегодня» is read as now; a
+     run of such items at the top of legacy's feed puts a native listing published minutes ago after all of them —
+     also for WP-46's poll, which reads at most three pages. Exact once legacy sends `posted_at` with a zone on every
+     item (Q-API-083, RK-36).
+  2. Blocking the owner of a native listing also hides the legacy listings filed under the same phone key, and the
+     block answer lists their numbers: a user learns that a native listing in request mode and those legacy listings
+     share an author (security review F3). The spec asks for this; keep, or limit the block to native numbers?
+  3. Texts keep the last two digits of a masked number (DEC-52, security review F7); the acceptance item "no digit
+     run of an owner's number" is met in that sense only.
+  4. A room is compared with the median of one-room flats (`room ? 1 : rooms`), so a room is nearly always «good»
+     and matches `below_median`.
+  5. A resumed listing keeps its first `published_at`: the poll does not treat it as new, and it sits deep in the
+     order by `new`.
+  6. The cap (`owner.merge.native_cap`, 1 000) is applied before the filters, so in a city above it a filtered search
+     and the counts miss older matches; every page re-reads up to the cap (security review F8).
+  7. `newSince` counts listings published strictly after `since`; legacy's own rule is unknown (Q-API-066).

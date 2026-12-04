@@ -273,8 +273,9 @@ and `nearby[].note` are masked; a number inside a link in a text is masked like 
 (`instagram.com/p/C********90/`). Numbers written with `/` or `,` between the digit groups are not recognised (KI-72).
 
 Through the `legacy` driver (WP-42), gaps HOMI cannot close until the operator sends more (Q-API-062): on previews
-`price.usd`, `posted.at`, `deal`, `type` and `source_ref` are `null`; on cards `type` is `null`, and `price.usd` /
-`posted.at` are `null` when legacy omits them; `district.code` is a match of the district name in the request
+`deal`, `type` and `source_ref` are `null`; on cards `type` is `null`; on both `price.usd` and `posted.at` are `null`
+when legacy omits them (optional in its contract), and `posted.at` also when legacy's time has no zone (Q-API-083);
+`district.code` is a match of the district name in the request
 locale, `null` without one. Blocked and realtor authors are recognised only for listings whose full card someone has
 opened in HOMI (the author key is filed then). A feed page may be shorter than `limit` — even empty with a cursor —
 when HOMI's exclusions shrink it: follow `next_cursor` until it is `null`. Photo addresses point at HOMI's media host
@@ -289,10 +290,14 @@ the preview and the contact of a native number answer `meta.source: native`. Cou
 count and the flow's `week` add the matching native listings, and the map adds them to `total` and `with_point`.
 The feed's `next_cursor` of a mixed page starts with `m1.` (legacy's own `l1.` once no native item is left); a page
 may be shorter than `limit` while the legacy part is short. A native listing that left the feed (paused, let,
-removed, held or withdrawn) still answers its card in a short form without a description, landmark, point, facts or
-photos, and a purged one is `404`. With `OWNER_LISTINGS_PUBLIC=false` no answer holds a native listing. Gaps: the
-order across the two kinds is approximate where legacy omits `posted.at` or `price.usd` (such an item keeps its
-legacy place; Q-API-083, RK-36); `flow.days` and `flow.options` count legacy only; a native listing has no metro and
+removed, held or withdrawn) still answers its card in a short form — title, price, deal and district, without a
+description, landmark, point, facts, photos, floor, pets, price history, views, the owner's listing count, response
+time or contact mode — and a purged one, or one never published, is `404`. While `OWNER_LISTINGS_PUBLIC` is anything
+but blank, `true`, `1`, `yes` or `on`, no answer holds a native listing and a favourite, hide or block of a native
+number is `404`; a radar send of a native listing that left the feed is dropped. Gaps: the order across the two kinds
+is approximate where legacy omits `posted.at` (in the order by `new` such an item keeps its legacy place; Q-API-083,
+RK-36) or, in a price order, shows no dollar amount at all (the amount of the price text stands in for a missing
+`price.usd`); in the other orders a legacy item without the sort's value comes after the native items; `flow.days` and `flow.options` count legacy only; a native listing has no metro and
 matches no `zones[]` or `near_metro` search; its market verdict is sparse until HOMI's own medians fill (DEC-78);
 the translation of a native number is `404 not_found` (the owner's text has no original in another language). The
 `stub` driver is never merged: its catalogue has its own native entries.
