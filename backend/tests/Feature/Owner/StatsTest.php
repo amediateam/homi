@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Favorite;
+use App\Models\HarvestedMedian;
 use App\Models\ListingView;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingOpen;
@@ -51,4 +52,14 @@ it('adds today\'s open when a native card is read, and none for a legacy number'
 
     expect(OwnerListingOpen::query()->sole()->only(['owner_listing_id', 'opens']))->toBe(['owner_listing_id' => $listing->id, 'opens' => 2])
         ->and(app(OwnerStats::class)->for($listing->fresh() ?? $listing)?->daily[6])->toBe(2);
+});
+
+it('gives the price delta and tone against the harvested median of the district', function (): void {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $listing = OwnerListing::factory()->for($user)->active()->create(['price' => 450, 'price_usd' => 450]);
+    HarvestedMedian::factory()->create(['value_usd' => 500]);
+
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()
+        ->assertJsonPath('data.stats.price_delta', -0.1)->assertJsonPath('data.stats.price_tone', 'good');
 });

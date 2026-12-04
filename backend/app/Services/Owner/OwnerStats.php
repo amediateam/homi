@@ -36,6 +36,9 @@ final class OwnerStats
             ->where('day', '>=', $today->subDays(6)->toDateString())->pluck('opens', 'day')
             ->mapWithKeys(fn (mixed $opens, mixed $day): array => [substr((string) $day, 0, 10) => (int) $opens]);
         $daily = [];
+        $rooms = $listing->room ? 1 : $listing->rooms;
+        $median = $listing->city === null || $rooms === null || $listing->price_usd === null ? null : MedianBook::for($listing->city, $listing->district_code, $rooms);
+        $verdict = $median === null || $listing->price_usd === null ? null : MarketVerdict::for($listing->price_usd, $median);
 
         for ($back = 6; $back >= 0; $back--) {
             $daily[] = $opens->get($today->subDays($back)->toDateString(), 0);
@@ -50,8 +53,8 @@ final class OwnerStats
             favorites: self::count('favorites', $number),
             daysListed: $listing->published_at === null ? null : (int) $listing->published_at->setTimezone(self::ZONE)->startOfDay()->diffInDays($today),
             daily: $daily,
-            priceDelta: null,
-            priceTone: null,
+            priceDelta: $verdict['delta'] ?? null,
+            priceTone: $verdict['tone'] ?? null,
         );
     }
 
