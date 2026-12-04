@@ -3,6 +3,7 @@
 namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
+use App\Enums\OwnerListingStatus;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\User;
@@ -20,11 +21,13 @@ use Illuminate\Support\Facades\Storage;
  * names its public copies (`PublicPhotoWriter::url()`, the media form of WP-80 from which the client derives `.s.jpg`)
  * while they show its current photos (`photo_set` equals `PublicPhotoWriter::signature()`); otherwise — a draft, a
  * held or gone listing, or the seconds after a photo change until the copies are written again after the commit — the
- * owner sees a temporary address of each original on the private disk (`media.temporary_url_minutes`). Part A of
- * WP-84 has no stats, phone or rejection yet: `stats` is `null`, `phone_set` false.
+ * owner sees a temporary address of each original on the private disk (`media.temporary_url_minutes`). `stats` is
+ * `OwnerStats`' (`null` before the first number); the phone is shown in display form only (DEC-72).
  */
 final class OwnerListingView
 {
+    public function __construct(private readonly OwnerStats $stats) {}
+
     public function one(OwnerListing $listing): OwnerListingData
     {
         $shown = $listing->shown_location;
@@ -32,19 +35,19 @@ final class OwnerListingView
         return new OwnerListingData(
             id: $listing->id,
             number: $listing->number,
-            status: $listing->status,
+            status: self::held($listing) ? OwnerListingStatus::Paused : $listing->status,
             withdrawn: $listing->withdrawn_at !== null,
-            held: $listing->held_at !== null,
+            held: self::held($listing),
             holdReason: $listing->hold_reason,
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
             form: self::form($listing),
-            stats: null,
+            stats: $this->stats->for($listing),
             contactMode: $listing->contact_mode,
-            phoneSet: false,
-            phoneDisplay: null,
-            phoneError: null,
-            rejectReason: null,
+            phoneSet: $listing->hasPhone(),
+            phoneDisplay: $listing->phoneForOwnerView(),
+            phoneError: $listing->phone_error,
+            rejectReason: $listing->reject_reason,
             shownPoint: $shown === null ? null : new ShownPointData(round($shown->lat, 5), round($shown->lon, 5), Config::integer('owner.geo_radius_m')),
         );
     }
@@ -99,5 +102,11 @@ final class OwnerListingView
             $photo->id,
             $private->temporaryUrl($photo->original_path, $until),
         ))->all());
+    }
+
+    /** Held and still in its listed life: a listing its owner let or removed, or one withdrawn, is no longer held. */
+    private static function held(OwnerListing $listing): bool
+    {
+        return $listing->held_at !== null && $listing->withdrawn_at === null && in_array($listing->status->value, OwnerListing::COUNTED, true);
     }
 }

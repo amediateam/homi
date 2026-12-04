@@ -5,9 +5,11 @@ namespace App\Services\Personal;
 use App\Enums\Personal\HiddenReason;
 use App\Enums\Personal\ReportDetail;
 use App\Enums\Personal\ReportReason;
+use App\Events\Personal\VoteThresholdCrossed;
 use App\Models\AuthorMark;
 use App\Models\ListingMark;
 use App\Models\ListingVote;
+use App\Models\OwnerListing;
 use App\Models\User;
 use App\Models\VoteDecision;
 use App\Services\Listings\ListingNumber;
@@ -46,8 +48,9 @@ use InvalidArgumentException;
  * row: while a detector is off a report writes no mark — the votes cast meanwhile are counted again by the subject's
  * next report — and `agent_marked` is `false`; a withdrawal that falls below a threshold still removes the mark. The
  * weights are summed in hundredths, never as floats. The author key of a vote is the one `listing_refs` files for the
- * listing when it is cast (the caller of an `agent` report files it first, `ListingResolver::fileAuthor()`); a vote
- * without one has no author effect until its voter repeats it once the author is filed. The back-fill of the
+ * listing when it is cast (the caller of an `agent` report files it first, `ListingResolver::fileAuthor()`), and for a
+ * native number the owner listing's `phone_author_key` (WP-84 part B); a vote without one has no author effect until
+ * its voter repeats it once the author is filed. The back-fill of the
  * listing's channel and post is queued after the commit.
  */
 final readonly class VoteService
@@ -77,7 +80,7 @@ final readonly class VoteService
             throw new InvalidArgumentException('A report detail goes only with wrong_data.');
         }
 
-        $author = $this->refs->author($pointer->number)?->key;
+        $author = $this->authorOf($pointer->number);
         $subject = $this->subjectOf($pointer->number, $reason, $author);
         $detecting = $subject !== null && $this->detecting($reason);
         $hiding = match ($reason) {
@@ -86,17 +89,21 @@ final readonly class VoteService
             default => null,
         };
 
-        [$before, $after] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
+        [$before, $after, $voters, $cents] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
             $this->cast($user, $pointer, $reason, $detail, $author);
 
             if ($hiding !== null) {
                 $this->hidden->record($user, $pointer, $hiding);
             }
 
-            return $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false];
+            return $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false, 0, 0];
         });
 
         $this->afterCommit($pointer, $subject, $before, $after);
+
+        if ($subject !== null && ! $before && $after) {
+            VoteThresholdCrossed::dispatch($pointer->number, $reason->value, $voters, $cents / 100);
+        }
 
         $agentMarked = $subject !== null && $subject->isAuthor() && $detecting
             && ($after && (! $before || self::alreadyMarkedCounts()));
@@ -248,6 +255,21 @@ final readonly class VoteService
         }
     }
 
+    /**
+     * The author key a vote of the listing counts towards: a native listing's `phone_author_key` (WP-84 part B; WP-80,
+     * "Listing items and the card"), else the author of its `listing_refs` row.
+     */
+    private function authorOf(int $number): ?string
+    {
+        if (! ListingNumber::isNative($number)) {
+            return $this->refs->author($number)?->key;
+        }
+
+        $key = OwnerListing::query()->where('number', $number)->value('phone_author_key');
+
+        return is_string($key) ? $key : null;
+    }
+
     /** The subject a vote counts towards, `null` when its reason has no effect for everybody there. */
     private function subjectOf(int $number, ReportReason $reason, ?string $author): ?VoteSubject
     {
@@ -276,7 +298,8 @@ final readonly class VoteService
      * Locks the subject, counts its live votes and writes the crossing, if any: upwards after a report (`$mark`), while
      * the detector is on; downwards after a withdrawal.
      *
-     * @return array{0: bool, 1: bool} whether the subject was crossed before the recount, and after it
+     * @return array{0: bool, 1: bool, 2: int, 3: int} whether the subject was crossed before the recount, and after it;
+     *                                                 the distinct voters and the weight sum in hundredths it counted
      */
     private function recount(VoteSubject $subject, bool $detecting, bool $mark): array
     {
@@ -289,17 +312,17 @@ final readonly class VoteService
             $this->write($subject, true);
             $this->decide($subject, $voters, $cents, $threshold, 'marked');
 
-            return [false, true];
+            return [false, true, $voters, $cents];
         }
 
         if (! $mark && ! $reached && $before) {
             $this->write($subject, false);
             $this->decide($subject, $voters, $cents, $threshold, 'unmarked');
 
-            return [true, false];
+            return [true, false, $voters, $cents];
         }
 
-        return [$before, $before];
+        return [$before, $before, $voters, $cents];
     }
 
     /** Inserts the subject's mark row without a time unless it exists, locks it, and says whether it is crossed. */

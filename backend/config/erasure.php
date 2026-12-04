@@ -68,6 +68,7 @@ return [
         'personal_access_tokens' => ['strategy' => 'tokens'],
         'media_file_references' => ['strategy' => 'references'],
         'telegram_updates' => ['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class],
+        'owner_waitlist' => ['strategy' => 'delete', 'column' => 'user_id'],
         'owner_listings' => ['strategy' => 'custom', 'callback' => OwnerListingEraser::class],
         'users' => ['strategy' => 'last'],
     ],

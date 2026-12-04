@@ -181,5 +181,26 @@ it('deletes the photos, the originals and the copies with a deleted draft', func
 
     $this->deleteJson("/api/v1/owner/listings/{$draft->id}")->assertNoContent();
 
-    expect(OwnerListingPhoto::query()->count())->toBe(0)->and(Storage::disk('local')->allFiles())->toBe([]);
+    expect(OwnerListingPhoto::query()->count())->toBe(0)
+        ->and(array_values(array_filter(Storage::disk('local')->allFiles(), fn (string $path): bool => ! str_starts_with($path, 'erasure-ledger/'))))->toBe([])
+        ->and(Storage::disk('local')->allFiles('erasure-ledger'))->toHaveCount(1);
+});
+
+it('touches the listing on an upload, an order change and a delete, so the 180-day rule sees a photo change', function (): void {
+    $this->travelTo(now()->subDays(200));
+    $draft = OwnerListing::factory()->for($this->user)->create();
+    $this->travelBack();
+
+    uploadOwnerPhoto($draft, OwnerPhotoBytes::jpeg(seed: 31))->assertCreated();
+    expect($draft->fresh()?->updated_at?->isToday())->toBeTrue();
+
+    uploadOwnerPhoto($draft, OwnerPhotoBytes::jpeg(seed: 32))->assertCreated();
+    [$first, $second] = $draft->photos()->get()->all();
+    $draft->forceFill(['updated_at' => now()->subDays(200)])->saveQuietly();
+    $this->putJson("/api/v1/owner/listings/{$draft->id}/photos/order", ['ids' => [$second->id, $first->id]])->assertOk();
+    expect($draft->fresh()?->updated_at?->isToday())->toBeTrue();
+
+    $draft->forceFill(['updated_at' => now()->subDays(200)])->saveQuietly();
+    $this->deleteJson("/api/v1/owner/listings/{$draft->id}/photos/{$first->id}")->assertOk();
+    expect($draft->fresh()?->updated_at?->isToday())->toBeTrue();
 });

@@ -219,6 +219,8 @@ it('names only registered routes in its map', function (): void {
         'api.v1.events.store', 'api.v1.owner.listings.index', 'api.v1.owner.listings.store', 'api.v1.owner.listings.show',
         'api.v1.owner.listings.update', 'api.v1.owner.listings.destroy', 'api.v1.owner.listings.photos.store',
         'api.v1.owner.listings.photos.destroy', 'api.v1.owner.listings.photos.order', 'api.v1.owner.place',
+        'api.v1.owner.listings.contact-mode', 'api.v1.owner.listings.phone-request', 'api.v1.owner.listings.publish',
+        'api.v1.owner.listings.status', 'api.v1.owner.waitlist.update', 'api.v1.owner.demand',
     ]);
     foreach ($stubs->routes() as $name) {
         expect(Route::has($name))->toBeTrue()->and($stubs->answers($name))->toBeTrue();

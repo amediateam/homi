@@ -5,25 +5,22 @@ namespace App\Http\Controllers\Api\V1\Owner;
 use App\Enums\SourceDriver;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Resources\Api\V1\OwnerListingResource;
-use App\Services\Sources\Stub\StubOwner;
-use App\Services\Sources\Stub\StubResponder;
+use App\Models\OwnerListing;
+use App\Services\Owner\OwnerListingView;
+use App\Services\Owner\OwnerPublisher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * `POST /owner/listings/{id}/publish` on stubs (WP-80; the checks are WP-84's): the listing active with its number, or
- * a refusal — locked, rejected, the missing parts, no confirmed number, the limit. A listing the realtor check holds
- * answers `200` with `held: true` (`held_check`). Scenarios: `owner_disabled`, `owner_limit`, `rejected_denied`,
- * `rejected_limit`, `held_check`, `publish_missing`, `listing_locked`.
+ * `POST /owner/listings/{id}/publish` (WP-80; native since WP-84 part B): the refusals and the checks of
+ * `OwnerPublisher`; `200` with the listing, active with its number, or held (`held: true`) by the realtor signal.
  */
 class OwnerPublishController extends ApiController
 {
-    public function __invoke(Request $request, string $id, StubResponder $stubs, StubOwner $owner): JsonResponse
+    public function __invoke(Request $request, string $id, OwnerPublisher $publisher, OwnerListingView $view): JsonResponse
     {
-        // An unknown id answers `404` before any scenario.
-        $owner->entry($id);
-        $context = $stubs->check($request, OwnerErrors::of(['owner_disabled', 'owner_limit', 'rejected_denied', 'rejected_limit']));
+        $listing = $publisher->publish(OwnerListing::query()->whereBelongsTo($this->signedInUser($request))->findOrFail($id));
 
-        return $this->sourced(new OwnerListingResource($owner->publish($id, $context)), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($view->one($listing->load('photos'))), SourceDriver::Native);
     }
 }

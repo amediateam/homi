@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Env;
+
 /*
 |--------------------------------------------------------------------------
 | The owner cabinet (WP-80; WP-84 … WP-86 read the rest)
@@ -7,7 +9,9 @@
 | `enabled`: the switch of DEC-81. While it is off the cabinet's content is frozen (`403 owner_disabled`) and every
 | way down stays open; `GET /api/v1/reference` reports it as `owner_enabled`. The servers leave
 | OWNER_CABINET_ENABLED unset until DEC-81's gates; the local stack and the tests set it to true.
-| `allowed_ids`: Telegram ids allowed to create, request a phone and publish while it is set (WP-84).
+| `allowed_ids`: Telegram ids allowed to create, request a phone and publish while it is set (WP-84), split by commas
+| or spaces; a value that is set but holds no valid id refuses everybody (`[0]`) rather than opening the cabinet. It is
+| read raw, so `null`, `false` or `empty` (which `env()` turns into nothing) refuse everybody as well.
 | `public`: native listings in the feed (WP-86); only `false` turns it off — a blank value reads as `''`, which a
 | boolean cast would turn off too.
 | `renovations`: the cabinet's renovation codes with a name per locale, until legacy's `owner` list is known.
@@ -20,11 +24,24 @@
 | storage bound of untouched-but-edited drafts until the purge of stale drafts, WP-84).
 | `price_plausible` (DEC-119): the plausible monthly rent per currency, `[min, max]` inclusive — WP-90's client table;
 | a save of a listing that is not a draft, and publish, refuse a price outside it.
+| `phone_window_minutes` (WP-84 part B): how long `POST /owner/listings/{id}/phone-request` waits for the owner's
+| contact in the bot. `consent_version`: the version of the privacy text the phone step shows (WP-81, DEC-87); raise it
+| in the same PR as any change of that text. `moderator_ids` (OWNER_MODERATOR_IDS): the operators WP-89 tells; empty =
+| no notice. `checks.agent`: the realtor signal of DEC-77 (three legacy numbers of the key, or an `author_marks` row),
+| the kill switch of SEC-REQ-045; `checks.rule_version` names the rules in `owner_check_results`. `holds`: an automatic
+| hold is reminded once after `remind_after_hours` (DEC-83); nothing releases it by time. `retention_days`: the purge of
+| a listing after it left the feed; `drafts.max_age_days`: an unchanged draft is deleted; `denials.max_age_days`: a
+| deny-list entry after its last hit. `medians.max_age_days`: a harvested median older than this is ignored.
+| `demand`: `GET /owner/demand` caches an answer `cache_minutes` and gives the count from `exact_from` (DEC-84).
 */
 
 return [
     'enabled' => (bool) env('OWNER_CABINET_ENABLED', false),
-    'allowed_ids' => array_values(array_map('intval', array_filter(array_map('trim', explode(',', (string) env('OWNER_CABINET_ALLOWED_IDS', ''))), static fn (string $id): bool => ctype_digit($id)))),
+    'allowed_ids' => (static function (string $raw): array {
+        $ids = array_values(array_map('intval', array_filter(preg_split('/[\s,;]+/', $raw) ?: [], static fn (string $id): bool => ctype_digit($id) && $id !== str_repeat('0', strlen($id)))));
+
+        return trim($raw) !== '' && $ids === [] ? [0] : $ids;
+    })((string) Env::getRepository()->get('OWNER_CABINET_ALLOWED_IDS')),
     'public' => env('OWNER_LISTINGS_PUBLIC') !== false,
     'limits' => [
         'listings' => 2,
@@ -44,9 +61,22 @@ return [
         'max_offset_m' => 420,
     ],
     'geo_radius_m' => 500,
-    'drafts' => ['max_open' => 10],
     'price_plausible' => [
         'USD' => [10, 9999],
         'UZS' => [100000, 119999999],
     ],
+    'phone_window_minutes' => 10,
+    'consent_version' => '2026-12-04',
+    'moderator_ids' => array_values(array_map('intval', array_filter(preg_split('/[\s,;]+/', (string) env('OWNER_MODERATOR_IDS', '')) ?: [], static fn (string $id): bool => ctype_digit($id)))),
+    'checks' => [
+        'agent' => true,
+        'agent_min_numbers' => 3,
+        'rule_version' => '2026-12-04',
+    ],
+    'holds' => ['remind_after_hours' => 24],
+    'retention_days' => 90,
+    'drafts' => ['max_open' => 10, 'max_age_days' => 180],
+    'denials' => ['max_age_days' => 1095],
+    'medians' => ['max_age_days' => 60],
+    'demand' => ['cache_minutes' => 5, 'exact_from' => 5],
 ];

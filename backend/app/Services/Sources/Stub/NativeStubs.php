@@ -94,7 +94,8 @@ use Throwable;
  * `sources.native_stubs` is on.
  *
  * WP-84 (part A) moved the bodies of nine owner methods of WP-80 to `NativeOwnerStubs`, unchanged: the list, a new
- * draft, the listing, a change of its form, its delete, the three photo methods and the place lookup.
+ * draft, the listing, a change of its form, its delete, the three photo methods and the place lookup; part B moved
+ * `GET /owner/demand` there alike.
  *
  * WP-47 moved here `POST /events` of WP-11, unchanged: it validates (`422` and `413` as before), checks the stub
  * scenario and answers `204`; nothing is stored or forwarded, so the analytics run of the end-to-end suite
@@ -169,6 +170,12 @@ final readonly class NativeStubs
         'api.v1.owner.listings.photos.destroy' => [NativeOwnerStubs::class, 'destroyPhoto'],
         'api.v1.owner.listings.photos.order' => [NativeOwnerStubs::class, 'orderPhotos'],
         'api.v1.owner.place' => [NativeOwnerStubs::class, 'place'],
+        'api.v1.owner.listings.contact-mode' => [NativeOwnerStubs::class, 'contactMode'],
+        'api.v1.owner.listings.phone-request' => [NativeOwnerStubs::class, 'phoneRequest'],
+        'api.v1.owner.listings.publish' => [NativeOwnerStubs::class, 'publish'],
+        'api.v1.owner.listings.status' => [NativeOwnerStubs::class, 'status'],
+        'api.v1.owner.waitlist.update' => [NativeOwnerStubs::class, 'waitlist'],
+        'api.v1.owner.demand' => [NativeOwnerStubs::class, 'demand'],
     ];
 
     public function __construct(private Container $container) {}

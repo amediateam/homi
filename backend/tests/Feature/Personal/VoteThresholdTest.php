@@ -8,6 +8,7 @@ use App\Models\HiddenListing;
 use App\Models\ListingMark;
 use App\Models\ListingRef;
 use App\Models\ListingVote;
+use App\Models\OwnerListing;
 use App\Models\SourceFlagChange;
 use App\Models\User;
 use App\Models\VoteDecision;
@@ -266,9 +267,10 @@ it('marks an author once at the smallest crossing, three free accounts of 1.5, a
         ->and(array_map(fn (ReportOutcome $outcome): bool => $outcome->agentMarked, $outcomes))->toBe([false, false, true, true]);
 });
 
-it('keeps the floor of three on a native rented or agent crossing, which still marks like any listing until WP-84', function (ReportReason $reason): void {
+it('keeps the floor of three on a native rented or agent crossing, the agent one on the owner listing\'s author key', function (ReportReason $reason): void {
     $native = 10000005;
-    ListingRef::factory()->ofAuthor(VOTE_AUTHOR)->create(['listing_number' => $native]);
+    OwnerListing::factory()->active()->create(['number' => $native, 'phone_author_key' => VOTE_AUTHOR]);
+    ListingRef::factory()->ofAuthor('another-author')->create(['listing_number' => $native]);
     config(["votes.thresholds.{$reason->value}" => 4.0]);
 
     reportBy(voters(2, VOTE_HEAVIEST), $reason, $native);

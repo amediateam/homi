@@ -2,6 +2,7 @@
 
 namespace App\Services\Owner;
 
+use App\Enums\ContactMode;
 use App\Enums\Currency;
 use App\Enums\OwnerListingStatus;
 use App\Exceptions\Owner\OwnerLimitReached;
@@ -10,6 +11,7 @@ use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Owner\Contracts\PlaceLookup;
 use App\Services\Owner\Data\OwnerListingForm;
+use App\Services\Privacy\ErasureLedger;
 use App\Services\Sources\Data\GeoPoint;
 use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\SourceContext;
@@ -33,7 +35,8 @@ use Illuminate\Validation\ValidationException;
  *   implausible monthly rent (`errors.price`, DEC-119); `price_usd` from the reference rate; a moved point gets a new
  *   shown point. A change of a published listing is live at once (DEC-80); its description change sets off
  *   `OwnerListingChanges`.
- * - `destroy()`: a draft or a rejected listing, with its photo references; anything else is locked.
+ * - `destroy()`: a draft or a rejected listing, with its photo references, and an `owner_listing` entry `delete` in the
+ *   erasure ledger after the commit (`OwnerRetention`); anything else is locked.
  */
 final class OwnerListingService
 {
@@ -50,6 +53,7 @@ final class OwnerListingService
         private readonly SourceManager $sources,
         private readonly OwnerPhotoService $photos,
         private readonly OwnerListingChanges $changes,
+        private readonly ErasureLedger $ledger,
     ) {}
 
     /** @return array{0: OwnerListing, 1: bool} the draft and whether it was created */
@@ -130,9 +134,27 @@ final class OwnerListingService
         }));
     }
 
+    /** The way a seeker reaches the owner: `request` or `phone`; a locked listing is refused. */
+    public function contactMode(OwnerListing $listing, string $mode): OwnerListing
+    {
+        return PersonalWrites::run(fn (): OwnerListing => DB::transaction(function () use ($listing, $mode): OwnerListing {
+            $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->locked()) {
+                throw new OwnerListingLocked;
+            }
+
+            $locked->forceFill(['contact_mode' => ContactMode::from($mode)])->save();
+
+            return $locked;
+        }));
+    }
+
     public function destroy(OwnerListing $listing): void
     {
-        PersonalWrites::run(fn () => DB::transaction(function () use ($listing): void {
+        $hash = OwnerRetention::hashOf($listing->id);
+
+        PersonalWrites::run(fn () => DB::transaction(function () use ($listing, $hash): void {
             $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
 
             if (! in_array($locked->status, [OwnerListingStatus::Draft, OwnerListingStatus::Rejected], true)) {
@@ -141,6 +163,7 @@ final class OwnerListingService
 
             $this->photos->forget($locked);
             $locked->delete();
+            DB::afterCommit(fn () => $this->ledger->record(ErasureLedger::KIND_OWNER_LISTING, $hash, ErasureLedger::MODE_DELETE));
         }));
     }
 
@@ -225,8 +248,11 @@ final class OwnerListingService
         return $this->places->inside($point, $city);
     }
 
-    /** The whole USD of a price at the reference rate; null without a price or above the column's range. */
-    private function priceUsd(?int $price, Currency $currency): ?int
+    /**
+     * The whole USD of a price at the reference rate; null without a price or above the column's range. Also read by
+     * `owner:reprice` and `DemandEstimator`.
+     */
+    public function priceUsd(?int $price, Currency $currency): ?int
     {
         if ($price === null) {
             return null;
@@ -237,8 +263,8 @@ final class OwnerListingService
         return $usd > 2_147_483_647 ? null : $usd;
     }
 
-    /** @return list<string>|null the district codes of a reference city, null for no or an unknown city */
-    private function districts(?string $city): ?array
+    /** @return list<string>|null the district codes of a reference city, null for no or an unknown city (also `DemandEstimator`) */
+    public function districts(?string $city): ?array
     {
         if ($city === null) {
             return null;

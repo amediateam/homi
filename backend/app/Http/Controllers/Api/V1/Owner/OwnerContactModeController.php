@@ -6,19 +6,22 @@ use App\Enums\SourceDriver;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Owner\UpdateContactModeRequest;
 use App\Http\Resources\Api\V1\OwnerListingResource;
-use App\Services\Sources\Stub\StubOwner;
-use App\Services\Sources\Stub\StubResponder;
+use App\Models\OwnerListing;
+use App\Services\Owner\OwnerListingService;
+use App\Services\Owner\OwnerListingView;
 use Illuminate\Http\JsonResponse;
 
-/** `PUT /owner/listings/{id}/contact-mode` on stubs (WP-80): `request` (legacy `gate`) or `phone` (legacy `open`). */
+/**
+ * `PUT /owner/listings/{id}/contact-mode` (WP-80; native since WP-84 part B): `request` (legacy `gate`) or `phone`
+ * (legacy `open`); a locked listing is refused.
+ */
 class OwnerContactModeController extends ApiController
 {
-    public function __invoke(UpdateContactModeRequest $request, string $id, StubResponder $stubs, StubOwner $owner): JsonResponse
+    public function __invoke(UpdateContactModeRequest $request, string $id, OwnerListingService $listings, OwnerListingView $view): JsonResponse
     {
-        // An unknown id answers `404` before any scenario.
-        $owner->entry($id);
-        $context = $stubs->check($request, OwnerErrors::of(['owner_disabled']));
+        $own = OwnerListing::query()->whereBelongsTo($this->signedInUser($request))->findOrFail($id);
+        $listing = $listings->contactMode($own, $request->string('mode')->toString());
 
-        return $this->sourced(new OwnerListingResource($owner->contactMode($id, $request->string('mode')->toString(), $context)), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($view->one($listing->load('photos'))), SourceDriver::Native);
     }
 }

@@ -123,6 +123,23 @@ final readonly class AuthorKey
     }
 
     /**
+     * The `phone:` key of an E.164 number with `contacts.author_key_secret` (WP-84: the owner's number), or `null` while
+     * the secret is blank or shorter than `MIN_SECRET_BYTES` (warned at most once a minute).
+     */
+    public static function forPhone(#[\SensitiveParameter] string $e164): ?self
+    {
+        $secret = (string) config('contacts.author_key_secret');
+
+        if (strlen($secret) < self::MIN_SECRET_BYTES) {
+            self::warnShortSecret();
+
+            return null;
+        }
+
+        return new self(self::PHONE.self::phoneHash($e164, $secret), 'phone');
+    }
+
+    /**
      * A phone number in E.164 (`+` and 8 to 15 digits), or `null` when the value is not one. Whitespace and the
      * separators of `PhoneMasker::SEPARATORS` (dashes, the minus sign, dots, underscores, brackets) are dropped,
      * fullwidth digits and plus are read as ASCII; nine digits without a `+` are an Uzbek number without its country

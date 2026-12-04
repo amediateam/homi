@@ -1,9 +1,12 @@
 <?php
 
 use App\Models\OwnerListing;
+use App\Models\OwnerListingPhoto;
 use App\Models\User;
 use App\Models\UserSetting;
+use App\Services\Owner\OwnerPhone;
 use App\Services\Owner\PersonalWrites;
+use App\Services\Owner\PhoneWindow;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -63,6 +66,12 @@ it('still keeps the other requests', function (string $uri, ?string $action): vo
     ['/api/v1/me', 'App\Http\Controllers\Api\V1\MeController'],
 ]);
 
+it('keeps no command of the operators, whose reason is typed by hand, and keeps the other commands', function (): void {
+    expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'owner:withdraw', 'arguments' => ['listing' => '10000001'], 'options' => ['reason' => '+998 90 123 45 67']])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'owner:deny-phone'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'radars:poll'])))->toBeTrue();
+});
+
 it('keeps no job of the cabinet or of the contact requests, and keeps the other jobs', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Owner\WritePublicPhotos', 'status' => 'failed'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Requests\ExpireRequests', 'status' => 'pending'])))->toBeFalse()
@@ -89,13 +98,16 @@ it('hides the number, the point and the request texts in the payload of every ot
     expect(Telescope::$hiddenRequestParameters)->toContain('phone', 'lat', 'lon', 'message', 'move_in', 'init_data', 'initData');
 });
 
-it('stores no entry of the cabinet and no digit of the true point when Telescope records everything', function (): void {
+it('stores no entry of the cabinet or its jobs, no digit of the number and none of the true point when Telescope records everything', function (): void {
     Storage::fake('local');
     Storage::fake('public');
-    config(['telescope.record_all' => true, 'media.disks.private' => 'local', 'media.disks.public' => 'public']);
-    $user = User::factory()->create();
+    config(['telescope.record_all' => true, 'media.disks.private' => 'local', 'media.disks.public' => 'public', 'contacts.author_key_secret' => str_repeat('k', 32)]);
+    $user = User::factory()->create(['telegram_user_id' => 700300400]);
     UserSetting::factory()->for($user)->create(['city' => 'tashkent']);
     $active = OwnerListing::factory()->for($user)->filled()->active()->create();
+    $draft = OwnerListing::factory()->for($user)->filled()->create();
+    Storage::disk('local')->put('originals/telescope.jpg', OwnerPhotoBytes::jpeg());
+    OwnerListingPhoto::factory()->for($draft, 'listing')->create(['position' => 1, 'original_path' => 'originals/telescope.jpg']);
     Sanctum::actingAs($user, ['app:read', 'app:write']);
 
     foreach ([new RequestWatcher(['size_limit' => 64]), new QueryWatcher(['slow' => 0]), new ModelWatcher(['events' => ['eloquent.*']]), new JobWatcher] as $watcher) {
@@ -109,6 +121,11 @@ it('stores no entry of the cabinet and no digit of the true point when Telescope
         $this->patchJson("/api/v1/owner/listings/{$id}", ['lat' => 41.28777, 'lon' => 69.20111, 'landmark' => 'HOMI-LANDMARK'])->assertOk();
         $this->post("/api/v1/owner/listings/{$active->id}/photos", ['file' => UploadedFile::fake()->createWithContent('p.jpg', OwnerPhotoBytes::jpeg())], ['Accept' => 'application/json'])->assertCreated();
         $this->getJson("/api/v1/owner/listings/{$id}")->assertOk();
+        $this->postJson("/api/v1/owner/listings/{$draft->id}/phone-request")->assertOk();
+        expect(app(PhoneWindow::class)->accept(700300400, 700300400, OwnerPhone::fromContact('+998 93 846 27 15') ?? throw new LogicException)?->id)->toBe($draft->id);
+        $this->postJson("/api/v1/owner/listings/{$draft->id}/publish")->assertOk()->assertJsonPath('data.status', 'active');
+        $this->getJson("/api/v1/owner/listings/{$draft->id}")->assertOk()->assertJsonPath('data.phone_set', true);
+        $this->patchJson("/api/v1/owner/listings/{$draft->id}", ['lat' => 41.28444, 'lon' => 69.20222])->assertOk();
         $this->getJson('/api/v1/owner/listings')->assertOk();
         $this->getJson('/api/v1/owner/place?lat=41.28777&lon=69.20111')->assertOk();
         $this->getJson('/api/v1/me')->assertOk();
@@ -120,12 +137,17 @@ it('stores no entry of the cabinet and no digit of the true point when Telescope
     }
 
     $entries = DB::table('telescope_entries')->get(['type', 'content']);
-    $text = $entries->pluck('content')->implode("\n");
+    $text = str_replace('\\/', '/', $entries->pluck('content')->implode("\n"));
+    $joined = (string) preg_replace('/(?<=\d)[\s\-().]+(?=\d)/', '', $text);
     $requests = $entries->where('type', 'request')->map(fn (object $entry): mixed => json_decode($entry->content, true)['uri'] ?? null)->values()->all();
 
     expect($requests)->toBe(['/api/v1/me'])
         ->and($entries->where('type', 'query')->count())->toBeGreaterThan(0)
+        ->and(Storage::disk('public')->allFiles("owner/{$draft->fresh()?->photo_token}"))->toHaveCount(2)
         ->and($text)->not->toContain('41.28777')->not->toContain('69.20111')->not->toContain('HOMI-LANDMARK')
+        ->not->toContain('41.28444')->not->toContain('69.20222')->not->toContain('41.28512')->not->toContain('69.20345')->toContain('/api/v1/me')->not->toContain('/api/v1/owner/')
+        ->and($joined)->not->toContain('8462715')->not->toContain('938462715')
+        ->and($text)
         ->not->toContain('App\\\\Models\\\\OwnerListing:')->not->toContain('App\\\\Jobs\\\\Owner');
 
     foreach ($entries->where('type', 'query') as $entry) {

@@ -13,8 +13,8 @@ use Throwable;
  * The erasure ledger's copy outside the database (WP-47, added by the owner-cabinet plan): one JSON object per erasure
  * on the private disk `config('erasure.ledger_disk')`, which a restore of the database does not roll back, so
  * `privacy:replay-erasures --since=<the dump's time>` can repeat on a restored database every erasure made after its
- * dump. An object holds the kind (`user`; WP-84 adds `owner_listing`), the subject hash, the mode (`delete`; WP-84 adds
- * `purge`), whether the subject was blocked at its erasure (DEC-116), the time, the id of the subject key
+ * dump. An object holds the kind (`user`, or `owner_listing` of WP-84, hashed from the listing's ULID), the subject
+ * hash, the mode (`delete`, or an owner listing's `purge`), whether the subject was blocked at its erasure (DEC-116), the time, the id of the subject key
  * (`SubjectKey::keyId()`) and `mac`, the HMAC of those six fields under the subject key (`SubjectKey::sign()`) — never
  * an id, a number or a text.
  *
@@ -31,7 +31,11 @@ final class ErasureLedger
 {
     public const string KIND_USER = 'user';
 
+    public const string KIND_OWNER_LISTING = 'owner_listing';
+
     public const string MODE_DELETE = 'delete';
+
+    public const string MODE_PURGE = 'purge';
 
     /** Whether the object was stored. */
     public function record(string $kind, string $hash, string $mode, bool $blocked = false, ?CarbonImmutable $at = null): bool

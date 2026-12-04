@@ -3,10 +3,14 @@
 namespace App\Models;
 
 use App\Casts\GeoPointCast;
+use App\Casts\OwnerPhoneCast;
 use App\Enums\ContactMode;
 use App\Enums\Currency;
 use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
+use App\Enums\OwnerPhoneError;
+use App\Enums\OwnerRejectReason;
+use App\Services\Owner\OwnerPhone;
 use App\Services\Sources\Data\GeoPoint;
 use Carbon\CarbonImmutable;
 use Database\Factories\OwnerListingFactory;
@@ -21,7 +25,9 @@ use Illuminate\Support\Str;
  * An owner listing (WP-84, DEC-70): HOMI's own listing, a draft until its first publish gives it a number. Every query
  * of the cabinet is scoped to its owner (`whereBelongsTo($user)`), so a foreign id is not found (SEC-REQ-014).
  * `location` is the true point, `shown_location` the point every public use reads (SEC-REQ-052). The cabinet's writes
- * run through `PersonalWrites`; Telescope keeps no entry of this model.
+ * run through `PersonalWrites`; Telescope keeps no entry of this model. `phone` is an `OwnerPhone` (`[hidden]` wherever
+ * it is printed) and stays out of `toArray()`; its digits are read only by `phoneForOwnerView()` and
+ * `phoneForDisclosure()` (DEC-72, `PhoneLeakTest`).
  *
  * @property string $id
  * @property int $user_id
@@ -57,6 +63,13 @@ use Illuminate\Support\Str;
  * @property list<string> $tenants
  * @property string|null $description
  * @property ContactMode $contact_mode
+ * @property OwnerPhone|null $phone
+ * @property string|null $phone_author_key
+ * @property OwnerPhoneError|null $phone_error
+ * @property OwnerRejectReason|null $reject_reason
+ * @property CarbonImmutable|null $phone_window_until
+ * @property CarbonImmutable|null $phone_consented_at
+ * @property string|null $phone_consent_version
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  */
@@ -77,6 +90,9 @@ class OwnerListing extends Model
         'description', 'contact_mode', 'paused_edits', 'photo_token', 'photo_set',
     ];
 
+    /** @var list<string> */
+    protected $hidden = ['phone', 'phone_author_key', 'location'];
+
     protected $attributes = [
         'status' => 'draft',
         'room' => false,
@@ -90,6 +106,32 @@ class OwnerListing extends Model
         return (string) Str::ulid();
     }
 
+    /** Whether a confirmed number is stored; its digits are not read. */
+    public function hasPhone(): bool
+    {
+        return $this->phone !== null;
+    }
+
+    /** The owner's own number in display form, `+998 90 123-45-67`, for the owner listing object only (DEC-72). */
+    public function phoneForOwnerView(): ?string
+    {
+        $digits = $this->phone?->reveal();
+
+        if ($digits === null) {
+            return null;
+        }
+
+        return preg_match('/^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/', $digits, $m) === 1
+            ? "+998 {$m[1]} {$m[2]}-{$m[3]}-{$m[4]}"
+            : $digits;
+    }
+
+    /** The number in E.164 for `NativeContact` (WP-85), the one path that discloses it to a seeker. */
+    public function phoneForDisclosure(): ?string
+    {
+        return $this->phone?->reveal();
+    }
+
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
@@ -100,6 +142,12 @@ class OwnerListing extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(OwnerListingPhoto::class)->orderBy('position');
+    }
+
+    /** @return HasMany<OwnerCheckResult, $this> */
+    public function checkResults(): HasMany
+    {
+        return $this->hasMany(OwnerCheckResult::class);
     }
 
     /** @return HasMany<OwnerListingOpen, $this> */
@@ -153,6 +201,11 @@ class OwnerListing extends Model
             'pets' => 'boolean',
             'tenants' => 'array',
             'paused_edits' => 'array',
+            'phone' => OwnerPhoneCast::class,
+            'phone_error' => OwnerPhoneError::class,
+            'reject_reason' => OwnerRejectReason::class,
+            'phone_window_until' => 'immutable_datetime',
+            'phone_consented_at' => 'immutable_datetime',
         ];
     }
 }

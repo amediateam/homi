@@ -5,6 +5,8 @@ namespace Database\Factories;
 use App\Enums\OwnerListingStatus;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Listings\AuthorKey;
+use App\Services\Owner\OwnerPhone;
 use App\Services\Sources\Data\GeoPoint;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -62,6 +64,22 @@ class OwnerListingFactory extends Factory
             'status' => OwnerListingStatus::Active,
             'number' => 10000000 + fake()->unique()->numberBetween(1, 899999),
             'published_at' => now(),
+        ]);
+    }
+
+    /**
+     * A confirmed number: the phone, its author key (with `contacts.author_key_secret`, else a fixed stand-in) and the
+     * consent of the phone step.
+     */
+    public function withPhone(string $e164 = '+998901234567'): static
+    {
+        return $this->state(fn (): array => [
+            'phone' => OwnerPhone::stored($e164),
+            'phone_author_key' => strlen((string) config('contacts.author_key_secret')) >= AuthorKey::MIN_SECRET_BYTES
+                ? AuthorKey::forPhone($e164)?->key
+                : 'phone:'.substr(hash('sha256', $e164), 0, 32),
+            'phone_consented_at' => now(),
+            'phone_consent_version' => (string) config('owner.consent_version'),
         ]);
     }
 

@@ -8,20 +8,19 @@ use App\Exceptions\Owner\OwnerCabinetDisabled;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Api\V1\Owner\UpdateOwnerStatusRequest;
 use App\Http\Resources\Api\V1\OwnerListingResource;
-use App\Services\Sources\Stub\StubOwner;
-use App\Services\Sources\Stub\StubResponder;
+use App\Models\OwnerListing;
+use App\Services\Owner\OwnerListingView;
+use App\Services\Owner\OwnerStatuses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Config;
 
 /**
- * `PUT /owner/listings/{id}/status` on stubs (WP-80): `active` ↔ `paused`, `active` or `paused` → `rented` or
- * `removed`. With the switch off (DEC-81) `active` — a resume puts a listing back into the feed — answers `403
- * owner_disabled` after validation and before the lookup; the ways down stay open. Scenarios: `owner_disabled` (for
- * `active`), `listing_locked`.
+ * `PUT /owner/listings/{id}/status` (WP-80; native since WP-84 part B): pause, resume, let or remove. The ways down
+ * stay open while the switch is off (DEC-81); a resume is a content write and answers `403 owner_disabled` then.
  */
 class OwnerStatusController extends ApiController
 {
-    public function __invoke(UpdateOwnerStatusRequest $request, string $id, StubResponder $stubs, StubOwner $owner): JsonResponse
+    public function __invoke(UpdateOwnerStatusRequest $request, string $id, OwnerStatuses $statuses, OwnerListingView $view): JsonResponse
     {
         $status = $request->enum('status', OwnerListingStatus::class) ?? OwnerListingStatus::Active;
 
@@ -29,9 +28,8 @@ class OwnerStatusController extends ApiController
             throw new OwnerCabinetDisabled;
         }
 
-        $owner->entry($id);
-        $context = $stubs->check($request, $status === OwnerListingStatus::Active ? OwnerErrors::of(['owner_disabled']) : []);
+        $listing = $statuses->change(OwnerListing::query()->whereBelongsTo($this->signedInUser($request))->findOrFail($id), $status);
 
-        return $this->sourced(new OwnerListingResource($owner->status($id, $status, $context)), SourceDriver::Stub);
+        return $this->sourced(new OwnerListingResource($view->one($listing->load('photos'))), SourceDriver::Native);
     }
 }
