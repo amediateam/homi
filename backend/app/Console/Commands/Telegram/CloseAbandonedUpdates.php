@@ -7,6 +7,8 @@ use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Updates\UpdateLedger;
 use App\Telegram\Updates\UpdateRedactor;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,8 @@ use Throwable;
  * decrypted (a rotated ledger key) is replaced by the update's id alone. The row is never put back to `received`: its
  * handlers may have run, and running them again would double their effects.
  *
+ * Each closed row counts `telegram_updates_processed_total{type,result="failed"}`.
+ *
  * Scheduled every five minutes on one server (`routes/console.php`).
  */
 class CloseAbandonedUpdates extends Command
@@ -34,7 +38,7 @@ class CloseAbandonedUpdates extends Command
 
     protected $description = 'Close the Telegram ledger rows that no job can finish any more, keeping no text';
 
-    public function handle(UpdateRedactor $redactor): int
+    public function handle(UpdateRedactor $redactor, BotMetrics $metrics): int
     {
         $closed = 0;
 
@@ -42,10 +46,13 @@ class CloseAbandonedUpdates extends Command
             ->whereIn('status', [TelegramUpdateStatus::Received->value, TelegramUpdateStatus::Processing->value])
             ->where('created_at', '<', now()->subMinutes(self::AFTER_MINUTES))
             ->orderBy('id')
-            ->select(['id', 'update_id'])
-            ->chunkById(200, function ($rows) use ($redactor, &$closed): void {
+            ->select(['id', 'update_id', 'update_type'])
+            ->chunkById(200, function ($rows) use ($redactor, $metrics, &$closed): void {
                 foreach ($rows as $row) {
-                    $closed += $this->close($row->id, $row->update_id, $redactor);
+                    if ($this->close($row->id, $row->update_id, $redactor) === 1) {
+                        $closed++;
+                        $metrics->increment('telegram_updates_processed_total', ['type' => UpdateLedger::typeLabel($row->update_type), 'result' => 'failed']);
+                    }
                 }
             }));
 

@@ -23,7 +23,11 @@ use App\Services\Privacy\Contracts\PersonEraser;
 use App\Services\Privacy\NotConfiguredPersonEraser;
 use App\Services\Privacy\PostHogPersonEraser;
 use App\Services\Sources\SourceContext;
+use App\Services\Telegram\Metrics\ArrayBotMetrics;
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\RedisBotMetrics;
 use App\Services\Telegram\PhoneHmac;
+use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\NullUpdateProcessor;
 use App\Telegram\Updates\UpdateProcessor;
@@ -83,6 +87,14 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PhoneHmac::class, fn (): PhoneHmac => PhoneHmac::fromConfig());
         $this->app->bind(UpdateRedactor::class, fn (): UpdateRedactor => new UpdateRedactor);
         $this->app->bind(UpdateProcessor::class, NullUpdateProcessor::class);
+
+        // The bot metrics (WP-50): one instance per application, so the array driver of the tests keeps what was counted.
+        $this->app->singleton(BotMetrics::class, fn (Application $app): BotMetrics => $app->make(Repository::class)->get('telegram.metrics.driver') === 'array'
+            ? new ArrayBotMetrics
+            : new RedisBotMetrics);
+
+        // The Bot API methods of the bot (WP-50). It holds no token: the client reads it from the configuration at each call.
+        $this->app->singleton(TelegramBot::class, fn (): TelegramBot => TelegramBot::fromConfig());
 
         // Built on each resolution, so the token and the window are read from the configuration of the moment.
         $this->app->bind(TelegramInitDataVerifier::class, fn (Application $app): TelegramInitDataVerifier => new TelegramInitDataVerifier(

@@ -4,12 +4,13 @@ namespace App\Services\Telegram;
 
 use App\Enums\SourceDriver;
 use App\Exceptions\Listings\ShareFailed;
-use App\Exceptions\TelegramException;
 use App\Models\User;
 use App\Services\Listings\PhoneMasker;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
+use App\Telegram\Client\TelegramClient;
+use App\Telegram\Client\TelegramException;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Config;
@@ -90,15 +91,15 @@ final readonly class ShareService
         $listing = $resolved->source->preview($number, $context);
 
         try {
-            $answer = $this->telegram->call(self::METHOD, $this->message($telegramId, $listing, $username, $context->locale));
+            $answer = $this->telegram->withoutRetries()->call(self::METHOD, $this->message($telegramId, $listing, $username, $context->locale));
         } catch (TelegramException $failure) {
             Log::warning('A listing share was not prepared: the Bot API failed.', ['user' => $user->id, 'listing' => $number, 'error_code' => $failure->errorCode]);
 
             throw new ShareFailed;
         }
 
-        $id = $answer['id'] ?? null;
-        $expires = $answer['expiration_date'] ?? null;
+        $id = is_array($answer) ? ($answer['id'] ?? null) : null;
+        $expires = is_array($answer) ? ($answer['expiration_date'] ?? null) : null;
 
         if (! is_string($id) || $id === '' || ! is_int($expires)) {
             Log::warning('A listing share was not prepared: the Bot API answered no id and expiry.', ['user' => $user->id, 'listing' => $number]);

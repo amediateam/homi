@@ -1,0 +1,520 @@
+<?php
+
+namespace Tests\Support\Telegram;
+
+use App\Telegram\Client\TelegramBotIdentity;
+use Closure;
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Assert;
+
+/**
+ * The Bot API of the tests (WP-50, KV-QA-003): `install()` answers `{base_url}/bot*` and `{base_url}/file/bot*`
+ * through `Http::fake()` (and fakes `Sleep`, so the client's retries cost no time), records every call as
+ * `[method, params]` — never the address, so never the token — and validates the calls that carry a text, a caption or
+ * a keyboard (`VALIDATED`) as Telegram would refuse them:
+ *
+ * - `text` at most 4 096 and `caption` at most 1 024 characters, counted after the HTML is parsed;
+ * - with `parse_mode: HTML`: only the tags Telegram allows, well nested and closed, no bare `<`, `>` or `&`;
+ * - `callback_data` at most 64 bytes; `url` and `web_app.url` buttons `https`;
+ * - a media group of two to ten items, each caption by the same rules.
+ *
+ * A refused call is answered `400 Bad Request: FakeBotApi: <reason>`, so the client throws `BadRequest` naming the
+ * reason, and the reason is kept in `violations()` (`assertNoViolations()`). Without `parse_mode` the HTML rules are not
+ * applied. The rules follow the WP-50 specification; they were not checked against the live Bot API.
+ *
+ * Answers: `answer($method, ...$answers)` queues answers for the next calls of a method (`ok()`, `tooManyRequests()`,
+ * `blocked()`, `notModified()`, `unauthorized()`, `serverError()`, `connectionFailure()`, `error()`, `file()`); after
+ * them, and for every other method, a default answer shaped as the Bot API's (`getMe` and `getWebhookInfo` from the
+ * configuration, a Message for a send or an edit, `true` otherwise).
+ */
+final class FakeBotApi
+{
+    /** The methods whose text, caption, media and keyboard are validated. */
+    public const array VALIDATED = [
+        'sendMessage', 'sendPhoto', 'sendVenue', 'sendMediaGroup', 'editMessageText', 'editMessageCaption',
+        'editMessageMedia', 'editMessageReplyMarkup',
+    ];
+
+    /** The tags Telegram's HTML allows, with the attributes each may carry. */
+    private const array TAGS = [
+        'b' => [], 'strong' => [], 'i' => [], 'em' => [], 'u' => [], 'ins' => [], 's' => [], 'strike' => [], 'del' => [],
+        'tg-spoiler' => [], 'span' => ['class'], 'a' => ['href'], 'tg-emoji' => ['emoji-id'], 'code' => ['class'],
+        'pre' => [], 'blockquote' => ['expandable'],
+    ];
+
+    /** The multipart fields that carry JSON. */
+    private const array JSON_FIELDS = [
+        'reply_markup', 'media', 'entities', 'caption_entities', 'allowed_updates', 'commands', 'scope', 'menu_button',
+        'reaction', 'link_preview_options', 'reply_parameters', 'result',
+    ];
+
+    private const string CONNECTION = 'connection';
+
+    /** @var list<array{0: string, 1: array<string, mixed>}> */
+    private array $calls = [];
+
+    /** @var list<string> */
+    private array $violations = [];
+
+    /** @var array<string, list<array{status: int, body: array<string, mixed>|string}|string>> */
+    private array $queued = [];
+
+    private int $messageId = 1000;
+
+    public static function install(): self
+    {
+        $fake = new self;
+        $base = rtrim((string) (Config::get('telegram.http.base_url') ?: 'https://api.telegram.org'), '/');
+
+        Sleep::fake();
+        Http::fake([
+            $base.'/file/bot*' => fn (Request $request): PromiseInterface => $fake->download($request),
+            $base.'/bot*' => fn (Request $request): PromiseInterface => $fake->handle($request),
+        ]);
+
+        return $fake;
+    }
+
+    /**
+     * Queues answers for the next calls of a method, in order.
+     *
+     * @param  array{status: int, body: array<string, mixed>|string}|string  ...$answers
+     */
+    public function answer(string $method, array|string ...$answers): self
+    {
+        $this->queued[$method] = [...($this->queued[$method] ?? []), ...array_values($answers)];
+
+        return $this;
+    }
+
+    /** @return array{status: int, body: array<string, mixed>} */
+    public static function ok(mixed $result = true): array
+    {
+        return ['status' => 200, 'body' => ['ok' => true, 'result' => $result]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $parameters
+     * @return array{status: int, body: array<string, mixed>}
+     */
+    public static function error(int $code, string $description, array $parameters = []): array
+    {
+        return ['status' => $code, 'body' => array_filter(['ok' => false, 'error_code' => $code, 'description' => $description, 'parameters' => $parameters], fn (mixed $value): bool => $value !== [])];
+    }
+
+    /** @return array{status: int, body: array<string, mixed>} */
+    public static function tooManyRequests(int $retryAfter): array
+    {
+        return self::error(429, "Too Many Requests: retry after {$retryAfter}", ['retry_after' => $retryAfter]);
+    }
+
+    /** @return array{status: int, body: array<string, mixed>} */
+    public static function blocked(): array
+    {
+        return self::error(403, 'Forbidden: bot was blocked by the user');
+    }
+
+    /** @return array{status: int, body: array<string, mixed>} */
+    public static function notModified(): array
+    {
+        return self::error(400, 'Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message');
+    }
+
+    /** @return array{status: int, body: array<string, mixed>} */
+    public static function unauthorized(): array
+    {
+        return self::error(401, 'Unauthorized');
+    }
+
+    /** @return array{status: int, body: array<string, mixed>} */
+    public static function serverError(): array
+    {
+        return self::error(500, 'Internal Server Error');
+    }
+
+    /** A connection failure: the client sees a `ConnectionException`. */
+    public static function connectionFailure(): string
+    {
+        return self::CONNECTION;
+    }
+
+    /** @return array{status: int, body: string} the bytes of a download */
+    public static function file(string $bytes, int $status = 200): array
+    {
+        return ['status' => $status, 'body' => $bytes];
+    }
+
+    /** @return list<array{0: string, 1: array<string, mixed>}> every call as `[method, params]`, in order */
+    public function calls(): array
+    {
+        return $this->calls;
+    }
+
+    /** @return list<string> the methods called, in order */
+    public function methods(): array
+    {
+        return array_map(fn (array $call): string => $call[0], $this->calls);
+    }
+
+    /** @return list<string> the reasons of the refused calls */
+    public function violations(): array
+    {
+        return $this->violations;
+    }
+
+    /**
+     * Asserts a call of the method was sent, with the given parameters (a subset, compared strictly) or matching the
+     * closure.
+     *
+     * @param  array<string, mixed>|(Closure(array<string, mixed>): bool)|null  $params
+     */
+    public function assertSent(string $method, array|Closure|null $params = null): void
+    {
+        foreach ($this->calls as [$called, $sent]) {
+            if ($called !== $method) {
+                continue;
+            }
+
+            if ($params === null
+                || ($params instanceof Closure && $params($sent) === true)
+                || (is_array($params) && self::subset($params, $sent))) {
+                Assert::assertTrue(true);
+
+                return;
+            }
+        }
+
+        Assert::fail("No call of {$method} matched. Calls: ".implode(', ', $this->methods()));
+    }
+
+    public function assertNotSent(string $method): void
+    {
+        Assert::assertNotContains($method, $this->methods(), "{$method} was sent.");
+    }
+
+    /**
+     * Asserts the methods were sent in this order (other calls may come between them).
+     *
+     * @param  list<string>  $methods
+     */
+    public function assertSentInOrder(array $methods): void
+    {
+        $next = 0;
+
+        foreach ($this->methods() as $called) {
+            if ($next < count($methods) && $called === $methods[$next]) {
+                $next++;
+            }
+        }
+
+        Assert::assertSame(count($methods), $next, 'Not sent in order: '.implode(', ', $methods).'. Calls: '.implode(', ', $this->methods()));
+    }
+
+    public function assertNothingSent(): void
+    {
+        Assert::assertSame([], $this->methods(), 'Bot API calls were sent.');
+    }
+
+    public function assertNoViolations(): void
+    {
+        Assert::assertSame([], $this->violations, 'FakeBotApi refused calls.');
+    }
+
+    /**
+     * The reasons Telegram would refuse a call of the method with these parameters; none for a method outside
+     * `VALIDATED`.
+     *
+     * @param  array<string, mixed>  $params
+     * @return list<string>
+     */
+    public static function violationsOf(string $method, array $params): array
+    {
+        if (! in_array($method, self::VALIDATED, true)) {
+            return [];
+        }
+
+        $html = strcasecmp((string) ($params['parse_mode'] ?? ''), 'HTML') === 0;
+        $found = [
+            ...self::textViolations('text', $params['text'] ?? null, 4096, $html),
+            ...self::textViolations('caption', $params['caption'] ?? null, 1024, $html),
+            ...self::markupViolations($params['reply_markup'] ?? null),
+        ];
+        $media = $params['media'] ?? null;
+
+        if ($method === 'sendMediaGroup') {
+            $items = is_array($media) && array_is_list($media) ? $media : [];
+
+            if (count($items) < 2 || count($items) > 10) {
+                $found[] = 'a media group has '.count($items).' items (2 to 10 allowed)';
+            }
+        } else {
+            $items = is_array($media) ? [$media] : [];
+        }
+
+        foreach ($items as $item) {
+            if (is_array($item)) {
+                $found = [...$found, ...self::textViolations('caption', $item['caption'] ?? null, 1024, strcasecmp((string) ($item['parse_mode'] ?? ''), 'HTML') === 0)];
+            }
+        }
+
+        return $found;
+    }
+
+    private function handle(Request $request): PromiseInterface
+    {
+        $method = (string) preg_replace('~^.*/~', '', parse_url($request->url(), PHP_URL_PATH) ?: '');
+        $params = self::paramsOf($request);
+        $this->calls[] = [$method, $params];
+        $refused = self::violationsOf($method, $params);
+
+        if ($refused !== []) {
+            $this->violations = [...$this->violations, ...$refused];
+
+            return Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: FakeBotApi: '.implode('; ', $refused)], 400);
+        }
+
+        return $this->respond($method, $this->next($method) ?? self::ok($this->defaultResult($method, $params)));
+    }
+
+    private function download(Request $request): PromiseInterface
+    {
+        $path = (string) preg_replace('~^.*/file/bot[^/]*/~', '', parse_url($request->url(), PHP_URL_PATH) ?: '');
+        $this->calls[] = ['downloadFile', ['file_path' => $path]];
+
+        return $this->respond('downloadFile', $this->next('downloadFile') ?? self::file('synthetic-file-bytes'));
+    }
+
+    /** @return array{status: int, body: array<string, mixed>|string}|string|null */
+    private function next(string $method): array|string|null
+    {
+        if (($this->queued[$method] ?? []) === []) {
+            return null;
+        }
+
+        return array_shift($this->queued[$method]);
+    }
+
+    /** @param  array{status: int, body: array<string, mixed>|string}|string  $answer */
+    private function respond(string $method, array|string $answer): PromiseInterface
+    {
+        if ($answer === self::CONNECTION || is_string($answer)) {
+            throw new ConnectionException("FakeBotApi: connection failure of {$method}");
+        }
+
+        return Factory::response($answer['body'], $answer['status']);
+    }
+
+    /** @param  array<string, mixed>  $params */
+    private function defaultResult(string $method, array $params): mixed
+    {
+        $message = fn (): array => array_filter([
+            'message_id' => ++$this->messageId,
+            'date' => now()->getTimestamp(),
+            'chat' => ['id' => $params['chat_id'] ?? 0, 'type' => 'private'],
+            'text' => $params['text'] ?? null,
+        ], fn (mixed $value): bool => $value !== null);
+
+        return match ($method) {
+            'getMe' => ['id' => app(TelegramBotIdentity::class)->id(), 'is_bot' => true, 'first_name' => 'HOMI test', 'username' => app(TelegramBotIdentity::class)->username()],
+            'getWebhookInfo' => [
+                'url' => (string) Config::get('telegram.webhook.url'),
+                'has_custom_certificate' => false,
+                'pending_update_count' => 0,
+                'max_connections' => Config::integer('telegram.webhook.max_connections', 40),
+                'allowed_updates' => Config::array('telegram.webhook.allowed_updates'),
+            ],
+            'sendMessage', 'sendPhoto', 'sendSticker', 'sendVenue' => $message(),
+            'editMessageText', 'editMessageCaption', 'editMessageMedia', 'editMessageReplyMarkup' => isset($params['inline_message_id']) ? true : $message(),
+            'sendMediaGroup' => array_map(fn (): array => $message(), is_array($params['media'] ?? null) ? $params['media'] : []),
+            'getFile' => ['file_id' => $params['file_id'] ?? 'file', 'file_unique_id' => 'unique', 'file_size' => 1024, 'file_path' => 'voice/file_1.oga'],
+            'getStickerSet' => ['name' => $params['name'] ?? 'set', 'title' => 'Synthetic', 'sticker_type' => 'regular', 'stickers' => []],
+            'getMyCommands' => [],
+            'getChatMenuButton' => ['type' => 'default'],
+            'getMyName' => ['name' => 'HOMI test'],
+            'getMyDescription' => ['description' => ''],
+            'getMyShortDescription' => ['short_description' => ''],
+            'savePreparedInlineMessage' => ['id' => 'prepared-'.(++$this->messageId), 'expiration_date' => now()->addHour()->getTimestamp()],
+            default => true,
+        };
+    }
+
+    /**
+     * The parameters of a request: its JSON body, or its multipart fields with the JSON fields decoded and each file
+     * as `@file:<filename>`.
+     *
+     * @return array<string, mixed>
+     */
+    private static function paramsOf(Request $request): array
+    {
+        if (! $request->isMultipart()) {
+            $data = $request->data();
+
+            return is_array($data) ? $data : [];
+        }
+
+        $params = [];
+
+        foreach ($request->data() as $part) {
+            $name = (string) ($part['name'] ?? '');
+            $contents = $part['contents'] ?? '';
+
+            if (isset($part['filename'])) {
+                $params[$name] = '@file:'.$part['filename'];
+            } elseif (in_array($name, self::JSON_FIELDS, true) && is_string($contents)) {
+                $params[$name] = json_decode($contents, true) ?? $contents;
+            } else {
+                $params[$name] = is_string($contents) ? $contents : '';
+            }
+        }
+
+        return $params;
+    }
+
+    /** @return list<string> */
+    private static function textViolations(string $field, mixed $value, int $limit, bool $html): array
+    {
+        if (! is_string($value)) {
+            return [];
+        }
+
+        $found = $html ? self::htmlViolations($field, $value) : [];
+        $visible = $html ? html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8') : $value;
+        $length = mb_strlen($visible);
+
+        if ($length > $limit) {
+            $found[] = "{$field} is {$length} characters (at most {$limit})";
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private static function htmlViolations(string $field, string $html): array
+    {
+        $found = [];
+        $open = [];
+        $offset = 0;
+        $length = strlen($html);
+
+        while ($offset < $length) {
+            $char = $html[$offset];
+
+            if ($char === '<') {
+                if (preg_match('~\G<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[a-zA-Z-]+(?:="[^"<>]*")?)*)\s*>~', $html, $tag, 0, $offset) !== 1) {
+                    $found[] = "{$field}: a bare < (write &lt;)";
+                    $offset++;
+
+                    continue;
+                }
+
+                $name = strtolower($tag[2]);
+                $offset += strlen($tag[0]);
+
+                if (! array_key_exists($name, self::TAGS)) {
+                    $found[] = "{$field}: the tag <{$name}> is not allowed";
+
+                    continue;
+                }
+
+                if ($tag[1] === '/') {
+                    $last = array_pop($open);
+
+                    if ($last !== $name) {
+                        $found[] = $last === null ? "{$field}: </{$name}> closes nothing" : "{$field}: </{$name}> closes <{$last}>";
+                    }
+
+                    continue;
+                }
+
+                preg_match_all('~([a-zA-Z-]+)(?:="([^"]*)")?~', $tag[3], $attributes, PREG_SET_ORDER);
+
+                foreach ($attributes as $attribute) {
+                    if (! in_array(strtolower($attribute[1]), self::TAGS[$name], true)) {
+                        $found[] = "{$field}: the attribute {$attribute[1]} is not allowed on <{$name}>";
+                    }
+                }
+
+                if ($name === 'span' && ! str_contains($tag[3], 'class="tg-spoiler"')) {
+                    $found[] = "{$field}: a <span> needs class=\"tg-spoiler\"";
+                }
+
+                $open[] = $name;
+
+                continue;
+            }
+
+            if ($char === '>') {
+                $found[] = "{$field}: a bare > (write &gt;)";
+            } elseif ($char === '&' && preg_match('~\G&(?:lt|gt|amp|quot|#\d+|#x[0-9a-fA-F]+);~', $html, $entity, 0, $offset) !== 1) {
+                $found[] = "{$field}: a bare & (write &amp;)";
+            }
+
+            $offset++;
+        }
+
+        foreach (array_reverse($open) as $name) {
+            $found[] = "{$field}: the tag <{$name}> is not closed";
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private static function markupViolations(mixed $markup): array
+    {
+        if (! is_array($markup)) {
+            return [];
+        }
+
+        $found = [];
+
+        foreach (['inline_keyboard', 'keyboard'] as $kind) {
+            foreach (is_array($markup[$kind] ?? null) ? $markup[$kind] : [] as $row) {
+                foreach (is_array($row) ? $row : [] as $button) {
+                    if (! is_array($button)) {
+                        continue;
+                    }
+
+                    if (isset($button['callback_data'])) {
+                        $bytes = strlen((string) $button['callback_data']);
+
+                        if ($bytes < 1 || $bytes > 64) {
+                            $found[] = "callback_data is {$bytes} bytes (1 to 64 allowed)";
+                        }
+                    }
+
+                    if (isset($button['url']) && ! str_starts_with((string) $button['url'], 'https://')) {
+                        $found[] = 'a button url is not https';
+                    }
+
+                    if (is_array($button['web_app'] ?? null) && ! str_starts_with((string) ($button['web_app']['url'] ?? ''), 'https://')) {
+                        $found[] = 'a button web_app.url is not https';
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  array<string, mixed>  $expected
+     * @param  array<string, mixed>  $actual
+     */
+    private static function subset(array $expected, array $actual): bool
+    {
+        foreach ($expected as $key => $value) {
+            if (! array_key_exists($key, $actual) || $actual[$key] !== $value) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

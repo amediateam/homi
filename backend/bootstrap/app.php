@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureAccessGranted;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RecordWebhookMetrics;
 use App\Http\Middleware\SetRequestLocale;
 use App\Services\Owner\PersonalWrites;
 use Illuminate\Auth\Middleware\Authorize;
@@ -46,7 +47,9 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
+        // RecordWebhookMetrics first, so every answer of the group is counted, the limiter's 429 too (WP-50).
         $middleware->group('hooks', [
+            RecordWebhookMetrics::class,
             ThrottleRequests::class.':telegram-webhook',
             SubstituteBindings::class,
         ]);

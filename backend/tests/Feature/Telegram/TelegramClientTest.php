@@ -1,0 +1,258 @@
+<?php
+
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\ServerError;
+use App\Telegram\Client\Exceptions\TooManyRequests;
+use App\Telegram\Client\Exceptions\TransportError;
+use App\Telegram\Client\Exceptions\Unauthorized;
+use App\Telegram\Client\TelegramClient;
+use App\Telegram\Client\TelegramException;
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+
+/*
+ * WP-50, "Unit — client and kit" rows 2, 3, 5, 7 and 8 (created under Feature: they need the HTTP fake and the
+ * container): the moved WP-43 client grown into the one Bot API client — `call()` returns `result` whatever its type,
+ * sends multipart when files are given, retries a connection error and a 5xx only, never a 429, never sleeps on one,
+ * and no text it produces holds the token. Each call counts `telegram_send_total{method,result}`.
+ */
+
+const CLIENT_TOKEN = '123456789:TEST-homi-synthetic-token';
+
+beforeEach(function (): void {
+    Sleep::fake();
+    $this->logged = new ArrayObject;
+    Event::listen(MessageLogged::class, function (MessageLogged $record): void {
+        $this->logged[] = $record->message.' '.json_encode($record->context);
+    });
+});
+
+/**
+ * Answers the Bot API with the given answers in order, then with `ok: true, result: true`.
+ *
+ * @param  list<PromiseInterface|Closure>  $answers
+ */
+function queueBotAnswers(array $answers): ArrayObject
+{
+    $queue = new ArrayObject($answers);
+
+    Http::fake(['api.telegram.org/*' => function (Request $request) use ($queue): PromiseInterface {
+        $left = $queue->getArrayCopy();
+        $next = array_shift($left);
+        $queue->exchangeArray($left);
+
+        return match (true) {
+            $next instanceof Closure => $next($request),
+            $next instanceof PromiseInterface => $next,
+            default => Factory::response(['ok' => true, 'result' => true]),
+        };
+    }]);
+
+    return $queue;
+}
+
+function botApiRequestCount(): int
+{
+    return Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'api.telegram.org'))->count();
+}
+
+it('returns the result of the answer whatever its type', function (mixed $result): void {
+    queueBotAnswers([Factory::response(['ok' => true, 'result' => $result])]);
+
+    expect(app(TelegramClient::class)->call('deleteMessage', ['chat_id' => 1, 'message_id' => 2]))->toBe($result);
+})->with([
+    'true' => [true],
+    'an object' => [['message_id' => 5]],
+    'a list' => [[['message_id' => 5], ['message_id' => 6]]],
+]);
+
+it('throws TooManyRequests on a 429 with its retry_after, sends no second request and does not sleep', function (): void {
+    queueBotAnswers([Factory::response(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 3', 'parameters' => ['retry_after' => 3]], 429)]);
+
+    expect(fn () => app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))
+        ->toThrow(fn (TooManyRequests $e) => expect($e->retryAfter())->toBe(3))
+        ->and(botApiRequestCount())->toBe(1);
+    Sleep::assertNeverSlept();
+});
+
+it('retries a 5xx: two 500s, then the result after three requests', function (): void {
+    config(['telegram.http.retries' => 2]);
+    queueBotAnswers([
+        Factory::response(['ok' => false, 'error_code' => 500, 'description' => 'Internal Server Error'], 500),
+        Factory::response(['ok' => false, 'error_code' => 500, 'description' => 'Internal Server Error'], 500),
+        Factory::response(['ok' => true, 'result' => ['message_id' => 9]]),
+    ]);
+
+    expect(app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))->toBe(['message_id' => 9])
+        ->and(botApiRequestCount())->toBe(3)
+        ->and(app(BotMetrics::class)->read('telegram_send_total'))->toBe(['method=sendMessage,result=ok' => 1]);
+});
+
+it('gives up after the retries with ServerError, and never retries without retries', function (): void {
+    config(['telegram.http.retries' => 2]);
+    $five = fn (): PromiseInterface => Factory::response(['ok' => false, 'error_code' => 502, 'description' => 'Bad Gateway'], 502);
+    queueBotAnswers([$five(), $five(), $five(), $five()]);
+
+    expect(fn () => app(TelegramClient::class)->call('getMe'))->toThrow(ServerError::class)
+        ->and(botApiRequestCount())->toBe(3)
+        ->and(fn () => app(TelegramClient::class)->withoutRetries()->call('getMe'))->toThrow(ServerError::class)
+        ->and(botApiRequestCount())->toBe(4)
+        ->and(app(BotMetrics::class)->read('telegram_send_total'))->toBe(['method=getMe,result=5xx' => 2]);
+});
+
+it('retries a connection error', function (): void {
+    config(['telegram.http.retries' => 2]);
+    $queue = queueBotAnswers([fn () => throw new ConnectionException('cURL error 28')]);
+    expect(app(TelegramClient::class)->call('getMe'))->toBeTrue()
+        ->and($queue->count())->toBe(0)
+        ->and(botApiRequestCount())->toBe(1);
+    Sleep::assertSleptTimes(1);
+});
+
+it('does not retry a 400', function (): void {
+    config(['telegram.http.retries' => 2]);
+    queueBotAnswers([Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: chat not found'], 400)]);
+    expect(fn () => app(TelegramClient::class)->call('getMe'))->toThrow(BadRequest::class)
+        ->and(Http::recorded()->count())->toBe(1);
+});
+
+it('does not retry a 401', function (): void {
+    config(['telegram.http.retries' => 2]);
+    queueBotAnswers([Factory::response(['ok' => false, 'error_code' => 401, 'description' => 'Unauthorized'], 401)]);
+    expect(fn () => app(TelegramClient::class)->call('getMe'))->toThrow(Unauthorized::class)
+        ->and(Http::recorded()->count())->toBe(1);
+});
+
+it('turns a connection failure into TransportError naming /bot***/ and never the token', function (): void {
+    config(['telegram.http.retries' => 1]);
+    queueBotAnswers([
+        fn () => throw new ConnectionException('cURL error 7: failed to connect to https://api.telegram.org/bot'.CLIENT_TOKEN.'/getMe'),
+        fn () => throw new ConnectionException('cURL error 7: failed to connect to https://api.telegram.org/bot'.CLIENT_TOKEN.'/getMe'),
+    ]);
+
+    try {
+        app(TelegramClient::class)->call('getMe');
+        $this->fail('The call did not fail.');
+    } catch (TransportError $e) {
+        expect($e->getMessage())->toContain('/bot***/')
+            ->and($e->getMessage())->not->toContain(CLIENT_TOKEN)
+            ->and($e->getMessage())->not->toContain('TEST-homi-synthetic-token')
+            ->and($e->getPrevious())->toBeNull()
+            ->and((string) $e)->not->toContain('TEST-homi-synthetic-token');
+    }
+
+    expect(app(BotMetrics::class)->read('telegram_send_total'))->toBe(['method=getMe,result=transport' => 1])
+        ->and(implode("\n", $this->logged->getArrayCopy()))->not->toContain('TEST-homi-synthetic-token');
+});
+
+it('sends multipart with the file, the caption and parse_mode when files are given', function (): void {
+    queueBotAnswers([Factory::response(['ok' => true, 'result' => ['message_id' => 3]])]);
+
+    app(TelegramClient::class)->call('sendPhoto', [
+        'chat_id' => 10_000_001,
+        'caption' => '<b>Synthetic</b> caption',
+        'parse_mode' => 'HTML',
+        'reply_markup' => ['inline_keyboard' => [[['text' => 'Open', 'callback_data' => 'open:1']]]],
+        'disable_notification' => true,
+    ], ['photo' => ['contents' => 'synthetic-jpeg-bytes', 'filename' => 'photo.jpg']]);
+
+    $request = Http::recorded()->first()[0];
+    $parts = collect($request->data())->mapWithKeys(fn (array $part): array => [$part['name'] => $part])->all();
+
+    expect($request->isMultipart())->toBeTrue()
+        ->and($request->url())->toEndWith('/sendPhoto')
+        ->and($parts['caption']['contents'])->toBe('<b>Synthetic</b> caption')
+        ->and($parts['parse_mode']['contents'])->toBe('HTML')
+        ->and($parts['chat_id']['contents'])->toBe('10000001')
+        ->and($parts['disable_notification']['contents'])->toBe('true')
+        ->and(json_decode($parts['reply_markup']['contents'], true))->toBe(['inline_keyboard' => [[['text' => 'Open', 'callback_data' => 'open:1']]]])
+        ->and($parts['photo']['contents'])->toBe('synthetic-jpeg-bytes')
+        ->and($parts['photo']['filename'])->toBe('photo.jpg');
+});
+
+it('downloads a file from /file/bot<token>/<path>, and fails without the token in the message', function (): void {
+    Http::fake(['api.telegram.org/file/*' => Http::sequence()
+        ->push('synthetic-voice-bytes')
+        ->push('not here', 404)
+        ->pushFailedConnection('cURL error 7: https://api.telegram.org/file/bot'.CLIENT_TOKEN.'/voice/file_1.oga')
+        ->pushFailedConnection('cURL error 7: https://api.telegram.org/file/bot'.CLIENT_TOKEN.'/voice/file_1.oga')
+        ->pushFailedConnection('cURL error 7: https://api.telegram.org/file/bot'.CLIENT_TOKEN.'/voice/file_1.oga')]);
+    $client = app(TelegramClient::class);
+
+    expect($client->downloadFile('voice/file_1.oga'))->toBe('synthetic-voice-bytes')
+        ->and(Http::recorded()->first()[0]->url())->toBe('https://api.telegram.org/file/bot'.CLIENT_TOKEN.'/voice/file_1.oga');
+
+    foreach ([TelegramException::class, TransportError::class] as $expected) {
+        try {
+            $client->downloadFile('voice/file_1.oga');
+            $this->fail('The download did not fail.');
+        } catch (TelegramException $e) {
+            expect($e)->toBeInstanceOf($expected)
+                ->and($e->getMessage())->not->toContain('TEST-homi-synthetic-token')
+                ->and($e->getMessage())->toContain('downloadFile');
+        }
+    }
+});
+
+it('refuses a file path that could leave the file area, before any request', function (string $path): void {
+    Http::fake();
+
+    expect(fn () => app(TelegramClient::class)->downloadFile($path))->toThrow(InvalidArgumentException::class)
+        ->and(Http::recorded())->toHaveCount(0);
+})->with(['../bot/getMe', 'voice/../../x', '/etc/passwd', 'voice/file 1.oga', 'voice/file_1.oga?x=1', 'https://evil.example/x', '']);
+
+it('reads the token at call time and keeps it out of a serialised client', function (): void {
+    $client = app(TelegramClient::class);
+    $serialized = serialize($client);
+
+    config(['telegram.bot.token' => '987654321:TEST-homi-second-synthetic']);
+    queueBotAnswers([]);
+    unserialize($serialized)->call('getMe');
+
+    expect($serialized)->not->toContain('TEST-homi-synthetic-token')
+        ->and(Http::recorded()->first()[0]->url())->toBe('https://api.telegram.org/bot987654321:TEST-homi-second-synthetic/getMe');
+});
+
+it('counts each call once by method and result, and nothing for a call that was never sent', function (): void {
+    queueBotAnswers([
+        Factory::response(['ok' => true, 'result' => true]),
+        Factory::response(['ok' => false, 'error_code' => 403, 'description' => 'Forbidden: bot was blocked by the user'], 403),
+        Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: chat not found'], 400),
+        Factory::response(['ok' => false, 'error_code' => 404, 'description' => 'Not Found'], 404),
+        Factory::response(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 1', 'parameters' => ['retry_after' => 1]], 429),
+    ]);
+    $client = app(TelegramClient::class);
+
+    foreach (range(1, 5) as $ignored) {
+        try {
+            $client->call('sendMessage', ['chat_id' => 10_000_001, 'text' => 'x']);
+        } catch (TelegramException) {
+        }
+    }
+
+    config(['telegram.bot.token' => '']);
+    expect(fn () => $client->call('sendMessage', ['chat_id' => 10_000_001, 'text' => 'x']))->toThrow(TelegramException::class, 'not sent');
+
+    expect(app(BotMetrics::class)->read('telegram_send_total'))->toBe([
+        'method=sendMessage,result=400' => 1,
+        'method=sendMessage,result=401' => 1,
+        'method=sendMessage,result=403' => 1,
+        'method=sendMessage,result=429' => 1,
+        'method=sendMessage,result=ok' => 1,
+    ]);
+});
+
+it('replaces the configured token in a description even when it is too short to look like one', function (): void {
+    config(['telegram.bot.token' => '4:ab']);
+    queueBotAnswers([Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: token 4:ab echoed'], 400)]);
+
+    expect(fn () => app(TelegramClient::class)->call('getMe'))
+        ->toThrow(fn (TelegramException $e) => expect($e->getMessage())->not->toContain('4:ab')->and($e->description)->toBe('Bad Request: token *** echoed'));
+});

@@ -6,6 +6,9 @@ use App\Casts\EncryptedJsonPayload;
 use App\Enums\TelegramUpdateStatus;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Updates\NullUpdateProcessor;
+use App\Telegram\Updates\UpdateLedger;
 use App\Telegram\Updates\UpdateProcessingFailed;
 use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRedactor;
@@ -33,9 +36,13 @@ use Throwable;
  * 5. The row becomes `done` with the payload of `UpdateRedactor::afterProcessing()` (no text, no media). A row the
  *    processor erased meanwhile is not an error.
  *
- * An exception of the processor puts the row back to `received` and is rethrown as `UpdateProcessingFailed` (scrubbed,
- * no previous); after the third, `failed()` marks the row `failed` with that message, and tells the processor. Queries run through
- * `PersonalWrites`, so a failed one is recorded with its placeholders only (its bindings hold the chat id).
+ * An exception of the processor puts the row back to `received` and is rethrown as `UpdateProcessingFailed` (its class
+ * and place only, no previous); after the third, `failed()` marks the row `failed` with that message, and tells the
+ * processor. Queries run through `PersonalWrites`, so a failed one is recorded with its placeholders only (its bindings hold the chat id).
+ *
+ * Metrics: `telegram_updates_processed_total{type,result}` once per update, after its state changed — `done` when a
+ * processor ran it, `ignored` when the null processor of this package did (nothing was done with it), `failed` when
+ * `failed()` moved the row to `failed`. A run that claims nothing counts nothing.
  */
 class ProcessTelegramUpdateJob implements ShouldQueue
 {
@@ -64,7 +71,7 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         return now()->addMinutes(self::WINDOW_MINUTES);
     }
 
-    public function handle(UpdateProcessor $processor, UpdateRedactor $redactor): void
+    public function handle(UpdateProcessor $processor, UpdateRedactor $redactor, BotMetrics $metrics): void
     {
         $row = $this->row();
 
@@ -104,11 +111,16 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             ->whereKey($row->id)
             ->where('status', TelegramUpdateStatus::Processing->value)
             ->update(['payload' => $done, 'status' => TelegramUpdateStatus::Done->value, 'processed_at' => now(), 'updated_at' => now()]));
+
+        $metrics->increment('telegram_updates_processed_total', [
+            'type' => UpdateLedger::typeLabel($row->update_type),
+            'result' => $processor instanceof NullUpdateProcessor ? 'ignored' : 'done',
+        ]);
     }
 
     /**
      * The update failed for good (its third exception, or its retry window ran out): the row becomes `failed` with the
-     * exception's class and the first 200 characters of its scrubbed message; its redacted, encrypted payload stays
+     * exception's class and place (`errorOf()`); its redacted, encrypted payload stays
      * until the prune. The processor's `failed()` runs last, and whatever it throws is swallowed and logged by class.
      */
     public function failed(?Throwable $e): void
@@ -120,13 +132,16 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         }
 
         // Only a row no other run holds: after a repeat was queued again two jobs of one row can exist, and the failure
-        // of one must not mark failed (or announce as failed) the row the other has just claimed.
+        // of one must not mark failed (or announce as failed) the row the other has just claimed. A `failed` row is not
+        // claimable either, so the metric counts each update once.
         $marked = PersonalWrites::run(fn (): int => $this->claimable(TelegramUpdate::query()->whereKey($row->id))
             ->update(['status' => TelegramUpdateStatus::Failed->value, 'error' => self::errorOf($e), 'updated_at' => now()]));
 
         if ($marked !== 1) {
             return;
         }
+
+        app(BotMetrics::class)->increment('telegram_updates_processed_total', ['type' => UpdateLedger::typeLabel($row->update_type), 'result' => 'failed']);
 
         try {
             $row->refresh();

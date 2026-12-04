@@ -100,4 +100,11 @@ return [
     // this value. At least 32 bytes, its own per environment; blank or shorter refuses every update (5xx).
     'phone_hmac_pepper' => env('PHONE_HMAC_PEPPER'),
 
+    // The bot's counters and gauges (WP-50, KV-TG-059): `redis` keeps one hash per metric, `ops:metrics:<metric>` on
+    // the default connection, for the endpoint of WP-70 and the checks of `homi-metrics`; `array` keeps them in memory
+    // and is the driver of the test runs. No env name: the driver follows APP_ENV.
+    'metrics' => [
+        'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
+    ],
+
 ];

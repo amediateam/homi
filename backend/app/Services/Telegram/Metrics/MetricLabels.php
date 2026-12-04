@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Services\Telegram\Metrics;
+
+use InvalidArgumentException;
+
+/**
+ * The storage names of the bot's metrics (WP-50, KV-INF-011): the hash key `ops:metrics:<metric>` and its field, the
+ * sorted `label=value` pairs joined by commas (`_` without labels).
+ *
+ * The guard of "never a user id or chat id as a label" (`.ai/agents/telegram-bot-engineer.md`, `25` §2 rule 7): a
+ * label name must be one of `NAMES`, and a value at most 64 characters of `A-Z a-z 0-9 _ . -` without a run of four
+ * or more digits — an HTTP status (`429`) or `5xx` passes, a Telegram id, a chat id or a phone does not. Anything else
+ * throws, so a label that would put personal data into the metrics fails its test instead of reaching Redis.
+ */
+final class MetricLabels
+{
+    /** The label names any bot metric may use. */
+    public const array NAMES = ['method', 'result', 'status', 'type'];
+
+    /** A metric name: lower-case words joined by `_`. */
+    private const string METRIC_FORMAT = '/^[a-z][a-z0-9_]{0,63}$/D';
+
+    private const string VALUE_FORMAT = '/^[A-Za-z0-9_.-]{1,64}$/D';
+
+    /** The Redis key of a metric's hash, without the connection's prefix. */
+    public static function key(string $name): string
+    {
+        if (preg_match(self::METRIC_FORMAT, $name) !== 1) {
+            throw new InvalidArgumentException('A bot metric name is lower-case words joined by underscores.');
+        }
+
+        return "ops:metrics:{$name}";
+    }
+
+    /**
+     * The hash field of a label set.
+     *
+     * @param  array<string, string>  $labels
+     */
+    public static function field(array $labels): string
+    {
+        if ($labels === []) {
+            return '_';
+        }
+
+        $pairs = [];
+
+        foreach ($labels as $label => $value) {
+            if (! in_array($label, self::NAMES, true)) {
+                throw new InvalidArgumentException("The label {$label} is not a bot metric label.");
+            }
+
+            if (preg_match(self::VALUE_FORMAT, $value) !== 1 || preg_match('/\d{4,}/', $value) === 1) {
+                throw new InvalidArgumentException("The value of the label {$label} is not a bounded name: an id or a free text is never a metric label.");
+            }
+
+            $pairs[$label] = "{$label}={$value}";
+        }
+
+        ksort($pairs);
+
+        return implode(',', $pairs);
+    }
+}

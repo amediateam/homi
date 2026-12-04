@@ -7,6 +7,7 @@ use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
+use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Support\Facades\Config;
 use InvalidArgumentException;
@@ -23,10 +24,24 @@ use RuntimeException;
  * exception (a missing token, key or pepper, a database that does not answer) is not caught: the webhook answers 5xx
  * and Telegram delivers the update again later. A failed query is rethrown by `PersonalWrites` with its placeholders
  * only, because its bindings hold Telegram ids.
+ *
+ * Counts `telegram_updates_processed_total{type,result}` with `ignored` (a type outside the list) and `duplicate` (a
+ * repeated delivery), after the decision is made; the job counts `done`, `ignored` and `failed`. The `type` label is
+ * the update's type when it is a Bot API update type (`TYPES`), else `other`: the key comes from the request body, and
+ * no request decides the labels of a metric.
  */
 final readonly class UpdateLedger
 {
-    public function __construct(private TelegramBotIdentity $bot, private UpdateRedactor $redactor) {}
+    /** The update types of the Bot API (the fields of `Update`); any other key is labelled `other`. */
+    public const array TYPES = [
+        'message', 'edited_message', 'channel_post', 'edited_channel_post', 'business_connection', 'business_message',
+        'edited_business_message', 'deleted_business_messages', 'message_reaction', 'message_reaction_count',
+        'inline_query', 'chosen_inline_result', 'callback_query', 'shipping_query', 'pre_checkout_query',
+        'purchased_paid_media', 'poll', 'poll_answer', 'my_chat_member', 'chat_member', 'chat_join_request', 'chat_boost',
+        'removed_chat_boost',
+    ];
+
+    public function __construct(private TelegramBotIdentity $bot, private UpdateRedactor $redactor, private BotMetrics $metrics) {}
 
     /**
      * @param  array<array-key, mixed>  $update  a decoded update with a positive integer `update_id`
@@ -51,6 +66,8 @@ final readonly class UpdateLedger
         $type = self::typeOf($update);
 
         if ($type === null || ! in_array($type, self::allowedTypes(), true)) {
+            $this->count($type, 'ignored');
+
             return LedgerResult::Ignored;
         }
 
@@ -71,6 +88,7 @@ final readonly class UpdateLedger
 
         if ($inserted === 0) {
             $this->requeueIfWaiting($botId, $updateId);
+            $this->count($type, 'duplicate');
 
             return LedgerResult::Duplicate;
         }
@@ -100,6 +118,17 @@ final readonly class UpdateLedger
         if ($rearmed === 1) {
             ProcessTelegramUpdateJob::dispatch($botId, $updateId)->afterCommit();
         }
+    }
+
+    /** The `type` label of an update type: the type when the Bot API knows it, else `other`. */
+    public static function typeLabel(?string $type): string
+    {
+        return $type !== null && in_array($type, self::TYPES, true) ? $type : 'other';
+    }
+
+    private function count(?string $type, string $result): void
+    {
+        $this->metrics->increment('telegram_updates_processed_total', ['type' => self::typeLabel($type), 'result' => $result]);
     }
 
     /**

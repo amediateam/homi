@@ -7,7 +7,7 @@ use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\DashboardAccess;
 use App\Models\User;
 use App\Services\Owner\PersonalWrites;
-use App\Services\Telegram\TelegramClient;
+use App\Telegram\Client\TelegramClient;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\IncomingEntry;
