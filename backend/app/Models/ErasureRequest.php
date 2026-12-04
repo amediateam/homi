@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * `App\Services\Privacy\ErasureService` and `App\Jobs\Privacy\RequestPostHogPersonDeletion`; read by
  * `App\Services\Identity\UserResolver` for the blocks that survive an erasure (DEC-116 `blocked_at`, DEC-125
  * `requests_blocked_at`) and by `App\Services\Requests\RequestAnswers` for the owners' marks that count towards its
- * warning (DEC-125 `seeker_marks`: the Unix times of the realtor or late marks of the warning's window, no owner).
+ * warning (DEC-125 `seeker_marks`: how many owners marked the subject within the warning's window, no owner).
  *
  * `posthog_pending` holds the analytics distinct ids whose PostHog deletion is not confirmed yet, encrypted with the
  * application key; it is null once PostHog took their second deletion (`posthog_first_pass_at` is the first one's
@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable $db_erased_at
  * @property CarbonImmutable|null $blocked_at
  * @property CarbonImmutable|null $requests_blocked_at
- * @property list<int>|null $seeker_marks
+ * @property int|null $seeker_marks
  * @property PostHogDeletionStatus $posthog_status
  * @property list<string>|null $posthog_pending
  * @property CarbonImmutable|null $posthog_first_pass_at
@@ -57,7 +57,7 @@ class ErasureRequest extends Model
             'db_erased_at' => 'immutable_datetime',
             'blocked_at' => 'immutable_datetime',
             'requests_blocked_at' => 'immutable_datetime',
-            'seeker_marks' => 'array',
+            'seeker_marks' => 'integer',
             'posthog_status' => PostHogDeletionStatus::class,
             'posthog_pending' => 'encrypted:array',
             'posthog_first_pass_at' => 'immutable_datetime',

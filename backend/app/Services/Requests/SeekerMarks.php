@@ -10,11 +10,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
 /**
- * The owners' realtor and late marks of a seeker as the several-owners warning counts them (WP-85, DEC-85): the marks
- * of the last `owner.requests.agent_alert.days` days, his own (`owner_seeker_blocks`, one per owner) and, since DEC-125,
- * those an erasure of his Telegram account carried over — the ledger row's `seeker_marks`, the Unix times of the marks
- * of the window at the erasure, no owner, at most `MAX_CARRIED` of the newest. An owner who marked the account before
- * its erasure and marks the new one again counts twice.
+ * The owners' realtor and late marks of a seeker as the several-owners warning counts them (WP-85, DEC-85): the owners
+ * who marked him within the last `owner.requests.agent_alert.days` days (`owner_seeker_blocks`, one per owner) and,
+ * since DEC-125, the number an erasure of his Telegram account carried over — the ledger row's `seeker_marks`, a number
+ * without owners or times, at most `MAX_CARRIED`. A carried number counts while its erasure is within the window: its
+ * marks were all made before the erasure, so it counts no longer than they would, at most one window longer. An owner
+ * who marked the account before its erasure and marks the new one again counts twice.
  */
 final class SeekerMarks
 {
@@ -26,52 +27,39 @@ final class SeekerMarks
         return $now->subDays(max(1, Config::integer('owner.requests.agent_alert.days')));
     }
 
-    /**
-     * The times of the seeker's own marks within the window, oldest first.
-     *
-     * @return list<int>
-     */
-    public static function live(int $seekerId, CarbonImmutable $now): array
+    /** How many owners marked the seeker within the window. */
+    public static function live(int $seekerId, CarbonImmutable $now): int
     {
-        $times = OwnerSeekerBlock::query()
+        return OwnerSeekerBlock::query()
             ->where('seeker_id', $seekerId)
             ->where('created_at', '>', self::windowStart($now))
-            ->orderBy('created_at')
-            ->pluck('created_at')
-            ->map(fn (mixed $at): int => CarbonImmutable::parse($at)->getTimestamp())
-            ->all();
+            ->count();
+    }
 
-        return array_values($times);
+    /** Whether a number an erasure at `$erasedAt` carried still counts. */
+    public static function stillCounts(?CarbonImmutable $erasedAt, CarbonImmutable $now): bool
+    {
+        return $erasedAt !== null && $erasedAt->greaterThan(self::windowStart($now));
     }
 
     /**
-     * The marks an erasure keeps: the lists joined (each mark is another owner's), those within the window, oldest first,
-     * at most `MAX_CARRIED` of the newest.
-     *
-     * @param  list<int>  ...$lists
-     * @return list<int>
+     * The number an erasure keeps: the seeker's own marks of the window, and the number an earlier erasure carried
+     * while it still counts, at most `MAX_CARRIED`.
      */
-    public static function keep(CarbonImmutable $now, array ...$lists): array
+    public static function keep(int $live, ?int $earlier, ?CarbonImmutable $earlierErasedAt, CarbonImmutable $now): int
     {
-        $start = self::windowStart($now)->getTimestamp();
-        $marks = array_values(array_filter(array_merge(...$lists), fn (int $at): bool => $at > $start));
-        sort($marks);
+        $carried = self::stillCounts($earlierErasedAt, $now) ? max(0, $earlier ?? 0) : 0;
 
-        return array_slice($marks, -self::MAX_CARRIED);
+        return min(self::MAX_CARRIED, max(0, $live) + $carried);
     }
 
-    /** How many marks within the window an erasure of the seeker's Telegram account carried over; 0 when none or unknown. */
+    /** How many marks an erasure of the seeker's Telegram account carried over and still count; 0 when none or unknown. */
     public static function carried(int $seekerId, CarbonImmutable $now): int
     {
         $telegramId = User::query()->whereKey($seekerId)->value('telegram_user_id');
         $hash = is_int($telegramId) ? SubjectKey::tryHashTelegramId($telegramId) : null;
+        $row = $hash === null ? null : ErasureRequest::query()->where('subject_hash', $hash)->first(['seeker_marks', 'db_erased_at']);
 
-        if ($hash === null) {
-            return 0;
-        }
-
-        $marks = ErasureRequest::query()->where('subject_hash', $hash)->value('seeker_marks');
-
-        return is_array($marks) ? count(self::keep($now, array_values(array_filter($marks, is_int(...))))) : 0;
+        return $row !== null && self::stillCounts($row->db_erased_at, $now) ? min(self::MAX_CARRIED, max(0, $row->seeker_marks ?? 0)) : 0;
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\Requests\RequestAnswered;
 use App\Models\ContactRequest;
 use App\Models\ErasureRequest;
 use App\Models\OwnerSeekerBlock;
@@ -13,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -21,7 +23,7 @@ use Tests\Support\RequestFixtures;
 
 /*
  * DEC-125 (WP-85): an erasure of a seeker keeps what blocks his requests. The ledger row keeps the operator's block of
- * his requests and the times of the owners' realtor or late marks of the warning's window, with no owner; the same
+ * his requests and how many owners marked him a realtor or late within the warning's window, with no owner; the same
  * Telegram user signing in again gets the request block back, and the carried marks count in the several-owners
  * warning. The copy outside the database carries both, so a restore does not lose them.
  */
@@ -99,7 +101,7 @@ it('carries nothing for a seeker who was neither blocked nor marked', function (
     expect(RequestBlock::query()->count())->toBe(0);
 });
 
-it('keeps the times of the marks of the warning window only, with no owner, and joins them with the next account\'s at a second erasure', function (): void {
+it('keeps the number of the owners who marked him within the warning window, with no owner, and adds it to the next account\'s while it counts', function (): void {
     $seeker = RequestFixtures::seeker();
     carryMark($seeker, 40, 2);
     $owners = OwnerSeekerBlock::query()->pluck('owner_id')->all();
@@ -107,15 +109,32 @@ it('keeps the times of the marks of the warning window only, with no owner, and 
     app(ErasureService::class)->erase($seeker, 'bot');
 
     $row = ErasureRequest::query()->sole();
-    expect($row->seeker_marks)->toBe([now()->subDays(2)->getTimestamp()])
-        ->and(json_encode($row->getAttributes()))->not->toContain('"'.$owners[0].'"');
+    expect($row->seeker_marks)->toBe(1)
+        ->and(json_encode($row->getAttributes()))->not->toContain('"'.$owners[0].'"')->not->toContain('"'.$owners[1].'"');
 
     carrySignIn()->assertOk();
     $this->travel(1)->days();
     carryMark(carryReturning(), 0);
     app(ErasureService::class)->erase(carryReturning(), 'bot');
+    expect(ErasureRequest::query()->sole()->seeker_marks)->toBe(2);
 
-    expect(ErasureRequest::query()->sole()->seeker_marks)->toBe([now()->subDays(3)->getTimestamp(), now()->getTimestamp()]);
+    carrySignIn()->assertOk();
+    $this->travel(31)->days();
+    carryMark(carryReturning(), 0);
+    app(ErasureService::class)->erase(carryReturning(), 'bot');
+    expect(ErasureRequest::query()->sole()->seeker_marks)->toBe(1);
+});
+
+it('carries nothing for a user without a Telegram id, whose hash no first contact can meet', function (): void {
+    $user = User::factory()->create(['telegram_user_id' => null]);
+    carryMark($user, 1);
+    RequestBlock::query()->insert(['user_id' => $user->id, 'reason' => 'x', 'by' => 'ops', 'system_user' => 'app', 'created_at' => now()]);
+
+    app(ErasureService::class)->erase($user, 'operator');
+
+    $row = ErasureRequest::query()->sole();
+    expect($row->requests_blocked_at)->toBeNull()
+        ->and($row->seeker_marks)->toBeNull();
 });
 
 it('counts the carried marks in the several-owners warning and names the returning seeker', function (array $daysAgo, int $owners): void {
@@ -140,22 +159,35 @@ it('counts the carried marks in the several-owners warning and names the returni
     'three carried: warned at the first new mark only' => [[5, 3, 1], 4],
 ]);
 
-it('does not count carried marks that left the window', function (): void {
+it('stops counting the carried number once the window after the erasure has passed, and the purge clears it then', function (): void {
     $seeker = RequestFixtures::seeker();
-    carryMark($seeker, 29, 29);
+    carryMark($seeker, 1, 1);
     app(ErasureService::class)->erase($seeker, 'bot');
     carrySignIn()->assertOk();
-    $this->travel(2)->days();
+    $this->travel(31)->days();
     $logged = carryWarnings();
     $request = ContactRequest::factory()->on($this->listing)->create(['seeker_id' => carryReturning()->id]);
 
     Sanctum::actingAs($this->owner, ['app:read', 'app:write']);
     $this->postJson("/api/v1/owner/requests/{$request->id}/answer", ['action' => 'reason_agent'])->assertOk();
+    $this->artisan('privacy:purge-operational')->assertSuccessful();
 
-    expect($logged->getArrayCopy())->toBe([]);
+    expect($logged->getArrayCopy())->toBe([])
+        ->and(ErasureRequest::query()->sole()->seeker_marks)->toBeNull();
 });
 
-it('writes the request block and the marks into the copy outside the database as times, and puts them back on a replay after a restore', function (): void {
+it('keeps the owner\'s answer and its event when the warning cannot be checked', function (): void {
+    Event::fake([RequestAnswered::class]);
+    $request = ContactRequest::factory()->on($this->listing)->create(['seeker_id' => RequestFixtures::seeker()->id]);
+    Schema::drop('erasure_requests');
+
+    Sanctum::actingAs($this->owner, ['app:read', 'app:write']);
+    $this->postJson("/api/v1/owner/requests/{$request->id}/answer", ['action' => 'reason_agent'])->assertOk();
+
+    Event::assertDispatched(RequestAnswered::class);
+});
+
+it('writes the request block and the number of marks into the copy outside the database, and puts them back on a replay after a restore', function (): void {
     $seeker = RequestFixtures::seeker();
     carryMark($seeker, 1);
     $this->artisan('requests:block', ['user' => (string) $seeker->id, '--by' => 'ops', '--reason' => 'harvests numbers'])->assertSuccessful();
@@ -166,34 +198,42 @@ it('writes the request block and the marks into the copy outside the database as
     $disk = Storage::disk('erasure-ledger');
     $object = json_decode((string) $disk->get($disk->allFiles()[0]), true);
     expect($object['requests_blocked'])->toBeTrue()
-        ->and($object['marks'])->toBe([now()->subDay()->format('Y-m-d\TH:i:s\Z')]);
+        ->and($object['marks'])->toBe(1);
 
     ErasureRequest::query()->delete();
     $this->artisan('privacy:replay-erasures', ['--since' => $erasedAt])->expectsOutputToContain('1 ledger rows put back')->assertSuccessful();
 
     $row = ErasureRequest::query()->sole();
     expect($row->requests_blocked_at)->not->toBeNull()
-        ->and($row->seeker_marks)->toBe([now()->subDay()->getTimestamp()]);
+        ->and($row->seeker_marks)->toBe(1);
 });
 
-it('reads a copy written before DEC-125 as not knowing the two fields, and refuses a new copy whose marks were changed', function (): void {
+it('reads a user copy written before DEC-125 as not knowing the two fields, writes an owner listing\'s without them, and refuses a user copy changed or stripped', function (string $change): void {
     $at = now()->utc()->format('Y-m-d\TH:i:s.u\Z');
     $hash = str_repeat('a', 64);
     $old = ['kind' => 'user', 'hash' => $hash, 'mode' => 'delete', 'blocked' => false, 'at' => $at, 'key_id' => (string) SubjectKey::keyId()];
     $old['mac'] = SubjectKey::sign([$old['kind'], $old['hash'], $old['mode'], 'false', $old['at'], $old['key_id']]);
-    Storage::disk('erasure-ledger')->put(config('erasure.ledger_path').'/'.now()->format('Y-m-d').'/old.json', json_encode($old, JSON_THROW_ON_ERROR));
+    $disk = Storage::disk('erasure-ledger');
+    $disk->put(config('erasure.ledger_path').'/'.now()->format('Y-m-d').'/old.json', json_encode($old, JSON_THROW_ON_ERROR));
     $ledger = app(ErasureLedger::class);
-    $ledger->record(ErasureLedger::KIND_USER, str_repeat('b', 64), ErasureLedger::MODE_DELETE, false, null, true, [now()->getTimestamp()]);
+    $ledger->record(ErasureLedger::KIND_USER, str_repeat('b', 64), ErasureLedger::MODE_DELETE, false, null, true, 2);
+    $ledger->record(ErasureLedger::KIND_OWNER_LISTING, str_repeat('c', 64), ErasureLedger::MODE_PURGE);
     $read = $ledger->since(now()->subMinute());
 
     expect(collect($read['entries'])->firstWhere('hash', $hash))->toMatchArray(['requests_blocked' => null, 'marks' => null])
-        ->and(collect($read['entries'])->firstWhere('hash', str_repeat('b', 64)))->toMatchArray(['requests_blocked' => true, 'marks' => [now()->getTimestamp()]]);
+        ->and(collect($read['entries'])->firstWhere('hash', str_repeat('b', 64)))->toMatchArray(['requests_blocked' => true, 'marks' => 2])
+        ->and(collect($read['entries'])->firstWhere('hash', str_repeat('c', 64)))->toMatchArray(['requests_blocked' => null, 'marks' => null]);
+    $listing = collect($disk->allFiles())->first(fn (string $file): bool => str_contains($file, 'owner_listing'));
+    expect(array_keys(json_decode((string) $disk->get($listing), true)))->toBe(['kind', 'hash', 'mode', 'blocked', 'at', 'key_id', 'mac']);
 
-    $disk = Storage::disk('erasure-ledger');
-    $new = collect($disk->allFiles())->first(fn (string $file): bool => ! str_ends_with($file, 'old.json'));
+    $new = collect($disk->allFiles())->first(fn (string $file): bool => str_contains($file, '-user-'));
     $forged = json_decode((string) $disk->get($new), true);
-    $forged['marks'] = [];
+    match ($change) {
+        'marks' => $forged['marks'] = 0,
+        'requests_blocked' => $forged['requests_blocked'] = false,
+        'stripped' => $forged = array_diff_key($forged, ['requests_blocked' => true, 'marks' => true]),
+    };
     $disk->put($new, json_encode($forged, JSON_THROW_ON_ERROR));
 
     expect($ledger->since(now()->subMinute())['unsigned'])->toBe([$new]);
-});
+})->with(['marks', 'requests_blocked', 'stripped']);

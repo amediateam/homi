@@ -62,7 +62,11 @@ return [
         'radar_hide_rules' => ['kept' => 'Kept with its radar: deleted with it (foreign key, cascade).'],
 
         // Audit and aggregates without a user link.
-        'erasure_requests' => ['kept' => 'The erasure ledger: no Telegram id; it keeps the block that survives an erasure (DEC-116) and the record of the erasure.'],
+        // The erasure ledger: no Telegram id. The row is kept — the record of the erasure and the blocks that survive it
+        // (DEC-116 `blocked_at`, DEC-125 `requests_blocked_at`) — but the number of owners' marks it carries (DEC-125)
+        // counts only within the several-owners warning's window after the erasure (owner.requests.agent_alert.days,
+        // 30), so it is cleared then.
+        'erasure_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_marks'], 'column' => 'db_erased_at', 'days' => 30, 'key' => 'id', 'executor' => $own, 'condition' => 'Only the carried number of marks; the row and its block marks are kept.']],
         'listing_marks' => ['kept' => 'An aggregate per listing number (rented), no user.'],
         'source_flag_changes' => ['kept' => 'Audit of the source driver switches: an operator name, no user data.'],
 
@@ -83,8 +87,8 @@ return [
 
         // Contact requests (WP-85).
         'contact_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_first_name', 'message', 'move_in'], 'column' => ['closed_at', 'answered_at'], 'days' => 90, 'executor' => 'requests:prune-texts', 'condition' => 'A request that is not pending, 90 days after it closed, else after its answer (owner.requests.texts_retention_days); the row keeps its status and times, texts_erased_at is set. The rows themselves go with their owner listing: owner:purge deletes them when it purges the listing, and a deleted listing takes them (foreign key, cascade).']],
-        'owner_seeker_blocks' => ['kept' => 'An owner\'s block of a seeker (DEC-85): kept while both users exist; the erasure of either removes it.'],
-        'request_blocks' => ['kept' => $whileUser],
+        'owner_seeker_blocks' => ['kept' => 'An owner\'s block of a seeker (DEC-85): kept while both users exist; the erasure of either removes it (the seeker\'s erasure keeps how many owners marked him in the ledger, DEC-125).'],
+        'request_blocks' => ['kept' => 'Kept while the user exists; the erasure removes it, and the ledger keeps the block for a returning account (DEC-125).'],
 
         // Intake (Phase 3, paused WIP).
         'sources' => ['kept' => 'The collectors\' registry: a handful of rows, no user data.'],

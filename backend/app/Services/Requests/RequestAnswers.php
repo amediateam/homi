@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The owner's answers to a request (WP-85, "The owner's answers"; BR-API-180, BR-API-181, BR-APP-090), under a shared
@@ -194,13 +195,23 @@ final readonly class RequestAnswers
     /**
      * One warning when the seeker's marks reach `owner.requests.agent_alert.owners` owners within its days, the marks an
      * erasure of his account carried over included (DEC-125, `SeekerMarks`). A returning seeker whose carried marks
-     * alone reach the threshold is warned of at his first new mark, so the warning names his new id.
+     * alone reach the threshold is warned of at his first new mark, so the warning names his new id. It runs after the
+     * answer's commit and is monitoring only: a read that fails is one warning line, never the owner's error, and the
+     * answer's own events still go. Two marks committed at the same moment can both miss or both meet the threshold
+     * (the counts are read after each commit, without a lock): a warning may then be logged twice or not at all.
      */
     private static function alertIfMarkedByMany(int $seekerId, CarbonImmutable $now): void
     {
-        $owners = max(1, Config::integer('owner.requests.agent_alert.owners'));
-        $live = count(SeekerMarks::live($seekerId, $now));
-        $carried = SeekerMarks::carried($seekerId, $now);
+        try {
+            $owners = max(1, Config::integer('owner.requests.agent_alert.owners'));
+            $live = SeekerMarks::live($seekerId, $now);
+            $carried = SeekerMarks::carried($seekerId, $now);
+        } catch (Throwable $failure) {
+            Log::warning('The several-owners warning could not be checked.', ['user_id' => $seekerId, 'exception' => $failure::class]);
+
+            return;
+        }
+
         $marked = $live + $carried;
 
         if ($marked === $owners || ($carried > 0 && $live === 1 && $marked > $owners)) {
