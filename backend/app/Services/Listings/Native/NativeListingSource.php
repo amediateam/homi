@@ -203,7 +203,7 @@ final class NativeListingSource
             $this->capped($filters->city, $cap);
         }
 
-        $medians = MedianBook::forCity($filters->city);
+        $medians = $listings->isEmpty() ? [] : MedianBook::forCity($filters->city);
         $rows = [];
 
         foreach ($listings as $listing) {
@@ -225,7 +225,9 @@ final class NativeListingSource
     }
 
     /**
-     * The listings of the numbers that answer a card, keyed by number.
+     * The listings of the numbers that answer a card, keyed by number: published once and not purged. A listing held at
+     * its first publish has a number but was never in the feed, so it answers no card (spec review of WP-86: its numbers
+     * are sequential, and its title, price and district would otherwise be read by walking them).
      *
      * @param  list<int>  $numbers
      * @return array<int, OwnerListing>
@@ -240,7 +242,7 @@ final class NativeListingSource
 
         foreach (array_chunk(array_values(array_unique($numbers)), 500) as $chunk) {
             $found = OwnerListing::query()->select(NativeRow::COLUMNS)->with('photos')->whereIn('number', $chunk)
-                ->whereIn('status', self::CARDED)->whereNull('purged_at')->get();
+                ->whereIn('status', self::CARDED)->whereNotNull('published_at')->whereNull('purged_at')->get();
 
             foreach ($found as $listing) {
                 $listings[(int) $listing->number] = $listing;

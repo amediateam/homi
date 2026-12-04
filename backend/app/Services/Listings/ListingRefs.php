@@ -79,6 +79,16 @@ final class ListingRefs
     }
 
     /**
+     * Moves the filed author of a native number to the owner's new phone key (WP-86): `PhoneWindow::accept()` calls it
+     * after a new number was stored on a listing with a number. Only a row that is filed and not retired changes: a
+     * listing never filed (held at its first publish) gets no row from it, and a retired one stays retired.
+     */
+    public function refreshNativeAuthor(int $number, AuthorKey $author): void
+    {
+        ListingRef::query()->whereKey($number)->whereNull('gone_at')->update(['author_key' => $author->key, 'author_kind' => $author->kind]);
+    }
+
+    /**
      * Retires the row of a native number whose listing was erased or purged (WP-86): no author key or kind, `gone_at`
      * now. A number without a row is left without one.
      */

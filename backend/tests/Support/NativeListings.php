@@ -12,6 +12,7 @@ use App\Services\Sources\Data\ListingPage;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
+use ArrayObject;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -102,11 +103,12 @@ final class NativeListings
     /**
      * Legacy answers a feed of the given items, already in its order, `$size` a page (cursors `p2`, `p3`, …); every
      * other path is answered from the golden fixtures. An item is `['id' => …]` plus the legacy keys of its sort:
-     * `posted_at`, `usd` (with a `price` string), `median_delta`, `center_km`.
+     * `posted_at`, `usd` (with a `price` string), `median_delta`, `center_km`. Given an `ArrayObject`, every read
+     * answers its items as they are then, so a test can change the stream between two pages.
      *
-     * @param  list<array<string, mixed>>  $items
+     * @param  list<array<string, mixed>>|ArrayObject<int, array<string, mixed>>  $items
      */
-    public static function legacyFeed(array $items, int $size = 20): void
+    public static function legacyFeed(array|ArrayObject $items, int $size = 20): void
     {
         LegacyListingsHttp::fake(function (Request $request) use ($items, $size): mixed {
             if (LegacyListingsHttp::path($request) !== '/api/feed') {
@@ -116,11 +118,12 @@ final class NativeListings
             parse_str(LegacyListingsHttp::query($request), $query);
             $cursor = $query['cursor'] ?? null;
             $page = $cursor === null ? 1 : (int) substr((string) $cursor, 1);
-            $slice = array_slice($items, ($page - 1) * $size, $size);
+            $all = $items instanceof ArrayObject ? $items->getArrayCopy() : $items;
+            $slice = array_slice($all, ($page - 1) * $size, $size);
 
             return Http::response([
                 'items' => array_map(fn (array $item): array => ['photos_preview' => [], ...$item], $slice),
-                'next_cursor' => $page * $size < count($items) ? 'p'.($page + 1) : null,
+                'next_cursor' => $page * $size < count($all) ? 'p'.($page + 1) : null,
             ]);
         });
     }

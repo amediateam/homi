@@ -13,14 +13,16 @@ use Carbon\CarbonImmutable;
  * | Sort | Key | Direction |
  * | ---- | --- | --------- |
  * | `new` | `posted.at`, else `PostedWhenParser::parse(posted.when)` (Unix seconds) | descending |
- * | `cheap`, `expensive` | `price.usd` | ascending, descending |
+ * | `cheap`, `expensive` | `price.usd`, else the dollar amount of `price.display` («$1 500») or `price.alt` («≈ $390») | ascending, descending |
  * | `deal` | `market.median_delta` | ascending |
  * | `center` | `center_km` | ascending |
  * | `ppm` | none: HOMI does not see legacy's value, and the cabinet has no sale | — |
  *
  * `null` is "no key". In `precedes()` an item without a key comes after every item with one; equal keys put the higher
- * number first, so the order is total. The merge itself (`OwnerListingMerge`) never moves a legacy item without a key
- * behind a native one: legacy placed it by a value HOMI does not see, so it keeps its place in the legacy stream.
+ * number first, so the order is total. Only in the order by `new` does the merge (`OwnerListingMerge`) keep a legacy
+ * item without a key ahead of the native items (the spec's "Cross-source order"). Legacy's previews may omit `usd`
+ * (optional in `08` §1.8) while their price text still shows the dollar amount, so the text is read before an item
+ * goes to the end of a price order (spec review of WP-86); a text without one — a price in sum only — is no key.
  */
 final class FeedSortKey
 {
@@ -28,7 +30,7 @@ final class FeedSortKey
     {
         return match ($sort) {
             ListingSort::New => self::posted($item, $now),
-            ListingSort::Cheap, ListingSort::Expensive => $item->price?->usd === null ? null : (float) $item->price->usd,
+            ListingSort::Cheap, ListingSort::Expensive => self::usd($item),
             ListingSort::Deal => $item->medianDelta,
             ListingSort::Center => $item->centerKm,
             ListingSort::Ppm => null,
@@ -52,6 +54,27 @@ final class FeedSortKey
     private static function descending(ListingSort $sort): bool
     {
         return $sort === ListingSort::New || $sort === ListingSort::Expensive;
+    }
+
+    private static function usd(ListingSummary $item): ?float
+    {
+        $price = $item->price;
+
+        if ($price === null) {
+            return null;
+        }
+
+        if ($price->usd !== null) {
+            return (float) $price->usd;
+        }
+
+        foreach ([$price->display, $price->alt] as $text) {
+            if ($text !== null && preg_match('/\$\s?(\d{1,3}(?:[ \x{00A0}\x{202F}]\d{3})+|\d+)(?!\d|[.,]\d)/u', $text, $amount) === 1) {
+                return (float) preg_replace('/\D/', '', $amount[1]);
+            }
+        }
+
+        return null;
     }
 
     private static function posted(ListingSummary $item, ?CarbonImmutable $now): ?float

@@ -9,6 +9,8 @@ use App\Models\ListingRef;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Listings\AuthorKey;
+use App\Services\Owner\OwnerPhone;
+use App\Services\Owner\PhoneWindow;
 use App\Services\Privacy\ErasureService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
@@ -169,4 +171,16 @@ it('leaves a legacy number\'s ref alone on an erase event', function (): void {
     OwnerListingErased::dispatch('01JCK5V6Q4X3M0A7B8C9D0E1F2', 100201, 'purged');
 
     expect(ListingRef::query()->findOrFail(100201)->author_key)->toBe(nativeOwnerKey());
+});
+
+it('moves the filed author of a native number to the owner\'s new phone key', function (): void {
+    $user = User::factory()->create(['telegram_user_id' => 7000901]);
+    $listing = OwnerListing::factory()->for($user)->active()->withPhone('+998901234567')->create(['number' => 10000509]);
+    OwnerListingPublished::dispatch($listing->id, 10000509, 'first');
+    $listing->forceFill(['phone_window_until' => now()->addMinutes(5)])->save();
+
+    expect(app(PhoneWindow::class)->accept(7000901, 7000901, OwnerPhone::fromContact('+998 93 846 27 15') ?? throw new LogicException)?->id)->toBe($listing->id);
+
+    expect(ListingRef::query()->findOrFail(10000509)->author_key)->toBe(nativeOwnerKey('+998938462715'))
+        ->and($listing->fresh()?->phone_author_key)->toBe(nativeOwnerKey('+998938462715'));
 });

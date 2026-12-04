@@ -9,6 +9,7 @@ use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Sources\Data\GeoPoint;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyFeedCursor;
+use ArrayObject;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
@@ -146,16 +147,34 @@ it('holds the natives back while the legacy slice runs out before the legacy str
         ->and(NativeListings::walk(ListingSort::Cheap, 10)['numbers'])->toBe($expected);
 });
 
-it('keeps a legacy item without a key in its legacy place', function (): void {
+it('puts a native item before a legacy item without a key outside the order by new: such an item sorts last', function (ListingSort $sort, int $first): void {
     NativeListings::publish(['number' => 10000201, 'price' => 200, 'price_usd' => 200]);
     NativeListings::legacyFeed([
-        NativeListings::legacyItem(100201, ListingSort::Cheap, 100),
-        NativeListings::legacyItem(100202, ListingSort::Cheap, null),
-        NativeListings::legacyItem(100203, ListingSort::Cheap, 300),
+        NativeListings::legacyItem(100201, $sort, $first),
+        NativeListings::legacyItem(100202, $sort, null),
+        NativeListings::legacyItem(100203, $sort, null),
     ]);
 
-    expect(NativeListings::numbers(NativeListings::page(ListingSort::Cheap)->items))->toBe([100201, 100202, 10000201, 100203]);
-});
+    expect(NativeListings::numbers(NativeListings::page($sort)->items))->toBe([100201, 10000201, 100202, 100203]);
+})->with([
+    'cheap' => [ListingSort::Cheap, 100],
+    'expensive' => [ListingSort::Expensive, 300],
+]);
+
+it('reads the dollar amount of the price text when legacy omits usd', function (string $price, array $order): void {
+    NativeListings::publish(['number' => 10000201, 'price' => 300, 'price_usd' => 300]);
+    NativeListings::legacyFeed([
+        ['id' => 100201, 'price' => '$250/мес'],
+        ['id' => 100202, 'price' => $price],
+    ]);
+
+    expect(NativeListings::numbers(NativeListings::page(ListingSort::Cheap)->items))->toBe($order);
+})->with([
+    'the display' => ['$1 500/мес', [100201, 10000201, 100202]],
+    'the alt' => ['3,5 млн сум/мес (≈ $280)', [100201, 100202, 10000201]],
+    'below the native' => ['$280/мес', [100201, 100202, 10000201]],
+    'no dollar amount' => ['договорная', [100201, 10000201, 100202]],
+]);
 
 it('keeps a legacy item without a posting time before every native item in the order by new', function (): void {
     NativeListings::publish(['number' => 10000201, 'published_at' => now()->subMinute()]);
@@ -256,3 +275,29 @@ it('presents a native feed item as a preview of the card', function (): void {
         ->and($item->ownerVerified)->toBeTrue()
         ->and($item->location?->lat)->toBe($listing->shown_location?->lat);
 });
+
+it('repeats and skips no legacy item when the first legacy page changes after a page that took a native item', function (array $arrived, array $left): void {
+    NativeListings::publish(['number' => 10000201, 'published_at' => now()->subMinutes(35)]);
+    $stream = fn (array $ids): array => array_map(fn (int $id): array => NativeListings::legacyItem($id, ListingSort::New, now()->subMinutes(10 * ($id - 100400))->getTimestamp()), $ids);
+    $items = new ArrayObject($stream(range(100401, 100440)));
+    NativeListings::legacyFeed($items);
+
+    $first = NativeListings::page(ListingSort::New, null, 20);
+    expect(NativeListings::numbers($first->items))->toBe([100401, 100402, 100403, 10000201, ...range(100404, 100419)]);
+
+    $items->exchangeArray([
+        ...array_map(fn (int $id): array => NativeListings::legacyItem($id, ListingSort::New, now()->getTimestamp()), $arrived),
+        ...$stream(array_values(array_diff(range(100401, 100440), $left))),
+    ]);
+    $rest = [];
+
+    for ($cursor = $first->nextCursor; $cursor !== null; $cursor = $page->nextCursor) {
+        $page = NativeListings::page(ListingSort::New, $cursor, 20);
+        $rest = [...$rest, ...NativeListings::numbers($page->items)];
+    }
+
+    expect($rest)->toBe(array_values(array_diff(range(100420, 100440), $left)));
+})->with([
+    'three arrived at the top' => [[100501, 100502, 100503], []],
+    'two left above the cut' => [[], [100405, 100410]],
+]);

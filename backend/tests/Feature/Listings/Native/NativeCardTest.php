@@ -91,6 +91,16 @@ it('shows the owner\'s own sum of a listing priced in UZS', function (): void {
         ->and(nativeCard(10000301, 'ru', 'USD')->preview->price?->alt)->toBe('≈ 7,0 млн сум');
 });
 
+it('writes an area with at most one decimal, rounded first', function (string $area, string $title): void {
+    NativeListings::publish(['number' => 10000305, 'rooms' => 2, 'area_m2' => $area]);
+
+    expect(nativeCard(10000305)->preview->title)->toBe($title);
+})->with([
+    'just below a whole' => ['54.96', '2-комн. квартира, 55 м²'],
+    'one decimal' => ['54.5', '2-комн. квартира, 54,5 м²'],
+    'two decimals' => ['54.44', '2-комн. квартира, 54,4 м²'],
+]);
+
 it('names a room, a five-room flat and the facts', function (): void {
     NativeListings::publish(['number' => 10000301, 'room' => true, 'rooms' => null, 'area_m2' => '18']);
     NativeListings::publish(['number' => 10000302, 'rooms' => 5, 'area_m2' => '120', 'tenants' => ['family', 'girls'], 'pets' => true]);
@@ -218,18 +228,20 @@ it('answers the unlisted card of a listing out of the feed', function (array $co
     'removed' => [['status' => OwnerListingStatus::Removed]],
 ]);
 
-it('answers 404 not_found for a purged, a draft or an unknown native number, and meta.source native for a card', function (): void {
+it('answers 404 not_found for a purged, a draft, a never published or an unknown native number, and meta.source native for a card', function (): void {
     $user = User::factory()->create();
     NativeListings::publish(['number' => 10000301]);
     NativeListings::publish(['number' => 10000302, 'purged_at' => now()]);
     OwnerListing::factory()->filled()->create(['number' => 10000303, 'status' => OwnerListingStatus::Draft]);
+    OwnerListing::factory()->active()->create(['number' => 10000304, 'status' => OwnerListingStatus::Paused, 'held_at' => now(), 'published_at' => null]);
     Sanctum::actingAs($user, ['app:read']);
 
     $this->getJson('/api/v1/listings/10000301')->assertOk()->assertJsonPath('meta.source', 'native')->assertJsonPath('data.origin', 'native');
     $this->getJson('/api/v1/listings/10000301?preview=1')->assertOk()->assertJsonPath('meta.source', 'native');
 
-    foreach ([10000302, 10000303, 10000399] as $number) {
+    foreach ([10000302, 10000303, 10000304, 10000399] as $number) {
         $this->getJson("/api/v1/listings/{$number}")->assertNotFound()->assertJsonPath('code', 'not_found');
+        $this->getJson("/api/v1/listings/{$number}?preview=1")->assertNotFound()->assertJsonPath('code', 'not_found');
     }
 });
 

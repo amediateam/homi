@@ -201,15 +201,27 @@ final class LegacyListingSource implements ListingSource
 
         for ($read = 0; ; $read++) {
             ['items' => $page, 'next_cursor' => $next] = $this->feedPage($query, $at->legacy, $context);
+            $position = self::after($page, $at->anchor);
+
+            if ($position === null && $at->anchor !== null && $next !== null) {
+                $following = $this->feedPage($query, $next, $context);
+                $position = self::after($following['items'], $at->anchor);
+
+                if ($position !== null) {
+                    $at = new LegacyFeedCursor($next, $position);
+                    ['items' => $page, 'next_cursor' => $next] = $following;
+                }
+            }
+
+            $position ??= $at->offset;
             $excluded = array_flip($this->exclusion->excluded($page, $query->filters, $context));
-            $position = $at->offset;
             $last = count($page) - 1;
 
             for (; $position < count($page) && count($items) < $limit; $position++) {
                 if (! isset($excluded[$page[$position]->number])) {
                     $items[] = $page[$position];
                     $after[] = match (true) {
-                        $position < $last => new LegacyFeedCursor($at->legacy, $position + 1),
+                        $position < $last => new LegacyFeedCursor($at->legacy, $position + 1, $page[$position]->number),
                         $next === null => null,
                         default => new LegacyFeedCursor($next, 0),
                     };
@@ -217,7 +229,7 @@ final class LegacyListingSource implements ListingSource
             }
 
             if ($position < count($page)) {
-                return new LegacyFeedSlice($items, $after, new LegacyFeedCursor($at->legacy, $position));
+                return new LegacyFeedSlice($items, $after, new LegacyFeedCursor($at->legacy, $position, $position > 0 ? $page[$position - 1]->number : null));
             }
 
             if ($next === null) {
@@ -230,6 +242,28 @@ final class LegacyListingSource implements ListingSource
 
             $at = new LegacyFeedCursor($next, 0);
         }
+    }
+
+    /**
+     * The position right after the anchor in a read page, or `null` when the page does not hold it. `feedSlice()` looks
+     * for the anchor of a partly used page there first: listings that arrived or left above the cut moved it within the
+     * page; then in the page that follows, where enough arrivals pushed it; and resumes at the cursor's position only
+     * when neither holds it (it left, or the cursor has none). So a page re-read after a change repeats nothing and,
+     * unless the anchor itself left, skips nothing (spec review of WP-86).
+     *
+     * @param  list<ListingSummary>  $page
+     */
+    private static function after(array $page, ?int $anchor): ?int
+    {
+        if ($anchor !== null) {
+            foreach ($page as $index => $item) {
+                if ($item->number === $anchor) {
+                    return $index + 1;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -45,9 +45,10 @@ use Illuminate\Support\Facades\Log;
  * The feed: page one with no native candidate is legacy's own page and cursor, so a search without owner listings
  * answers exactly as before this package; an `l1.` cursor continues the legacy stream alone. Otherwise one page reads
  * `LegacyListingSource::feedSlice()` from the cursor's legacy state and the native candidates after its native
- * position, and takes at most `limit` items: the head of the legacy slice goes first when it has no key (legacy placed
- * it by a value HOMI does not see, so it keeps its place) or when it precedes the native head (`FeedSortKey::precedes()`),
- * else the native head. A native item is taken only while the slice still has an item to compare it with, or once the
+ * position, and takes at most `limit` items: the head of the legacy slice goes first when it precedes the native head
+ * (`FeedSortKey::precedes()`: an item without a key comes last), or, in the order by `new` only, when it has no key (a
+ * legacy item with neither `posted.at` nor a `when` HOMI reads sorts as newer than every native item, so it keeps its
+ * legacy place), else the native head. A native item is taken only while the slice still has an item to compare it with, or once the
  * legacy stream has ended, so a page may be shorter than `limit`. The cursor resumes legacy after the last legacy item
  * taken (or after the slice when every item of it was taken) and the natives after the last one taken; `l1.` once the
  * natives have run out, `null` once both have. A native listing published between two pages shows only if its place is
@@ -245,7 +246,8 @@ final readonly class OwnerListingMerge implements ListingSource
     {
         $key = FeedSortKey::of($sort, $legacy, $now);
 
-        return $key === null || FeedSortKey::precedes($sort, $key, $legacy->number, $native['key'], $native['item']->number);
+        return ($key === null && $sort === ListingSort::New)
+            || FeedSortKey::precedes($sort, $key, $legacy->number, $native['key'], $native['item']->number);
     }
 
     /**

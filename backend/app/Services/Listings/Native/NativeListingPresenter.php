@@ -332,9 +332,10 @@ final class NativeListingPresenter
     /** An area with at most one decimal: `54`, `54,5` (ru, uz), `54.5` (en). */
     private static function area(float $value, string $locale): string
     {
-        $decimals = round($value, 1) === floor($value) ? 0 : 1;
+        $rounded = round($value, 1);
+        $decimals = $rounded === floor($rounded) ? 0 : 1;
 
-        return number_format($value, $decimals, $locale === 'en' ? '.' : ',', $locale === 'en' ? ',' : ' ');
+        return number_format($rounded, $decimals, $locale === 'en' ? '.' : ',', $locale === 'en' ? ',' : ' ');
     }
 
     /** A sum as legacy's alternative price writes it: millions with one decimal, from a thousand millions billions. */
