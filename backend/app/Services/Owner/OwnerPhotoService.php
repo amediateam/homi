@@ -8,11 +8,9 @@ use App\Exceptions\Owner\OwnerPhotoLimit;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Services\Media\HashedUploader;
-use App\Services\Media\StoredOriginal;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -38,15 +36,14 @@ final class OwnerPhotoService
     public function store(OwnerListing $listing, UploadedFile $file): OwnerListing
     {
         $this->assertCanAdd($listing);
-        $bytes = (string) $file->get();
-        $stored = $this->uploader->storeBytes($bytes, MediaVisibility::Private, self::MIMES);
+        $stored = $this->uploader->storeUploadedFile($file, MediaVisibility::Private, self::MIMES);
 
         try {
-            return PersonalWrites::run(fn (): OwnerListing => DB::transaction(function () use ($listing, $stored, $bytes): OwnerListing {
+            return PersonalWrites::run(fn (): OwnerListing => DB::transaction(function () use ($listing, $stored): OwnerListing {
                 $locked = $this->lockListing($listing);
                 $this->assertCanAdd($locked);
                 $this->originals->lock($stored->key);
-                $this->restoreIfDeleted($stored, $bytes);
+                $this->uploader->ensureStored($stored, MediaVisibility::Private);
 
                 $photo = new OwnerListingPhoto([
                     'position' => (int) $locked->photos()->max('position') + 1,
@@ -104,14 +101,16 @@ final class OwnerPhotoService
 
     /**
      * Deletes every photo reference of the listing inside the caller's transaction; after the commit, the originals no
-     * one else names and the public copies (destroy, erasure).
+     * one else names and the public copies (destroy, erasure). The token is read under the row's lock: a run of
+     * `PublicPhotoWriter::sync()` that stored a new one first is seen, one that comes after finds no row and deletes
+     * its own copies.
      */
     public function forget(OwnerListing $listing): void
     {
         $keys = $listing->photos()->pluck('original_path')->all();
         $listing->photos()->delete();
         $this->originals->releaseLater($keys);
-        $token = $listing->photo_token;
+        $token = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->value('photo_token');
 
         if ($token !== null) {
             DB::afterCommit(fn () => PublicPhotoWriter::deleteToken($token));
@@ -142,14 +141,6 @@ final class OwnerPhotoService
 
         if ($listing->photos()->count() >= Config::integer('owner.limits.photos')) {
             throw new OwnerPhotoLimit;
-        }
-    }
-
-    /** The object may have been deleted by a release that ran between the store and the lock: store it again. */
-    private function restoreIfDeleted(StoredOriginal $stored, string $bytes): void
-    {
-        if (! Storage::disk($stored->disk)->exists($stored->key)) {
-            $this->uploader->storeBytes($bytes, MediaVisibility::Private, self::MIMES);
         }
     }
 

@@ -5,10 +5,13 @@ namespace App\Services\Owner;
 use App\Enums\MediaVisibility;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\ImageManager;
+use Throwable;
 
 /**
  * The public copies of a published owner listing's photos (WP-84, "Photos"): `owner/<token>/<n>.jpg` (JPEG, long side
@@ -29,16 +32,84 @@ final class PublicPhotoWriter
 
     public function __construct(private readonly ImageManager $images) {}
 
-    /** Writes the copies of a listing that may show photos under a new token, else deletes them. */
+    /**
+     * Writes the copies of a listing that may show photos under a new token, else deletes them. One run per listing at a
+     * time (a cache lock): the copies are written first, then the token is stored under the row's lock only if the
+     * listing still shows photos, else the new copies go; a failure while writing deletes what was written. So no run,
+     * however it interleaves with another, a hold, a removal or an erasure, leaves copies under a token no row names.
+     */
     public function sync(OwnerListing $listing): void
     {
-        if (! $listing->showsPhotos()) {
-            $this->delete($listing);
+        $id = $listing->id;
 
-            return;
+        Cache::lock('owner-public-photos:'.$id, 300)->block(60, function () use ($id): void {
+            $listing = OwnerListing::query()->find($id);
+
+            if ($listing === null) {
+                return;
+            }
+
+            if (! $listing->showsPhotos()) {
+                $this->delete($listing);
+
+                return;
+            }
+
+            $token = self::token();
+
+            try {
+                $this->write($listing, $token);
+            } catch (Throwable $e) {
+                self::deleteToken($token);
+
+                throw $e;
+            }
+
+            $previous = PersonalWrites::run(fn (): string|false|null => DB::transaction(function () use ($id, $token): string|false|null {
+                $locked = OwnerListing::query()->whereKey($id)->lockForUpdate()->first();
+
+                if ($locked === null || ! $locked->showsPhotos()) {
+                    return false;
+                }
+
+                $previous = $locked->photo_token;
+                $locked->forceFill(['photo_token' => $token])->save();
+
+                return $previous;
+            }));
+
+            if ($previous === false) {
+                self::deleteToken($token);
+            } elseif ($previous !== null && $previous !== $token) {
+                self::deleteToken($previous);
+            }
+        });
+    }
+
+    /** Deletes the copies of a listing that does not show photos, and forgets their token, under the row's lock. */
+    public function delete(OwnerListing $listing): void
+    {
+        $previous = PersonalWrites::run(fn (): ?string => DB::transaction(function () use ($listing): ?string {
+            $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->first();
+
+            if ($locked === null || $locked->photo_token === null || $locked->showsPhotos()) {
+                return null;
+            }
+
+            $token = $locked->photo_token;
+            $locked->forceFill(['photo_token' => null])->save();
+
+            return $token;
+        }));
+
+        if ($previous !== null) {
+            self::deleteToken($previous);
         }
+    }
 
-        $token = self::token();
+    /** The large and the small copy of every photo whose original is there, under `owner/<token>/`. */
+    private function write(OwnerListing $listing, string $token): void
+    {
         $public = Storage::disk(MediaVisibility::Public->disk());
         $private = Storage::disk(MediaVisibility::Private->disk());
 
@@ -54,26 +125,6 @@ final class PublicPhotoWriter
                 $public->put("owner/{$token}/{$photo->position}{$suffix}", $copy, ['visibility' => 'public', 'ContentType' => 'image/jpeg']);
             }
         }
-
-        $previous = $listing->photo_token;
-        PersonalWrites::run(fn () => $listing->forceFill(['photo_token' => $token])->save());
-
-        if ($previous !== null && $previous !== $token) {
-            $public->deleteDirectory("owner/{$previous}");
-        }
-    }
-
-    /** Deletes the copies at once and forgets their token. */
-    public function delete(OwnerListing $listing): void
-    {
-        $previous = $listing->photo_token;
-
-        if ($previous === null) {
-            return;
-        }
-
-        PersonalWrites::run(fn () => $listing->forceFill(['photo_token' => null])->save());
-        self::deleteToken($previous);
     }
 
     /** Deletes the copies of one token (the listing row may be gone already). */

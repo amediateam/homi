@@ -72,6 +72,13 @@ final class OwnerListingService
                 return [$untouched, false];
             }
 
+            $open = OwnerListing::query()->whereBelongsTo($user)->where('status', OwnerListingStatus::Draft)
+                ->latest('updated_at')->limit(Config::integer('owner.drafts.max_open'))->get();
+
+            if ($open->count() >= Config::integer('owner.drafts.max_open')) {
+                return [$open->firstOrFail(), false];
+            }
+
             $limit = Config::integer('owner.limits.listings');
             $counted = OwnerListing::query()->whereBelongsTo($user)->whereIn('status', OwnerListing::COUNTED)->whereNull('withdrawn_at')->count();
 

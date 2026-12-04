@@ -74,16 +74,30 @@ final class HashedUploader
         $disk = $visibility->disk();
         $key = config('media.paths.originals').'/'.$sha256.'.'.$ext;
 
-        $storage = Storage::disk($disk);
-        if (! $storage->exists($key)) {
-            $storage->put($key, $encoded, [
-                'visibility' => $visibility->value,
-                'ContentType' => $mime,
-                'CacheControl' => 'public, max-age=31536000, immutable',
-            ]);
+        $stored = new StoredOriginal($sha256, $mime, $ext, $disk, $key, strlen($encoded), $image->width(), $image->height(), $encoded);
+        $this->ensureStored($stored, $visibility);
+
+        return $stored;
+    }
+
+    /**
+     * Stores the object of `$stored` again when it is missing: a release of a shared private original may delete it
+     * between the store and the caller's lock on the key (WP-84, SEC-REQ-016). The same bytes, so the same key. A
+     * private original is `private` to caches, so a temporary URL's answer is never kept by a shared cache.
+     */
+    public function ensureStored(StoredOriginal $stored, MediaVisibility $visibility): void
+    {
+        $storage = Storage::disk($stored->disk);
+
+        if ($stored->encoded === null || $storage->exists($stored->key)) {
+            return;
         }
 
-        return new StoredOriginal($sha256, $mime, $ext, $disk, $key, strlen($encoded), $image->width(), $image->height());
+        $storage->put($stored->key, $stored->encoded, [
+            'visibility' => $visibility->value,
+            'ContentType' => $stored->mime,
+            'CacheControl' => ($visibility === MediaVisibility::Private ? 'private' : 'public').', max-age=31536000, immutable',
+        ]);
     }
 
     /** Refuses a declared canvas that is unreadable or too big, before anything decodes the bytes. */

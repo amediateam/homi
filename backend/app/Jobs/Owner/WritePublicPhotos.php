@@ -13,7 +13,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * Brings the public copies of an owner listing's photos in line with its state (WP-84, "Photos"): written again under
  * a new token on publish, on the release of a hold and on every photo change of a published listing; deleted when it
  * is held or leaves the feed for good. Unique per listing until it is processed, so a change made while it runs gets
- * a run of its own; it reads the listing afresh. Its failures are mapped by `PersonalWrites` before the queue records
+ * a run of its own; it reads the listing afresh, and two runs of one listing never overlap (the writer's lock). Its failures are mapped by `PersonalWrites` before the queue records
  * them; Telescope keeps no entry of it.
  */
 class WritePublicPhotos implements ShouldBeUniqueUntilProcessing, ShouldQueue

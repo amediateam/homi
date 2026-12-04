@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Enums\MediaOwnerType;
 use App\Enums\MediaStatus;
 use App\Enums\MediaVisibility;
+use App\Services\Media\HashedUploader;
 use App\Services\Media\StoredOriginal;
+use App\Services\Owner\OwnerOriginals;
 use Carbon\CarbonImmutable;
 use Database\Factories\MediaFileFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,6 +77,11 @@ class MediaFile extends Model
     public static function recordFor(Model $actor, StoredOriginal $stored, MediaVisibility $visibility): self
     {
         return DB::transaction(function () use ($actor, $stored, $visibility): self {
+            if ($visibility === MediaVisibility::Private) {
+                app(OwnerOriginals::class)->lock($stored->key);
+                app(HashedUploader::class)->ensureStored($stored, $visibility);
+            }
+
             $media = self::fromStored($stored, $visibility, MediaOwnerType::uploaderId($actor));
             $media->attachOwner($actor);
 

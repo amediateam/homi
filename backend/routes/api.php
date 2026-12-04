@@ -153,7 +153,7 @@ Route::prefix('v1')->name('api.v1.')->middleware([SetRequestLocale::class, Answe
                     Route::put('waitlist', OwnerWaitlistController::class)->name('waitlist.update');
 
                     Route::middleware(EnsureOwnerCabinetEnabled::class)->group(function (): void {
-                        Route::post('listings', [OwnerListingController::class, 'store'])->name('listings.store');
+                        Route::post('listings', [OwnerListingController::class, 'store'])->middleware(EnsureOwnerCabinetEnabled::class.':allowlist')->name('listings.store');
                         Route::patch('listings/{id}', [OwnerListingController::class, 'update'])->whereUlid('id')->name('listings.update');
                         Route::post('listings/{id}/photos', [OwnerPhotoController::class, 'store'])->whereUlid('id')->middleware('throttle:uploads')->name('listings.photos.store');
                         Route::delete('listings/{id}/photos/{photo}', [OwnerPhotoController::class, 'destroy'])->whereUlid('id')->whereUlid('photo')->name('listings.photos.destroy');
