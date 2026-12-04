@@ -9,7 +9,6 @@ use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Sources\Data\GeoPoint;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyFeedCursor;
-use ArrayObject;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
