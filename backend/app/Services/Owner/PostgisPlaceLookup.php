@@ -31,13 +31,15 @@ final class PostgisPlaceLookup implements PlaceLookup
         return new OwnerPlace($city, $district);
     }
 
-    public function inside(GeoPoint $point, string $city): bool
+    public function inside(GeoPoint $point, ?string $city): bool
     {
-        $row = DB::selectOne(
-            'select exists (select 1 from geo_boundaries where kind = ? and ST_Covers(geom, '.self::POINT.')) as country,'
-            .' exists (select 1 from geo_boundaries where kind = ? and code = ? and ST_Covers(geom, '.self::POINT.')) as city',
-            [GeoBoundary::COUNTRY, $point->lon, $point->lat, GeoBoundary::CITY, $city, $point->lon, $point->lat],
-        );
+        $country = 'exists (select 1 from geo_boundaries where kind = ? and ST_Covers(geom, '.self::POINT.'))';
+        $row = $city === null
+            ? DB::selectOne("select {$country} as country, true as city", [GeoBoundary::COUNTRY, $point->lon, $point->lat])
+            : DB::selectOne(
+                "select {$country} as country, exists (select 1 from geo_boundaries where kind = ? and code = ? and ST_Covers(geom, ".self::POINT.')) as city',
+                [GeoBoundary::COUNTRY, $point->lon, $point->lat, GeoBoundary::CITY, $city, $point->lon, $point->lat],
+            );
 
         return is_object($row) && (bool) ($row->country ?? false) && (bool) ($row->city ?? false);
     }

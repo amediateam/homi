@@ -54,6 +54,15 @@ it('refuses a city change that leaves the stored point outside the new city', fu
         ->assertUnprocessable()->assertJsonValidationErrors(['point']);
 });
 
+it('keeps the point when the city is cleared, and then checks a moved point against the country only', function (): void {
+    $this->patchJson("/api/v1/owner/listings/{$this->draft->id}", ['city' => null])->assertOk()->assertJsonPath('data.form.city', null);
+    expect($this->draft->fresh()?->location)->not->toBeNull();
+
+    $this->patchJson("/api/v1/owner/listings/{$this->draft->id}", ['lat' => 40.78, 'lon' => 72.35])->assertOk();
+    $this->patchJson("/api/v1/owner/listings/{$this->draft->id}", ['lat' => 43.24, 'lon' => 76.89])
+        ->assertUnprocessable()->assertJsonValidationErrors(['point']);
+});
+
 it('refuses every point while no boundaries are loaded, and logs it once', function (): void {
     $this->app->instance(PlaceLookup::class, FakePlaceLookup::empty());
     $logged = [];

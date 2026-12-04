@@ -49,9 +49,9 @@ final class FakePlaceLookup implements PlaceLookup
         return new OwnerPlace($city, $city === null ? null : $this->first('district', $city, $point));
     }
 
-    public function inside(GeoPoint $point, string $city): bool
+    public function inside(GeoPoint $point, ?string $city): bool
     {
-        return $this->first('country', null, $point) !== null && $this->covers('city', $city, $point);
+        return $this->first('country', null, $point) !== null && ($city === null || $this->covers('city', $city, $point));
     }
 
     public function loaded(): bool

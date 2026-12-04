@@ -8,6 +8,7 @@ use App\Models\OwnerListingPhoto;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\ImageManager;
@@ -56,16 +57,18 @@ final class PublicPhotoWriter
             }
 
             $token = self::token();
+            $photos = $listing->photos()->get();
 
             try {
-                $this->write($listing, $token);
+                $this->write($photos, $token);
             } catch (Throwable $e) {
                 self::deleteToken($token);
 
                 throw $e;
             }
 
-            $previous = PersonalWrites::run(fn (): string|false|null => DB::transaction(function () use ($id, $token): string|false|null {
+            $set = self::signature($photos);
+            $previous = PersonalWrites::run(fn (): string|false|null => DB::transaction(function () use ($id, $token, $set): string|false|null {
                 $locked = OwnerListing::query()->whereKey($id)->lockForUpdate()->first();
 
                 if ($locked === null || ! $locked->showsPhotos()) {
@@ -73,7 +76,7 @@ final class PublicPhotoWriter
                 }
 
                 $previous = $locked->photo_token;
-                $locked->forceFill(['photo_token' => $token])->save();
+                $locked->forceFill(['photo_token' => $token, 'photo_set' => $set])->save();
 
                 return $previous;
             }));
@@ -97,7 +100,7 @@ final class PublicPhotoWriter
             }
 
             $token = $locked->photo_token;
-            $locked->forceFill(['photo_token' => null])->save();
+            $locked->forceFill(['photo_token' => null, 'photo_set' => null])->save();
 
             return $token;
         }));
@@ -107,24 +110,47 @@ final class PublicPhotoWriter
         }
     }
 
-    /** The large and the small copy of every photo whose original is there, under `owner/<token>/`. */
-    private function write(OwnerListing $listing, string $token): void
+    /**
+     * The large and the small copy of every photo under `owner/<token>/`; an original that is gone is logged with the
+     * photo's id and skipped.
+     *
+     * @param  iterable<OwnerListingPhoto>  $photos
+     */
+    private function write(iterable $photos, string $token): void
     {
         $public = Storage::disk(MediaVisibility::Public->disk());
         $private = Storage::disk(MediaVisibility::Private->disk());
 
-        foreach ($listing->photos()->get() as $photo) {
+        foreach ($photos as $photo) {
             $bytes = $private->get($photo->original_path);
 
             if ($bytes === null) {
+                Log::warning('An owner photo has no original; its public copies are skipped.', ['photo' => $photo->id]);
+
                 continue;
             }
 
-            foreach ([self::LARGE => '.jpg', self::SMALL => '.s.jpg'] as $side => $suffix) {
-                $copy = (string) $this->images->decodeBinary($bytes)->scaleDown($side, $side)->encode(new JpegEncoder(quality: 85));
-                $public->put("owner/{$token}/{$photo->position}{$suffix}", $copy, ['visibility' => 'public', 'ContentType' => 'image/jpeg']);
-            }
+            $large = $this->images->decodeBinary($bytes)->scaleDown(self::LARGE, self::LARGE);
+            $public->put("owner/{$token}/{$photo->position}.jpg", (string) $large->encode(new JpegEncoder(quality: 85)), ['visibility' => 'public', 'ContentType' => 'image/jpeg']);
+            $public->put("owner/{$token}/{$photo->position}.s.jpg", (string) $large->scaleDown(self::SMALL, self::SMALL)->encode(new JpegEncoder(quality: 85)), ['visibility' => 'public', 'ContentType' => 'image/jpeg']);
         }
+    }
+
+    /**
+     * The photos a set of copies shows, in their order: ids, positions and versions. The owner's view names the public
+     * copies only while it equals `photo_set`, so an answer never points at copies of another order or set.
+     *
+     * @param  iterable<OwnerListingPhoto>  $photos
+     */
+    public static function signature(iterable $photos): string
+    {
+        $parts = [];
+
+        foreach ($photos as $photo) {
+            $parts[] = $photo->id.':'.$photo->position.':'.$photo->version;
+        }
+
+        return hash('sha256', implode('|', $parts));
     }
 
     /** Deletes the copies of one token (the listing row may be gone already). */

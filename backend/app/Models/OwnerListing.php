@@ -33,6 +33,7 @@ use Illuminate\Support\Str;
  * @property OwnerHoldReason|null $hold_reason
  * @property string|null $withdraw_reason
  * @property string|null $photo_token
+ * @property string|null $photo_set the photos the copies under `photo_token` show (`PublicPhotoWriter::signature()`)
  * @property list<string>|null $paused_edits
  * @property CarbonImmutable|null $published_at
  * @property CarbonImmutable|null $left_feed_at
@@ -73,7 +74,7 @@ class OwnerListing extends Model
     protected $fillable = [
         'status', 'city', 'district_code', 'landmark', 'location', 'shown_location', 'room', 'rooms', 'floor',
         'floors_total', 'area_m2', 'price', 'currency', 'price_usd', 'renovation', 'furniture', 'pets', 'tenants',
-        'description', 'contact_mode', 'paused_edits', 'photo_token',
+        'description', 'contact_mode', 'paused_edits', 'photo_token', 'photo_set',
     ];
 
     protected $attributes = [

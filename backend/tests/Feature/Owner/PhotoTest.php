@@ -1,12 +1,15 @@
 <?php
 
 use App\Events\Owner\OwnerListingEdited;
+use App\Exceptions\Owner\OwnerListingLocked;
 use App\Jobs\Owner\WritePublicPhotos;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\User;
+use App\Services\Owner\OwnerPhotoService;
 use App\Services\Owner\PublicPhotoWriter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -89,7 +92,13 @@ it('writes the public copies of a published listing under a random token, 2048 a
         ->and(array_slice(getimagesizefromstring((string) $public->get("owner/{$token}/1.s.jpg")) ?: [], 0, 2))->toBe([480, 240])
         ->and(implode(' ', $public->allFiles()))->not->toContain((string) $active->number)
         ->and(PublicPhotoWriter::url((string) $token, $active->photos()->sole()))->toMatch(OWNER_PHOTO_ADDRESS)->toStartWith("https://cdn.homi.test/owner/{$token}/1.jpg")
-        ->and($response->json('data.photos.0.url'))->toContain('originals/');
+        ->and($response->json('data.photos.0.url'))->toContain('originals/')
+        ->and($this->getJson("/api/v1/owner/listings/{$active->id}")->json('data.photos.0.url'))->toMatch(OWNER_PHOTO_ADDRESS)->toStartWith("https://cdn.homi.test/owner/{$token}/1.jpg?v=");
+
+    $second = uploadOwnerPhoto($active, OwnerPhotoBytes::jpeg(seed: 9))->assertCreated();
+    expect($second->json('data.photos.0.url'))->toContain('originals/');
+    DB::table('owner_listings')->where('id', $active->id)->update(['photo_set' => 'stale']);
+    expect($this->getJson("/api/v1/owner/listings/{$active->id}")->json('data.photos.1.url'))->toContain('originals/');
 
     Event::assertDispatched(OwnerListingEdited::class, fn (OwnerListingEdited $event): bool => $event->listingId === $active->id && $event->fields === ['photos']);
 });
@@ -114,13 +123,26 @@ it('refuses an order that is not the full set once with ids', function (array $i
     $draft = OwnerListing::factory()->for($this->user)->create();
     $photos = OwnerListingPhoto::factory()->for($draft, 'listing')->count(2)->sequence(['position' => 1], ['position' => 2])->create();
     $known = $photos->pluck('id')->all();
-    $body = array_map(fn (string $id): string => $id === 'first' ? $known[0] : $id, $ids);
+    $body = array_map(fn (string $id): string => ['first' => $known[0], 'second' => $known[1]][$id] ?? $id, $ids);
 
     $this->putJson("/api/v1/owner/listings/{$draft->id}/photos/order", ['ids' => $body])->assertUnprocessable()->assertJsonValidationErrors(['ids']);
 })->with([
     'one missing' => [['first']],
     'a foreign id' => [['first', '01JF0000000000000000000099']],
+    'a repeated id' => [['first', 'first']],
+    'the set with a repeat' => [['first', 'second', 'first']],
 ]);
+
+it('deletes the stored original when the listing is refused inside the transaction', function (): void {
+    $draft = OwnerListing::factory()->for($this->user)->create();
+    $stale = $draft->fresh() ?? $draft;
+    DB::table('owner_listings')->where('id', $draft->id)->update(['status' => 'removed', 'number' => 10000991]);
+
+    expect(fn () => app(OwnerPhotoService::class)->store($stale, UploadedFile::fake()->createWithContent('p.jpg', OwnerPhotoBytes::jpeg(seed: 41))))
+        ->toThrow(OwnerListingLocked::class);
+
+    expect(Storage::disk('local')->allFiles())->toBe([])->and(OwnerListingPhoto::query()->count())->toBe(0);
+});
 
 it('deletes a photo, renumbers from 1, and releases an original no one else names', function (): void {
     $draft = OwnerListing::factory()->for($this->user)->create();

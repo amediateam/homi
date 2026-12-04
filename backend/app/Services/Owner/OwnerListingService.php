@@ -222,7 +222,7 @@ final class OwnerListingService
             return false;
         }
 
-        return $city !== null && $this->places->inside($point, $city);
+        return $this->places->inside($point, $city);
     }
 
     /** The whole USD of a price at the reference rate; null without a price or above the column's range. */
