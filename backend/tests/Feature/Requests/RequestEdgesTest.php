@@ -5,19 +5,25 @@ use App\Enums\ContactRequestStatus;
 use App\Enums\OwnerListingStatus;
 use App\Events\Requests\RequestDeclined;
 use App\Events\Requests\RequestsCancelledByRent;
+use App\Exceptions\Owner\PersonalDataWriteFailed;
 use App\Jobs\Requests\FinalizeDecline;
 use App\Models\ContactRequest;
 use App\Models\OwnerSeekerBlock;
 use App\Models\RequestBlock;
 use App\Models\User;
 use App\Services\Listings\CallLinkService;
+use App\Services\Owner\PersonalWrites;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Laravel\Telescope\EntryType;
+use Laravel\Telescope\IncomingEntry;
+use Laravel\Telescope\Telescope;
 use Tests\Support\RequestFixtures;
 
 /*
@@ -213,3 +219,56 @@ it('masks a phone number in the reason an operator types for a block', function 
     expect(RequestBlock::query()->sole()->reason)->not->toContain('901234567')
         ->and(implode("\n", $logged))->not->toContain('901234567');
 });
+
+it('releases an early refusal job until the end of the undo window instead of sending, and an undo clears the sent mark', function (): void {
+    Queue::fake();
+    Event::fake([RequestDeclined::class]);
+    $request = ContactRequest::factory()->on($this->listing)->create(['seeker_id' => $this->seeker->id]);
+
+    edgeAnswer($this, $this->owner, $request, 'decline')->assertOk();
+    $job = Queue::pushed(FinalizeDecline::class)->first()->withFakeQueueInteractions();
+    $this->travel(9)->minutes();
+    $job->handle();
+
+    Event::assertNotDispatched(RequestDeclined::class);
+    $job->assertReleased(60);
+    expect($request->fresh()?->refusal_sent_at)->toBeNull();
+
+    $request->forceFill(['refusal_sent_at' => now()])->save();
+    edgeAnswer($this, $this->owner, $request, 'undo')->assertOk();
+    expect($request->fresh()?->refusal_sent_at)->toBeNull();
+});
+
+it('keeps line breaks, emoji sequences and Uzbek letters in the texts, drops hidden characters from move_in, and replaces broken bytes', function (): void {
+    Sanctum::actingAs($this->seeker, ['app:read', 'app:write']);
+    $this->postJson('/api/v1/listings/10000001/contact-request', RequestFixtures::body($this->seeker, [
+        'move_in' => "с 1\u{200B} декабря",
+        'message' => "Oʻzbekcha ʼ\r\nсемья 👨\u{200D}👩\u{200D}👧",
+    ]))->assertCreated();
+
+    $row = ContactRequest::query()->sole();
+    expect($row->move_in)->toBe('с 1 декабря')
+        ->and($row->message)->toBe("Oʻzbekcha ʼ\r\nсемья 👨\u{200D}👩\u{200D}👧");
+});
+
+it('keeps no Telescope cache entry of a seeker\'s request times or an owner\'s response minutes', function (string $key, bool $kept): void {
+    config(['telescope.record_all' => true]);
+    $entry = IncomingEntry::make(['key' => $key, 'type' => 'hit'])->type(EntryType::CACHE);
+
+    expect(collect(Telescope::$filterUsing)->every(fn (callable $filter): bool => $filter($entry)))->toBe($kept);
+})->with([
+    'request times' => ['requests:42', false],
+    'response minutes' => ['requests:response:42', false],
+    'the store warning' => ['requests:once:store_failed', true],
+]);
+
+it('maps a failed write on the block tables to its placeholders, without the reason', function (string $table): void {
+    $pdo = new PDOException('SQLSTATE[22001]: String data, right truncated: value too long, Failing row contains (harvest +998901234567).');
+    $pdo->errorInfo = ['22001', 7, 'value too long'];
+    $failed = new QueryException('pgsql', 'insert into "'.$table.'" ("reason") values (?)', ['harvest +998901234567'], $pdo);
+
+    $mapped = PersonalWrites::map($failed);
+
+    expect($mapped)->toBeInstanceOf(PersonalDataWriteFailed::class)
+        ->and((string) $mapped)->not->toContain('998901234567');
+})->with(['owner_seeker_blocks', 'request_blocks']);

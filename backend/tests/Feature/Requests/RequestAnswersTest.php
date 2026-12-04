@@ -267,6 +267,7 @@ it('ignores the job of an answer that was undone and replaced: only the job of t
     (new FinalizeDecline($request->id, $first))->handle();
     Event::assertNotDispatched(RequestDeclined::class);
 
+    $this->travel(11)->minutes();
     (new FinalizeDecline($request->id, $second))->handle();
     Event::assertDispatchedTimes(RequestDeclined::class, 1);
     expect($second - $first)->toBe(5);
