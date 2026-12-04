@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\ErasureFixtures;
 use Tests\Support\LockFailingStore;
 use Tests\Support\RequestFixtures;
 
@@ -225,7 +226,9 @@ it('fails closed in the class too: SourceUnavailable when the store throws', fun
 });
 
 it('logs one warning with the user id when three owners mark one seeker within 30 days, and blocks nobody', function (): void {
-    config(['logging.default' => 'null']);
+    // A real subject key: the stand-in key warns once per process, so the first test of a process to hash a mark
+    // would count that warning too (order-dependent under --parallel).
+    config(['logging.default' => 'null', 'erasure.subject_key' => ErasureFixtures::KEY]);
     $warnings = [];
     Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$warnings): void {
         if ($event->level === 'warning') {
