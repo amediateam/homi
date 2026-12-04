@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-04 (WP-84 owner listings native merged as #156 `22c13ad` and #158 `3b4e4df`, env keys #154, #157; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`; intakes #150, #151)
+updated: 2026-12-04 (WP-85 contact requests merged as #161 `62380ea`, env keys #160, DEC-125 follow-up #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -222,6 +222,24 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   - **Checks on `a456accc`:** CI green (ci 5m47s, e2e 44m45s); locally SQLite 4 988 of 5 073 (84 skipped,
     `ExampleTest` only red: no Vite manifest in a worktree), PostgreSQL 5 072 of 5 073, `--testsuite=Pgsql` 84,
     PHPStan 0, `openapi:check` exit 0 (the contract did not move).
+- **WP-85 (merged as #161 `62380ea`, 2026-12-04; env keys #160; DEC-125 follow-up #162 `0bbef76`; not deployed):**
+  contact requests on native numbers. Four additive migrations (`contact_requests` with a partial unique index of one
+  open request per seeker and listing and `refusal_sent_at`, `owner_seeker_blocks`, `request_blocks`, and DEC-125's
+  `requests_blocked_at`, `seeker_marks` and an index on `db_erased_at` in `erasure_requests`).
+  - **Services (`App\Services\Requests`):** `ContactRequestService` (the ten steps; locks: the seeker's advisory lock,
+    the owner's and seeker's account rows `FOR KEY SHARE`, then the listing row), `RequestLimiter`, `SeekerFirstName`,
+    `RequestForm` (hidden characters out of the texts), `RequestAnswers` (give, decline, reason_found, reason_agent,
+    late, undo; the listing row shared-locked before the request's), `FinalizeDecline` (released while the undo
+    window is open; at most once by `refusal_sent_at`), `NativeContact::forCaller()` (the contact-mode rule and the
+    owner's blocks, also on every visit of HOMI's call page), `ResponseTime`, `SeekerMarks` (the several-owners
+    warning, carried numbers included); commands `requests:expire` (every 5 minutes), `requests:prune-texts`,
+    `requests:block|unblock`; `CancelRequestsOnRent`. The WP-80 stub bodies stay in `NativeOwnerStubs`.
+  - **DEC-125:** an erasure keeps `requests_blocked_at` and the number of owners who marked the seeker within 30 days
+    (no owner, at most 50; cleared by `privacy:purge-operational` 30 days after the erasure); a first contact of the
+    same Telegram account gets its `request_blocks` row back; the ledger's copy carries both in `user` objects.
+  - **Checks:** #161 on `5e78ec6f` and #162 on `d747ca3d`: CI green (#162 e2e on attempt 2, KI-63); locally on
+    `d747ca3d` SQLite 5 271 of 5 363 (91 skipped, `ExampleTest` only red: no Vite manifest in a worktree), PostgreSQL
+    5 362 of 5 363, `--testsuite=Pgsql` 91, PHPStan 0, `pint --test` passed, `openapi:check` exit 0.
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
