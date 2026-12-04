@@ -2,13 +2,15 @@
 
 use App\Models\SourceFlagChange;
 use App\Models\User;
+use App\Services\Sources\SourceRule;
 use App\Services\Sources\SourceSelector;
+use Laravel\Pennant\Feature;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\ContractSamples;
 
 /*
  * WP-48 (Tests): the switching procedure of part B as a dry run on a real feature — steps a, b and c and the rollback,
- * with `meta.source` of a real request for three users after each command and one audit row per command — and the
+ * with `meta.source` of a real request for four users after each command and one audit row per command — and the
  * WP-10 selector regression rerun with the real features: a `--share` reaches about its share of 1 000 users and is
  * stable per user.
  */
@@ -50,17 +52,18 @@ it('walks steps a, b and c and the rollback with the driver each user sees and o
     $users = [
         'canary' => dryRunUserWhere($feature, fn (int $bucket): bool => $bucket >= 50),
         'in the 10 % share' => dryRunUserWhere($feature, fn (int $bucket): bool => $bucket < 10),
+        'in the 50 % share only' => dryRunUserWhere($feature, fn (int $bucket): bool => $bucket >= 10 && $bucket < 50),
         'outside the 50 % share' => dryRunUserWhere($feature, fn (int $bucket): bool => $bucket >= 50),
     ];
     $canary = (string) $users['canary']->getKey();
     $steps = [
-        ['before any command', null, null, ['stub', 'stub', 'stub']],
-        ['a. named users', 'sources:set', ['driver' => 'legacy', '--user' => [$canary], '--reason' => 'WP-48 canary'], ['legacy', 'stub', 'stub']],
-        ['b. 10 %', 'sources:set', ['driver' => 'legacy', '--share' => '10', '--reason' => 'WP-48 10%'], ['legacy', 'legacy', 'stub']],
-        ['b. 50 %', 'sources:set', ['driver' => 'legacy', '--share' => '50', '--reason' => 'WP-48 50%'], ['legacy', 'legacy', 'stub']],
-        ['c. everyone', 'sources:set', ['driver' => 'legacy', '--reason' => 'WP-48 everyone'], ['legacy', 'legacy', 'legacy']],
-        ['c. cleanup', 'sources:reset', ['--share' => true, '--user' => [$canary], '--reason' => 'WP-48 cleanup'], ['legacy', 'legacy', 'legacy']],
-        ['rollback', 'sources:reset', ['--all' => true, '--reason' => 'contract errors seen'], ['stub', 'stub', 'stub']],
+        ['before any command', null, null, ['stub', 'stub', 'stub', 'stub']],
+        ['a. named users', 'sources:set', ['driver' => 'legacy', '--user' => [$canary], '--reason' => 'WP-48 canary'], ['legacy', 'stub', 'stub', 'stub']],
+        ['b. 10 %', 'sources:set', ['driver' => 'legacy', '--share' => '10', '--reason' => 'WP-48 10%'], ['legacy', 'legacy', 'stub', 'stub']],
+        ['b. 50 %', 'sources:set', ['driver' => 'legacy', '--share' => '50', '--reason' => 'WP-48 50%'], ['legacy', 'legacy', 'legacy', 'stub']],
+        ['c. everyone', 'sources:set', ['driver' => 'legacy', '--reason' => 'WP-48 everyone'], ['legacy', 'legacy', 'legacy', 'legacy']],
+        ['c. cleanup', 'sources:reset', ['--share' => true, '--user' => [$canary], '--reason' => 'WP-48 cleanup'], ['legacy', 'legacy', 'legacy', 'legacy']],
+        ['rollback', 'sources:reset', ['--all' => true, '--reason' => 'contract errors seen'], ['stub', 'stub', 'stub', 'stub']],
     ];
 
     foreach ($steps as $index => [$step, $command, $options, $expected]) {
@@ -70,7 +73,14 @@ it('walks steps a, b and c and the rollback with the driver each user sees and o
 
         expect(dryRunSources($users))->toBe(array_combine(array_keys($users), $expected), $step)
             ->and(SourceFlagChange::query()->count())->toBe($index, "{$step}: one audit row per command");
+
+        if ($step === 'c. cleanup') {
+            // Nothing but the driver for everyone is left: no share, no named user.
+            expect(SourceRule::fromStored(Feature::globally()->value($feature))->toArray())->toBe(['everyone' => 'legacy']);
+        }
     }
+
+    expect(SourceRule::fromStored(Feature::globally()->value($feature))->isEmpty())->toBeTrue();
 
     expect(SourceFlagChange::query()->orderBy('id')->get(['feature', 'actor', 'reason'])->toArray())->toBe(array_map(
         fn (array $step): array => ['feature' => $feature, 'actor' => 'operator', 'reason' => $step[2]['--reason']],

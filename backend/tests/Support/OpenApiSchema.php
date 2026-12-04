@@ -9,12 +9,16 @@ use stdClass;
 /**
  * A small validator of answers against the committed OpenAPI file (`docs/api/openapi.json`, OpenAPI 3.1; WP-48,
  * `OpenApiConformanceTest`). It reads what Scramble writes: `type` (a name or a list with `"null"`), `properties`,
- * `required`, `additionalProperties` (`{}`, a schema or absent: allowed; `false`: refused), `items`, `enum`, `const`,
- * `$ref` to `#/components/schemas/…`, `anyOf`, `oneOf` and `allOf`. Formats, patterns and lengths are not checked: the
+ * `required`, `additionalProperties`, `items`, `prefixItems`, `minItems`, `maxItems`, `enum`, `const`, `$ref` to
+ * `#/components/schemas/…`, `anyOf`, `oneOf` and `allOf`. Formats, patterns and string lengths are not checked: the
  * test proves the shape of an answer, the requests' own tests prove its values.
  *
- * A value is decoded with objects as `stdClass`, so `{}` and `[]` stay apart; `integer` accepts a whole float as
- * JSON allows (`1.0`), `number` any int or float.
+ * Strict about keys: the file is generated from the resources, which list every key they write, so a key that an
+ * object schema with `properties` does not list is drift and fails, unless the schema allows more keys with
+ * `additionalProperties` (`{}` or a schema; the envelope's `meta` does). A schema without `properties` (a free map, or
+ * a wrapper of `anyOf`) constrains no keys. This also makes `anyOf` exact: a full listing card does not fit the preview's
+ * schema. A value is decoded with objects as `stdClass`, so `{}` and `[]` stay apart; `integer` accepts a whole float
+ * as JSON allows (`1.0`), `number` any int or float.
  */
 final class OpenApiSchema
 {
@@ -25,6 +29,16 @@ final class OpenApiSchema
     private function __construct(array $document)
     {
         $this->document = $document;
+    }
+
+    /**
+     * A validator over a document given as an array (the validator's own tests).
+     *
+     * @param  array<string, mixed>  $document
+     */
+    public static function fromDocument(array $document): self
+    {
+        return new self($document);
     }
 
     public static function load(?string $path = null): self
@@ -117,7 +131,7 @@ final class OpenApiSchema
         $schema = $this->responseSchema($operation, $status);
 
         if ($schema === null) {
-            if ($status === 204 || isset($documented[(string) $status])) {
+            if (isset($documented[(string) $status])) {
                 return trim($body) === '' ? [] : ["body: {$operation} {$status} documents no body, the answer has one"];
             }
 
@@ -188,9 +202,38 @@ final class OpenApiSchema
             $errors = [...$errors, ...$this->checkObject($schema, $value, $at)];
         }
 
-        if (is_array($value) && isset($schema['items']) && is_array($schema['items'])) {
-            foreach ($value as $index => $item) {
-                $errors = [...$errors, ...$this->check($schema['items'], $item, "{$at}[{$index}]")];
+        if (is_array($value)) {
+            $errors = [...$errors, ...$this->checkList($schema, $value, $at)];
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @param  array<int|string, mixed>  $value
+     * @return list<string>
+     */
+    private function checkList(array $schema, array $value, string $at): array
+    {
+        $errors = [];
+        $prefix = array_values((array) ($schema['prefixItems'] ?? []));
+
+        if (isset($schema['minItems']) && count($value) < (int) $schema['minItems']) {
+            $errors[] = "{$at}: has ".count($value)." items, at least {$schema['minItems']} expected";
+        }
+
+        if (isset($schema['maxItems']) && count($value) > (int) $schema['maxItems']) {
+            $errors[] = "{$at}: has ".count($value)." items, at most {$schema['maxItems']} expected";
+        }
+
+        foreach (array_values($value) as $index => $item) {
+            $itemSchema = $prefix[$index] ?? ($schema['items'] ?? null);
+
+            if ($itemSchema === false) {
+                $errors[] = "{$at}[{$index}]: no item is allowed here";
+            } elseif (is_array($itemSchema)) {
+                $errors = [...$errors, ...$this->check($itemSchema, $item, "{$at}[{$index}]")];
             }
         }
 
@@ -216,7 +259,7 @@ final class OpenApiSchema
         foreach ($fields as $name => $field) {
             if (isset($properties[$name])) {
                 $errors = [...$errors, ...$this->check((array) $properties[$name], $field, "{$at}.{$name}")];
-            } elseif (($schema['additionalProperties'] ?? true) === false) {
+            } elseif ((isset($schema['properties']) && ! array_key_exists('additionalProperties', $schema)) || ($schema['additionalProperties'] ?? null) === false) {
                 $errors[] = "{$at}.{$name}: is not a property of the schema";
             } elseif (is_array($schema['additionalProperties'] ?? null) && $schema['additionalProperties'] !== []) {
                 $errors = [...$errors, ...$this->check($schema['additionalProperties'], $field, "{$at}.{$name}")];

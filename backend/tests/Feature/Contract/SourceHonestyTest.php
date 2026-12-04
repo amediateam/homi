@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\SourceFlagChange;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Laravel\Pennant\Feature;
 use Tests\Support\ContractSamples;
@@ -88,10 +89,13 @@ describe('with stubs forbidden', function (): void {
         expect(ContractSamples::contractErrors($operation, $response))->toBe([]);
     })->with(ContractSamples::flagged());
 
-    it('answers the card sample with 503 source_unavailable before the bot can send it', function (): void {
+    it('answers the card sample with 503 source_unavailable before the bot can send it, without an error report', function (): void {
+        Exceptions::fake();
+
         $response = test()->postJson('/api/v1/settings/card-sample')->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
 
         expect(ContractSamples::contractErrors('POST /settings/card-sample', $response))->toBe([]);
+        Exceptions::assertNothingReported();
     });
 
     it('finds no stub answer on a flagged GET method once the ten features run on legacy', function (array $features, string $operation, Closure $request, int $status, array $sources): void {

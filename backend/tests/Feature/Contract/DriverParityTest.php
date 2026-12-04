@@ -53,8 +53,9 @@ function parityUse(array $features, string $driver): void
 }
 
 /**
- * The raw forms of every synthetic phone number of the stub catalogue and of the golden cards (DEC-52): the
- * international, national and spaced forms a text could carry. Only masked forms may reach a card or a translation.
+ * The raw forms of every synthetic phone number of the stub catalogue and of the golden fixtures (DEC-52), whether a
+ * number field or a number written inside a text: the international, national and spaced forms a text could carry.
+ * Only masked forms may reach a card or a translation.
  *
  * @return list<string>
  */
@@ -68,8 +69,15 @@ function parityRawPhones(): array
         $decoded = is_array($decoded) ? $decoded : [];
 
         array_walk_recursive($decoded, function (mixed $value, int|string $key) use (&$numbers): void {
-            if (is_string($value) && preg_match('/^\+998(\d{9})$/', $value, $match) === 1) {
-                $numbers[$match[1]] = true;
+            if (! is_string($value)) {
+                return;
+            }
+
+            // A whole number field (`+998001234567`) or a number written inside a text (`+998 00 765 43 21`).
+            preg_match_all('/\+998[\s\-()]*(\d{2})[\s\-()]*(\d{3})[\s\-()]*(\d{2})[\s\-()]*(\d{2})(?!\d)/', $value, $matches, PREG_SET_ORDER);
+
+            foreach ($matches as $match) {
+                $numbers[$match[1].$match[2].$match[3].$match[4]] = true;
             }
         });
     }
@@ -106,7 +114,13 @@ function parityShape(mixed $shape): mixed
     return implode('|', $types);
 }
 
-dataset('parity samples', function (): array {
+/**
+ * The samples: `[features, request, status, phone-free]`, keyed by a name whose first word is the method.
+ *
+ * @return array<string, array{0: list<string>, 1: Closure(string): TestResponse, 2: int, 3: bool}>
+ */
+function paritySamples(): array
+{
     $get = fn (string $uri, string $locale = 'ru'): Closure => fn (string $driver): TestResponse => test()->getJson($uri, ['Accept-Language' => $locale]);
     $post = fn (string $uri, string $locale = 'ru'): Closure => fn (string $driver): TestResponse => test()->postJson($uri, [], ['Accept-Language' => $locale]);
     $listings = ['source.listings.feed', 'source.listings.count', 'source.listings.new', 'source.listings.flow', 'source.listings.map', 'source.listings.card'];
@@ -131,7 +145,7 @@ dataset('parity samples', function (): array {
 
         return test()->getJson('/api/v1/listings?'.PARITY_SEARCH.'&price_max=1');
     }, 200, false];
-    $samples['feed, mixed with owner listings'] = [$listings, function (string $driver): TestResponse {
+    $samples['mixed feed with owner listings'] = [$listings, function (string $driver): TestResponse {
         NativeListings::publish();
         NativeListings::publish();
         $response = test()->getJson('/api/v1/listings?'.PARITY_SEARCH);
@@ -158,7 +172,7 @@ dataset('parity samples', function (): array {
         return $response;
     }, 200, false];
 
-    $samples['map, mixed with owner listings'] = [$listings, function (string $driver): TestResponse {
+    $samples['mixed map with owner listings'] = [$listings, function (string $driver): TestResponse {
         NativeListings::publish();
 
         return test()->getJson('/api/v1/listings/map?'.PARITY_SEARCH);
@@ -178,16 +192,18 @@ dataset('parity samples', function (): array {
     $samples['card, an unknown number'] = [$listings, $get('/api/v1/listings/999404'), 404, false];
     $samples['card, en'] = [$listings, $get('/api/v1/listings/100001', 'en'), 200, true];
 
-    $contact = [...$listings, 'source.listings.contact'];
+    $contact = ['source.listings.contact', ...$listings];
     $samples['contact, a listing with a phone'] = [$contact, $post('/api/v1/listings/100001/contact'), 200, false];
     $samples['contact, link only'] = [$contact, $post('/api/v1/listings/100002/contact'), 200, false];
 
-    $translation = [...$listings, 'source.listings.translation'];
+    $translation = ['source.listings.translation', ...$listings];
     $samples['translation, uz'] = [$translation, $post('/api/v1/listings/100001/translation', 'uz'), 200, true];
     $samples['translation, en'] = [$translation, $post('/api/v1/listings/100001/translation', 'en'), 200, true];
 
     return $samples;
-});
+}
+
+dataset('parity samples', paritySamples(...));
 
 it('answers every sample with the same status and shape on every bound driver', function (array $features, Closure $request, int $status, bool $phoneFree): void {
     $drivers = app(SourceManager::class)->boundDrivers($features[0]);
@@ -237,5 +253,90 @@ it('answers a new-since count in the future with 0 without asking legacy', funct
 });
 
 it('finds the raw phone forms it looks for in the fixtures', function (): void {
-    expect(parityRawPhones())->toContain('+998001234567', '00 123 45 67', '+998000000067');
+    // The fields, and the numbers that live only inside texts: an owner description of `listing.no_phone`, the second
+    // number of a catalogue text and an owner description of the catalogue.
+    expect(parityRawPhones())->toContain('+998001234567', '00 123 45 67', '+998000000067', '00 765 43 21', '00 000 00 99', '90 123 45 67');
+});
+
+/**
+ * Which leaf paths of an answer carry a value (`true`) or only `null` and empty lists (`false`); list items collapse
+ * into `*`.
+ *
+ * @param  array<string, bool>  $paths
+ */
+function parityFilled(mixed $value, string $at, array &$paths): void
+{
+    if (is_array($value) && $value !== []) {
+        foreach ($value as $key => $item) {
+            parityFilled($item, array_is_list($value) ? "{$at}.*" : "{$at}.{$key}", $paths);
+        }
+
+        $paths[$at] = true;
+
+        return;
+    }
+
+    $paths[$at] = ($paths[$at] ?? false) || ($value !== null && $value !== []);
+}
+
+/*
+ * `JsonShape` lets `null` and an empty list fit anything, so a translator that always wrote `null` into a field would
+ * keep the shapes equal. Across all samples of a method, a field one driver fills and the other never fills must be a
+ * known gap: legacy's feed items carry no deal, type or source reference and its cards no type (WP-42,
+ * `LegacyFixtures::PREVIEW_GAPS` and `CARD_GAPS`); the legacy-only ones are fields the stub catalogue does not fill.
+ * The samples of a page mixed with owner listings count apart (`mixed`), so owner items cannot hide a legacy gap.
+ */
+const PARITY_GAPS = [
+    'feed' => [
+        'stub only' => ['.*.deal', '.*.source_ref', '.*.type'],
+        'legacy only' => ['.*.place', '.*.price.kind'],
+    ],
+    'mixed' => [
+        'stub only' => ['.*.source_ref'],
+        'legacy only' => ['.*.place'],
+    ],
+    'flow' => [
+        'stub only' => [],
+        'legacy only' => ['.options.*.filters.zones'],
+    ],
+    'card' => [
+        'stub only' => ['.type'],
+        'legacy only' => [
+            '.comparison.near_class', '.comparison.note', '.comparison.place_value', '.comparison.radius_km', '.nearby.*.note',
+            '.offers.*.url', '.owner.description', '.owner.response_minutes', '.price_history.*.text', '.status_text',
+        ],
+    ],
+];
+
+it('fills on each driver every field the other fills, across the samples of a method, but the known gaps', function (): void {
+    $filled = [];
+
+    foreach (paritySamples() as $name => [$features, $request, $status]) {
+        if ($status >= 300) {
+            continue;
+        }
+
+        $method = (string) strtok($name, ' ,');
+
+        foreach (['stub', 'legacy'] as $driver) {
+            LegacyListingsHttp::answer(null);
+            parityUse($features, $driver);
+            $filled[$method][$driver] ??= [];
+            parityFilled($request($driver)->assertStatus($status)->json('data'), '', $filled[$method][$driver]);
+        }
+    }
+
+    $oneSided = [];
+
+    foreach ($filled as $method => $drivers) {
+        foreach (['stub only' => ['stub', 'legacy'], 'legacy only' => ['legacy', 'stub']] as $side => [$has, $lacks]) {
+            $paths = array_keys(array_filter($drivers[$has], fn (bool $value, string $path): bool => $value && ($drivers[$lacks][$path] ?? null) === false, ARRAY_FILTER_USE_BOTH));
+            sort($paths);
+            $oneSided[$method][$side] = $paths;
+        }
+    }
+
+    foreach ($oneSided as $method => $sides) {
+        expect($sides)->toBe(PARITY_GAPS[$method] ?? ['stub only' => [], 'legacy only' => []], $method);
+    }
 });

@@ -242,12 +242,18 @@ two media types of the contract change (below), so `openapi.json` and the genera
   them); the validator is `Tests\Support\OpenApiSchema`.
 - **Parity compares JSON's types.** `int` and `float` are one JSON `number`: a page of whole areas on one driver and a
   fractional one on another is the same shape, as `openapi.json` types both `number`; an `integer` field that carries
-  a fraction is caught per driver by `OpenApiConformanceTest`. An empty list fits any list in `JsonShape`, so the
-  narrow flow sample asserts that its widen options are there. The phone check covers the international, national
-  and spaced forms of every synthetic number of the stub catalogue and the golden fixtures.
+  a fraction is caught per driver by `OpenApiConformanceTest`. `null` and an empty list fit anything in `JsonShape`,
+  so one more test collects, across all samples of a method, the fields one driver fills and the other never fills,
+  and holds them to a list of known gaps (legacy's feed items carry no deal, type or source reference, its cards no
+  type; ten card fields, two feed fields and the flow's zones are filled by legacy only, because the stub catalogue
+  leaves them empty); the narrow flow sample also asserts that its widen options are there. The phone check covers
+  the international, national and spaced forms of every synthetic number of the stub catalogue and the golden
+  fixtures, number fields and numbers written inside texts alike.
 - **Every method, not 41.** `OpenApiConformanceTest` samples all 65 operations of `openapi.json` (the flagged ones once
   per bound driver, a page mixed with owner listings and an owner listing's card among them) and fails when one has no
-  sample. Error answers: `401` from every method that documents it, and one sample per error code class
+  sample. The validator is strict about keys: a key that an object schema with `properties` does not list fails, so
+  `anyOf` of the card is exact (a full card does not pass as a preview); `OpenApiSchemaTest` checks the validator on
+  hand-made schemas. Error answers: `401` from every method that documents it, and one sample per error code class
   (`access_denied`, `radars_disabled`, `owner_disabled`, `not_found`, `validation_failed`, `translation_not_needed`,
   `rate_limited`, `share_failed`, `source_unavailable`) — one renderer writes them all, so one method per code proves
   the shape.
@@ -256,7 +262,13 @@ two media types of the contract change (below), so `openapi.json` and the genera
   contract documented a `message: null` and a string `meta` they never sent, `urls.variants` as a list (it is an object
   keyed by width) and the presign's `headers` as a string (an object of string lists). They now answer through
   `sourced(…, native)` like every other method, and the annotations give the true types. Nothing in the frontend calls
-  them yet. `POST /settings/card-sample` answers `503 source_unavailable` where stubs are forbidden.
+  them yet. The strict validator also found the error keys outside the shared schema: `ApiError` now documents
+  `reason` (`access_denied`, `rate_limited`, `owner_rejected`, the media codes) and `limit` and `max`
+  (`owner_limit`). `POST /settings/card-sample` answers `503 source_unavailable` where stubs are forbidden, as an
+  answer rather than a thrown exception, so the taps until WP-57 file no error reports; the `503` is documented.
+- **Stub isolation is wider than `StubResponder`.** Any class of `app/Services/Sources/Stub/` is named outside that
+  folder only by the boot (the fixture store), the native-stub middleware, the stub-photo command and the card sample;
+  the fixture-name scan of the controllers reads strings with variables in them too.
 
 ## Handoff
 

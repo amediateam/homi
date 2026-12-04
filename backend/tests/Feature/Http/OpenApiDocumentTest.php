@@ -71,7 +71,7 @@ it('documents every error answer with the shared ApiError schema, which has code
     $error = $document['components']['schemas']['ApiError'];
 
     expect($error['required'])->toBe(['success', 'message', 'code'])
-        ->and(array_keys($error['properties']))->toBe(['success', 'message', 'code', 'errors'])
+        ->and(array_keys($error['properties']))->toBe(['success', 'message', 'code', 'errors', 'reason', 'limit', 'max'])
         ->and($document['components']['responses'])->not->toBeEmpty();
 
     foreach ($document['components']['responses'] as $name => $response) {

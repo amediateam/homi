@@ -23,7 +23,8 @@ An error:
 ```
 
 `code` is always present, is stable and is snake_case. Program logic reads `code`, never `message`. `errors` appears
-only on `422` and maps each field to its messages.
+only on `422` and maps each field to its messages. A few codes add a key: `reason` (`access_denied`, `rate_limited`,
+`owner_rejected`, the media codes) and `limit` and `max` (`owner_limit`).
 
 ## Error codes
 
@@ -86,7 +87,8 @@ Where stubs are forbidden (`SOURCES_ALLOW_STUB=false`, on the servers after WP-4
 answers `503 source_unavailable` there too (the Mini App says the sample was not sent and keeps the style). The
 contract tests of WP-48 (`backend/tests/Feature/Contract`) hold this: a flagged method answers the same status and
 the same shape on every bound driver (`DriverParityTest`), every answer fits `openapi.json` (`OpenApiConformanceTest`),
-`meta.source` tells the truth (`SourceHonestyTest`) and stub code stays out of real code (`StubIsolationTest`).
+`meta.source` tells the truth (`SourceHonestyTest`) and the stub classes are named in real code only by the boot, the
+native-stub switch, the stub-photo command and the card sample (`StubIsolationTest`).
 
 ## Cursor lists
 

@@ -907,6 +907,12 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+            /** @description What exactly was refused, for the codes that say so (access_denied, rate_limited, owner_rejected, the media codes). */
+            reason?: string;
+            /** @description Which owner limit was reached (owner_limit): account or phone. */
+            limit?: string;
+            /** @description The number of listings that limit allows (owner_limit). */
+            max?: number;
         };
         /** BlockedAuthorResource */
         BlockedAuthorResource: {
@@ -2148,6 +2154,14 @@ export interface operations {
             401: components["responses"]["AuthenticationException"];
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

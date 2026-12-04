@@ -90,8 +90,8 @@ final class ContractSamples
     }
 
     /**
-     * The flagged methods: `[features, operation, request, status, sources]`. The request runs once per driver bound for
-     * the capability of the first feature, with every listed feature on that driver; `meta.source` names that driver
+     * The flagged methods: `[features, operation, request, status, sources]`, the method's own feature first. The request
+     * runs once per driver bound for the capability of that feature, with every listed feature on that driver; `meta.source` names that driver
      * unless `sources` says otherwise (WP-86: an owner listing's card answers `native` under the legacy driver).
      *
      * @return array<string, array{0: list<string>, 1: string, 2: Closure(string): TestResponse, 3: int, 4: array<string, string>}>
@@ -122,8 +122,8 @@ final class ContractSamples
 
                 return test()->getJson("/api/v1/listings/{$number}");
             }, 200, ['legacy' => 'native']],
-            'POST /listings/{number}/contact' => [[...$listings, 'source.listings.contact'], 'POST /listings/{number}/contact', $post('/api/v1/listings/100001/contact'), 200, []],
-            'POST /listings/{number}/translation' => [[...$listings, 'source.listings.translation'], 'POST /listings/{number}/translation', $post('/api/v1/listings/100001/translation', 'uz'), 200, []],
+            'POST /listings/{number}/contact' => [['source.listings.contact', ...$listings], 'POST /listings/{number}/contact', $post('/api/v1/listings/100001/contact'), 200, []],
+            'POST /listings/{number}/translation' => [['source.listings.translation', ...$listings], 'POST /listings/{number}/translation', $post('/api/v1/listings/100001/translation', 'uz'), 200, []],
             'GET /landing/live' => [['source.landing.live'], 'GET /landing/live', $get('/api/v1/landing/live'), 200, []],
             'GET /landing/pins' => [['source.landing.pins'], 'GET /landing/pins', $get('/api/v1/landing/pins'), 200, []],
         ];
@@ -138,11 +138,15 @@ final class ContractSamples
     public static function native(): array
     {
         return [
-            'GET /me' => ['GET /me', fn (User $user): TestResponse => test()->getJson('/api/v1/me'), 200, []],
+            'GET /me' => ['GET /me', fn (User $user): TestResponse => test()->getJson('/api/v1/me'), 200],
             'GET /settings' => ['GET /settings', fn (User $user): TestResponse => test()->getJson('/api/v1/settings'), 200],
-            'PATCH /settings' => ['PATCH /settings', fn (User $user): TestResponse => test()->patchJson('/api/v1/settings', ['currency' => 'UZS']), 200, []],
+            'PATCH /settings' => ['PATCH /settings', fn (User $user): TestResponse => test()->patchJson('/api/v1/settings', ['currency' => 'UZS']), 200],
             'POST /settings/card-sample' => ['POST /settings/card-sample', fn (User $user): TestResponse => test()->postJson('/api/v1/settings/card-sample'), 200],
-            'GET /favorites' => ['GET /favorites', fn (User $user): TestResponse => test()->getJson('/api/v1/favorites'), 200, []],
+            'GET /favorites' => ['GET /favorites', function (User $user): TestResponse {
+                test()->putJson('/api/v1/favorites/100001')->assertOk();
+
+                return test()->getJson('/api/v1/favorites')->assertJsonCount(1, 'data');
+            }, 200],
             'POST /listings/{number}/share' => ['POST /listings/{number}/share', function (User $user): TestResponse {
                 config(['telegram.bot.username' => 'homi_contract_bot']);
                 Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['id' => 'prepared-1', 'expiration_date' => now()->addHour()->getTimestamp()]])]);
@@ -177,9 +181,14 @@ final class ContractSamples
                 return test()->deleteJson('/api/v1/listings/100001/reports');
             }, 204],
             'GET /hidden' => ['GET /hidden', function (User $user): TestResponse {
-                test()->putJson('/api/v1/hidden/listings/100001')->assertNoContent();
+                self::onLegacyAuthors();
+                test()->putJson('/api/v1/hidden/listings/100002')->assertNoContent();
+                test()->putJson('/api/v1/listings/100001/blocked-author')->assertOk();
 
-                return test()->getJson('/api/v1/hidden');
+                $response = test()->getJson('/api/v1/hidden');
+                expect($response->json('data.listings'))->not->toBeEmpty()->and($response->json('data.authors'))->not->toBeEmpty();
+
+                return $response;
             }, 200],
             'GET /history' => ['GET /history', function (User $user): TestResponse {
                 ListingView::query()->create(['user_id' => $user->id, 'listing_number' => 100001, 'first_viewed_at' => now(), 'last_viewed_at' => now()]);

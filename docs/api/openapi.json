@@ -157,6 +157,16 @@
                             }
                         }
                     },
+                    "503": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "429": {
                         "description": "Too many requests",
                         "content": {
@@ -6234,6 +6244,18 @@
                                 "type": "string"
                             }
                         }
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "What exactly was refused, for the codes that say so (access_denied, rate_limited, owner_rejected, the media codes)."
+                    },
+                    "limit": {
+                        "type": "string",
+                        "description": "Which owner limit was reached (owner_limit): account or phone."
+                    },
+                    "max": {
+                        "type": "integer",
+                        "description": "The number of listings that limit allows (owner_limit)."
                     }
                 },
                 "required": [

@@ -7,7 +7,8 @@ use App\Providers\SourceServiceProvider;
  *
  * - `StubResponder` (the stub bodies, scenarios and `access_*` refusals) is named in code only by the stub drivers and
  *   the native stubs (`app/Services/Sources/Stub/`), and by `CardSampleController`, the one native method without
- *   native code before WP-57 — which answers `503` where stubs are off (`SourceHonestyTest`).
+ *   native code before WP-57 — which answers `503` where stubs are off (`SourceHonestyTest`). Any other class of the
+ *   stub folder is named outside it only by the boot, the native-stub switch and the stub-photo command.
  * - The boot check refuses `SOURCES_NATIVE_STUBS` outside `local` and `testing`, and `LEGACY_FAKE` in production.
  * - No controller names a stub fixture or reads the fixture store.
  *
@@ -69,6 +70,33 @@ it('names StubResponder only in the stub drivers, the native stubs and the card 
         ->and(array_values(array_filter($naming, fn (string $file): bool => ! $allowed($file))))->toBe([]);
 });
 
+it('names a stub class outside the stub folder only where stubs are switched, bound or published', function (): void {
+    $stubClasses = array_map(fn (string $file): string => basename($file, '.php'), isolationFiles('Services/Sources/Stub'));
+    $found = [];
+
+    foreach (isolationFiles('') as $file) {
+        if (str_starts_with($file, 'Services/Sources/Stub/')) {
+            continue;
+        }
+
+        foreach ($stubClasses as $class) {
+            if (isolationNames($file, $class)) {
+                $found[$file][] = $class;
+            }
+        }
+    }
+
+    // The boot binds the fixture store and refuses the native stubs on a server; the middleware is the switch of the
+    // native stubs; the card sample has no native code before WP-57; the operator command publishes the stub photos.
+    expect($stubClasses)->toContain('StubResponder', 'NativeStubs', 'FixtureStore', 'StubUser')
+        ->and($found)->toBe([
+            'Console/Commands/Sources/PublishStubMedia.php' => ['StubListingSource'],
+            'Http/Controllers/Api/V1/CardSampleController.php' => ['StubResponder'],
+            'Http/Middleware/AnswerNativeStubs.php' => ['NativeStubs'],
+            'Providers/SourceServiceProvider.php' => ['FixtureStore'],
+        ]);
+});
+
 it('keeps the scan honest: a name in a docblock does not count, a name in code does', function (): void {
     // `MeController` names `NativeStubs` in its docblock only.
     expect(str_contains((string) file_get_contents(app_path('Http/Controllers/Api/V1/MeController.php')), 'NativeStubs'))->toBeTrue()
@@ -91,7 +119,12 @@ it('names no stub fixture and no fixture store in a controller', function (): vo
 
     foreach (isolationFiles('Http/Controllers') as $file) {
         foreach (isolationTokens($file) as [$kind, $text]) {
-            $literal = $kind === T_CONSTANT_ENCAPSED_STRING ? trim($text, '\'"') : null;
+            // A whole string, or the text part of a string with variables in it ("fixtures/v1/me/{$name}.json").
+            $literal = match ($kind) {
+                T_CONSTANT_ENCAPSED_STRING => trim($text, '\'"'),
+                T_ENCAPSED_AND_WHITESPACE => $text,
+                default => null,
+            };
 
             if (($literal !== null && (in_array($literal, $fixtures, true) || str_contains($literal, 'fixtures/')))
                 || (in_array($kind, [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true) && str_ends_with($text, 'FixtureStore'))) {
