@@ -3,8 +3,10 @@
 use App\Models\TelegramUpdate;
 use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Tests\Support\EnvOverride;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -196,10 +198,16 @@ it('lets the right secret on the hook host through to the ledger', function (): 
 });
 
 it('registers no webhook route at all when TELEGRAM_WEBHOOK_URL is empty at boot', function (?string $url): void {
-    EnvOverride::with('TELEGRAM_WEBHOOK_URL', $url, fn () => $this->refreshApplication());
-    Queue::fake();
+    // The config file is read with the key changed, and the hooks routes are registered again from it: never the whole
+    // application, whose boot would load an `.env` file (CI copies `.env.example`) and leave Dotenv owning the key, and
+    // overwriting it, for every later test of the process.
+    $config = EnvOverride::with('TELEGRAM_WEBHOOK_URL', $url, fn (): array => require config_path('telegram.php'));
+    expect($config['webhook']['host'])->toBe('hook.invalid');
 
-    expect(config('telegram.webhook.host'))->toBe('hook.invalid');
+    config(['telegram.webhook' => $config['webhook']]);
+    app('router')->setRoutes(new RouteCollection);
+    Route::middleware('hooks')->group(base_path('routes/hooks.php'));
+    Queue::fake();
 
     foreach ([UpdateFactory::HOST, 'hook.invalid', 'localhost', 'api.homi.test'] as $host) {
         (new UpdateFactory)->post((new UpdateFactory)->command(), host: $host)->assertNotFound();
