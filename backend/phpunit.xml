@@ -40,6 +40,16 @@
         <env name="SESSION_DRIVER" value="array"/>
         <!-- A synthetic bot token: `Tests\Support\InitDataSigner` signs launch data with it (WP-40). It is no bot's token. -->
         <env name="TELEGRAM_BOT_TOKEN" value="123456789:TEST-homi-synthetic-token"/>
+        <!-- The webhook of WP-50, all synthetic (`Tests\Support\Telegram\UpdateFactory`): the bot's name, the hook
+             host the route is bound to, the secret header, the ledger's own key (32 bytes, no APP_KEY) and the
+             pepper of the contact hash. None of them is any environment's value. -->
+        <env name="TELEGRAM_BOT_USERNAME" value="homi_test_bot"/>
+        <env name="TELEGRAM_WEBHOOK_URL" value="https://hook.homi.test/telegram/webhook"/>
+        <env name="TELEGRAM_WEBHOOK_SECRET" value="test-webhook-secret-0123456789-ABCDEFGHIJ"/>
+        <env name="TELEGRAM_WEBHOOK_SECRET_PREVIOUS" value=""/>
+        <env name="TELEGRAM_WEBHOOK_SECRET_ROTATED_AT" value=""/>
+        <env name="TELEGRAM_UPDATES_ENCRYPTION_KEY" value="base64:aG9taS10ZXN0LWxlZGdlci1rZXktbm90LXNlY3JldCE="/>
+        <env name="PHONE_HMAC_PEPPER" value="homi-test-phone-pepper-not-a-secret-0123456789"/>
         <!-- Stub mode of the native methods off, whatever the local .env says for `make e2e`; a test turns it on. -->
         <env name="SOURCES_NATIVE_STUBS" value="false"/>
         <!-- The access gate lets everyone in, as on the servers (DEC-43); the gate's own tests set the mode they test. -->

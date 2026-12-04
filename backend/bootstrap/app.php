@@ -46,6 +46,11 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
+        // The Telegram webhook reads its raw body itself, after the secret check (WP-50): the global input
+        // transformers would decode the JSON body of every request, an unauthenticated one too, before it.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('telegram/*')]);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('telegram/*')]);
+
         $middleware->group('hooks', [
             ThrottleRequests::class.':telegram-webhook',
             SubstituteBindings::class,

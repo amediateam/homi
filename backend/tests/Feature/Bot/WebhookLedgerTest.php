@@ -1,0 +1,178 @@
+<?php
+
+use App\Enums\TelegramUpdateStatus;
+use App\Jobs\Telegram\ProcessTelegramUpdateJob;
+use App\Models\TelegramUpdate;
+use App\Telegram\Updates\LedgerResult;
+use App\Telegram\Updates\UpdateLedger;
+use App\Telegram\Updates\UpdateProcessor;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use Tests\Support\Telegram\RecordingUpdateProcessor;
+use Tests\Support\Telegram\UpdateFactory;
+
+/*
+ * WP-50, "Feature — WebhookLedgerTest" (KV-TG-002, SEC-REQ-009): one row and one job per (bot_id, update_id), the type
+ * filter, the 400 of a malformed body and the 5xx of a store that cannot happen. Row 3 (ten parallel deliveries) is
+ * `tests/Pgsql/WebhookLedgerRaceTest.php`.
+ */
+
+const LEDGER_BOT_ID = 123456789;
+
+beforeEach(function (): void {
+    Queue::fake();
+    $this->factory = new UpdateFactory;
+    $this->logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $record): void {
+        $this->logged[] = ['level' => $record->level, 'text' => $record->message.' '.json_encode($record->context)];
+    });
+});
+
+/** Runs every job the fake queue holds, as a worker would, with the bound processor. */
+function runQueuedUpdateJobs(): void
+{
+    foreach (Queue::pushedJobs()[ProcessTelegramUpdateJob::class] ?? [] as $pushed) {
+        app()->call([$pushed['job'], 'handle']);
+    }
+}
+
+it('stores a new update once, answers ok at once and queues one job on the telegram queue', function (): void {
+    $update = $this->factory->command('/start');
+
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true]);
+
+    $row = TelegramUpdate::query()->sole();
+    expect($row->bot_id)->toBe(LEDGER_BOT_ID)
+        ->and($row->update_id)->toBe($update['update_id'])
+        ->and($row->update_type)->toBe('message')
+        ->and($row->chat_id)->toBe(UpdateFactory::FIRST_USER_ID)
+        ->and($row->status)->toBe(TelegramUpdateStatus::Received)
+        ->and($row->payload['message']['text'])->toBe('/start');
+    Queue::assertPushedOn('telegram', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === LEDGER_BOT_ID && $job->updateId === $update['update_id']);
+    Queue::assertCount(1);
+});
+
+it('answers a repeated update with duplicate, keeps one row and queues no second job', function (): void {
+    $update = $this->factory->command('/start');
+
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true]);
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true, 'duplicate' => true]);
+
+    expect(TelegramUpdate::query()->count())->toBe(1);
+    Queue::assertCount(1);
+});
+
+it('keeps the same update_id of two bots apart and processes both', function (): void {
+    $processor = new RecordingUpdateProcessor;
+    app()->instance(UpdateProcessor::class, $processor);
+    $update = $this->factory->text();
+
+    $this->factory->post($update)->assertExactJson(['ok' => true]);
+    config(['telegram.bot.token' => '987654321:TEST-homi-second-synthetic-token']);
+    $this->factory->post($update)->assertExactJson(['ok' => true]);
+    runQueuedUpdateJobs();
+
+    expect(TelegramUpdate::query()->orderBy('bot_id')->pluck('bot_id')->all())->toBe([LEDGER_BOT_ID, 987654321])
+        ->and(TelegramUpdate::query()->where('status', TelegramUpdateStatus::Done->value)->count())->toBe(2)
+        ->and($processor->updateIds())->toBe([$update['update_id'], $update['update_id']]);
+});
+
+it('stores the chat of a callback and of a membership change, and a group chat', function (): void {
+    $this->factory->post($this->factory->callback('noop:1'))->assertOk();
+    $this->factory->post($this->factory->myChatMember('kicked'))->assertOk();
+    $this->factory->post($this->factory->inGroup()->text())->assertOk();
+
+    expect(TelegramUpdate::query()->orderBy('update_id')->get(['update_type', 'chat_id'])->toArray())->toBe([
+        ['update_type' => 'callback_query', 'chat_id' => UpdateFactory::FIRST_USER_ID],
+        ['update_type' => 'my_chat_member', 'chat_id' => UpdateFactory::FIRST_USER_ID],
+        ['update_type' => 'message', 'chat_id' => UpdateFactory::GROUP_ID],
+    ]);
+});
+
+it('answers ok to a type outside allowed_updates and stores nothing', function (string $type): void {
+    $update = $this->factory->{$type}();
+
+    $this->factory->post($update)->assertOk()->assertExactJson(['ok' => true]);
+
+    expect(TelegramUpdate::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+})->with(['editedMessage', 'inlineQuery', 'chatMember']);
+
+it('ignores an update without a type and one whose type is not configured any more', function (): void {
+    $this->factory->post(['update_id' => 77])->assertOk()->assertExactJson(['ok' => true]);
+
+    config(['telegram.webhook.allowed_updates' => ['message']]);
+    $this->factory->post($this->factory->callback())->assertOk()->assertExactJson(['ok' => true]);
+
+    expect(TelegramUpdate::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('answers 400 to a body that is not an update, and logs the request id only', function (array|string $body): void {
+    $this->factory->post($body)->assertStatus(400)->assertExactJson(['ok' => false]);
+
+    expect(TelegramUpdate::query()->count())->toBe(0)
+        ->and(array_column($this->logged, 'text'))->toHaveCount(1)
+        ->and($this->logged[0]['text'])->toStartWith('telegram.webhook.malformed')
+        ->and($this->logged[0]['text'])->not->toContain('Synthetic');
+    Queue::assertNothingPushed();
+})->with([
+    'empty list' => [[]],
+    'empty object' => ['{}'],
+    'no update_id' => [['message' => ['text' => 'Synthetic']]],
+    'negative update_id' => [['update_id' => -1, 'message' => ['text' => 'Synthetic']]],
+    'zero update_id' => [['update_id' => 0, 'message' => []]],
+    'string update_id' => [['update_id' => '5', 'message' => []]],
+    'float update_id' => ['{"update_id": 5.0, "message": {}}'],
+    'a list' => [[1, 2, 3]],
+    'a string' => ['"Synthetic"'],
+    'not JSON' => ['Synthetic {'],
+]);
+
+it('answers 5xx without a job when the update cannot be stored, and reports one error without secrets', function (string $key, ?string $value): void {
+    config([$key => $value === 'app-key' ? config('app.key') : $value]);
+    $update = $this->factory->contact();
+
+    $this->factory->post($update)->assertServerError();
+
+    $errors = array_values(array_filter($this->logged, fn (array $record): bool => $record['level'] === 'error'));
+    $text = implode("\n", array_column($this->logged, 'text'));
+    expect(TelegramUpdate::query()->count())->toBe(0)
+        ->and($errors)->toHaveCount(1)
+        ->and($text)->not->toContain('TEST-homi-synthetic-token')
+        ->and($text)->not->toContain(UpdateFactory::SECRET)
+        ->and($text)->not->toContain('0000000001')
+        ->and($text)->not->toContain((string) UpdateFactory::FIRST_USER_ID);
+    Queue::assertNothingPushed();
+})->with([
+    'ledger key missing' => ['telegram.updates.encryption_key', null],
+    'ledger key malformed' => ['telegram.updates.encryption_key', 'base64:c2hvcnQ='],
+    'ledger key equal to APP_KEY' => ['telegram.updates.encryption_key', 'app-key'],
+    'pepper missing' => ['telegram.phone_hmac_pepper', ''],
+    'pepper short' => ['telegram.phone_hmac_pepper', 'short-pepper'],
+    'token missing' => ['telegram.bot.token', null],
+]);
+
+it('maps a failed insert to its placeholders, so the chat id never reaches the report', function (): void {
+    Schema::drop('telegram_updates');
+
+    $this->factory->post($this->factory->text())->assertServerError();
+
+    $text = implode("\n", array_column($this->logged, 'text'));
+    expect($text)->toContain('telegram_updates')
+        ->and($text)->not->toContain((string) UpdateFactory::FIRST_USER_ID);
+    Queue::assertNothingPushed();
+});
+
+it('answers Stored, Duplicate and Ignored from the ledger itself', function (): void {
+    $update = $this->factory->text();
+    $ledger = app(UpdateLedger::class);
+
+    expect($ledger->accept($update))->toBe(LedgerResult::Stored)
+        ->and($ledger->accept($update))->toBe(LedgerResult::Duplicate)
+        ->and($ledger->accept($this->factory->inlineQuery()))->toBe(LedgerResult::Ignored)
+        ->and(fn () => $ledger->accept(['update_id' => 0, 'message' => []]))->toThrow(InvalidArgumentException::class);
+});

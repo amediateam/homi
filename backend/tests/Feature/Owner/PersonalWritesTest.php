@@ -46,6 +46,8 @@ it('knows the cabinet tables quoted, unquoted and in any case, and nothing that 
     ['select * from owner_listings where id = ?', true],
     ['DELETE FROM OWNER_CHECK_RESULTS WHERE id = ?', true],
     ['insert into `contact_requests` (`message`) values (?)', true],
+    // WP-50: the update ledger binds the chat id, which in a private chat is the user's Telegram id.
+    ['delete from "telegram_updates" where "chat_id" = ?', true],
     ['select * from "owner_listing_photos" where "owner_listing_id" = ?', false],
     ['select * from "owner_listings_archive"', false],
     ['select * from "media_files"', false],

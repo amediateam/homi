@@ -2,26 +2,200 @@
 
 namespace App\Jobs\Telegram;
 
+use App\Casts\EncryptedJsonPayload;
+use App\Enums\TelegramUpdateStatus;
+use App\Models\TelegramUpdate;
+use App\Services\Owner\PersonalWrites;
+use App\Telegram\Updates\UpdateProcessor;
+use App\Telegram\Updates\UpdateRedactor;
+use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
+/**
+ * Processes one row of the update ledger exactly once (WP-50, KV-TG-002, SEC-REQ-010), on the `telegram` queue. The
+ * payload holds only the two ids: never the update, never a token.
+ *
+ * 1. The row is loaded; a missing row (pruned or erased) ends the job.
+ * 2. Order per chat: while a row of the same bot and chat with a smaller `update_id` is `received` or `processing`, the
+ *    job is released for one second (a release does not use the exception budget). Only a row inserted within the last
+ *    `WINDOW_MINUTES` holds it: past them that row's own job can no longer run (`retryUntil()`), so the row was lost
+ *    (a dispatch that never reached the queue, a done write that failed) and would block the chat until the prune.
+ * 3. Atomic claim: one `UPDATE … WHERE status = 'received' OR (status = 'processing' AND updated_at < now − 60 s)`;
+ *    zero rows means another run has it, and the job ends. The second branch re-claims the row of a killed worker:
+ *    `processing_timeout` (60 s) is above this job's timeout (25 s) and below the queue's `retry_after` (90 s).
+ * 4. The payload is decrypted and handed to the bound `UpdateProcessor`.
+ * 5. The row becomes `done` with the payload of `UpdateRedactor::afterProcessing()` (no text, no media). A row the
+ *    processor erased meanwhile is not an error.
+ *
+ * An exception of the processor puts the row back to `received` and is rethrown; after the third, `failed()` marks the
+ * row `failed` with the exception's class and a scrubbed message, and tells the processor. Queries run through
+ * `PersonalWrites`, so a failed one is recorded with its placeholders only (its bindings hold the chat id).
+ */
 class ProcessTelegramUpdateJob implements ShouldQueue
 {
     use Queueable;
 
-    /**
-     * Create a new job instance.
-     */
-    public function __construct()
+    /** Unlimited attempts, bounded by `retryUntil()`: releases while an earlier update of the chat waits are free. */
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
+
+    public int $timeout = 25;
+
+    /** @var list<int> */
+    public array $backoff = [2, 10];
+
+    /** How long a job may run from its dispatch, which follows the insert of its row at once. */
+    public const int WINDOW_MINUTES = 10;
+
+    public function __construct(public readonly int $botId, public readonly int $updateId)
     {
-        //
+        $this->onQueue(Config::string('telegram.queue', 'telegram'));
+    }
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addMinutes(self::WINDOW_MINUTES);
+    }
+
+    public function handle(UpdateProcessor $processor, UpdateRedactor $redactor): void
+    {
+        $row = $this->row();
+
+        if ($row === null) {
+            return;
+        }
+
+        if ($row->chat_id !== null && $this->earlierUpdateWaits($row)) {
+            $this->release(1);
+
+            return;
+        }
+
+        if (! $this->claim($row)) {
+            return;
+        }
+
+        try {
+            $update = $row->payload;
+            $processor->process($update, $row);
+        } catch (Throwable $e) {
+            PersonalWrites::run(fn (): int => TelegramUpdate::query()
+                ->whereKey($row->id)
+                ->where('status', TelegramUpdateStatus::Processing->value)
+                ->update(['status' => TelegramUpdateStatus::Received->value, 'updated_at' => now()]));
+
+            throw $e;
+        }
+
+        $done = EncryptedJsonPayload::seal($redactor->afterProcessing($update));
+
+        PersonalWrites::run(fn (): int => TelegramUpdate::query()
+            ->whereKey($row->id)
+            ->where('status', TelegramUpdateStatus::Processing->value)
+            ->update(['payload' => $done, 'status' => TelegramUpdateStatus::Done->value, 'processed_at' => now(), 'updated_at' => now()]));
     }
 
     /**
-     * Execute the job.
+     * The update failed for good (its third exception, or its retry window ran out): the row becomes `failed` with the
+     * exception's class and the first 200 characters of its scrubbed message; its redacted, encrypted payload stays
+     * until the prune. The processor's `failed()` runs last, and whatever it throws is swallowed and logged by class.
      */
-    public function handle(): void
+    public function failed(?Throwable $e): void
     {
-        //
+        $row = $this->row();
+
+        if ($row === null) {
+            return;
+        }
+
+        PersonalWrites::run(fn (): int => TelegramUpdate::query()
+            ->whereKey($row->id)
+            ->where('status', '!=', TelegramUpdateStatus::Done->value)
+            ->update(['status' => TelegramUpdateStatus::Failed->value, 'error' => self::describe($e), 'updated_at' => now()]));
+
+        try {
+            $row->refresh();
+            app(UpdateProcessor::class)->failed($row->payload, $row, $e ?? new \RuntimeException('The update failed.'));
+        } catch (Throwable $inner) {
+            Log::error('telegram.update.failed_handler_threw', ['exception_class' => $inner::class]);
+        }
+    }
+
+    /**
+     * The `error` of a failed row: the class and up to 200 characters of the message, with every configured secret,
+     * anything token-shaped, the path of a Bot API address and every run of seven or more digits (a phone, a chat id)
+     * replaced.
+     */
+    public static function describe(?Throwable $e): string
+    {
+        if ($e === null) {
+            return 'unknown';
+        }
+
+        $message = $e->getMessage();
+
+        foreach (['telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous', 'telegram.updates.encryption_key', 'telegram.phone_hmac_pepper'] as $key) {
+            $secret = Config::get($key);
+
+            if (is_string($secret) && $secret !== '') {
+                $message = str_replace($secret, '***', $message);
+            }
+        }
+
+        $message = preg_replace(
+            ['~\d+:[A-Za-z0-9_-]{20,}~', '~/bot[^/\s]*~i', '~\d{7,}~'],
+            ['***', '/bot***', '***'],
+            $message,
+        ) ?? '';
+
+        return mb_substr($e::class.($message === '' ? '' : ': '.mb_substr($message, 0, 200)), 0, 400);
+    }
+
+    private function row(): ?TelegramUpdate
+    {
+        return PersonalWrites::run(fn (): ?TelegramUpdate => TelegramUpdate::query()
+            ->where('bot_id', $this->botId)
+            ->where('update_id', $this->updateId)
+            ->first());
+    }
+
+    private function earlierUpdateWaits(TelegramUpdate $row): bool
+    {
+        return PersonalWrites::run(fn (): bool => TelegramUpdate::query()
+            ->where('bot_id', $row->bot_id)
+            ->where('chat_id', $row->chat_id)
+            ->where('update_id', '<', $row->update_id)
+            ->whereIn('status', [TelegramUpdateStatus::Received->value, TelegramUpdateStatus::Processing->value])
+            ->where('created_at', '>=', now()->subMinutes(self::WINDOW_MINUTES))
+            ->exists());
+    }
+
+    private function claim(TelegramUpdate $row): bool
+    {
+        $now = now();
+        $orphanedBefore = $now->subSeconds(Config::integer('telegram.updates.processing_timeout', 60));
+
+        $claimed = PersonalWrites::run(fn (): int => TelegramUpdate::query()
+            ->whereKey($row->id)
+            ->where(fn ($query) => $query
+                ->where('status', TelegramUpdateStatus::Received->value)
+                ->orWhere(fn ($query) => $query
+                    ->where('status', TelegramUpdateStatus::Processing->value)
+                    ->where('updated_at', '<', $orphanedBefore)))
+            ->update(['status' => TelegramUpdateStatus::Processing->value, 'updated_at' => $now]));
+
+        if ($claimed !== 1) {
+            return false;
+        }
+
+        $row->status = TelegramUpdateStatus::Processing;
+        $row->syncOriginalAttribute('status');
+
+        return true;
     }
 }
