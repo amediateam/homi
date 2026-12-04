@@ -60,12 +60,12 @@ return [
 
         return trim($raw) !== '' && $ids === [] ? [0] : $ids;
     })((string) Env::getRepository()->get('OWNER_CABINET_ALLOWED_IDS')),
-    'public' => (static function (mixed $raw): bool {
-        if ($raw === null || (is_string($raw) && trim($raw) === '')) {
+    'public' => (static function (?string $raw): bool {
+        if ($raw === null || trim($raw) === '') {
             return true;
         }
 
-        return is_string($raw) && filter_var(trim(trim($raw), '()'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true;
+        return filter_var(trim(trim($raw), '()'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true;
     })(Env::getRepository()->get('OWNER_LISTINGS_PUBLIC')),
     'limits' => [
         'listings' => 2,
