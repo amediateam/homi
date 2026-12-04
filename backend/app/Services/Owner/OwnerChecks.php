@@ -60,10 +60,10 @@ final class OwnerChecks
         return OwnerPhoneDenial::query()->whereKey($key)->update(['last_hit_at' => now()]) > 0;
     }
 
-    /** Whether the key already stands on the limit of counted listings, this one aside. */
     /**
-     * Orders, until the commit, every check of one number's limit (`pg_advisory_xact_lock` on PostgreSQL): two publishes
-     * or confirmations of one number in two accounts cannot both pass it. Taken after the listing's row lock.
+     * Orders, until the commit, every check of one number's limit and deny list (`pg_advisory_xact_lock` on PostgreSQL):
+     * two publishes or confirmations of one number in two accounts cannot both pass it, nor pass `owner:deny-phone`.
+     * Taken before any row lock (the key, the account, the listings).
      */
     public function lockPhone(?string $authorKey): void
     {
@@ -72,6 +72,7 @@ final class OwnerChecks
         }
     }
 
+    /** Whether the key already stands on the limit of counted listings, this one aside. */
     public function limitReached(OwnerListing $listing): bool
     {
         $key = $listing->phone_author_key;

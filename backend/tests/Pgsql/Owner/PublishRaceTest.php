@@ -9,12 +9,13 @@ use App\Services\Owner\OwnerPublisher;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakePlaceLookup;
+use Tests\Support\SlowPlaceLookup;
 
 /*
  * WP-84 part B, "Publish and checks": two publishes at once cannot both pass a limit. The account's row orders the
  * publishes of one account, an advisory lock on the number's key those of one number in two accounts. Each child runs
- * in its own PostgreSQL connection; it fakes the queue and the events and binds the fake place lookup itself, because
- * a child cannot see the parent's fakes.
+ * in its own PostgreSQL connection; it fakes the queue and the events and binds a slow fake place lookup itself,
+ * because a child cannot see the parent's fakes.
  */
 
 /** A draft of the user that passes every check, with the number of the key. */
@@ -32,7 +33,7 @@ function racePublish(string $id): Closure
     return static function () use ($id): string {
         Queue::fake();
         Event::fake();
-        app()->instance(PlaceLookup::class, FakePlaceLookup::fromFixture());
+        app()->instance(PlaceLookup::class, new SlowPlaceLookup(FakePlaceLookup::fromFixture()));
 
         try {
             return app(OwnerPublisher::class)->publish(OwnerListing::query()->findOrFail($id))->status->value;

@@ -186,7 +186,8 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * answers hold the owner's number and true point, the contact answers a number or a request's text), known by its
      * controller or by its path as `isCallPage()` reads it; a job of `App\Jobs\Owner` or `App\Jobs\Requests`; a
      * query whose SQL names a table of `PersonalWrites::TABLES` (the watcher keeps the bindings); a model entry of an
-     * owner listing or a contact request. An exception of the cabinet is still kept, mapped by `PersonalWrites`.
+     * owner listing or a contact request; a command of the operators (`owner:*`), whose `--reason` an operator types by
+     * hand. An exception of the cabinet is still kept, mapped by `PersonalWrites`.
      */
     private static function isCabinetEntry(IncomingEntry $entry): bool
     {
@@ -195,6 +196,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             EntryType::JOB => is_string($name = $entry->content['name'] ?? null) && preg_match(self::CABINET_JOBS, ltrim($name, '\\')) === 1,
             EntryType::QUERY => is_string($sql = $entry->content['sql'] ?? null) && PersonalWrites::names($sql),
             EntryType::MODEL => is_string($model = $entry->content['model'] ?? null) && preg_match(self::CABINET_MODELS, ltrim($model, '\\')) === 1,
+            EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && str_starts_with($command, 'owner:'),
             default => false,
         };
     }

@@ -48,8 +48,9 @@ use InvalidArgumentException;
  * row: while a detector is off a report writes no mark — the votes cast meanwhile are counted again by the subject's
  * next report — and `agent_marked` is `false`; a withdrawal that falls below a threshold still removes the mark. The
  * weights are summed in hundredths, never as floats. The author key of a vote is the one `listing_refs` files for the
- * listing when it is cast (the caller of an `agent` report files it first, `ListingResolver::fileAuthor()`); a vote
- * without one has no author effect until its voter repeats it once the author is filed. The back-fill of the
+ * listing when it is cast (the caller of an `agent` report files it first, `ListingResolver::fileAuthor()`), and for a
+ * native number the owner listing's `phone_author_key` (WP-84 part B); a vote without one has no author effect until
+ * its voter repeats it once the author is filed. The back-fill of the
  * listing's channel and post is queued after the commit.
  */
 final readonly class VoteService

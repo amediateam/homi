@@ -159,4 +159,7 @@ it('reads the allow-list split by commas or spaces, and refuses everybody when i
     'spaces' => ['123 456', [123, 456]],
     'nothing valid' => ['abc', [0]],
     'zero only' => ['0', [0]],
+    'the word null' => ['null', [0]],
+    'the word false' => ['false', [0]],
+    'the word empty' => ['(empty)', [0]],
 ]);

@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * The owner's number (WP-84 part B, "The phone window and the number").
  *
  * - `open()` — `POST /owner/listings/{id}/phone-request`: the window is open for `owner.phone_window_minutes` (10)
- *   from now, a second call extends it, and `phone_error` is cleared.
+ *   from now, a second call extends it, and `phone_error` is cleared; the owner's other open windows close, so the
+ *   contact goes to the listing he asked it for last.
  * - `accept()` — the seam WP-88's contact branch calls before WP-50's redactor hashes the contact: the newest listing
  *   of the sender whose window is open takes the number (none → `null`, the contact goes on as today). A contact of
  *   someone else → `not_own`; a number that is not Uzbek → `not_uz`; else the number, its author key, the consent of
@@ -27,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  *   in the feed past the checks. The realtor signal is the publish's matter and never rejects. The Mini App learns the
  *   outcome from its poll of `GET /owner/listings/{id}`.
  *
- * The number arrives as an `OwnerPhone`, so no plain number is an argument of a frame of this class.
+ * The number arrives as an `OwnerPhone`, so no plain number is an argument of a frame of this class. The locks follow
+ * the cabinet's order (`OwnerPublisher`): the number's key, the account, the listing.
  */
 final class PhoneWindow
 {
@@ -36,11 +38,15 @@ final class PhoneWindow
     public function open(OwnerListing $listing): OwnerListing
     {
         return PersonalWrites::run(fn (): OwnerListing => DB::transaction(function () use ($listing): OwnerListing {
+            User::query()->whereKey($listing->user_id)->lockForUpdate()->first();
             $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->locked() || $locked->status === OwnerListingStatus::Rejected) {
                 throw new OwnerListingLocked;
             }
+
+            OwnerListing::query()->where('user_id', $locked->user_id)->whereKeyNot($locked->getKey())
+                ->whereNotNull('phone_window_until')->update(['phone_window_until' => null]);
 
             $locked->forceFill([
                 'phone_window_until' => now()->addMinutes(Config::integer('owner.phone_window_minutes')),
@@ -59,6 +65,10 @@ final class PhoneWindow
             if ($user === null) {
                 return null;
             }
+
+            $own = $contactUserId === $senderTelegramId && $phone->uzbek();
+            $key = $own ? (AuthorKey::forPhone($phone->reveal()) ?? throw new SourceUnavailable) : null;
+            $this->checks->lockPhone($key?->key);
 
             $listing = OwnerListing::query()->whereBelongsTo($user)
                 ->where('phone_window_until', '>', now())
@@ -81,7 +91,9 @@ final class PhoneWindow
                 return $listing;
             }
 
-            $key = AuthorKey::forPhone($phone->reveal()) ?? throw new SourceUnavailable;
+            if ($key === null) {
+                return $listing;
+            }
 
             $listing->forceFill([
                 'phone' => $phone,
@@ -92,7 +104,6 @@ final class PhoneWindow
                 'phone_consent_version' => Config::string('owner.consent_version'),
             ]);
 
-            $this->checks->lockPhone($listing->phone_author_key);
             $reason = match (true) {
                 $this->checks->denied($listing) => OwnerRejectReason::Denied,
                 $this->checks->limitReached($listing) => OwnerRejectReason::Limit,

@@ -25,7 +25,7 @@ final class OwnerListingEraser implements CustomEraser
     {
         $events = [];
 
-        foreach (OwnerListing::query()->whereBelongsTo($user)->lockForUpdate()->get() as $listing) {
+        foreach (OwnerListing::query()->whereBelongsTo($user)->orderBy('id')->lockForUpdate()->get() as $listing) {
             $this->photos->forget($listing);
 
             if ($listing->number !== null) {

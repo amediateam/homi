@@ -54,11 +54,16 @@ final class OwnerPublisher
 
     /**
      * The publish inside its transaction; a rejection by the deny list is committed and answered by the caller. The
-     * account's row is locked first (as a new draft and the erasure lock it), then the listing, then the number's key, so
-     * two publishes of one account or of one number take their limits one after the other.
+     * locks follow the cabinet's one order — the number's key (`OwnerChecks::lockPhone()`), the account's row (as a new
+     * draft and the erasure take it), then the listing — so two publishes of one account or of one number take their
+     * limits one after the other, and a publish and `owner:deny-phone` of one number cannot pass each other. A key that
+     * changed before the row lock was confirmed and committed already, so its lock is free to take.
      */
     private function publishLocked(OwnerListing $listing): OwnerListing
     {
+        $key = OwnerListing::query()->whereKey($listing->getKey())->value('phone_author_key');
+        $key = is_string($key) ? $key : null;
+        $this->checks->lockPhone($key);
         User::query()->whereKey($listing->user_id)->lockForUpdate()->first();
         $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
 
@@ -76,7 +81,10 @@ final class OwnerPublisher
             throw new OwnerPhoneRequired;
         }
 
-        $this->checks->lockPhone($locked->phone_author_key);
+        if ($locked->phone_author_key !== $key) {
+            $this->checks->lockPhone($locked->phone_author_key);
+        }
+
         $this->assertLimits($locked);
 
         if ($locked->location === null || $locked->city === null || ! $this->places->loaded() || ! $this->places->inside($locked->location, $locked->city)) {

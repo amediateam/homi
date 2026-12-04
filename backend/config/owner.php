@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Env;
+
 /*
 |--------------------------------------------------------------------------
 | The owner cabinet (WP-80; WP-84 … WP-86 read the rest)
@@ -8,7 +10,8 @@
 | way down stays open; `GET /api/v1/reference` reports it as `owner_enabled`. The servers leave
 | OWNER_CABINET_ENABLED unset until DEC-81's gates; the local stack and the tests set it to true.
 | `allowed_ids`: Telegram ids allowed to create, request a phone and publish while it is set (WP-84), split by commas
-| or spaces; a value that is set but holds no valid id refuses everybody (`[0]`) rather than opening the cabinet.
+| or spaces; a value that is set but holds no valid id refuses everybody (`[0]`) rather than opening the cabinet. It is
+| read raw, so `null`, `false` or `empty` (which `env()` turns into nothing) refuse everybody as well.
 | `public`: native listings in the feed (WP-86); only `false` turns it off — a blank value reads as `''`, which a
 | boolean cast would turn off too.
 | `renovations`: the cabinet's renovation codes with a name per locale, until legacy's `owner` list is known.
@@ -38,7 +41,7 @@ return [
         $ids = array_values(array_map('intval', array_filter(preg_split('/[\s,;]+/', $raw) ?: [], static fn (string $id): bool => ctype_digit($id) && $id !== str_repeat('0', strlen($id)))));
 
         return trim($raw) !== '' && $ids === [] ? [0] : $ids;
-    })((string) env('OWNER_CABINET_ALLOWED_IDS', '')),
+    })((string) Env::getRepository()->get('OWNER_CABINET_ALLOWED_IDS')),
     'public' => env('OWNER_LISTINGS_PUBLIC') !== false,
     'limits' => [
         'listings' => 2,

@@ -52,9 +52,9 @@ final class OwnerStats
             pending: 0,
             requests: 0,
             given: 0,
-            sent: self::count('radar_deliveries', $number),
-            opened: self::count('listing_views', $number),
-            favorites: self::count('favorites', $number),
+            sent: self::count('radar_deliveries', $number, $listing->user_id),
+            opened: self::count('listing_views', $number, $listing->user_id),
+            favorites: self::count('favorites', $number, $listing->user_id),
             daysListed: $listing->published_at === null ? null : (int) $listing->published_at->setTimezone(self::ZONE)->startOfDay()->diffInDays($today),
             daily: $daily,
             priceDelta: $verdict['delta'] ?? null,
@@ -62,9 +62,9 @@ final class OwnerStats
         );
     }
 
-    /** The rows of `$table` with the native number. */
-    private static function count(string $table, int $number): int
+    /** The rows of `$table` with the native number, its owner's own (a read, a favourite, a delivery) aside. */
+    private static function count(string $table, int $number, int $ownerId): int
     {
-        return DB::table($table)->where('listing_number', $number)->whereRaw(self::NATIVE)->count();
+        return DB::table($table)->where('listing_number', $number)->whereRaw(self::NATIVE)->where('user_id', '!=', $ownerId)->count();
     }
 }

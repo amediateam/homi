@@ -879,16 +879,19 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
   allows no read of the raw column (`pluck`/`value`/`select` of `phone`, `DB::table('owner_listings')`).
 - **A refused new number of a published listing** (denied or over the limit) keeps the old number, its key and its
   consent: the listing is not rejected, it stays as it was; a draft's refused number rejects the draft. The window is
-  refused (`OwnerListingLocked`) for a held, withdrawn, gone or rejected listing. With two open windows the newest
-  listing (`created_at`) takes the number.
+  refused (`OwnerListingLocked`) for a held, withdrawn, gone or rejected listing. Opening a window closes the owner's
+  other open windows, so the contact goes to the listing he asked it for last; of two windows left open from before,
+  the newest listing (`created_at`) takes the number.
 - **The consent version** is `owner.consent_version` (`2026-12-04`), stored with the number; raise it in the PR that
   changes the privacy text of the phone step (WP-81, DEC-87).
 - **Publish** answers a deny-list rejection after its commit (`status: rejected`, `reject_reason: denied` stay stored);
   the other refusals roll back. The realtor signal holds instead of publishing (`paused`, `check_agent`, the counts in
-  `owner_check_results`, a `system` entry in `owner_moderation_actions`); the number is drawn either way. The publish
-  locks the account's row, then the listing, then the number's key (`pg_advisory_xact_lock`, the same lock the
-  confirmation takes before its `limit` check), so two publishes of one account or of one number in two accounts take
-  their limits one after the other (`tests/Pgsql/Owner/PublishRaceTest`).
+  `owner_check_results`, a `system` entry in `owner_moderation_actions`); the number is drawn either way. The cabinet
+  locks in one order: the number's key (`OwnerChecks::lockPhone()`, `pg_advisory_xact_lock`), the account's row, then
+  listing rows (several by `id`). The publish takes the key it reads before its row lock, the confirmation the key of
+  the shared number, `owner:deny-phone` the denied key; so two publishes of one account or of one number in two
+  accounts take their limits one after the other (`tests/Pgsql/Owner/PublishRaceTest`, with a pause inside the
+  transaction), and a publish and a denial of one number cannot pass each other (by the order, without a race test).
 - **Votes** (DEC-112): `VoteService::report()` raises `App\Events\Personal\VoteThresholdCrossed` (number, kind,
   voters, weight; `ShouldDispatchAfterCommit`) when a recount crosses a kind's threshold; the listener
   `HoldOwnerListingByVotes` holds a native number only (`votes_rented`, `votes_agent`, `votes_fraud`, the counts as
@@ -898,18 +901,21 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 - **Moderation**: `owner:hold`, `owner:release`, `owner:withdraw` (by number or ULID, `--by=` required) and
   `owner:deny-phone` (a listing, or one number on `--stdin`); each writes `owner_moderation_actions` with `system_user`
   (`app` in HTTP and the tests, else `SUDO_USER` or the process owner). A reason goes through `PhoneMasker` before it
-  is stored (the audit row, `withdraw_reason`, the deny-list entry). `owner:remind-holds` runs hourly on one server.
+  is stored (the audit row, `withdraw_reason`, the deny-list entry), and Telescope keeps no `owner:*` command entry.
+  `owner:remind-holds` runs hourly on one server.
 - **A hold keeps the stored status.** `held_at` marks the hold and the status column keeps `active` or `paused`, so
   `owner:release` returns the status the listing had without remembering it; the owner sees a held listing as
   `paused` with `held: true` (the table's held (`paused`)). A held listing is neither resumed (`409`) nor paused again
-  (`422`); its owner may still let or remove it, and such a listing is never released nor reminded.
+  (`422`); its owner may still let or remove it, and such a listing is no longer `held`, never released nor reminded
+  (its `removed` raises a second `OwnerListingWithdrawn` after the hold's).
 - **The waitlist** is open while the switch is off (it is no content write); `GET /me`'s `owner` comes from
   `OwnerSummary` (`has_listings` counts drafts), `pending` stays `0` until WP-85.
 - **Stats** (`OwnerStats`): `opened`, `favorites` and `sent` count rows by the native number. No index of
   `listing_views`, `favorites` or `radar_deliveries` leads with the number, so `…100007_add_native_number_indexes`
   adds partial indexes on PostgreSQL (`listing_number >= 10000000`), and the counts repeat that predicate as a literal
   so a plan for a bound number uses them. `daily` is seven values, oldest first, today (Asia/Tashkent) last;
-  `ViewRecorder` adds today's open of a native card (not while `sources.native_stubs` is on), never its owner's own.
+  `ViewRecorder` adds today's open of a native card (not while `sources.native_stubs` is on), never its owner's own;
+  `opened`, `favorites` and `sent` leave the owner's own rows out as well.
 - **Medians and demand.** `LegacyCardFetched` is built from the translated card only (number, district, rooms, deal,
   comparison). `HarvestMedian` (queue `default`; `shouldQueue()` drops what it would skip) also skips a per-m² median
   (`metric: m2`, which would spoil the by-rooms verdict), a value below 1, `n` below 1, an unreadable or future date
@@ -923,8 +929,9 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
   point, so polygon radars never count) and matches the flat at the lower bound of its 50-USD band, so the cached
   answer depends on the cache key alone; the caller's own radars never count and the caller is part of the key; a
   city outside the cached list of cities with an active radar answers `0` without a cache entry, and a price above the
-  plausible rent (`owner.price_plausible.USD`) falls into the top band, so free strings and prices cannot fill the
-  cache; an unknown city answers no usual prices, a set whose filters do not parse is skipped silently. `owner:reprice` writes only `price_usd`, row by row on the base query (no `updated_at`,
+  plausible rent (`owner.price_plausible.USD`) falls into the top band, and every district the city's reference does
+  not know shares one key (no filter set can name it, no median is harvested for it), so free strings and prices
+  cannot fill the cache; an unknown city answers no usual prices, a set whose filters do not parse is skipped silently. `owner:reprice` writes only `price_usd`, row by row on the base query (no `updated_at`,
   no model events), so an untouched draft stays untouched for the 180-day rule. The stats read the same
   `MedianBook`/`MarketVerdict` for `price_delta` and `price_tone`. WP-86's shared table against `NativeListingFilter`
   runs once that class exists.
@@ -941,8 +948,9 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
   (`status: removed`) as it is purged. A replay writes no object and raises no event.
 - **The erasure** raises `OwnerListingWithdrawn` (`removed`) for a listing in the feed and `OwnerListingErased`
   (`erased`) for every numbered listing, after the commit.
-- **The allow-list** `OWNER_CABINET_ALLOWED_IDS` splits on commas, semicolons or spaces; a value that is set but holds
-  no valid id refuses everybody instead of opening the cabinet. `OWNER_MODERATOR_IDS` splits the same way.
+- **The allow-list** `OWNER_CABINET_ALLOWED_IDS` is read raw (not through `env()`, which turns `null`, `false` and
+  `empty` into nothing) and split on commas, semicolons or spaces; a value that is set but holds no valid id refuses
+  everybody instead of opening the cabinet. `OWNER_MODERATOR_IDS` splits the same way.
 - **Kept as is**: the `owner_moderation_actions` trigger refuses `UPDATE` and `DELETE` per row; `TRUNCATE` (the Pgsql
   suite's truncation) is not refused. A failed write of an erasure-ledger object is logged and the deletion stands, as
   in WP-47. A number swapped onto a published listing passes the deny list and the limit but not the realtor signal,
@@ -950,7 +958,10 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
   leaves the feed for good; a rejected draft keeps it until the 180-day rule. `GET /owner/demand` still lets an owner
   compare two answers that straddle the threshold of five (DEC-84 hides `n` below it, not its changes); a coarser
   answer would change DEC-84. No seeders for the five new models: the repository seeds only `Source` and user
-  settings.
+  settings. A vote of a native number keeps the owner's author key in `listing_votes`, `vote_decisions` and
+  `author_marks` for their own retention, after the 90-day purge has cleared it from the listing (the same pseudonym a
+  legacy author's votes keep). A vote threshold holds the voted number only, while an `agent` crossing marks the key:
+  the owner's other listing under that key stays listed until its own publish or WP-86 decides otherwise.
 
 ## Handoff
 

@@ -38,6 +38,8 @@ use RuntimeException;
  */
 final class OwnerModeration
 {
+    public function __construct(private readonly OwnerChecks $checks) {}
+
     /** @param  array<string, int|float>|null  $counts  the evidence of an automatic hold */
     public function hold(OwnerListing $listing, OwnerHoldReason $reason, string $by, ?array $counts = null): OwnerListing
     {
@@ -124,12 +126,13 @@ final class OwnerModeration
     public function denyPhone(string $authorKey, string $reason, string $by, ?string $listingId = null): int
     {
         return PersonalWrites::run(fn (): int => DB::transaction(function () use ($authorKey, $reason, $by, $listingId): int {
+            $this->checks->lockPhone($authorKey);
             OwnerPhoneDenial::query()->firstOrCreate(['phone_author_key' => $authorKey], ['reason' => mb_substr(PhoneMasker::mask($reason), 0, 64), 'added_by' => mb_substr($by, 0, 64)]);
             $this->record($listingId, 'deny_phone', $reason, $by);
             $withdrawn = 0;
 
             $listed = OwnerListing::query()->where('phone_author_key', $authorKey)->whereNotNull('number')
-                ->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)->lockForUpdate()->get();
+                ->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)->orderBy('id')->lockForUpdate()->get();
 
             foreach ($listed as $listing) {
                 $this->withdraw($listing, 'deny_phone', $by);

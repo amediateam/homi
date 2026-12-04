@@ -64,13 +64,23 @@ it('gives the number to the newest listing by creation when two windows are open
     $newest = $this->draft;
     $older = OwnerListing::factory()->for($this->user)->filled()->create(['created_at' => now()->subHour()]);
     expect(strcmp($older->id, $newest->id))->toBeGreaterThan(0);
-    $this->postJson("/api/v1/owner/listings/{$older->id}/phone-request")->assertOk();
-    $this->postJson("/api/v1/owner/listings/{$newest->id}/phone-request")->assertOk();
+    $older->forceFill(['phone_window_until' => now()->addMinutes(10)])->save();
+    $newest->forceFill(['phone_window_until' => now()->addMinutes(5)])->save();
 
     expect(shareContact(OWNER_TG, '+998901234567')?->id)->toBe($newest->id)
         ->and($newest->fresh()?->phone?->reveal())->toBe('+998901234567')
         ->and($older->fresh()?->phone)->toBeNull()
         ->and($older->fresh()?->phone_window_until)->not->toBeNull();
+});
+
+it('closes the owner\'s other windows when one opens, so the contact goes to the listing asked last', function (): void {
+    $older = OwnerListing::factory()->for($this->user)->filled()->create(['created_at' => now()->subHour()]);
+    $this->postJson("/api/v1/owner/listings/{$this->draft->id}/phone-request")->assertOk();
+    $this->postJson("/api/v1/owner/listings/{$older->id}/phone-request")->assertOk();
+
+    expect($this->draft->fresh()?->phone_window_until)->toBeNull()
+        ->and(shareContact(OWNER_TG, '+998901234567')?->id)->toBe($older->id)
+        ->and($this->draft->fresh()?->phone)->toBeNull();
 });
 
 it('refuses a forwarded contact and a foreign number, and ignores a contact outside the window', function (): void {

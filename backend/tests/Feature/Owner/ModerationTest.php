@@ -263,3 +263,23 @@ it('masks a number in a moderation reason, the audit row\'s and the listing\'s, 
         ->and($listing->fresh()?->withdraw_reason)->not->toContain('123 45 67');
     Log::shouldHaveReceived('info')->with('Owner moderation', ['listing' => $listing->id, 'action' => 'withdraw', 'by' => 'op']);
 });
+
+it('no longer calls a held listing held once its owner let or removed it', function (): void {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $held = OwnerListing::factory()->for($user)->active()->create(['held_at' => now(), 'hold_reason' => 'votes_fraud']);
+
+    $this->putJson("/api/v1/owner/listings/{$held->id}/status", ['status' => 'rented'])->assertOk()
+        ->assertJsonPath('data.status', 'rented')->assertJsonPath('data.held', false);
+});
+
+it('reminds no withdrawn hold and masks a number in a deny-list reason', function (): void {
+    OwnerListing::factory()->active()->create(['held_at' => now()->subDays(2), 'hold_reason' => 'votes_fraud', 'withdrawn_at' => now(), 'withdraw_reason' => 'fraud']);
+    $this->artisan('owner:remind-holds')->assertSuccessful();
+    Event::assertNotDispatched(OwnerHoldOverdue::class);
+
+    $listing = OwnerListing::factory()->active()->withPhone('+998905550011')->create();
+    $this->artisan('owner:deny-phone', ['listing' => $listing->id, '--by' => 'op', '--reason' => 'scam 90 555 00 11'])->assertSuccessful();
+
+    expect(OwnerPhoneDenial::query()->sole()->reason)->not->toContain('555 00 11')->not->toContain('5550011');
+});

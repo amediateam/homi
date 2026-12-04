@@ -263,8 +263,8 @@ final class OwnerListingService
         return $usd > 2_147_483_647 ? null : $usd;
     }
 
-    /** @return list<string>|null the district codes of a reference city, null for no or an unknown city */
-    private function districts(?string $city): ?array
+    /** @return list<string>|null the district codes of a reference city, null for no or an unknown city (also `DemandEstimator`) */
+    public function districts(?string $city): ?array
     {
         if ($city === null) {
             return null;

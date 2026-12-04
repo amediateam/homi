@@ -35,9 +35,9 @@ final class OwnerListingView
         return new OwnerListingData(
             id: $listing->id,
             number: $listing->number,
-            status: $listing->held_at !== null && in_array($listing->status->value, OwnerListing::COUNTED, true) ? OwnerListingStatus::Paused : $listing->status,
+            status: self::held($listing) ? OwnerListingStatus::Paused : $listing->status,
             withdrawn: $listing->withdrawn_at !== null,
-            held: $listing->held_at !== null,
+            held: self::held($listing),
             holdReason: $listing->hold_reason,
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
@@ -102,5 +102,11 @@ final class OwnerListingView
             $photo->id,
             $private->temporaryUrl($photo->original_path, $until),
         ))->all());
+    }
+
+    /** Held and still in its listed life: a listing its owner let or removed, or one withdrawn, is no longer held. */
+    private static function held(OwnerListing $listing): bool
+    {
+        return $listing->held_at !== null && $listing->withdrawn_at === null && in_array($listing->status->value, OwnerListing::COUNTED, true);
     }
 }

@@ -19,10 +19,11 @@ use Throwable;
  *   `owner.demand.exact_from` → `count: n`; 1 … below it → `count: null`, `few: true`; 0 → `count: 0`. While
  *   `radar.creation_enabled` is off (DEC-51) the answer is `0` and no radar is read.
  * - The caller's own radars never count, so an owner cannot pad the count with radars of his own to read a small `n`.
- *   The answer (never `n`) is cached `owner.demand.cache_minutes` per caller, city, district, rooms, room and price band
- *   of 50 USD (a price above the plausible rent is the top band); the flat is matched at the band's lower bound, so the
- *   answer is a function of the cache key alone. A city without a filter set of an active radar (the list cached alike) answers `0` uncached. A
- *   query has no point, so a radar drawn as a polygon never counts. Nothing logs `n`.
+ *   The answer (never `n`) is cached `owner.demand.cache_minutes` per caller, city, district (one key for every district
+ *   the city's reference does not know), rooms, room and price band of 50 USD (a price above the plausible rent is the
+ *   top band); the flat is matched at the band's lower bound, so the answer is a function of the cache key alone. A
+ *   city without a filter set of an active radar (the list cached alike) answers `0` uncached. A query has no point, so
+ *   a radar drawn as a polygon never counts. Nothing logs `n`.
  * - `usual_low_usd` / `usual_high_usd`: the harvested median (`MedianBook`) × 0.9 and × 1.1, rounded to whole USD;
  *   both `null` without a median, or without rooms.
  *
@@ -32,6 +33,12 @@ final readonly class DemandEstimator
 {
     /** The price band of the cache, USD. */
     public const int BAND_USD = 50;
+
+    /**
+     * A district the city's reference does not know: no filter set can name it and no median is harvested for it, so
+     * every such district gets the same answer, and they share one cache key.
+     */
+    private const string UNKNOWN_DISTRICT = '?';
 
     public function __construct(private OwnerListingService $listings) {}
 
@@ -60,6 +67,7 @@ final readonly class DemandEstimator
             return [0, false];
         }
 
+        $district = $district === null || in_array($district, $this->listings->districts($city) ?? [], true) ? $district : self::UNKNOWN_DISTRICT;
         $top = Config::array('owner.price_plausible.USD')[1] ?? null;
         $priceUsd = $priceUsd !== null && is_int($top) ? min($priceUsd, $top) : $priceUsd;
         $band = $priceUsd === null ? null : intdiv($priceUsd, self::BAND_USD);
@@ -79,7 +87,6 @@ final readonly class DemandEstimator
         return [$answer['count'], $answer['few']];
     }
 
-    /** How many active radars take the flat. */
     /**
      * The cities of the filter sets an active radar carries, cached like the answers: a city outside them answers `0`
      * without a cache entry of its own, so free city strings cannot fill the cache.
@@ -94,6 +101,7 @@ final readonly class DemandEstimator
         return $cities;
     }
 
+    /** How many active radars take the flat. */
     private function matching(string $city, ?string $district, ?int $rooms, bool $room, ?int $priceUsd, ?int $callerId): int
     {
         $form = new OwnerListingForm(

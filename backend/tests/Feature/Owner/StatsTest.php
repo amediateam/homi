@@ -76,3 +76,16 @@ it('dates the seven days in Tashkent: at 23:30 UTC today is already the next day
 
     expect(app(OwnerStats::class)->for($listing)?->daily)->toBe([7, 0, 0, 0, 0, 5, 3]);
 });
+
+it('leaves the owner\'s own read, favourite and delivery out of the counts', function (): void {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $listing = OwnerListing::factory()->for($user)->active()->create(['number' => 10000779]);
+    ListingView::factory()->for($user)->create(['listing_number' => 10000779]);
+    ListingView::factory()->create(['listing_number' => 10000779]);
+    Favorite::factory()->for($user)->create(['listing_number' => 10000779]);
+    RadarDelivery::factory()->create(['listing_number' => 10000779, 'user_id' => $user->id]);
+
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()
+        ->assertJsonPath('data.stats.opened', 1)->assertJsonPath('data.stats.favorites', 0)->assertJsonPath('data.stats.sent', 0);
+});

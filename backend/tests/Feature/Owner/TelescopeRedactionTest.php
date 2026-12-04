@@ -66,6 +66,12 @@ it('still keeps the other requests', function (string $uri, ?string $action): vo
     ['/api/v1/me', 'App\Http\Controllers\Api\V1\MeController'],
 ]);
 
+it('keeps no command of the operators, whose reason is typed by hand, and keeps the other commands', function (): void {
+    expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'owner:withdraw', 'arguments' => ['listing' => '10000001'], 'options' => ['reason' => '+998 90 123 45 67']])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'owner:deny-phone'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'radars:poll'])))->toBeTrue();
+});
+
 it('keeps no job of the cabinet or of the contact requests, and keeps the other jobs', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Owner\WritePublicPhotos', 'status' => 'failed'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Requests\ExpireRequests', 'status' => 'pending'])))->toBeFalse()

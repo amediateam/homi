@@ -196,3 +196,11 @@ it('lets only the allow-listed Telegram ids ask for the phone and publish while 
     config(['owner.allowed_ids' => [700000011]]);
     publishOwn($draft)->assertOk()->assertJsonPath('data.status', 'active');
 });
+
+it('refuses everybody while the allow-list holds no valid id', function (): void {
+    $draft = publishableDraft($this->user);
+    $this->user->forceFill(['telegram_user_id' => 700000011])->save();
+    config(['owner.allowed_ids' => [0]]);
+
+    publishOwn($draft)->assertForbidden()->assertJsonPath('code', 'owner_disabled');
+});
