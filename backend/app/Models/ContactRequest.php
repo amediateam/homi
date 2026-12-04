@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $late_until
  * @property CarbonImmutable|null $expires_at
  * @property CarbonImmutable|null $closed_at
+ * @property CarbonImmutable|null $refusal_sent_at when `FinalizeDecline` sent the refusal (at most once)
  * @property CarbonImmutable|null $texts_erased_at
  * @property string|null $consent_version
  * @property CarbonImmutable $created_at
@@ -96,6 +97,7 @@ class ContactRequest extends Model
             'late_until' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
+            'refusal_sent_at' => 'immutable_datetime',
             'texts_erased_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

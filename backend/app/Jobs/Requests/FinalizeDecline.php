@@ -12,7 +12,10 @@ use Illuminate\Foundation\Queue\Queueable;
  * The end of a decline's undo window (WP-85; BR-API-181): when the request is still refused by the same answer — its
  * seeker-side status `declined` (a decline, or `agent` after «Оказался риелтором») and `answered_at` the answer this
  * job was queued for — `RequestDeclined` goes out with its reason, and WP-89 sends the soft refusal. After an undo, or
- * an undo and a new decline (whose own job follows), it does nothing. The payload holds the request id and a time only.
+ * an undo and a new decline (whose own job follows), it does nothing. `answered_at` is kept in whole seconds, so a
+ * decline, an undo and a decline within one second queue two jobs that both match: the conditional write of
+ * `refusal_sent_at` lets one of them send, so the refusal goes out at most once. The payload holds the request id and a
+ * time only.
  */
 class FinalizeDecline implements ShouldQueue
 {
@@ -35,6 +38,10 @@ class FinalizeDecline implements ShouldQueue
             return;
         }
 
-        RequestDeclined::dispatch($request->id, $request->reason);
+        $claimed = ContactRequest::query()->whereKey($request->id)->whereNull('refusal_sent_at')->update(['refusal_sent_at' => now()]);
+
+        if ($claimed === 1) {
+            RequestDeclined::dispatch($request->id, $request->reason);
+        }
     }
 }

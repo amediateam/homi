@@ -28,23 +28,27 @@ use Illuminate\Support\Facades\DB;
  *
  * 1. the owner listing by number, none `404 not_found`; while `owner.public` is off (WP-86) `409 request_closed`;
  * 2. the caller's own listing: `409 own_listing`;
- * 3. `contact_mode: phone`: `409 contact_open`;
- * 4. not `active`, held, withdrawn, or it took `owner.limits.requests.per_listing_day` new requests this Tashkent
- *    day, or its owner closed his flats to the caller (`owner_seeker_blocks`, DEC-85) and the caller has no open
- *    request on it: `409 request_closed`, never why — DEC-85 closes the owner's *other* listings, so on the listing
- *    he was marked on the seeker still reads his request, `declined`;
- * 5. the caller's request on it that is not `expired`: its status in the seeker's form, `200` (DEV-060: after
- *    `expired` a new request is allowed, after `declined` none);
+ * 3. (the spec's step 5) the caller's request on it that is not `expired`: its status in the seeker's form, `200`
+ *    (DEV-060: after `expired` a new request is allowed, after `declined` none) — before the listing's state, so a
+ *    repeat always answers the current status (the acceptance checklist): `cancelled` on a let flat, `declined` on
+ *    the listing an owner marked him on (DEC-85 closes the owner's *other* listings);
+ * 4. (the spec's step 4, before its step 3) not `active`, held, withdrawn, or it took
+ *    `owner.limits.requests.per_listing_day` new requests this Tashkent day, or its owner closed his flats to the
+ *    caller (`owner_seeker_blocks`, DEC-85): `409 request_closed`, never why — so the contact mode of a listing that
+ *    is not in the feed is not told either;
+ * 5. `contact_mode: phone`: `409 contact_open`;
  * 6. `request_blocks`: `403 requests_blocked`;
  * 7. `RequestLimiter::check()`: `429 rate_limited`;
  * 8. the bot cannot write to the seeker (WP-45): `409 no_chat`, because the owner's answer reaches him only there;
  * 9. `SeekerFirstName`: the launch data verified, the name read; a failure is `422` naming `init_data`;
  * 10. one transaction under the seeker's lock (an advisory lock on PostgreSQL, which also orders his requests on other
- *     listings, so his limits hold under concurrency): steps 5 and 7 again, fresh; the `pending` row, expiring after
+ *     listings, so his limits hold under concurrency), then the listing's row lock (which `OwnerStatuses` takes for
+ *     «Сдано», so a let flat cancels every request it took, and which orders the requests of different seekers, so
+ *     the per-listing cap is exact): steps 3 … 7 again, fresh; the `pending` row, expiring after
  *     `owner.requests.expire_hours`; `RequestLimiter::hit()`; after commit `ContactRequested`. `201 {status: pending}`.
  *
  * The write runs through `PersonalWrites`; the partial unique index (`seeker_id`, `listing_number`) of the open
- * requests backs step 5.
+ * requests backs step 3.
  */
 final readonly class ContactRequestService
 {
@@ -55,8 +59,8 @@ final readonly class ContactRequestService
     ) {}
 
     /**
-     * The request, or its refusal in the order above: `SourceNotFound`, `RequestClosed`, `OwnListing`, `ContactOpen`,
-     * `RequestsBlocked`, `RequestLimitReached`, `SourceUnavailable` (the limits cannot be read), `NoChat` or a
+     * The request, or its refusal in the order above: `SourceNotFound`, `RequestClosed`, `OwnListing`, `RequestClosed`,
+     * `ContactOpen`, `RequestsBlocked`, `RequestLimitReached`, `SourceUnavailable` (the limits cannot be read), `NoChat` or a
      * `ValidationException` naming `init_data`. These are not `@throws` tags, which the OpenAPI export would read as
      * answers of the method; the contract of WP-80 lists them.
      */
@@ -72,24 +76,13 @@ final readonly class ContactRequestService
             throw new OwnListing;
         }
 
-        if ($listing->contact_mode === ContactMode::Phone) {
-            throw new ContactOpen;
-        }
-
         $open = $this->open($seeker, $number);
-
-        if (! $listing->listed() || $this->listingFull($listing) || ($open === null && $this->blockedByOwner($listing, $seeker))) {
-            throw new RequestClosed;
-        }
 
         if ($open !== null) {
             return new ContactRequestResult($open->status->forSeeker(), false);
         }
 
-        if (RequestBlock::query()->whereKey($seeker->getKey())->exists()) {
-            throw new RequestsBlocked;
-        }
-
+        $this->refuseClosed($listing, $seeker);
         $this->limiter->check($seeker);
 
         if (! $this->chat->canWrite($seeker)) {
@@ -100,12 +93,14 @@ final readonly class ContactRequestService
 
         $result = PersonalWrites::run(fn (): ContactRequestResult => DB::transaction(function () use ($seeker, $listing, $number, $form, $name): ContactRequestResult {
             self::lockSeeker($seeker);
+            $listing = OwnerListing::query()->whereKey($listing->id)->lockForUpdate()->first() ?? throw new RequestClosed;
             $open = $this->open($seeker, $number);
 
             if ($open !== null) {
                 return new ContactRequestResult($open->status->forSeeker(), false);
             }
 
+            $this->refuseClosed($listing, $seeker);
             $this->limiter->check($seeker, fresh: true);
 
             $request = ContactRequest::query()->create([
@@ -144,6 +139,25 @@ final readonly class ContactRequestService
             ->where('status', '!=', ContactRequestStatus::Expired)
             ->latest()
             ->first(['id', 'status']);
+    }
+
+    /**
+     * Steps 4 … 6: `RequestClosed` for a listing that takes no new request from the caller, `ContactOpen` for a
+     * `phone`-mode one, `RequestsBlocked` for a caller under the global block.
+     */
+    private function refuseClosed(OwnerListing $listing, User $seeker): void
+    {
+        if (! $listing->listed() || $this->listingFull($listing) || $this->blockedByOwner($listing, $seeker)) {
+            throw new RequestClosed;
+        }
+
+        if ($listing->contact_mode === ContactMode::Phone) {
+            throw new ContactOpen;
+        }
+
+        if (RequestBlock::query()->whereKey($seeker->getKey())->exists()) {
+            throw new RequestsBlocked;
+        }
     }
 
     private function blockedByOwner(OwnerListing $listing, User $seeker): bool

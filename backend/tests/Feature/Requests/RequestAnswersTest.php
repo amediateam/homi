@@ -285,12 +285,13 @@ it('does nothing for a request that is gone or was given, and queues no job for 
     Queue::assertNotPushed(FinalizeDecline::class);
 });
 
-it('refuses a pending request at once when it is marked a realtor: the job has no delay and the soft refusal carries the reason', function (): void {
+it('refuses a pending request marked a realtor after the same ten minutes as a decline, so the timing does not tell why; the soft refusal carries the reason', function (): void {
     $request = raRequest($this, 'pending');
 
     raAnswer($this, $request, 'reason_agent')->assertOk()->assertJsonPath('data.status', 'agent');
 
-    Queue::assertPushed(FinalizeDecline::class, fn (FinalizeDecline $job): bool => $job->requestId === $request->id && $job->delay === null);
+    Queue::assertPushed(FinalizeDecline::class, fn (FinalizeDecline $job): bool => $job->requestId === $request->id
+        && $job->delay instanceof DateTimeInterface && $job->delay->getTimestamp() === now()->addMinutes(10)->getTimestamp());
     (new FinalizeDecline($request->id, $request->fresh()?->answered_at?->getTimestamp() ?? 0))->handle();
     Event::assertDispatched(RequestDeclined::class, fn (RequestDeclined $event): bool => $event->requestId === $request->id && $event->reason === 'agent');
 });

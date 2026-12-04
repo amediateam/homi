@@ -130,12 +130,22 @@ final class RequestLimiter
         return max(1, $at - $now->getTimestamp());
     }
 
+    /**
+     * One warning a minute: through the cache, or — when the cache itself is what fails — through this process's own
+     * clock, so a store that is down does not log every request.
+     */
     private function failed(Throwable $failure): void
     {
+        static $lastLocal = 0;
+
         try {
             $warn = Cache::add('requests:once:store_failed', 1, 60);
         } catch (Throwable) {
-            $warn = true;
+            $warn = time() - $lastLocal >= 60;
+        }
+
+        if ($warn) {
+            $lastLocal = time();
         }
 
         if ($warn) {

@@ -2,13 +2,10 @@
 
 namespace App\Services\Listings;
 
-use App\Enums\ContactMode;
-use App\Enums\ContactRequestStatus;
 use App\Events\Listings\ContactDisclosed;
 use App\Exceptions\Listings\ContactUnavailable;
 use App\Models\User;
 use App\Services\Requests\NativeContact;
-use App\Services\Requests\RequestStates;
 use App\Services\Sources\Data\ListingContact;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
@@ -32,9 +29,10 @@ use InvalidArgumentException;
  * 5. `ContactDisclosed` (user id, listing number, channel, origin `legacy`).
  *
  * A native number (`ListingNumber::isNative()`, WP-85) takes step 1 from `NativeContact` instead of the source: an
- * owner listing in the feed with a confirmed number, while `owner.public` is on. Its `contact_mode` then decides: a
- * `hidden` listing is `404 contact_unavailable`; a `request` listing answers only a caller whose request is `given`,
- * and that disclosure skips step 2 — counted by the quota, never refused by it (integrator default 23); a `phone`
+ * owner listing in the feed with a confirmed number, while `owner.public` is on, and the mode rule of
+ * `NativeContact::forCaller()`: a `hidden` listing, and any listing of an owner who closed his flats to the caller
+ * (DEC-85), is `404 contact_unavailable`; a `request` listing answers only a caller whose request is `given`, and that
+ * disclosure skips step 2 — counted by the quota, never refused by it (integrator default 23); a `phone`
  * listing runs step 2 as any listing. Steps 3 … 5 follow with HOMI's call link and origin `native`.
  *
  * The quota and the event behave alike on every driver, the stub included. While `sources.native_stubs` is on, the
@@ -51,7 +49,6 @@ final readonly class ContactService
         private ContactDisclosure $disclosure,
         private CallLinkService $links,
         private NativeContact $native,
-        private RequestStates $requests,
     ) {}
 
     /**
@@ -97,12 +94,9 @@ final readonly class ContactService
      */
     private function discloseNative(User $user, int $number, SourceContext $context, string $channel): ListingContact
     {
-        $listing = $this->native->find($number);
-        $given = $listing->contact_mode === ContactMode::Request && ($this->requests->forUser($user, [$number])[$number] ?? null)?->status === ContactRequestStatus::Given;
+        ['listing' => $listing, 'given' => $given] = $this->native->forCaller($user, $number);
 
-        if ($listing->contact_mode === ContactMode::Hidden
-            || ($listing->contact_mode === ContactMode::Request && ! $given)
-            || (! $given && ! $this->disclosure->decide($user, $number))) {
+        if (! $given && ! $this->disclosure->decide($user, $number)) {
             throw new ContactUnavailable;
         }
 

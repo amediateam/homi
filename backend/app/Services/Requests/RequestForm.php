@@ -20,7 +20,7 @@ final readonly class RequestForm
 
     public static function fromRequest(StoreContactRequestRequest $request): self
     {
-        $text = static fn (string $key): ?string => is_string($value = $request->validated($key)) && trim($value) !== '' ? trim($value) : null;
+        $text = static fn (string $key): ?string => is_string($value = $request->validated($key)) && ($clean = self::clean($value)) !== '' ? $clean : null;
 
         return new self(
             who: $request->enum('who', RequestWho::class) ?? RequestWho::One,
@@ -28,5 +28,16 @@ final readonly class RequestForm
             moveIn: $text('move_in'),
             message: $text('message'),
         );
+    }
+
+    /**
+     * The text without the characters that hide what it says — control characters but the line break and the tab,
+     * format characters (zero-width joiners, bidirectional overrides), private-use and surrogate code points — as
+     * `SeekerFirstName` cleans the name, so a phone number written between zero-width characters is still masked by
+     * `PhoneMasker` and no bidirectional override reaches the owner's cabinet or WP-89's messages; then trimmed.
+     */
+    private static function clean(string $value): string
+    {
+        return trim((string) preg_replace('/[^\P{Cc}\n\t]|[\p{Cf}\p{Co}\p{Cs}]/u', '', $value));
     }
 }

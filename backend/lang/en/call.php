@@ -8,6 +8,7 @@
 return [
     'brand' => 'HOMI',
     'heading' => 'Call the author of the listing',
+    'listing' => 'Listing No. :number',
     'call' => 'Call',
     'expired' => 'This link has expired — open the listing in the app again',
     'missing' => 'This link does not work — open the listing in the app again',

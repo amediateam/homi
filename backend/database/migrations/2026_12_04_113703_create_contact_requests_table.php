@@ -36,6 +36,7 @@ return new class extends Migration
             $table->timestampTz('late_until')->nullable();
             $table->timestampTz('expires_at')->nullable();
             $table->timestampTz('closed_at')->nullable();
+            $table->timestampTz('refusal_sent_at')->nullable();
             $table->timestampTz('texts_erased_at')->nullable();
             $table->string('consent_version', 16)->nullable();
             $table->timestampsTz();

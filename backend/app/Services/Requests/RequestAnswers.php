@@ -3,8 +3,10 @@
 namespace App\Services\Requests;
 
 use App\Enums\ContactRequestStatus;
+use App\Enums\OwnerListingStatus;
 use App\Enums\OwnerRequestAction;
 use App\Events\Requests\RequestAnswered;
+use App\Events\Requests\RequestsCancelledByRent;
 use App\Exceptions\Requests\RequestAnswerClosed;
 use App\Jobs\Requests\FinalizeDecline;
 use App\Models\ContactRequest;
@@ -30,12 +32,14 @@ use Illuminate\Support\Facades\Log;
  * | `undo` | within the undo window | the previous answer (`pending`); reason and windows cleared |
  *
  * A realtor mark (`reason_agent`, `late`) is final: it closes the undo window, and its `owner_seeker_blocks` row
- * closes the owner's flats to the seeker (DEC-85). A `reason_agent` straight from `pending` refuses at once
- * (`FinalizeDecline` without a delay). Anything else — and a request that changed since the owner's list was read — is
+ * closes the owner's flats to the seeker (DEC-85). A `reason_agent` straight from `pending` refuses after the same
+ * `undo_minutes` as a decline (`FinalizeDecline` delayed), so the timing of the refusal does not tell the seeker why.
+ * An `undo` back to `pending` on a listing that was let meanwhile ends `cancelled`, as «Сдано» would have left it, with
+ * `RequestsCancelledByRent` after commit. Anything else — and a request that changed since the owner's list was read — is
  * `409 request_answer_closed`. The request is read through the caller's owner listings, so another owner's id is
  * `404 not_found`. `RequestAnswered` is dispatched after commit for every action. Answers work while the cabinet's
- * switch is off (DEC-81). When three owners have marked one seeker within 30 days, one warning is logged with his
- * user id (an input of WP-70's monitoring); nothing blocks him by itself.
+ * switch is off (DEC-81). When a new mark makes three owners who marked one seeker within 30 days, one warning is
+ * logged with his user id (an input of WP-70's monitoring); nothing blocks him by itself.
  */
 final readonly class RequestAnswers
 {
@@ -141,7 +145,7 @@ final readonly class RequestAnswers
             'previous_status' => null,
         ]);
 
-        OwnerSeekerBlock::query()->insertOrIgnore([
+        $added = OwnerSeekerBlock::query()->insertOrIgnore([
             'owner_id' => $request->owner_id,
             'seeker_id' => $request->seeker_id,
             'reason' => $reason,
@@ -151,11 +155,14 @@ final readonly class RequestAnswers
         if ($pending) {
             $id = $request->id;
             $answeredAt = $now->getTimestamp();
-            DB::afterCommit(fn () => FinalizeDecline::dispatch($id, $answeredAt));
+            $until = $now->addMinutes(self::undoMinutes());
+            DB::afterCommit(fn () => FinalizeDecline::dispatch($id, $answeredAt)->delay($until));
         }
 
-        $seeker = $request->seeker_id;
-        DB::afterCommit(fn () => self::alertIfMarkedByMany($seeker, $now));
+        if ($added > 0) {
+            $seeker = $request->seeker_id;
+            DB::afterCommit(fn () => self::alertIfMarkedByMany($seeker, $now));
+        }
     }
 
     private function undo(ContactRequest $request, CarbonImmutable $now): void
@@ -170,6 +177,14 @@ final readonly class RequestAnswers
             'undo_until' => null,
             'late_until' => null,
         ]);
+
+        if ($request->status === ContactRequestStatus::Pending
+            && OwnerListing::query()->whereKey($request->owner_listing_id)->value('status') === OwnerListingStatus::Rented) {
+            $request->forceFill(['status' => ContactRequestStatus::Cancelled, 'closed_at' => $now]);
+            $listing = $request->owner_listing_id;
+            $id = $request->id;
+            DB::afterCommit(fn () => RequestsCancelledByRent::dispatch($listing, [$id]));
+        }
     }
 
     /** One warning when the seeker's marks reach `owner.requests.agent_alert.owners` owners within its days. */

@@ -293,7 +293,10 @@ final class StubOwner
         throw new SourceNotFound('Request not found.');
     }
 
-    /** `POST /owner/requests/{id}/answer`: the request with the action applied, if its flags allow it. */
+    /**
+     * `POST /owner/requests/{id}/answer`: the request with the action applied, if its flags allow it; the flags it
+     * leaves follow the native table (WP-85): `give` and `decline` open the undo window, a found reason keeps it.
+     */
     public function answer(string $id, OwnerRequestAction $action): OwnerRequest
     {
         foreach (Fields::objects($this->fixtures->get('owner/requests'), 'items') as $item) {
@@ -316,7 +319,11 @@ final class StubOwner
                 'status' => $status->value,
                 'agent_marked' => $status === ContactRequestStatus::Agent,
                 'can_reason' => $status === ContactRequestStatus::Declined && $action === OwnerRequestAction::Decline,
-                'can_undo' => $status === ContactRequestStatus::Declined && $action === OwnerRequestAction::Decline,
+                'can_undo' => match ($action) {
+                    OwnerRequestAction::Give, OwnerRequestAction::Decline => true,
+                    OwnerRequestAction::ReasonFound => $request->canUndo,
+                    default => false,
+                },
                 'can_late' => $status === ContactRequestStatus::Given,
             ]));
         }

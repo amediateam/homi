@@ -2,9 +2,13 @@
 
 namespace App\Services\Requests;
 
+use App\Enums\ContactMode;
+use App\Enums\ContactRequestStatus;
 use App\Exceptions\Listings\ContactUnavailable;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Models\OwnerListing;
+use App\Models\OwnerSeekerBlock;
+use App\Models\User;
 use App\Services\Sources\Data\ListingContact;
 use Illuminate\Support\Facades\Config;
 
@@ -13,11 +17,38 @@ use Illuminate\Support\Facades\Config;
  * its first step from here for a number from `owner.native_number_floor` on, instead of the listing source. `find()`
  * answers the owner listing a contact may be given for — in the feed (active, neither held nor withdrawn), with a
  * confirmed number, while `owner.public` is on (WP-86) — else `ContactUnavailable`, and an unknown number
- * `SourceNotFound`; `read()` is the only caller of `OwnerListing::phoneForDisclosure()` (`PhoneLeakTest`) and answers
- * the number in the shape of variant A, whose call link `ContactService` writes.
+ * `SourceNotFound`; `forCaller()` adds the mode rule for one caller, which `ContactService::disclose()` and the call
+ * page (`CallPageController`, on every visit, so an undo or a realtor mark also closes a link already issued) both
+ * apply; `read()` is the only caller of `OwnerListing::phoneForDisclosure()` (`PhoneLeakTest`) and answers the number
+ * in the shape of variant A, whose call link `ContactService` writes.
  */
-final class NativeContact
+final readonly class NativeContact
 {
+    public function __construct(private RequestStates $requests) {}
+
+    /**
+     * The listing whose number the caller may have, and whether his request on it is `given` (which the disclosure
+     * quota never refuses, DEC-19): `find()`, then `ContactUnavailable` for a `hidden` listing, a `request`-mode
+     * listing without the caller's `given` request, and an owner who closed his flats to the caller
+     * (`owner_seeker_blocks`, DEC-85 — the same `404` as a let flat, so he is not told why).
+     *
+     * @return array{listing: OwnerListing, given: bool}
+     */
+    public function forCaller(User $user, int $number): array
+    {
+        $listing = $this->find($number);
+        $given = $listing->contact_mode === ContactMode::Request
+            && ($this->requests->forUser($user, [$number])[$number] ?? null)?->status === ContactRequestStatus::Given;
+
+        if ($listing->contact_mode === ContactMode::Hidden
+            || ($listing->contact_mode === ContactMode::Request && ! $given)
+            || OwnerSeekerBlock::query()->where('owner_id', $listing->user_id)->where('seeker_id', $user->getKey())->exists()) {
+            throw new ContactUnavailable;
+        }
+
+        return ['listing' => $listing, 'given' => $given];
+    }
+
     /** The listing whose number may be given; else `ContactUnavailable`, or `SourceNotFound` for an unknown number. */
     public function find(int $number): OwnerListing
     {
