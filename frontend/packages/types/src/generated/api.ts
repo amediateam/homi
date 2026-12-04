@@ -907,6 +907,12 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+            /** @description What exactly was refused, for the codes that say so (access_denied, rate_limited, owner_rejected, the media codes). */
+            reason?: string;
+            /** @description Which owner limit was reached (owner_limit): account or phone. */
+            limit?: string;
+            /** @description The number of listings that limit allows (owner_limit). */
+            max?: number;
         };
         /** BlockedAuthorResource */
         BlockedAuthorResource: {
@@ -1421,8 +1427,10 @@ export interface components {
             status: "pending" | "ready" | "failed";
             urls: {
                 original: string;
-                /** @description width => URL (WebP) */
-                variants: string[];
+                /** @description width => URL (WebP), an object keyed by the width */
+                variants: {
+                    [key: string]: string;
+                };
             };
             created_at: string | null;
         };
@@ -2146,6 +2154,14 @@ export interface operations {
             401: components["responses"]["AuthenticationException"];
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3328,9 +3344,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: components["schemas"]["MediaFileResource"];
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -3397,9 +3416,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: components["schemas"]["MediaFileResource"];
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -4165,16 +4187,22 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: {
                             /** @constant */
                             method: "PUT";
                             url: string;
-                            headers: string;
+                            /** @description the headers the PUT must carry, as the S3 client signs them */
+                            headers: {
+                                [key: string]: string[];
+                            };
                             key: string;
                             expires_at: string;
                         };
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -4211,9 +4239,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         success: boolean;
-                        message: null;
                         data: components["schemas"]["MediaFileResource"];
-                        meta: string;
+                        meta: {
+                            source: components["schemas"]["SourceDriver"];
+                        } & {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };

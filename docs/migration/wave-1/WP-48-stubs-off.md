@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | TODO |
+| Status | WAITING (part B: the production track) |
 | Depends on | WP-41 … WP-47, WP-84 … WP-86 (*added by the owner-cabinet plan*) |
 | Size | about 1 500 changed lines (mostly tests), M; the switching itself is operations, not code |
 | Behaviour reference | `25` §4.3, §4.4, §4.5 (contract tests), §9 (contract layer, checks inside Telegram), §14 item 2; `24` §3 (rollback by flag), §5 (order of methods), §8.3 (RK-25 … RK-28); WP-10 (rules, commands, audit table), WP-11 … WP-13 (the shapes), WP-41 and WP-42 (golden fixtures) |
@@ -230,6 +230,49 @@ Screenshots of the feed, a card and the radar tab (its "soon" state) from each c
 - [ ] `docs/api/README.md` and the queue reflect the new state; the landing features are named as still pending
       (WP-60).
 
+## As built (part A)
+
+Built on `feat/wp-48-contract-tests` (PR 1). No migration, no env key, no route or form request; the media answers and
+two media types of the contract change (below), so `openapi.json` and the generated frontend types move.
+
+- **The five files of part A, as four plus one.** `DriverParityTest`, `OpenApiConformanceTest`, `SourceHonestyTest`
+  and `StubIsolationTest` live in `backend/tests/Feature/Contract/`; `ServerDefaultsTest` comes with the defaults PR
+  of part B. The selector regression and the scripted dry run of "Tests" are `SwitchingDryRunTest` in the same
+  folder. The sample requests are shared through `Tests\Support\ContractSamples` (a class, so the files can share
+  them); the validator is `Tests\Support\OpenApiSchema`.
+- **Parity compares JSON's types.** `int` and `float` are one JSON `number`: a page of whole areas on one driver and a
+  fractional one on another is the same shape, as `openapi.json` types both `number`; an `integer` field that carries
+  a fraction is caught per driver by `OpenApiConformanceTest`. `null` and an empty list fit anything in `JsonShape`,
+  so one more test collects, across all samples of a method, the fields one driver fills and the other never fills,
+  and holds them to a list of known gaps (legacy's feed items carry no deal, type or source reference, its cards no
+  type; ten card fields, two feed fields and the flow's zones are filled by legacy only, because the stub catalogue
+  leaves them empty); the narrow flow sample also asserts that its widen options are there. The phone check covers
+  the international, national and spaced forms of every synthetic number of the stub catalogue and the golden
+  fixtures, number fields and numbers written inside texts alike.
+- **Every method, not 41.** `OpenApiConformanceTest` samples all 65 operations of `openapi.json` (the flagged ones once
+  per bound driver, a page mixed with owner listings and an owner listing's card among them) and fails when one has no
+  sample. The validator is strict about keys: a key that an object schema with `properties` does not list fails, so
+  `anyOf` of the card is exact (a full card does not pass as a preview); `OpenApiSchemaTest` checks the validator on
+  hand-made schemas. Error answers: `401` from every method that documents it, and one sample per error code class
+  (`access_denied`, `radars_disabled`, `owner_disabled`, `not_found`, `validation_failed`, `translation_not_needed`,
+  `rate_limited`, `share_failed`, `source_unavailable`) — one renderer writes them all, so one method per code proves
+  the shape.
+- **An owner listing's card answers `native` under the legacy driver** (WP-86); the samples say so per driver.
+- **Fixed what the tests uncovered.** The media methods answered `{success, data}` without `meta.source`, and the
+  contract documented a `message: null` and a string `meta` they never sent, `urls.variants` as a list (it is an object
+  keyed by width) and the presign's `headers` as a string (an object of string lists). They now answer through
+  `sourced(…, native)` like every other method, and the annotations give the true types. Nothing in the frontend calls
+  them yet. The strict validator also found `reason` of `access_denied` outside the shared schema: `ApiError` now
+  documents every key the renderer adds to a code, `reason` (`access_denied`, `rate_limited`, `owner_rejected`, the
+  media codes) and `limit` and `max` (`owner_limit`, taken from the code; no sample answers it). `POST /settings/card-sample` answers `503 source_unavailable` where stubs are forbidden, as an
+  answer rather than a thrown exception, so the taps until WP-57 file no error reports; the `503` is documented.
+- **Stub isolation is wider than `StubResponder`.** Any class of `app/Services/Sources/Stub/` is named outside that
+  folder only by the boot (the fixture store), the native-stub middleware, the stub-photo command and the card sample;
+  the fixture-name scan of the controllers reads strings with variables in them too.
+
 ## Handoff
 
-Empty.
+- 2026-12-05, development track: part A built (PR 1). Part B waits for the production
+  track: its preconditions (the service key and `legacy:ping` on the server, WP-41 … WP-47 deployed, a legacy photo
+  through the media host, `sources:check` exit 0, the limits of `LEGACY_RATE_PER_SECOND` and
+  `RADAR_POLL_BUDGET_PER_MINUTE`), then the steps of part B with a line here per executed step.

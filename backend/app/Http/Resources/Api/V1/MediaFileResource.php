@@ -32,7 +32,7 @@ class MediaFileResource extends JsonResource
             'status' => $media->status->value,
             'urls' => [
                 'original' => $urls['original'],
-                /** @var array<int, string> width => URL (WebP) */
+                /** @var array<string, string> width => URL (WebP), an object keyed by the width */
                 'variants' => (object) $urls['variants'],
             ],
             'created_at' => $media->created_at?->toIso8601String(),

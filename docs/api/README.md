@@ -13,8 +13,8 @@ A successful answer:
 { "success": true, "data": { "number": 71234, "title": "2-room flat" }, "meta": { "source": "stub" } }
 ```
 
-`message` is optional and only for people. Whether `meta` is present depends on the method. `204 No Content` has no
-body and therefore no `meta`.
+`message` is optional and only for people. Every successful answer with a body carries `meta.source` (the media
+methods too, since WP-48); a cursor list adds `meta.next_cursor`. `204 No Content` has no body and therefore no `meta`.
 
 An error:
 
@@ -23,7 +23,8 @@ An error:
 ```
 
 `code` is always present, is stable and is snake_case. Program logic reads `code`, never `message`. `errors` appears
-only on `422` and maps each field to its messages.
+only on `422` and maps each field to its messages. A few codes add a key: `reason` (`access_denied`, `rate_limited`,
+`owner_rejected`, the media codes) and `limit` and `max` (`owner_limit`).
 
 ## Error codes
 
@@ -79,6 +80,15 @@ It always names the driver that actually answered. When a method falls back, `me
 back to. In listing lists it names the driver of the shared part; items placed by HOMI's own owners carry
 `origin: native`. The value is the operator's choice per method and environment. `php artisan sources:list` shows it,
 `sources:set` changes it on the next request, and every change is logged (`config/sources.php`).
+
+Where stubs are forbidden (`SOURCES_ALLOW_STUB=false`, on the servers after WP-48), no answer comes from a stub:
+`sources:set … stub` is refused, and a stored rule or a configured default that names `stub` answers
+`503 source_unavailable`. `POST /settings/card-sample`, the one native method without native code before WP-57,
+answers `503 source_unavailable` there too (the Mini App says the sample was not sent and keeps the style). The
+contract tests of WP-48 (`backend/tests/Feature/Contract`) hold this: a flagged method answers the same status and
+the same shape on every bound driver (`DriverParityTest`), every answer fits `openapi.json` (`OpenApiConformanceTest`),
+`meta.source` tells the truth (`SourceHonestyTest`) and the stub classes are named in real code only by the boot, the
+native-stub switch, the stub-photo command and the card sample (`StubIsolationTest`).
 
 ## Cursor lists
 
@@ -429,6 +439,7 @@ key in the query string is `422`.
 | ------ | -------- | --------------------- |
 | A route, form request or resource of `/api/v1` | `cd backend && composer openapi:export` | `composer openapi:check` (in `composer ci:check`) |
 | `docs/api/openapi.json` | `cd frontend && pnpm types:generate` | `pnpm types:check` (in `make ci-frontend`) |
+| A new method of `/api/v1` | a sample in `backend/tests/Support/ContractSamples.php` | `OpenApiConformanceTest` (a method without a sample, or an answer that does not fit `openapi.json`) |
 
 The export reads the columns of the models from the database on the default connection, so it needs a migrated
 PostgreSQL database (locally `backend/.env`; in CI the service of `backend.yml`). Never edit `openapi.json` or
