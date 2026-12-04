@@ -23,10 +23,10 @@ use App\Services\Privacy\Contracts\CustomEraser;
 use App\Services\Radar\FoundAskPolicy;
 use App\Services\Requests\RequestLimiter;
 use App\Services\Requests\ResponseTime;
+use App\Services\Requests\SeekerMarks;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -58,10 +58,12 @@ use Throwable;
  *    aborted run's locks are gone at once and the other transaction then finishes, so a second cycle needs yet another
  *    writer of the same user, and a third run would only hold the bot's answer longer. Inside a caller's transaction a
  *    failed savepoint cannot be run again on PostgreSQL, so there it runs once and the failure is the caller's.
- *    Then it reads whether the user is blocked (DEC-116), the radar ids and the cards viewed in the last day (for the
- *    cache keys), walks `config('erasure.tables')` in order and upserts the ledger row `erasure_requests` (no Telegram
- *    id: the hash, the source, the times, `blocked_at`, the PostHog status and the distinct ids still to delete,
- *    encrypted). A user whose row is gone already (a second erasure) has every table swept again and the ledger left
+ *    Then it reads whether the user is blocked (DEC-116), whether his contact requests are blocked and the times of
+ *    the owners' marks on him within the several-owners warning's window (DEC-125), the radar ids and the cards viewed
+ *    in the last day (for the cache keys), walks `config('erasure.tables')` in order and upserts the ledger row
+ *    `erasure_requests` (no Telegram id: the hash, the source, the times, `blocked_at`, `requests_blocked_at`, the
+ *    carried marks `seeker_marks` — this erasure's joined with an earlier one's, `SeekerMarks::keep()` — the PostHog
+ *    status and the distinct ids still to delete, encrypted). A user whose row is gone already (a second erasure) has every table swept again and the ledger left
  *    as it is.
  * 3. After the commit, each step on its own (`afterCommitStep()`: a step that throws is logged as one critical line with
  *    the hash prefix and the step's name only, and the next steps still run): the user's cache keys whose full name can
@@ -73,8 +75,9 @@ use Throwable;
  *    key to `users` and once more `media.presign_minutes` + 1 minutes later for a presigned upload still in flight,
  *    `UserErased` is dispatched with the hash, and one log line carries the hash prefix, never an id.
  *
- * A returning Telegram user is a new user with nothing, except that a block survives the erasure (DEC-116): see
- * `UserResolver`.
+ * A returning Telegram user is a new user with nothing, except that a block survives the erasure (DEC-116), and so do
+ * the block of his contact requests and the owners' marks of the warning's window (DEC-125): see `UserResolver` and
+ * `SeekerMarks`.
  */
 final class ErasureService
 {
@@ -119,26 +122,33 @@ final class ErasureService
 
     /**
      * Repeats an erasure of the ledger's copy on a restored database (`privacy:replay-erasures`): source `replay`, the
-     * block mark as the copy recorded it, and no new copy.
+     * block marks as the copy recorded them, and no new copy. A copy written before DEC-125 gives `null` for the request
+     * block and the marks: the restored database's are taken.
+     *
+     * @param  list<int>|null  $marks
      *
      * @throws ErasureKeyMissing
      */
-    public function replay(User $user, bool $blockedAtErasure): ErasureReceipt
+    public function replay(User $user, bool $blockedAtErasure, ?bool $requestsBlockedAtErasure = null, ?array $marks = null): ErasureReceipt
     {
-        return $this->run($user, 'replay', $blockedAtErasure);
+        return $this->run($user, 'replay', $blockedAtErasure, $requestsBlockedAtErasure, $marks);
     }
 
     /**
      * Puts back the ledger row of an erasure whose subject the restored database does not hold (it signed up after the
-     * dump): the row and its block mark, so DEC-116 holds after the restore. A row that exists keeps its values, except
-     * that its block mark is set to the entry's (blocked at `$at`, or none). PostHog's deletion of such a subject was
-     * asked for by the original erasure, whose queue a restore does not roll back; the row reads `done` without a time.
+     * dump): the row and its marks, so DEC-116 and DEC-125 hold after the restore. A row that exists keeps its values,
+     * except that its block mark is set to the entry's (blocked at `$at`, or none), and its request block and carried
+     * marks too when the entry has them (a copy written before DEC-125 has `null`: the row's stay). PostHog's deletion
+     * of such a subject was asked for by the original erasure, whose queue a restore does not roll back; the row reads
+     * `done` without a time.
      *
+     * @param  list<int>|null  $marks
      * @return bool whether a row was written or changed
      */
-    public function restoreLedgerRow(string $subjectHash, bool $blocked, CarbonImmutable $at): bool
+    public function restoreLedgerRow(string $subjectHash, bool $blocked, CarbonImmutable $at, ?bool $requestsBlocked = null, ?array $marks = null): bool
     {
         $at = $at->utc();
+        $marks = $marks === null ? null : SeekerMarks::keep(CarbonImmutable::now(), $marks);
         $inserted = ErasureRequest::query()->insertOrIgnore([
             'subject_hash' => $subjectHash,
             'key_id' => SubjectKey::keyId(),
@@ -146,6 +156,8 @@ final class ErasureService
             'requested_at' => $at,
             'db_erased_at' => $at,
             'blocked_at' => $blocked ? $at : null,
+            'requests_blocked_at' => $requestsBlocked === true ? $at : null,
+            'seeker_marks' => $marks === null || $marks === [] ? null : json_encode($marks, JSON_THROW_ON_ERROR),
             'posthog_status' => PostHogDeletionStatus::Done->value,
             'posthog_pending' => null,
             'posthog_done_at' => null,
@@ -157,15 +169,28 @@ final class ErasureService
             return true;
         }
 
-        $differs = ErasureRequest::query()->where('subject_hash', $subjectHash)->where(function (Builder $mark) use ($blocked): void {
-            if ($blocked) {
-                $mark->whereNull('blocked_at');
-            } else {
-                $mark->whereNotNull('blocked_at');
-            }
-        });
+        $row = ErasureRequest::query()->where('subject_hash', $subjectHash)->firstOrFail();
+        $changes = [];
 
-        return $differs->update(['blocked_at' => $blocked ? $at : null, 'updated_at' => now()]) > 0;
+        if (($row->blocked_at !== null) !== $blocked) {
+            $changes['blocked_at'] = $blocked ? $at : null;
+        }
+
+        if ($requestsBlocked !== null && ($row->requests_blocked_at !== null) !== $requestsBlocked) {
+            $changes['requests_blocked_at'] = $requestsBlocked ? $at : null;
+        }
+
+        if ($marks !== null && ($row->seeker_marks ?? []) !== $marks) {
+            $changes['seeker_marks'] = $marks === [] ? null : $marks;
+        }
+
+        if ($changes === []) {
+            return false;
+        }
+
+        $row->forceFill($changes)->save();
+
+        return true;
     }
 
     /**
@@ -201,7 +226,8 @@ final class ErasureService
     }
 
     /** @throws ErasureKeyMissing */
-    private function run(User $user, string $source, ?bool $blockedOverride): ErasureReceipt
+    /** @param  list<int>|null  $marksOverride */
+    private function run(User $user, string $source, ?bool $blockedOverride, ?bool $requestsBlockedOverride = null, ?array $marksOverride = null): ErasureReceipt
     {
         SubjectKey::ensureUsable();
         $hash = SubjectKey::hash($user);
@@ -209,8 +235,8 @@ final class ErasureService
         $distinctId = $user->analytics_distinct_id !== '' ? $user->analytics_distinct_id : null;
         $now = CarbonImmutable::now();
 
-        /** @var array{tables: array<string, int>, existed: bool, blocked: bool, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>} $result */
-        $result = $this->transaction(fn (): array => $this->eraseRows($user, $hash, $source, $distinctId, $now, $blockedOverride));
+        /** @var array{tables: array<string, int>, existed: bool, blocked: bool, requests_blocked: bool, marks: list<int>, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>} $result */
+        $result = $this->transaction(fn (): array => $this->eraseRows($user, $hash, $source, $distinctId, $now, $blockedOverride, $requestsBlockedOverride, $marksOverride));
 
         DB::afterCommit(fn () => $this->afterCommit($user, $userId, $hash, $source, $result));
 
@@ -243,14 +269,17 @@ final class ErasureService
     /**
      * Step 2 of the class, inside the transaction.
      *
-     * @return array{tables: array<string, int>, existed: bool, blocked: bool, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>}
+     * @param  list<int>|null  $marksOverride
+     * @return array{tables: array<string, int>, existed: bool, blocked: bool, requests_blocked: bool, marks: list<int>, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>}
      */
-    private function eraseRows(User $user, string $hash, string $source, ?string $distinctId, CarbonImmutable $now, ?bool $blockedOverride): array
+    private function eraseRows(User $user, string $hash, string $source, ?string $distinctId, CarbonImmutable $now, ?bool $blockedOverride, ?bool $requestsBlockedOverride, ?array $marksOverride): array
     {
         $userId = (int) $user->getKey();
         DB::table('radar_outbox')->where('user_id', $userId)->orderBy('id')->lockForUpdate()->pluck('id');
         $existed = DB::table('users')->where('id', $userId)->lockForUpdate()->value('id') !== null;
         $blocked = $blockedOverride ?? DB::table('access_grants')->where('user_id', $userId)->value('state') === AccessGrantState::Blocked->value;
+        $requestsBlocked = $requestsBlockedOverride ?? DB::table('request_blocks')->where('user_id', $userId)->exists();
+        $liveMarks = SeekerMarks::live($userId, $now);
         /** @var list<string> $radars */
         $radars = DB::table('radars')->where('user_id', $userId)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
         /** @var list<int> $viewed */
@@ -264,13 +293,18 @@ final class ErasureService
             $tables[$table] = $this->eraseTable($user, $table, $entry, $files);
         }
 
+        $marks = [];
+
         if ($existed || $blockedOverride !== null) {
-            $this->writeLedgerRow($hash, $source, $now, $blocked, $existed ? $distinctId : null);
+            $marks = $this->writeLedgerRow($hash, $source, $now, $blocked, $existed ? $distinctId : null, $requestsBlocked, $liveMarks, $marksOverride);
         }
 
         $pending = ErasureRequest::query()->where('subject_hash', $hash)->value('posthog_status') === PostHogDeletionStatus::Pending;
 
-        return ['tables' => $tables, 'existed' => $existed, 'blocked' => $blocked, 'posthog_pending' => $pending, 'radars' => $radars, 'viewed' => $viewed, 'files' => $files];
+        return [
+            'tables' => $tables, 'existed' => $existed, 'blocked' => $blocked, 'requests_blocked' => $requestsBlocked, 'marks' => $marks,
+            'posthog_pending' => $pending, 'radars' => $radars, 'viewed' => $viewed, 'files' => $files,
+        ];
     }
 
     /**
@@ -337,8 +371,14 @@ final class ErasureService
      * The ledger row: inserted once per subject, then updated under its lock with this erasure's facts. A new distinct
      * id starts the PostHog deletion again from its first pass. Pending ids that no longer decrypt (`APP_KEY` changed
      * without `APP_PREVIOUS_KEYS`) are dropped with one critical line, the hash prefix only, and never block the erasure.
+     * The carried marks (DEC-125) are the row's earlier ones joined with the user's own, or the replayed copy's
+     * (`$marksOverride`), as `SeekerMarks::keep()` keeps them.
+     *
+     * @param  list<int>  $liveMarks
+     * @param  list<int>|null  $marksOverride
+     * @return list<int> the carried marks written
      */
-    private function writeLedgerRow(string $hash, string $source, CarbonImmutable $now, bool $blocked, ?string $distinctId): void
+    private function writeLedgerRow(string $hash, string $source, CarbonImmutable $now, bool $blocked, ?string $distinctId, bool $requestsBlocked, array $liveMarks, ?array $marksOverride): array
     {
         ErasureRequest::query()->insertOrIgnore([
             'subject_hash' => $hash,
@@ -366,20 +406,28 @@ final class ErasureService
             $pending[] = $distinctId;
         }
 
+        $marks = $marksOverride !== null
+            ? SeekerMarks::keep($now, $marksOverride)
+            : SeekerMarks::keep($now, array_values(array_filter($row->seeker_marks ?? [], is_int(...))), $liveMarks);
+
         $row->forceFill([
             'key_id' => SubjectKey::keyId(),
             'source' => $source,
             'requested_at' => $now,
             'db_erased_at' => CarbonImmutable::now(),
             'blocked_at' => $blocked ? $now : null,
+            'requests_blocked_at' => $requestsBlocked ? $now : null,
+            'seeker_marks' => $marks === [] ? null : $marks,
             ...($distinctId !== null ? ['posthog_status' => PostHogDeletionStatus::Pending, 'posthog_pending' => $pending, 'posthog_first_pass_at' => null, 'posthog_done_at' => null] : []),
         ])->save();
+
+        return $marks;
     }
 
     /**
      * Step 3 of the class.
      *
-     * @param  array{tables: array<string, int>, existed: bool, blocked: bool, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>}  $result
+     * @param  array{tables: array<string, int>, existed: bool, blocked: bool, requests_blocked: bool, marks: list<int>, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>}  $result
      */
     private function afterCommit(User $user, int $userId, string $hash, string $source, array $result): void
     {
@@ -389,7 +437,7 @@ final class ErasureService
         $step('cache', fn () => $this->forgetCache($user, $result['radars'], $result['viewed']));
 
         if ($source !== 'replay' && $result['existed']) {
-            $step('ledger_copy', fn () => $this->ledger->record(ErasureLedger::KIND_USER, $hash, ErasureLedger::MODE_DELETE, $result['blocked']));
+            $step('ledger_copy', fn () => $this->ledger->record(ErasureLedger::KIND_USER, $hash, ErasureLedger::MODE_DELETE, $result['blocked'], requestsBlocked: $result['requests_blocked'], marks: $result['marks']));
         }
 
         $step('media_objects', fn () => $this->deleteObjects($result['files'], $prefix));

@@ -23,10 +23,11 @@ use Throwable;
  *
  * - kind `user`: only the latest entry of a subject counts (blocked, erased, unblocked and erased again leaves no
  *   block). The user whose subject hash (`SubjectKey`, over every user of the restored database) equals it, created
- *   before the entry's time, is erased again with source `replay` and the entry's block mark
+ *   before the entry's time, is erased again with source `replay` and the entry's block marks
  *   (`ErasureService::replay()`); when no such user exists (the subject signed up after the dump, or signed up again
- *   after the erasure and a later run of the replay meets him) its ledger row and block mark are put back
- *   (`ErasureService::restoreLedgerRow()`), so DEC-116 holds after the restore;
+ *   after the erasure and a later run of the replay meets him) its ledger row and block marks are put back
+ *   (`ErasureService::restoreLedgerRow()`), so DEC-116 and DEC-125 hold after the restore (an entry written before
+ *   DEC-125 carries no request block and no marks: the restored database's count);
  * - kind `owner_listing` (WP-84 part B), after the users: the owner listing whose ledger hash (`SubjectKey::hashValue()`
  *   of its ULID, over every listing of the restored database) equals it is deleted again (mode `delete`) or purged
  *   again (mode `purge`, also when the restored listing is still in the feed) by `OwnerRetention`; a listing the
@@ -110,14 +111,14 @@ class ReplayErasures extends Command
             $user = isset($users[$hash]) ? User::query()->find($users[$hash]) : null;
 
             if ($user !== null && ($user->created_at === null || $user->created_at->lessThanOrEqualTo($entry['at']))) {
-                $erasure->replay($user, $entry['blocked']);
+                $erasure->replay($user, $entry['blocked'], $entry['requests_blocked'], $entry['marks']);
                 $counts['replayed']++;
                 $this->line('Erased again: subject '.substr($hash, 0, 12).'.');
 
                 continue;
             }
 
-            $counts[$erasure->restoreLedgerRow($hash, $entry['blocked'], $entry['at']) ? 'restored' : 'unchanged']++;
+            $counts[$erasure->restoreLedgerRow($hash, $entry['blocked'], $entry['at'], $entry['requests_blocked'], $entry['marks']) ? 'restored' : 'unchanged']++;
         }
 
         if ($listingEntries !== []) {

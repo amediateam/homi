@@ -8,9 +8,11 @@ use App\Exceptions\Identity\NewUserRefused;
 use App\Http\Middleware\CountListingOpens;
 use App\Models\AccessGrant;
 use App\Models\ErasureRequest;
+use App\Models\RequestBlock;
 use App\Models\User;
 use App\Services\Access\AccessGate;
 use App\Services\Listings\ContactDisclosure;
+use App\Services\Owner\OwnerModeration;
 use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +40,10 @@ use Throwable;
  * - a block survives an erasure (DEC-116, WP-47): a ledger row with `blocked_at` gives the new user a `blocked` access
  *   grant without an admission, written in the transaction that creates the user, so the gate refuses him as any
  *   blocked user until an operator's `access:unblock`;
+ * - a block of the contact requests survives an erasure (DEC-125, WP-85): a ledger row with `requests_blocked_at` gives
+ *   the new user a `request_blocks` row (reason `CARRIED_REQUEST_BLOCK`, by `erasure`; the old reason is not kept) in
+ *   the same transaction, until an operator's `requests:unblock`; the owners' marks the row carries are read by the
+ *   several-owners warning itself (`SeekerMarks::carried()`), not copied;
  * - the day's limits survive an erasure (DEC-117): when the erasure (`db_erased_at`) was made earlier in the same
  *   Asia/Tashkent day, the new user's card opens of the day (`CountListingOpens::exhaustUntil()`) and its contact
  *   limits of the day (`ContactDisclosure::exhaustToday()`, soft and hard) count as used up until that day ends; an
@@ -50,6 +56,9 @@ use Throwable;
  */
 final class UserResolver
 {
+    /** The reason of a request block an erasure carried over (DEC-125). */
+    public const string CARRIED_REQUEST_BLOCK = 'carried over an erasure';
+
     /** When this process last reported ledger rows of another key (`reportForeignKeyRows()`). */
     private static ?int $foreignKeyLoggedAt = null;
 
@@ -112,17 +121,29 @@ final class UserResolver
         }
 
         self::reportForeignKeyRows();
-        $erasure = ErasureRequest::query()->where('subject_hash', $hash)->first(['blocked_at', 'db_erased_at']);
+        $erasure = ErasureRequest::query()->where('subject_hash', $hash)->first(['blocked_at', 'requests_blocked_at', 'db_erased_at']);
+        $blocked = $erasure?->blocked_at !== null;
+        $requestsBlocked = $erasure?->requests_blocked_at !== null;
 
-        $user = $erasure?->blocked_at === null ? $create() : DB::transaction(function () use ($create): User {
+        $user = ! $blocked && ! $requestsBlocked ? $create() : DB::transaction(function () use ($create, $blocked, $requestsBlocked): User {
             $user = $create();
 
-            if ($user->wasRecentlyCreated) {
+            if ($user->wasRecentlyCreated && $blocked) {
                 AccessGrant::query()->upsert(
                     [['user_id' => $user->id, 'state' => AccessGrantState::Blocked->value, 'admitted_via' => null]],
                     ['user_id'],
                     ['state'],
                 );
+            }
+
+            if ($user->wasRecentlyCreated && $requestsBlocked) {
+                RequestBlock::query()->insertOrIgnore([
+                    'user_id' => $user->id,
+                    'reason' => self::CARRIED_REQUEST_BLOCK,
+                    'by' => 'erasure',
+                    'system_user' => OwnerModeration::systemUser(),
+                    'created_at' => now(),
+                ]);
             }
 
             return $user;

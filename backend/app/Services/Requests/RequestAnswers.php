@@ -40,7 +40,8 @@ use Illuminate\Support\Facades\Log;
  * `409 request_answer_closed`. The request is read through the caller's owner listings, so another owner's id is
  * `404 not_found`. `RequestAnswered` is dispatched after commit for every action. Answers work while the cabinet's
  * switch is off (DEC-81). When a new mark makes three owners who marked one seeker within 30 days, one warning is
- * logged with his user id (an input of WP-70's monitoring); nothing blocks him by itself.
+ * logged with his user id (an input of WP-70's monitoring; the marks an erasure of his account carried over count,
+ * DEC-125); nothing blocks him by itself.
  */
 final readonly class RequestAnswers
 {
@@ -190,17 +191,20 @@ final readonly class RequestAnswers
         }
     }
 
-    /** One warning when the seeker's marks reach `owner.requests.agent_alert.owners` owners within its days. */
+    /**
+     * One warning when the seeker's marks reach `owner.requests.agent_alert.owners` owners within its days, the marks an
+     * erasure of his account carried over included (DEC-125, `SeekerMarks`). A returning seeker whose carried marks
+     * alone reach the threshold is warned of at his first new mark, so the warning names his new id.
+     */
     private static function alertIfMarkedByMany(int $seekerId, CarbonImmutable $now): void
     {
         $owners = max(1, Config::integer('owner.requests.agent_alert.owners'));
-        $marked = OwnerSeekerBlock::query()
-            ->where('seeker_id', $seekerId)
-            ->where('created_at', '>', $now->subDays(max(1, Config::integer('owner.requests.agent_alert.days'))))
-            ->count();
+        $live = count(SeekerMarks::live($seekerId, $now));
+        $carried = SeekerMarks::carried($seekerId, $now);
+        $marked = $live + $carried;
 
-        if ($marked === $owners) {
-            Log::warning('A seeker was marked a realtor or late by several owners.', ['user_id' => $seekerId, 'owners' => $marked]);
+        if ($marked === $owners || ($carried > 0 && $live === 1 && $marked > $owners)) {
+            Log::warning('A seeker was marked a realtor or late by several owners.', ['user_id' => $seekerId, 'owners' => $marked, 'carried' => $carried]);
         }
     }
 
