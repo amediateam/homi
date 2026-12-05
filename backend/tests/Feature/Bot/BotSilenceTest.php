@@ -3,6 +3,7 @@
 use App\Enums\Telegram\ConversationKind;
 use App\Enums\TelegramUpdateStatus;
 use App\Models\TelegramUpdate;
+use App\Services\Identity\UserResolver;
 use App\Telegram\Conversations\ConversationStore;
 use App\Telegram\Updates\UpdateProcessor;
 use Tests\Support\Telegram\FakeBotApi;
@@ -50,7 +51,7 @@ it('sends nothing to a chat for any update while no handler is registered', func
 it('stays silent for the paths of part B: outdated and forged buttons, and input while a conversation awaits it', function (): void {
     $api = FakeBotApi::install();
     $factory = new UpdateFactory(700_000_001);
-    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $store = ConversationStore::for(app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID, 'ru', false, false)->id);
     $old = $store->begin(ConversationKind::WizardNew, 1001)->sid;
     $current = $store->begin(ConversationKind::WizardNew, 1002);
     $current->awaiting = 'amount';

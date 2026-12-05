@@ -107,3 +107,26 @@ it('builds the reply keyboard of the contact request and its removal', function 
     ])
         ->and(ReplyKeyboard::remove()->toArray())->toBe(['remove_keyboard' => true]);
 });
+
+it('takes no path of the Mini App with a dot segment or an encoded dot or slash', function (string $url): void {
+    expect(fn () => InlineKeyboard::make()->webApp('x', $url))->toThrow(InvalidArgumentException::class);
+})->with([
+    'parent' => ['https://app.homi.test/ru/../admin'],
+    'parent at the end' => ['https://app.homi.test/ru/..'],
+    'current' => ['https://app.homi.test/./ru'],
+    'encoded dot' => ['https://app.homi.test/ru/%2e%2e/admin'],
+    'encoded dot upper case' => ['https://app.homi.test/ru/%2E%2E/admin'],
+    'encoded slash' => ['https://app.homi.test/ru%2Fadmin'],
+    'encoded slash lower case' => ['https://app.homi.test/ru%2fadmin'],
+    'backslash' => ['https://app.homi.test/ru\\admin'],
+]);
+
+it('still takes a plain path and a query of the Mini App', function (): void {
+    expect(InlineKeyboard::make()->webApp('x', 'https://app.homi.test/ru/listing/100012?from=bot.v1')->toArray()['inline_keyboard'][0][0]['web_app']['url'])
+        ->toBe('https://app.homi.test/ru/listing/100012?from=bot.v1');
+});
+
+it('refuses a second style on one button', function (): void {
+    expect(fn () => InlineKeyboard::make()->callback('x', 'k1:nw')->danger()->primary())->toThrow(LogicException::class)
+        ->and(fn () => InlineKeyboard::make()->callback('x', 'k1:nw')->primary()->primary())->toThrow(LogicException::class);
+});

@@ -131,7 +131,7 @@ All in `backend/.env` of each environment, values only in the password manager; 
 | `PHONE_HMAC_PEPPER` | at least 32 random bytes, never changed once hashes are stored; blank or short = every stored type answers 5xx |
 | `TELEGRAM_WEBHOOK_MAX_CONNECTIONS` | 1 to 100; blank, not a whole number or outside the range = 40 |
 | `TELEGRAM_API_BASE_URL`, `TELEGRAM_HTTP_TIMEOUT`, `TELEGRAM_HTTP_CONNECT_TIMEOUT` | the client; blank = `https://api.telegram.org`, 15 s, 5 s |
-| `TELEGRAM_CONVERSATION_TTL` | seconds a conversation lives after its last update; blank, zero, negative or not a number = 1 800 |
+| `TELEGRAM_CONVERSATION_TTL` | seconds a conversation lives after its last update, at most 86 400; blank, zero, negative, larger or not whole seconds = 1 800 |
 | `TELEGRAM_STICKER_SET` | a public sticker set for `welcome` (index 0) and `radar_saved` (index 1); blank = no sticker |
 
 The metrics driver and the conversation store have no env key: `redis` everywhere except `APP_ENV=testing` (`array`).
@@ -242,7 +242,7 @@ no outdated-button alert) and answers every button silently, so a deploy is sile
 | - | ------ | ------- |
 | 1 | A command with a registered `CommandHandler` | that handler, with the payload after the command |
 | 2 | Any other command of this bot | the command fallback, if registered; else nothing, logged once |
-| 3 | A callback that `CallbackCodec::decode()` reads, whose action has a handler and whose `accepts()` is true | that handler |
+| 3 | A callback that `CallbackCodec::decode()` reads, whose action has a handler and whose `accepts()` is true | that handler (or `bot.radar.soon`, below) |
 | 4 | Any other callback | `StaleCallbackHandler` (below) |
 | 5 | `Text`, `Voice`, `Contact` while the current conversation has `awaiting` set and an input handler is registered for its kind and `awaiting` | that input handler |
 | 6 | `Text`, `Voice`, `Contact`, `OtherMessage` with a registered `MessageHandler` for the kind | that handler |
@@ -255,15 +255,17 @@ no outdated-button alert) and answers every button silently, so a deploy is sile
 throws at boot. Contracts in `App\Telegram\Handlers\Contracts`: `CommandHandler::handle(ctx, payload)`,
 `CallbackHandler::accepts(ctx, payload)` (argument validation, no side effect) and `handle(ctx, payload)`,
 `MessageHandler::handle(ctx, update)` (also for inputs), `NonPrivateHandler::handle(update, bot)`. A handler returns a
-list of replies and is written against the target state, so a retry changes nothing; its exception goes to the job,
-which retries, and after the last attempt `UpdateRouter::failed()` sends `bot.common.error` at most once in ten minutes
-per chat.
+list of replies. Its exception goes to the job, which retries, and after the last attempt `UpdateRouter::failed()`
+sends `bot.common.error` at most once in ten minutes per chat. A retry runs the handler again: `handle()` must be
+idempotent per ledger row (written against the target state) and return the same replies, of which the responder
+sends only those not yet done (below).
 
 **Radar switch (DEC-51).** `command()`, `callback()`, `message()`, `input()` and the two fallbacks take `radar: true`.
 While `radar.creation_enabled` is anything but `true`, a marked registration is not called: the user gets one new
-message `bot.radar.soon` (a button also its silent answer; the pressed message is not edited), no conversation is
-opened and nothing is written. A text or a voice gets it at most once a minute per user, a command and a button every
-time.
+message `bot.radar.soon` (a button its silent answer first; the pressed message is not edited), no conversation is
+opened and nothing is written. A text or a voice gets it at most once a minute per user, a command, a contact and a
+button every time. The switch applies to a selected registration only: a button whose `accepts()` is false is outdated
+(row 4) whatever the switch.
 
 ## Reply conventions
 
@@ -273,13 +275,13 @@ given as a string is escaped; an `HtmlString` (from `BotText::get()` or `Html`) 
 
 | Reply | Bot API call |
 | ----- | ------------ |
-| `SendMessage(text, keyboard?, silent = false)` | `sendMessage`, `parse_mode: HTML`; `silent` = `disable_notification` |
+| `SendMessage(text, keyboard?, silent = false)` | `sendMessage`, `parse_mode: HTML`; `silent` = `disable_notification`; `->forConversation($conversation)` writes the sent `message_id` into that conversation while it is still the current one |
 | `EditMessage(text, keyboard?, messageId?)` | `editMessageText` on the pressed message (or the conversation's message) |
 | `EditKeyboard(keyboard?, messageId?)` | `editMessageReplyMarkup`; `null` removes the keyboard |
 | `Toast(text)`, `Alert(text)`, `SilentAnswer` | `answerCallbackQuery` with text, with `show_alert: true`, or empty |
 | `SendSticker(name)` | `sendSticker` through `StickerRegistry` |
 | `React(emoji)` | `setMessageReaction` on the user's message |
-| `SendVenue(latitude, longitude, title, address)`, `SendMediaGroup(photos, caption?)` | `sendVenue`, `sendMediaGroup` |
+| `SendVenue(latitude, longitude, title, address)`, `SendMediaGroup(photos, caption?)` | `sendVenue`, `sendMediaGroup`; a photo is a Telegram `file_id` or an `https` address on the host of `filesystems.disks.public.url` (`MEDIA_PUBLIC_URL`), anything else throws when the reply is built |
 
 | Outcome | Responder |
 | ------- | --------- |
@@ -289,7 +291,7 @@ given as a string is escaped; an `HtmlString` (from `BotText::get()` or `Html`) 
 | `QueryTooOld` on an answer | ignored; the button counts as answered |
 | `ChatUnreachable` (`403` blocked, deactivated, kicked) | the event `App\Events\Telegram\ChatUnreachable(userId)`; the remaining replies are dropped. The router's own notices raise it too |
 | A refused sticker | skipped with one warning `bot.sticker.skipped` per sticker and day; the next reply is sent |
-| Any other failure | thrown: the job retries |
+| Any other failure | thrown: the job retries. The replies done are counted per ledger row (`bot:replies:<row id>`, one hour), so a retry sends only the rest; an answer already given counts as given |
 
 | Convention | Rule | Source |
 | ---------- | ---- | ------ |
@@ -306,8 +308,9 @@ given as a string is escaped; an `HtmlString` (from `BotText::get()` or `Html`) 
 Keyboards (`App\Telegram\Keyboards`). `InlineKeyboard`: `row()`, `callback(label, data)` (data of the grammar below,
 at most 64 bytes, checked when the button is added), `url(label, url)` (`https` on the allow-list of `Html`: `t.me`, the
 Mini App's host, the site's host — never `http`, `tg://` or another host), `webApp(label, url)` (the Mini App's address
-or a path under it), `primary()`, `danger()` (the field `style`, Bot API 9.4; a client without it shows a default
-button), `selected(bool)` (prefix `✅ `), `maxPerRow(n)`. `ReplyKeyboard`: `requestContact(label)`, `text(label)`,
+or a path under it, without a `.` or `..` segment, a backslash or an encoded dot or slash), `primary()`, `danger()`
+(the field `style`, Bot API 9.4, one per button; a client without it shows a default button), `selected(bool)` (prefix
+`✅ `), `maxPerRow(n)`. `ReplyKeyboard`: `requestContact(label)`, `text(label)`,
 `remove()`; `TelegramArchTest` allows it in `App\Telegram\Handlers\Owner` only. Labels are plain text
 (`BotText::plain()`).
 
@@ -373,21 +376,23 @@ One active conversation per user and bot, on the server, with a TTL. A handler r
 | Item | Contract |
 | ---- | -------- |
 | Store | cache store `telegram.conversation.store`: `redis`; `array` under `APP_ENV=testing` (no env key) |
-| Key | `bot:conv:{bot_id}:{telegram_user_id}` |
+| Key | `bot:conv:{bot_id}:{user_id}` — the internal user id, never the Telegram id; a user id that is not positive throws |
 | Payload (JSON) | `{kind, sid, message_id, step, data, awaiting, edit_radar, updated_at}` |
 | `kind` | `App\Enums\Telegram\ConversationKind`: `WizardNew`, `WizardEdit`, `Owner`, `PrivacyDelete` |
 | `sid` | six random characters of `[a-z0-9]`, new for every `begin()`; every button of the conversation carries it |
-| `message_id` | the message the conversation edits (BR-BOT-016) |
-| `data` | the draft of the owning package: ids and enum values only (`[A-Za-z0-9_-]{1,32}` strings, numbers, booleans, nested lists of them); a name, a phone or a message text is refused with an exception |
-| `awaiting` | `null`, or the free-form input the conversation waits for (`amount` in the wizard, `contact` in `/owner`); the router sends a text, a voice or a contact to the input handler registered for the kind and `awaiting` |
-| TTL | `telegram.conversation.ttl` from `TELEGRAM_CONVERSATION_TTL` (blank, zero, negative or not a number = 1 800 s); every `update()` refreshes it |
-| API | `ConversationStore::for(telegramUserId)`: `begin(kind, messageId, data = [], editRadar = null)` (replaces any current one), `current()`, `update(conversation)` (false, and nothing written, when another conversation replaced it), `forget()`, `matches(sid)` |
+| `message_id` | the message the conversation edits (BR-BOT-016); null when `begin()` runs before the message that starts it is sent, until `SendMessage::forConversation()` writes it |
+| `data` | the draft of the owning package: ids and enum values only. Keys and strings are `[A-Za-z0-9_-]{1,32}` without a run of nine digits; numbers, booleans and nulls as they are; a nested array is a list of such values, without keys. A name, a phone or a message text — as a value, a key or nested — throws before anything is written |
+| `edit_radar` | the radar of edit mode: a ULID, else `begin()` throws |
+| `awaiting` | `null`, or the free-form input the conversation waits for (`amount` in the wizard, `contact` in `/owner`), `[a-z_]{1,32}` (`Conversation::AWAITING`, the pattern of `HandlerRegistry::input()` too); the router sends a text, a voice or a contact to the input handler registered for the kind and `awaiting` |
+| TTL | `telegram.conversation.ttl` from `TELEGRAM_CONVERSATION_TTL`, at most 86 400 s (blank, zero, negative, larger or not whole seconds = 1 800 s); every `update()` refreshes it |
+| API | `ConversationStore::for(userId)`: `begin(kind, messageId or null, data = [], editRadar = null)` (replaces any current one), `current()`, `update(conversation)` (false, and nothing written, when another conversation replaced it), `forget()`, `matches(sid)` |
 
 A wizard message is outdated when the user started another conversation of any kind after it, when the conversation
 was idle longer than the TTL, or when none exists (finished, cancelled, erased, Redis flushed): `matches($sid)` is
 false in each case. Plain commands (`/subs`, `/settings`, `/fav`, `/start`) do not touch the conversation. Two presses
 of one user are serialised by the per-chat order of the queue, so no lock is taken. `forget()` is called by the
-erasure flow of WP-56.
+erasure flow of WP-56. Telescope keeps no cache event or Redis command on a `bot:conv:` key (matched anywhere: the Redis store
+writes the cache prefix and the key without a separator), and Pulse records no cache interaction on a `bot:` key.
 
 ## Assets
 
@@ -401,7 +406,9 @@ erasure flow of WP-56.
 `StickerRegistry::fileId(name)`: cache key `bot:asset:{bot_id}:{name}` in the default cache, without expiry, because a
 `file_id` belongs to one bot. A `set` entry calls `getStickerSet` once and keeps the sticker at `index`. A `file` entry
 has no id until the first `SendSticker` uploads the file and keeps the `file_id` of Telegram's answer. A `400` on a
-cached id drops it. A `null` or unknown entry makes no call: the bot sends text only. HOMI's artwork is a product-owner
+cached id drops it. A set Telegram refuses (`400`) and an index past the end of the set are kept as a miss for a day
+(`bot:asset_miss:{bot_id}:{name}`), so a broken asset costs one call a day; another failure is not kept. A `null` or
+unknown entry makes no call: the bot sends text only. HOMI's artwork is a product-owner
 input (Q-BOT-022): until it exists the entries are `null`; asset files enter the repository only with the product
 owner's permission, and the legacy mascot stickers are not copied.
 
@@ -433,8 +440,8 @@ Two developers sharing one dev bot overwrite each other's webhook (`docs/handoff
 
 ### `telegram:assets:refresh`
 
-Drops the cached sticker `file_id`s of this environment's bot (the names of `telegram.assets.stickers`), so the next
-send resolves each again; other bots' ids stay. No Bot API call; safe in every environment. Run it after an asset or
+Drops the cached sticker `file_id`s and misses of this environment's bot (the names of `telegram.assets.stickers`), so
+the next send resolves each again; other bots' ids stay. No Bot API call; safe in every environment. Run it after an asset or
 `TELEGRAM_STICKER_SET` changed.
 
 ### `telegram:health {--json}`

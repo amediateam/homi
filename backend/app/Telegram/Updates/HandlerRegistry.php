@@ -4,6 +4,7 @@ namespace App\Telegram\Updates;
 
 use App\Enums\Telegram\ConversationKind;
 use App\Enums\Telegram\UpdateKind;
+use App\Telegram\Conversations\Conversation;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
@@ -86,7 +87,7 @@ final class HandlerRegistry
     /** @param  class-string<MessageHandler>  $class */
     public function input(ConversationKind $kind, string $awaiting, string $class, bool $radar = false): self
     {
-        $this->guard(preg_match('/^[a-z_]{1,32}$/D', $awaiting) === 1, "The awaited input {$awaiting} is not [a-z_]{1,32}.");
+        $this->guard(preg_match(Conversation::AWAITING, $awaiting) === 1, "The awaited input {$awaiting} is not [a-z_]{1,32}.");
         $this->guard(! isset($this->inputs[$kind->value.':'.$awaiting]), "The input {$awaiting} of {$kind->value} is registered twice.");
         $this->inputs[$kind->value.':'.$awaiting] = ['class' => $class, 'radar' => $radar];
 

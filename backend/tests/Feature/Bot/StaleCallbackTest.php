@@ -29,8 +29,6 @@ use Tests\Support\Telegram\UpdateFactory;
  * late answer. The toy handlers are defined here only.
  */
 
-const STALE_ALERT = 'Форма устарела — начните заново: /new';
-
 final class StaleProbe
 {
     /** @var list<string> */
@@ -85,13 +83,13 @@ beforeEach(function (): void {
     $this->registry = (new HandlerRegistry)->callback('wz', StaleWizardHandler::class)->callback('sb', StaleRadarHandler::class);
     app()->instance(HandlerRegistry::class, $this->registry);
     $this->user = app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID, 'ru', false, false);
-    $this->conversation = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $this->conversation = ConversationStore::for($this->user->id);
 });
 
 /** Posts a button press and runs its job; returns the ledger row and the writes it made outside the ledger and the actor's row. */
-function pressStale(string $data, int $messageId = 501): array
+function pressStale(string $data, int $messageId = 501, string $locale = 'ru'): array
 {
-    $update = (new UpdateFactory)->callback($data, $messageId);
+    $update = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, $locale)->callback($data, $messageId);
     (new UpdateFactory)->post($update)->assertOk();
     $writes = [];
     DB::listen(function (QueryExecuted $query) use (&$writes): void {
@@ -104,10 +102,10 @@ function pressStale(string $data, int $messageId = 501): array
     return [TelegramUpdate::query()->where('update_id', $update['update_id'])->sole(), $writes, $update];
 }
 
-function expectStale(FakeBotApi $api, array $update, int $messageId = 501): void
+function expectStale(FakeBotApi $api, array $update, int $messageId = 501, string $locale = 'ru'): void
 {
     expect($api->calls())->toBe([
-        ['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'], 'text' => STALE_ALERT, 'show_alert' => true]],
+        ['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'], 'text' => BotText::plain('stale.alert', [], $locale), 'show_alert' => true]],
         ['editMessageReplyMarkup', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'message_id' => $messageId, 'reply_markup' => ['inline_keyboard' => []]]],
     ]);
     $api->assertNoViolations();
@@ -124,37 +122,37 @@ it('accepts the button of the current conversation (the control case)', function
         ->and($writes)->toBe([]);
 });
 
-it('treats the button of a replaced conversation as outdated (row 1)', function (): void {
+it('treats the button of a replaced conversation as outdated (row 1)', function (string $locale): void {
     $old = $this->conversation->begin(ConversationKind::WizardNew, 501)->sid;
     $this->conversation->begin(ConversationKind::Owner, 502);
 
-    [$row, $writes, $update] = pressStale("k1:wz:{$old}:s3:any");
+    [$row, $writes, $update] = pressStale("k1:wz:{$old}:s3:any", locale: $locale);
 
-    expectStale($this->api, $update);
+    expectStale($this->api, $update, locale: $locale);
     expect(StaleProbe::$handled)->toBe([])
         ->and($writes)->toBe([])
         ->and($this->conversation->current()?->kind)->toBe(ConversationKind::Owner);
-});
+})->with(['ru', 'uz', 'en']);
 
-it('treats the button of a conversation idle longer than the TTL as outdated (row 2)', function (): void {
+it('treats the button of a conversation idle longer than the TTL as outdated (row 2)', function (string $locale): void {
     $sid = $this->conversation->begin(ConversationKind::WizardNew, 501)->sid;
     $this->travel(1801)->seconds();
 
-    [, $writes, $update] = pressStale("k1:wz:{$sid}:s3:any");
+    [, $writes, $update] = pressStale("k1:wz:{$sid}:s3:any", locale: $locale);
 
-    expectStale($this->api, $update);
+    expectStale($this->api, $update, locale: $locale);
     expect(StaleProbe::$handled)->toBe([])->and($writes)->toBe([]);
-});
+})->with(['ru', 'uz', 'en']);
 
-it('treats a button as outdated after the state was lost (row 3)', function (): void {
+it('treats a button as outdated after the state was lost (row 3)', function (string $locale): void {
     $sid = $this->conversation->begin(ConversationKind::WizardNew, 501)->sid;
     Cache::store('array')->flush();
 
-    [, $writes, $update] = pressStale("k1:wz:{$sid}:s3:any");
+    [, $writes, $update] = pressStale("k1:wz:{$sid}:s3:any", locale: $locale);
 
-    expectStale($this->api, $update);
+    expectStale($this->api, $update, locale: $locale);
     expect(StaleProbe::$handled)->toBe([])->and($writes)->toBe([]);
-});
+})->with(['ru', 'uz', 'en']);
 
 it('treats forged, truncated, long, unknown and other-version data as outdated (row 4)', function (string $data): void {
     [$row, $writes, $update] = pressStale($data);
@@ -173,17 +171,17 @@ it('treats forged, truncated, long, unknown and other-version data as outdated (
     'not accepted' => ['k1:sb:onlyone'],
 ]);
 
-it('treats a radar of another user as outdated and leaves it unchanged (row 5)', function (): void {
+it('treats a radar of another user as outdated and leaves it unchanged (row 5)', function (string $locale): void {
     $other = User::factory()->telegram()->create();
     $radar = Radar::factory()->for($other)->create();
 
-    [, $writes, $update] = pressStale('k1:sb:'.$radar->getKey().':dl');
+    [, $writes, $update] = pressStale('k1:sb:'.$radar->getKey().':dl', locale: $locale);
 
-    expectStale($this->api, $update);
+    expectStale($this->api, $update, locale: $locale);
     expect(StaleProbe::$handled)->toBe([])
         ->and($writes)->toBe([])
         ->and(Radar::query()->whereKey($radar->getKey())->exists())->toBeTrue();
-});
+})->with(['ru', 'uz', 'en']);
 
 it('shows the alert for a deleted message and ignores the failed removal (row 6)', function (): void {
     $this->api->answer('editMessageReplyMarkup', FakeBotApi::error(400, 'Bad Request: message to edit not found'));

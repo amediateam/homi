@@ -6,19 +6,23 @@ use App\Enums\Telegram\ConversationKind;
 
 /**
  * The state of one conversation (WP-51, "Conversation store"): its kind, the `sid` every one of its buttons carries,
- * the message it edits (BR-BOT-016), its step, the owning package's draft (ids and enum values only), the free-form
- * input it waits for (`amount`, `contact`) and, in edit mode, the radar it edits. A handler changes `messageId`,
- * `step`, `data` and `awaiting` and saves them with `ConversationStore::update()`.
+ * the message it edits (BR-BOT-016; null until the message that starts it is sent, see `SendMessage::forConversation()`),
+ * its step, the owning package's draft (ids and enum values only), the free-form input it waits for (`amount`,
+ * `contact`) and, in edit mode, the radar it edits. A handler changes `messageId`, `step`, `data` and `awaiting` and
+ * saves them with `ConversationStore::update()`.
  */
 final class Conversation
 {
+    /** What `awaiting` may be — the one pattern of `HandlerRegistry::input()` and of the store. */
+    public const string AWAITING = '/^[a-z_]{1,32}$/D';
+
     /**
      * @param  array<string, mixed>  $data
      */
     public function __construct(
         public readonly ConversationKind $kind,
         public readonly string $sid,
-        public int $messageId,
+        public ?int $messageId,
         public ?string $step = null,
         public array $data = [],
         public ?string $awaiting = null,
@@ -26,7 +30,7 @@ final class Conversation
         public int $updatedAt = 0,
     ) {}
 
-    /** @return array{kind: string, sid: string, message_id: int, step: string|null, data: array<string, mixed>, awaiting: string|null, edit_radar: string|null, updated_at: int} */
+    /** @return array{kind: string, sid: string, message_id: int|null, step: string|null, data: array<string, mixed>, awaiting: string|null, edit_radar: string|null, updated_at: int} */
     public function toArray(): array
     {
         return [
@@ -46,7 +50,7 @@ final class Conversation
     {
         $kind = is_string($stored['kind'] ?? null) ? ConversationKind::tryFrom($stored['kind']) : null;
 
-        if ($kind === null || ! is_string($stored['sid'] ?? null) || ! is_int($stored['message_id'] ?? null) || ! is_array($stored['data'] ?? null)) {
+        if ($kind === null || ! is_string($stored['sid'] ?? null) || ! (is_int($stored['message_id'] ?? null) || ($stored['message_id'] ?? null) === null) || ! is_array($stored['data'] ?? null)) {
             return null;
         }
 

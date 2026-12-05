@@ -28,8 +28,8 @@
         {
             "in": { "press": "bot.radar.open_list" },
             "out": [
-                { "call": "sendMessage", "text": "bot.radar.soon" },
-                { "call": "answerCallbackQuery" }
+                { "call": "answerCallbackQuery" },
+                { "call": "sendMessage", "text": "bot.radar.soon" }
             ]
         },
         {

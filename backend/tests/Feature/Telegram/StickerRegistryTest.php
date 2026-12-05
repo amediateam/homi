@@ -96,10 +96,10 @@ it('skips a sticker whose set Telegram refuses with one warning, and sends the n
     app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome'), new SendMessage('after')]);
 
     $warnings = array_values(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'));
-    expect($this->api->methods())->toBe(['getStickerSet', 'sendMessage', 'getStickerSet', 'sendMessage'])
+    expect($this->api->methods())->toBe(['getStickerSet', 'sendMessage', 'sendMessage'])
         ->and($warnings)->toHaveCount(1)
         ->and($warnings[0][0])->toBe('warning')
-        ->and(array_diff(array_keys($warnings[0][2]), ['request_id']))->toEqualCanonicalizing(['name', 'exception_class']);
+        ->and(array_diff(array_keys($warnings[0][2]), ['request_id']))->toEqualCanonicalizing(['name', 'reason']);
 });
 
 it('drops a cached file_id that Telegram refuses', function (): void {
@@ -142,4 +142,52 @@ it('takes both stickers from TELEGRAM_STICKER_SET and has the profile entries fo
     expect($set['assets']['stickers'])->toBe(['welcome' => ['set' => 'HomiTestSet', 'index' => 0], 'radar_saved' => ['set' => 'HomiTestSet', 'index' => 1]])
         ->and($none['assets']['stickers'])->toBe(['welcome' => null, 'radar_saved' => null])
         ->and($none['assets']['profile'])->toHaveKeys(['avatar', 'description_picture']);
+});
+
+it('asks for a refused set once a day: three sends make one getStickerSet, and the refresh clears the miss', function (): void {
+    config(['telegram.assets.stickers.welcome' => ['set' => 'NoSuchSet', 'index' => 0]]);
+    $this->api->answer('getStickerSet', FakeBotApi::error(400, 'Bad Request: STICKERSET_INVALID'), FakeBotApi::error(400, 'Bad Request: STICKERSET_INVALID'));
+
+    foreach (range(1, 3) as $ignored) {
+        app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+    }
+
+    expect($this->api->methods())->toBe(['getStickerSet'])
+        ->and(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'))->toHaveCount(1);
+
+    $this->artisan('telegram:assets:refresh')->assertSuccessful();
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+
+    expect($this->api->methods())->toBe(['getStickerSet', 'getStickerSet']);
+});
+
+it('treats an index past the end of the set as a miss for a day, with one warning', function (): void {
+    $this->freezeTime();
+    config(['telegram.assets.stickers.welcome' => ['set' => 'HomiTestSet', 'index' => 5]]);
+    $this->api->answer('getStickerSet', ['status' => 200, 'body' => $this->set], ['status' => 200, 'body' => $this->set]);
+
+    foreach (range(1, 3) as $ignored) {
+        app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome'), new SendMessage('after')]);
+    }
+
+    $warnings = array_values(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'));
+    expect($this->api->methods())->toBe(['getStickerSet', 'sendMessage', 'sendMessage', 'sendMessage'])
+        ->and($warnings)->toHaveCount(1)
+        ->and($warnings[0][2]['reason'])->toBe('index_out_of_range');
+
+    $this->travel(86401)->seconds();
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+
+    expect($this->api->methods())->toBe(['getStickerSet', 'sendMessage', 'sendMessage', 'sendMessage', 'getStickerSet']);
+});
+
+it('asks again after a failure that is not a refusal', function (): void {
+    config(['telegram.http.retries' => 0, 'telegram.assets.stickers.welcome' => ['set' => 'HomiTestSet', 'index' => 0]]);
+    $this->api->answer('getStickerSet', FakeBotApi::serverError(), FakeBotApi::serverError());
+
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+
+    expect($this->api->methods())->toBe(['getStickerSet', 'getStickerSet'])
+        ->and(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'))->toHaveCount(1);
 });

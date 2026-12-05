@@ -4,11 +4,12 @@
  * WP-51, "Arch — TelegramArchTest", part 1: under `App\Telegram` only `App\Telegram\Rendering` escapes, formats numbers,
  * strips tags or translates — so every text a user sees goes through `BotText`, `Html` and `BotFormat` — and only
  * `App\Telegram\Client` talks HTTP, so every Bot API call goes through the one client of WP-50 (its token handling,
- * retries and metrics. Part 2: the reply keyboard (`request_contact`) is used only by the classes of the allow-list —
- * the `/owner` handlers of WP-56 under `App\Telegram\Handlers\Owner`; every other button of the bot is inline.
+ * retries and metrics). Only `App\Telegram\Rendering` marks a text as trusted HTML (`new HtmlString`, `Html::raw()`), so
+ * every other string a handler sends is escaped by the responder. Part 2: the reply keyboard (`request_contact`) is used
+ * only by the classes of the allow-list — the `/owner` handlers of WP-56 under `App\Telegram\Handlers\Owner`; every
+ * other button of the bot is inline.
  */
 
-/** The only classes that may build a reply keyboard (WP-56's `/owner` handlers). */
 arch('formats and translates only in App\Telegram\Rendering')
     ->expect('App\Telegram')
     ->not->toUse([
@@ -30,6 +31,24 @@ it('uses the reply keyboard only in the /owner handlers', function (): void {
 
         if (str_ends_with($path, '.php') && ! collect($allowed)->contains(fn (string $prefix): bool => str_starts_with($path, $prefix))
             && preg_match('/\bReplyKeyboard\b/', (string) file_get_contents($path)) === 1) {
+            $found[] = substr($path, strlen($root) + 1);
+        }
+    }
+
+    expect($found)->toBe([]);
+});
+
+// A file scan as well (no class graph): a trusted HTML string is made only where the catalogue texts are rendered.
+it('makes trusted HTML only in App\Telegram\Rendering', function (): void {
+    $root = dirname(__DIR__, 2).'/app/Telegram';
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+    $found = [];
+
+    foreach ($files as $file) {
+        $path = $file->getPathname();
+
+        if (str_ends_with($path, '.php') && ! str_starts_with($path, $root.'/Rendering/')
+            && preg_match('/\bnew\s+[\\\\A-Za-z]*HtmlString\b|\bHtml::raw\s*\(/', (string) file_get_contents($path)) === 1) {
             $found[] = substr($path, strlen($root) + 1);
         }
     }

@@ -121,14 +121,14 @@ return [
         'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
     ],
 
-    // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{telegram_user_id}`
+    // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{user_id}`
     // in this cache store (`redis`; `array` in the test runs, no env name). `ttl` (seconds) is how long a conversation
-    // lives after its last update, from TELEGRAM_CONVERSATION_TTL; a blank, zero, negative or non-numeric value means
-    // the default 1 800.
+    // lives after its last update, from TELEGRAM_CONVERSATION_TTL, at most a day (86 400); a blank, zero, negative,
+    // larger or anything but whole seconds (`30m`, `1e3`) means the default 1 800.
     'conversation' => [
         'store' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
         'ttl' => (static function (mixed $raw): int {
-            return is_string($raw) && preg_match('/^\s*0*[1-9]\d{0,6}\s*$/D', $raw) === 1 ? (int) trim($raw) : 1800;
+            return is_string($raw) && preg_match('/^\s*0*[1-9]\d{0,4}\s*$/D', $raw) === 1 && (int) trim($raw) <= 86400 ? (int) trim($raw) : 1800;
         })(env('TELEGRAM_CONVERSATION_TTL')),
     ],
 

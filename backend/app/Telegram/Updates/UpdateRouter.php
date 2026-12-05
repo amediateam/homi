@@ -102,6 +102,7 @@ final class UpdateRouter implements UpdateProcessor
             callbackQueryId: $incoming->callbackQueryId(),
             update: $incoming,
             bot: $this->bot,
+            ledgerRowId: $row->id,
         );
 
         $verdict = $kind === UpdateKind::ChatMember ? LimitVerdict::Pass : $this->limits->check($user, $kind, $row->id);
@@ -272,8 +273,9 @@ final class UpdateRouter implements UpdateProcessor
     }
 
     /**
-     * Rows 3 and 4: the handler of the decoded action when it accepts the payload; anything else is outdated. While no
-     * handler is registered at all, the silent answer of `process()` is the only call (the bot stays silent).
+     * Rows 3 and 4: the handler of the decoded action when it accepts the payload; anything else is outdated. The radar
+     * switch (DEC-51) applies to a selected registration only, so a forged or stale radar button is outdated too. While
+     * no handler is registered at all, the silent answer of `process()` is the only call (the bot stays silent).
      */
     private function callback(BotContext $ctx): void
     {
@@ -290,16 +292,16 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
-        if ($this->radarClosed($registration)) {
-            $this->radarSoon($ctx, UpdateKind::Callback);
-
-            return;
-        }
-
         $handler = $this->handler($registration['class'], CallbackHandler::class);
 
         if (! $handler->accepts($ctx, $payload)) {
             $this->run($ctx, StaleCallbackHandler::replies($ctx->locale));
+
+            return;
+        }
+
+        if ($this->radarClosed($registration)) {
+            $this->radarSoon($ctx, UpdateKind::Callback);
 
             return;
         }
@@ -336,10 +338,13 @@ final class UpdateRouter implements UpdateProcessor
 
     /**
      * One `bot.radar.soon` message instead of the handler; a text or a voice gets it at most once a minute per user (one
-     * window for both), a command and a callback every time.
+     * window for both), a command, a contact and a callback every time. A callback is answered silently first, so its
+     * spinner stops before the message arrives.
      */
     private function radarSoon(BotContext $ctx, UpdateKind $kind): void
     {
+        $this->answerSilently($ctx);
+
         if (in_array($kind, [UpdateKind::Text, UpdateKind::Voice], true) && ! Cache::add("bot:{$ctx->user->id}:radar_soon", 1, 60)) {
             return;
         }

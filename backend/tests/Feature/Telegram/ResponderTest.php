@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\Telegram\ConversationKind;
 use App\Events\Telegram\ChatUnreachable;
 use App\Models\User;
+use App\Telegram\Assets\StickerRegistry;
+use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ServerError;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Keyboards\InlineKeyboard;
@@ -31,7 +34,7 @@ use Tests\Support\Telegram\UpdateFactory;
  */
 
 beforeEach(function (): void {
-    config(['brand.site_url' => 'https://homi.test', 'brand.miniapp_url' => 'https://app.homi.test/']);
+    config(['brand.site_url' => 'https://homi.test', 'brand.miniapp_url' => 'https://app.homi.test/', 'filesystems.disks.public.url' => 'https://cdn.homi.test']);
     $this->api = FakeBotApi::install();
     $this->user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
     $this->logged = [];
@@ -40,7 +43,7 @@ beforeEach(function (): void {
     });
 });
 
-function responderContext(User $user, bool $callback = true): BotContext
+function responderContext(User $user, bool $callback = true, ?int $ledgerRowId = null): BotContext
 {
     $factory = new UpdateFactory;
     $update = $callback ? $factory->callback('k1:nw', 77) : $factory->text('x');
@@ -54,6 +57,7 @@ function responderContext(User $user, bool $callback = true): BotContext
         callbackQueryId: $callback ? (string) $update['callback_query']['id'] : null,
         update: IncomingUpdate::fromArray($update, 'homi_test_bot'),
         bot: app(TelegramBot::class),
+        ledgerRowId: $ledgerRowId,
     );
 }
 
@@ -189,3 +193,78 @@ it('refuses a reply it does not know', function (): void {
 
     expect(fn () => app(Responder::class)->send($ctx, ['a string']))->toThrow(InvalidArgumentException::class);
 });
+
+it('skips on a retry of the same ledger row the replies already done, and keeps the button answered', function (): void {
+    $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
+    $replies = fn (): array => [new Toast('ok'), new SendMessage('new'), new EditMessage('edited')];
+    $first = responderContext($this->user, ledgerRowId: 7);
+
+    expect(fn () => app(Responder::class)->send($first, $replies()))->toThrow(BadRequest::class);
+
+    $retry = responderContext($this->user, ledgerRowId: 7);
+    app(Responder::class)->send($retry, $replies());
+
+    expect($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'editMessageText', 'editMessageText'])
+        ->and($retry->answered())->toBeTrue();
+});
+
+it('forgets the count of a row after an hour', function (): void {
+    $this->freezeTime();
+    app(Responder::class)->send(responderContext($this->user, callback: false, ledgerRowId: 8), [new SendMessage('one')]);
+    $this->travel(3601)->seconds();
+    app(Responder::class)->send(responderContext($this->user, callback: false, ledgerRowId: 8), [new SendMessage('one')]);
+
+    expect($this->api->methods())->toBe(['sendMessage', 'sendMessage']);
+});
+
+it('skips a second answer and an answer to an update that is not a button outside tests, with a warning', function (): void {
+    $responder = new Responder(app(StickerRegistry::class), strict: false);
+    $button = responderContext($this->user);
+    $message = responderContext($this->user, callback: false);
+
+    $responder->send($button, [new Toast('a'), new Toast('b'), new SendMessage('after')]);
+    $responder->send($message, [new Alert('x'), new SendMessage('after')]);
+
+    $skipped = array_values(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.reply.answer_skipped'));
+    expect($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'sendMessage'])
+        ->and(array_column($skipped, 0))->toBe(['warning', 'warning'])
+        ->and(array_column(array_column($skipped, 2), 'reason'))->toBe(['already answered', 'not a callback']);
+});
+
+it('writes the id of a sent message into the conversation it starts', function (): void {
+    $ctx = responderContext($this->user, callback: false);
+    $conversation = $ctx->conversation()->begin(ConversationKind::WizardNew, null);
+
+    app(Responder::class)->send($ctx, [(new SendMessage('step 1'))->forConversation($conversation)]);
+
+    expect($ctx->conversation()->current()?->messageId)->toBe($this->api->result(0)['message_id'])
+        ->and($ctx->conversation()->current()?->sid)->toBe($conversation->sid);
+});
+
+it('leaves a newer conversation alone when the one a message starts was replaced', function (): void {
+    $ctx = responderContext($this->user, callback: false);
+    $old = $ctx->conversation()->begin(ConversationKind::WizardNew, null);
+    $new = $ctx->conversation()->begin(ConversationKind::Owner, null);
+
+    app(Responder::class)->send($ctx, [(new SendMessage('step 1'))->forConversation($old)]);
+
+    expect($ctx->conversation()->current()?->sid)->toBe($new->sid)
+        ->and($ctx->conversation()->current()?->messageId)->toBeNull();
+});
+
+it('takes a Telegram file id or an https address of the media CDN for an album, nothing else', function (string $photo, bool $valid): void {
+    $build = fn (): SendMediaGroup => new SendMediaGroup([$photo, 'AgACAgIAAxkBAAIBX2Zsynthetic_file-id']);
+
+    $valid ? expect($build()->photos)->toHaveCount(2) : expect($build)->toThrow(InvalidArgumentException::class);
+})->with([
+    'file id' => ['AgACAgIAAxkBAAIBX2Zsynthetic-id', true],
+    'CDN' => ['https://cdn.homi.test/listings/1/a.jpg', true],
+    'CDN in upper case' => ['https://CDN.homi.test/a.jpg', true],
+    'http CDN' => ['http://cdn.homi.test/a.jpg', false],
+    'foreign host' => ['https://evil.example/a.jpg', false],
+    'look-alike' => ['https://cdn.homi.test.evil.example/a.jpg', false],
+    'user part' => ['https://user@cdn.homi.test/a.jpg', false],
+    'port' => ['https://cdn.homi.test:8443/a.jpg', false],
+    'attach' => ['attach://photo', false],
+    'empty' => ['', false],
+]);

@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\Telegram\ConversationKind;
 use App\Enums\Telegram\UpdateKind;
+use App\Models\User;
 use App\Telegram\Callbacks\CallbackPayload;
+use App\Telegram\Conversations\ConversationStore;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
@@ -19,6 +22,7 @@ use App\Telegram\Updates\HandlerRegistry;
 use App\Telegram\Updates\IncomingUpdate;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\AssertionFailedError;
+use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-51, conversation tests 1 and 2: the runner proves itself against toy handlers that exist only here — an echo
@@ -53,7 +57,20 @@ final class ToyButtons implements CallbackHandler
 {
     public function accepts(BotContext $ctx, CallbackPayload $p): bool
     {
-        return $p->args === [];
+        return $p->args === [] || $p->action === 'wz';
+    }
+
+    /**
+     * Answers the button through the bot directly, which the responder cannot see, then returns a toast: two answers
+     * reach Telegram without the responder's own check.
+     *
+     * @return list<Toast>
+     */
+    private static function answerBehindTheResponder(BotContext $ctx): array
+    {
+        $ctx->bot->answerCallbackQuery(['callback_query_id' => (string) $ctx->callbackQueryId]);
+
+        return [new Toast('second')];
     }
 
     public function handle(BotContext $ctx, CallbackPayload $p): array
@@ -66,8 +83,21 @@ final class ToyButtons implements CallbackHandler
             'tw' => [new Toast('one'), new Toast('two')],
             'ex' => [new EditMessage('elsewhere', null, 999_999)],
             'bad' => [new SendMessage(Html::raw('<blink>bad</blink>'))],
+            'dx' => self::answerBehindTheResponder($ctx),
+            'wz' => $ctx->conversation()->matches($p->args[0] ?? '') ? [new EditMessage('step 2')] : [new Toast('stale')],
             default => [],
         };
+    }
+}
+
+/** Begins a wizard before its first message exists, so the message carries the sid. */
+final class ToyWizard implements CommandHandler
+{
+    public function handle(BotContext $ctx, string $payload): array
+    {
+        $conversation = $ctx->conversation()->begin(ConversationKind::WizardNew, null);
+
+        return [(new SendMessage('step 1', InlineKeyboard::make()->callback('Next', 'k1:wz:'.$conversation->sid)))->forConversation($conversation)];
     }
 }
 
@@ -82,9 +112,9 @@ final class ToyText implements MessageHandler
 beforeEach(function (): void {
     config(['brand.bot_username' => 'homi_test_bot', 'telegram.assets.stickers.welcome' => ['set' => 'ToySet', 'index' => 0]]);
     Cache::forever('bot:asset:123456789:welcome', 'toy-sticker-file-id');
-    $registry = (new HandlerRegistry)->command('echo', ToyEcho::class)->message(UpdateKind::Text, ToyText::class);
+    $registry = (new HandlerRegistry)->command('echo', ToyEcho::class)->command('wizard', ToyWizard::class)->message(UpdateKind::Text, ToyText::class);
 
-    foreach (['ed', 'al', 'to', 'sk', 'tw', 'ex', 'bad'] as $action) {
+    foreach (['ed', 'al', 'to', 'sk', 'tw', 'ex', 'bad', 'dx', 'wz'] as $action) {
         $registry->callback($action, ToyButtons::class);
     }
 
@@ -153,3 +183,19 @@ it('fails on a wrong text, a wrong keyboard and a wrong kind of answer', functio
     'new for an edit' => [fn ($c) => $c->send('/echo hi')->expectNew('hi')->press('Edit')->expectNew('<b>edited</b>')],
     'missing button' => [fn ($c) => $c->send('/echo hi')->expectNew('hi')->press('Nope')],
 ]);
+
+it('fails by its own exactly-once check when a button is answered twice behind the responder', function (): void {
+    $conversation = conversation()->send('/echo hi')->expectNew('hi');
+
+    expect(fn () => $conversation->pressData('k1:dx'))->toThrow(AssertionFailedError::class, 'A pressed button must be answered exactly once.');
+});
+
+it('keeps the id of the message that starts a conversation, so its buttons edit it', function (): void {
+    $conversation = conversation()->send('/wizard')->expectNew('step 1', [['Next']]);
+    $sent = $conversation->api()->result(0)['message_id'];
+    $user = User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID)->sole();
+
+    expect(ConversationStore::for($user->id)->current()?->messageId)->toBe($sent);
+
+    $conversation->press('Next')->expectEdit('step 2')->expectSilent();
+});

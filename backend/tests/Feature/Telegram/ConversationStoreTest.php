@@ -1,9 +1,14 @@
 <?php
 
 use App\Enums\Telegram\ConversationKind;
+use App\Models\User;
+use App\Telegram\Client\TelegramBot;
 use App\Telegram\Conversations\ConversationStore;
+use App\Telegram\Updates\BotContext;
+use App\Telegram\Updates\IncomingUpdate;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\EnvOverride;
+use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-51, unit row 13 (Q-BOT-018): one conversation per user and bot, with a TTL that every update refreshes. A new
@@ -77,20 +82,35 @@ it('reads the TTL from the configuration', function (): void {
     expect($store->matches($conversation->sid))->toBeFalse();
 });
 
-it('takes the TTL from TELEGRAM_CONVERSATION_TTL with 1 800 s for a blank or unusable value', function (?string $value, int $ttl): void {
+it('takes the TTL from TELEGRAM_CONVERSATION_TTL, at most a day, with 1 800 s for anything else', function (?string $value, int $ttl): void {
     $config = EnvOverride::with('TELEGRAM_CONVERSATION_TTL', $value, fn (): array => require config_path('telegram.php'));
 
     expect($config['conversation']['ttl'])->toBe($ttl);
-})->with([['600', 600], ['', 1800], [null, 1800], ['abc', 1800], ['0', 1800], ['-5', 1800]]);
+})->with([
+    'ten minutes' => ['600', 600],
+    'padded' => [' 900 ', 900],
+    'leading zero' => ['0900', 900],
+    'a day' => ['86400', 86400],
+    'a day and a second' => ['86401', 1800],
+    'a year' => ['31536000', 1800],
+    'huge' => ['999999999999', 1800],
+    'blank' => ['', 1800],
+    'unset' => [null, 1800],
+    'text' => ['abc', 1800],
+    'zero' => ['0', 1800],
+    'negative' => ['-5', 1800],
+    'exponent' => ['1e3', 1800],
+    'unit' => ['30m', 1800],
+]);
 
 it('does not let an outdated conversation overwrite the current one', function (): void {
     $old = $this->store->begin(ConversationKind::WizardNew, 501);
-    $this->store->begin(ConversationKind::WizardEdit, 502, editRadar: '01JF3Z8Q4W5E6R7T8Y9U0I1O2P');
+    $this->store->begin(ConversationKind::WizardEdit, 502, editRadar: '01jf3z8q4w5e6r7t8y9v0a1b2c');
     $old->step = 's8';
 
     expect($this->store->update($old))->toBeFalse()
         ->and($this->store->current()?->kind)->toBe(ConversationKind::WizardEdit)
-        ->and($this->store->current()?->editRadar)->toBe('01JF3Z8Q4W5E6R7T8Y9U0I1O2P');
+        ->and($this->store->current()?->editRadar)->toBe('01jf3z8q4w5e6r7t8y9v0a1b2c');
 });
 
 it('keeps the conversations of two bots apart', function (): void {
@@ -126,16 +146,77 @@ it('stores ids and enum values only, under the key of the bot and the user', fun
         ->and((string) $stored)->not->toContain('+998');
 });
 
-it('refuses a draft with text in it', function (mixed $data): void {
-    expect(fn () => $this->store->begin(ConversationKind::WizardNew, 501, $data))->toThrow(InvalidArgumentException::class);
+it('refuses a name, a phone and a free text in a draft, as a value, as a key and nested', function (array $data): void {
+    expect(fn () => $this->store->begin(ConversationKind::WizardNew, 501, $data))->toThrow(InvalidArgumentException::class)
+        ->and(Cache::store('array')->has('bot:conv:123456789:'.CONV_USER))->toBeFalse();
 })->with([
-    'a phone' => [['phone' => '+998000000001']],
-    'a sentence' => [['note' => 'двушка в Юнусабаде']],
-    'a nested name' => [['who' => ['name' => 'Synthetic Name']]],
+    'name as a value' => [['who' => 'Synthetic Name']],
+    'phone as a value' => [['phone' => '+998000000001']],
+    'phone digits as a value' => [['phone' => '998901234567']],
+    'local phone digits as a value' => [['phone' => '901234567']],
+    'text as a value' => [['note' => 'двушка в Юнусабаде']],
+    'name as a key' => [['Synthetic Name' => 1]],
+    'phone as a key' => [['+998000000001' => true]],
+    'phone digits as a key' => [['998901234567' => 1]],
+    'text as a key' => [['двушка' => 1]],
+    'name nested' => [['who' => ['Synthetic Name']]],
+    'phone nested' => [['who' => ['+998000000001']]],
+    'nested key' => [['who' => ['name' => 'x']]],
+    'nested phone key' => [['who' => [998901234567 => 1]]],
+    'deeply nested text' => [['a' => [['двушка']]]],
 ]);
+
+it('keeps the ids and enum values of a draft', function (): void {
+    $data = ['deal' => 'rent_long', 'districts' => [3, 7], 'budget' => 1_500_000_000, 'any' => true, 'rooms' => ['1', '4p'], 'listing' => '256s', 'none' => null];
+
+    expect($this->store->begin(ConversationKind::WizardNew, 501, $data)->data)->toBe($data)
+        ->and($this->store->current()?->data)->toBe($data);
+});
+
+it('takes only a ULID as the radar of edit mode', function (string $radar, bool $valid): void {
+    $begin = fn () => $this->store->begin(ConversationKind::WizardEdit, 501, editRadar: $radar);
+
+    $valid ? expect($begin()->editRadar)->toBe($radar) : expect($begin)->toThrow(InvalidArgumentException::class);
+})->with([
+    'lower case' => ['01jf3z8q4w5e6r7t8y9v0a1b2c', true],
+    'upper case' => ['01JF3Z8Q4W5E6R7T8Y9V0A1B2C', true],
+    'not Crockford' => ['01JF3Z8Q4W5E6R7T8Y9U0I1O2P', false],
+    'short' => ['01jf3z8q4w5e6r7t8y9v0a1b2', false],
+    'a name' => ['Synthetic Name', false],
+]);
+
+it('takes only an awaited input of the registry pattern', function (string $awaiting, bool $valid): void {
+    $conversation = $this->store->begin(ConversationKind::WizardNew, 501);
+    $conversation->awaiting = $awaiting;
+
+    $valid ? expect($this->store->update($conversation))->toBeTrue() : expect(fn () => $this->store->update($conversation))->toThrow(InvalidArgumentException::class);
+})->with([['amount', true], ['contact', true], ['Amount', false], ['amount-1', false], ['998901234567', false]]);
+
+it('begins a conversation before its message exists', function (): void {
+    $conversation = $this->store->begin(ConversationKind::WizardNew, null);
+
+    expect($conversation->messageId)->toBeNull()
+        ->and($this->store->current()?->messageId)->toBeNull()
+        ->and($this->store->matches($conversation->sid))->toBeTrue();
+});
 
 it('answers no conversation for a broken payload', function (): void {
     Cache::store('array')->forever('bot:conv:123456789:'.CONV_USER, '{"kind":"nope"');
 
     expect($this->store->current())->toBeNull();
+});
+
+it('refuses a user id that is not positive, so no two users share a key', function (int $id): void {
+    expect(fn () => ConversationStore::for($id, botId: 123456789))->toThrow(InvalidArgumentException::class);
+})->with([0, -1]);
+
+it('keys the conversation of an update by the internal user id, never by the Telegram id', function (): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => 279058398]);
+    $update = (new UpdateFactory)->text('x');
+    $ctx = new BotContext($user, 'ru', 279058398, 1, $update['update_id'], null, IncomingUpdate::fromArray($update, 'homi_test_bot'), app(TelegramBot::class));
+
+    $ctx->conversation()->begin(ConversationKind::Owner, 501);
+
+    expect(Cache::store('array')->has('bot:conv:123456789:'.$user->id))->toBeTrue()
+        ->and(Cache::store('array')->has('bot:conv:123456789:279058398'))->toBeFalse();
 });

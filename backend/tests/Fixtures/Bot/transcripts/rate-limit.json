@@ -4,6 +4,7 @@
     "oracle": "spec",
     "user": "A",
     "locale": "uz",
+    "locales": ["ru", "uz", "en"],
     "steps": [
         {
             "repeat": 30,

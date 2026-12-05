@@ -25,14 +25,19 @@ use LogicException;
  * - texts: a string is escaped, an `HtmlString` is sent as it is; a text is cut to 4 096 and a caption to 1 024 UTF-16
  *   units (`Html::truncate()`), the text of an answer to 200;
  * - a callback is answered at most once (`Toast`, `Alert`, `SilentAnswer`): a second answer, or an answer to an update
- *   that is not a callback, throws under tests and is skipped with a warning otherwise; an answer that came too late
- *   (`QueryTooOld`) counts as given;
+ *   that is not a callback, throws under tests and is skipped with the warning `bot.reply.answer_skipped` otherwise;
+ *   an answer that came too late (`QueryTooOld`) counts as given;
  * - "message is not modified" is success; an edit of a message that is gone or cannot be edited is skipped (`info`);
  * - a chat that blocked the bot or is gone raises `App\Events\Telegram\ChatUnreachable` with the internal user id and
  *   ends the list;
  * - a sticker without an asset is skipped without a call; a refused sticker is skipped with one warning per sticker and
  *   day, and its cached `file_id` is dropped; the next reply still goes;
- * - any other failure is thrown, so the job's failure path runs.
+ * - a `SendMessage::forConversation()` writes the sent message's id into the conversation it starts, while that
+ *   conversation is still the current one;
+ * - any other failure is thrown, so the job retries. The replies done are counted per ledger row
+ *   (`bot:replies:<row id>`, one hour, like the limit verdict), so a retry sends only those after the failed one; an
+ *   answer skipped this way still counts as given. The handler itself runs again: its `handle()` must be idempotent
+ *   per ledger row and return the same replies.
  *
  * Logs name the update, the user's internal id and the exception's class only.
  */
@@ -40,14 +45,29 @@ final readonly class Responder
 {
     private const int ANSWER_LIMIT = 200;
 
-    public function __construct(private StickerRegistry $stickers) {}
+    /** How long the count of the replies done for a ledger row is kept: longer than every retry of the job. */
+    private const int COUNT_SECONDS = 3600;
+
+    /** @param  bool|null  $strict  whether a misplaced answer throws; null = only while the unit tests run */
+    public function __construct(private StickerRegistry $stickers, private ?bool $strict = null) {}
 
     /** @param  array<array-key, mixed>  $replies */
     public function send(BotContext $ctx, array $replies): void
     {
-        foreach ($replies as $reply) {
+        $counter = $ctx->ledgerRowId === null ? null : 'bot:replies:'.$ctx->ledgerRowId;
+        $done = $counter === null ? 0 : (int) Cache::get($counter, 0);
+
+        foreach (array_values($replies) as $index => $reply) {
             if (! $reply instanceof Reply) {
                 throw new InvalidArgumentException('A handler returned something that is not a reply: '.get_debug_type($reply).'.');
+            }
+
+            if ($index < $done) {
+                if (self::isAnswer($reply)) {
+                    $ctx->markAnswered();
+                }
+
+                continue;
             }
 
             try {
@@ -58,19 +78,22 @@ final readonly class Responder
 
                 return;
             }
+
+            if ($counter !== null) {
+                Cache::put($counter, $index + 1, self::COUNT_SECONDS);
+            }
         }
+    }
+
+    private static function isAnswer(Reply $reply): bool
+    {
+        return $reply instanceof Toast || $reply instanceof Alert || $reply instanceof SilentAnswer;
     }
 
     private function one(BotContext $ctx, Reply $reply): void
     {
         match (true) {
-            $reply instanceof SendMessage => $ctx->bot->sendMessage(self::filled([
-                'chat_id' => $ctx->chatId,
-                'text' => self::html($reply->text, Html::TEXT_LIMIT),
-                'parse_mode' => 'HTML',
-                'reply_markup' => $reply->keyboard?->toArray(),
-                'disable_notification' => $reply->silent ? true : null,
-            ])),
+            $reply instanceof SendMessage => $this->message($ctx, $reply),
             $reply instanceof EditMessage => $this->edit($ctx, fn () => $ctx->bot->editMessageText(self::filled([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $reply->messageId ?? $ctx->messageId,
@@ -112,6 +135,28 @@ final readonly class Responder
         };
     }
 
+    private function message(BotContext $ctx, SendMessage $reply): void
+    {
+        $sent = $ctx->bot->sendMessage(self::filled([
+            'chat_id' => $ctx->chatId,
+            'text' => self::html($reply->text, Html::TEXT_LIMIT),
+            'parse_mode' => 'HTML',
+            'reply_markup' => $reply->keyboard?->toArray(),
+            'disable_notification' => $reply->silent ? true : null,
+        ]));
+
+        if ($reply->conversationSid === null || ! is_int($sent['message_id'] ?? null)) {
+            return;
+        }
+
+        $current = $ctx->conversation()->current();
+
+        if ($current !== null && hash_equals($current->sid, $reply->conversationSid)) {
+            $current->messageId = $sent['message_id'];
+            $ctx->conversation()->update($current);
+        }
+    }
+
     /** @param  callable(): mixed  $call */
     private function edit(BotContext $ctx, callable $call): void
     {
@@ -130,7 +175,7 @@ final readonly class Responder
         if ($ctx->callbackQueryId === null || $ctx->answered()) {
             $reason = $ctx->callbackQueryId === null ? 'not a callback' : 'already answered';
 
-            if (app()->runningUnitTests()) {
+            if ($this->strict ?? app()->runningUnitTests()) {
                 throw new LogicException("A callback is answered at most once ({$reason}).");
             }
 
@@ -177,9 +222,7 @@ final readonly class Responder
                 $this->stickers->forget($name);
             }
 
-            if (Cache::add('bot:asset_warning:'.$this->stickers->botId().':'.$name, 1, 86400)) {
-                Log::warning('bot.sticker.skipped', ['name' => $name, 'exception_class' => $refused::class]);
-            }
+            $this->stickers->skipped($name, $refused::class);
         }
     }
 

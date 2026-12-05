@@ -15,10 +15,12 @@ use LogicException;
  *   be decoded when it is pressed;
  * - `url()` takes an `https` address on `Html`'s allow-list only (`t.me`, the Mini App's host, the site's host), never
  *   `http`, `tg://` or another host;
- * - `webApp()` takes the Mini App's own address (`brand.miniapp_url`) or a path under it.
+ * - `webApp()` takes the Mini App's own address (`brand.miniapp_url`) or a path under it, without a dot segment, a
+ *   backslash or an encoded dot or slash.
  *
- * `primary()`, `danger()` (the Bot API field `style`, since Bot API 9.4; a client without it shows a default button)
- * and `selected()` (the prefix `✅ `) change the last button added. Labels are plain text (`BotText::plain()`).
+ * `primary()`, `danger()` (the Bot API field `style`, since Bot API 9.4; a client without it shows a default button;
+ * one style per button, a second throws) and `selected()` (the prefix `✅ `) change the last button added. Labels are
+ * plain text (`BotText::plain()`).
  */
 final class InlineKeyboard implements Keyboard
 {
@@ -81,7 +83,7 @@ final class InlineKeyboard implements Keyboard
         $miniApp = Brand::miniAppUrl();
         $base = $miniApp === null ? null : rtrim($miniApp, '/').'/';
 
-        if ($base === null || ($url !== rtrim($base, '/') && ! str_starts_with($url, $base)) || ! Html::allowed($url)) {
+        if ($base === null || ($url !== rtrim($base, '/') && ! str_starts_with($url, $base)) || ! Html::allowed($url) || ! self::plainPath($url)) {
             throw new InvalidArgumentException('A web app button takes the Mini App address only.');
         }
 
@@ -133,9 +135,30 @@ final class InlineKeyboard implements Keyboard
         return $this;
     }
 
+    /**
+     * Whether the address has no dot segment (`.`, `..`), no backslash and no encoded dot or slash (`%2e`, `%2f`, any
+     * case) — which could step out of the Mini App's path once decoded.
+     */
+    private static function plainPath(string $url): bool
+    {
+        if (preg_match('~%2[ef]|\\\\~i', $url) === 1) {
+            return false;
+        }
+
+        $segments = explode('/', (string) parse_url($url, PHP_URL_PATH));
+
+        return ! in_array('.', $segments, true) && ! in_array('..', $segments, true);
+    }
+
     private function style(string $style): self
     {
-        $this->modify(fn (array $button): array => $button + ['style' => $style]);
+        $this->modify(function (array $button) use ($style): array {
+            if (isset($button['style'])) {
+                throw new LogicException('A button takes one style.');
+            }
+
+            return $button + ['style' => $style];
+        });
 
         return $this;
     }

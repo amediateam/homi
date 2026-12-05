@@ -9,6 +9,7 @@ use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\AccessGrant;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Services\Identity\UserResolver;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Conversations\ConversationStore;
@@ -137,6 +138,39 @@ final class RouterCardHandler implements CallbackHandler
     }
 }
 
+final class RouterRejectingButton implements CallbackHandler
+{
+    public function accepts(BotContext $ctx, CallbackPayload $p): bool
+    {
+        RouterProbe::$calls[] = ['accepts', $p->args[0] ?? ''];
+
+        return false;
+    }
+
+    public function handle(BotContext $ctx, CallbackPayload $p): array
+    {
+        RouterProbe::$calls[] = ['handled', ''];
+
+        return [];
+    }
+}
+
+/** A button whose replies are a toast, a new message and an edit, in that order. */
+final class RouterRetriedButton implements CallbackHandler
+{
+    public function accepts(BotContext $ctx, CallbackPayload $p): bool
+    {
+        return true;
+    }
+
+    public function handle(BotContext $ctx, CallbackPayload $p): array
+    {
+        RouterProbe::$calls[] = ['rt', ''];
+
+        return [new Toast('ok'), new SendMessage('new'), new EditMessage('edited')];
+    }
+}
+
 final class RouterRadarButton implements CallbackHandler
 {
     public function accepts(BotContext $ctx, CallbackPayload $p): bool
@@ -198,6 +232,12 @@ function rerunUpdate(int $updateId): ?Throwable
     }
 
     return null;
+}
+
+/** The conversation store of the first user, made as a first contact would make him. */
+function firstUserConversation(): ConversationStore
+{
+    return ConversationStore::for(app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID, 'ru', false, false)->id);
 }
 
 /** @return list<array{0: string, 1: array<string, mixed>}> */
@@ -399,6 +439,32 @@ it('has one visible effect and counts the update once when the handler throws on
         ->and(RateLimiter::attempts("bot:{$user->id}:all"))->toBe(1);
 });
 
+it('sends each reply once when a later reply fails and the job retries (case 10, replies)', function (): void {
+    $this->registry->callback('rt', RouterRetriedButton::class);
+    $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
+    $update = $this->factory->callback('k1:rt', 501);
+
+    expect(routeUpdate($update))->not->toBeNull()
+        ->and(rerunUpdate($update['update_id']))->toBeNull();
+
+    $edits = array_values(array_filter($this->api->calls(), fn (array $call): bool => $call[0] === 'editMessageText'));
+    expect($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'editMessageText', 'editMessageText'])
+        ->and(answers($this->api))->toHaveCount(1)
+        ->and($this->api->result(3)['message_id'] ?? null)->toBe(501)
+        ->and($this->api->result(2))->toBeNull()
+        ->and(RouterProbe::$calls)->toBe([['rt', ''], ['rt', '']])
+        ->and(TelegramUpdate::query()->where('update_id', $update['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done);
+});
+
+it('keeps the count of a row apart from another row', function (): void {
+    $this->registry->callback('rt', RouterRetriedButton::class);
+
+    routeUpdate($this->factory->callback('k1:rt', 501));
+    routeUpdate($this->factory->callback('k1:rt', 502));
+
+    expect($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'editMessageText', 'answerCallbackQuery', 'sendMessage', 'editMessageText']);
+});
+
 it('sends bot.common.error once with the support button after the third failure (case 11)', function (): void {
     $this->registry->command('start', RouterStartHandler::class);
     RouterProbe::$failures = 3;
@@ -532,6 +598,7 @@ it('answers bot.radar.soon instead of a marked handler while radars are off — 
     expect(RouterProbe::$calls)->toBe([])
         ->and($this->api->methods())->toBe(['sendMessage', 'sendMessage', 'sendMessage', 'sendMessage'])
         ->and(array_column(array_column($this->api->calls(), 1), 'text'))->toBe([$soon, $soon, $soon, $soon])
+        ->and(firstUserConversation()->current())->toBeNull()
         ->and(collect($writes)->reject(fn (string $sql): bool => (bool) preg_match('/"?(telegram_updates|users)"?\s/i', $sql))->all())->toBe([]);
 });
 
@@ -796,7 +863,7 @@ it('hands a text to the input handler while the conversation awaits it, not to t
         ->message(UpdateKind::Voice, RouterVoiceHandler::class)
         ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class);
     routeUpdate($this->factory->text('before'));
-    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $store = firstUserConversation();
     $conversation = $store->begin(ConversationKind::WizardNew, 501);
     $conversation->awaiting = 'amount';
     $store->update($conversation);
@@ -812,7 +879,7 @@ it('hands a text to the input handler while the conversation awaits it, not to t
 it('takes a registered input handler only for the awaited kind and the conversation kind', function (): void {
     $this->registry->message(UpdateKind::Text, RouterTextHandler::class)
         ->input(ConversationKind::Owner, 'contact', RouterAmountInput::class);
-    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $store = firstUserConversation();
     $conversation = $store->begin(ConversationKind::WizardNew, 501);
     $conversation->awaiting = 'contact';
     $store->update($conversation);
@@ -828,7 +895,7 @@ it('answers bot.radar.soon for a marked button and a marked input while radars a
     $this->registry->callback('nw', RouterRadarButton::class, radar: true)
         ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class, radar: true);
     routeUpdate($this->factory->command('/help'));
-    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $store = firstUserConversation();
     $conversation = $store->begin(ConversationKind::WizardNew, 501);
     $conversation->awaiting = 'amount';
     $store->update($conversation);
@@ -847,11 +914,55 @@ it('answers bot.radar.soon for a marked button and a marked input while radars a
 
     $soon = 'Радар скоро заработает. Мы включим уведомления о новых объявлениях в ближайшее время.';
     expect(RouterProbe::$calls)->toBe([])
-        ->and($this->api->methods())->toBe(['sendMessage', 'answerCallbackQuery', 'sendMessage', 'answerCallbackQuery', 'sendMessage'])
-        ->and($this->api->calls()[0][1]['text'])->toBe($soon)
-        ->and($this->api->calls()[1][1])->toBe(['callback_query_id' => $press['callback_query']['id']])
+        ->and($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'answerCallbackQuery', 'sendMessage', 'sendMessage'])
+        ->and($this->api->calls()[0][1])->toBe(['callback_query_id' => $press['callback_query']['id']])
+        ->and($this->api->calls()[1][1]['text'])->toBe($soon)
         ->and($this->api->calls()[4][1]['text'])->toBe($soon)
+        ->and($store->current()?->sid)->toBe($conversation->sid)
+        ->and($store->current()?->awaiting)->toBe('amount')
         ->and(collect($writes)->reject(fn (string $sql): bool => (bool) preg_match('/"?(telegram_updates|users)"?\s/i', $sql))->all())->toBe([]);
+});
+
+it('opens no conversation for a marked command or button while radars are off (case 16)', function (): void {
+    config(['radar.creation_enabled' => false]);
+    $this->registry->command('new', RouterRadarCommand::class, radar: true)->callback('nw', RouterRadarButton::class, radar: true);
+
+    routeUpdate($this->factory->command('/new'));
+    routeUpdate($this->factory->callback('k1:nw'));
+
+    expect(RouterProbe::$calls)->toBe([])
+        ->and(firstUserConversation()->current())->toBeNull();
+});
+
+it('gives a forged or stale radar button the outdated alert, not radar.soon, while radars are off (row 3 before DEC-51)', function (): void {
+    config(['radar.creation_enabled' => false]);
+    $this->registry->callback('nw', RouterRejectingButton::class, radar: true);
+    $update = $this->factory->callback('k1:nw:forged', 501);
+
+    routeUpdate($update);
+
+    expect(RouterProbe::$calls)->toBe([['accepts', 'forged']])
+        ->and($this->api->calls())->toBe([
+            ['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'], 'text' => 'Форма устарела — начните заново: /new', 'show_alert' => true]],
+            ['editMessageReplyMarkup', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'message_id' => 501, 'reply_markup' => ['inline_keyboard' => []]]],
+        ]);
+});
+
+it('answers bot.radar.soon to a contact awaited by a marked input while radars are off, every time, without the handler', function (): void {
+    config(['radar.creation_enabled' => false]);
+    $this->registry->input(ConversationKind::Owner, 'contact', RouterAmountInput::class, radar: true);
+    $store = firstUserConversation();
+    $conversation = $store->begin(ConversationKind::Owner, 501);
+    $conversation->awaiting = 'contact';
+    $store->update($conversation);
+
+    routeUpdate($this->factory->contact());
+    routeUpdate($this->factory->contact());
+
+    $soon = 'Радар скоро заработает. Мы включим уведомления о новых объявлениях в ближайшее время.';
+    expect(RouterProbe::$calls)->toBe([])
+        ->and(array_column(array_column($this->api->calls(), 1), 'text'))->toBe([$soon, $soon])
+        ->and($this->api->methods())->toBe(['sendMessage', 'sendMessage']);
 });
 
 it('calls a marked button and a marked input with the switch on (case 17, callback half)', function (): void {
@@ -859,7 +970,7 @@ it('calls a marked button and a marked input with the switch on (case 17, callba
     $this->registry->callback('nw', RouterRadarButton::class, radar: true)
         ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class, radar: true);
     routeUpdate($this->factory->callback('k1:nw'));
-    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $store = firstUserConversation();
     $conversation = $store->begin(ConversationKind::WizardNew, 501);
     $conversation->awaiting = 'amount';
     $store->update($conversation);
