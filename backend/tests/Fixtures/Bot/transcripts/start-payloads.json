@@ -1,0 +1,606 @@
+{
+    "name": "start-payloads",
+    "covers": {
+        "handlers": [
+            "BOT-027",
+            "BOT-028",
+            "BOT-029",
+            "BOT-030",
+            "BOT-031",
+            "BOT-032",
+            "BOT-033",
+            "BOT-034"
+        ],
+        "buttons": ["BTN-001", "BTN-002"],
+        "texts": ["TXT-BOT-006", "TXT-BOT-007"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "welcome_counts": {
+            "active": 18657,
+            "new": 1050,
+            "driver": "stub"
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/start s_web"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_web_insta_1"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_web_Insta--vabc123def4"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_seo_uz_kv_yunusobod-minor--v0123456789"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_friend"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_share"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_web--l100015"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start l_100001"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start l_abc"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start s_web_insta!"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start owner_new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start go_meta1--cabcdefghij012345"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -9,6 +9,7 @@ use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Access\AccessGate;
 use App\Services\Identity\UserResolver;
+use App\Services\Radar\ChatReachability;
 use App\Support\Brand;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
@@ -19,6 +20,7 @@ use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
 use App\Telegram\Handlers\StaleCallbackHandler;
+use App\Telegram\Keyboards\SupportButton;
 use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Replies\Responder;
@@ -34,7 +36,9 @@ use Throwable;
  * any, and no user is made (a button of an inline message, which has no chat, is answered silently); the actor
  * (`UserResolver::fromBotUpdate()`; a membership update only finds a known user); the per-user limits
  * (`UpdateLimits`), counted for a blocked user too; the access guard (a blocked user gets nothing but the silent answer
- * of a callback, and none from the 100th update of a minute); the dispatch to the registered handler, with the radar switch of DEC-51; and the callback guarantee
+ * of a callback, and none from the 100th update of a minute); the chat marked `active` for any private message or
+ * button (`ChatReachability::markActive()`, WP-52; a membership update sets the state in its own handler); the dispatch
+ * to the registered handler, with the radar switch of DEC-51; and the callback guarantee
  * (one silent answer when nothing answered, never a second one).
  *
  * A callback is decoded by `CallbackCodec` and goes to the handler of its action when `accepts()` is true; anything
@@ -60,6 +64,7 @@ final class UpdateRouter implements UpdateProcessor
         private readonly TelegramBot $bot,
         private readonly Container $container,
         private readonly Responder $responder,
+        private readonly ChatReachability $reachability,
     ) {}
 
     public function process(array $update, TelegramUpdate $row): void
@@ -113,6 +118,10 @@ final class UpdateRouter implements UpdateProcessor
             }
 
             return;
+        }
+
+        if ($kind !== UpdateKind::ChatMember) {
+            $this->reachability->markActive($user);
         }
 
         if ($verdict !== LimitVerdict::Pass) {
@@ -171,12 +180,12 @@ final class UpdateRouter implements UpdateProcessor
                 }
             }
 
-            $support = Brand::supportUrl();
+            $support = SupportButton::row($locale);
             $this->bot->sendMessage(array_filter([
                 'chat_id' => $chatId,
                 'text' => $text,
                 'parse_mode' => 'HTML',
-                'reply_markup' => $support === null ? null : ['inline_keyboard' => [[['text' => BotText::plain('buttons.write_support', [], $locale), 'url' => $support]]]],
+                'reply_markup' => $support === null ? null : ['inline_keyboard' => [$support]],
             ], fn (mixed $value): bool => $value !== null));
         } catch (Throwable $failure) {
             Log::warning('bot.failure_notice.not_sent', ['update_id' => $row->update_id, 'exception_class' => $failure::class]);

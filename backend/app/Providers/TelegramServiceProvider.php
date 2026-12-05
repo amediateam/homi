@@ -2,7 +2,12 @@
 
 namespace App\Providers;
 
+use App\Enums\Telegram\UpdateKind;
 use App\Telegram\Assets\StickerRegistry;
+use App\Telegram\Handlers\ChatMemberHandler;
+use App\Telegram\Handlers\CommandFallback;
+use App\Telegram\Handlers\InterimHandler;
+use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Updates\HandlerRegistry;
 use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRouter;
@@ -10,21 +15,29 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * The bot (WP-51): the router is the update processor of WP-50's ledger job, and the handler registry and the sticker
- * registry are one instance per application. Each later package (WP-52 … WP-56) adds its registrations in `boot()`; at
- * the end of WP-51 none is registered, so the bot answers nobody. The conversation store is per user and bot: a
- * handler reaches it through `BotContext::conversation()` (`ConversationStore::for()`), so it needs no binding.
+ * registry are one instance per application. The conversation store is per user and bot: a handler reaches it through
+ * `BotContext::conversation()` (`ConversationStore::for()`), so it needs no binding.
+ *
+ * The registrations live in the registry's factory (`handlers()`), so a fresh registry — a test that forgets the
+ * instance — is the application's own. Each package adds its lines there: WP-52 `/start`, the interim replies (none of
+ * them a radar entry, its section 9) and the membership handler (its section 8); the factory is a static closure, so it keeps no provider (and no test's application) alive.
  */
 class TelegramServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(HandlerRegistry::class);
+        $this->app->singleton(HandlerRegistry::class, static fn (): HandlerRegistry => self::handlers(new HandlerRegistry));
         $this->app->singleton(StickerRegistry::class);
         $this->app->bind(UpdateProcessor::class, UpdateRouter::class);
     }
 
-    public function boot(): void
+    /** The application's handlers, in the order of the dispatch table of WP-51. */
+    public static function handlers(HandlerRegistry $registry): HandlerRegistry
     {
-        //
+        return $registry
+            ->command('start', StartCommand::class)
+            ->commandFallback(CommandFallback::class)
+            ->callback('nw', InterimHandler::class)
+            ->message(UpdateKind::ChatMember, ChatMemberHandler::class);
     }
 }

@@ -163,6 +163,16 @@ final class UpdateFactory
         return $this->message(['voice' => ['file_id' => 'synthetic-voice-file', 'file_unique_id' => 'v1', 'duration' => 3, 'mime_type' => 'audio/ogg']]);
     }
 
+    /**
+     * A service message: the user let the bot write to him from the Mini App (`requestWriteAccess`, TMA-033).
+     *
+     * @return array<string, mixed>
+     */
+    public function writeAccessAllowed(): array
+    {
+        return $this->message(['write_access_allowed' => ['from_request' => true]]);
+    }
+
     /** @return array<string, mixed> */
     public function photo(?string $caption = null): array
     {

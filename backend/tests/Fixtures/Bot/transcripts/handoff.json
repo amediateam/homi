@@ -1,0 +1,84 @@
+{
+    "name": "handoff",
+    "covers": {
+        "handlers": ["BOT-031"],
+        "buttons": ["BTN-004"],
+        "texts": ["TXT-BOT-008"]
+    },
+    "oracle": "audit",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "welcome_counts": {
+            "active": 18657,
+            "new": 1050,
+            "driver": "stub"
+        },
+        "sticker": true
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/start s_web--l100001"
+            },
+            "out": [
+                {
+                    "call": "sendSticker",
+                    "sticker": "welcome"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                },
+                {
+                    "call": "sendMessage",
+                    "text": [
+                        "bot.handoff.body",
+                        {
+                            "title": "2-комн. квартира, 54 м² · Юнусабад · $600"
+                        }
+                    ],
+                    "keyboard": [["bot.buttons.open_flat"]]
+                }
+            ]
+        }
+    ]
+}

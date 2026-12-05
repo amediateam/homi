@@ -72,6 +72,15 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'demo_notice' => '🧪 Some sections still run on test data — the listings there are not real.',
     ],
 
+    'city_names' => [
+        'tashkent' => 'Tashkent',
+        'tashkent_region' => 'Tashkent Region',
+        'andijan' => 'Andijan',
+        'namangan' => 'Namangan',
+        'kokand' => 'Kokand',
+        'fergana' => 'Fergana',
+    ],
+
     'handoff' => [
         'body' => 'The flat you came for: :title. Open it with the button below 👇',
     ],

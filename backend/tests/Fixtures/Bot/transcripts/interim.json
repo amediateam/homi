@@ -1,0 +1,97 @@
+{
+    "name": "interim",
+    "covers": {
+        "handlers": [],
+        "buttons": ["BTN-002"],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "welcome_counts": {
+            "active": 18657,
+            "new": 1050,
+            "driver": "stub"
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.interim.use_app",
+                    "keyboard": [["bot.buttons.open_application"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.buttons.radar_on"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": "bot.interim.use_app",
+                    "keyboard": [["bot.buttons.open_application"]]
+                }
+            ]
+        }
+    ]
+}

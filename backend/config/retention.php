@@ -59,6 +59,7 @@ return [
         'blocked_authors' => ['kept' => $whileUser],
         'found_answers' => ['kept' => $whileUser],
         'radars' => ['kept' => $whileUser],
+        'user_attributions' => ['kept' => 'The user\'s own record of where he came to the bot from; the erasure (config/erasure.php) removes it.'],
         'radar_hide_rules' => ['kept' => 'Kept with its radar: deleted with it (foreign key, cascade).'],
 
         // Audit and aggregates without a user link.

@@ -15,8 +15,9 @@ use LogicException;
  *   be decoded when it is pressed;
  * - `url()` takes an `https` address on `Html`'s allow-list only (`t.me`, the Mini App's host, the site's host), never
  *   `http`, `tg://` or another host;
- * - `webApp()` takes the Mini App's own address (`brand.miniapp_url`) or a path under it, without a dot segment, a
- *   backslash or an encoded dot or slash.
+ * - `webApp()` takes the Mini App's own address (`brand.miniapp_url`) or a path under it — the same scheme, host,
+ *   port and path, with any query (`MiniAppUrl::listing()`, WP-52) — without a user part, a dot segment, a backslash,
+ *   a control character or an encoded dot, slash or percent sign.
  *
  * `primary()`, `danger()` (the Bot API field `style`, since Bot API 9.4; a client without it shows a default button;
  * one style per button, a second throws) and `selected()` (the prefix `✅ `) change the last button added. Labels are
@@ -81,9 +82,8 @@ final class InlineKeyboard implements Keyboard
     public function webApp(string $label, string $url): self
     {
         $miniApp = Brand::miniAppUrl();
-        $base = $miniApp === null ? null : rtrim($miniApp, '/').'/';
 
-        if ($base === null || ($url !== rtrim($base, '/') && ! str_starts_with($url, $base)) || ! Html::allowed($url) || ! self::plainPath($url)) {
+        if ($miniApp === null || ! self::underMiniApp($url, $miniApp) || ! Html::allowed($url) || ! self::plainPath($url)) {
             throw new InvalidArgumentException('A web app button takes the Mini App address only.');
         }
 
@@ -133,6 +133,28 @@ final class InlineKeyboard implements Keyboard
         $this->current[] = ['text' => $label] + $action;
 
         return $this;
+    }
+
+    /** Whether the address has the Mini App's scheme, host and port, no user part, and its path or a path under it. */
+    private static function underMiniApp(string $url, string $miniApp): bool
+    {
+        $parts = parse_url($url);
+        $base = parse_url($miniApp);
+
+        if (! is_array($parts) || ! is_array($base) || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        foreach (['scheme', 'host', 'port'] as $key) {
+            if (strtolower((string) ($parts[$key] ?? '')) !== strtolower((string) ($base[$key] ?? ''))) {
+                return false;
+            }
+        }
+
+        $path = rtrim($parts['path'] ?? '', '/');
+        $root = rtrim($base['path'] ?? '', '/');
+
+        return $path === $root || str_starts_with($path, $root.'/');
     }
 
     /**

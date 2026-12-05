@@ -103,13 +103,12 @@ it('refuses a Mini App or site address that is not https', function (): void {
         ->and(Brand::siteUrl())->toBeNull();
 });
 
-it('holds the per-user limits of SEC-REQ-010 and no flag of its own', function (): void {
-    expect(require config_path('bot.php'))->toBe([
-        'limits' => [
-            'interactive_per_minute' => 30,
-            'free_text_per_hour' => 30,
-            'voice_per_hour' => 10,
-            'silent_after_per_minute' => 100,
-        ],
+it('holds the per-user limits of SEC-REQ-010', function (): void {
+    expect((require config_path('bot.php'))['limits'])->toBe([
+        'interactive_per_minute' => 30,
+        'free_text_per_hour' => 30,
+        'voice_per_hour' => 10,
+        'silent_after_per_minute' => 100,
+        'out_of_scope_per_minute' => 1,
     ]);
 });

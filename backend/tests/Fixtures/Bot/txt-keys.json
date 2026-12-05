@@ -349,7 +349,13 @@
         "bot.interim.use_app",
         "bot.welcome.demo_notice",
         "bot.card.demo_marker",
-        "bot.radar.soon"
+        "bot.radar.soon",
+        "bot.city_names.tashkent",
+        "bot.city_names.tashkent_region",
+        "bot.city_names.andijan",
+        "bot.city_names.namangan",
+        "bot.city_names.kokand",
+        "bot.city_names.fergana"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

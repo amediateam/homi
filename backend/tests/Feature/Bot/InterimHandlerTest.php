@@ -1,0 +1,110 @@
+<?php
+
+use App\Providers\TelegramServiceProvider;
+use App\Telegram\Handlers\Contracts\CommandHandler;
+use App\Telegram\Rendering\BotText;
+use App\Telegram\Replies\SendMessage;
+use App\Telegram\Updates\BotContext;
+use App\Telegram\Updates\HandlerRegistry;
+use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\UpdateFactory;
+
+/*
+ * WP-52, section 9 and feature row 8: a command of `bot.interim_commands` — whose package has not landed — gets one new
+ * message `bot.interim.use_app` with `📱 Открыть приложение` (a `web_app` button to the Mini App) instead of silence;
+ * the button `k1:nw` (`📡 Включить радар`, `➕ Новый радар`) gets a silent answer and the same message, and the message it
+ * sits on stays. None of these registrations is a radar entry (section 9): the radar switch of DEC-51 does not change
+ * them. A registered command always wins over the list; a command outside it is unknown (silent while `dev027` is off).
+ */
+
+final class InterimProbeFav implements CommandHandler
+{
+    public function handle(BotContext $ctx, string $payload): array
+    {
+        return [new SendMessage('own fav')];
+    }
+}
+
+beforeEach(function (): void {
+    config(['brand.bot_username' => 'homi_test_bot']);
+    $this->api = FakeBotApi::install();
+    $this->factory = new UpdateFactory;
+});
+
+/** @return list<array{0: string, 1: array<string, mixed>}> */
+function interimMessages(FakeBotApi $api): array
+{
+    return array_values(array_filter($api->calls(), fn (array $call): bool => $call[0] !== 'answerCallbackQuery'));
+}
+
+function interimMessage(string $locale): array
+{
+    return ['sendMessage', [
+        'chat_id' => UpdateFactory::FIRST_USER_ID,
+        'text' => BotText::get('interim.use_app', [], $locale),
+        'parse_mode' => 'HTML',
+        'reply_markup' => ['inline_keyboard' => [[['text' => BotText::plain('buttons.open_application', [], $locale), 'web_app' => ['url' => 'https://app.homi.test/']]]]],
+    ]];
+}
+
+it('answers each interim command with the pointer to the Mini App, whatever the radar switch says', function (string $command, bool $radars): void {
+    config(['radar.creation_enabled' => $radars]);
+
+    $this->factory->post($this->factory->command('/'.$command))->assertOk();
+
+    expect($this->api->calls())->toBe([interimMessage('ru')]);
+    $this->api->assertNoViolations();
+})->with(['new', 'subs', 'fav', 'settings', 'owner', 'privacy', 'app', 'help', 'ping'])->with(['radars on' => [true], 'radars off' => [false]]);
+
+it('answers in the language of the user', function (): void {
+    $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'en');
+
+    $factory->post($factory->command('/subs'))->assertOk();
+
+    expect($this->api->calls())->toBe([interimMessage('en')]);
+});
+
+it('answers the radar button with a silent answer and a new message, and leaves the pressed message alone', function (bool $radars): void {
+    config(['radar.creation_enabled' => $radars]);
+    $callback = $this->factory->callback('k1:nw', 777);
+
+    $this->factory->post($callback)->assertOk();
+
+    expect($this->api->calls())->toBe([
+        ['answerCallbackQuery', ['callback_query_id' => $callback['callback_query']['id']]],
+        interimMessage('ru'),
+    ]);
+})->with(['radars on' => [true], 'radars off' => [false]]);
+
+it('treats a radar button with arguments as outdated', function (): void {
+    $this->factory->post($this->factory->callback('k1:nw:x', 777))->assertOk();
+
+    expect(array_column($this->api->calls(), 0))->not->toContain('sendMessage')
+        ->and($this->api->calls()[0][1])->toHaveKey('show_alert');
+});
+
+it('sends the text without the button while the Mini App address is unset', function (): void {
+    config(['brand.miniapp_url' => null]);
+
+    $this->factory->post($this->factory->command('/fav'))->assertOk();
+
+    expect($this->api->calls())->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('interim.use_app', [], 'ru'), 'parse_mode' => 'HTML']]]);
+});
+
+it('lets a registered command win over the interim list', function (): void {
+    app()->instance(HandlerRegistry::class, TelegramServiceProvider::handlers(new HandlerRegistry)->command('fav', InterimProbeFav::class));
+
+    $this->factory->post($this->factory->command('/fav'))->assertOk();
+
+    expect(interimMessages($this->api))->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => 'own fav', 'parse_mode' => 'HTML']]]);
+});
+
+it('treats a command outside the list as unknown: nothing while dev027 is off', function (): void {
+    config(['bot.interim_commands' => []]);
+
+    $this->factory->post($this->factory->command('/fav'))->assertOk();
+    $this->factory->post($this->factory->command('/nosuch'))->assertOk();
+    $this->factory->post($this->factory->text('/start@OtherBot'))->assertOk();
+
+    expect($this->api->calls())->toBe([]);
+});

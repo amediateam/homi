@@ -34,6 +34,8 @@ use Laravel\Sanctum\HasApiTokens;
  * @property bool $has_photo
  * @property string|null $language_code
  * @property BotChatState $bot_chat_state
+ * @property string|null $bot_commands_locale
+ * @property string|null $bot_commands_version
  * @property string $analytics_distinct_id
  * @property bool $is_team
  * @property string|null $first_start_param
@@ -49,6 +51,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property-read Collection<int, ListingVote> $listingVotes
  * @property-read Collection<int, FoundAnswer> $foundAnswers
  * @property-read Collection<int, Radar> $radars
+ * @property-read Collection<int, UserAttribution> $attributions
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -100,6 +103,16 @@ class User extends Authenticatable
     public function accessGrant(): HasOne
     {
         return $this->hasOne(AccessGrant::class);
+    }
+
+    /**
+     * Where the user came to the bot from (WP-52); written only by `App\Services\Telegram\AttributionRecorder`.
+     *
+     * @return HasMany<UserAttribution, $this>
+     */
+    public function attributions(): HasMany
+    {
+        return $this->hasMany(UserAttribution::class);
     }
 
     /**
