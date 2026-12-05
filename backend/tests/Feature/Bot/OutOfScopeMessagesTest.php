@@ -239,7 +239,8 @@ it('leaves when an anonymous admin adds it', function (): void {
         ->and(User::query()->count())->toBe(0);
 });
 
-it('ignores any other update of a bot sender', function (): void {
+it('ignores any other update of a bot sender, the private chat\'s membership update included', function (): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
     $group = groupFactory();
     $update = $group->text('bot words');
     $update['message']['from']['is_bot'] = true;
@@ -250,7 +251,8 @@ it('ignores any other update of a bot sender', function (): void {
     $this->factory->post($private)->assertOk();
 
     expect($this->api->calls())->toBe([])
-        ->and(User::query()->count())->toBe(0);
+        ->and($user->fresh()?->bot_chat_state)->toBe(BotChatState::Active)
+        ->and(User::query()->count())->toBe(1);
 });
 
 it('does not leave on its own departure, a kick, or a restriction that keeps it out', function (string $status, ?bool $isMember): void {

@@ -649,11 +649,17 @@ Steps 2–9 in one PR (#176; about 4 900 changed lines, so the cut of the Size r
 
 Steps 10–13 in #177. Differences and readings:
 
-- **Command menus.** `BotCommandList` never holds a database lock across the Bot API: a run takes the cache lock
-  `bot:commands:<user id>` without waiting (another run catches up), reads the user fresh, calls `setMyCommands` with
-  no transaction open and writes `bot_commands_locale` and `bot_commands_version` with a conditional update; it
-  re-reads the wanted locale and repeats, at most three rounds, so rapid switches collapse into a few calls. A
-  `ChatUnreachable` refusal marks the chat `blocked`; any other refusal is logged by its class and changes nothing.
+- **Command menus.** No update handler waits on the Bot API for the menu: `BotCommandList::syncChat()` only
+  dispatches the queued job `SyncChatCommands` (queue `telegram`, unique per user until it starts, `WithoutOverlapping`
+  per user, `timeout` 28 s above the client's 22 s budget, `tries` 8). A run reads the user fresh; it does nothing when
+  the chat is not `active` or the two columns already name the wanted locale and version, else it makes one
+  `setMyCommands` call with no transaction open and writes `bot_commands_locale` and `bot_commands_version` with a
+  conditional update. A switch during a run queues the next run, which reads the latest locale; a write that matched
+  nothing (another run changed the columns while this call was in flight) queues one forced run that skips the
+  comparison. A `ChatUnreachable` refusal marks the chat `blocked`; any other refusal is logged by its class and
+  ends the run. `applyToChat()` of the Classes table is not built; `SyncBotCommandsOnLocaleChange` is not queued
+  itself, it dispatches the job. A slow `setMyCommands` holds one `supervisor-telegram` process (four on production,
+  two on staging) for up to 22 s.
 - **Commands.** `CommandFallback` stays the registered command fallback and hands every command outside the interim
   list to `UnknownCommandHandler`. The `dev027` and `dev036` branches are built and their tests are Pest `todo`.
   `/ping` shows the details only when `from.id` is in `telegram.admin_user_ids` (a forwarded `/ping` counts as the
@@ -672,9 +678,8 @@ Steps 10–13 in #177. Differences and readings:
   from a bot stays `Ignored`.
 - **Tests.** The transcript runner gained the `@languages` keyboard row, a step `locale`, `setMyCommands`
   expectations and `after.locale` / `after.menu`; `language.json` runs in ru and en. The welcome's language row
-  appears by itself now that `lg` is registered, so the five transcripts of part A expect it. Pgsql:
-  `LanguageSwitchRaceTest` (a shared lock, and two runs as if the lock had expired; both end on the settings'
-  locale).
+  appears by itself now that `lg` is registered, so the five transcripts of part A expect it. Runs of one user cannot
+  overlap, so no Pgsql race test is needed for the menu.
 - **Step 13.** Q-BOT-012, Q-BOT-013, Q-BOT-032, Q-BOT-036 and Q-BOT-043 are closed by specification in `04` and
   `20`, and Q-DATA-009 with Q-BOT-032 in `06`.
 

@@ -4,23 +4,18 @@ use App\Enums\Identity\BotChatState;
 use App\Events\Identity\SettingsChanged;
 use App\Events\Telegram\ChatUnreachable;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
+use App\Jobs\Telegram\SyncChatCommands;
 use App\Listeners\Telegram\SyncBotCommandsOnLocaleChange;
 use App\Models\User;
 use App\Services\Identity\SettingsService;
 use App\Services\Telegram\BotCommandList;
 use App\Services\Telegram\LanguageSwitcher;
-use App\Telegram\Callbacks\CallbackCodec;
-use App\Telegram\Client\TelegramBot;
-use App\Telegram\Handlers\LanguageCallback;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\WelcomeRenderer;
-use App\Telegram\Updates\BotContext;
-use App\Telegram\Updates\IncomingUpdate;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
@@ -28,10 +23,12 @@ use Tests\Support\Telegram\UpdateFactory;
 /*
  * WP-52, section 4 (BTN-003, BR-BOT-013 … 015): a language button of the welcome saves the locale through
  * `SettingsService::patch`, answers silently and edits the same message into the welcome of the new language; the
- * chat's command menu follows (`BotCommandList::syncChat`: one `setMyCommands` with the chat scope, none when the chat
- * already shows that list or the default scope's variant of the client's language, never for a chat that is not
- * `active`). `SettingsChanged` is faked here, so each case shows what the switch itself does; the queued listener has
- * its own cases.
+ * chat's command menu follows through the queued `SyncChatCommands` (one `setMyCommands` with the chat scope, none
+ * when the chat already shows that list or the default scope's variant of the client's language, never for a chat that
+ * is not `active`). On the test run's sync queue the job runs inside the dispatch, so its call comes before the answer
+ * and the edit, as it did in-line; one case fakes the queue to show that the handlers only dispatch.
+ * `SettingsChanged` is faked here, so each case shows what the switch itself does; the listener has its own cases;
+ * `SyncChatCommandsTest` covers the job.
  */
 
 beforeEach(function (): void {
@@ -149,78 +146,15 @@ it('calls setMyCommands with no database transaction open', function (): void {
     });
 
     $this->factory->post($this->factory->callback('k1:lg:uz', 501))->assertOk();
-    app(BotCommandList::class)->applyToChat(User::query()->sole(), 'en');
 
-    expect($levels)->toBe([$baseline, $baseline]);
-});
-
-it('catches up with presses made during a slow call: few calls, and the menu of the last press', function (): void {
-    Event::fake([SettingsChanged::class]);
-    $codes = array_map(fn (int $i): string => $i % 2 === 0 ? 'uz' : 'en', range(0, 19));
-    $pressed = false;
-    $this->api->during('setMyCommands', function () use (&$pressed, $codes): void {
-        if ($pressed) {
-            return;
-        }
-
-        $pressed = true;
-        $user = User::query()->sole();
-
-        foreach (array_slice($codes, 1) as $i => $code) {
-            $update = IncomingUpdate::fromArray($this->factory->callback('k1:lg:'.$code, 501), 'homi_test_bot');
-            $ctx = new BotContext($user, 'ru', UpdateFactory::FIRST_USER_ID, 501, 900 + $i, $update->callbackQueryId(), $update, app(TelegramBot::class), 9000 + $i);
-            $payload = CallbackCodec::decode('k1:lg:'.$code);
-            expect($payload)->not->toBeNull();
-            $handler = app(LanguageCallback::class);
-            expect($handler->accepts($ctx, $payload))->toBeTrue();
-            $handler->handle($ctx, $payload);
-        }
-    });
-
-    $this->factory->post($this->factory->callback('k1:lg:'.$codes[0], 501))->assertOk();
-
-    $user = User::query()->sole();
-    $menus = array_column(callsOf($this->api, 'setMyCommands'), 1);
-    expect(count($menus))->toBeLessThanOrEqual(3)
-        ->and(end($menus))->toBe(chatMenu('en'))
-        ->and(app(SettingsService::class)->get($user)->locale->value)->toBe('en')
-        ->and([$user->bot_commands_locale, $user->bot_commands_version])->toBe(['en', app(BotCommandList::class)->version()]);
-});
-
-it('does not record over columns another run changed during the call, and sets the menu again', function (): void {
-    Event::fake([SettingsChanged::class]);
-    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active, 'language_code' => 'ru']);
-    $changed = false;
-    $this->api->during('setMyCommands', function () use (&$changed, $user): void {
-        if (! $changed) {
-            $changed = true;
-            User::query()->whereKey($user->id)->update(['bot_commands_locale' => 'en', 'bot_commands_version' => app(BotCommandList::class)->version()]);
-        }
-    });
-
-    app(LanguageSwitcher::class)->switch($user, 'uz');
-
-    expect(array_column(callsOf($this->api, 'setMyCommands'), 1))->toBe([chatMenu('uz'), chatMenu('uz')])
-        ->and($user->fresh()?->bot_commands_locale)->toBe('uz');
-});
-
-it('leaves the menu to the run that holds the lock and returns at once', function (): void {
-    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active, 'language_code' => 'ru']);
-    $lock = Cache::lock('bot:commands:'.$user->id, 30);
-    expect($lock->get())->toBeTrue();
-
-    app(BotCommandList::class)->applyToChat($user, 'uz');
-    $lock->release();
-    app(BotCommandList::class)->applyToChat($user, 'uz');
-
-    expect(array_column(callsOf($this->api, 'setMyCommands'), 1))->toBe([chatMenu('uz')]);
+    expect($levels)->toBe([$baseline]);
 });
 
 it('makes no call for a chat that is not active', function (BotChatState $state): void {
     $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => $state]);
 
     app(LanguageSwitcher::class)->switch($user, 'uz');
-    app(BotCommandList::class)->applyToChat($user, 'en');
+    app(BotCommandList::class)->syncChat($user);
 
     expect($this->api->calls())->toBe([])
         ->and(app(SettingsService::class)->get($user)->locale->value)->toBe('uz');
@@ -243,20 +177,33 @@ it('syncs the menu from the queued listener when the Mini App changes the locale
         ->and($user->fresh()?->bot_commands_locale)->toBe('en');
 });
 
-it('runs the listener on the telegram queue and only for a locale change', function (): void {
-    Event::fake([SettingsChanged::class]);
-    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active, 'language_code' => 'ru']);
-    app(SettingsService::class)->patch($user, ['locale' => 'uz']);
+it('has the listener queue a menu sync only for a locale change', function (): void {
+    Queue::fake([SyncChatCommands::class]);
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
     $listener = app(SyncBotCommandsOnLocaleChange::class);
 
     $listener->handle(new SettingsChanged($user->id, ['currency']));
-    $none = $this->api->calls();
+    Queue::assertNothingPushed();
     $listener->handle(new SettingsChanged($user->id, ['currency', 'locale']));
 
-    expect($listener->viaQueue())->toBe('telegram')
-        ->and($listener)->toBeInstanceOf(ShouldQueue::class)
-        ->and($none)->toBe([])
-        ->and(array_column(callsOf($this->api, 'setMyCommands'), 1))->toBe([chatMenu('uz')]);
+    Queue::assertPushedOn('telegram', SyncChatCommands::class, fn (SyncChatCommands $job): bool => $job->userId === $user->id);
+    expect($this->api->calls())->toBe([]);
+});
+
+it('only queues the menu sync from /start and a language button: the replies never wait on setMyCommands', function (): void {
+    // The button's dispatch finds the run /start queued still waiting (the fake queue never starts it), so it adds none.
+    Queue::fake([SyncChatCommands::class]);
+    Event::fake([SettingsChanged::class]);
+    $this->api->during('setMyCommands', fn () => $this->travel(22)->seconds());
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active, 'language_code' => 'ru', 'bot_commands_locale' => 'ru', 'bot_commands_version' => 'deadbeef']);
+
+    $this->factory->post($this->factory->command('/start'))->assertOk();
+    $this->factory->post($this->factory->callback('k1:lg:uz', 501))->assertOk();
+
+    Queue::assertPushedOn('telegram', SyncChatCommands::class, fn (SyncChatCommands $job): bool => $job->userId === $user->id);
+    Queue::assertPushed(SyncChatCommands::class, 1);
+    expect(callsOf($this->api, 'setMyCommands'))->toBe([])
+        ->and(array_column($this->api->calls(), 0))->toBe(['sendMessage', 'answerCallbackQuery', 'editMessageText']);
 });
 
 it('applies a stale list version on /start', function (): void {

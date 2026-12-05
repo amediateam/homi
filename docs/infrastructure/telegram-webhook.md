@@ -238,11 +238,14 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `messageFallback` | `NonTextMessageHandler` | a text starting with `/`, a service message: nothing; other text: the not-understood reply every time; other content: the same, at most `bot.limits.out_of_scope_per_minute` a user and minute |
 | `nonPrivate` | `GroupChatHandler` | no reply, no user; a button answered silently; added to a chat (also by an anonymous admin; `restricted` only with `is_member`) or any later update from a group or supergroup → `leaveChat`, at most once in ten minutes per chat and 20 a minute per bot; a refused leave (other than "not a member") is tried again on the next update |
 
-None is a radar entry. The listener `SyncBotCommandsOnLocaleChange` (queue `telegram`) runs `syncChat()` when
-`SettingsChanged` names `locale`, so a change in the Mini App moves the chat's command menu too. `BotCommandList`
-holds no database lock or transaction during `setMyCommands`: one run per user at a time (cache lock
-`bot:commands:<user id>`, taken without waiting), a conditional record of the two columns, and at most three calls a
-run to catch up with switches made during a call.
+None is a radar entry. The chat's command menu is set by the queued job `SyncChatCommands` (queue `telegram`), which
+`BotCommandList::syncChat()` dispatches — from `/start`, the language switch and the listener
+`SyncBotCommandsOnLocaleChange` (a locale change in the Mini App) — so no handler waits on `setMyCommands`. One queued
+run per user (`ShouldBeUniqueUntilProcessing`), never two at once (`WithoutOverlapping`, released after 5 s, lock
+expiring after 40 s), `timeout` 28 s (the client's budget is 22 s, the supervisor's timeout 30 s), 8 tries. A run
+reads the user fresh, does nothing when the chat is not `active` or already shows the list, else calls once with no
+transaction open and records the two columns conditionally; a record that lost queues one forced run. While
+`supervisor-telegram` runs one process, a slow `setMyCommands` holds the processing of updates behind it.
 
 | Step | What happens | Exit |
 | ---- | ------------ | ---- |

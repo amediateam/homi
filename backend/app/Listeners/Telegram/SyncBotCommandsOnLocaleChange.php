@@ -5,21 +5,15 @@ namespace App\Listeners\Telegram;
 use App\Events\Identity\SettingsChanged;
 use App\Models\User;
 use App\Services\Telegram\BotCommandList;
-use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
  * Keeps the chat's command menu in the user's language when the locale changes anywhere — the Mini App's
- * `PATCH /settings` included (WP-52, section 4 step 5; Q-BOT-043): `syncChat()` is idempotent, so a change made by the
- * bot's own language button costs no second call. Queued on `telegram`.
+ * `PATCH /settings` included (WP-52, section 4 step 5; Q-BOT-043): it only queues `SyncChatCommands` (one per user),
+ * which does nothing when the bot's own language button already set that menu.
  */
-final class SyncBotCommandsOnLocaleChange implements ShouldQueue
+final readonly class SyncBotCommandsOnLocaleChange
 {
-    public function __construct(private readonly BotCommandList $commands) {}
-
-    public function viaQueue(): string
-    {
-        return 'telegram';
-    }
+    public function __construct(private BotCommandList $commands) {}
 
     public function handle(SettingsChanged $event): void
     {
