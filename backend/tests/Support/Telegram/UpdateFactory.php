@@ -197,17 +197,24 @@ final class UpdateFactory
         return $this->message($fields);
     }
 
-    /** @return array<string, mixed> */
-    public function myChatMember(string $status = 'kicked'): array
+    /**
+     * The bot's own membership changed. `$isMember` is the `is_member` flag of a `restricted` status; `$anonymous` makes
+     * the sender a group's anonymous admin (`GroupAnonymousBot`, `is_bot: true`).
+     *
+     * @return array<string, mixed>
+     */
+    public function myChatMember(string $status = 'kicked', ?bool $isMember = null, bool $anonymous = false): array
     {
         $bot = ['id' => 900_000_001, 'is_bot' => true, 'first_name' => 'HOMI', 'username' => 'homi_test_bot'];
+        $from = $anonymous ? ['id' => 1_087_968_824, 'is_bot' => true, 'first_name' => 'Group', 'username' => 'GroupAnonymousBot'] : $this->user;
 
         return $this->update('my_chat_member', [
             'chat' => $this->chat(),
-            'from' => $this->user,
+            'from' => $from,
             'date' => $this->date,
             'old_chat_member' => ['status' => 'member', 'user' => $bot],
-            'new_chat_member' => ['status' => $status, 'user' => $bot] + ($status === 'kicked' ? ['until_date' => 0] : []),
+            'new_chat_member' => ['status' => $status, 'user' => $bot] + ($status === 'kicked' ? ['until_date' => 0] : [])
+                + ($isMember === null ? [] : ['is_member' => $isMember]),
         ]);
     }
 

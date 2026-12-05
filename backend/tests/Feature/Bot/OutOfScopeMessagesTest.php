@@ -110,6 +110,15 @@ it('answers at most once a minute per user for messages it cannot read, then aga
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });
 
+it('answers twenty stickers in a minute once', function (): void {
+    foreach (range(1, 20) as $ignored) {
+        $this->factory->post($this->factory->content(unreadableContents()['sticker']))->assertOk();
+    }
+
+    expect($this->api->calls())->toBe([notUnderstood()])
+        ->and(TelegramUpdate::query()->where('status', TelegramUpdateStatus::Done->value)->count())->toBe(20);
+});
+
 it('reads the limit from bot.limits.out_of_scope_per_minute', function (): void {
     config(['bot.limits.out_of_scope_per_minute' => 2]);
 
@@ -172,20 +181,32 @@ it('never sends a reply keyboard and keeps no location after processing', functi
         ->and(json_encode(TelegramUpdate::query()->pluck('payload')->all()))->not->toContain('41.31');
 });
 
-it('makes no user and sends nothing for a group, supergroup or channel update', function (string $type): void {
-    $group = (new UpdateFactory(600_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup(UpdateFactory::GROUP_ID, $type);
+/** A sender in a group chat of the given type, its update ids apart from the private chat's. */
+function groupFactory(string $type = 'supergroup', int $groupId = UpdateFactory::GROUP_ID, int $firstUpdateId = 600_000_001): UpdateFactory
+{
+    return (new UpdateFactory($firstUpdateId))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup($groupId, $type);
+}
+
+/** @return list<int> the chats the bot left, in order */
+function leftChats(FakeBotApi $api): array
+{
+    return array_map(fn (array $call): int => $call[1]['chat_id'], array_values(array_filter($api->calls(), fn (array $call): bool => $call[0] === 'leaveChat')));
+}
+
+it('makes no user and sends no message for a group, supergroup or channel update; leaves a group it is still in once', function (string $type, int $leaves): void {
+    $group = groupFactory($type);
 
     foreach ([$group->command('/start'), $group->command('/help'), $group->command('/foo'), $group->text('двушка'), $group->photo(), $group->voice(), $group->content(unreadableContents()['location'])] as $update) {
         $group->post($update)->assertOk();
     }
 
-    expect($this->api->calls())->toBe([])
+    expect(array_column($this->api->calls(), 0))->toBe(array_fill(0, $leaves, 'leaveChat'))
         ->and(User::query()->count())->toBe(0)
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
-})->with(['group', 'supergroup', 'channel']);
+})->with(['group' => ['group', 1], 'supergroup' => ['supergroup', 1], 'channel' => ['channel', 0]]);
 
 it('answers a button pressed in a group silently, every time', function (): void {
-    $group = (new UpdateFactory(600_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup();
+    $group = groupFactory();
     $first = $group->callback('k1:lg:uz', 9);
     $second = $group->callback('k1:nw', 9);
 
@@ -194,36 +215,86 @@ it('answers a button pressed in a group silently, every time', function (): void
 
     expect($this->api->calls())->toBe([
         ['answerCallbackQuery', ['callback_query_id' => $first['callback_query']['id']]],
+        ['leaveChat', ['chat_id' => UpdateFactory::GROUP_ID]],
         ['answerCallbackQuery', ['callback_query_id' => $second['callback_query']['id']]],
     ])->and(User::query()->count())->toBe(0);
 });
 
 it('leaves a group, supergroup or channel once when added to it', function (string $type, string $status): void {
-    $group = (new UpdateFactory(600_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup(UpdateFactory::GROUP_ID, $type);
+    $group = groupFactory($type);
 
-    $group->post($group->myChatMember($status))->assertOk();
-    $group->post($group->myChatMember($status))->assertOk();
+    $group->post($group->myChatMember($status, $status === 'restricted' ? true : null))->assertOk();
+    $group->post($group->myChatMember($status, $status === 'restricted' ? true : null))->assertOk();
 
     expect($this->api->calls())->toBe([['leaveChat', ['chat_id' => UpdateFactory::GROUP_ID]]])
         ->and(User::query()->count())->toBe(0);
 })->with(['group', 'supergroup', 'channel'])->with(['member', 'administrator', 'restricted']);
 
-it('does not leave on its own departure or a kick', function (string $status): void {
-    $group = (new UpdateFactory(600_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup();
+it('leaves when an anonymous admin adds it', function (): void {
+    $group = groupFactory();
 
-    $group->post($group->myChatMember($status))->assertOk();
+    $group->post($group->myChatMember('administrator', anonymous: true))->assertOk();
+
+    expect(leftChats($this->api))->toBe([UpdateFactory::GROUP_ID])
+        ->and(User::query()->count())->toBe(0);
+});
+
+it('ignores any other update of a bot sender', function (): void {
+    $group = groupFactory();
+    $update = $group->text('bot words');
+    $update['message']['from']['is_bot'] = true;
+    $private = $this->factory->myChatMember('kicked');
+    $private['my_chat_member']['from']['is_bot'] = true;
+
+    $group->post($update)->assertOk();
+    $this->factory->post($private)->assertOk();
+
+    expect($this->api->calls())->toBe([])
+        ->and(User::query()->count())->toBe(0);
+});
+
+it('does not leave on its own departure, a kick, or a restriction that keeps it out', function (string $status, ?bool $isMember): void {
+    $group = groupFactory();
+
+    $group->post($group->myChatMember($status, $isMember))->assertOk();
 
     expect($this->api->calls())->toBe([]);
-})->with(['left', 'kicked']);
+})->with(['left' => ['left', null], 'kicked' => ['kicked', null], 'restricted, not a member' => ['restricted', false], 'restricted, no flag' => ['restricted', null]]);
 
-it('leaves at most a fixed number of chats a minute for the whole bot', function (): void {
-    foreach (range(1, GroupChatHandler::LEAVES_PER_MINUTE + 3) as $i) {
-        $group = (new UpdateFactory(600_000_000 + $i * 10))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup(UpdateFactory::GROUP_ID - $i);
+it('leaves at most a fixed number of chats a minute, and a capped chat on a later update', function (): void {
+    $cap = GroupChatHandler::LEAVES_PER_MINUTE;
+
+    foreach (range(1, $cap + 1) as $i) {
+        $group = groupFactory('supergroup', UpdateFactory::GROUP_ID - $i, 600_000_000 + $i * 10);
         $group->post($group->myChatMember('member'))->assertOk();
     }
 
-    expect($this->api->calls())->toHaveCount(GroupChatHandler::LEAVES_PER_MINUTE);
+    $capped = groupFactory('supergroup', UpdateFactory::GROUP_ID - $cap - 1, 700_000_001);
+    $capped->post($capped->text('still here'))->assertOk();
+    $before = leftChats($this->api);
+    $this->travel(61)->seconds();
+    $capped->post($capped->text('still here'))->assertOk();
+
+    expect($before)->toHaveCount($cap)
+        ->and($before)->not->toContain(UpdateFactory::GROUP_ID - $cap - 1)
+        ->and(array_slice(leftChats($this->api), $cap))->toBe([UpdateFactory::GROUP_ID - $cap - 1]);
 });
+
+it('leaves on the next update after a refused leave, and not after "not a member"', function (array $refusal, array $expected): void {
+    $this->api->answer('leaveChat', $refusal);
+    $group = groupFactory();
+
+    $group->post($group->myChatMember('member'))->assertOk();
+    $group->post($group->text('still here'))->assertOk();
+    $group->post($group->text('still here'))->assertOk();
+
+    expect(leftChats($this->api))->toBe($expected);
+})->with([
+    'too many requests' => [FakeBotApi::tooManyRequests(60), [UpdateFactory::GROUP_ID, UpdateFactory::GROUP_ID]],
+    'a server error' => [FakeBotApi::error(502, 'Bad Gateway'), [UpdateFactory::GROUP_ID, UpdateFactory::GROUP_ID]],
+    'not a member' => [FakeBotApi::error(403, 'Forbidden: bot is not a member of the supergroup chat'), [UpdateFactory::GROUP_ID]],
+    'kicked' => [FakeBotApi::error(403, 'Forbidden: bot was kicked from the supergroup chat'), [UpdateFactory::GROUP_ID]],
+]);
 
 it('logs a refused leave by its class only and blocks nobody', function (): void {
     $this->api->answer('leaveChat', FakeBotApi::error(403, 'Forbidden: bot was kicked from the supergroup chat'));
@@ -231,7 +302,7 @@ it('logs a refused leave by its class only and blocks nobody', function (): void
     Log::listen(function ($message) use (&$logged): void {
         $logged[] = $message->message.json_encode($message->context);
     });
-    $group = (new UpdateFactory(600_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup();
+    $group = groupFactory();
 
     $group->post($group->myChatMember('member'))->assertOk();
 

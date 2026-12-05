@@ -8,6 +8,7 @@
     "oracle": "spec",
     "user": "A",
     "locale": "ru",
+    "locales": ["ru", "en"],
     "setup": {
         "registry": "app",
         "welcome_counts": {
@@ -66,7 +67,6 @@
                 }
             ],
             "after": {
-                "locale": "ru",
                 "menu": null
             }
         },

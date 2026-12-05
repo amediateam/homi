@@ -404,7 +404,6 @@ final class Conversation
         Assert::assertSame($this->render($expected, $plain), self::normalise((string) $actual));
     }
 
-    /** @param  list<list<string>>|null  $expected */
     /**
      * A row of an expected keyboard: its labels, or `@languages` — the language buttons other than the conversation's
      * locale, in the fixed order ru, uz, en (the welcome's third row).
@@ -423,6 +422,7 @@ final class Conversation
         return $row;
     }
 
+    /** @param  list<list<string>|string>|null  $expected  rows of labels, or `@languages` (see `row()`) */
     private function assertKeyboard(?array $expected, mixed $markup): void
     {
         if ($expected === null) {

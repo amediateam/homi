@@ -10,8 +10,8 @@ use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -22,10 +22,14 @@ use Illuminate\Support\Facades\Log;
  * `syncChat()` decides whether the chat needs a call: the wanted locale is `BotLocale::for($user, null)`; nothing when
  * the chat already shows that list in the current version, or when nothing is stored and the wanted locale is the
  * default scope's variant of the client's language; never for a chat that is not `active`. `applyToChat()` sets one
- * locale. Both run under a lock of the user's row and re-read the stored columns, the chat state and the wanted locale
- * inside it, so a switch in the bot and the queued listener of a Mini App change cannot leave the columns naming
- * another list than the chat shows; the lock is held for the one `setMyCommands` (the client's retry budget, 22 s, at
- * most). A refusal with `ChatUnreachable` raises the event of that name after the transaction (the chat becomes
+ * locale.
+ *
+ * A run takes the per-user cache lock `bot:commands:<user id>` without waiting — while another run holds it, this one
+ * returns, and the holder catches up. It reads the wanted locale, the chat state and the stored columns fresh, calls
+ * `setMyCommands` with no database transaction open (no row is locked during the call), and records the two columns
+ * only where they still hold what it read. Then it reads again: a locale switched during the call, or a record that
+ * lost to another writer, sets the menu again — at most `ROUNDS` calls a run, so rapid switches cost a few calls and
+ * the chat ends on the last one. A refusal with `ChatUnreachable` raises the event of that name (the chat becomes
  * `blocked`; the columns stay); any other refusal is logged by its class and changes nothing.
  */
 final class BotCommandList
@@ -34,6 +38,14 @@ final class BotCommandList
     public const array COMMANDS = ['start', 'app', 'new', 'subs', 'fav', 'settings', 'owner', 'help', 'privacy', 'ping'];
 
     private const array LOCALES = ['ru', 'uz', 'en'];
+
+    /** The per-user lock of a menu run; above the client's retry budget (22 s), so a run never outlives it. */
+    private const string LOCK_PREFIX = 'bot:commands:';
+
+    private const int LOCK_SECONDS = 30;
+
+    /** At most this many `setMyCommands` per run: the first, and catch-ups for switches made during a call. */
+    private const int ROUNDS = 3;
 
     public function __construct(private readonly TelegramBot $bot) {}
 
@@ -86,48 +98,58 @@ final class BotCommandList
     /** @param  string|null  $locale  the locale to set, or null for the one the user's settings want */
     private function apply(User $user, ?string $locale): void
     {
-        $version = $this->version();
-        $unreachable = false;
+        $lock = Cache::lock(self::LOCK_PREFIX.$user->id, self::LOCK_SECONDS);
 
-        $stored = DB::transaction(function () use ($user, $locale, $version, &$unreachable): ?array {
-            $fresh = User::query()->whereKey($user->id)->lockForUpdate()->first();
-
-            if ($fresh === null || $fresh->telegram_user_id === null || $fresh->bot_chat_state !== BotChatState::Active) {
-                return null;
-            }
-
-            $wanted = $locale ?? BotLocale::for($fresh, null);
-            $current = $fresh->bot_commands_locale === $wanted && $fresh->bot_commands_version === $version;
-            $defaultScope = $locale === null && $fresh->bot_commands_locale === null && $fresh->bot_commands_version === null
-                && $wanted === BotLocale::fromLanguageCode($fresh->language_code);
-
-            if ($current || $defaultScope) {
-                return [$fresh->bot_commands_locale, $fresh->bot_commands_version];
-            }
-
-            try {
-                $this->bot->setMyCommands(['commands' => $this->for($wanted), 'scope' => $this->scope($fresh->telegram_user_id)]);
-            } catch (ChatUnreachable) {
-                $unreachable = true;
-
-                return null;
-            } catch (TelegramException $e) {
-                Log::warning('bot.commands.not_set', ['user_id' => $user->id, 'class' => $e::class]);
-
-                return null;
-            }
-
-            User::query()->whereKey($user->id)->update(['bot_commands_locale' => $wanted, 'bot_commands_version' => $version]);
-
-            return [$wanted, $version];
-        });
-
-        if ($stored !== null) {
-            $this->remember($user, $stored[0], $stored[1]);
+        if (! $lock->get()) {
+            return;
         }
 
-        if ($unreachable) {
-            ChatUnreachableEvent::dispatch($user->id);
+        try {
+            $version = $this->version();
+            $dirty = false;
+
+            for ($round = 0; $round < self::ROUNDS; $round++) {
+                $fresh = User::query()->whereKey($user->id)->first();
+
+                if ($fresh === null || $fresh->telegram_user_id === null || $fresh->bot_chat_state !== BotChatState::Active) {
+                    return;
+                }
+
+                $wanted = $locale ?? BotLocale::for($fresh, null);
+                $current = $fresh->bot_commands_locale === $wanted && $fresh->bot_commands_version === $version;
+                $defaultScope = $locale === null && $fresh->bot_commands_locale === null && $fresh->bot_commands_version === null
+                    && $wanted === BotLocale::fromLanguageCode($fresh->language_code);
+
+                if (! $dirty && ($current || $defaultScope)) {
+                    $this->remember($user, $fresh->bot_commands_locale, $fresh->bot_commands_version);
+
+                    return;
+                }
+
+                try {
+                    $this->bot->setMyCommands(['commands' => $this->for($wanted), 'scope' => $this->scope($fresh->telegram_user_id)]);
+                } catch (ChatUnreachable) {
+                    ChatUnreachableEvent::dispatch($user->id);
+
+                    return;
+                } catch (TelegramException $e) {
+                    Log::warning('bot.commands.not_set', ['user_id' => $user->id, 'class' => $e::class]);
+
+                    return;
+                }
+
+                $written = User::query()->whereKey($user->id)
+                    ->where('bot_commands_locale', $fresh->bot_commands_locale)
+                    ->where('bot_commands_version', $fresh->bot_commands_version)
+                    ->update(['bot_commands_locale' => $wanted, 'bot_commands_version' => $version]);
+                $dirty = $written === 0;
+
+                if (! $dirty) {
+                    $this->remember($user, $wanted, $version);
+                }
+            }
+        } finally {
+            $lock->release();
         }
     }
 

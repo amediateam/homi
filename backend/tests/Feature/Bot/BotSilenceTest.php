@@ -18,8 +18,8 @@ use Tests\Support\Telegram\UpdateFactory;
  * the interim commands, the membership handler, the message fallback and the group handler. Through the application's
  * own registry and the test run's sync queue, the updates WP-52 leaves silent still make no call to the Bot API: an
  * unknown command while `dev027` is off, a command to another bot, an edited message, a service message, group
- * messages (from a sender the bot has never seen, who gets no user row), a membership change of the private chat,
- * and the failure of a group or membership update. A button WP-52 does not own — forged, of another version, of an
+ * messages (from a sender the bot has never seen, who gets no user row; the bot only leaves the group, once), a
+ * membership change of the private chat, and the failure of a group or membership update. A button WP-52 does not own — forged, of another version, of an
  * old or the current wizard — gets the outdated alert and its keyboard removed, a button of an inline message the
  * silent answer: no message in any case. While a conversation awaits input and no input handler of WP-54 … WP-56 is
  * registered, the input is an ordinary message: the not-understood reply of section 7. Texts, voices, contacts and
@@ -52,7 +52,7 @@ it('sends nothing for an update WP-52 leaves silent', function (): void {
         app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
     }
 
-    expect($api->calls())->toBe([])
+    expect($api->calls())->toBe([['leaveChat', ['chat_id' => UpdateFactory::GROUP_ID]]])
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0)
         ->and(User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID + 5)->exists())->toBeFalse();
 });

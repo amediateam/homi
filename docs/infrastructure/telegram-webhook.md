@@ -236,14 +236,17 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `callback('nw')` | `InterimHandler` | silent answer and `bot.interim.use_app` until WP-54 |
 | `message(ChatMember)` | `ChatMemberHandler` | chat reachability (`kicked` → `blocked`, `member` → `active`) |
 | `messageFallback` | `NonTextMessageHandler` | a text starting with `/`, a service message: nothing; other text: the not-understood reply every time; other content: the same, at most `bot.limits.out_of_scope_per_minute` a user and minute |
-| `nonPrivate` | `GroupChatHandler` | no reply, no user; a button answered silently; added to a chat → one `leaveChat` (once in ten minutes per chat, 20 a minute per bot) |
+| `nonPrivate` | `GroupChatHandler` | no reply, no user; a button answered silently; added to a chat (also by an anonymous admin; `restricted` only with `is_member`) or any later update from a group or supergroup → `leaveChat`, at most once in ten minutes per chat and 20 a minute per bot; a refused leave (other than "not a member") is tried again on the next update |
 
 None is a radar entry. The listener `SyncBotCommandsOnLocaleChange` (queue `telegram`) runs `syncChat()` when
-`SettingsChanged` names `locale`, so a change in the Mini App moves the chat's command menu too.
+`SettingsChanged` names `locale`, so a change in the Mini App moves the chat's command menu too. `BotCommandList`
+holds no database lock or transaction during `setMyCommands`: one run per user at a time (cache lock
+`bot:commands:<user id>`, taken without waiting), a conditional record of the two columns, and at most three calls a
+run to catch up with switches made during a call.
 
 | Step | What happens | Exit |
 | ---- | ------------ | ---- |
-| 1 | `IncomingUpdate` from the stored payload and its `UpdateKind`: `Command`, `Text`, `Voice`, `Contact`, `Callback`, `ChatMember`, `OtherMessage`, `Ignored` | `Ignored` (no `from`, a bot sender, an unsupported type): nothing |
+| 1 | `IncomingUpdate` from the stored payload and its `UpdateKind`: `Command`, `Text`, `Voice`, `Contact`, `Callback`, `ChatMember`, `OtherMessage`, `Ignored` | `Ignored` (no `from`, a bot sender — but a group's or channel's `my_chat_member` from `GroupAnonymousBot` is `ChatMember` —, an unsupported type): nothing |
 | 2 | A chat other than `private` → the non-private handler if one is registered (WP-52); a button of an inline message (no chat) is answered silently. No user is created | — |
 | 3 | The actor (`UserResolver::fromBotUpdate()`; a membership update only finds a known user) and `BotContext` | — |
 | 4 | Per-user limits (`UpdateLimits`), counted for a blocked user too | dropped with or without a notice |

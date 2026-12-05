@@ -1,7 +1,13 @@
 <?php
 
+use App\Models\User;
 use App\Services\Telegram\PingProbe;
+use App\Telegram\Client\TelegramBot;
+use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Replies\SendMessage;
+use App\Telegram\Updates\BotContext;
+use App\Telegram\Updates\IncomingUpdate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\Telegram\FakeBotApi;
@@ -111,4 +117,30 @@ it('probes the database with select 1 and reads the PostGIS version only where t
         ->and($probe->postgisVersion() !== null)->toBe($postgis)
         ->and($probe->postgisVersion() ?? '3')->toMatch('/^[0-9][0-9A-Za-z.\-]*$/')
         ->and((int) DB::scalar('select 1'))->toBe(1);
+});
+
+it('shows an admin the error line, with no exception text, when the real probe meets a failing database', function (): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $update = IncomingUpdate::fromArray($this->factory->command('/ping'), 'homi_test_bot');
+    $ctx = new BotContext($user, 'ru', UpdateFactory::FIRST_USER_ID, 1, 1, null, $update, app(TelegramBot::class), 7);
+    DB::partialMock()->shouldReceive('scalar')->andThrow(new RuntimeException('SQLSTATE[08006] could not connect to db.internal'));
+
+    $replies = app(PingCommand::class)->handle($ctx, '');
+
+    expect($replies)->toHaveCount(1)
+        ->and($replies[0])->toBeInstanceOf(SendMessage::class)
+        ->and((string) $replies[0]->text)->toBe(BotText::get('ping.db_error', [], 'ru'))
+        ->and((string) $replies[0]->text)->not->toContain('SQLSTATE')
+        ->and((string) $replies[0]->text)->not->toContain('db.internal');
+});
+
+it('gives a non-admin who forwards an admin\'s /ping only the bare pong', function (): void {
+    fakePingProbe(true, '3.5.2');
+    $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID + 1, 'ru');
+    $update = $factory->command('/ping');
+    $update['message']['forward_origin'] = ['type' => 'user', 'sender_user' => ['id' => UpdateFactory::FIRST_USER_ID, 'is_bot' => false, 'first_name' => 'Admin'], 'date' => 1_790_000_000];
+
+    $factory->post($update)->assertOk();
+
+    expect($this->api->calls())->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID + 1, 'text' => '🏓 pong', 'parse_mode' => 'HTML']]]);
 });

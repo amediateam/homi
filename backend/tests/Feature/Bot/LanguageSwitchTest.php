@@ -9,10 +9,17 @@ use App\Models\User;
 use App\Services\Identity\SettingsService;
 use App\Services\Telegram\BotCommandList;
 use App\Services\Telegram\LanguageSwitcher;
+use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Client\TelegramBot;
+use App\Telegram\Handlers\LanguageCallback;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\WelcomeRenderer;
+use App\Telegram\Updates\BotContext;
+use App\Telegram\Updates\IncomingUpdate;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\Telegram\FakeBotApi;
@@ -131,6 +138,82 @@ it('keeps the columns and the switch when the menu call fails otherwise', functi
     expect($user->bot_chat_state)->toBe(BotChatState::Active)
         ->and($user->bot_commands_locale)->toBeNull()
         ->and(callsOf($this->api, 'editMessageText'))->toHaveCount(1);
+});
+
+it('calls setMyCommands with no database transaction open', function (): void {
+    Event::fake([SettingsChanged::class]);
+    $baseline = DB::transactionLevel();
+    $levels = [];
+    $this->api->during('setMyCommands', function () use (&$levels): void {
+        $levels[] = DB::transactionLevel();
+    });
+
+    $this->factory->post($this->factory->callback('k1:lg:uz', 501))->assertOk();
+    app(BotCommandList::class)->applyToChat(User::query()->sole(), 'en');
+
+    expect($levels)->toBe([$baseline, $baseline]);
+});
+
+it('catches up with presses made during a slow call: few calls, and the menu of the last press', function (): void {
+    Event::fake([SettingsChanged::class]);
+    $codes = array_map(fn (int $i): string => $i % 2 === 0 ? 'uz' : 'en', range(0, 19));
+    $pressed = false;
+    $this->api->during('setMyCommands', function () use (&$pressed, $codes): void {
+        if ($pressed) {
+            return;
+        }
+
+        $pressed = true;
+        $user = User::query()->sole();
+
+        foreach (array_slice($codes, 1) as $i => $code) {
+            $update = IncomingUpdate::fromArray($this->factory->callback('k1:lg:'.$code, 501), 'homi_test_bot');
+            $ctx = new BotContext($user, 'ru', UpdateFactory::FIRST_USER_ID, 501, 900 + $i, $update->callbackQueryId(), $update, app(TelegramBot::class), 9000 + $i);
+            $payload = CallbackCodec::decode('k1:lg:'.$code);
+            expect($payload)->not->toBeNull();
+            $handler = app(LanguageCallback::class);
+            expect($handler->accepts($ctx, $payload))->toBeTrue();
+            $handler->handle($ctx, $payload);
+        }
+    });
+
+    $this->factory->post($this->factory->callback('k1:lg:'.$codes[0], 501))->assertOk();
+
+    $user = User::query()->sole();
+    $menus = array_column(callsOf($this->api, 'setMyCommands'), 1);
+    expect(count($menus))->toBeLessThanOrEqual(3)
+        ->and(end($menus))->toBe(chatMenu('en'))
+        ->and(app(SettingsService::class)->get($user)->locale->value)->toBe('en')
+        ->and([$user->bot_commands_locale, $user->bot_commands_version])->toBe(['en', app(BotCommandList::class)->version()]);
+});
+
+it('does not record over columns another run changed during the call, and sets the menu again', function (): void {
+    Event::fake([SettingsChanged::class]);
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active, 'language_code' => 'ru']);
+    $changed = false;
+    $this->api->during('setMyCommands', function () use (&$changed, $user): void {
+        if (! $changed) {
+            $changed = true;
+            User::query()->whereKey($user->id)->update(['bot_commands_locale' => 'en', 'bot_commands_version' => app(BotCommandList::class)->version()]);
+        }
+    });
+
+    app(LanguageSwitcher::class)->switch($user, 'uz');
+
+    expect(array_column(callsOf($this->api, 'setMyCommands'), 1))->toBe([chatMenu('uz'), chatMenu('uz')])
+        ->and($user->fresh()?->bot_commands_locale)->toBe('uz');
+});
+
+it('leaves the menu to the run that holds the lock and returns at once', function (): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active, 'language_code' => 'ru']);
+    $lock = Cache::lock('bot:commands:'.$user->id, 30);
+    expect($lock->get())->toBeTrue();
+
+    app(BotCommandList::class)->applyToChat($user, 'uz');
+    $lock->release();
+    app(BotCommandList::class)->applyToChat($user, 'uz');
+
+    expect(array_column(callsOf($this->api, 'setMyCommands'), 1))->toBe([chatMenu('uz')]);
 });
 
 it('makes no call for a chat that is not active', function (BotChatState $state): void {

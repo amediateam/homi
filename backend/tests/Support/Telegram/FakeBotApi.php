@@ -79,6 +79,9 @@ final class FakeBotApi
 
     private int $messageId = 1000;
 
+    /** @var array<string, list<Closure(array<string, mixed>): void>> */
+    private array $during = [];
+
     public static function install(): self
     {
         $fake = new self;
@@ -91,6 +94,19 @@ final class FakeBotApi
         ]);
 
         return $fake;
+    }
+
+    /**
+     * Runs a callback while a call of the method is being answered (after it is recorded, before the answer), as if
+     * Telegram took that long: what the callback does happens during the call.
+     *
+     * @param  Closure(array<string, mixed>): void  $callback  receives the call's parameters
+     */
+    public function during(string $method, Closure $callback): self
+    {
+        $this->during[$method][] = $callback;
+
+        return $this;
     }
 
     /**
@@ -295,6 +311,11 @@ final class FakeBotApi
         $method = (string) preg_replace('~^.*/~', '', parse_url($request->url(), PHP_URL_PATH) ?: '');
         $params = self::paramsOf($request);
         $this->calls[] = [$method, $params];
+
+        foreach ($this->during[$method] ?? [] as $callback) {
+            $callback($params);
+        }
+
         $refused = self::violationsOf($method, $params);
 
         if ($refused !== []) {
