@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS (part A in #169; part B next) |
 | Depends on | WP-40, WP-43 (its minimal `TelegramClient` is moved and extended here) |
 | Size | about 4 000 changed lines, L. Above the 3 000-line guide: ship as two PRs, part A = steps 1–9 (webhook, ledger, privacy, prune), part B = steps 10–17 (client, commands, health, metrics, document). Production works after either part |
 | Behaviour reference | `04` §1 (row "Webhook" and the paragraph "Bot API features the bot depends on"), `04` §8 (BR-BOT-055, BR-BOT-081, BR-BOT-085, BR-BOT-094); `16` §4.2 and §4.9 (SEC-REQ-008 … SEC-REQ-010, SEC-REQ-013, SEC-REQ-034, SEC-REQ-036 … SEC-REQ-038, SEC-REQ-047, SEC-REQ-048; findings SEC-030, SEC-031); `11b` §2.3 rows 2 and 6; `HANDOFF.md` §4 T1; `.ai/agents/telegram-bot-engineer.md` rules 1–4; task files KV-TG-001 … KV-TG-005, KV-TG-059, KV-QA-003 |
@@ -630,6 +630,63 @@ only; the token must not appear in any captured log record of the run.
       phone produces one row that reaches `done` within seconds, with a redacted payload; the bot sends no reply.
 - [ ] `HANDOFF.md` T1 is marked done; the queue row is `DONE`.
 
+## As built (part A)
+
+Steps 2–9, with the env names merged first (#168). What differs from the design above, and why:
+
+- **No route without a URL.** An environment without `TELEGRAM_WEBHOOK_URL` registers no webhook route at all, so a
+  forged `Host: hook.invalid` gets `404` as well. Nothing outside the tests uses the route name.
+- **Secrets.** A configured secret that is not 32 to 256 characters of `A-Z a-z 0-9 _ -` refuses every request
+  (SEC-REQ-008); a previous secret of another format is never taken while the current one still is, so a typo in a
+  rotation does not take the webhook down. The rotation time must be an absolute ISO 8601 time, not in the future: a
+  relative value (`now`) parsed to the time of each request and kept the old secret valid for ever.
+- **Keys.** The ledger key may not equal `APP_KEY`. A blank or short `PHONE_HMAC_PEPPER` refuses every update of a
+  stored type (`5xx`, Telegram retries); a malformed body still answers `400` and an ignored type `200`.
+- **The body is decoded by the framework at capture** (`Request::createFromBase()`), before any middleware; the
+  secret check is the first middleware to act on it, and nginx caps the body at 1 MB. No global middleware is changed.
+- **A sender column.** `telegram_updates.from_user_id` (`from.id` of the update's object) besides `chat_id`, with
+  an index on each; `TelegramUpdate::forUser($telegramId)` matches either, and the erasure uses it, so a user's group
+  messages, the groups they added the bot to and their taps on inline messages are erased too (security review M2).
+  `scopeForChat` stays, as "Names other packages rely on" names it.
+- **Rows nobody can finish.** An earlier update of a chat holds a later one only within the ten minutes its own job
+  can run (`ProcessTelegramUpdateJob::WINDOW_MINUTES`). A repeat of an update whose row is still `received` re-arms
+  the row (`created_at` becomes now, as the new job has ten minutes of its own) and queues its job again (a push that
+  failed after the insert); the claim lets one job run at a time, and a failing job leaves a row another has just
+  claimed. A done write that fails after the handlers ran leaves the row `processing`: another job of the row may
+  re-claim it after 60 s and run the handlers again — the same case as the spec's worker killed after processing, so
+  the handlers stay idempotent on the target state. `telegram:close-abandoned`,
+  scheduled every five minutes, closes a row still `received` or `processing` 15 minutes after it arrived as `failed`
+  (`abandoned`) and strips it like a processed one. A failure after `process()` is never put back to `received`:
+  the handlers would run twice.
+- **After processing an allow-list.** `afterProcessing()` keeps ids, types, dates, statuses, the redacted user and
+  chat objects and a `kind` naming the content that was there; keyboards, invite links, payments and passport data
+  are gone with the texts and media (security review L2).
+- **Failures.** A processor's exception is replaced by `UpdateProcessingFailed`, whose message is the original's
+  class and `file:line` only, with no previous exception: `failed_jobs`, Horizon, the log, Telescope and the row's
+  `error` never see what the processor said, which may quote an update in any spelling. Ledger and job queries run through `PersonalWrites::run()`; `telegram_updates` is one of its tables (a
+  failed query is mapped without its bindings — `503` for a JSON request, `500` otherwise — and Telescope never keeps
+  it), and `SqlState::of()` reads the state `PersonalDataWriteFailed` keeps, so an erasure step is retried after a
+  deadlock (this also fixes WP-85's contact-request eraser). Telescope never keeps a webhook request.
+- **Retention.** A blank, zero or negative `TELEGRAM_UPDATES_RETENTION_DAYS`, or anything but whole days (`7days`,
+  `1e3`, `true`), means 14 days.
+- **Tests.** `UpdateFactoryTest` is a feature test (it posts through the app). The race row 3 of
+  `WebhookLedgerRaceTest` compares `LedgerResult` values, as results cross process boundaries.
+- **Left for part B.** The counters of the ledger and the job, `RecordWebhookMetrics`, the client move and its
+  exceptions, `FakeBotApi`, `TelegramBot`, both commands of the spec and the document.
+
 ## Handoff
 
-Empty — nobody has started this package.
+- 2026-12-05, development track: part A built (#169) after a security review (2 medium, 7 low) and a specification
+  review (1 bug, 1 gap, 2 nits), a fix round, a narrow re-review (1 medium, 4 low: the processor's message, the
+  re-armed row, a failing job's write over another's claim, the retention parse) and a second fix round. Part B (steps 10–17) is next. Open, for
+  the first developer or a later package:
+  1. With `retryUntil()` of ten minutes, a `telegram` queue that stands still longer (Horizon down) fails every
+     update queued meanwhile; `telegram:close-abandoned` closes their rows. WP-51 or WP-57 decide whether that is the
+     wanted behaviour.
+  2. Ids of other users inside a stored update (`reply_to_message.from`, `contact.user_id`) are reached by a
+     user's erasure only through the row's own `chat_id` or `from_user_id`; the rest go with the 14-day prune,
+     encrypted. Processing removes `reply_to_message` and the contact; a `failed` row keeps its stored (redacted)
+     payload until the prune, as the design says.
+  3. The production track: the two migrations on an empty table, `TELEGRAM_UPDATES_ENCRYPTION_KEY` and
+     `PHONE_HMAC_PEPPER` before the deploy (without them every stored type answers `5xx`), the scheduler every
+     minute (the prune and `telegram:close-abandoned`); `setWebhook` after part B.

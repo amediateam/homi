@@ -12,6 +12,9 @@
 |
 */
 
+$webhookUrl = env('TELEGRAM_WEBHOOK_URL');
+$webhookHost = is_string($webhookUrl) ? parse_url(trim($webhookUrl), PHP_URL_HOST) : null;
+
 return [
 
     'bot' => [
@@ -34,16 +37,32 @@ return [
 
     'webhook' => [
         'url' => env('TELEGRAM_WEBHOOK_URL'),
+        // The route `hooks.telegram` is bound to this host when the routes are registered (WP-50, SEC-031): the host of
+        // TELEGRAM_WEBHOOK_URL, lower-cased; `hook.invalid` when the URL is blank or has no host, so an unconfigured
+        // environment answers 404 on every host. A later `route:cache` needs the env present at cache time.
+        'host' => is_string($webhookHost) && $webhookHost !== '' ? strtolower($webhookHost) : 'hook.invalid',
+        // The `X-Telegram-Bot-Api-Secret-Token` of `setWebhook`. Blank refuses every request (403).
         'secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        // Secret rotation: the previous secret is accepted for 300 s from TELEGRAM_WEBHOOK_SECRET_ROTATED_AT (ISO 8601,
+        // UTC), and never when that time is blank, unreadable or in the future.
+        'secret_previous' => env('TELEGRAM_WEBHOOK_SECRET_PREVIOUS'),
+        'secret_rotated_at' => env('TELEGRAM_WEBHOOK_SECRET_ROTATED_AT'),
+        'secret_rotation_window' => 300,
         'max_connections' => (int) env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS', 40),
+        // The update types the bot subscribes to with `setWebhook`; the ledger ignores any other type (SEC-030).
         'allowed_updates' => [
             'message',
-            'edited_message',
             'callback_query',
             'my_chat_member',
-            'chat_member',
         ],
-        // Telegram caps updates at 1 MB; nginx enforces client_max_body_size as well.
+        // Requests per minute per bot and client address (the `telegram-webhook` limiter).
+        'rate_limit' => 3000,
+        // Server hosts a developer's `telegram:webhook set` must never point a bot at.
+        'protected_hosts' => [
+            'hook.homi.uz',
+            'hook.staging.homi.uz',
+        ],
+        // Telegram caps updates at 1 MB; nginx enforces client_max_body_size as well (413 above it).
         'max_body_bytes' => 1024 * 1024,
     ],
 
@@ -53,13 +72,32 @@ return [
         'base_url' => env('TELEGRAM_API_BASE_URL', 'https://api.telegram.org'),
         'timeout' => (int) env('TELEGRAM_HTTP_TIMEOUT', 15),
         'connect_timeout' => (int) env('TELEGRAM_HTTP_CONNECT_TIMEOUT', 5),
+        // Attempts after the first, on a connection error or a 5xx only (never on a 429).
         'retries' => 2,
+        // The longest `retry_after` of a 429 an interactive reply waits for; bulk senders release their job instead.
         'max_retry_after' => 5,
     ],
 
     'queue' => 'telegram',
 
-    // Processed updates are pruned after this many days (model:prune).
-    'updates_retention_days' => (int) env('TELEGRAM_UPDATES_RETENTION_DAYS', 14),
+    // The update ledger `telegram_updates` (WP-50). `encryption_key` is its own key (`base64:` + 32 random bytes, never
+    // APP_KEY): the stored payload is the redacted update encrypted with it, and a blank key refuses every store (5xx).
+    // `processing_timeout` (seconds) is when a row left `processing` by a killed worker may be claimed again: above the
+    // job's timeout (25 s), below the queue's retry_after (90 s).
+    'updates' => [
+        'encryption_key' => env('TELEGRAM_UPDATES_ENCRYPTION_KEY'),
+        'processing_timeout' => 60,
+    ],
+
+    // Ledger rows are pruned this many days after they were received (model:prune, daily at 03:30 Tashkent). A blank,
+    // zero, negative or anything but whole days (`7days`, `1e3`, `true`) means the default 14: a retention of 0 days
+    // would prune rows before their job.
+    'updates_retention_days' => (static function (mixed $raw): int {
+        return is_string($raw) && preg_match('/^\s*0*[1-9]\d{0,4}\s*$/D', $raw) === 1 ? (int) trim($raw) : 14;
+    })(env('TELEGRAM_UPDATES_RETENTION_DAYS')),
+
+    // The pepper of `PhoneHmac` (WP-50, SEC-REQ-036): a shared contact's number is stored only as its HMAC-SHA-256 with
+    // this value. At least 32 bytes, its own per environment; blank or shorter refuses every update (5xx).
+    'phone_hmac_pepper' => env('PHONE_HMAC_PEPPER'),
 
 ];

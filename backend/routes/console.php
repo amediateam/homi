@@ -1,12 +1,7 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use App\Models\TelegramUpdate;
 use Illuminate\Support\Facades\Schedule;
-
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
 
 // Mini App tokens expire after a day (WP-40, config/access.php); their rows go a day after that.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
@@ -40,7 +35,7 @@ Schedule::command('privacy:purge-operational')->dailyAt('04:30')->timezone('Asia
 // The framework's own pruning tools that the retention registry names (WP-47, config/retention.php), daily in the quiet
 // hour after the operational purge (04:30 Tashkent), on one server: Telescope's entries after 48 hours (KV-BE-049),
 // failed jobs and job batches after 7 days, and the expired password reset tokens of the frozen web UI. `model:prune`
-// (telegram_updates) is scheduled by WP-50 with the webhook.
+// (telegram_updates) runs at 03:30, below.
 Schedule::command('telescope:prune --hours=48')->dailyAt('04:40')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 Schedule::command('queue:prune-failed --hours=168')->dailyAt('04:45')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 Schedule::command('queue:prune-batches --hours=168')->dailyAt('04:50')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
@@ -70,3 +65,13 @@ Schedule::command('requests:expire')->everyFiveMinutes()->withoutOverlapping(10)
 // Request texts (WP-85): the seeker's name, message and move-in of a request closed 90 days ago are erased, daily at
 // 05:10 Asia/Tashkent on one server, after the owner purge (04:45). Its overlap mutex expires after 30 minutes.
 Schedule::command('requests:prune-texts')->dailyAt('05:10')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// The Telegram update ledger (WP-50, SEC-030, KV-TG-003): rows older than telegram.updates_retention_days (14) are
+// deleted daily at 03:30 in Tashkent, on one server. Only this model is named, so the prune never reaches another
+// Prunable model by accident. Its overlap mutex expires after 30 minutes.
+Schedule::command('model:prune', ['--model' => [TelegramUpdate::class]])->dailyAt('03:30')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// Abandoned ledger rows (WP-50): every five minutes, the rows still `received` or `processing` 15 minutes after they
+// arrived — no job of theirs can still run — become `failed` and lose their text (telegram:close-abandoned). Its overlap
+// mutex expires after 10 minutes.
+Schedule::command('telegram:close-abandoned')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();

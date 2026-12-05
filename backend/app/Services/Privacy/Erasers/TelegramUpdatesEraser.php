@@ -2,18 +2,27 @@
 
 namespace App\Services\Privacy\Erasers;
 
+use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Services\Owner\PersonalWrites;
 use App\Services\Privacy\Contracts\CustomEraser;
 
 /**
- * The `telegram_updates` rows of the user's Telegram id (WP-47). Today the table holds only `bot_id`, `update_id` and the
- * raw `payload`, and the webhook is a fail-closed stub that stores nothing, so there is nothing to find and this
- * removes nothing; WP-50 owns the ledger of updates and replaces it with the delete of the user's rows (SEC-REQ-037).
+ * The `telegram_updates` rows of the user's Telegram id (WP-47, WP-50; SEC-REQ-037, SEC-REQ-039, BR-BOT-094), of every
+ * bot: their private chat with the bot (`chat_id`, which there equals their id) and every update they sent elsewhere
+ * (`from_user_id`: group messages and memberships, inline callbacks). A user without a Telegram id has no such rows. The delete runs through `PersonalWrites`, so a failed one never
+ * reports the id it was given.
  */
 final class TelegramUpdatesEraser implements CustomEraser
 {
     public function erase(User $user): int
     {
-        return 0;
+        $telegramId = $user->telegram_user_id;
+
+        if ($telegramId === null) {
+            return 0;
+        }
+
+        return PersonalWrites::run(fn (): int => TelegramUpdate::query()->forUser($telegramId)->delete());
     }
 }

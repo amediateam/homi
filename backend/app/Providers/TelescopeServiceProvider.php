@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Http\Controllers\Pages\CallPageController;
+use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\DashboardAccess;
 use App\Models\User;
 use App\Services\Owner\PersonalWrites;
@@ -44,7 +45,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $isLocal = $this->app->environment('local');
 
         Telescope::filter(function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry)) {
                 return false;
             }
 
@@ -179,6 +180,36 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $path = (string) preg_replace('#^/+#', '/', rawurldecode(explode('?', $uri, 2)[0]));
 
         return preg_match('#^/+call(/|$)#i', $path) === 1;
+    }
+
+    /**
+     * A request of the Telegram webhook (WP-50, security review M1): never kept, in any environment, failed ones
+     * included. Its payload is the raw update — names, usernames, texts with phone numbers, keyboard addresses — and
+     * the hidden parameters mask top-level keys only, so a webhook request answered 5xx (no ledger key, no pepper, a
+     * failed insert) would otherwise be kept with all of it. Known by its controller or by its decoded path, as
+     * `isCallPage()` reads it.
+     */
+    private static function isTelegramWebhook(IncomingEntry $entry): bool
+    {
+        if ($entry->type !== EntryType::REQUEST) {
+            return false;
+        }
+
+        $action = $entry->content['controller_action'] ?? null;
+
+        if (is_string($action) && ($action === TelegramWebhookController::class || str_starts_with($action, TelegramWebhookController::class.'@'))) {
+            return true;
+        }
+
+        $uri = $entry->content['uri'] ?? null;
+
+        if (! is_string($uri)) {
+            return false;
+        }
+
+        $path = (string) preg_replace('#/{2,}#', '/', rawurldecode(explode('?', $uri, 2)[0]));
+
+        return preg_match('#^/+telegram(/|$)#i', $path) === 1;
     }
 
     /**
