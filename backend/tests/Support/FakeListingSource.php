@@ -47,6 +47,9 @@ final class FakeListingSource implements ListingSource
     /** @var (Closure(int): ListingDetails)|null */
     public ?Closure $details = null;
 
+    /** @var (Closure(int): ListingSummary)|null */
+    public ?Closure $preview = null;
+
     /** @var (Closure(string): void)|null called with the method's name before it answers */
     public ?Closure $before = null;
 
@@ -169,7 +172,13 @@ final class FakeListingSource implements ListingSource
 
     public function preview(int $number, SourceContext $context): ListingSummary
     {
-        return $this->unfaked('preview', $number, $context);
+        if ($this->preview === null) {
+            return $this->unfaked('preview', $number, $context);
+        }
+
+        $this->answering('preview', $number, $context);
+
+        return ($this->preview)($number);
     }
 
     public function previews(array $numbers, SourceContext $context): array

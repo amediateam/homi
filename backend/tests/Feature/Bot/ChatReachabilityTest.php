@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\Access\AccessGrantState;
 use App\Enums\Identity\BotChatState;
 use App\Events\Telegram\ChatReachabilityChanged;
 use App\Events\Telegram\ChatUnreachable;
+use App\Models\AccessGrant;
 use App\Models\Radar;
 use App\Models\User;
 use App\Services\Access\AccessGate;
@@ -92,6 +94,19 @@ it('marks the chat active again when the user unblocks the bot (row 4)', functio
     $this->factory->post($this->factory->myChatMember('member'))->assertOk();
 
     expect($user->fresh()?->bot_chat_state)->toBe(BotChatState::Active)
+        ->and($this->api->calls())->toBe([]);
+});
+
+it('follows the kick and the return of a user whose access is blocked (rows 3 and 4)', function (): void {
+    $user = reachabilityUser(BotChatState::Active);
+    AccessGrant::query()->create(['user_id' => $user->id, 'state' => AccessGrantState::Blocked]);
+
+    $this->factory->post($this->factory->myChatMember('kicked'))->assertOk();
+    $kicked = $user->fresh()?->bot_chat_state;
+    $this->factory->post($this->factory->myChatMember('member'))->assertOk();
+
+    expect($kicked)->toBe(BotChatState::Blocked)
+        ->and($user->fresh()?->bot_chat_state)->toBe(BotChatState::Active)
         ->and($this->api->calls())->toBe([]);
 });
 

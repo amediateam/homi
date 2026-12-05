@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Laravel\Pennant\Feature;
 use Tests\Support\FakeListingSource;
+use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-52, "Welcome counters" and feature row 1: `/start` never calls the listing source. `WelcomeCounters::get()` reads
@@ -186,6 +188,45 @@ it('keeps the old value and logs once when no listing driver can be used', funct
 
     expect(Cache::get(WelcomeCounters::KEY)['active'] ?? null)->toBe(18657)
         ->and(array_count_values($logged)['bot.welcome.counters_unavailable'] ?? 0)->toBe(1);
+});
+
+it('runs one refresh and logs one warning for twenty stale /start while the source is down', function (): void {
+    config(['brand.bot_username' => 'homi_test_bot']);
+    storeWelcomeCounts(18657, 1050, now()->subMinutes(30));
+    $api = FakeBotApi::install();
+    $fake = FakeListingSource::bind();
+    $fake->count = fn (SearchFilters $filters): int => throw new SourceUnavailable('down');
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = $event->message;
+    });
+    $factory = new UpdateFactory;
+
+    foreach (range(1, 20) as $ignored) {
+        $factory->post($factory->command('/start'))->assertOk();
+    }
+
+    expect(count(array_filter($fake->calls, fn (array $call): bool => $call[0] === 'count')))->toBe(2)
+        ->and(array_count_values($logged)['bot.welcome.counters_unavailable'] ?? 0)->toBe(1)
+        ->and(array_count_values($api->methods())['sendMessage'] ?? 0)->toBe(20);
+});
+
+it('tries again once the cooldown of legacy.cache.after_failure has passed', function (): void {
+    config(['legacy.cache.after_failure' => 120]);
+    storeWelcomeCounts(18657, 1050, now()->subMinutes(30));
+    $fake = FakeListingSource::bind();
+    $fake->count = fn (SearchFilters $filters): int => throw new SourceUnavailable('down');
+    $runs = fn (): int => intdiv(count(array_filter($fake->calls, fn (array $call): bool => $call[0] === 'count')), 2);
+
+    app(WelcomeCounters::class)->get();
+    $this->travel(119)->seconds();
+    app(WelcomeCounters::class)->get();
+    $first = $runs();
+    $this->travel(2)->seconds();
+    app(WelcomeCounters::class)->get();
+
+    expect($first)->toBe(1)
+        ->and($runs())->toBe(2);
 });
 
 /** Puts the default driver of the five listing methods of the welcome on legacy, all but `$keep`. */

@@ -31,6 +31,8 @@
 | - `attribution.max_rows` — the stored `/start` payloads per user (SEC-REQ-022); beyond it the newest row is
 |   overwritten, so the first touch stays.
 | - `limits.out_of_scope_per_minute` — replies to a message the bot cannot read (a photo, a sticker) per user and minute.
+| - `limits.handoff_per_minute`, `limits.handoff_per_day` — listing hand-offs of `/start` per user (each reads one
+|   listing from the source); past either, `/start` sends the welcome only.
 |
 */
 
@@ -41,6 +43,8 @@ return [
         'voice_per_hour' => 10,
         'silent_after_per_minute' => 100,
         'out_of_scope_per_minute' => 1,
+        'handoff_per_minute' => 5,
+        'handoff_per_day' => 50,
     ],
 
     'interim_commands' => ['new', 'subs', 'fav', 'settings', 'owner', 'privacy', 'app', 'help', 'ping'],

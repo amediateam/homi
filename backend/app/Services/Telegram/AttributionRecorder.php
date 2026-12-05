@@ -33,6 +33,7 @@ final class AttributionRecorder
             return $this->attachSource($row, $sourceChannel, $sourcePostId);
         }
 
+        $valid = self::validSource($sourceChannel, $sourcePostId);
         $values = [
             'kind' => $payload->kind,
             'raw_payload' => $payload->raw,
@@ -42,8 +43,8 @@ final class AttributionRecorder
             'seo_slice' => $payload->seoSlice,
             'visit_id' => $payload->visitId,
             'listing_number' => $payload->listingNumber,
-            'source_channel' => $sourceChannel,
-            'source_post_id' => $sourcePostId,
+            'source_channel' => $valid ? $sourceChannel : null,
+            'source_post_id' => $valid ? $sourcePostId : null,
             'touched_at' => now(),
         ];
 
@@ -68,13 +69,23 @@ final class AttributionRecorder
         return $row;
     }
 
-    /** Fills the channel and post of the listing the hand-off resolved (section 3); a row that has them keeps them. */
+    /**
+     * Fills the channel and post of the listing the hand-off resolved (section 3); a row that has them keeps them. Only
+     * a channel name (`[A-Za-z0-9_]{1,64}`) with a positive post is stored; anything else the source answers leaves
+     * both empty. The write runs in its own transaction (a savepoint inside another), so a failure cannot spoil one.
+     */
     public function attachSource(UserAttribution $row, ?string $sourceChannel, ?int $sourcePostId): UserAttribution
     {
-        if ($sourceChannel !== null && $sourcePostId !== null && $row->source_channel === null) {
-            $row->forceFill(['source_channel' => $sourceChannel, 'source_post_id' => $sourcePostId])->save();
+        if (self::validSource($sourceChannel, $sourcePostId) && $row->source_channel === null) {
+            DB::transaction(fn (): bool => $row->forceFill(['source_channel' => $sourceChannel, 'source_post_id' => $sourcePostId])->save());
         }
 
         return $row;
+    }
+
+    /** A Telegram channel name of at most 64 characters and a positive post id. */
+    private static function validSource(?string $channel, ?int $postId): bool
+    {
+        return $channel !== null && preg_match('/^[A-Za-z0-9_]{1,64}$/D', $channel) === 1 && $postId !== null && $postId > 0;
     }
 }

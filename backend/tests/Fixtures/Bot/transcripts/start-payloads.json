@@ -72,7 +72,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 1,
+                "attribution": {
+                    "kind": "web",
+                    "raw_payload": "s_web",
+                    "source": "web",
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -120,7 +135,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 2,
+                "attribution": {
+                    "kind": "web",
+                    "raw_payload": "s_web_insta_1",
+                    "source": "web",
+                    "tag": "insta_1",
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -168,7 +198,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 3,
+                "attribution": {
+                    "kind": "web",
+                    "raw_payload": "s_web_Insta--vabc123def4",
+                    "source": "web",
+                    "tag": "insta",
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": "abc123def4",
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -216,7 +261,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 4,
+                "attribution": {
+                    "kind": "seo",
+                    "raw_payload": "s_seo_uz_kv_yunusobod-minor--v0123456789",
+                    "source": "seo",
+                    "tag": null,
+                    "seo_lang": "uz",
+                    "seo_slice": "kv_yunusobod-minor",
+                    "visit_id": "0123456789",
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -264,7 +324,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 5,
+                "attribution": {
+                    "kind": "friend",
+                    "raw_payload": "s_friend",
+                    "source": "friend",
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -312,7 +387,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 6,
+                "attribution": {
+                    "kind": "source",
+                    "raw_payload": "s_share",
+                    "source": "share",
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -360,7 +450,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 7,
+                "attribution": {
+                    "kind": "web",
+                    "raw_payload": "s_web--l100015",
+                    "source": "web",
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": 100015,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -408,7 +513,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 8,
+                "attribution": {
+                    "kind": "app_listing",
+                    "raw_payload": "l_100001",
+                    "source": null,
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": 100001,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -456,7 +576,22 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 9,
+                "attribution": {
+                    "kind": "unknown",
+                    "raw_payload": "l_abc",
+                    "source": null,
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -504,7 +639,10 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 9
+            }
         },
         {
             "in": {
@@ -552,7 +690,85 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 10,
+                "attribution": {
+                    "kind": "unknown",
+                    "raw_payload": "owner_new",
+                    "source": null,
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
+        },
+        {
+            "in": {
+                "send": "/start owner_phone"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ],
+            "after": {
+                "attributions": 11,
+                "attribution": {
+                    "kind": "unknown",
+                    "raw_payload": "owner_phone",
+                    "source": null,
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
         },
         {
             "in": {
@@ -600,7 +816,73 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "attributions": 12,
+                "attribution": {
+                    "kind": "unknown",
+                    "raw_payload": "go_meta1--cabcdefghij012345",
+                    "source": null,
+                    "tag": null,
+                    "seo_lang": null,
+                    "seo_slice": null,
+                    "visit_id": null,
+                    "listing_number": null,
+                    "source_channel": null,
+                    "source_post_id": null
+                }
+            }
+        },
+        {
+            "in": {
+                "send": "/start 998901234567"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ],
+            "after": {
+                "attributions": 12
+            }
         }
     ]
 }

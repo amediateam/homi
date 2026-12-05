@@ -17,7 +17,6 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 
 /**
@@ -26,8 +25,8 @@ use Illuminate\Support\Sleep;
  * the deal and every other filter empty; `new` is the same with `posted_days = 1` — 36 calls for six cities. The calls
  * go one after another, at most `bot.welcome.counters_calls_per_second` a second to a driver other than the in-memory
  * stub (the legacy driver gives background callers a share of its limit and answers `SourceUnavailable` beyond it).
- * One `SourceUnavailable` is retried once after a second; a second ends the run, keeps the previous value and logs
- * once. On queue `default`; one try, 90 s, unique for 120 s.
+ * One `SourceUnavailable` is retried once after a second; a second ends the run, keeps the previous value and starts
+ * the cooldown of `WelcomeCounters::failed()` (no new run, and one warning, per `legacy.cache.after_failure`). On queue `default`; one try, 90 s, unique for 120 s.
  */
 final class RefreshWelcomeCounters implements ShouldBeUnique, ShouldQueue
 {
@@ -72,7 +71,7 @@ final class RefreshWelcomeCounters implements ShouldBeUnique, ShouldQueue
                 }
             }
         } catch (SourceUnavailable) {
-            Log::warning('bot.welcome.counters_unavailable');
+            $counters->failed();
 
             return;
         }

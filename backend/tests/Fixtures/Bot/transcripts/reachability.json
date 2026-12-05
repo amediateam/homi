@@ -23,7 +23,10 @@
             "in": {
                 "chat_member": "kicked"
             },
-            "out": []
+            "out": [],
+            "after": {
+                "chat_state": "blocked"
+            }
         },
         {
             "in": {
@@ -71,7 +74,10 @@
                         ["bot.buttons.radar_on"]
                     ]
                 }
-            ]
+            ],
+            "after": {
+                "chat_state": "active"
+            }
         }
     ]
 }

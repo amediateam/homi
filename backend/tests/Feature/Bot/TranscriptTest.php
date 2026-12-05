@@ -5,6 +5,7 @@ use App\Enums\Identity\BotChatState;
 use App\Enums\SourceDriver;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\AccessGrant;
+use App\Models\User;
 use App\Services\Identity\UserResolver;
 use App\Services\Telegram\WelcomeCounters;
 use App\Services\Telegram\WelcomeCounts;
@@ -32,7 +33,9 @@ use Tests\Support\Telegram\UpdateFactory;
  *
  * WP-52's transcripts talk to the application's own handlers (`setup.registry: "app"`); `setup.welcome_counts`
  * stores fresh welcome numbers (`{active, new, driver}`), `setup.sticker` configures the welcome sticker with a cached
- * `file_id`, `setup.user_state` stores the user's chat state. The counters' refresh job never runs here.
+ * `file_id`, `setup.user_state` stores the user's chat state. The counters' refresh job never runs here. A step's
+ * `after` checks the stored state once its calls are consumed: `chat_state` (the user's `bot_chat_state`),
+ * `attributions` (how many rows the user has) and `attribution` (columns of his latest row, `null` for none).
  */
 
 final class TranscriptHello implements CommandHandler
@@ -155,6 +158,8 @@ it('runs the transcript', function (string $path, string $locale): void {
         foreach (range(1, $step['repeat'] ?? 1) as $ignored) {
             runTranscriptStep($conversation, $step);
         }
+
+        assertTranscriptState(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $step['after'] ?? []);
     }
 
     $conversation->expectNothing();
@@ -179,4 +184,29 @@ function runTranscriptStep(Conversation $conversation, array $step): void
     }
 
     $conversation->expectNothing();
+}
+
+/** @param  array{chat_state?: string, attributions?: int, attribution?: array<string, mixed>|null}  $after */
+function assertTranscriptState(int $telegramUserId, array $after): void
+{
+    if ($after === []) {
+        return;
+    }
+
+    $user = User::query()->where('telegram_user_id', $telegramUserId)->first();
+
+    if (array_key_exists('chat_state', $after)) {
+        expect($user?->bot_chat_state?->value)->toBe($after['chat_state']);
+    }
+
+    if (array_key_exists('attributions', $after)) {
+        expect($user?->attributions()->count() ?? 0)->toBe($after['attributions']);
+    }
+
+    if (array_key_exists('attribution', $after)) {
+        $latest = $user?->attributions()->orderByDesc('id')->first();
+        $expected = $after['attribution'];
+        $actual = $latest === null || $expected === null ? null : array_map(fn (string $column): mixed => $latest->getAttributes()[$column] ?? null, array_combine(array_keys($expected), array_keys($expected)));
+        expect($latest === null ? null : $actual ?? [])->toBe($expected);
+    }
 }

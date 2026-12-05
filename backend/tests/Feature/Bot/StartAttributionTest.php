@@ -5,10 +5,20 @@ use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\User;
 use App\Models\UserAttribution;
+use App\Services\Sources\Data\ListingSummary;
+use App\Services\Sources\Data\SourceRef;
+use App\Services\Sources\SourceContext;
+use App\Services\Sources\Stub\FixtureStore;
+use App\Services\Sources\Stub\StubListingSource;
 use App\Services\Telegram\AttributionRecorder;
 use App\Telegram\DeepLinks\StartPayloadParser;
+use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use Tests\Support\FakeListingSource;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -53,7 +63,6 @@ it('stores one row per storable payload, as parsed', function (string $payload, 
     'another source' => ['s_share', ['kind' => 'source', 'source' => 'share']],
     'app listing' => ['l_51358', ['kind' => 'app_listing', 'listing_number' => 51358]],
     'unknown: the raw value only' => ['hello--vabcdefghij', ['kind' => 'unknown']],
-    'digits typed by hand: the raw value only' => ['998901234567', ['kind' => 'unknown']],
 ]);
 
 it('stores nothing for /start alone or a payload the parser refuses', function (string $text): void {
@@ -65,6 +74,7 @@ it('stores nothing for /start alone or a payload the parser refuses', function (
     'alone' => ['/start'],
     'too long' => ['/start '.str_repeat('a', 65)],
     'a wrong character' => ['/start s_web_insta!'],
+    'a phone number' => ['/start 998901234567'],
 ]);
 
 it('keeps every touch, the first the earliest and the last the latest', function (): void {
@@ -159,4 +169,49 @@ it('records through the recorder once per ledger row', function (): void {
         ->and($other?->id)->not->toBe($first?->id)
         ->and($user->attributions()->count())->toBe(2)
         ->and($recorder->record($user, StartPayloadParser::parse('s_web!'), ledgerRowId: 9))->toBeNull();
+});
+
+/** Answers every preview with the stub's listing 100001 under another source reference. */
+function previewWithSource(string $channel, int $post): void
+{
+    $fake = FakeListingSource::bind();
+    $stub = new StubListingSource(app(FixtureStore::class));
+    $fake->preview = fn (int $number): ListingSummary => new ListingSummary(...array_replace(
+        get_object_vars($stub->preview(100001, SourceContext::system())),
+        ['sourceRef' => new SourceRef($channel, $post)],
+    ));
+}
+
+it('fills only a channel name and a positive post', function (string $channel, int $post, bool $stored): void {
+    previewWithSource($channel, $post);
+
+    startWith('s_web--l100001');
+
+    $row = UserAttribution::query()->sole();
+    expect([$row->source_channel, $row->source_post_id])->toBe($stored ? [$channel, $post] : [null, null])
+        ->and(array_count_values($this->api->methods())['sendMessage'] ?? 0)->toBe(2);
+})->with([
+    'a channel name' => ['Stub_channel_9', 4001, true],
+    '64 characters' => [str_repeat('c', 64), 1, true],
+    '65 characters' => [str_repeat('c', 65), 4001, false],
+    'a dash' => ['stub-channel', 4001, false],
+    'a space' => ['stub channel', 4001, false],
+    'empty' => ['', 4001, false],
+    'post 0' => ['stub_channel_a', 0, false],
+    'a negative post' => ['stub_channel_a', -5, false],
+]);
+
+it('still sends the welcome and the hand-off when the attribution cannot be written, and logs the class only', function (): void {
+    Schema::drop('user_attributions');
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = [$event->level, $event->message, array_diff_key($event->context, ['request_id' => true])];
+    });
+
+    startWith('s_web_secret--l100001');
+
+    expect(array_count_values($this->api->methods())['sendMessage'] ?? 0)->toBe(2)
+        ->and(array_values(array_filter($logged, fn (array $entry): bool => $entry[1] === 'bot.attribution.write_failed')))
+        ->toBe([['warning', 'bot.attribution.write_failed', ['class' => QueryException::class]]])
+        ->and(json_encode($logged))->not->toContain('secret');
 });

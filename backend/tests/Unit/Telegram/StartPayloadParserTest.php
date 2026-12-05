@@ -35,7 +35,7 @@ it('parses a payload', function (string $raw, StartPayloadKind $kind, array $exp
     'another source with a listing' => ['s_fb12--l51358', StartPayloadKind::Source, ['source' => 'fb12', 'listing' => 51358]],
     'another source' => ['s_share', StartPayloadKind::Source, ['source' => 'share']],
     'listing and visit' => ['s_web--l51358--vabcdefghij', StartPayloadKind::Web, ['source' => 'web', 'listing' => 51358, 'visit' => 'abcdefghij']],
-    'only the trailing visit counts' => ['s_web_promo--v0123456789--vabcdefghij', StartPayloadKind::Web, ['source' => 'web', 'tag' => 'promo--v0123456789', 'visit' => 'abcdefghij']],
+    'only the trailing visit counts' => ['s_web_promo--vzyxwvu1234--vabcdefghij', StartPayloadKind::Web, ['source' => 'web', 'tag' => 'promo--vzyxwvu1234', 'visit' => 'abcdefghij']],
     'app listing' => ['l_51358', StartPayloadKind::AppListing, ['listing' => 51358]],
     'app listing zero' => ['l_0', StartPayloadKind::Unknown, []],
     'app listing not a number' => ['l_abc', StartPayloadKind::Unknown, []],
@@ -45,6 +45,12 @@ it('parses a payload', function (string $raw, StartPayloadKind $kind, array $exp
     'go_ is unknown until WP-63' => ['go_meta1--cabcdefghij012345', StartPayloadKind::Unknown, []],
     'a tag of 41 characters' => ['s_web_'.str_repeat('a', 41), StartPayloadKind::Unknown, []],
     'unknown keeps no visit' => ['hello--vabcdefghij', StartPayloadKind::Unknown, []],
+    'seo with a language and a trailing underscore: the language is part of the slice' => ['s_seo_en_', StartPayloadKind::Seo, ['source' => 'seo', 'seo_lang' => 'ru', 'seo_slice' => 'en_']],
+    'seo with a double underscore' => ['s_seo__x', StartPayloadKind::Seo, ['source' => 'seo', 'seo_lang' => 'ru', 'seo_slice' => '_x']],
+    'a bare --l0' => ['--l0', StartPayloadKind::Unknown, []],
+    'an app listing with --l0 kept' => ['l_5--l0', StartPayloadKind::Unknown, []],
+    'an upper-case visit is no visit' => ['s_web--VABC123DEF4', StartPayloadKind::Unknown, []],
+    'an upper-case visit after a tag joins the tag' => ['s_web_x--VABC123DEF4', StartPayloadKind::Web, ['source' => 'web', 'tag' => 'x--vabc123def4']],
 ]);
 
 it('refuses a payload that is too long or has another character, and stores nothing of it', function (string $raw): void {
@@ -62,6 +68,38 @@ it('refuses a payload that is too long or has another character, and stores noth
     'Cyrillic' => ['s_web_тег'],
     'a dot' => ['s_web.x'],
     'a plus' => ['+998901234567'],
+    'a phone number' => ['998901234567'],
+    'a phone number with dashes' => ['call-998-90-123-45-67'],
+    'nine digits with underscores' => ['x_99_890_1234_y'],
+    'nine digits after a listing suffix' => ['hello123456789--l5'],
+]);
+
+it('keeps an unknown payload with at most eight digits in a row', function (string $raw): void {
+    expect(StartPayloadParser::parse($raw)->storable)->toBeTrue()
+        ->and(StartPayloadParser::parse($raw)->kind)->toBe(StartPayloadKind::Unknown);
+})->with(['abc12345678', '1234-5678', 'inv_12345678x9']);
+
+it('stores no known kind whose own part holds nine digits in a row', function (string $raw): void {
+    $payload = StartPayloadParser::parse($raw);
+
+    expect($payload->kind)->toBe(StartPayloadKind::Unknown)
+        ->and($payload->storable)->toBeFalse();
+})->with([
+    'a web tag' => ['s_web_998901234567'],
+    'a web tag with dashes' => ['s_web_call-998-90-123-45-67'],
+    'a source' => ['s_998901234567'],
+    'an seo slice' => ['s_seo_998901234567'],
+    'an seo slice with a visit' => ['s_seo_uz_99890123456--vabcde12345'],
+]);
+
+it('keeps a known kind whose nine digits are only in its listing suffix or listing number', function (string $raw, StartPayloadKind $kind): void {
+    $payload = StartPayloadParser::parse($raw);
+
+    expect($payload->kind)->toBe($kind)
+        ->and($payload->storable)->toBeTrue();
+})->with([
+    'a listing suffix' => ['s_web_promo--l123456789', StartPayloadKind::Web],
+    'an app listing' => ['l_123456789', StartPayloadKind::AppListing],
 ]);
 
 it('takes a payload of exactly 64 bytes', function (): void {

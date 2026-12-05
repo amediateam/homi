@@ -121,10 +121,6 @@ return [
         'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
     ],
 
-    // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{user_id}`
-    // in this cache store (`redis`; `array` in the test runs, no env name). `ttl` (seconds) is how long a conversation
-    // lives after its last update, from TELEGRAM_CONVERSATION_TTL, at most a day (86 400); a blank, zero, negative,
-    // larger or anything but whole seconds (`30m`, `1e3`) means the default 1 800.
     // The Telegram ids of the people who see the details of `/ping` (WP-52, SEC-REQ-011), from TELEGRAM_ADMIN_USER_IDS
     // (comma-separated; blank = nobody). Anything but a positive whole number is dropped, a repeat is kept once. Never
     // echoed or logged.
@@ -140,6 +136,10 @@ return [
         return array_values(array_unique($ids));
     })(env('TELEGRAM_ADMIN_USER_IDS')),
 
+    // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{user_id}`
+    // in this cache store (`redis`; `array` in the test runs, no env name). `ttl` (seconds) is how long a conversation
+    // lives after its last update, from TELEGRAM_CONVERSATION_TTL, at most a day (86 400); a blank, zero, negative,
+    // larger or anything but whole seconds (`30m`, `1e3`) means the default 1 800.
     'conversation' => [
         'store' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
         'ttl' => (static function (mixed $raw): int {

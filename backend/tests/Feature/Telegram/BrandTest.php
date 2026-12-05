@@ -110,5 +110,7 @@ it('holds the per-user limits of SEC-REQ-010', function (): void {
         'voice_per_hour' => 10,
         'silent_after_per_minute' => 100,
         'out_of_scope_per_minute' => 1,
+        'handoff_per_minute' => 5,
+        'handoff_per_day' => 50,
     ]);
 });

@@ -9,8 +9,11 @@ use App\Enums\Telegram\StartPayloadKind;
  * character outside `[A-Za-z0-9_-]` → `Unknown`, not storable; (2) one trailing `--v[a-z0-9]{10}` → the visit;
  * (3) one trailing `--l<positive number>` → the listing; (4) the rest lower-cased and matched: `s_web`,
  * `s_web_<tag>` (tag `[a-z0-9_-]{1,40}`), `s_seo[_uz|_en][_<slice>]`, `s_friend`, `s_<source>` (source
- * `[a-z0-9]{1,40}`), `l_<positive number>`; a listing suffix goes with an `s_…` kind only. Anything else is `Unknown`
- * with its raw value only — no visit, no listing. Pure.
+ * `[a-z0-9]{1,40}`), `l_<positive number>`; a listing suffix goes with an `s_…` kind only. An `s_…` payload whose own
+ * part (without the visit and listing suffixes, `-` and `_`) holds nine digits in a row is `Unknown` and not storable
+ * (a phone number in a tag, a source or a slice). Anything else is `Unknown` with its raw value only — no visit, no
+ * listing — and not storable when the value without `-` and `_` holds nine digits in a row (a phone number typed after
+ * `/start`; security review F4). Pure.
  */
 final class StartPayloadParser
 {
@@ -35,12 +38,16 @@ final class StartPayloadParser
         }
 
         $rest = strtolower($rest);
-        $unknown = new StartPayload(StartPayloadKind::Unknown, $raw, true);
+        $unknown = new StartPayload(StartPayloadKind::Unknown, $raw, preg_match('/[0-9]{9}/', str_replace(['-', '_'], '', $raw)) !== 1);
 
         if (preg_match('/^l_('.self::NUMBER.')$/D', $rest, $m) === 1) {
             $number = self::number($m[1]);
 
             return $listing !== null || $number === null ? $unknown : new StartPayload(StartPayloadKind::AppListing, $raw, true, visitId: $visit, listingNumber: $number);
+        }
+
+        if (preg_match('/[0-9]{9}/', str_replace(['-', '_'], '', $rest)) === 1) {
+            return new StartPayload(StartPayloadKind::Unknown, $raw, false);
         }
 
         $parsed = match (true) {
