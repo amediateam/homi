@@ -7,6 +7,7 @@ use App\Services\Telegram\Metrics\ArrayBotMetrics;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricLabels;
 use App\Services\Telegram\Metrics\RedisBotMetrics;
+use App\Telegram\Updates\NullUpdateProcessor;
 use App\Telegram\Updates\UpdateProcessor;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
@@ -185,6 +186,7 @@ it('counts a duplicate and an ignored type in the ledger, with an unknown type a
 
 it('counts done, ignored and failed in the job, once per update', function (): void {
     Queue::fake();
+    app()->instance(UpdateProcessor::class, new NullUpdateProcessor);
     $factory = new UpdateFactory;
     $first = $factory->text();
     $second = $factory->callback();

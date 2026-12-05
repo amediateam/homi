@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Telegram\Updates;
+
+use App\Enums\Telegram\UpdateKind;
+use App\Telegram\Handlers\Contracts\CallbackHandler;
+use App\Telegram\Handlers\Contracts\CommandHandler;
+use App\Telegram\Handlers\Contracts\MessageHandler;
+use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use LogicException;
+
+/**
+ * Which class handles which update (WP-51), filled by `TelegramServiceProvider` and the packages that own the handlers
+ * (WP-52 … WP-56). One command, one callback action and one message kind belong to exactly one handler: a second
+ * registration throws, so a clash fails at boot. A registration marked `radar: true` is an entry into the radar wizard
+ * or a radar screen; while `radar.creation_enabled` is off the router answers `bot.radar.soon` instead of calling it
+ * (DEC-51). The conversation inputs (`input()`) arrive with the conversation store in part B.
+ *
+ * @phpstan-type Registration array{class: class-string, radar: bool}
+ */
+final class HandlerRegistry
+{
+    /** @var array<string, Registration> */
+    private array $commands = [];
+
+    /** @var array<string, Registration> */
+    private array $callbacks = [];
+
+    /** @var array<string, Registration> */
+    private array $messages = [];
+
+    /** @var class-string<CommandHandler>|null */
+    private ?string $commandFallback = null;
+
+    /** @var class-string<MessageHandler>|null */
+    private ?string $messageFallback = null;
+
+    /** @var class-string<NonPrivateHandler>|null */
+    private ?string $nonPrivate = null;
+
+    /** @param  class-string<CommandHandler>  $class */
+    public function command(string $name, string $class, bool $radar = false): self
+    {
+        $this->guard(preg_match('/^[a-z_]{1,32}$/D', $name) === 1, "The command name {$name} is not [a-z_]{1,32}.");
+        $this->guard(! isset($this->commands[$name]), "The command {$name} is registered twice.");
+        $this->commands[$name] = ['class' => $class, 'radar' => $radar];
+
+        return $this;
+    }
+
+    /** @param  class-string<CommandHandler>  $class */
+    public function commandFallback(string $class): self
+    {
+        $this->guard($this->commandFallback === null, 'The command fallback is registered twice.');
+        $this->commandFallback = $class;
+
+        return $this;
+    }
+
+    /** @param  class-string<CallbackHandler>  $class */
+    public function callback(string $action, string $class, bool $radar = false): self
+    {
+        $this->guard(preg_match('/^[a-z]{2,4}$/D', $action) === 1, "The callback action {$action} is not [a-z]{2,4}.");
+        $this->guard(! isset($this->callbacks[$action]), "The callback action {$action} is registered twice.");
+        $this->callbacks[$action] = ['class' => $class, 'radar' => $radar];
+
+        return $this;
+    }
+
+    /** @param  class-string<MessageHandler>  $class */
+    public function message(UpdateKind $kind, string $class, bool $radar = false): self
+    {
+        $this->guard(in_array($kind, [UpdateKind::Text, UpdateKind::Voice, UpdateKind::Contact, UpdateKind::OtherMessage, UpdateKind::ChatMember], true), "No message handler is taken for the kind {$kind->value}.");
+        $this->guard(! isset($this->messages[$kind->value]), "The message kind {$kind->value} is registered twice.");
+        $this->messages[$kind->value] = ['class' => $class, 'radar' => $radar];
+
+        return $this;
+    }
+
+    /** @param  class-string<MessageHandler>  $class */
+    public function messageFallback(string $class): self
+    {
+        $this->guard($this->messageFallback === null, 'The message fallback is registered twice.');
+        $this->messageFallback = $class;
+
+        return $this;
+    }
+
+    /** @param  class-string<NonPrivateHandler>  $class */
+    public function nonPrivate(string $class): self
+    {
+        $this->guard($this->nonPrivate === null, 'The non-private handler is registered twice.');
+        $this->nonPrivate = $class;
+
+        return $this;
+    }
+
+    /** @return Registration|null */
+    public function commandFor(string $name): ?array
+    {
+        return $this->commands[$name] ?? null;
+    }
+
+    /** @return class-string<CommandHandler>|null */
+    public function commandFallbackClass(): ?string
+    {
+        return $this->commandFallback;
+    }
+
+    /** @return Registration|null */
+    public function callbackFor(string $action): ?array
+    {
+        return $this->callbacks[$action] ?? null;
+    }
+
+    /** @return Registration|null */
+    public function messageFor(UpdateKind $kind): ?array
+    {
+        return $this->messages[$kind->value] ?? null;
+    }
+
+    /** @return class-string<MessageHandler>|null */
+    public function messageFallbackClass(): ?string
+    {
+        return $this->messageFallback;
+    }
+
+    /** @return class-string<NonPrivateHandler>|null */
+    public function nonPrivateClass(): ?string
+    {
+        return $this->nonPrivate;
+    }
+
+    /**
+     * Whether no handler at all is registered — the state of the bot at the end of part A of WP-51, in which the router
+     * sends no message of its own (no `slow_down`, no failure notice), so the bot stays silent until a package registers
+     * its handlers.
+     */
+    public function isEmpty(): bool
+    {
+        return $this->commands === [] && $this->callbacks === [] && $this->messages === []
+            && $this->commandFallback === null && $this->messageFallback === null && $this->nonPrivate === null;
+    }
+
+    private function guard(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw new LogicException($message);
+        }
+    }
+}

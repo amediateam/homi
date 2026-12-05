@@ -1,0 +1,649 @@
+{
+  "texts": {
+    "TXT-BOT-001": [
+      "bot.profile.description"
+    ],
+    "TXT-BOT-002": [
+      "asset:description_picture"
+    ],
+    "TXT-BOT-003": [
+      "bot.profile.short_description"
+    ],
+    "TXT-BOT-004": [
+      "bot.profile.menu_button"
+    ],
+    "TXT-BOT-005": [
+      "bot.commands.start",
+      "bot.commands.app",
+      "bot.commands.new",
+      "bot.commands.subs",
+      "bot.commands.fav",
+      "bot.commands.settings",
+      "bot.commands.owner",
+      "bot.commands.help",
+      "bot.commands.privacy",
+      "bot.commands.ping"
+    ],
+    "TXT-BOT-006": [
+      "bot.welcome.intro",
+      "bot.welcome.counters",
+      "bot.welcome.heading",
+      "bot.welcome.body"
+    ],
+    "TXT-BOT-007": [
+      "bot.welcome.intro",
+      "bot.welcome.counters",
+      "bot.welcome.heading",
+      "bot.welcome.body"
+    ],
+    "TXT-BOT-008": [
+      "bot.handoff.body"
+    ],
+    "TXT-BOT-009": [
+      "bot.app.body"
+    ],
+    "TXT-BOT-010": [
+      "bot.wizard.frame.step",
+      "bot.wizard.frame.step_first",
+      "bot.wizard.context.line",
+      "bot.wizard.context.line_rooms",
+      "bot.wizard.context.rooms",
+      "bot.wizard.context.any_object",
+      "bot.wizard.context.deal.rent_long",
+      "bot.wizard.context.deal.rent_daily",
+      "bot.wizard.context.deal.sale",
+      "bot.wizard.context.object.flat",
+      "bot.wizard.context.object.house",
+      "bot.wizard.context.object.room",
+      "bot.wizard.context.object.commercial",
+      "bot.wizard.context.object.land"
+    ],
+    "TXT-BOT-011": [
+      "bot.radar.edit_step"
+    ],
+    "TXT-BOT-012": [
+      "bot.wizard.deal.question"
+    ],
+    "TXT-BOT-013": [
+      "bot.wizard.object.question"
+    ],
+    "TXT-BOT-014": [
+      "bot.wizard.rooms.question"
+    ],
+    "TXT-BOT-015": [
+      "bot.wizard.area.question"
+    ],
+    "TXT-BOT-016": [
+      "bot.wizard.area.hint_tashkent"
+    ],
+    "TXT-BOT-017": [
+      "bot.wizard.area.hint_region",
+      "bot.wizard.area.hint_city",
+      "bot.wizard.area.hint_kokand"
+    ],
+    "TXT-BOT-018": [
+      "bot.wizard.budget.question.rent_long",
+      "bot.wizard.budget.question.rent_daily",
+      "bot.wizard.budget.question.sale"
+    ],
+    "TXT-BOT-019": [
+      "bot.wizard.budget.median_month",
+      "bot.wizard.budget.median_total"
+    ],
+    "TXT-BOT-020": [
+      "bot.wizard.budget.below_market_hint"
+    ],
+    "TXT-BOT-021": [
+      "bot.wizard.amount.prompt"
+    ],
+    "TXT-BOT-022": [
+      "bot.wizard.amount.invalid"
+    ],
+    "TXT-BOT-023": [
+      "bot.wizard.owner.question",
+      "bot.wizard.owner.hint"
+    ],
+    "TXT-BOT-024": [
+      "bot.wizard.tenant.question",
+      "bot.wizard.tenant.hint"
+    ],
+    "TXT-BOT-025": [
+      "bot.wizard.pets.question",
+      "bot.wizard.pets.hint"
+    ],
+    "TXT-BOT-026": [
+      "bot.wizard.cancelled"
+    ],
+    "TXT-BOT-027": [
+      "bot.review.title",
+      "bot.summary.home",
+      "bot.summary.home_rooms",
+      "bot.summary.place",
+      "bot.summary.place_whole",
+      "bot.summary.budget.month",
+      "bot.summary.budget.total",
+      "bot.summary.budget.total_below_market",
+      "bot.summary.budget.any",
+      "bot.summary.owner.any",
+      "bot.summary.owner.no_agents",
+      "bot.summary.owner.owners",
+      "bot.summary.tenant.family"
+    ],
+    "TXT-BOT-028": [
+      "bot.review.flow.per_day",
+      "bot.review.flow.per_week",
+      "bot.review.flow.none"
+    ],
+    "TXT-BOT-029": [
+      "bot.review.too_broad"
+    ],
+    "TXT-BOT-030": [
+      "bot.review.almost_nothing"
+    ],
+    "TXT-BOT-031": [
+      "bot.review.broaden_title",
+      "bot.review.broaden_option",
+      "bot.review.broaden_flow.week",
+      "bot.review.broaden_options.with_agents"
+    ],
+    "TXT-BOT-032": [
+      "bot.review.closing"
+    ],
+    "TXT-BOT-033": [
+      "bot.radar.edit_title"
+    ],
+    "TXT-BOT-034": [
+      "bot.radar.saved",
+      "bot.radar.saved_matches"
+    ],
+    "TXT-BOT-035": [
+      "bot.starter.title",
+      "bot.starter.row",
+      "bot.starter.footer"
+    ],
+    "TXT-BOT-036": [
+      "bot.tip.body",
+      "bot.tip.delivery"
+    ],
+    "TXT-BOT-037": [
+      "bot.tip.instant"
+    ],
+    "TXT-BOT-038": [
+      "bot.tip.digest"
+    ],
+    "TXT-BOT-039": [
+      "bot.stale.alert"
+    ],
+    "TXT-BOT-040": [
+      "bot.freetext.review_title"
+    ],
+    "TXT-BOT-041": [
+      "bot.freetext.note_deal_default"
+    ],
+    "TXT-BOT-042": [
+      "bot.freetext.note_unknown_place"
+    ],
+    "TXT-BOT-043": [
+      "bot.freetext.not_understood"
+    ],
+    "TXT-BOT-044": [
+      "bot.card.title.flat_rooms",
+      "bot.card.body.title",
+      "bot.card.body.price_month",
+      "bot.card.body.market_below",
+      "bot.card.body.market_level",
+      "bot.card.body.market_level_sqm",
+      "bot.card.body.place",
+      "bot.card.body.place_distance",
+      "bot.card.body.metro",
+      "bot.card.body.facts",
+      "bot.card.body.repair",
+      "bot.card.body.terms",
+      "bot.card.body.summary",
+      "bot.card.body.source",
+      "bot.card.body.source_more",
+      "bot.card.body.ago_days",
+      "bot.card.body.ago_hours",
+      "bot.card.body.deal.rent_long"
+    ],
+    "TXT-BOT-045": [
+      "bot.card.venue.title",
+      "bot.card.venue.address"
+    ],
+    "TXT-BOT-046": [
+      "bot.card.rented.line"
+    ],
+    "TXT-BOT-047": [
+      "bot.card.withdrawn"
+    ],
+    "TXT-BOT-048": [
+      "bot.card.fav.added"
+    ],
+    "TXT-BOT-049": [
+      "bot.card.fav.removed"
+    ],
+    "TXT-BOT-050": [
+      "bot.card.photos_unavailable"
+    ],
+    "TXT-BOT-051": [
+      "bot.card.hide.prompt"
+    ],
+    "TXT-BOT-052": [
+      "bot.card.hide.saved"
+    ],
+    "TXT-BOT-053": [
+      "bot.card.agent.voted"
+    ],
+    "TXT-BOT-054": [
+      "bot.card.agent.already"
+    ],
+    "TXT-BOT-055": [
+      "bot.card.rented.marked"
+    ],
+    "TXT-BOT-056": [
+      "bot.card.rented.undone"
+    ],
+    "TXT-BOT-057": [
+      "bot.subs.empty"
+    ],
+    "TXT-BOT-058": [
+      "bot.subs.list_title",
+      "bot.subs.list_hint"
+    ],
+    "TXT-BOT-059": [
+      "bot.subs.title.deal.rent_long",
+      "bot.subs.title.object.flat",
+      "bot.subs.title.rooms",
+      "bot.subs.title.districts_more",
+      "bot.subs.title.budget_month"
+    ],
+    "TXT-BOT-060": [
+      "bot.subs.card.status_active",
+      "bot.subs.card.status_paused",
+      "bot.subs.card.status_digest",
+      "bot.subs.card.hidden"
+    ],
+    "TXT-BOT-061": [
+      "bot.subs.delete_confirm"
+    ],
+    "TXT-BOT-062": [
+      "bot.subs.paused"
+    ],
+    "TXT-BOT-063": [
+      "bot.subs.resumed"
+    ],
+    "TXT-BOT-064": [
+      "bot.subs.mode_digest"
+    ],
+    "TXT-BOT-065": [
+      "bot.subs.mode_instant"
+    ],
+    "TXT-BOT-066": [
+      "bot.subs.hidden_shown"
+    ],
+    "TXT-BOT-067": [
+      "bot.subs.deleted"
+    ],
+    "TXT-BOT-068": [
+      "bot.found.question",
+      "bot.found.question_hint"
+    ],
+    "TXT-BOT-069": [
+      "bot.found.where",
+      "bot.found.where_hint"
+    ],
+    "TXT-BOT-070": [
+      "bot.found.thanks"
+    ],
+    "TXT-BOT-071": [
+      "bot.found.searching",
+      "bot.found.stopped"
+    ],
+    "TXT-BOT-072": [
+      "bot.fav.empty"
+    ],
+    "TXT-BOT-073": [
+      "bot.fav.title",
+      "bot.fav.row",
+      "bot.fav.footer"
+    ],
+    "TXT-BOT-074": [
+      "bot.settings.panel.title",
+      "bot.settings.panel.quiet",
+      "bot.settings.panel.quiet_off",
+      "bot.settings.panel.digest",
+      "bot.settings.panel.language",
+      "bot.settings.panel.currency",
+      "bot.settings.panel.news",
+      "bot.settings.panel.timezone"
+    ],
+    "TXT-BOT-075": [
+      "bot.toasts.saved"
+    ],
+    "TXT-BOT-076": [
+      "bot.owner.intro"
+    ],
+    "TXT-BOT-077": [
+      "bot.owner.declined"
+    ],
+    "TXT-BOT-078": [
+      "bot.owner.verified",
+      "bot.owner.no_listings"
+    ],
+    "TXT-BOT-079": [
+      "bot.owner.status",
+      "bot.owner.no_listings"
+    ],
+    "TXT-BOT-080": [
+      "bot.owner.removed"
+    ],
+    "TXT-BOT-081": [
+      "bot.owner.verified_with_listings",
+      "bot.owner.refused_realtor",
+      "bot.owner.refused_many_flats",
+      "bot.owner.not_own_contact"
+    ],
+    "TXT-BOT-082": [
+      "bot.help.body"
+    ],
+    "TXT-BOT-083": [
+      "bot.privacy.text"
+    ],
+    "TXT-BOT-084": [
+      "bot.privacy.delete_confirm",
+      "bot.privacy.deleted"
+    ],
+    "TXT-BOT-085": [
+      "bot.ping.details"
+    ],
+    "TXT-BOT-086": [
+      "bot.card.radar_line"
+    ],
+    "TXT-BOT-087": [
+      "bot.digest.header",
+      "bot.digest.header_morning",
+      "bot.digest.row",
+      "bot.digest.more"
+    ],
+    "TXT-BOT-088": [
+      "content:broadcast"
+    ]
+  },
+  "buttons": {
+    "BTN-001": [
+      "bot.buttons.open_app"
+    ],
+    "BTN-002": [
+      "bot.buttons.radar_on"
+    ],
+    "BTN-003": [
+      "bot.buttons.lang_ru",
+      "bot.buttons.lang_uz",
+      "bot.buttons.lang_en"
+    ],
+    "BTN-004": [
+      "bot.buttons.open_flat"
+    ],
+    "BTN-005": [
+      "bot.buttons.open_application"
+    ],
+    "BTN-006": [
+      "bot.wizard.deal.rent_long"
+    ],
+    "BTN-007": [
+      "bot.wizard.deal.rent_daily"
+    ],
+    "BTN-008": [
+      "bot.wizard.deal.sale"
+    ],
+    "BTN-009": [
+      "bot.wizard.object.flat",
+      "bot.wizard.object.house",
+      "bot.wizard.object.flat_or_house",
+      "bot.wizard.object.room",
+      "bot.wizard.object.commercial",
+      "bot.wizard.object.land"
+    ],
+    "BTN-010": [
+      "bot.wizard.rooms.any"
+    ],
+    "BTN-011": [],
+    "BTN-012": [
+      "bot.wizard.area.zone_center"
+    ],
+    "BTN-013": [
+      "bot.wizard.area.zone_near_center"
+    ],
+    "BTN-014": [
+      "bot.wizard.area.near_metro"
+    ],
+    "BTN-015": [],
+    "BTN-016": [
+      "bot.wizard.area.whole_city"
+    ],
+    "BTN-017": [
+      "bot.wizard.area.done"
+    ],
+    "BTN-018": [
+      "bot.wizard.budget.preset",
+      "bot.wizard.budget.any"
+    ],
+    "BTN-019": [
+      "bot.wizard.budget.own_amount"
+    ],
+    "BTN-020": [
+      "bot.wizard.budget.below_market"
+    ],
+    "BTN-021": [
+      "bot.wizard.owner.any",
+      "bot.wizard.owner.no_agents",
+      "bot.wizard.owner.owners"
+    ],
+    "BTN-022": [
+      "bot.wizard.tenant.family",
+      "bot.wizard.tenant.men",
+      "bot.wizard.tenant.women",
+      "bot.wizard.tenant.any"
+    ],
+    "BTN-023": [
+      "bot.wizard.pets.not_forbidden",
+      "bot.wizard.pets.allowed",
+      "bot.wizard.pets.any"
+    ],
+    "BTN-024": [
+      "bot.buttons.back"
+    ],
+    "BTN-025": [
+      "bot.wizard.cancel"
+    ],
+    "BTN-026": [
+      "bot.review.edit.deal",
+      "bot.review.edit.object",
+      "bot.review.edit.rooms",
+      "bot.review.edit.area",
+      "bot.review.edit.budget",
+      "bot.review.edit.owner",
+      "bot.review.edit.tenant",
+      "bot.review.edit.pets"
+    ],
+    "BTN-027": [
+      "bot.review.relax.with_agents"
+    ],
+    "BTN-028": [
+      "bot.review.save"
+    ],
+    "BTN-029": [
+      "bot.radar.open_list"
+    ],
+    "BTN-030": [
+      "bot.buttons.new_radar"
+    ],
+    "BTN-031": [],
+    "BTN-032": [
+      "bot.tip.button_instant"
+    ],
+    "BTN-033": [
+      "bot.tip.button_digest"
+    ],
+    "BTN-034": [
+      "bot.buttons.write_support"
+    ],
+    "BTN-035": [
+      "bot.card.buttons.open_in_app"
+    ],
+    "BTN-036": [
+      "bot.card.buttons.map"
+    ],
+    "BTN-037": [
+      "bot.card.buttons.original"
+    ],
+    "BTN-038": [
+      "bot.card.buttons.more_photos"
+    ],
+    "BTN-039": [
+      "bot.card.buttons.fav_add"
+    ],
+    "BTN-040": [
+      "bot.card.buttons.fav_on"
+    ],
+    "BTN-041": [
+      "bot.card.buttons.agent"
+    ],
+    "BTN-042": [
+      "bot.card.buttons.rented"
+    ],
+    "BTN-043": [
+      "bot.card.buttons.not_rented"
+    ],
+    "BTN-044": [
+      "bot.card.buttons.hide_similar"
+    ],
+    "BTN-045": [
+      "bot.card.hide.channel"
+    ],
+    "BTN-046": [
+      "bot.card.hide.district"
+    ],
+    "BTN-047": [
+      "bot.card.hide.realtor"
+    ],
+    "BTN-048": [
+      "bot.card.hide.cancel"
+    ],
+    "BTN-049": [
+      "bot.subs.row_active",
+      "bot.subs.row_paused"
+    ],
+    "BTN-050": [
+      "bot.subs.buttons.pause"
+    ],
+    "BTN-051": [
+      "bot.subs.buttons.resume"
+    ],
+    "BTN-052": [
+      "bot.subs.buttons.mode_digest"
+    ],
+    "BTN-053": [
+      "bot.subs.buttons.mode_instant"
+    ],
+    "BTN-054": [
+      "bot.subs.buttons.show_hidden"
+    ],
+    "BTN-055": [
+      "bot.subs.buttons.edit"
+    ],
+    "BTN-056": [
+      "bot.radar.edit_save"
+    ],
+    "BTN-057": [
+      "bot.subs.buttons.delete"
+    ],
+    "BTN-058": [
+      "bot.subs.buttons.delete_yes"
+    ],
+    "BTN-059": [
+      "bot.subs.buttons.delete_cancel"
+    ],
+    "BTN-060": [
+      "bot.subs.buttons.to_list"
+    ],
+    "BTN-061": [
+      "bot.found.answers.here"
+    ],
+    "BTN-062": [
+      "bot.found.answers.elsewhere"
+    ],
+    "BTN-063": [
+      "bot.found.answers.searching"
+    ],
+    "BTN-064": [
+      "bot.found.answers.stopped"
+    ],
+    "BTN-065": [
+      "bot.found.where_options.telegram",
+      "bot.found.where_options.olx",
+      "bot.found.where_options.site",
+      "bot.found.where_options.agent",
+      "bot.found.where_options.friends",
+      "bot.found.where_options.street",
+      "bot.found.where_options.other"
+    ],
+    "BTN-066": [],
+    "BTN-067": [
+      "bot.settings.headers.quiet",
+      "bot.settings.headers.digest",
+      "bot.settings.headers.language",
+      "bot.settings.headers.currency",
+      "bot.settings.headers.news"
+    ],
+    "BTN-068": [
+      "bot.settings.quiet.off"
+    ],
+    "BTN-069": [
+      "bot.settings.digest.and"
+    ],
+    "BTN-070": [
+      "bot.buttons.lang_ru",
+      "bot.buttons.lang_uz",
+      "bot.buttons.lang_en"
+    ],
+    "BTN-071": [
+      "bot.settings.currency.usd",
+      "bot.settings.currency.uzs"
+    ],
+    "BTN-072": [
+      "bot.settings.news.on",
+      "bot.settings.news.off"
+    ],
+    "BTN-073": [
+      "bot.owner.share_number"
+    ],
+    "BTN-074": [
+      "bot.owner.cancel"
+    ],
+    "BTN-075": [
+      "bot.owner.remove"
+    ],
+    "BTN-076": [
+      "bot.privacy.delete_button"
+    ]
+  },
+  "new": [
+    "bot.common.source_unavailable",
+    "bot.common.error",
+    "bot.common.slow_down",
+    "bot.common.unknown_command",
+    "bot.interim.use_app",
+    "bot.welcome.demo_notice",
+    "bot.card.demo_marker",
+    "bot.radar.soon"
+  ],
+  "handlers": {
+    "BOT-001": [
+      "bot.profile.name"
+    ]
+  },
+  "decided": [
+    "BTN-016"
+  ]
+}

@@ -1,0 +1,545 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| The bot's texts and button labels, English (WP-51)
+|--------------------------------------------------------------------------
+|
+| The keys of `lang/ru/bot.php`. Captured English texts of the legacy bot (`tb` §3, §13: the commands, the welcome,
+| `/settings`, «Saved ✅», the first welcome buttons) are verbatim except brand words and the city names of the welcome
+| (LB-BOT-013: they come through `:cities`); everything else is a draft until a person proofreads it (Q-BOT-014).
+| `tests/Fixtures/Bot/translation-status.json` says which is which. English place names, sentence case on buttons.
+*/
+
+return [
+
+    'profile' => [
+        'name' => ':brand · home search',
+        'description' => '🇷🇺 RU · Жильё из Telegram-каналов Узбекистана: без повторов, с картой и радаром.
+
+🇺🇿 UZ · Telegram-kanallardan uy-joy: takrorlarsiz, xarita va radar bilan.
+
+🇬🇧 EN · Homes from Uzbekistan\'s Telegram channels in one feed: no duplicates, with a map and a radar for new ones.
+
+Нажмите «Запустить» · «Boshlash»ni bosing · Tap “Start”
+
+💬 :support
+🌐 :site',
+        'short_description' => 'Homes from Uzbekistan’s Telegram channels: no duplicates, with a map and a radar.
+💬: :support
+🌐: :site',
+        'menu_button' => 'Open',
+    ],
+
+    'commands' => [
+        'start' => 'Start',
+        'app' => 'Open the app',
+        'new' => 'New radar',
+        'subs' => 'Radar',
+        'fav' => 'Favorites',
+        'settings' => 'Settings',
+        'owner' => 'I’m the owner: verify my number',
+        'help' => 'Help and contact',
+        'privacy' => 'Privacy',
+        'ping' => 'Connection check',
+    ],
+
+    'common' => [
+        'source_unavailable' => 'Couldn’t load the listings — the source isn’t answering right now. Please try again in a minute.',
+        'error' => 'Something broke on my side — sorry. Please try again a little later.',
+        'slow_down' => 'Too many requests — please wait a minute.',
+        'unknown_command' => 'I don’t know that command. New radar — /new, list — /subs, favorites — /fav, settings — /settings, help — /help.',
+    ],
+
+    'interim' => [
+        'use_app' => 'This part of the bot isn’t ready yet. All of it is already in the app:',
+    ],
+
+    'welcome' => [
+        'intro' => '👋 Hi! :brand gathers home listings from Telegram channels in one place: :cities.',
+        'counters' => 'Active right now: :active, new in the last 24 hours: :new.',
+        'heading' => 'Why it beats the channels',
+        'body' => '• all channels in one feed — no scrolling through dozens of chats
+• filters: city, district, price, rooms, no agents
+• a tidy card instead of a wall of text: price, district, floor, area, photos
+• reposts merged: one flat listed by five agents is one card
+• see if it’s cheaper or pricier than usual for the district, and where it is on the map
+• 📡 radar: checks the channels for you and sends matching new listings to the chat right away
+
+Browse everything in the app — and here in the chat the radar sends matching new listings as soon as they appear. The radar watches the channels for you.
+
+You can turn on a radar here too: tap the button or type what you’re looking for, e.g. “2-room flat in Yunusobod up to $600”.',
+        'demo_notice' => '🧪 Some sections still run on test data — the listings there are not real.',
+    ],
+
+    'handoff' => [
+        'body' => 'The flat you came for: :title. Open it with the button below 👇',
+    ],
+
+    'app' => [
+        'body' => 'The listing feed, cards with photo galleries and favorites — in the app:',
+    ],
+
+    'help' => [
+        'body' => '✉️ A question, a complaint or an idea — write to support: :support. We’ll answer there.',
+    ],
+
+    'ping' => [
+        'details' => '🏓 pong · DB: ok · PostGIS: :version',
+    ],
+
+    'wizard' => [
+        'frame' => [
+            'step' => '📡 New radar · step :n of :m',
+            'step_first' => '📡 New radar · step 1 of :m',
+        ],
+        'context' => [
+            'line' => '🏠 :deal · :object',
+            'line_rooms' => '🏠 :deal · :object · :rooms',
+            'rooms' => ':rooms rooms',
+            'any_object' => 'any property',
+            'deal' => [
+                'rent_long' => 'Rent',
+                'rent_daily' => 'Daily',
+                'sale' => 'Buy',
+            ],
+            'object' => [
+                'flat' => 'flat',
+                'house' => 'house',
+                'room' => 'room',
+                'commercial' => 'commercial space',
+                'land' => 'land plot',
+            ],
+        ],
+        'deal' => [
+            'question' => 'What are you looking for?',
+            'rent_long' => '🔑 Long-term rent',
+            'rent_daily' => '🌙 Daily rent',
+            'sale' => '🏷 Buy',
+        ],
+        'object' => [
+            'question' => 'What kind of property?',
+            'flat' => 'Flat',
+            'house' => 'House',
+            'flat_or_house' => 'Flat or house',
+            'room' => 'Room / shared flat',
+            'commercial' => 'Commercial space',
+            'land' => 'Land plot',
+        ],
+        'rooms' => [
+            'question' => 'How many rooms?',
+            'any' => 'Doesn’t matter',
+        ],
+        'area' => [
+            'question' => 'Which districts? Tick one or more and tap “Done”.',
+            'hint_tashkent' => '“Centre” runs from Amir Temur Square to the Small Ring Road in the east and to Tashkent City and Sebzar in the west (the C-blocks, Oybek, Minor, Darkhan); “Near the centre” is about 2 km more around it, without the centre itself (Parkent, UzBum, Aviagorodok, Chorsu; if you want both, tick both); “Near the metro” means at most about 1 km to the nearest station (works together with a zone or districts). I measure the distance by the block, landmark or metro station in the listing, not by the district: Yunusabad district has both C-4, a kilometre from the centre, and block 19, 7.5 km away. Listings without a clear place won’t come for zones and districts; with “All of Tashkent” all of them come.',
+            'hint_region' => 'You can tick districts of the region or keep “All of Tashkent Region” — then every listing of the region comes. The “Centre” and “Near the metro” zones don’t exist in the region — so far only Tashkent has them.',
+            'hint_city' => 'You can tick districts of the region or keep “All of :city” — then every listing of the city and the region comes. The “Centre” and “Near the metro” zones exist only in Tashkent so far.',
+            'hint_kokand' => 'Kokand has no districts yet — every listing of the city comes.',
+            'zone_center' => '🏛 Centre',
+            'zone_near_center' => '🏙 Near the centre',
+            'near_metro' => '🚇 Near the metro (up to ~1 km)',
+            'whole_city' => 'All of :city',
+            'done' => 'Done (:n)',
+        ],
+        'budget' => [
+            'question' => [
+                'rent_long' => 'Monthly budget — up to how much?',
+                'rent_daily' => 'Budget per day — up to how much?',
+                'sale' => 'Budget to buy — up to how much?',
+            ],
+            'median_month' => ':city: half of the flats — up to :price a month',
+            'median_total' => ':city: half of the flats — up to :price',
+            'below_market_hint' => '“Not above market” — the price is not above the usual one of the nearest similar listings (otherwise of the district) and not above the district’s, with up to +10% allowed — that is “at the market level”: rent is compared among flats with the same number of rooms, purchase by the price per m². If there is no usual price (too few listings, no district or area given), a listing doesn’t come with this option.',
+            'preset' => 'up to :price',
+            'any' => 'Doesn’t matter',
+            'own_amount' => '✍️ My own amount',
+            'below_market' => '📊 Not above market',
+        ],
+        'amount' => [
+            'prompt' => 'Write the amount in dollars as one number, e.g. 650 or 85000.',
+            'invalid' => 'I didn’t get the amount. Write a number in dollars, e.g. 650.',
+        ],
+        'owner' => [
+            'question' => 'Whose listings?',
+            'hint' => '“No agents” hides obvious agents; listings without a mark stay. “Owners only” — only those clearly marked as the owner’s; there are noticeably fewer of them.',
+            'any' => 'All listings',
+            'no_agents' => 'No agents',
+            'owners' => 'Owners only',
+        ],
+        'tenant' => [
+            'question' => 'Who will live there?',
+            'hint' => 'I’ll hide listings “for girls / guys / families only” that don’t fit you.',
+            'family' => '👨‍👩‍👧 Family',
+            'men' => '👨 Guy / guys',
+            'women' => '👩 Girl / girls',
+            'any' => 'Doesn’t matter',
+        ],
+        'pets' => [
+            'question' => '🆕 Are pets OK?',
+            'hint' => '“Not forbidden” — I won’t send listings that say “no pets”; where nothing is said about pets, I will. “Allowed” — only where it says “pets welcome”; there are few of those so far.',
+            'not_forbidden' => '🐾 Not forbidden',
+            'allowed' => '🐾 Allowed',
+            'any' => 'Doesn’t matter',
+        ],
+        'cancel' => '✖️ Cancel',
+        'cancelled' => 'Cancelled. New radar — /new, list — /subs',
+    ],
+
+    'review' => [
+        'title' => '📡 New radar — check it',
+        'flow' => [
+            'per_day' => '📡 Over the last week — ≈:count listing a day (duplicates from different channels as one card).|📡 Over the last week — ≈:count listings a day (duplicates from different channels as one card).',
+            'per_week' => '📡 Over the last week — :count listing a week: the radar will fire rarely.|📡 Over the last week — :count listings a week: the radar will fire rarely.',
+            'none' => '📡 There were no such listings last week — the radar will rarely fire.',
+        ],
+        'too_broad' => 'That’s a lot: narrow the conditions or, after saving, turn on “📬 Send as a digest” in /subs.',
+        'almost_nothing' => 'There are almost no such listings here: this city had only :count listing with this deal and property type last week — even without the other conditions.|There are almost no such listings here: this city had only :count listings with this deal and property type last week — even without the other conditions.',
+        'broaden_title' => 'To get more:',
+        'broaden_option' => '• :option — :flow',
+        'broaden_flow' => [
+            'week' => ':n a week',
+        ],
+        'broaden_options' => [
+            'with_agents' => 'with agents too',
+        ],
+        'closing' => 'The radar will check the channels and send new listings matching these conditions as soon as they appear.',
+        'edit' => [
+            'deal' => '✏️ Deal',
+            'object' => '✏️ Property',
+            'rooms' => '✏️ Rooms',
+            'area' => '✏️ Districts',
+            'budget' => '✏️ Budget',
+            'owner' => '✏️ Agents',
+            'tenant' => '✏️ Who lives',
+            'pets' => '✏️ Pets',
+        ],
+        'relax' => [
+            'with_agents' => '✅ With agents too',
+        ],
+        'save' => '✅ Save',
+    ],
+
+    'summary' => [
+        'home' => '🏠 :deal · :object',
+        'home_rooms' => '🏠 :deal · :object · :rooms',
+        'place' => '📍 :city · :districts',
+        'place_whole' => '📍 All of :city',
+        'budget' => [
+            'month' => '💰 up to :price/month',
+            'total' => '💰 up to :price',
+            'total_below_market' => '💰 up to :price, not above market',
+            'any' => '💰 any budget',
+        ],
+        'owner' => [
+            'any' => '👤 all listings',
+            'no_agents' => '👤 no agents',
+            'owners' => '👤 owners only',
+        ],
+        'tenant' => [
+            'family' => '👥 for a family',
+        ],
+    ],
+
+    'radar' => [
+        'edit_step' => 'Editing the radar · step :n of :m',
+        'edit_title' => 'Radar — what to change?',
+        'saved' => '✅ Radar is on',
+        'saved_matches' => 'Matching right now: :n — the list is below. From now on the radar will send new ones as cards as soon as they appear.',
+        'soon' => 'Radar is coming soon. We’ll turn on alerts about new listings shortly.',
+        'open_list' => '📡 Radar',
+        'edit_save' => '✅ Save',
+    ],
+
+    'starter' => [
+        'title' => '🗂 Already there from the last 3 days: :n — newest first',
+        'row' => ':i. :title · :channel · :time',
+        'footer' => 'Tap a number to open the card.',
+    ],
+
+    'tip' => [
+        'body' => '💡 How to use it
+• 📡 The radar checks the channels and sends matching new listings here as soon as they appear.
+• Under a card: ⭐ — to favorites; “Agent” — if it’s not the owner writing; “Already rented” — I’ll remove it for everyone; “Hide similar” — this agent, channel or district.
+• /subs — pause, edit and delete radars; /settings — quiet hours, so it doesn’t wake you at night.',
+        'delivery' => '🔔 How should new listings come?
+Right away, one by one — or as a digest in the morning and evening, at :times. You can change it any time: /subs.',
+        'instant' => '⚡ Fine — I’ll send new listings right away, one by one. Change it: /subs.',
+        // spec — Q-BOT-010
+        'digest' => '📬 Fine — I’ll send new listings as a digest, at :times. Change it: /subs.',
+        'button_instant' => '⚡ Right away',
+        'button_digest' => '📬 As a digest',
+    ],
+
+    'stale' => [
+        'alert' => 'This form is outdated — start again: /new',
+    ],
+
+    'freetext' => [
+        'review_title' => 'Here’s what I understood — check it',
+        'note_deal_default' => 'You didn’t name the deal type — I set the default, fix it with the buttons below.',
+        'note_unknown_place' => 'I couldn’t tell which district this is: :place. You can pick districts with the “✏️ Districts” button.',
+        'not_understood' => 'I didn’t understand what to look for. Describe the home, e.g. “2-room flat in Yunusabad up to $600, no agents” — or set up a radar with the buttons.',
+    ],
+
+    'card' => [
+        'title' => [
+            'flat_rooms' => ':rooms-room flat',
+        ],
+        'body' => [
+            'title' => '🏠 :title · :deal',
+            'price_month' => '💰 :price/month',
+            'market_below' => '📊 :percent% below the usual of the :count nearest in regular buildings (within ~:distance km, ~:median/month)',
+            'market_level' => '📊 at the usual level (:area, ~:median/month)',
+            'market_level_sqm' => '📊 at the usual level (:area, ~:median/m²/month)',
+            'place' => '📍 :place',
+            'place_distance' => '📍 :place · ~:km km to the centre',
+            'metro' => '🚇 :station · ~:km km to the centre',
+            'facts' => '🏢 :area m² · floor :floor/:floors',
+            'repair' => '🛠 :repair',
+            'terms' => '👨‍👩‍👧 :terms',
+            'summary' => '📝 From the listing: :summary',
+            'source' => '🔗 :channel · 🕐 :time, :ago',
+            'source_more' => '🔗 :channel · :more more · 🕐 :time, :ago',
+            'ago_days' => ':n d ago',
+            'ago_hours' => ':n h ago',
+            'deal' => [
+                'rent_long' => 'rent',
+            ],
+        ],
+        'venue' => [
+            'title' => ':title · :district · :price',
+            'address' => ':district · :address',
+        ],
+        'rented' => [
+            'line' => '🚫 Rented — by your mark (we’ll take it down for others once it’s confirmed)',
+            'marked' => 'Marked as rented — hidden for you; we’ll take it down for others once more people confirm',
+            'undone' => 'Listing is back',
+        ],
+        // spec — Q-BOT-031
+        'withdrawn' => 'Listing withdrawn',
+        'fav' => [
+            'added' => 'Added to favorites ⭐ — list: /fav',
+            'removed' => 'Removed from favorites',
+        ],
+        'photos_unavailable' => 'Photos are no longer available',
+        'hide' => [
+            'prompt' => 'What to hide?',
+            'saved' => 'Hidden. Remove the rule — /subs → radar → “Show hidden”',
+            'channel' => '📢 Channel :channel',
+            'district' => '📍 District :district',
+            // spec — Q-BOT-009
+            'realtor' => '👤 This agent',
+            'cancel' => '✖️ Cancel',
+        ],
+        'agent' => [
+            'voted' => 'Saved the number as an agent’s — I’ll mark it in all their listings',
+            'already' => 'Already marked',
+        ],
+        'buttons' => [
+            'open_in_app' => '📱 Open in the app',
+            'map' => '📍 On the map',
+            'original' => '🔗 Open the original',
+            'more_photos' => '📷 :n more photos',
+            'fav_add' => '⭐ To favorites',
+            'fav_on' => '★ In favorites',
+            'agent' => 'Agent',
+            'rented' => 'Already rented',
+            'not_rented' => '↩️ Not rented',
+            'hide_similar' => 'Hide similar',
+        ],
+        // spec — Q-BOT-002
+        'radar_line' => '📡 Radar: :title',
+        'demo_marker' => '🧪 Demo data',
+    ],
+
+    'subs' => [
+        'empty' => 'No radars yet. Describe what you’re looking for and I’ll turn on the first one: it will watch the channels and send matching new listings here, to the chat.',
+        'list_title' => '📡 Radar (:k of :max)',
+        'list_hint' => 'The radar checks the channels and sends new listings to the chat. ▶️ — on, ⏸ — paused. Tap a radar to change it.',
+        'title' => [
+            'deal' => [
+                'rent_long' => 'Rent',
+            ],
+            'object' => [
+                'flat' => 'flat',
+            ],
+            'rooms' => ':rooms rooms',
+            'districts_more' => ':district +:n',
+            'budget_month' => 'up to :price/month',
+        ],
+        'card' => [
+            'status_active' => '▶️ On — new listings come right away',
+            'status_paused' => '⏸ Paused — no listings come',
+            'status_digest' => '📬 As a digest — a list of new listings at set times (/settings)',
+            'hidden' => '🙈 hidden: :rules',
+        ],
+        'delete_confirm' => 'Delete the radar “:title”?',
+        'paused' => 'Paused ⏸',
+        'resumed' => 'Radar is on again ▶️ Nothing new that matches yet — I’ll send it when it appears',
+        'mode_digest' => 'Now — as a digest at set times',
+        'mode_instant' => 'Now — right away',
+        'hidden_shown' => 'Hidden listings are shown again',
+        'deleted' => 'Radar deleted',
+        'row_active' => '▶️ :title',
+        'row_paused' => '⏸ :title',
+        'buttons' => [
+            'pause' => '⏸ Pause',
+            'resume' => '▶️ Turn on',
+            'mode_digest' => '📬 Send as a digest',
+            'mode_instant' => '📡 Send right away',
+            'show_hidden' => '🙉 Show hidden',
+            'edit' => '✏️ Edit',
+            'delete' => '🗑 Delete',
+            'delete_yes' => '🗑 Yes, delete',
+            'delete_cancel' => '✖️ Cancel',
+            'to_list' => '◀️ To the list',
+        ],
+    ],
+
+    'found' => [
+        'question' => '🏠 Found a home?',
+        'question_hint' => 'Tell us with one button — this way we’ll see whether :brand helps you search.',
+        'where' => '🏠 Where did you find it?',
+        'where_hint' => 'Tell us — this way we’ll see which listings we are missing.',
+        'thanks' => '🎉 Congratulations! Thanks for telling us — it helps us get better.',
+        // spec — Q-BOT-006
+        'searching' => '🔎 Good luck with the search! The radar will keep sending matching new listings.',
+        // spec — Q-BOT-006
+        'stopped' => '🙅 Got it, thanks. You can pause or delete radars in /subs.',
+        'answers' => [
+            'here' => '🎉 Yes, through :brand',
+            'elsewhere' => '🏠 Yes, somewhere else',
+            'searching' => '🔎 Still looking',
+            'stopped' => '🙅 Not looking anymore',
+        ],
+        'where_options' => [
+            'telegram' => '📢 Telegram channel',
+            'olx' => '🛒 OLX',
+            'site' => '🌐 Uybor, Uysot…',
+            'agent' => '🤝 Agent',
+            'friends' => '👥 Friends',
+            'street' => '🪧 On the building, on the street',
+            'other' => 'Other',
+        ],
+    ],
+
+    'fav' => [
+        'empty' => 'Favorites are empty. Tap “⭐ To favorites” under a card — it will appear here.',
+        'title' => '⭐ Favorites (:n)',
+        'row' => ':i. :title · :channel',
+        'footer' => 'Tap a listing to open its card again.',
+    ],
+
+    'settings' => [
+        'panel' => [
+            'title' => '⚙️ Settings',
+            'quiet' => '🌙 Quiet hours: :value. No cards are sent during this time; everything that appeared overnight comes as one digest in the morning.',
+            'quiet_off' => 'off',
+            'digest' => '📬 Digests: :value — for radars in “digest” mode (switch it in /subs → radar).',
+            'language' => '🌐 Language: :value',
+            'currency' => '💱 Currency: :value',
+            'news' => '📰 Service news: :value',
+            'timezone' => 'Times are in Asia/Tashkent.',
+        ],
+        'headers' => [
+            'quiet' => '🌙 Quiet hours',
+            'digest' => '📬 Digest times',
+            'language' => '🌐 Language',
+            'currency' => '💱 Currency',
+            'news' => '📰 Service news',
+        ],
+        'quiet' => [
+            'off' => 'off',
+        ],
+        'digest' => [
+            'and' => ':first and :second',
+        ],
+        'currency' => [
+            'usd' => 'Dollars, $',
+            'uzs' => 'Soʻm',
+        ],
+        'news' => [
+            'on' => 'Send',
+            'off' => 'Don’t send',
+        ],
+    ],
+
+    'toasts' => [
+        'saved' => 'Saved ✅',
+    ],
+
+    'owner' => [
+        'intro' => '🏠 Renting out or selling your own flat?
+
+Verify your number — and your listings on :brand will carry the mark “Owner · number verified”. Many people look for a home without agents, and this mark is visible right away: in the feed, on the map and on the card.
+
+How it works: tap “📱 Share my number” below — Telegram will pass your account’s number to the bot. If it matches the number in the listing, the mark appears by itself. We don’t store the number itself — only its hash (a digital fingerprint), to compare it with the numbers in listings.
+
+The mark is for owners who rent out or sell 1–2 of their own flats. If the number is in listings of 3 or more different flats, or it was marked as an agent’s number, we don’t set the mark.',
+        'declined' => 'OK, we won’t verify the number. To come back — /owner.',
+        'verified' => '✅ Number verified',
+        'no_listings' => 'There are no listings with this number yet. When one appears in one of the channels :brand reads, the mark will appear by itself — usually within a few minutes.',
+        'status' => '✅ Your number is verified',
+        'removed' => 'Number removed, the “number verified” mark is gone. Verify again — /owner.',
+        // spec — Q-BOT-008
+        'verified_with_listings' => 'Found listings with this number: :n. They already carry the mark “Owner · number verified”.',
+        // spec — Q-BOT-008
+        'refused_realtor' => 'This number is marked as an agent’s, so we don’t set the owner mark. If this is a mistake, write to support: /help.',
+        // spec — Q-BOT-008
+        'refused_many_flats' => 'This number is in listings of 3 or more different flats, so we don’t set the owner mark. If this is a mistake, write to support: /help.',
+        // spec — Q-BOT-008
+        'not_own_contact' => 'This is not your number. Tap “📱 Share my number” below — Telegram will pass your account’s number.',
+        'share_number' => '📱 Share my number',
+        'cancel' => 'Cancel',
+        'remove' => '🗑 Remove the number',
+    ],
+
+    'privacy' => [
+        'text' => '🔒 Privacy
+
+What the bot stores about you: your Telegram ID, language and settings, radars (saved search conditions), favorites, the marks under cards, which listings you opened in the app and which cards you already received, where you came from (the tag in the link to the bot and, if you came from the site, the visit number) and an action log — what you tapped in the bot and the app and when, without texts (kept for 180 days). The bot doesn’t store your name or contacts. A phone — only if you verify it yourself as the owner of a listing (/owner): then we store not the number itself but its hash and the date of verification, to put the mark “Owner · number verified” on your listings. Remove it — there, with the “Remove the number” button, or by deleting all your data. To protect the “Already rented” and “Agent” votes and the reports from abuse we store three marks of your Telegram profile — whether you have Premium, a username and a profile photo (not the name or photo themselves), and estimate the age of the account from the Telegram ID.
+
+The Google Gemini neural network parses your requests as phrases and voice (the bot doesn’t keep the messages or the voice), and also the texts of listings: it extracts the price, district and other fields and translates them into other languages. We hide phone numbers and usernames before sending anything to Gemini.
+
+Location — only if you tap “Detect by location” or “Where am I” on the map yourself: the city is chosen and the point is drawn right in the app, the coordinates are neither sent to the bot nor stored.
+
+Why: to send matching listings, show the feed and understand what works in the service and what doesn’t. We don’t sell data. For statistics we use PostHog (servers in the EU): the action log goes there under a random number — without your Telegram ID, name or phone — and from the app every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, this number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.
+
+Support: what you write to the support bot is seen by the :brand team — it is an ordinary Telegram conversation, and your Telegram name is visible in it. The bot keeps which message came from whom (90 days) so that the answer reaches you, and the conversation texts without phones and usernames — only until it ends. Gemini transcribes voice messages (the bot doesn’t keep the audio), and if you write or speak in a language other than Russian, it translates your messages for the team and the answers for you. When the conversation ends, Gemini writes a short summary without the name or phone (what the question was and what was answered): we keep it for a year for statistics and the list of frequent questions, and erase the texts.
+
+To authors of listings: listings — text, photos and phone — are taken from open Telegram channels, and each has a link to the original. If you don’t want your listing or number shown here, send the link to the post or the number to :support or to :email: we’ll remove the listing from the feed, the map, the site and the alerts, and the bot will change cards it already sent to “Listing withdrawn”. Withdrawn listings (rented, sold, deleted) are kept for 90 days, then we erase the phone, text and photos — the price, district and area stay for statistics. Map — © OpenStreetMap contributors.
+
+You can delete everything about you with the button below: from the bot’s database — at once; in the database backups (on the server and on our computer) the data stays for about two more weeks, then the copies erase themselves.',
+        'delete_button' => '🗑 Delete my data',
+        // spec — Q-BOT-001
+        'delete_confirm' => 'Delete all your data? Radars, favorites, settings and marks will be erased and cannot be restored.',
+        // spec — Q-BOT-001
+        'deleted' => 'Done: your data is deleted. To start again — /start.',
+    ],
+
+    'digest' => [
+        // spec — Q-BOT-003
+        'header' => '📬 Digest: :n',
+        // spec — Q-BOT-003
+        'header_morning' => '📬 Morning digest: :n — everything that appeared overnight',
+        // spec — Q-BOT-003
+        'row' => ':i. :title · :time',
+        // spec — Q-BOT-003
+        'more' => 'And :n more — in the app.',
+    ],
+
+    'buttons' => [
+        'open_app' => '📱 Open :brand',
+        'radar_on' => '📡 Turn on radar',
+        'open_flat' => '🏠 Open the flat',
+        'open_application' => '📱 Open the app',
+        'write_support' => '✉️ Write to support',
+        'lang_ru' => '🇷🇺 Русский',
+        'lang_uz' => '🇺🇿 Oʻzbekcha',
+        'lang_en' => '🇬🇧 English',
+        'back' => '◀️ Back',
+        'new_radar' => '➕ New radar',
+    ],
+
+];

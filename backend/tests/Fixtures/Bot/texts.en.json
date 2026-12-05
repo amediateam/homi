@@ -1,0 +1,306 @@
+{
+  "texts": {
+    "TXT-BOT-005": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.commands.start"
+            }
+          ],
+          "text": "Start"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.app"
+            }
+          ],
+          "text": "Open the app"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.new"
+            }
+          ],
+          "text": "New radar"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.subs"
+            }
+          ],
+          "text": "Radar"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.fav"
+            }
+          ],
+          "text": "Favorites"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.settings"
+            }
+          ],
+          "text": "Settings"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.owner"
+            }
+          ],
+          "text": "I’m the owner: verify my number"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.help"
+            }
+          ],
+          "text": "Help and contact"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.privacy"
+            }
+          ],
+          "text": "Privacy"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.ping"
+            }
+          ],
+          "text": "Connection check"
+        }
+      ]
+    },
+    "TXT-BOT-001": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.profile.description"
+            }
+          ],
+          "text": "🇷🇺 RU · Жильё из Telegram-каналов Узбекистана: без повторов, с картой и радаром.\n\n🇺🇿 UZ · Telegram-kanallardan uy-joy: takrorlarsiz, xarita va radar bilan.\n\n🇬🇧 EN · Homes from Uzbekistan's Telegram channels in one feed: no duplicates, with a map and a radar for new ones.\n\nНажмите «Запустить» · «Boshlash»ni bosing · Tap “Start”\n\n💬 @homi_support_test\n🌐 homi.test"
+        }
+      ]
+    },
+    "TXT-BOT-007": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.welcome.intro",
+              "params": {
+                "cities": "Tashkent, Tashkent Region, Andijan, Namangan, Kokand, Fergana"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.welcome.counters",
+              "params": {
+                "active": "18,662",
+                "new": "1,053"
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.welcome.heading"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.welcome.body"
+            }
+          ],
+          "text": "👋 Hi! HOMI gathers home listings from Telegram channels in one place: Tashkent, Tashkent Region, Andijan, Namangan, Kokand, Fergana.\nActive right now: 18,662, new in the last 24 hours: 1,053.\n\nWhy it beats the channels\n• all channels in one feed — no scrolling through dozens of chats\n• filters: city, district, price, rooms, no agents\n• a tidy card instead of a wall of text: price, district, floor, area, photos\n• reposts merged: one flat listed by five agents is one card\n• see if it’s cheaper or pricier than usual for the district, and where it is on the map\n• 📡 radar: checks the channels for you and sends matching new listings to the chat right away\n\nBrowse everything in the app — and here in the chat the radar sends matching new listings as soon as they appear. The radar watches the channels for you.\n\nYou can turn on a radar here too: tap the button or type what you’re looking for, e.g. “2-room flat in Yunusobod up to $600”."
+        }
+      ]
+    },
+    "TXT-BOT-074": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.settings.panel.title"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.quiet",
+              "params": {
+                "value": {
+                  "key": "bot.settings.panel.quiet_off"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.digest",
+              "params": {
+                "value": "09:00, 19:00"
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.language",
+              "params": {
+                "value": {
+                  "key": "bot.buttons.lang_en"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.currency",
+              "params": {
+                "value": {
+                  "key": "bot.settings.currency.usd"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.news",
+              "params": {
+                "value": {
+                  "key": "bot.settings.news.on"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.timezone"
+            }
+          ],
+          "text": "⚙️ Settings\n\n🌙 Quiet hours: off. No cards are sent during this time; everything that appeared overnight comes as one digest in the morning.\n\n📬 Digests: 09:00, 19:00 — for radars in “digest” mode (switch it in /subs → radar).\n\n🌐 Language: 🇬🇧 English\n\n💱 Currency: Dollars, $\n\n📰 Service news: Send\n\nTimes are in Asia/Tashkent."
+        }
+      ]
+    },
+    "TXT-BOT-075": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.toasts.saved"
+            }
+          ],
+          "text": "Saved ✅"
+        }
+      ]
+    }
+  },
+  "buttons": {
+    "BTN-001": [
+      {
+        "key": "bot.buttons.open_app",
+        "text": "📱 Open HOMI"
+      }
+    ],
+    "BTN-002": [
+      {
+        "key": "bot.buttons.radar_on",
+        "text": "📡 Turn on radar"
+      }
+    ],
+    "BTN-067": [
+      {
+        "key": "bot.settings.headers.quiet",
+        "text": "🌙 Quiet hours"
+      },
+      {
+        "key": "bot.settings.headers.digest",
+        "text": "📬 Digest times"
+      },
+      {
+        "key": "bot.settings.headers.language",
+        "text": "🌐 Language"
+      },
+      {
+        "key": "bot.settings.headers.currency",
+        "text": "💱 Currency"
+      },
+      {
+        "key": "bot.settings.headers.news",
+        "text": "📰 Service news"
+      }
+    ],
+    "BTN-068": [
+      {
+        "key": "bot.settings.quiet.off",
+        "text": "off"
+      }
+    ],
+    "BTN-069": [
+      {
+        "key": "bot.settings.digest.and",
+        "params": {
+          "first": "09:00",
+          "second": "19:00"
+        },
+        "text": "09:00 and 19:00"
+      }
+    ],
+    "BTN-071": [
+      {
+        "key": "bot.settings.currency.usd",
+        "text": "Dollars, $"
+      },
+      {
+        "key": "bot.settings.currency.uzs",
+        "text": "Soʻm"
+      }
+    ],
+    "BTN-072": [
+      {
+        "key": "bot.settings.news.on",
+        "text": "Send"
+      },
+      {
+        "key": "bot.settings.news.off",
+        "text": "Don’t send"
+      }
+    ],
+    "BTN-070": [
+      {
+        "key": "bot.buttons.lang_ru",
+        "text": "🇷🇺 Русский"
+      },
+      {
+        "key": "bot.buttons.lang_uz",
+        "text": "🇺🇿 Oʻzbekcha"
+      },
+      {
+        "key": "bot.buttons.lang_en",
+        "text": "🇬🇧 English"
+      }
+    ]
+  }
+}

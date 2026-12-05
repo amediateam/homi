@@ -1,0 +1,30 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Bot behaviour (WP-51 …)
+|--------------------------------------------------------------------------
+|
+| `limits` — the per-user limits of the update router (SEC-REQ-010, WP-51), fixed windows keyed by the internal user
+| id, never a Telegram id:
+| - `interactive_per_minute`: commands, callbacks, contacts and other messages;
+| - `free_text_per_hour`: plain text; `voice_per_hour`: voice messages;
+| - `silent_after_per_minute`: every update of the user; from this one on nothing at all is sent until the minute ends.
+| Over a limit the update is dropped; the first drop of a window gets `bot.common.slow_down` (a toast for a callback),
+| later drops of a callback a silent answer only.
+|
+| The `devNNN` convention (DEC-36): a behaviour change of the migration audit (`DEV-NNN`) that is built but stays off
+| until the product owner switches it on is one boolean here, named after its item in lower case — `dev010` for
+| DEV-010 — default `false`, documented by the package that builds it (for example WP-53). A decision that turned an
+| item into a fix (DEC-52 … DEC-54) gets no flag. This package adds none.
+|
+*/
+
+return [
+    'limits' => [
+        'interactive_per_minute' => 30,
+        'free_text_per_hour' => 30,
+        'voice_per_hour' => 10,
+        'silent_after_per_minute' => 100,
+    ],
+];

@@ -11,6 +11,9 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Arch">
+            <directory>tests/Arch</directory>
+        </testsuite>
         <testsuite name="Pgsql">
             <directory>tests/Pgsql</directory>
         </testsuite>
@@ -50,6 +53,9 @@
         <env name="TELEGRAM_WEBHOOK_SECRET_ROTATED_AT" value=""/>
         <env name="TELEGRAM_UPDATES_ENCRYPTION_KEY" value="base64:aG9taS10ZXN0LWxlZGdlci1rZXktbm90LXNlY3JldCE="/>
         <env name="PHONE_HMAC_PEPPER" value="homi-test-phone-pepper-not-a-secret-0123456789"/>
+        <!-- The brand layer of WP-51 (`config/brand.php`), synthetic: the Mini App's address and the support contact. -->
+        <env name="TELEGRAM_MINIAPP_URL" value="https://app.homi.test/"/>
+        <env name="TELEGRAM_SUPPORT_USERNAME" value="homi_support_test"/>
         <!-- Stub mode of the native methods off, whatever the local .env says for `make e2e`; a test turns it on. -->
         <env name="SOURCES_NATIVE_STUBS" value="false"/>
         <!-- The access gate lets everyone in, as on the servers (DEC-43); the gate's own tests set the mode they test. -->
