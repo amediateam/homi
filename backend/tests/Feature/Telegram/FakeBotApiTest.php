@@ -17,7 +17,7 @@ use Tests\Support\Telegram\FakeBotApi;
  * WP-50, "Unit — client and kit" rows 11 and 12 (created under Feature: the kit needs the HTTP fake): `FakeBotApi`
  * answers the Bot API for every later bot test, records `[method, params]` and validates each call that carries a
  * text, a caption or a keyboard the way Telegram would refuse it — a refused call is answered `400 Bad Request:
- * FakeBotApi: …`, so the client throws `BadRequest` with that reason, and `violations()` keeps it.
+ * FakeBotApi refused …`, so the client throws `BadRequest` with that reason, and `violations()` keeps it.
  */
 
 beforeEach(function (): void {
@@ -48,8 +48,18 @@ it('rejects each call Telegram would refuse, with a clear message', function (st
 })->with([
     'a 65-byte callback_data' => ['sendMessage', ['chat_id' => 1, 'text' => 'x', 'reply_markup' => ['inline_keyboard' => [[['text' => 'Go', 'callback_data' => str_repeat('a', 65)]]]]], 'callback_data is 65 bytes'],
     'a 64-byte callback_data of Cyrillic letters' => ['editMessageReplyMarkup', ['chat_id' => 1, 'message_id' => 2, 'reply_markup' => ['inline_keyboard' => [[['text' => 'Go', 'callback_data' => str_repeat('я', 33)]]]]], 'callback_data is 66 bytes'],
-    'a 4 097-character text' => ['sendMessage', ['chat_id' => 1, 'text' => str_repeat('a', 4097)], 'text is 4097 characters'],
-    'a 1 025-character caption' => ['sendPhoto', ['chat_id' => 1, 'photo' => 'file-id', 'caption' => str_repeat('a', 1025)], 'caption is 1025 characters'],
+    'a 4 097-character text' => ['sendMessage', ['chat_id' => 1, 'text' => str_repeat('a', 4097)], 'text is 4097 UTF-16 code units'],
+    'a text of 2 049 emoji, 4 098 UTF-16 code units' => ['sendMessage', ['chat_id' => 1, 'text' => str_repeat('😀', 2049)], 'text is 4098 UTF-16 code units'],
+    'an empty text' => ['sendMessage', ['chat_id' => 1, 'text' => ''], 'text is empty'],
+    'a 201-character callback answer' => ['answerCallbackQuery', ['callback_query_id' => 'q', 'text' => str_repeat('a', 201)], 'text is 201 UTF-16 code units (at most 200)'],
+    '101 commands' => ['setMyCommands', ['commands' => array_map(fn (int $i): array => ['command' => "c{$i}", 'description' => 'd'], range(1, 101))], '101 commands (at most 100)'],
+    'a command with a capital letter' => ['setMyCommands', ['commands' => [['command' => 'Start', 'description' => 'Start']]], 'the command Start is not 1 to 32 characters of a-z 0-9 _'],
+    'a 33-character command' => ['setMyCommands', ['commands' => [['command' => str_repeat('a', 33), 'description' => 'x']]], 'is not 1 to 32 characters'],
+    'a 257-character command description' => ['setMyCommands', ['commands' => [['command' => 'start', 'description' => str_repeat('a', 257)]]], 'the description of start is 257 characters (1 to 256)'],
+    'an empty command description' => ['setMyCommands', ['commands' => [['command' => 'start', 'description' => '']]], 'the description of start is 0 characters (1 to 256)'],
+    'a 513-character bot description' => ['setMyDescription', ['description' => str_repeat('a', 513)], 'description is 513 characters (at most 512)'],
+    'a 121-character short description' => ['setMyShortDescription', ['short_description' => str_repeat('a', 121)], 'short_description is 121 characters (at most 120)'],
+    'a 1 025-character caption' => ['sendPhoto', ['chat_id' => 1, 'photo' => 'file-id', 'caption' => str_repeat('a', 1025)], 'caption is 1025 UTF-16 code units'],
     '<script>' => ['sendMessage', ['chat_id' => 1, 'text' => 'Hi <script>x</script>', 'parse_mode' => 'HTML'], 'the tag <script> is not allowed'],
     'an unclosed <b>' => ['editMessageText', ['chat_id' => 1, 'message_id' => 2, 'text' => '<b>bold', 'parse_mode' => 'HTML'], 'the tag <b> is not closed'],
     'crossed tags' => ['sendMessage', ['chat_id' => 1, 'text' => '<b><i>x</b></i>', 'parse_mode' => 'HTML'], '</b> closes <i>'],
@@ -61,13 +71,13 @@ it('rejects each call Telegram would refuse, with a clear message', function (st
     'a media group of one' => ['sendMediaGroup', ['chat_id' => 1, 'media' => [['type' => 'photo', 'media' => 'a']]], 'a media group has 1 items'],
     'a media group of eleven' => ['sendMediaGroup', ['chat_id' => 1, 'media' => array_fill(0, 11, ['type' => 'photo', 'media' => 'a'])], 'a media group has 11 items'],
     'a caption in a media group with bad HTML' => ['sendMediaGroup', ['chat_id' => 1, 'media' => [['type' => 'photo', 'media' => 'a', 'caption' => '<u>x', 'parse_mode' => 'HTML'], ['type' => 'photo', 'media' => 'b']]], 'the tag <u> is not closed'],
-    'a long caption in editMessageMedia' => ['editMessageMedia', ['chat_id' => 1, 'message_id' => 2, 'media' => ['type' => 'photo', 'media' => 'a', 'caption' => str_repeat('a', 1025)]], 'caption is 1025 characters'],
+    'a long caption in editMessageMedia' => ['editMessageMedia', ['chat_id' => 1, 'message_id' => 2, 'media' => ['type' => 'photo', 'media' => 'a', 'caption' => str_repeat('a', 1025)]], 'caption is 1025 UTF-16 code units'],
     'a tg:// button on sendVenue' => ['sendVenue', ['chat_id' => 1, 'latitude' => 41.3, 'longitude' => 69.2, 'title' => 'x', 'address' => 'y', 'reply_markup' => ['inline_keyboard' => [[['text' => 'Go', 'url' => 'tg://resolve']]]]], 'url is not https'],
 ]);
 
 it('lets a valid call through: entities, allowed tags, an expandable blockquote, a style and https buttons', function (): void {
     $text = '<b>2</b> <i>x</i> <u>u</u> <s>s</s> <tg-spoiler>s</tg-spoiler> <span class="tg-spoiler">s</span> <a href="https://homi.uz/l/1">link</a> '
-        .'<code>c</code> <pre><code class="language-php">p</code></pre> <blockquote expandable>q</blockquote> &lt;&gt;&amp;&quot;&#39;';
+        .'<code>c</code> <pre><code class="language-php">p</code></pre> <blockquote expandable>q</blockquote> <tg-time unix="1790000000" format="wDT">t</tg-time> &lt;&gt;&amp;&quot;&#39;';
 
     $this->bot->sendMessage([
         'chat_id' => 10_000_001,
@@ -170,4 +180,13 @@ it('records downloads and never the token', function (): void {
 
 it('fails a test that makes a real HTTP request (preventStrayRequests)', function (): void {
     expect(fn () => Http::get('https://example.invalid/'))->toThrow(StrayRequestException::class);
+});
+
+it('lets a text of exactly 4 096 UTF-16 code units and a valid command list through', function (): void {
+    $this->bot->sendMessage(['chat_id' => 1, 'text' => str_repeat('😀', 2048)]);
+    $this->bot->answerCallbackQuery(['callback_query_id' => 'q', 'text' => str_repeat('a', 200)]);
+    $this->bot->setMyCommands(['commands' => [['command' => 'start', 'description' => 'Boshlash'], ['command' => 'my_radars_2', 'description' => str_repeat('a', 256)]]]);
+    $this->bot->setMyShortDescription(['short_description' => str_repeat('a', 120)]);
+
+    $this->api->assertNoViolations();
 });

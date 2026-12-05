@@ -4,6 +4,7 @@ use App\Console\Commands\Telegram\WebhookCommand;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\EnvOverride;
 use Tests\Support\Telegram\FakeBotApi;
 
 /*
@@ -210,3 +211,76 @@ it('refuses an unknown action without a request', function (): void {
         ->and($output)->toContain('set, info or delete');
     $this->api->assertNothingSent();
 });
+
+it('runs only where both the environment and app.env are exactly local or testing', function (string $environment, string $appEnv): void {
+    app()['env'] = $environment;
+    config(['app.env' => $appEnv]);
+
+    [$code, $output] = webhookCommand(['action' => 'delete']);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain(WebhookCommand::REFUSAL);
+    $this->api->assertNothingSent();
+})->with([
+    'APP_ENV=Production' => ['Production', 'Production'],
+    'prod' => ['prod', 'prod'],
+    'stage' => ['stage', 'stage'],
+    'staging2' => ['staging2', 'staging2'],
+    'blank' => ['', ''],
+    'LOCAL' => ['LOCAL', 'LOCAL'],
+    '--env=local on a server: environment local, app.env production' => ['local', 'production'],
+    'environment testing, app.env staging' => ['testing', 'staging'],
+    'environment production, app.env local' => ['production', 'local'],
+]);
+
+it('runs where both are local, or both are testing', function (string $environment): void {
+    app()['env'] = $environment;
+    config(['app.env' => $environment]);
+
+    [$code] = webhookCommand(['action' => 'delete']);
+
+    expect($code)->toBe(0)
+        ->and($this->api->methods())->toBe(['deleteWebhook']);
+})->with(['local', 'testing']);
+
+it('refuses set to a URL with userinfo or an encoded host, and never prints them', function (string $url): void {
+    config(['telegram.webhook.url' => $url]);
+
+    [$code, $output] = webhookCommand(['action' => 'set']);
+
+    expect($code)->toBe(1)
+        ->and($output)->not->toContain('hunter2')
+        ->and($output)->not->toContain('%2E');
+    $this->api->assertNothingSent();
+})->with([
+    'user and password' => ['https://dev:hunter2@hook.example.dev/telegram/webhook'],
+    'a user' => ['https://hunter2@hook.example.dev/telegram/webhook'],
+    'a percent-encoded server host' => ['https://hook%2Ehomi%2Euz/telegram/webhook'],
+]);
+
+it('scrubs the URL it prints after set', function (): void {
+    config(['telegram.webhook.url' => 'https://hook.example.dev/telegram/webhook?leak='.COMMAND_SECRET]);
+
+    [$code, $output] = webhookCommand(['action' => 'set']);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('https://hook.example.dev/telegram/webhook?leak=***');
+    assertNoSecretIn($output);
+});
+
+it('reads TELEGRAM_WEBHOOK_MAX_CONNECTIONS within 1 to 100, else 40', function (?string $raw, int $expected): void {
+    $config = EnvOverride::with('TELEGRAM_WEBHOOK_MAX_CONNECTIONS', $raw, fn (): array => require config_path('telegram.php'));
+
+    expect($config['webhook']['max_connections'])->toBe($expected);
+})->with([
+    'unset' => [null, 40],
+    'blank' => ['', 40],
+    'not a number' => ['many', 40],
+    'a fraction' => ['40.5', 40],
+    'zero' => ['0', 40],
+    'negative' => ['-5', 40],
+    'above 100' => ['101', 40],
+    'one' => ['1', 1],
+    'one hundred' => ['100', 100],
+    'in range' => ['55', 55],
+]);

@@ -15,10 +15,13 @@ final class TooManyRequests extends TelegramException
     /** The wait when Telegram names none: long, so a sender errs on the slow side. */
     public const int DEFAULT_RETRY_AFTER = 30;
 
-    /** Seconds to wait before the next call: `parameters.retry_after`, at least 1, else `DEFAULT_RETRY_AFTER`. */
+    /**
+     * Seconds to wait before the next call: `parameters.retry_after` between 1 and `MAX_RETRY_AFTER` (an hour), else
+     * `DEFAULT_RETRY_AFTER`.
+     */
     public function retryAfter(): int
     {
-        return $this->retryAfter === null ? self::DEFAULT_RETRY_AFTER : max(1, $this->retryAfter);
+        return parent::retryAfter() ?? self::DEFAULT_RETRY_AFTER;
     }
 
     /** Whether an interactive reply may wait for it: `retryAfter()` is within `telegram.http.max_retry_after`. */

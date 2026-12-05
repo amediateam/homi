@@ -8,13 +8,22 @@ answers nothing yet: updates are stored and completed without any effect until W
 
 ## Bot API version
 
-> **To confirm against core.telegram.org before the deploy.** The implementer could not open the Bot API documentation.
-> The method table, the error descriptions of the exception table, the HTML tags `FakeBotApi` allows and the limits
-> (4 096 characters of text, 1 024 of caption, 64 bytes of `callback_data`, 2 to 10 media in a group) were written
-> against the Bot API 9.x series as the implementer knew it and the WP-50 specification. The WP-43 code names Bot API
-> 10.5 for `savePreparedInlineMessage`. Not verified: the `style` field of inline buttons and the `expandable`
-> attribute of `<blockquote>` (`04` §1 names them as Bot API 9.x features). Record the checked version and the date
-> here and in the PR when it is done.
+Checked against core.telegram.org on 2026-12-05: **Bot API 10.5** (2026-11-22).
+
+- **Buttons.** `InlineKeyboardButton` and `KeyboardButton` carry `style` since 9.4 (`danger`, `success`, `primary`).
+  `InlineKeyboardButton.url` accepts "HTTP or tg:// URL"; `FakeBotApi` refusing anything but `https` is HOMI's own
+  rule, not Telegram's.
+- **HTML tags** (`parse_mode: HTML`): `b strong i em u ins s strike del span.tg-spoiler tg-spoiler a tg-emoji tg-time
+  code pre blockquote`, and `<blockquote expandable>`.
+- **Limits.** Message text 1 to 4 096 characters after entity parsing; caption 0 to 1 024; `callback_data` 1 to 64
+  bytes; `answerCallbackQuery` text 0 to 200; `setMyCommands` at most 100 commands, a command 1 to 32 characters of
+  `a-z 0-9 _`, its description 1 to 256; `setMyDescription` 0 to 512; `setMyShortDescription` 0 to 120;
+  `sendMediaGroup` 2 to 10 items. Entity offsets and lengths are in UTF-16 code units; the pages do not say which unit
+  the text limits count, so `FakeBotApi` counts UTF-16 code units (never more lenient than code points).
+- **Webhook.** `secret_token` 1 to 256 characters of `A-Z a-z 0-9 _ -` (HOMI requires at least 32); `max_connections`
+  1 to 100, default 40; an omitted `allowed_updates` keeps the previous setting. `WebhookInfo` fields: `url`,
+  `has_custom_certificate`, `pending_update_count`, `ip_address`, `last_error_date`, `last_error_message`,
+  `last_synchronization_error_date`, `max_connections`, `allowed_updates`.
 
 ## Request path
 
@@ -120,7 +129,7 @@ All in `backend/.env` of each environment, values only in the password manager; 
 | `TELEGRAM_UPDATES_ENCRYPTION_KEY` | `base64:` + 32 random bytes (`php artisan key:generate --show`); blank = every stored type answers 5xx |
 | `TELEGRAM_UPDATES_RETENTION_DAYS` | blank = 14 |
 | `PHONE_HMAC_PEPPER` | at least 32 random bytes, never changed once hashes are stored; blank or short = every stored type answers 5xx |
-| `TELEGRAM_WEBHOOK_MAX_CONNECTIONS` | blank = 40 |
+| `TELEGRAM_WEBHOOK_MAX_CONNECTIONS` | 1 to 100; blank, not a whole number or outside the range = 40 |
 | `TELEGRAM_API_BASE_URL`, `TELEGRAM_HTTP_TIMEOUT`, `TELEGRAM_HTTP_CONNECT_TIMEOUT` | the client; blank = `https://api.telegram.org`, 15 s, 5 s |
 
 The metrics driver has no env key: `redis` everywhere except `APP_ENV=testing` (`array`).
@@ -133,14 +142,26 @@ The metrics driver has no env key: `redis` everywhere except `APP_ENV=testing` (
   `{base_url}/bot<token>/<method>` (multipart when files are given, nested values as JSON) and returns `result`.
   `downloadFile(string $filePath): string` reads `{base_url}/file/bot<token>/<path>`; a path that is not relative
   letters, digits, `_ . - /` is refused before any request.
-- **Retries.** `telegram.http.retries` (2) more attempts after a connection error or a `5xx`, 200 ms × the attempt
-  apart. Never after a `429` and never a sleep on one: `telegram.http.max_retry_after` (5 s) is the longest wait an
-  interactive reply may take (`TooManyRequests::fitsInteractiveWait()`); bulk senders release their job (WP-57).
-  `withoutRetries()` sends once (the share of WP-43).
+- **Body.** Encoded before the first attempt (`{}` without parameters): a value JSON cannot hold (invalid UTF-8) is
+  an `InvalidArgumentException` naming the method only; nothing is sent and nothing is counted.
+- **Retries.** At most `telegram.http.retries` (2) more attempts, and only while the time since the first attempt,
+  the wait and a whole request timeout fit `telegram.http.retry_budget` (20 s, below a job's 25 s); a slow first
+  failure is therefore not retried.
+  - A connection error or a `5xx` is retried, 200 ms × the attempt apart, only for a method that is safe to repeat:
+    names starting with `get`, `set`, `delete` or `edit`, and `downloadFile`. Any other method (`send…`, `forward…`,
+    `copy…`, `answer…`, `pin…`, `stop…`, …) may have reached the chat already and is sent once.
+  - A `429` of any method (Telegram refused it, nothing was done) is retried after its `retry_after` when that is at
+    most `telegram.http.max_retry_after` (5 s) and fits the budget; otherwise `TooManyRequests` is thrown at once,
+    with no sleep. `retry_after` is capped at 3 600 s; an interactive reply decides with
+    `TooManyRequests::fitsInteractiveWait()`, bulk senders release their job (WP-57).
+  - `withoutRetries()` sends once (the share of WP-43, and every bulk sender).
 - **Token.** Read from the configuration at each call; never a property, never in a serialised job (`TelegramClient`
   and `TelegramBot` serialise to nothing and resolve again). A blank or malformed token and a Bot API address that is
   not a bare `https` origin fail closed before anything is sent. Every message is scrubbed: token-shaped text, the
-  configured token and webhook secrets, and every run of seven or more digits. A transport failure names its class
+  configured token and webhook secrets (also URL-encoded, `%3A` in either case), and every run of seven or more
+  digits. A Telegram description is kept only up to its second colon (`Bad Request: can't parse entities: …` keeps
+  `Bad Request: can't parse entities`): what follows quotes the request. The exception class is still chosen from
+  the whole description. A transport failure names its class
   and the address with `/bot***`, never the HTTP client's message, and is never chained. Telescope keeps no Bot API
   request; Pulse groups its address without the token.
 - `TelegramBot` (singleton) wraps the methods below with typed answers; parameters are arrays shaped as the Bot API
@@ -195,12 +216,14 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 
 ### `telegram:webhook {set|info|delete} {--drop-pending}`
 
-For a developer's **own dev bot** only. Under `staging` and `production` every action exits 1 with "Webhooks of
-staging and production are set by the production track from the server (the first developer approves)." before the
-client is built.
+For a developer's **own dev bot** only. It runs only when both the application's environment and `app.env` are
+exactly `local` or `testing` (an allow-list: `Production`, `prod`, `staging2`, or `--env=local` on a server whose
+`APP_ENV` says otherwise, are refused). Anywhere else every action exits 1 with "Webhooks of staging and production
+are set by the production track from the server (the first developer approves)." before the client is built.
 
-- `set` refuses (exit 1) a blank secret, a secret the webhook would refuse, a URL that is not `https`, and a URL whose
-  host is in `telegram.webhook.protected_hosts` (`hook.homi.uz`, `hook.staging.homi.uz`). A `.loc` host gets a warning
+- `set` refuses (exit 1) a blank secret, a secret the webhook would refuse, a URL that is not `https`, a URL with a
+  user or password or a `%` in its host, and a URL whose host, lowercased, is in `telegram.webhook.protected_hosts`
+  (`hook.homi.uz`, `hook.staging.homi.uz`). The URL it prints is scrubbed. A `.loc` host gets a warning
   (Telegram cannot reach it) and the call is sent. It sends `setWebhook` with `url`, `secret_token`,
   `allowed_updates` (`message`, `callback_query`, `my_chat_member`), `max_connections` and `drop_pending_updates` =
   `--drop-pending`.
@@ -217,7 +240,7 @@ production (`onOneServer`, `withoutOverlapping`).
 
 | Check | Passes when | Fails with |
 | ----- | ----------- | ---------- |
-| `token` | `getMe` answers | `token_invalid` (`401`/`404`), `unreachable`, `not_configured` |
+| `token` | `getMe` answers | `token_invalid` (`401`/`404`), `unreachable`, `not_configured`, `error_<label>` (any other Bot API error; `<label>` is its metric result: `429`, `400` or `403`) |
 | `username` | `getMe.username` equals `TELEGRAM_BOT_USERNAME` (case-insensitive) | `mismatch` |
 | `url` | the webhook URL equals `TELEGRAM_WEBHOOK_URL` | `not_set`, `mismatch` |
 | `allowed_updates` | the webhook's update types equal the three configured ones (any order) | `default` (none set), `mismatch` |
@@ -248,7 +271,7 @@ Telegram retries them with the new one.
 The kit is `backend/tests/Support/Telegram/`: `UpdateFactory` (synthetic updates posted with the test secret to
 `hook.homi.test`) and `FakeBotApi` (`FakeBotApi::install()` answers the Bot API through `Http::fake()`, records
 `[method, params]` without the address, validates texts, captions, HTML, keyboards and media groups and answers a
-violation with `400 Bad Request: FakeBotApi: <reason>`; programmable answers `ok`, `tooManyRequests`, `blocked`,
+violation with `400 Bad Request: FakeBotApi refused <reasons>`; programmable answers `ok`, `tooManyRequests`, `blocked`,
 `notModified`, `unauthorized`, `serverError`, `connectionFailure`, `error`, `file`). `tests/TestCase.php` calls
 `Http::preventStrayRequests()`, so no test reaches Telegram. No real token or secret is used anywhere.
 

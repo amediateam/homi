@@ -19,14 +19,21 @@ use PHPUnit\Framework\Assert;
  * `[method, params]` — never the address, so never the token — and validates the calls that carry a text, a caption or
  * a keyboard (`VALIDATED`) as Telegram would refuse them:
  *
- * - `text` at most 4 096 and `caption` at most 1 024 characters, counted after the HTML is parsed;
+ * - `text` 1 to 4 096 and `caption` at most 1 024, counted after the HTML is parsed, in UTF-16 code units (the Bot
+ *   API counts "characters" without naming the unit; its entity offsets are UTF-16, and UTF-16 is never more lenient
+ *   than code points);
  * - with `parse_mode: HTML`: only the tags Telegram allows, well nested and closed, no bare `<`, `>` or `&`;
- * - `callback_data` at most 64 bytes; `url` and `web_app.url` buttons `https`;
- * - a media group of two to ten items, each caption by the same rules.
+ * - `callback_data` 1 to 64 bytes; `url` and `web_app.url` buttons `https` — HOMI's own rule: the Bot API also takes
+ *   `http` and `tg://` in a `url` button;
+ * - a media group of two to ten items, each caption by the same rules;
+ * - `answerCallbackQuery`: `text` at most 200; `setMyCommands`: at most 100 commands, each 1 to 32 characters of
+ *   `a-z 0-9 _` with a description of 1 to 256; `setMyDescription` at most 512 and `setMyShortDescription` at most
+ *   120 characters.
  *
- * A refused call is answered `400 Bad Request: FakeBotApi: <reason>`, so the client throws `BadRequest` naming the
+ * A refused call is answered `400 Bad Request: FakeBotApi refused <reasons>` (no further colon: the client keeps a
+ * description only up to its second one), so the client throws `BadRequest` naming the
  * reason, and the reason is kept in `violations()` (`assertNoViolations()`). Without `parse_mode` the HTML rules are not
- * applied. The rules follow the WP-50 specification; they were not checked against the live Bot API.
+ * applied. The limits and tags are those of Bot API 10.5 (core.telegram.org, read 2026-12-05).
  *
  * Answers: `answer($method, ...$answers)` queues answers for the next calls of a method (`ok()`, `tooManyRequests()`,
  * `blocked()`, `notModified()`, `unauthorized()`, `serverError()`, `connectionFailure()`, `error()`, `file()`); after
@@ -45,7 +52,7 @@ final class FakeBotApi
     private const array TAGS = [
         'b' => [], 'strong' => [], 'i' => [], 'em' => [], 'u' => [], 'ins' => [], 's' => [], 'strike' => [], 'del' => [],
         'tg-spoiler' => [], 'span' => ['class'], 'a' => ['href'], 'tg-emoji' => ['emoji-id'], 'code' => ['class'],
-        'pre' => [], 'blockquote' => ['expandable'],
+        'pre' => [], 'blockquote' => ['expandable'], 'tg-time' => ['unix', 'format'],
     ];
 
     /** The multipart fields that carry JSON. */
@@ -235,12 +242,15 @@ final class FakeBotApi
      */
     public static function violationsOf(string $method, array $params): array
     {
+        $other = self::profileViolations($method, $params);
+
         if (! in_array($method, self::VALIDATED, true)) {
-            return [];
+            return $other;
         }
 
         $html = strcasecmp((string) ($params['parse_mode'] ?? ''), 'HTML') === 0;
         $found = [
+            ...(in_array($method, ['sendMessage', 'editMessageText'], true) && ($params['text'] ?? null) === '' ? ['text is empty'] : []),
             ...self::textViolations('text', $params['text'] ?? null, 4096, $html),
             ...self::textViolations('caption', $params['caption'] ?? null, 1024, $html),
             ...self::markupViolations($params['reply_markup'] ?? null),
@@ -276,7 +286,7 @@ final class FakeBotApi
         if ($refused !== []) {
             $this->violations = [...$this->violations, ...$refused];
 
-            return Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: FakeBotApi: '.implode('; ', $refused)], 400);
+            return Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: FakeBotApi refused '.str_replace(':', ' -', implode('; ', $refused))], 400);
         }
 
         return $this->respond($method, $this->next($method) ?? self::ok($this->defaultResult($method, $params)));
@@ -385,10 +395,60 @@ final class FakeBotApi
 
         $found = $html ? self::htmlViolations($field, $value) : [];
         $visible = $html ? html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8') : $value;
-        $length = mb_strlen($visible);
+        $length = self::utf16Length($visible);
 
         if ($length > $limit) {
-            $found[] = "{$field} is {$length} characters (at most {$limit})";
+            $found[] = "{$field} is {$length} UTF-16 code units (at most {$limit})";
+        }
+
+        return $found;
+    }
+
+    /** The length of a text in UTF-16 code units. */
+    private static function utf16Length(string $text): int
+    {
+        return intdiv(strlen((string) mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')), 2);
+    }
+
+    /**
+     * The rules of the methods without a message: the callback answer's text, the command list and the bot's
+     * descriptions.
+     *
+     * @param  array<string, mixed>  $params
+     * @return list<string>
+     */
+    private static function profileViolations(string $method, array $params): array
+    {
+        $found = [];
+        $long = fn (string $field, int $limit): ?string => is_string($params[$field] ?? null) && mb_strlen($params[$field]) > $limit
+            ? "{$field} is ".mb_strlen($params[$field])." characters (at most {$limit})"
+            : null;
+
+        if ($method === 'answerCallbackQuery') {
+            $found = self::textViolations('text', $params['text'] ?? null, 200, false);
+        } elseif ($method === 'setMyDescription') {
+            $found = array_values(array_filter([$long('description', 512)]));
+        } elseif ($method === 'setMyShortDescription') {
+            $found = array_values(array_filter([$long('short_description', 120)]));
+        } elseif ($method === 'setMyCommands') {
+            $commands = is_array($params['commands'] ?? null) ? $params['commands'] : [];
+
+            if (count($commands) > 100) {
+                $found[] = 'setMyCommands has '.count($commands).' commands (at most 100)';
+            }
+
+            foreach ($commands as $command) {
+                $name = is_array($command) ? (string) ($command['command'] ?? '') : '';
+                $description = is_array($command) ? (string) ($command['description'] ?? '') : '';
+
+                if (preg_match('/^[a-z0-9_]{1,32}$/D', $name) !== 1) {
+                    $found[] = "the command {$name} is not 1 to 32 characters of a-z 0-9 _";
+                }
+
+                if (mb_strlen($description) < 1 || mb_strlen($description) > 256) {
+                    $found[] = "the description of {$name} is ".mb_strlen($description).' characters (1 to 256)';
+                }
+            }
         }
 
         return $found;

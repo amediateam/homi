@@ -14,6 +14,8 @@
 
 $webhookUrl = env('TELEGRAM_WEBHOOK_URL');
 $webhookHost = is_string($webhookUrl) ? parse_url(trim($webhookUrl), PHP_URL_HOST) : null;
+$maxConnections = filter_var(env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+$maxConnections = is_int($maxConnections) ? $maxConnections : 40;
 
 return [
 
@@ -48,7 +50,9 @@ return [
         'secret_previous' => env('TELEGRAM_WEBHOOK_SECRET_PREVIOUS'),
         'secret_rotated_at' => env('TELEGRAM_WEBHOOK_SECRET_ROTATED_AT'),
         'secret_rotation_window' => 300,
-        'max_connections' => (int) env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS', 40),
+        // The `max_connections` of `setWebhook`: 1 to 100 (the Bot API's range); blank, not a whole number or outside it
+        // means Telegram's default, 40.
+        'max_connections' => $maxConnections,
         // The update types the bot subscribes to with `setWebhook`; the ledger ignores any other type (SEC-030).
         'allowed_updates' => [
             'message',
@@ -74,8 +78,12 @@ return [
         'connect_timeout' => (int) env('TELEGRAM_HTTP_CONNECT_TIMEOUT', 5),
         // Attempts after the first, on a connection error or a 5xx only (never on a 429).
         'retries' => 2,
-        // The longest `retry_after` of a 429 an interactive reply waits for; bulk senders release their job instead.
+        // The longest `retry_after` of a 429 the client (and an interactive reply) waits for; bulk senders send once and
+        // release their job instead.
         'max_retry_after' => 5,
+        // Seconds a call may take with its retries: a retry happens only when the time so far, its wait and a whole
+        // request timeout fit, so a call ends within the 25 s of a job.
+        'retry_budget' => 20,
     ],
 
     'queue' => 'telegram',

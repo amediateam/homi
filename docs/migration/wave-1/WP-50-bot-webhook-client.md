@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS (part A in #169; part B next) |
+| Status | WAITING (part A merged in #169, part B in #170; production track: migrations, keys, scheduler, `setWebhook`, the staging check) |
 | Depends on | WP-40, WP-43 (its minimal `TelegramClient` is moved and extended here) |
 | Size | about 4 000 changed lines, L. Above the 3 000-line guide: ship as two PRs, part A = steps 1–9 (webhook, ledger, privacy, prune), part B = steps 10–17 (client, commands, health, metrics, document). Production works after either part |
 | Behaviour reference | `04` §1 (row "Webhook" and the paragraph "Bot API features the bot depends on"), `04` §8 (BR-BOT-055, BR-BOT-081, BR-BOT-085, BR-BOT-094); `16` §4.2 and §4.9 (SEC-REQ-008 … SEC-REQ-010, SEC-REQ-013, SEC-REQ-034, SEC-REQ-036 … SEC-REQ-038, SEC-REQ-047, SEC-REQ-048; findings SEC-030, SEC-031); `11b` §2.3 rows 2 and 6; `HANDOFF.md` §4 T1; `.ai/agents/telegram-bot-engineer.md` rules 1–4; task files KV-TG-001 … KV-TG-005, KV-TG-059, KV-QA-003 |
@@ -674,6 +674,42 @@ Steps 2–9, with the env names merged first (#168). What differs from the desig
 - **Left for part B.** The counters of the ledger and the job, `RecordWebhookMetrics`, the client move and its
   exceptions, `FakeBotApi`, `TelegramBot`, both commands of the spec and the document.
 
+## As built (part B)
+
+Steps 10–16 as specified, with these differences:
+
+- **Retries.** At most two more attempts, all within `telegram.http.retry_budget` (20 s, below the job's 25 s): a
+  retry happens only when the time spent, the wait and a whole request timeout still fit, so only fast failures are
+  retried. A timeout, a connection error or a `5xx` is retried only for methods that are safe to repeat (`get*`,
+  `set*`, `delete*`, `edit*`, `downloadFile`); `send*`, `forward*`, `copy*`, `answer*` and the rest retry only a `429`,
+  which Telegram refused (security review L1: a timed-out `sendMessage` may have been delivered). A `429` is waited
+  out only when its `retry_after` is within `max_retry_after` (5 s) and the budget; else `TooManyRequests` is thrown at
+  once, and `retryAfter()` is capped at an hour.
+- **Request body.** Built before the first attempt: a value that cannot be encoded (invalid UTF-8) throws
+  `InvalidArgumentException` naming the method only, sends nothing and counts nothing.
+- **Messages.** A Telegram description is cut at its second `:` before the digit scrub (a "can't parse entities"
+  error quotes the message); the exception class is chosen from the whole text. The scrub also matches a token whose
+  `:` is URL-encoded and the URL-encoded forms of the configured secrets.
+- **`telegram:webhook`** runs only where both `environment()` and `app.env` are `local` or `testing` (an allow-list,
+  security review M1: `Production`, `prod` or `--env=local` on a server passed the spec's deny-list). `set` refuses a
+  URL with userinfo or an encoded host, compares the lowercased host with the protected ones, and prints the URL
+  scrubbed.
+- **Metrics.** `telegram_updates_processed_total` counts `done`/`ignored` only when this run's done write moved the
+  row, and `failed` only when `failed()` marked it; an update type outside the Bot API list is labelled `other`, and
+  `ignored` also counts the types outside `allowed_updates`. Label names and values that look like ids are refused.
+  The driver follows `APP_ENV` (array under `testing`, else Redis), with no env key.
+- **Health.** `stuck` also counts a row still `received` ten minutes after it arrived or was re-armed; a failing
+  `getWebhookInfo` reports `error_<status>`. Output names checks and reasons only.
+- **`TELEGRAM_WEBHOOK_MAX_CONNECTIONS`:** blank, non-numeric or outside 1–100 means 40.
+- **WP-43's share** sends once (`withoutRetries()`); the client returns `mixed`, so one frames dataset row of
+  `SensitiveFramesTest` became "an ok answer without a result".
+- **`FakeBotApi`** counts text in UTF-16 code units (stricter than Telegram's wording), refuses `url` buttons that
+  are not `https` (HOMI's rule: Telegram also takes `http` and `tg://`), and answers a violation with `400 Bad Request:
+  FakeBotApi refused …`; a handler that catches `BadRequest` hides a violation unless its test calls
+  `assertNoViolations()`.
+- **Bot API.** Checked on core.telegram.org on 2026-12-05: Bot API 10.5 of 2026-11-22; the facts are in
+  `docs/infrastructure/telegram-webhook.md`.
+
 ## Handoff
 
 - 2026-12-05, development track: part A built (#169) after a security review (2 medium, 7 low) and a specification
@@ -690,3 +726,13 @@ Steps 2–9, with the env names merged first (#168). What differs from the desig
   3. The production track: the two migrations on an empty table, `TELEGRAM_UPDATES_ENCRYPTION_KEY` and
      `PHONE_HMAC_PEPPER` before the deploy (without them every stored type answers `5xx`), the scheduler every
      minute (the prune and `telegram:close-abandoned`); `setWebhook` after part B.
+- 2026-12-05, development track: part B built (#170) after a security review (1 medium, 4 low, 3 info) and a
+  specification review (2 bugs, 4 gaps, nits), one fix round and the integrator's checks. Open:
+  4. `downloadFile()` keeps the whole body in memory without a size cap (security review I3): WP-55, which first
+     downloads files, caps it at Telegram's 20 MB with a streamed sink.
+  5. WP-51 decides how interactive replies use the client inside the job's 25 s: a `send*` is never repeated after a
+     timeout, so a reply may be lost rather than doubled.
+  6. The production track (`docs/infrastructure/telegram-webhook.md`, "Production track", steps 1–7): the
+     migrations, the keys, the nginx check, the scheduler (`telegram:health` every five minutes), `setWebhook` with
+     the server-side script that track owns, alerting; then the staging check of the acceptance list. `HANDOFF.md` T1 is marked done
+     in a shared-file PR.

@@ -41,7 +41,7 @@ use Throwable;
  * processor. Queries run through `PersonalWrites`, so a failed one is recorded with its placeholders only (its bindings hold the chat id).
  *
  * Metrics: `telegram_updates_processed_total{type,result}` once per update, after its state changed — `done` when a
- * processor ran it, `ignored` when the null processor of this package did (nothing was done with it), `failed` when
+ * processor ran it and this run's done write moved the row, `ignored` when the null processor of this package did (nothing was done with it), `failed` when
  * `failed()` moved the row to `failed`. A run that claims nothing counts nothing.
  */
 class ProcessTelegramUpdateJob implements ShouldQueue
@@ -107,10 +107,16 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         // `failed` with its processed payload once it is older than the job's window.
         $done = EncryptedJsonPayload::seal($redactor->afterProcessing($update));
 
-        PersonalWrites::run(fn (): int => TelegramUpdate::query()
+        $written = PersonalWrites::run(fn (): int => TelegramUpdate::query()
             ->whereKey($row->id)
             ->where('status', TelegramUpdateStatus::Processing->value)
             ->update(['payload' => $done, 'status' => TelegramUpdateStatus::Done->value, 'processed_at' => now(), 'updated_at' => now()]));
+
+        // Counted only when this run moved the row to `done`: a row the processor erased, failed or closed meanwhile
+        // was not completed here.
+        if ($written !== 1) {
+            return;
+        }
 
         $metrics->increment('telegram_updates_processed_total', [
             'type' => UpdateLedger::typeLabel($row->update_type),

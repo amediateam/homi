@@ -11,9 +11,11 @@ use Illuminate\Support\Facades\Config;
 /**
  * The webhook of a developer's own dev bot (WP-50, KV-TG-005, DEC-45): `set`, `info` or `delete`.
  *
- * - Under `staging` and `production` every action is refused (exit 1) before the bot is resolved, so no request can
- *   leave: the webhooks of the server bots are set by the production track from the server.
- * - `set` refuses a blank secret, a secret the webhook would refuse (not 32 to 256 characters of `A-Z a-z 0-9 _ -`,
+ * - It runs only where both the application's environment and `app.env` are exactly `local` or `testing` (an
+ *   allow-list: `Production`, `prod`, `staging2` or `--env=local` on a server whose `APP_ENV` says otherwise are all
+ *   refused). Anything else is refused (exit 1) before the bot is resolved, so no request can leave: the webhooks of
+ *   the server bots are set by the production track from the server.
+ * - `set` refuses a blank secret, a URL with userinfo or a `%` in its host, a secret the webhook would refuse (not 32 to 256 characters of `A-Z a-z 0-9 _ -`,
  *   `VerifyTelegramSecretToken`), a URL that is not `https`, and a URL on a host of `telegram.webhook.protected_hosts`;
  *   a `.loc` host gets a warning (Telegram cannot reach it) and the call is still sent. It sends `setWebhook` with
  *   `url`, `secret_token`, `allowed_updates` and `max_connections` from the configuration and
@@ -27,6 +29,9 @@ class WebhookCommand extends Command
 {
     public const string REFUSAL = 'Webhooks of staging and production are set by the production track from the server (the first developer approves).';
 
+    /** The environments the command runs in: both the application's environment and `app.env` must be one of them. */
+    public const array ENVIRONMENTS = ['local', 'testing'];
+
     /** The secret format the webhook accepts (`VerifyTelegramSecretToken`). */
     private const string SECRET_FORMAT = '/^[A-Za-z0-9_-]{32,256}$/D';
 
@@ -38,7 +43,7 @@ class WebhookCommand extends Command
 
     public function handle(): int
     {
-        if ($this->laravel->environment(['staging', 'production'])) {
+        if (! in_array($this->laravel->environment(), self::ENVIRONMENTS, true) || ! in_array(Config::get('app.env'), self::ENVIRONMENTS, true)) {
             $this->error(self::REFUSAL);
 
             return self::FAILURE;
@@ -93,6 +98,12 @@ class WebhookCommand extends Command
             return self::FAILURE;
         }
 
+        if (isset($parts['user']) || isset($parts['pass']) || str_contains($host, '%')) {
+            $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) has a user, a password or an encoded host: use a plain https host.');
+
+            return self::FAILURE;
+        }
+
         if (in_array($host, self::protectedHosts(), true)) {
             $this->error("The webhook URL (TELEGRAM_WEBHOOK_URL) points at a server host ({$host}): a dev machine never sets the webhook of a server.");
 
@@ -113,7 +124,7 @@ class WebhookCommand extends Command
             'drop_pending_updates' => (bool) $this->option('drop-pending'),
         ]);
 
-        $this->line("The webhook is set to {$url} (updates: ".implode(', ', array_map(strval(...), $allowed)).').');
+        $this->line('The webhook is set to '.TelegramException::scrub($url).' (updates: '.implode(', ', array_map(strval(...), $allowed)).').');
 
         return self::SUCCESS;
     }

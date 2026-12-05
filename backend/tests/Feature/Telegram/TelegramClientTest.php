@@ -2,6 +2,7 @@
 
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\MessageNotModified;
 use App\Telegram\Client\Exceptions\ServerError;
 use App\Telegram\Client\Exceptions\TooManyRequests;
 use App\Telegram\Client\Exceptions\TransportError;
@@ -20,7 +21,8 @@ use Illuminate\Support\Sleep;
 /*
  * WP-50, "Unit — client and kit" rows 2, 3, 5, 7 and 8 (created under Feature: they need the HTTP fake and the
  * container): the moved WP-43 client grown into the one Bot API client — `call()` returns `result` whatever its type,
- * sends multipart when files are given, retries a connection error and a 5xx only, never a 429, never sleeps on one,
+ * sends multipart when files are given, retries a connection error and a 5xx only for a method that is safe to repeat,
+ * retries a 429 of any method when its wait fits, never past `telegram.http.retry_budget`,
  * and no text it produces holds the token. Each call counts `telegram_send_total{method,result}`.
  */
 
@@ -73,13 +75,93 @@ it('returns the result of the answer whatever its type', function (mixed $result
     'a list' => [[['message_id' => 5], ['message_id' => 6]]],
 ]);
 
-it('throws TooManyRequests on a 429 with its retry_after, sends no second request and does not sleep', function (): void {
-    queueBotAnswers([Factory::response(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 3', 'parameters' => ['retry_after' => 3]], 429)]);
+/** A 429 of the Bot API asking for `$seconds`. */
+function tooManyRequests(int $seconds): PromiseInterface
+{
+    return Factory::response(['ok' => false, 'error_code' => 429, 'description' => "Too Many Requests: retry after {$seconds}", 'parameters' => ['retry_after' => $seconds]], 429);
+}
 
-    expect(fn () => app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))
+it('throws TooManyRequests on a 429 with its retry_after, with one request and no sleep, when the client sends once', function (): void {
+    queueBotAnswers([tooManyRequests(3)]);
+
+    expect(fn () => app(TelegramClient::class)->withoutRetries()->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))
         ->toThrow(fn (TooManyRequests $e) => expect($e->retryAfter())->toBe(3))
         ->and(botApiRequestCount())->toBe(1);
     Sleep::assertNeverSlept();
+});
+
+it('retries a 429 of any method after its retry_after when the wait fits the budget and the interactive maximum', function (): void {
+    queueBotAnswers([tooManyRequests(3), Factory::response(['ok' => true, 'result' => ['message_id' => 4]])]);
+
+    expect(app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))->toBe(['message_id' => 4])
+        ->and(botApiRequestCount())->toBe(2);
+    Sleep::assertSlept(fn ($duration): bool => (int) $duration->totalSeconds === 3, 1);
+});
+
+it('throws a 429 at once when its wait does not fit', function (int $retryAfter, array $config): void {
+    config($config);
+    queueBotAnswers([tooManyRequests($retryAfter), Factory::response(['ok' => true, 'result' => true])]);
+
+    expect(fn () => app(TelegramClient::class)->call('getMe'))->toThrow(TooManyRequests::class)
+        ->and(botApiRequestCount())->toBe(1);
+    Sleep::assertNeverSlept();
+})->with([
+    'longer than the interactive maximum' => [6, []],
+    'past the budget: 3 s + the 15 s timeout > 17 s' => [3, ['telegram.http.retry_budget' => 17]],
+    'far past the budget' => [60, ['telegram.http.max_retry_after' => 120]],
+]);
+
+it('sends a non-repeatable method once on a timeout or a 5xx: Telegram may have delivered it', function (Closure $failure, string $class): void {
+    config(['telegram.http.retries' => 2]);
+    $queue = queueBotAnswers([$failure, Factory::response(['ok' => true, 'result' => ['message_id' => 5]])]);
+
+    expect(fn () => app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))->toThrow($class)
+        ->and($queue->count())->toBe(1);
+    Sleep::assertNeverSlept();
+})->with([
+    'a timeout' => [fn () => throw new ConnectionException('cURL error 28: timed out'), TransportError::class],
+    'a 500' => [fn (): PromiseInterface => Factory::response(['ok' => false, 'error_code' => 500, 'description' => 'Internal Server Error'], 500), ServerError::class],
+]);
+
+it('classifies the methods that are safe to repeat', function (string $method, bool $repeatable): void {
+    expect(TelegramClient::repeatable($method))->toBe($repeatable);
+})->with([
+    ['getMe', true], ['getWebhookInfo', true], ['setMyCommands', true], ['setWebhook', true], ['deleteMessage', true],
+    ['deleteWebhook', true], ['editMessageText', true], ['downloadFile', true],
+    ['sendMessage', false], ['sendPhoto', false], ['sendMediaGroup', false], ['forwardMessage', false],
+    ['copyMessage', false], ['answerCallbackQuery', false], ['pinChatMessage', false], ['stopPoll', false],
+    ['savePreparedInlineMessage', false], ['leaveChat', false], ['settle', false], ['getaway', false],
+]);
+
+it('does not retry a slow first failure that would end past the budget', function (): void {
+    config(['telegram.http.retries' => 2]);
+    $queue = queueBotAnswers([
+        function (): PromiseInterface {
+            test()->travel(6)->seconds();
+
+            return Factory::response(['ok' => false, 'error_code' => 502, 'description' => 'Bad Gateway'], 502);
+        },
+        Factory::response(['ok' => true, 'result' => true]),
+    ]);
+
+    expect(fn () => app(TelegramClient::class)->call('getMe'))->toThrow(ServerError::class)
+        ->and($queue->count())->toBe(1);
+    Sleep::assertNeverSlept();
+});
+
+it('retries a fast 5xx of a repeatable method within the budget', function (): void {
+    config(['telegram.http.retries' => 2]);
+    $queue = queueBotAnswers([
+        function (): PromiseInterface {
+            test()->travel(4)->seconds();
+
+            return Factory::response(['ok' => false, 'error_code' => 502, 'description' => 'Bad Gateway'], 502);
+        },
+        Factory::response(['ok' => true, 'result' => ['id' => 1]]),
+    ]);
+
+    expect(app(TelegramClient::class)->call('getMe'))->toBe(['id' => 1])
+        ->and($queue->count())->toBe(0);
 });
 
 it('retries a 5xx: two 500s, then the result after three requests', function (): void {
@@ -90,9 +172,9 @@ it('retries a 5xx: two 500s, then the result after three requests', function ():
         Factory::response(['ok' => true, 'result' => ['message_id' => 9]]),
     ]);
 
-    expect(app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))->toBe(['message_id' => 9])
+    expect(app(TelegramClient::class)->call('editMessageText', ['chat_id' => 1, 'message_id' => 2, 'text' => 'x']))->toBe(['message_id' => 9])
         ->and(botApiRequestCount())->toBe(3)
-        ->and(app(BotMetrics::class)->read('telegram_send_total'))->toBe(['method=sendMessage,result=ok' => 1]);
+        ->and(app(BotMetrics::class)->read('telegram_send_total'))->toBe(['method=editMessageText,result=ok' => 1]);
 });
 
 it('gives up after the retries with ServerError, and never retries without retries', function (): void {
@@ -221,6 +303,7 @@ it('reads the token at call time and keeps it out of a serialised client', funct
 });
 
 it('counts each call once by method and result, and nothing for a call that was never sent', function (): void {
+    config(['telegram.http.retries' => 0]);
     queueBotAnswers([
         Factory::response(['ok' => true, 'result' => true]),
         Factory::response(['ok' => false, 'error_code' => 403, 'description' => 'Forbidden: bot was blocked by the user'], 403),
@@ -256,3 +339,66 @@ it('replaces the configured token in a description even when it is too short to 
     expect(fn () => app(TelegramClient::class)->call('getMe'))
         ->toThrow(fn (TelegramException $e) => expect($e->getMessage())->not->toContain('4:ab')->and($e->description)->toBe('Bad Request: token *** echoed'));
 });
+
+it('caps retry_after at an hour, and reads it only through retryAfter()', function (): void {
+    $huge = TelegramException::fromAnswer('sendMessage', 'Too Many Requests: retry after 999999', 429, 999_999);
+
+    expect($huge instanceof TooManyRequests ? $huge->retryAfter() : null)->toBe(TooManyRequests::MAX_RETRY_AFTER)
+        ->and(TooManyRequests::MAX_RETRY_AFTER)->toBe(3600)
+        ->and((new ReflectionProperty(TelegramException::class, 'retryAfter'))->isPrivate())->toBeTrue();
+});
+
+it('decides fitsInteractiveWait at the configured maximum and one second above it', function (): void {
+    config(['telegram.http.max_retry_after' => 5]);
+    $at = TelegramException::fromAnswer('sendMessage', 'Too Many Requests', 429, 5);
+    $above = TelegramException::fromAnswer('sendMessage', 'Too Many Requests', 429, 6);
+
+    expect($at instanceof TooManyRequests ? $at->fitsInteractiveWait() : null)->toBeTrue()
+        ->and($above instanceof TooManyRequests ? $above->fitsInteractiveWait() : null)->toBeFalse();
+});
+
+it('scrubs a URL-encoded token, as a pattern and as the configured value', function (): void {
+    config(['telegram.bot.token' => '42:abcdefgh']);
+
+    expect(TelegramException::scrub('GET /bot123456789%3ATEST-homi-synthetic-token/getMe'))->toBe('GET /bot***/getMe')
+        ->and(TelegramException::scrub('see bot123456789%3atest-homi-synthetic-token'))->toBe('see bot***')
+        ->and(TelegramException::scrub('short 42%3Aabcdefgh here'))->toBe('short *** here')
+        ->and(TelegramException::scrub('secret '.rawurlencode((string) config('telegram.webhook.secret'))))->toBe('secret ***');
+});
+
+it('keeps a Telegram description only up to its second colon, so a quoted fragment and a short number never reach the message', function (): void {
+    queueBotAnswers([Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: can\'t parse entities: Unsupported start tag "x" at byte offset 12 <b class="tel">+998 90 12</b> call 901234'], 400)]);
+
+    try {
+        app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x', 'parse_mode' => 'HTML']);
+        $this->fail('The call did not fail.');
+    } catch (BadRequest $e) {
+        expect($e->description)->toBe('Bad Request: can\'t parse entities')
+            ->and($e->getMessage())->toBe('The Bot API method sendMessage failed (400): Bad Request: can\'t parse entities')
+            ->and($e->getMessage())->not->toContain('901234')
+            ->and($e->getMessage())->not->toContain('tel');
+    }
+
+    $notModified = TelegramException::fromAnswer('editMessageText', 'Bad Request: message is not modified: specified new message content 12345', 400, null);
+    expect($notModified)->toBeInstanceOf(MessageNotModified::class)
+        ->and($notModified->description)->toBe('Bad Request: message is not modified');
+});
+
+it('encodes the body before sending: invalid UTF-8 throws InvalidArgumentException, sends nothing, counts nothing and names no value', function (array $files): void {
+    queueBotAnswers([]);
+
+    try {
+        app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => "SENTINEL-\xB1\x31", 'reply_markup' => ['inline_keyboard' => [[['text' => "SENTINEL-\xB1", 'callback_data' => 'a:1']]]]], $files);
+        $this->fail('The call did not fail.');
+    } catch (InvalidArgumentException $e) {
+        expect($e)->not->toBeInstanceOf(TelegramException::class)
+            ->and($e->getMessage())->not->toContain('SENTINEL')
+            ->and($e->getPrevious())->toBeNull();
+    }
+
+    expect(Http::recorded())->toHaveCount(0)
+        ->and(app(BotMetrics::class)->read('telegram_send_total'))->toBe([]);
+})->with([
+    'JSON' => [[]],
+    'multipart' => [['photo' => ['contents' => 'jpeg', 'filename' => 'p.jpg']]],
+]);

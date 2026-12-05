@@ -138,9 +138,9 @@ it('uses the array driver under testing and the Redis driver elsewhere', functio
     expect(app(BotMetrics::class))->toBeInstanceOf(RedisBotMetrics::class);
 });
 
-it('counts every webhook answer by status in the outermost middleware: 200, duplicate, 400, 403, 415, 429 and a 5xx', function (): void {
+it('counts every webhook answer by status in the outermost middleware: 200, duplicate, 400, 403, 413, 415, 429 and a 5xx', function (): void {
     Queue::fake();
-    config(['telegram.webhook.rate_limit' => 6]);
+    config(['telegram.webhook.rate_limit' => 7]);
     $factory = new UpdateFactory;
     $update = $factory->text();
 
@@ -151,12 +151,15 @@ it('counts every webhook answer by status in the outermost middleware: 200, dupl
     $factory->post($factory->text(), headers: ['Content-Type' => 'text/plain'])->assertStatus(415);
     config(['telegram.updates.encryption_key' => '']);
     $factory->post($factory->text())->assertStatus(500);
+    config(['telegram.webhook.max_body_bytes' => 16]);
+    $factory->post($factory->text())->assertStatus(413);
     $factory->post($factory->text())->assertTooManyRequests();
 
     expect(app(BotMetrics::class)->read('webhook_requests_total'))->toBe([
         'status=200' => 2,
         'status=400' => 1,
         'status=403' => 1,
+        'status=413' => 1,
         'status=415' => 1,
         'status=429' => 1,
         'status=500' => 1,
@@ -250,4 +253,25 @@ it('counts each row telegram:close-abandoned closes as failed', function (): voi
     $this->artisan('telegram:close-abandoned')->assertSuccessful();
 
     expect(app(BotMetrics::class)->read('telegram_updates_processed_total'))->toBe(['result=failed,type=message' => 2]);
+});
+
+it('counts nothing when the done write finds the row moved on by the processor', function (): void {
+    Queue::fake();
+    $factory = new UpdateFactory;
+    $update = $factory->text();
+    $factory->post($update)->assertOk();
+    app()->instance(UpdateProcessor::class, new class implements UpdateProcessor
+    {
+        public function process(array $update, TelegramUpdate $row): void
+        {
+            TelegramUpdate::query()->whereKey($row->id)->update(['status' => TelegramUpdateStatus::Failed->value]);
+        }
+
+        public function failed(array $update, TelegramUpdate $row, Throwable $e): void {}
+    });
+
+    app()->call([new ProcessTelegramUpdateJob(123456789, $update['update_id']), 'handle']);
+
+    expect(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Failed)
+        ->and(app(BotMetrics::class)->read('telegram_updates_processed_total'))->toBe([]);
 });

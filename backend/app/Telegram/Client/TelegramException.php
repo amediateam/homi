@@ -32,8 +32,14 @@ use RuntimeException;
  */
 class TelegramException extends RuntimeException
 {
-    /** A token as Telegram issues it (`<bot id>:<secret>`), with or without the `bot` prefix of the request path. */
-    private const string TOKEN_PATTERN = '/(?:bot)?\d{3,}:[A-Za-z0-9_-]{8,}/';
+    /**
+     * A token as Telegram issues it (`<bot id>:<secret>`), with or without the `bot` prefix of the request path, its
+     * colon plain or URL-encoded (`%3A`, either case).
+     */
+    private const string TOKEN_PATTERN = '/(?:bot)?\d{3,}(?::|%3A)[A-Za-z0-9_-]{8,}/i';
+
+    /** The longest wait a `retry_after` may ask for, in seconds. */
+    public const int MAX_RETRY_AFTER = 3600;
 
     /** The configured values no text may quote. */
     private const array SECRET_KEYS = ['telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous'];
@@ -58,11 +64,20 @@ class TelegramException extends RuntimeException
         public readonly string $method,
         #[\SensitiveParameter] string $description,
         public readonly ?int $errorCode = null,
-        public readonly ?int $retryAfter = null,
+        private readonly ?int $retryAfter = null,
     ) {
         $this->description = mb_substr(self::scrub($description), 0, self::MAX_DESCRIPTION);
 
         parent::__construct(self::scrub("The Bot API method {$method} failed".($errorCode === null ? '' : " ({$errorCode})").": {$this->description}"));
+    }
+
+    /**
+     * The `parameters.retry_after` of the answer, between 1 and `MAX_RETRY_AFTER` seconds, or `null` when Telegram named
+     * none. The only reader of the raw value; `TooManyRequests::retryAfter()` gives its default instead of `null`.
+     */
+    public function retryAfter(): ?int
+    {
+        return $this->retryAfter === null ? null : max(1, min(self::MAX_RETRY_AFTER, $this->retryAfter));
     }
 
     /**
@@ -82,6 +97,7 @@ class TelegramException extends RuntimeException
     public static function fromAnswer(string $method, #[\SensitiveParameter] string $description, ?int $code, ?int $retryAfter): self
     {
         $lower = strtolower($description);
+        $kept = self::firstTwoParts(self::scrub($description));
 
         $class = match (true) {
             $code === 429 => TooManyRequests::class,
@@ -92,7 +108,19 @@ class TelegramException extends RuntimeException
             default => self::class,
         };
 
-        return new $class($method, $description, $code, $retryAfter);
+        return new $class($method, $kept, $code, $retryAfter);
+    }
+
+    /**
+     * A Telegram description up to its second colon (`Bad Request: can't parse entities: …` keeps `Bad Request: can't
+     * parse entities`): what follows names the offending part of the request — a quoted fragment of the text, an
+     * offset, a number — which is the user's data, not the reason.
+     */
+    private static function firstTwoParts(#[\SensitiveParameter] string $description): string
+    {
+        $parts = explode(':', $description, 3);
+
+        return rtrim(count($parts) > 2 ? $parts[0].':'.$parts[1] : $description);
     }
 
     /** The call was not sent: no usable bot token or Bot API address is configured. */
@@ -130,8 +158,9 @@ class TelegramException extends RuntimeException
     }
 
     /**
-     * The text with every token-shaped value replaced by `bot***`, the configured token and webhook secrets by `***`,
-     * and every run of seven or more digits (a chat id, a user id, a phone) by `***`.
+     * The text with every token-shaped value (also URL-encoded) replaced by `bot***`, the configured token and webhook
+     * secrets, as they are and URL-encoded, by `***`, and every run of seven or more digits (a chat id, a user id, a
+     * phone) by `***`.
      */
     public static function scrub(#[\SensitiveParameter] string $text): string
     {
@@ -143,7 +172,7 @@ class TelegramException extends RuntimeException
                 $secret = $container->make('config')->get($key);
 
                 if (is_string($secret) && strlen(trim($secret)) >= 8) {
-                    $text = str_replace(trim($secret), '***', $text);
+                    $text = str_ireplace([trim($secret), rawurlencode(trim($secret))], '***', $text);
                 }
             }
         }

@@ -6,6 +6,7 @@ use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ServerError;
 use App\Telegram\Client\Exceptions\Unauthorized;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
@@ -13,6 +14,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Sleep;
 use InvalidArgumentException;
+use JsonException;
 use LogicException;
 use Throwable;
 
@@ -21,10 +23,14 @@ use Throwable;
  * `POST {telegram.http.base_url}/bot<token>/<method>` with a JSON body (multipart when files are given), and
  * `GET {base_url}/file/bot<token>/<path>` for a download, with the timeouts of `telegram.http` and no redirect.
  *
- * - **Retries.** `telegram.http.retries` more attempts (2), only after a connection error or a `5xx`, 200 ms × the
- *   attempt apart; never after a `429` (no sleep either: an interactive reply decides with
- *   `TooManyRequests::fitsInteractiveWait()`, a bulk sender releases its job, WP-57) and never after any other answer.
- *   `withoutRetries()` gives a client that sends once (the share of WP-43).
+ * - **Retries** (`send()`). At most `telegram.http.retries` more attempts (2), all within `telegram.http.retry_budget`
+ *   (20 s, below a job's 25): a connection error or a `5xx` only for a method that is safe to repeat (`repeatable()`),
+ *   200 ms × the attempt apart; a `429` of any method after its `retry_after` when that is within
+ *   `telegram.http.max_retry_after` (5 s); never after any other answer. A `429` that does not fit is thrown at once
+ *   (`TooManyRequests`; a bulk sender releases its job, WP-57). `withoutRetries()` gives a client that sends once
+ *   (the share of WP-43, and every bulk sender).
+ * - **Body.** Encoded before the first attempt: a value JSON cannot hold is an `InvalidArgumentException`, nothing is
+ *   sent and nothing is counted.
  * - **Errors.** Every failure is a `TelegramException` of the class `TelegramException::fromAnswer()` picks, or a
  *   `TransportError` when nothing usable came back.
  * - **Metrics.** Each call that was sent counts `telegram_send_total{method,result}` once, with its final result:
@@ -99,46 +105,23 @@ final readonly class TelegramClient
             throw TelegramException::notConfigured($method, $problem);
         }
 
+        [$json, $fields] = self::body($method, $params, $files);
         $token = self::configuredToken();
-        $attempts = 1 + $this->retryCount();
+        $path = self::path($token, $method);
 
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                $request = $this->request();
-
-                if ($files === [] && $params === []) {
-                    $response = $request->withBody('{}', 'application/json')->post(self::path($token, $method));
-                } elseif ($files === []) {
-                    $response = $request->asJson()->post(self::path($token, $method), $params);
-                } else {
-                    foreach ($files as $name => $file) {
-                        $request = is_array($file)
-                            ? $request->attach($name, $file['contents'], $file['filename'] ?? $name)
-                            : $request->attach($name, $file, $name);
-                    }
-
-                    $response = $request->asMultipart()->post(self::path($token, $method), self::multipart($params));
-                }
-            } catch (Throwable $failure) {
-                if ($failure instanceof ConnectionException && $attempt < $attempts) {
-                    $this->pause($attempt);
-
-                    continue;
-                }
-
-                $this->count($method, 'transport');
-
-                throw TelegramException::transport($method, $failure::class, self::redactedUrl($method));
+        $response = $this->send($method, function (PendingRequest $request) use ($json, $fields, $files, $path): Response {
+            if ($json !== null) {
+                return $request->withBody($json, 'application/json')->post($path);
             }
 
-            if ($response->serverError() && $attempt < $attempts) {
-                $this->pause($attempt);
-
-                continue;
+            foreach ($files as $name => $file) {
+                $request = is_array($file)
+                    ? $request->attach($name, $file['contents'], $file['filename'] ?? $name)
+                    : $request->attach($name, $file, $name);
             }
 
-            break;
-        }
+            return $request->asMultipart()->post($path, $fields);
+        }, self::redactedUrl($method));
 
         try {
             $result = $this->result($response, $method, $token);
@@ -172,31 +155,8 @@ final readonly class TelegramClient
         }
 
         $token = self::configuredToken();
-        $attempts = 1 + $this->retryCount();
-
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                $response = $this->request()->get(self::filePath($token, $filePath));
-            } catch (Throwable $failure) {
-                if ($failure instanceof ConnectionException && $attempt < $attempts) {
-                    $this->pause($attempt);
-
-                    continue;
-                }
-
-                $this->count('downloadFile', 'transport');
-
-                throw TelegramException::transport('downloadFile', $failure::class, rtrim(self::baseUrl(), '/').'/file/bot***/');
-            }
-
-            if ($response->serverError() && $attempt < $attempts) {
-                $this->pause($attempt);
-
-                continue;
-            }
-
-            break;
-        }
+        $path = self::filePath($token, $filePath);
+        $response = $this->send('downloadFile', fn (PendingRequest $request): Response => $request->get($path), rtrim(self::baseUrl(), '/').'/file/bot***/');
 
         if (! $response->successful()) {
             $status = $response->status();
@@ -288,6 +248,133 @@ final readonly class TelegramClient
         $this->retries = is_int($data['retries'] ?? null) ? $data['retries'] : null;
     }
 
+    /**
+     * Sends one call with its retries and answers the last response; a transport failure that is not retried becomes a
+     * `TransportError`, counted.
+     *
+     * A retry happens only while `telegram.http.retries` allows another attempt, and only when the time since the
+     * first attempt, the wait and the request timeout together stay within `telegram.http.retry_budget` (20 s, below
+     * the 25 s of a job), so a call never outlives the job that makes it:
+     * - a connection error or a `5xx` is retried after 200 ms × the attempt, for a method that is safe to repeat
+     *   (`repeatable()`) only: any other method may have reached the chat already;
+     * - a `429` is retried after its `retry_after` for any method (Telegram refused the call, nothing was done), when
+     *   that wait is within `telegram.http.max_retry_after`; otherwise it is answered at once.
+     *
+     * @param  Closure(PendingRequest): Response  $send
+     */
+    private function send(string $method, Closure $send, string $redactedUrl): Response
+    {
+        $started = now()->getTimestampMs();
+        $repeatable = self::repeatable($method);
+        $retries = $this->retryCount();
+
+        for ($attempt = 1; ; $attempt++) {
+            $retry = $attempt <= $retries;
+
+            try {
+                $response = $send($this->request());
+            } catch (Throwable $failure) {
+                $wait = self::backoff($attempt);
+
+                if ($failure instanceof ConnectionException && $retry && $repeatable && $this->fits($started, $wait)) {
+                    $this->pause($wait);
+
+                    continue;
+                }
+
+                $this->count($method, 'transport');
+
+                throw TelegramException::transport($method, $failure::class, $redactedUrl);
+            }
+
+            $wait = match (true) {
+                ! $retry => null,
+                $response->serverError() => $repeatable ? self::backoff($attempt) : null,
+                $response->status() === 429 => self::interactiveRetryAfter($response),
+                default => null,
+            };
+
+            if ($wait !== null && $this->fits($started, $wait)) {
+                $this->pause($wait);
+
+                continue;
+            }
+
+            return $response;
+        }
+    }
+
+    /**
+     * Whether a Bot API method is safe to send again after a timeout or a `5xx`, when Telegram may have done it
+     * already: the readers and the idempotent writers (`get…`, `set…`, `delete…`, `edit…`) and `downloadFile`. Every
+     * other method — `send…`, `forward…`, `copy…`, `answer…`, `pin…`, `stop…`, `leaveChat`, … — would repeat its
+     * effect.
+     */
+    public static function repeatable(string $method): bool
+    {
+        return $method === 'downloadFile' || preg_match('/^(?:get|set|delete|edit)[A-Z]/', $method) === 1;
+    }
+
+    /** Whether a wait of `$wait` seconds and a whole request after it still end within the retry budget. */
+    private function fits(int $startedMs, float $wait): bool
+    {
+        $elapsed = max(0, now()->getTimestampMs() - $startedMs) / 1000;
+
+        return $elapsed + $wait + self::seconds('telegram.http.timeout', 15) <= self::seconds('telegram.http.retry_budget', 20);
+    }
+
+    /** The pause before retry `$attempt` after a connection error or a `5xx`, in seconds. */
+    private static function backoff(int $attempt): float
+    {
+        return self::RETRY_DELAY_MS * $attempt / 1000;
+    }
+
+    /**
+     * The `retry_after` of a `429` answer (capped at an hour) when an interactive call may wait for it
+     * (`telegram.http.max_retry_after`), else `null`: no `retry_after`, or a longer wait. Read only for an HTTP `429`,
+     * so a downloaded file or a normal answer is never decoded twice.
+     */
+    private static function interactiveRetryAfter(#[\SensitiveParameter] Response $response): ?float
+    {
+        $answer = json_decode($response->body(), true);
+
+        if (! is_array($answer)) {
+            return null;
+        }
+
+        $seconds = $answer['parameters']['retry_after'] ?? null;
+
+        if (! is_int($seconds)) {
+            return null;
+        }
+
+        $seconds = max(1, min(TelegramException::MAX_RETRY_AFTER, $seconds));
+
+        return $seconds <= self::seconds('telegram.http.max_retry_after', 5) ? (float) $seconds : null;
+    }
+
+    /**
+     * The request body, built before anything is sent: the JSON (`{}` without parameters) when no file is given, else
+     * the multipart fields. A value JSON cannot hold (invalid UTF-8, a resource) is an `InvalidArgumentException` that
+     * names the method only; nothing is sent and nothing is counted.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  array<array-key, mixed>  $files
+     * @return array{0: string|null, 1: array<string, string>}
+     */
+    private static function body(string $method, #[\SensitiveParameter] array $params, #[\SensitiveParameter] array $files): array
+    {
+        try {
+            if ($files === []) {
+                return [$params === [] ? '{}' : json_encode($params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), []];
+            }
+
+            return [null, self::multipart($params)];
+        } catch (JsonException) {
+            throw new InvalidArgumentException("The parameters of {$method} cannot be encoded: a value is not valid UTF-8 or not a JSON value.");
+        }
+    }
+
     private function request(): PendingRequest
     {
         return $this->http->createPendingRequest()
@@ -310,9 +397,9 @@ final readonly class TelegramClient
         return is_numeric($configured) ? max(0, min(self::MAX_RETRIES, (int) $configured)) : 0;
     }
 
-    private function pause(int $attempt): void
+    private function pause(float $seconds): void
     {
-        Sleep::usleep(self::RETRY_DELAY_MS * 1000 * $attempt);
+        Sleep::usleep((int) round($seconds * 1_000_000));
     }
 
     private function count(string $method, string $result): void
