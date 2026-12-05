@@ -232,7 +232,7 @@ Screenshots of the feed, a card and the radar tab (its "soon" state) from each c
 
 ## As built (part A)
 
-Built on `feat/wp-48-contract-tests` (PR 1). No migration, no env key, no route or form request; the media answers and
+Built on `feat/wp-48-contract-tests`, merged as #167 (`1361eb0`). No migration, no env key, no route or form request; the media answers and
 two media types of the contract change (below), so `openapi.json` and the generated frontend types move.
 
 - **The five files of part A, as four plus one.** `DriverParityTest`, `OpenApiConformanceTest`, `SourceHonestyTest`
@@ -272,7 +272,7 @@ two media types of the contract change (below), so `openapi.json` and the genera
 
 ## Handoff
 
-- 2026-12-05, development track: part A built (PR 1). Part B waits for the production
+- 2026-12-05, development track: part A built and merged (#167). Part B waits for the production
   track: its preconditions (the service key and `legacy:ping` on the server, WP-41 … WP-47 deployed, a legacy photo
   through the media host, `sources:check` exit 0, the limits of `LEGACY_RATE_PER_SECOND` and
   `RADAR_POLL_BUDGET_PER_MINUTE`), then the steps of part B with a line here per executed step.
