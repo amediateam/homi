@@ -9,8 +9,6 @@
  */
 
 /** The only classes that may build a reply keyboard (WP-56's `/owner` handlers). */
-const REPLY_KEYBOARD_USERS = ['App\Telegram\Handlers\Owner'];
-
 arch('formats and translates only in App\Telegram\Rendering')
     ->expect('App\Telegram')
     ->not->toUse([
@@ -19,9 +17,25 @@ arch('formats and translates only in App\Telegram\Rendering')
     ])
     ->ignoring('App\Telegram\Rendering');
 
-arch('uses the reply keyboard only in the /owner handlers')
-    ->expect('App\Telegram\Keyboards\ReplyKeyboard')
-    ->toOnlyBeUsedIn(REPLY_KEYBOARD_USERS);
+// A file scan rather than `toOnlyBeUsedIn()`, which parses every class Composer knows and costs about 120 MB in CI's
+// single test process (512 MB); `ignoring()` would drop the keyboard as a dependency too.
+it('uses the reply keyboard only in the /owner handlers', function (): void {
+    $root = dirname(__DIR__, 2).'/app';
+    $allowed = [$root.'/Telegram/Keyboards/ReplyKeyboard.php', $root.'/Telegram/Handlers/Owner/'];
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+    $found = [];
+
+    foreach ($files as $file) {
+        $path = $file->getPathname();
+
+        if (str_ends_with($path, '.php') && ! collect($allowed)->contains(fn (string $prefix): bool => str_starts_with($path, $prefix))
+            && preg_match('/\bReplyKeyboard\b/', (string) file_get_contents($path)) === 1) {
+            $found[] = substr($path, strlen($root) + 1);
+        }
+    }
+
+    expect($found)->toBe([]);
+});
 
 arch('talks HTTP only in App\Telegram\Client')
     ->expect('App\Telegram')
