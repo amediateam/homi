@@ -4,8 +4,12 @@
  * WP-51, "Arch — TelegramArchTest", part 1: under `App\Telegram` only `App\Telegram\Rendering` escapes, formats numbers,
  * strips tags or translates — so every text a user sees goes through `BotText`, `Html` and `BotFormat` — and only
  * `App\Telegram\Client` talks HTTP, so every Bot API call goes through the one client of WP-50 (its token handling,
- * retries and metrics). Part 2 (`ReplyKeyboard` only in an allow-list) comes with the keyboards in part B.
+ * retries and metrics. Part 2: the reply keyboard (`request_contact`) is used only by the classes of the allow-list —
+ * the `/owner` handlers of WP-56 under `App\Telegram\Handlers\Owner`; every other button of the bot is inline.
  */
+
+/** The only classes that may build a reply keyboard (WP-56's `/owner` handlers). */
+const REPLY_KEYBOARD_USERS = ['App\Telegram\Handlers\Owner'];
 
 arch('formats and translates only in App\Telegram\Rendering')
     ->expect('App\Telegram')
@@ -14,6 +18,10 @@ arch('formats and translates only in App\Telegram\Rendering')
         'Illuminate\Support\Facades\Lang', 'Illuminate\Support\Number', 'NumberFormatter', 'Illuminate\Translation', 'Illuminate\Contracts\Translation',
     ])
     ->ignoring('App\Telegram\Rendering');
+
+arch('uses the reply keyboard only in the /owner handlers')
+    ->expect('App\Telegram\Keyboards\ReplyKeyboard')
+    ->toOnlyBeUsedIn(REPLY_KEYBOARD_USERS);
 
 arch('talks HTTP only in App\Telegram\Client')
     ->expect('App\Telegram')

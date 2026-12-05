@@ -1,0 +1,29 @@
+{
+    "name": "rate-limit",
+    "covers": { "handlers": [], "buttons": [], "texts": [] },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "uz",
+    "steps": [
+        {
+            "repeat": 30,
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        {
+            "in": { "send": "/hello" },
+            "out": [{ "call": "sendMessage", "text": "bot.common.slow_down" }]
+        },
+        { "in": { "send": "/hello" }, "out": [] },
+        { "in": { "send": "/hello" }, "out": [] },
+        { "in": { "wait": 1 } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        }
+    ]
+}

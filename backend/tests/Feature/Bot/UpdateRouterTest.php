@@ -1,19 +1,28 @@
 <?php
 
 use App\Enums\Access\AccessGrantState;
+use App\Enums\Telegram\ConversationKind;
 use App\Enums\Telegram\UpdateKind;
 use App\Enums\TelegramUpdateStatus;
+use App\Events\Telegram\ChatUnreachable;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\AccessGrant;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Client\TelegramBot;
+use App\Telegram\Conversations\ConversationStore;
+use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use App\Telegram\Replies\EditMessage;
+use App\Telegram\Replies\SendMessage;
+use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\HandlerRegistry;
 use App\Telegram\Updates\IncomingUpdate;
+use App\Telegram\Updates\UpdateProcessingFailed;
 use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRouter;
 use Illuminate\Database\Events\QueryExecuted;
@@ -30,8 +39,8 @@ use Tests\Support\Telegram\UpdateFactory;
 /*
  * WP-51, "Pest feature — UpdateRouterTest" (KV-TG-001, SEC-REQ-010, SEC-REQ-011, DEC-51): the router behind WP-50's
  * ledger job, with handlers defined here. Updates are posted to the webhook with the queue faked and their job is run
- * as a worker runs it. Part A of WP-51 has no callback codec, conversation store or responder, so its callback cases
- * are the silent answer, the guard and the limits; the handlers here send through `$ctx->bot` themselves.
+ * as a worker runs it. Callbacks are decoded and dispatched (rows 3–5); the replies the handlers return are run by the
+ * responder. Outdated buttons are `StaleCallbackTest`.
  */
 
 const ROUTER_BOT_ID = 123456789;
@@ -98,7 +107,48 @@ final class RouterFallbackHandler implements MessageHandler
     {
         RouterProbe::$calls[] = ['fallback', $update->kind()->value];
 
-        return ['a reply part B will execute'];
+        return [new SendMessage('fallback <reply>')];
+    }
+}
+
+final class RouterAmountInput implements MessageHandler
+{
+    public function handle(BotContext $ctx, IncomingUpdate $update): array
+    {
+        RouterProbe::$calls[] = ['amount', $update->kind()->value];
+
+        return [];
+    }
+}
+
+/** A card button: accepts `k1:cd:<number>:fv:<0 or 1>`; answers with a toast unless the number is `0`. */
+final class RouterCardHandler implements CallbackHandler
+{
+    public function accepts(BotContext $ctx, CallbackPayload $p): bool
+    {
+        return count($p->args) === 3 && $p->args[1] === 'fv' && in_array($p->args[2], ['0', '1'], true);
+    }
+
+    public function handle(BotContext $ctx, CallbackPayload $p): array
+    {
+        RouterProbe::$calls[] = ['cd', implode(':', $p->args)];
+
+        return $p->args[0] === '0' ? [] : [new EditMessage('saved'), new Toast('Сохранил ✅')];
+    }
+}
+
+final class RouterRadarButton implements CallbackHandler
+{
+    public function accepts(BotContext $ctx, CallbackPayload $p): bool
+    {
+        return true;
+    }
+
+    public function handle(BotContext $ctx, CallbackPayload $p): array
+    {
+        RouterProbe::$calls[] = ['nw', ''];
+
+        return [];
     }
 }
 
@@ -244,7 +294,7 @@ it('gives a blocked user nothing but the silent answer of a button, also while a
 
 it('drops the 31st callback of a minute with the slow-down toast and the 32nd with a silent answer (case 7)', function (): void {
     $this->freezeTime();
-    $this->registry->command('start', RouterStartHandler::class);
+    $this->registry->command('start', RouterStartHandler::class)->callback('nw', RouterRadarButton::class);
     $updates = array_map(fn (): array => $this->factory->callback('k1:nw'), range(1, 32));
 
     foreach ($updates as $update) {
@@ -412,7 +462,14 @@ it('throws at boot when two handlers register one action, one command or one mes
     'malformed action' => [fn (HandlerRegistry $r) => $r->callback('CD', 'A')],
     'malformed command' => [fn (HandlerRegistry $r) => $r->command('Start', RouterStartHandler::class)],
     'a command kind' => [fn (HandlerRegistry $r) => $r->message(UpdateKind::Command, RouterTextHandler::class)],
+    'input amount' => [fn (HandlerRegistry $r) => $r->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class)->input(ConversationKind::WizardNew, 'amount', RouterTextHandler::class)],
+    'malformed input' => [fn (HandlerRegistry $r) => $r->input(ConversationKind::Owner, 'Contact', RouterAmountInput::class)],
 ]);
+
+it('counts an input registration as a handler, so the bot is no longer silent', function (): void {
+    expect((new HandlerRegistry)->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class)->isEmpty())->toBeFalse()
+        ->and((new HandlerRegistry)->isEmpty())->toBeTrue();
+});
 
 it('logs no Telegram id and no message text in a whole run (case 15)', function (): void {
     $this->freezeTime();
@@ -445,7 +502,8 @@ it('hands a private message to its handler, else to the fallback (rows 6 and 7)'
     routeUpdate($this->factory->contact());
 
     expect(RouterProbe::$calls)->toBe([['text', 'text'], ['fallback', 'other_message'], ['fallback', 'contact']])
-        ->and(array_column(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.replies.not_executed'), 2))->each->toHaveKeys(['update_id', 'kind', 'user_id', 'count']);
+        ->and($this->api->methods())->toBe(['sendMessage', 'sendMessage'])
+        ->and($this->api->calls()[0][1]['text'])->toBe('fallback &lt;reply&gt;');
 });
 
 it('answers bot.radar.soon instead of a marked handler while radars are off — a command each time, a text or a voice once a minute per user — and writes nothing else (case 16)', function (): void {
@@ -708,4 +766,136 @@ it('writes the support button label as plain text', function (): void {
     app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
 
     expect($this->api->calls()[0][1]['reply_markup']['inline_keyboard'][0][0]['text'])->toBe('Support & help');
+});
+
+it('dispatches a decoded callback to the handler of its action and runs its replies (row 3)', function (): void {
+    $this->registry->callback('cd', RouterCardHandler::class);
+    $update = $this->factory->callback('k1:cd:256s:fv:1', 501);
+
+    routeUpdate($update);
+
+    expect(RouterProbe::$calls)->toBe([['cd', '256s:fv:1']])
+        ->and($this->api->calls())->toBe([
+            ['editMessageText', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'message_id' => 501, 'text' => 'saved', 'parse_mode' => 'HTML']],
+            ['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'], 'text' => 'Сохранил ✅']],
+        ]);
+});
+
+it('answers silently once a callback whose handler returned no answer (case 4)', function (): void {
+    $this->registry->callback('cd', RouterCardHandler::class);
+    $update = $this->factory->callback('k1:cd:0:fv:1');
+
+    routeUpdate($update);
+
+    expect(RouterProbe::$calls)->toBe([['cd', '0:fv:1']])
+        ->and($this->api->calls())->toBe([['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]]]);
+});
+
+it('hands a text to the input handler while the conversation awaits it, not to the text handler (case 12, row 5)', function (): void {
+    $this->registry->message(UpdateKind::Text, RouterTextHandler::class)
+        ->message(UpdateKind::Voice, RouterVoiceHandler::class)
+        ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class);
+    routeUpdate($this->factory->text('before'));
+    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $conversation = $store->begin(ConversationKind::WizardNew, 501);
+    $conversation->awaiting = 'amount';
+    $store->update($conversation);
+
+    routeUpdate($this->factory->text('800'));
+    routeUpdate($this->factory->voice());
+    $store->begin(ConversationKind::Owner, 502);
+    routeUpdate($this->factory->text('after'));
+
+    expect(RouterProbe::$calls)->toBe([['text', 'text'], ['amount', 'text'], ['amount', 'voice'], ['text', 'text']]);
+});
+
+it('takes a registered input handler only for the awaited kind and the conversation kind', function (): void {
+    $this->registry->message(UpdateKind::Text, RouterTextHandler::class)
+        ->input(ConversationKind::Owner, 'contact', RouterAmountInput::class);
+    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $conversation = $store->begin(ConversationKind::WizardNew, 501);
+    $conversation->awaiting = 'contact';
+    $store->update($conversation);
+
+    routeUpdate($this->factory->text('words'));
+    routeUpdate($this->factory->photo());
+
+    expect(RouterProbe::$calls)->toBe([['text', 'text']]);
+});
+
+it('answers bot.radar.soon for a marked button and a marked input while radars are off, without the handler or an edit (case 16, callback half)', function (): void {
+    config(['radar.creation_enabled' => false]);
+    $this->registry->callback('nw', RouterRadarButton::class, radar: true)
+        ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class, radar: true);
+    routeUpdate($this->factory->command('/help'));
+    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $conversation = $store->begin(ConversationKind::WizardNew, 501);
+    $conversation->awaiting = 'amount';
+    $store->update($conversation);
+    $writes = [];
+    DB::listen(function (QueryExecuted $query) use (&$writes): void {
+        if (preg_match('/^\s*(insert|update|delete)\b/i', $query->sql) === 1) {
+            $writes[] = $query->sql;
+        }
+    });
+
+    $press = $this->factory->callback('k1:nw', 501);
+    routeUpdate($press);
+    routeUpdate($this->factory->callback('k1:nw', 501));
+    routeUpdate($this->factory->text('800'));
+    routeUpdate($this->factory->text('900'));
+
+    $soon = 'Радар скоро заработает. Мы включим уведомления о новых объявлениях в ближайшее время.';
+    expect(RouterProbe::$calls)->toBe([])
+        ->and($this->api->methods())->toBe(['sendMessage', 'answerCallbackQuery', 'sendMessage', 'answerCallbackQuery', 'sendMessage'])
+        ->and($this->api->calls()[0][1]['text'])->toBe($soon)
+        ->and($this->api->calls()[1][1])->toBe(['callback_query_id' => $press['callback_query']['id']])
+        ->and($this->api->calls()[4][1]['text'])->toBe($soon)
+        ->and(collect($writes)->reject(fn (string $sql): bool => (bool) preg_match('/"?(telegram_updates|users)"?\s/i', $sql))->all())->toBe([]);
+});
+
+it('calls a marked button and a marked input with the switch on (case 17, callback half)', function (): void {
+    config(['radar.creation_enabled' => true]);
+    $this->registry->callback('nw', RouterRadarButton::class, radar: true)
+        ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class, radar: true);
+    routeUpdate($this->factory->callback('k1:nw'));
+    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $conversation = $store->begin(ConversationKind::WizardNew, 501);
+    $conversation->awaiting = 'amount';
+    $store->update($conversation);
+    routeUpdate($this->factory->text('800'));
+
+    expect(RouterProbe::$calls)->toBe([['nw', ''], ['amount', 'text']])
+        ->and(json_encode($this->api->calls(), JSON_UNESCAPED_UNICODE))->not->toContain('Радар скоро');
+});
+
+it('lets a failed reply fail the update, so the job retries', function (): void {
+    $this->registry->callback('cd', RouterCardHandler::class);
+    $this->api->answer('editMessageText', FakeBotApi::serverError(), FakeBotApi::serverError(), FakeBotApi::serverError());
+
+    $failure = routeUpdate($this->factory->callback('k1:cd:256s:fv:1'));
+
+    expect($failure)->toBeInstanceOf(UpdateProcessingFailed::class)
+        ->and($failure?->getMessage())->toContain('ServerError');
+});
+
+it('raises ChatUnreachable when a notice of its own reaches a chat that blocked the bot, and ends the update done', function (): void {
+    Event::fake([ChatUnreachable::class]);
+    config(['radar.creation_enabled' => false]);
+    $this->registry->command('new', RouterRadarCommand::class, radar: true);
+    $this->api->answer('sendMessage', FakeBotApi::blocked());
+    $update = $this->factory->command('/new');
+
+    expect(routeUpdate($update))->toBeNull()
+        ->and(TelegramUpdate::query()->where('update_id', $update['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done);
+    Event::assertDispatched(ChatUnreachable::class, fn ($event): bool => $event->userId === User::query()->sole()->id);
+});
+
+it('raises ChatUnreachable when a reply of a handler reaches a chat that blocked the bot', function (): void {
+    Event::fake([ChatUnreachable::class]);
+    $this->registry->messageFallback(RouterFallbackHandler::class);
+    $this->api->answer('sendMessage', FakeBotApi::blocked());
+
+    expect(routeUpdate($this->factory->photo()))->toBeNull();
+    Event::assertDispatchedTimes(ChatUnreachable::class, 1);
 });

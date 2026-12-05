@@ -1,0 +1,42 @@
+{
+    "name": "radar-soon",
+    "covers": { "handlers": [], "buttons": [], "texts": [] },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": { "config": { "radar.creation_enabled": false } },
+    "steps": [
+        {
+            "in": { "send": "/menu" },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "menu",
+                    "keyboard": [["bot.radar.open_list", "Toast"]]
+                }
+            ]
+        },
+        {
+            "in": { "send": "/radar" },
+            "out": [{ "call": "sendMessage", "text": "bot.radar.soon" }]
+        },
+        {
+            "in": { "send": "/radar" },
+            "out": [{ "call": "sendMessage", "text": "bot.radar.soon" }]
+        },
+        {
+            "in": { "press": "bot.radar.open_list" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.radar.soon" },
+                { "call": "answerCallbackQuery" }
+            ]
+        },
+        {
+            "in": { "press_on": [0, "Toast"] },
+            "out": [
+                { "call": "answerCallbackQuery", "text": "bot.toasts.saved" }
+            ]
+        }
+    ]
+}

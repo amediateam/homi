@@ -31,7 +31,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|(?:^|:)requests:(?:\d|response:)/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|(?:^|:)requests:(?:\d|response:)|(?:^|:)bot:conv:/';
 
     /**
      * Register any application services.
@@ -131,7 +131,8 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * A cache event on a translation, contact, listing card or day-of-disclosures key (`SENSITIVE_KEYS`): never kept,
      * in any environment, since the cache watcher keeps the key and the value read or written — a translated text, an
      * encrypted number, a card, or the user id and the listings a user asked a number for (SEC-REQ-047) — or on a
-     * seeker's request times (`requests:<user id>`) or an owner's response minutes (`requests:response:<id>`, WP-85).
+     * seeker's request times (`requests:<user id>`) or an owner's response minutes (`requests:response:<id>`, WP-85), or
+     * on the bot's conversation of a user (`bot:conv:<bot id>:<Telegram id>`, WP-51), whose key names the Telegram id.
      */
     private static function isSensitiveCache(IncomingEntry $entry): bool
     {
@@ -143,7 +144,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /**
      * A Redis command on a translation, contact or listing card key (`SENSITIVE_KEYS`): never kept, in any
      * environment, since the Redis watcher keeps the whole command, the value written included — a translated text,
-     * an encrypted number, a card or the listings a user asked a number for.
+     * an encrypted number, a card, the listings a user asked a number for or a bot conversation's Telegram id.
      */
     private static function isSensitiveRedisCommand(IncomingEntry $entry): bool
     {

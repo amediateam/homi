@@ -4,18 +4,24 @@ namespace App\Telegram\Updates;
 
 use App\Enums\Telegram\LimitVerdict;
 use App\Enums\Telegram\UpdateKind;
+use App\Events\Telegram\ChatUnreachable;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Access\AccessGate;
 use App\Services\Identity\UserResolver;
 use App\Support\Brand;
+use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
 use App\Telegram\Client\Exceptions\QueryTooOld;
 use App\Telegram\Client\TelegramBot;
+use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Replies\Responder;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -31,9 +37,11 @@ use Throwable;
  * of a callback, and none from the 100th update of a minute); the dispatch to the registered handler, with the radar switch of DEC-51; and the callback guarantee
  * (one silent answer when nothing answered, never a second one).
  *
- * Part A of WP-51 ends without the callback codec, the conversation store and the responder: every callback is
- * answered silently, and the replies a handler returns are not executed yet (dropped with one warning); no handler is
- * registered in production. While the registry is empty the router sends no message of its own either.
+ * A callback is decoded by `CallbackCodec` and goes to the handler of its action when `accepts()` is true; anything
+ * else gets `StaleCallbackHandler`'s alert. A text, a voice or a contact goes to the input handler of the current
+ * conversation's `awaiting` before the handler of its kind. The replies a handler returns are run by `Responder`. No
+ * handler is registered in production yet: while the registry is empty the router sends no message of its own — no
+ * notice, no outdated-button alert — and answers every callback silently.
  *
  * Its own messages (`slow_down`, `radar.soon`, the failure notice) never fail the update: a refused send is logged by
  * the exception's class. It logs the update id, the kind and the internal user id only — never a Telegram id, a name
@@ -51,6 +59,7 @@ final class UpdateRouter implements UpdateProcessor
         private readonly UpdateLimits $limits,
         private readonly TelegramBot $bot,
         private readonly Container $container,
+        private readonly Responder $responder,
     ) {}
 
     public function process(array $update, TelegramUpdate $row): void
@@ -189,10 +198,12 @@ final class UpdateRouter implements UpdateProcessor
         }
     }
 
-    /** Rows 1–8 of the dispatch table that part A has: commands, messages and membership updates. */
+    /** Rows 1–8 of the dispatch table: commands, callbacks, conversation inputs, messages and membership updates. */
     private function dispatch(BotContext $ctx, UpdateKind $kind): void
     {
         if ($kind === UpdateKind::Callback) {
+            $this->callback($ctx);
+
             return;
         }
 
@@ -207,7 +218,7 @@ final class UpdateRouter implements UpdateProcessor
                     return;
                 }
 
-                $this->run($ctx, $kind, $this->handler($registration['class'], CommandHandler::class)->handle($ctx, $command['payload']));
+                $this->run($ctx, $this->handler($registration['class'], CommandHandler::class)->handle($ctx, $command['payload']));
 
                 return;
             }
@@ -226,12 +237,12 @@ final class UpdateRouter implements UpdateProcessor
                 return;
             }
 
-            $this->run($ctx, $kind, $this->handler($fallback['class'], CommandHandler::class)->handle($ctx, $command['payload']));
+            $this->run($ctx, $this->handler($fallback['class'], CommandHandler::class)->handle($ctx, $command['payload']));
 
             return;
         }
 
-        $registration = $this->registry->messageFor($kind);
+        $registration = $this->input($ctx, $kind) ?? $this->registry->messageFor($kind);
 
         if ($registration !== null) {
             if ($this->radarClosed($registration)) {
@@ -240,7 +251,7 @@ final class UpdateRouter implements UpdateProcessor
                 return;
             }
 
-            $this->run($ctx, $kind, $this->handler($registration['class'], MessageHandler::class)->handle($ctx, $ctx->update));
+            $this->run($ctx, $this->handler($registration['class'], MessageHandler::class)->handle($ctx, $ctx->update));
 
             return;
         }
@@ -257,7 +268,59 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
-        $this->run($ctx, $kind, $this->handler($fallback['class'], MessageHandler::class)->handle($ctx, $ctx->update));
+        $this->run($ctx, $this->handler($fallback['class'], MessageHandler::class)->handle($ctx, $ctx->update));
+    }
+
+    /**
+     * Rows 3 and 4: the handler of the decoded action when it accepts the payload; anything else is outdated. While no
+     * handler is registered at all, the silent answer of `process()` is the only call (the bot stays silent).
+     */
+    private function callback(BotContext $ctx): void
+    {
+        if ($this->registry->isEmpty()) {
+            return;
+        }
+
+        $payload = CallbackCodec::decode($ctx->update->callbackData() ?? '');
+        $registration = $payload === null ? null : $this->registry->callbackFor($payload->action);
+
+        if ($payload === null || $registration === null) {
+            $this->run($ctx, StaleCallbackHandler::replies($ctx->locale));
+
+            return;
+        }
+
+        if ($this->radarClosed($registration)) {
+            $this->radarSoon($ctx, UpdateKind::Callback);
+
+            return;
+        }
+
+        $handler = $this->handler($registration['class'], CallbackHandler::class);
+
+        if (! $handler->accepts($ctx, $payload)) {
+            $this->run($ctx, StaleCallbackHandler::replies($ctx->locale));
+
+            return;
+        }
+
+        $this->run($ctx, $handler->handle($ctx, $payload));
+    }
+
+    /**
+     * Row 5: the input handler of the current conversation's `awaiting` for a text, a voice or a contact.
+     *
+     * @return array{class: class-string, radar: bool}|null
+     */
+    private function input(BotContext $ctx, UpdateKind $kind): ?array
+    {
+        if (! in_array($kind, [UpdateKind::Text, UpdateKind::Voice, UpdateKind::Contact], true)) {
+            return null;
+        }
+
+        $conversation = $ctx->conversation()->current();
+
+        return $conversation?->awaiting === null ? null : $this->registry->inputFor($conversation->kind, $conversation->awaiting);
     }
 
     /**
@@ -307,22 +370,22 @@ final class UpdateRouter implements UpdateProcessor
     }
 
     /**
-     * The replies of a handler. Their executor, the responder, is part B of WP-51; until then they are dropped with one
-     * warning that names their number only.
+     * The replies of a handler, run by the responder; a failure other than an outdated message or a gone chat fails the
+     * update, so the job retries.
      *
      * @param  array<array-key, mixed>  $replies
      */
-    private function run(BotContext $ctx, UpdateKind $kind, array $replies): void
+    private function run(BotContext $ctx, array $replies): void
     {
-        if ($replies !== []) {
-            Log::warning('bot.replies.not_executed', ['update_id' => $ctx->updateId, 'kind' => $kind->value, 'user_id' => $ctx->user->id, 'count' => count($replies)]);
-        }
+        $this->responder->send($ctx, $replies);
     }
 
     private function send(BotContext $ctx, string $html): void
     {
         try {
             $this->bot->sendMessage(['chat_id' => $ctx->chatId, 'text' => $html, 'parse_mode' => 'HTML']);
+        } catch (ChatUnreachableException) {
+            ChatUnreachable::dispatch($ctx->user->id);
         } catch (Throwable $failure) {
             Log::warning('bot.notice.not_sent', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id, 'exception_class' => $failure::class]);
         }

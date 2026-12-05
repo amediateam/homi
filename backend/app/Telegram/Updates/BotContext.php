@@ -4,16 +4,19 @@ namespace App\Telegram\Updates;
 
 use App\Models\User;
 use App\Telegram\Client\TelegramBot;
+use App\Telegram\Conversations\ConversationStore;
 
 /**
  * What a handler of a private update is given (WP-51): the actor, the locale of the reply, the chat, the message (the
  * pressed one for a callback), the update id, the callback query id, the update itself and the bot. `answered` says
  * whether the callback query has been answered: the router answers it silently afterwards when nothing did, and never
- * twice. The conversation (`conversation()`) arrives with the conversation store in part B of WP-51.
+ * twice. `conversation()` is the actor's conversation store with this bot (one conversation per user, WP-51).
  */
 final class BotContext
 {
     private bool $answered = false;
+
+    private ?ConversationStore $conversation = null;
 
     public function __construct(
         public readonly User $user,
@@ -25,6 +28,12 @@ final class BotContext
         public readonly IncomingUpdate $update,
         public readonly TelegramBot $bot,
     ) {}
+
+    /** The store of the actor's one conversation with this bot: `current()`, `begin()`, `update()`, `matches()`. */
+    public function conversation(): ConversationStore
+    {
+        return $this->conversation ??= ConversationStore::for((int) $this->user->telegram_user_id);
+    }
 
     public function answered(): bool
     {

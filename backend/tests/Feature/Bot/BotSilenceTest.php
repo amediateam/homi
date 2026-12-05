@@ -1,16 +1,19 @@
 <?php
 
+use App\Enums\Telegram\ConversationKind;
 use App\Enums\TelegramUpdateStatus;
 use App\Models\TelegramUpdate;
+use App\Telegram\Conversations\ConversationStore;
 use App\Telegram\Updates\UpdateProcessor;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
- * WP-51 part A ends with a silent bot: through the application's own handler registry and the test run's sync queue,
- * every kind of update — commands, texts, voices, contacts, photos, buttons, membership changes, group messages, a
- * flood over the limits and a failed update — makes no call that writes to a chat. Only the silent answer of a
- * button (`answerCallbackQuery` without text) reaches the Bot API.
+ * WP-51 ends with a silent bot: through the application's own handler registry and the test run's sync queue, every
+ * kind of update — commands, texts, voices, contacts, photos, buttons (well-formed, forged, of another version or of a
+ * replaced conversation), membership changes, group messages, a flood over the limits, a failed update and input
+ * while a conversation awaits it — makes no call that writes to a chat. Only the silent answer of a button
+ * (`answerCallbackQuery` without text) reaches the Bot API; no outdated-button alert, no keyboard removal.
  */
 
 it('sends nothing to a chat for any update while no handler is registered', function (): void {
@@ -41,5 +44,28 @@ it('sends nothing to a chat for any update while no handler is registered', func
     $answers = array_filter($api->calls(), fn (array $call): bool => $call[0] === 'answerCallbackQuery');
     expect(array_unique($api->methods()))->toBe(['answerCallbackQuery'])
         ->and(array_filter($answers, fn (array $call): bool => array_keys($call[1]) !== ['callback_query_id']))->toBe([])
+        ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
+});
+
+it('stays silent for the paths of part B: outdated and forged buttons, and input while a conversation awaits it', function (): void {
+    $api = FakeBotApi::install();
+    $factory = new UpdateFactory(700_000_001);
+    $store = ConversationStore::for(UpdateFactory::FIRST_USER_ID);
+    $old = $store->begin(ConversationKind::WizardNew, 1001)->sid;
+    $current = $store->begin(ConversationKind::WizardNew, 1002);
+    $current->awaiting = 'amount';
+    $store->update($current);
+    $updates = [
+        $factory->callback("k1:wz:{$old}:s3:any", 1001), $factory->callback("k1:wz:{$current->sid}:s3:any", 1002),
+        $factory->callback('k2:nw'), $factory->callback(str_repeat('k', 65)), $factory->callback('k1:cd:256s:fv:1'),
+        $factory->text('800'), $factory->voice(), $factory->contact(),
+    ];
+
+    foreach ($updates as $update) {
+        $factory->post($update)->assertOk();
+    }
+
+    expect(array_unique($api->methods()))->toBe(['answerCallbackQuery'])
+        ->and(array_filter($api->calls(), fn (array $call): bool => array_keys($call[1]) !== ['callback_query_id']))->toBe([])
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });

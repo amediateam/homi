@@ -1,0 +1,433 @@
+<?php
+
+namespace Tests\Support\Bot;
+
+use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Rendering\BotLocale;
+use App\Telegram\Rendering\BotText;
+use Illuminate\Support\Facades\Cache;
+use PHPUnit\Framework\Assert;
+use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\UpdateFactory;
+
+/**
+ * The conversation runner of the bot (WP-51, "Conversation runner"): a user talks to the bot through the real webhook
+ * route (`UpdateFactory::post()`, the test run's `sync` queue) and `FakeBotApi` captures what comes out. Inputs post
+ * one update each; expectations consume the captured calls in order, and an input fails the test while a call of the
+ * previous step is still unexpected. Calls that only read (`getStickerSet`, `getFile`, `getMe`) are not outputs.
+ *
+ * Always asserted, after every input: `FakeBotApi`'s validators refused nothing; a pressed button got exactly one
+ * `answerCallbackQuery`; an edit targets a message the bot sent in this conversation or the pressed one.
+ *
+ * Texts are a catalogue key (`bot.<key>`, with parameters as `[key, params]`), a text id of `txt-keys.json`
+ * (`TXT-BOT-039`) or a literal; they are rendered in the conversation's locale and compared with whitespace
+ * normalised. Keyboards are given as rows of labels, resolved the same way; `[]` means no keyboard, null not checked.
+ */
+final class Conversation
+{
+    /** Calls that read and send nothing to a chat. */
+    private const array READS = ['getStickerSet', 'getFile', 'getMe', 'getWebhookInfo', 'downloadFile'];
+
+    private readonly FakeBotApi $api;
+
+    private readonly UpdateFactory $factory;
+
+    private string $locale;
+
+    private ?string $languageCode;
+
+    /** Index of the next call of `FakeBotApi::calls()` to consume. */
+    private int $cursor = 0;
+
+    /** @var array<int, array{text: string, keyboard: list<list<array<string, mixed>>>}> the bot's messages by id, in sent order */
+    private array $messages = [];
+
+    private ?int $pressed = null;
+
+    private ?string $query = null;
+
+    /** @var array<string, list<string>>|null */
+    private static ?array $txtKeys = null;
+
+    public function __construct(string $user = 'A', string $locale = 'ru')
+    {
+        $this->api = FakeBotApi::install();
+        $this->factory = new UpdateFactory;
+        $this->locale = $locale;
+        $this->languageCode = $locale;
+        $this->factory->fromUser(self::userId($user), $locale);
+    }
+
+    public function api(): FakeBotApi
+    {
+        return $this->api;
+    }
+
+    // Input.
+
+    public function send(string $text): self
+    {
+        if (preg_match('~^(/[a-z_]+)(?:\s+(.*))?$~sD', $text, $match) === 1) {
+            return $this->post($this->factory->command($match[1], ($match[2] ?? '') === '' ? null : $match[2]));
+        }
+
+        return $this->post($this->factory->text($text));
+    }
+
+    /** Presses the button with this label in the last message of the bot that has a keyboard. */
+    public function press(string $label): self
+    {
+        $withKeyboard = array_filter($this->messages, fn (array $message): bool => $message['keyboard'] !== []);
+        Assert::assertNotSame([], $withKeyboard, 'No message of the bot has a keyboard to press.');
+
+        return $this->pressIn((int) array_key_last($withKeyboard), $label);
+    }
+
+    /** Presses the button with this label in the bot's message at this index (0 = the first one it sent). */
+    public function pressOn(int $messageIndex, string $label): self
+    {
+        $ids = array_keys($this->messages);
+        Assert::assertArrayHasKey($messageIndex, $ids, "The bot sent no message at index {$messageIndex}.");
+
+        return $this->pressIn($ids[$messageIndex], $label);
+    }
+
+    /** Presses a button with these data (forged or outdated) on the bot's last message. */
+    public function pressData(string $data): self
+    {
+        $last = array_key_last($this->messages);
+
+        return $this->postCallback($data, $last ?? 1);
+    }
+
+    public function sendContact(): self
+    {
+        return $this->post($this->factory->contact());
+    }
+
+    public function sendForwardedContact(): self
+    {
+        return $this->post($this->factory->forwardedContact());
+    }
+
+    public function sendVoice(int $duration = 3): self
+    {
+        $update = $this->factory->voice();
+        $update['message']['voice']['duration'] = $duration;
+
+        return $this->post($update);
+    }
+
+    public function sendPhoto(): self
+    {
+        return $this->post($this->factory->photo());
+    }
+
+    public function chatMember(string $status): self
+    {
+        return $this->post($this->factory->myChatMember($status));
+    }
+
+    public function wait(int $minutes): self
+    {
+        test()->travel($minutes)->minutes();
+
+        return $this;
+    }
+
+    /** Switches to another user (`A`, `B`, …); a language code (null for none) also changes the expected locale. */
+    public function as(string $user, string|false|null $languageCode = false): self
+    {
+        if ($languageCode !== false) {
+            $this->languageCode = $languageCode;
+            $this->locale = BotLocale::fromLanguageCode($languageCode);
+        }
+
+        $this->factory->fromUser(self::userId($user), $this->languageCode ?? 'ru');
+
+        return $this;
+    }
+
+    // Expectations.
+
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
+    public function expectNew(string|array $text, ?array $keyboard = null): self
+    {
+        $params = $this->next('sendMessage');
+        $this->assertText($text, $params['text'] ?? null, false);
+        $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+
+        return $this;
+    }
+
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
+    public function expectEdit(string|array $text, ?array $keyboard = null): self
+    {
+        $params = $this->next('editMessageText');
+        $this->assertText($text, $params['text'] ?? null, false);
+        $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+
+        return $this;
+    }
+
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $key */
+    public function expectToast(string|array $key): self
+    {
+        $params = $this->answer();
+        Assert::assertArrayNotHasKey('show_alert', $params, 'The answer is an alert, not a toast.');
+        $this->assertText($key, $params['text'] ?? null, true);
+
+        return $this;
+    }
+
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $key */
+    public function expectAlert(string|array $key): self
+    {
+        $params = $this->answer();
+        Assert::assertTrue(($params['show_alert'] ?? false) === true, 'The answer is not an alert.');
+        $this->assertText($key, $params['text'] ?? null, true);
+
+        return $this;
+    }
+
+    public function expectSilent(): self
+    {
+        Assert::assertSame(['callback_query_id'], array_keys($this->answer()), 'The answer is not silent.');
+
+        return $this;
+    }
+
+    public function expectSticker(string $name): self
+    {
+        $params = $this->next('sendSticker');
+        $cached = Cache::get('bot:asset:'.app(TelegramBotIdentity::class)->id().':'.$name);
+        Assert::assertContains($params['sticker'] ?? null, array_filter([$cached, '@file:'.$name.'.webp']), "The sticker sent is not {$name}.");
+
+        return $this;
+    }
+
+    public function expectReaction(string $emoji): self
+    {
+        $params = $this->next('setMessageReaction');
+        Assert::assertSame([['type' => 'emoji', 'emoji' => $emoji]], $params['reaction'] ?? null);
+
+        return $this;
+    }
+
+    public function expectKeyboardRemoved(): self
+    {
+        $params = $this->next('editMessageReplyMarkup');
+        Assert::assertSame(['inline_keyboard' => []], $params['reply_markup'] ?? null, 'The keyboard was not removed.');
+        Assert::assertSame($this->pressed, $params['message_id'] ?? null, 'The keyboard of another message was removed.');
+
+        return $this;
+    }
+
+    public function expectNothing(): self
+    {
+        $pending = array_map(fn (array $call): string => $call[0], $this->pending());
+        Assert::assertSame([], $pending, 'The bot made calls no expectation consumed: '.implode(', ', $pending).'.');
+
+        return $this;
+    }
+
+    /**
+     * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `show_alert`, `sticker`, `emoji`.
+     *
+     * @param  array<string, mixed>  $out
+     */
+    public function expectCall(array $out): self
+    {
+        $text = $out['text'] ?? null;
+        $keyboard = array_key_exists('keyboard', $out) ? $out['keyboard'] : null;
+
+        return match ($out['call'] ?? null) {
+            'sendMessage' => $this->expectNew($text, $keyboard),
+            'editMessageText' => $this->expectEdit($text, $keyboard),
+            'editMessageReplyMarkup' => $this->expectKeyboardRemoved(),
+            'answerCallbackQuery' => match (true) {
+                $text === null => $this->expectSilent(),
+                ($out['show_alert'] ?? false) === true => $this->expectAlert($text),
+                default => $this->expectToast($text),
+            },
+            'sendSticker' => $this->expectSticker((string) $out['sticker']),
+            'setMessageReaction' => $this->expectReaction((string) $out['emoji']),
+            default => Assert::fail('A transcript expects an unknown call: '.json_encode($out)),
+        };
+    }
+
+    // Internals.
+
+    private function pressIn(int $messageId, string $label): self
+    {
+        $wanted = $this->render($label, true);
+
+        foreach ($this->messages[$messageId]['keyboard'] as $row) {
+            foreach ($row as $button) {
+                if (self::normalise((string) ($button['text'] ?? '')) === $wanted && isset($button['callback_data'])) {
+                    return $this->postCallback((string) $button['callback_data'], $messageId);
+                }
+            }
+        }
+
+        Assert::fail("No button «{$wanted}» in the message {$messageId}.");
+    }
+
+    private function postCallback(string $data, int $messageId): self
+    {
+        $this->pressed = $messageId;
+        $update = $this->factory->callback($data, $messageId);
+        $this->query = (string) $update['callback_query']['id'];
+        $this->post($update);
+
+        $answers = array_filter(array_slice($this->api->calls(), $this->cursor), fn (array $call): bool => $call[0] === 'answerCallbackQuery' && ($call[1]['callback_query_id'] ?? null) === $this->query);
+        Assert::assertCount(1, $answers, 'A pressed button must be answered exactly once.');
+
+        return $this;
+    }
+
+    /** @param  array<string, mixed>  $update */
+    private function post(array $update): self
+    {
+        $this->expectNothing();
+
+        if ($this->languageCode === null) {
+            foreach (['message', 'callback_query', 'my_chat_member'] as $type) {
+                unset($update[$type]['from']['language_code']);
+            }
+        }
+
+        if (! isset($update['callback_query'])) {
+            $this->pressed = null;
+            $this->query = null;
+        }
+
+        $before = count($this->api->calls());
+        $response = $this->factory->post($update);
+        $this->api->assertNoViolations();
+        $response->assertOk();
+
+        foreach (array_slice($this->api->calls(), $before, null, true) as $index => [$method, $params]) {
+            $this->capture($index, $method, $params);
+        }
+
+        return $this;
+    }
+
+    /** @param  array<string, mixed>  $params */
+    private function capture(int $index, string $method, array $params): void
+    {
+        $keyboard = fn (): array => is_array($params['reply_markup']['inline_keyboard'] ?? null) ? $params['reply_markup']['inline_keyboard'] : [];
+
+        if ($method === 'sendMessage') {
+            $result = $this->api->result($index);
+            $this->messages[(int) ($result['message_id'] ?? 0)] = ['text' => (string) ($params['text'] ?? ''), 'keyboard' => $keyboard()];
+
+            return;
+        }
+
+        if (in_array($method, ['editMessageText', 'editMessageReplyMarkup'], true)) {
+            $id = (int) ($params['message_id'] ?? 0);
+            Assert::assertTrue(isset($this->messages[$id]) || $id === $this->pressed, "An edit targets the message {$id}, which the bot did not send in this conversation.");
+            $this->messages[$id] = [
+                'text' => $method === 'editMessageText' ? (string) ($params['text'] ?? '') : ($this->messages[$id]['text'] ?? ''),
+                'keyboard' => $keyboard(),
+            ];
+        }
+    }
+
+    /** @return list<array{0: string, 1: array<string, mixed>}> */
+    private function pending(): array
+    {
+        $calls = array_slice($this->api->calls(), $this->cursor);
+
+        return array_values(array_filter($calls, fn (array $call): bool => ! in_array($call[0], self::READS, true)));
+    }
+
+    /** @return array<string, mixed> */
+    private function next(string $method): array
+    {
+        $calls = $this->api->calls();
+
+        while (isset($calls[$this->cursor]) && in_array($calls[$this->cursor][0], self::READS, true)) {
+            $this->cursor++;
+        }
+
+        Assert::assertArrayHasKey($this->cursor, $calls, "Expected {$method}, but the bot made no further call.");
+        [$called, $params] = $calls[$this->cursor++];
+        Assert::assertSame($method, $called, "Expected {$method}, but the bot called {$called}.");
+
+        return $params;
+    }
+
+    /** @return array<string, mixed> */
+    private function answer(): array
+    {
+        $params = $this->next('answerCallbackQuery');
+        Assert::assertSame($this->query, $params['callback_query_id'] ?? null, 'The answer is not for the last pressed button.');
+
+        return $params;
+    }
+
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $expected */
+    private function assertText(string|array|null $expected, mixed $actual, bool $plain): void
+    {
+        Assert::assertNotNull($expected, 'An expectation needs a text.');
+        Assert::assertSame($this->render($expected, $plain), self::normalise((string) $actual));
+    }
+
+    /** @param  list<list<string>>|null  $expected */
+    private function assertKeyboard(?array $expected, mixed $markup): void
+    {
+        if ($expected === null) {
+            return;
+        }
+
+        $rows = is_array($markup) && is_array($markup['inline_keyboard'] ?? null) ? $markup['inline_keyboard'] : [];
+        $labels = array_map(fn (array $row): array => array_map(fn (array $button): string => self::normalise((string) ($button['text'] ?? '')), $row), $rows);
+        $wanted = array_map(fn (array $row): array => array_map(fn (string $label): string => $this->render($label, true), $row), $expected);
+
+        Assert::assertSame($wanted, $labels, 'The keyboard differs.');
+    }
+
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
+    private function render(string|array $text, bool $plain): string
+    {
+        [$key, $params] = is_array($text) ? [$text[0], $text[1]] : [$text, []];
+
+        if (preg_match('/^TXT-BOT-\d{3}$/D', $key) === 1) {
+            $key = self::txtKeys()[$key][0] ?? Assert::fail("{$key} has no key in txt-keys.json.");
+        }
+
+        if (str_starts_with($key, 'bot.')) {
+            $key = substr($key, 4);
+
+            return self::normalise($plain ? BotText::plain($key, $params, $this->locale) : BotText::get($key, $params, $this->locale));
+        }
+
+        return self::normalise($key);
+    }
+
+    private static function normalise(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    private static function userId(string $user): int
+    {
+        Assert::assertMatchesRegularExpression('/^[A-Z]$/D', $user, 'A user is one capital letter.');
+
+        return UpdateFactory::FIRST_USER_ID + ord($user) - ord('A');
+    }
+
+    /** @return array<string, list<string>> */
+    private static function txtKeys(): array
+    {
+        if (self::$txtKeys === null) {
+            $decoded = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/Fixtures/Bot/txt-keys.json'), true);
+            self::$txtKeys = is_array($decoded['texts'] ?? null) ? $decoded['texts'] : [];
+        }
+
+        return self::$txtKeys;
+    }
+}

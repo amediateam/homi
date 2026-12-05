@@ -38,7 +38,9 @@ use PHPUnit\Framework\Assert;
  * Answers: `answer($method, ...$answers)` queues answers for the next calls of a method (`ok()`, `tooManyRequests()`,
  * `blocked()`, `notModified()`, `unauthorized()`, `serverError()`, `connectionFailure()`, `error()`, `file()`); after
  * them, and for every other method, a default answer shaped as the Bot API's (`getMe` and `getWebhookInfo` from the
- * configuration, a Message for a send or an edit, `true` otherwise).
+ * configuration, a Message for a send or an edit — an edit keeps the edited `message_id`, a sent sticker carries its
+ * `file_id` — and `true` otherwise). `result($index)` gives the `result` of each call, so a test knows the `message_id`
+ * of a sent message.
  */
 final class FakeBotApi
 {
@@ -68,6 +70,9 @@ final class FakeBotApi
 
     /** @var list<string> */
     private array $violations = [];
+
+    /** @var array<int, mixed> the `result` of each call that answered `ok`, by the call's index */
+    private array $results = [];
 
     /** @var array<string, list<array{status: int, body: array<string, mixed>|string}|string>> */
     private array $queued = [];
@@ -161,6 +166,15 @@ final class FakeBotApi
     public function calls(): array
     {
         return $this->calls;
+    }
+
+    /**
+     * The `result` Telegram's answer carried for the call at that index of `calls()` (a sent Message with its
+     * `message_id`, for example), or null when the call was refused or failed.
+     */
+    public function result(int $index): mixed
+    {
+        return $this->results[$index] ?? null;
     }
 
     /** @return list<string> the methods called, in order */
@@ -289,7 +303,13 @@ final class FakeBotApi
             return Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: FakeBotApi refused '.str_replace(':', ' -', implode('; ', $refused))], 400);
         }
 
-        return $this->respond($method, $this->next($method) ?? self::ok($this->defaultResult($method, $params)));
+        $answer = $this->next($method) ?? self::ok($this->defaultResult($method, $params));
+
+        if (is_array($answer) && is_array($answer['body']) && ($answer['body']['ok'] ?? false) === true) {
+            $this->results[count($this->calls) - 1] = $answer['body']['result'] ?? null;
+        }
+
+        return $this->respond($method, $answer);
     }
 
     private function download(Request $request): PromiseInterface
@@ -323,8 +343,8 @@ final class FakeBotApi
     /** @param  array<string, mixed>  $params */
     private function defaultResult(string $method, array $params): mixed
     {
-        $message = fn (): array => array_filter([
-            'message_id' => ++$this->messageId,
+        $message = fn (?int $id = null): array => array_filter([
+            'message_id' => $id ?? ++$this->messageId,
             'date' => now()->getTimestamp(),
             'chat' => ['id' => $params['chat_id'] ?? 0, 'type' => 'private'],
             'text' => $params['text'] ?? null,
@@ -339,8 +359,9 @@ final class FakeBotApi
                 'max_connections' => Config::integer('telegram.webhook.max_connections', 40),
                 'allowed_updates' => Config::array('telegram.webhook.allowed_updates'),
             ],
-            'sendMessage', 'sendPhoto', 'sendSticker', 'sendVenue' => $message(),
-            'editMessageText', 'editMessageCaption', 'editMessageMedia', 'editMessageReplyMarkup' => isset($params['inline_message_id']) ? true : $message(),
+            'sendMessage', 'sendPhoto', 'sendVenue' => $message(),
+            'sendSticker' => $message() + ['sticker' => ['file_id' => is_string($params['sticker'] ?? null) && ! str_starts_with($params['sticker'], '@file:') ? $params['sticker'] : 'uploaded-sticker-file-id', 'file_unique_id' => 'sticker']],
+            'editMessageText', 'editMessageCaption', 'editMessageMedia', 'editMessageReplyMarkup' => isset($params['inline_message_id']) ? true : $message(is_int($params['message_id'] ?? null) ? $params['message_id'] : null),
             'sendMediaGroup' => array_map(fn (): array => $message(), is_array($params['media'] ?? null) ? $params['media'] : []),
             'getFile' => ['file_id' => $params['file_id'] ?? 'file', 'file_unique_id' => 'unique', 'file_size' => 1024, 'file_path' => 'voice/file_1.oga'],
             'getStickerSet' => ['name' => $params['name'] ?? 'set', 'title' => 'Synthetic', 'sticker_type' => 'regular', 'stickers' => []],

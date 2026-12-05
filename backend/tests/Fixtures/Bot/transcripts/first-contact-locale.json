@@ -1,0 +1,58 @@
+{
+    "name": "first-contact-locale",
+    "covers": { "handlers": ["BOT-026"], "buttons": [], "texts": [] },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "steps": [
+        { "in": { "as": ["A", "uz"] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        { "in": { "as": ["B", "uz-UZ"] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        { "in": { "as": ["C", "en-GB"] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        { "in": { "as": ["D", "ru"] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        { "in": { "as": ["E", "de"] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        { "in": { "as": ["F", null] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        },
+        { "in": { "as": ["A", "en"] } },
+        {
+            "in": { "send": "/hello" },
+            "out": [
+                { "call": "sendMessage", "text": "bot.common.unknown_command" }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,23 @@
+{
+    "name": "blocked-user",
+    "covers": { "handlers": [], "buttons": [], "texts": [] },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": { "blocked": true },
+    "steps": [
+        { "in": { "send": "/hello" }, "out": [] },
+        { "in": { "send": "/menu" }, "out": [] },
+        {
+            "in": { "press_data": "k1:to" },
+            "out": [{ "call": "answerCallbackQuery" }]
+        },
+        {
+            "in": { "press_data": "garbage" },
+            "out": [{ "call": "answerCallbackQuery" }]
+        },
+        { "in": { "send": "двушка" }, "out": [] },
+        { "in": { "send_voice": 5 }, "out": [] },
+        { "in": { "send_contact": null }, "out": [] }
+    ]
+}

@@ -53,3 +53,18 @@ it('keeps no exception whose message names the Telegram id, and still keeps othe
     'insert into users' => ['SQLSTATE[22001]: value too long (Connection: pgsql, SQL: insert into "users" ("telegram_user_id") values (279058398))', false],
     'another failure' => ['SQLSTATE[23505]: duplicate key (SQL: insert into "radars" ("user_id") values (5))', true],
 ]);
+
+it('keeps no cache event and no Redis command on a conversation key, which names the Telegram id', function (bool $recordAll): void {
+    config(['telescope.record_all' => $recordAll]);
+    $cache = IncomingEntry::make(['type' => 'set', 'key' => 'bot:conv:123456789:279058398', 'value' => '{"kind":"wizard_new"}', 'expiration' => 1800])->type(EntryType::CACHE);
+    $redis = IncomingEntry::make(['connection' => 'cache', 'command' => 'setex homi_cache_:bot:conv:123456789:279058398 1800 {"kind":"wizard_new"}', 'time' => '0.10'])->type(EntryType::REDIS);
+
+    expect(botTelescopeKeeps($cache))->toBeFalse()
+        ->and(botTelescopeKeeps($redis))->toBeFalse();
+})->with(['failed only' => [false], 'record all' => [true]]);
+
+it('still keeps the cache events of other bot keys', function (): void {
+    config(['telescope.record_all' => true]);
+
+    expect(botTelescopeKeeps(IncomingEntry::make(['type' => 'hit', 'key' => 'bot:asset:123456789:welcome', 'value' => 'file-id'])->type(EntryType::CACHE)))->toBeTrue();
+});
