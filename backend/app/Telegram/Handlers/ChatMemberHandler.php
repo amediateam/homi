@@ -11,7 +11,7 @@ use App\Telegram\Updates\IncomingUpdate;
 /**
  * `my_chat_member` of a private chat (WP-52, section 8 rows 3 and 4): `kicked` — the user blocked the bot — marks the
  * chat `blocked` (`user_blocked`) and then raises `ChatUnreachable`, so WP-46 drops the user's unsent deliveries;
- * `member` — he unblocked it — marks it `active`. Any other status changes nothing. Sends nothing; the router reaches
+ * `member` — the user unblocked it — marks it `active`. Any other status changes nothing. Sends nothing; the router reaches
  * it only for a user it already knows, so it never creates one.
  */
 final readonly class ChatMemberHandler implements MessageHandler

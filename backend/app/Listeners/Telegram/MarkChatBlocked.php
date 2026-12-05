@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Services\Radar\ChatReachability;
 
 /**
- * A send to the user was refused because he blocked the bot or his account is gone (WP-52, section 8 row 6): the chat
+ * A send to the user was refused because the user blocked the bot or their account is gone (WP-52, section 8 row 6): the chat
  * is marked `blocked` with the reason `send_403`. Runs at once (not queued), so the queued listener of WP-46 that drops
  * the user's outbox reads the stored state. A user who is gone is skipped; an event for a chat already blocked changes
  * nothing.
