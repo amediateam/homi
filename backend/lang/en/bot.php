@@ -91,10 +91,13 @@ You can turn on a radar here too: tap the button or type what you’re looking f
 
     'help' => [
         'body' => '✉️ A question, a complaint or an idea — write to support: :support. We’ll answer there.',
+        'unavailable' => 'Support is coming soon. For now, everything is in the app.',
     ],
 
     'ping' => [
         'details' => '🏓 pong · DB: ok · PostGIS: :version',
+        'public' => '🏓 pong',
+        'db_error' => '🏓 pong · DB: error',
     ],
 
     'wizard' => [

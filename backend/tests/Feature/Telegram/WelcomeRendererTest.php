@@ -3,7 +3,6 @@
 use App\Enums\SourceDriver;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\User;
-use App\Providers\TelegramServiceProvider;
 use App\Services\Sources\Contracts\ReferenceSource;
 use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\SourceContext;
@@ -150,8 +149,7 @@ it('uses the catalogue names alone while the reference is unavailable', function
         ->toContain('Tashkent, Tashkent Region, Andijan, Namangan, Kokand, Fergana');
 });
 
-it('has the Mini App button (primary), the radar button and, once lg is handled, the two other languages', function (string $locale, array $languages): void {
-    app()->instance(HandlerRegistry::class, TelegramServiceProvider::handlers(new HandlerRegistry)->callback('lg', WelcomeRendererLanguageProbe::class));
+it('has the Mini App button (primary), the radar button and the two other languages, the last row there by itself once lg is registered', function (string $locale, array $languages): void {
 
     $rows = app(WelcomeRenderer::class)->message($this->user, $locale)->keyboard?->toArray()['inline_keyboard'];
 
@@ -167,6 +165,7 @@ it('has the Mini App button (primary), the radar button and, once lg is handled,
 ]);
 
 it('leaves the language row out while lg has no handler, and the Mini App row while its address is unset', function (): void {
+    app()->instance(HandlerRegistry::class, (new HandlerRegistry)->callback('nw', WelcomeRendererLanguageProbe::class));
     config(['brand.miniapp_url' => null]);
 
     expect(app(WelcomeRenderer::class)->message($this->user, 'ru')->keyboard?->toArray()['inline_keyboard'])->toBe([

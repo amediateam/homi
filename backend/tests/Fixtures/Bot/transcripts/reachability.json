@@ -71,7 +71,8 @@
                     },
                     "keyboard": [
                         ["bot.buttons.open_app"],
-                        ["bot.buttons.radar_on"]
+                        ["bot.buttons.radar_on"],
+                        "@languages"
                     ]
                 }
             ],

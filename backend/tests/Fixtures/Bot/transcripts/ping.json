@@ -1,0 +1,53 @@
+{
+    "name": "ping",
+    "covers": {
+        "handlers": ["BOT-021"],
+        "buttons": [],
+        "texts": ["TXT-BOT-085"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "postgis": "3.5.2",
+        "config": {
+            "telegram.admin_user_ids": [10000001]
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/ping"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": [
+                        "bot.ping.details",
+                        {
+                            "version": "3.5.2"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "as": "B"
+            }
+        },
+        {
+            "in": {
+                "send": "/ping"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.ping.public"
+                }
+            ]
+        }
+    ]
+}

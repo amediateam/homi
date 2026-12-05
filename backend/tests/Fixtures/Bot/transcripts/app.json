@@ -1,0 +1,29 @@
+{
+    "name": "app",
+    "covers": {
+        "handlers": ["BOT-013"],
+        "buttons": ["BTN-005"],
+        "texts": ["TXT-BOT-009"]
+    },
+    "oracle": "audit",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/app"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.app.body",
+                    "keyboard": [["bot.buttons.open_application"]]
+                }
+            ]
+        }
+    ]
+}

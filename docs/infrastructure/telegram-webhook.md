@@ -223,9 +223,23 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 ## Handler registry
 
 The ledger job hands each stored update to `UpdateRouter` (WP-51), bound as the `UpdateProcessor` by
-`TelegramServiceProvider`. Handlers are registered in that provider's `boot()` by the package that owns them; at the
-end of WP-51 **none is registered**, and while the registry is empty the router sends nothing of its own (no notice,
-no outdated-button alert) and answers every button silently, so a deploy is silent.
+`TelegramServiceProvider`. Handlers are registered by the package that owns them in that provider's `handlers()`, the
+factory of the registry singleton. While the registry is empty — as at the end of WP-51 — the router sends nothing of
+its own (no notice, no outdated-button alert) and answers every button silently. WP-52 registers:
+
+| Registration | Handler | Behaviour (specification: WP-52) |
+| ------------ | ------- | --------------------------------- |
+| `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()` |
+| `command('app')`, `command('help')`, `command('ping')` | `AppCommand`, `HelpCommand`, `PingCommand` | section 5 and 6; `/ping` details only for `telegram.admin_user_ids` |
+| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (`new`, `subs`, `fav`, `settings`, `owner`, `privacy`) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
+| `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
+| `callback('nw')` | `InterimHandler` | silent answer and `bot.interim.use_app` until WP-54 |
+| `message(ChatMember)` | `ChatMemberHandler` | chat reachability (`kicked` → `blocked`, `member` → `active`) |
+| `messageFallback` | `NonTextMessageHandler` | a text starting with `/`, a service message: nothing; other text: the not-understood reply every time; other content: the same, at most `bot.limits.out_of_scope_per_minute` a user and minute |
+| `nonPrivate` | `GroupChatHandler` | no reply, no user; a button answered silently; added to a chat → one `leaveChat` (once in ten minutes per chat, 20 a minute per bot) |
+
+None is a radar entry. The listener `SyncBotCommandsOnLocaleChange` (queue `telegram`) runs `syncChat()` when
+`SettingsChanged` names `locale`, so a change in the Mini App moves the chat's command menu too.
 
 | Step | What happens | Exit |
 | ---- | ------------ | ---- |
@@ -332,7 +346,7 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 
 | Action | Data | Registered by |
 | ------ | ---- | ------------- |
-| `lg` | `k1:lg:<ru, uz or en>` | WP-52 |
+| `lg` | `k1:lg:<ru, uz or en>[:<origin>]`; no origin = the welcome, `s` = the `/settings` panel (outdated until WP-56 registers its view) | WP-52; WP-56 adds `s` |
 | `nw` | `k1:nw` (start a wizard) | WP-52 with `InterimHandler`, then WP-54 |
 | `wz` | `k1:wz:<sid>:<op>[:<value>]`; operations `s1:<rl, rd or sl>`, `s2:<object>`, `s3:<1, 2, 3, 4p, 12, 23 or any>`, `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn`, `s5:<amount or any>`, `bm`, `am`, `s6:<any, na or ow>`, `s7:<fa, me, wo or any>`, `s8:<nf, al or any>`, `bk`, `cx`, `ed:<step>`, `rx:<code>`, `sv` | WP-54; WP-55 in edit mode |
 | `tp` | `k1:tp:<radar>:<in or dg>` (first-radar tip) | WP-54 |

@@ -42,6 +42,8 @@ final class UpdateFactory
 
     private ?int $groupId = null;
 
+    private string $groupType = 'supergroup';
+
     public function __construct(int $firstUpdateId = 500_000_001, ?int $date = null)
     {
         $this->updateId = $firstUpdateId;
@@ -66,9 +68,10 @@ final class UpdateFactory
     }
 
     /** The updates that follow come from a group chat instead of the private chat. */
-    public function inGroup(int $groupId = self::GROUP_ID): self
+    public function inGroup(int $groupId = self::GROUP_ID, string $type = 'supergroup'): self
     {
         $this->groupId = $groupId;
+        $this->groupType = $type;
 
         return $this;
     }
@@ -182,6 +185,18 @@ final class UpdateFactory
         ], fn (mixed $value): bool => $value !== null));
     }
 
+    /**
+     * A message with the given content fields (`['sticker' => […]]`, `['pinned_message' => […]]`), for the kinds that
+     * have no helper of their own.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    public function content(array $fields): array
+    {
+        return $this->message($fields);
+    }
+
     /** @return array<string, mixed> */
     public function myChatMember(string $status = 'kicked'): array
     {
@@ -272,7 +287,7 @@ final class UpdateFactory
     private function chat(): array
     {
         if ($this->groupId !== null) {
-            return ['id' => $this->groupId, 'type' => 'supergroup', 'title' => 'Synthetic group'];
+            return ['id' => $this->groupId, 'type' => $this->groupType, 'title' => 'Synthetic group'];
         }
 
         return array_filter([

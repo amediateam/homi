@@ -54,7 +54,7 @@ it('answers each interim command with the pointer to the Mini App, whatever the 
 
     expect($this->api->calls())->toBe([interimMessage('ru')]);
     $this->api->assertNoViolations();
-})->with(['new', 'subs', 'fav', 'settings', 'owner', 'privacy', 'app', 'help', 'ping'])->with(['radars on' => [true], 'radars off' => [false]]);
+})->with(['new', 'subs', 'fav', 'settings', 'owner', 'privacy'])->with(['radars on' => [true], 'radars off' => [false]]);
 
 it('answers in the language of the user', function (): void {
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'en');

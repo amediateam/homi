@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Bot;
 
+use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Rendering\BotFormat;
 use App\Telegram\Rendering\BotLocale;
@@ -39,6 +40,9 @@ final class Conversation
 
     private ?string $languageCode;
 
+    /** The Telegram id of the current user (`as()`). */
+    private int $userId;
+
     /** Index of the next call of `FakeBotApi::calls()` to consume. */
     private int $cursor = 0;
 
@@ -58,7 +62,8 @@ final class Conversation
         $this->factory = new UpdateFactory;
         $this->locale = $locale;
         $this->languageCode = $locale;
-        $this->factory->fromUser(self::userId($user), $locale);
+        $this->userId = self::userId($user);
+        $this->factory->fromUser($this->userId, $locale);
     }
 
     public function api(): FakeBotApi
@@ -138,6 +143,14 @@ final class Conversation
         return $this;
     }
 
+    /** From now on expectations are rendered in this locale (the user switched the bot's language); the client stays. */
+    public function expectLocale(string $locale): self
+    {
+        $this->locale = $locale;
+
+        return $this;
+    }
+
     /** Switches to another user (`A`, `B`, …); a language code (null for none) also changes the expected locale. */
     public function as(string $user, string|false|null $languageCode = false): self
     {
@@ -146,7 +159,8 @@ final class Conversation
             $this->locale = BotLocale::fromLanguageCode($languageCode);
         }
 
-        $this->factory->fromUser(self::userId($user), $this->languageCode ?? 'ru');
+        $this->userId = self::userId($user);
+        $this->factory->fromUser($this->userId, $this->languageCode ?? 'ru');
 
         return $this;
     }
@@ -209,6 +223,16 @@ final class Conversation
         return $this;
     }
 
+    /** One `setMyCommands` for this user's chat with the command menu of the conversation's locale. */
+    public function expectCommandMenu(): self
+    {
+        $params = $this->next('setMyCommands');
+        Assert::assertSame(app(BotCommandList::class)->for($this->locale), $params['commands'] ?? null, 'The command menu differs.');
+        Assert::assertSame(['type' => 'chat', 'chat_id' => $this->userId], $params['scope'] ?? null, 'The menu is not for this chat.');
+
+        return $this;
+    }
+
     public function expectReaction(string $emoji): self
     {
         $params = $this->next('setMessageReaction');
@@ -255,6 +279,7 @@ final class Conversation
             },
             'sendSticker' => $this->expectSticker((string) $out['sticker']),
             'setMessageReaction' => $this->expectReaction((string) $out['emoji']),
+            'setMyCommands' => $this->expectCommandMenu(),
             default => Assert::fail('A transcript expects an unknown call: '.json_encode($out)),
         };
     }
@@ -380,6 +405,24 @@ final class Conversation
     }
 
     /** @param  list<list<string>>|null  $expected */
+    /**
+     * A row of an expected keyboard: its labels, or `@languages` — the language buttons other than the conversation's
+     * locale, in the fixed order ru, uz, en (the welcome's third row).
+     *
+     * @param  list<string>|string  $row
+     * @return list<string>
+     */
+    private function row(array|string $row): array
+    {
+        if ($row === '@languages') {
+            return array_values(array_map(fn (string $code): string => 'bot.buttons.lang_'.$code, array_diff(['ru', 'uz', 'en'], [$this->locale])));
+        }
+
+        Assert::assertIsArray($row, 'A keyboard row is a list of labels or "@languages".');
+
+        return $row;
+    }
+
     private function assertKeyboard(?array $expected, mixed $markup): void
     {
         if ($expected === null) {
@@ -388,7 +431,7 @@ final class Conversation
 
         $rows = is_array($markup) && is_array($markup['inline_keyboard'] ?? null) ? $markup['inline_keyboard'] : [];
         $labels = array_map(fn (array $row): array => array_map(fn (array $button): string => self::normalise((string) ($button['text'] ?? '')), $row), $rows);
-        $wanted = array_map(fn (array $row): array => array_map(fn (string $label): string => $this->render($label, true), $row), $expected);
+        $wanted = array_map(fn (array|string $row): array => array_map(fn (string $label): string => $this->render($label, true), $this->row($row)), $expected);
 
         Assert::assertSame($wanted, $labels, 'The keyboard differs.');
     }

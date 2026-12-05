@@ -1,0 +1,52 @@
+{
+    "name": "out-of-scope",
+    "covers": {
+        "handlers": ["BOT-022", "BOT-057"],
+        "buttons": ["BTN-030", "BTN-034"],
+        "texts": ["TXT-BOT-043"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/foo"
+            }
+        },
+        {
+            "in": {
+                "send_photo": null
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.freetext.not_understood",
+                    "keyboard": [
+                        ["bot.buttons.new_radar"],
+                        ["bot.buttons.write_support"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "привет"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.freetext.not_understood",
+                    "keyboard": [
+                        ["bot.buttons.new_radar"],
+                        ["bot.buttons.write_support"]
+                    ]
+                }
+            ]
+        }
+    ]
+}

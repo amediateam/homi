@@ -20,6 +20,15 @@ use App\Services\Identity\TelegramInitDataVerifier;
  */
 final class IncomingUpdate
 {
+    /**
+     * The content keys of a message a user wrote or sent (WP-52, section 7 rows 3 and 4); a message with none of them is
+     * a service message (`write_access_allowed`, `pinned_message`, …).
+     */
+    private const array USER_CONTENT = [
+        'text', 'photo', 'sticker', 'animation', 'video', 'video_note', 'audio', 'document', 'location', 'venue', 'poll',
+        'dice', 'voice', 'contact',
+    ];
+
     private const string COMMAND = '~^/([a-z_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?:\s+(.*))?$~sD';
 
     /** @var array{name: string, payload: string}|null|false false until read */
@@ -120,6 +129,20 @@ final class IncomingUpdate
         $message = $this->message() ?? [];
 
         return isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
+    }
+
+    /** The text of a message update, or null. */
+    public function text(): ?string
+    {
+        $text = $this->message()['text'] ?? null;
+
+        return is_string($text) ? $text : null;
+    }
+
+    /** Whether the message carries something a user wrote or sent (`USER_CONTENT`), not only a service field. */
+    public function hasUserContent(): bool
+    {
+        return array_intersect_key($this->message() ?? [], array_flip(self::USER_CONTENT)) !== [];
     }
 
     /** The bot's new status in a `my_chat_member` update (`member`, `kicked`, …), else null. */

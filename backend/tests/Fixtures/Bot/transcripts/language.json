@@ -1,0 +1,206 @@
+{
+    "name": "language",
+    "covers": {
+        "handlers": ["BOT-025"],
+        "buttons": ["BTN-003", "BTN-034"],
+        "texts": ["TXT-BOT-006", "TXT-BOT-007", "TXT-BOT-082"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "welcome_counts": {
+            "active": 18657,
+            "new": 1050,
+            "driver": "stub"
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/start"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"],
+                        "@languages"
+                    ]
+                }
+            ],
+            "after": {
+                "locale": "ru",
+                "menu": null
+            }
+        },
+        {
+            "in": {
+                "press": "bot.buttons.lang_uz"
+            },
+            "locale": "uz",
+            "out": [
+                {
+                    "call": "setMyCommands"
+                },
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"],
+                        "@languages"
+                    ]
+                }
+            ],
+            "after": {
+                "locale": "uz",
+                "menu": "uz"
+            }
+        },
+        {
+            "in": {
+                "press": "bot.buttons.lang_ru"
+            },
+            "locale": "ru",
+            "out": [
+                {
+                    "call": "setMyCommands"
+                },
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"],
+                        "@languages"
+                    ]
+                }
+            ],
+            "after": {
+                "locale": "ru",
+                "menu": "ru"
+            }
+        },
+        {
+            "in": {
+                "send": "/help"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.help.body",
+                    "keyboard": [["bot.buttons.write_support"]]
+                }
+            ]
+        }
+    ]
+}

@@ -92,10 +92,13 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
 
     'help' => [
         'body' => '✉️ Savol, shikoyat yoki gʻoya — qoʻllab-quvvatlashga yozing: :support. Oʻsha yerda javob beramiz.',
+        'unavailable' => 'Qoʻllab-quvvatlash tez orada paydo boʻladi. Hozircha barcha savollar — ilovada.',
     ],
 
     'ping' => [
         'details' => '🏓 pong · MB: ok · PostGIS: :version',
+        'public' => '🏓 pong',
+        'db_error' => '🏓 pong · MB: xato',
     ],
 
     'wizard' => [
