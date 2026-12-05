@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-05 (WP-86 mixed feed merged as #164 `cd1ec15`; #165 `2a40de2` test-order fix of `RequestLimiterTest`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-06 (WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -259,6 +259,39 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     only), `--testsuite=Pgsql` 96, PHPStan 0, `pint --test` passed, `openapi:check` exit 0; SQLite `--parallel`
     5 952 with `ExampleTest` and `RequestLimiterTest` red — the latter an order-dependent test of WP-85, red on
     `origin/main` too, fixed by #165.
+- **WP-48 part A (merged as #167 `1361eb0`, 2026-12-05; no migration, no env key):** the contract tests across
+  drivers in `backend/tests/Feature/Contract/` (`DriverParityTest`, `OpenApiConformanceTest`, `SourceHonestyTest`,
+  `StubIsolationTest`, `SwitchingDryRunTest`; `Tests\Support\ContractSamples`, `Tests\Support\OpenApiSchema`); the
+  media answers and two media types of `openapi.json` changed. Part B (the service key, `legacy:ping`, the switching
+  steps, then the defaults PR with `ServerDefaultsTest`) is the production track's.
+- **WP-50 (env keys #168 `88cdd0c`, part A #169 `f216572`, part B #170 `ebf97f5`, 2026-12-05; not deployed — its
+  migrations, keys, scheduler and `setWebhook` first):** the webhook on the `TELEGRAM_WEBHOOK_URL` host (secret by
+  `hash_equals` with a rotation window), the `telegram_updates` ledger (`insertOrIgnore`, job after commit, atomic
+  `claimable()` claim, re-arm on a repeat, `telegram:close-abandoned`), `UpdateRedactor`, `EncryptedJsonPayload`,
+  `PhoneHmac`; the Bot API client `App\Telegram\Client\{TelegramClient,TelegramBot}` with its exception classes
+  (retries only for reads and edits, any method on a 429; a 22 s budget), the metrics (`BotMetrics`, Redis-backed),
+  `telegram:webhook` (local, or testing under PHPUnit only) and `telegram:health`; the test kit `FakeBotApi`; doc
+  `docs/infrastructure/telegram-webhook.md`.
+- **WP-51 (env keys #171 `67feec9`, part A #172 `88a7e59`, part B #173 `fcc1462`, 2026-12-05/06; no migration; not
+  deployed):** the bot core, with an **empty handler registry** — the deployed bot answers every button silently and
+  sends nothing else until WP-52.
+  - Part A: `config/{brand,bot}.php`, `App\Support\Brand`, `App\Telegram\Rendering\{Html,BotFormat,BotLocale,BotText}`
+    (the only place that formats or translates), `lang/{ru,uz,en}/bot.php` (300 keys; uz and en drafts in
+    `tests/Fixtures/Bot/translation-status.json`), `UpdateRouter` (actor by `UserResolver::fromBotUpdate()`, limits
+    before the block check, `AccessGate::isBlocked()`, DEC-51 switch, failure notice at most once per chat in ten
+    minutes), `HandlerRegistry`, the handler contracts, `NonPrivateHandler`; `TelegramArchTest` (an `Arch` suite in
+    `phpunit.xml`).
+  - Part B: `App\Telegram\Replies\` and `Responder` (replies done once per ledger row, `bot:replies:<row>`),
+    `InlineKeyboard`/`ReplyKeyboard`, `CallbackCodec` (`k1`, 64 bytes), `ConversationStore` keyed by the internal user id
+    (`bot:conv:<bot>:<user id>`, `begin()` idempotent per ledger row, draft guard, TTL ≤ a day),
+    `StaleCallbackHandler`, `StickerRegistry` and `telegram:assets:refresh`, the conversation runner
+    (`tests/Support/Bot/Conversation.php`, JSON transcripts in ru/uz/en).
+  - Telescope keeps no query, exception, cache or Redis entry naming the Telegram id or `bot:conv:`; Pulse ignores
+    `bot:` keys. Telescope's filter and tag callbacks are `static` (bound ones kept every test's application alive).
+  - **Checks:** #172 on `4198c47a` and #173 on `e36583bb`: `ci` and `e2e` pass. Locally on `e36583bb` (worktree,
+    SQLite `--parallel`): 7 205 tests, 7 105 passed, 99 skipped, `ExampleTest` red (no Vite manifest); PHPStan 0; Pint
+    passed. The whole suite in one process passes at 512 MB and at 448 MB, not at 256 MB (KI-75). Pgsql suite 99 of
+    99 (reported by the builder on `b916c23b`, not re-run).
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
@@ -566,7 +599,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
 - Local tooling since #63/#64: `dev-check` follows redirects on the three Next hosts (the app's `/` → `/ru`, KI-30); `scripts/dev/nginx.sh` has `start`, `stop` (waits, TERM after 10 s), `restart` and `reload` as separate commands, signals only the root master, and reports "Operation not permitted" with the restart hint; `make dev-nginx-restart`.
 - Local tooling since 2026-11-21 (branch `chore/pipeline-speed`): `scripts/dev/e2e-local.sh [playwright arguments]` runs Playwright against an API of its own on stubs, as the CI job does (`php -S`, a temporary SQLite database, the array cache; no nginx, no database of `backend/.env`) — run on this machine while the shared local API answered `500`: `smoke.spec.ts` + `session.spec.ts` → 9 passed in 25 s. `scripts/audit/session_audit.py` splits the wall clock of the Claude Code sessions into model, tools and the kinds of waiting, from the local transcripts (`--gh` adds merged pull requests and CI runs); run on the window 2026-11-19T22:14:56Z … 2026-11-20T22:14:56Z.
 - Staging/production (production track, 2026-11-09): PostgreSQL 18.6 on `5.45.127.98` has `homi_db` (production) and `homi_staging_db` (staging) with same-named owner roles, reachable only from the app host `159.253.19.121` (`pg_hba` + ufw + nftables), `DB_SSLMODE=disable` by the developer's decision — verified with `psql` and PHP PDO from `159.253.19.121`. The app host (Debian 12) already runs nginx, PHP 8.5.12 (`pdo_pgsql`, `redis`, `imagick`) and a shared Redis for other projects; PostGIS is not installed on the DB host. **Production is live on `159.253.19.121` since 2026-11-09**: `/var/www/homi.uz` (git, read-only deploy key) at `main`, Laravel API `https://api.homi.uz` and webhook host `https://hook.homi.uz` over php8.5-fpm, Next SSR `https://homi.uz`, `app.`, `arm.` as systemd units on `127.0.0.1:3100–3102`, Horizon as a systemd unit (Redis DB 3/4), Let's Encrypt certificates to 2027-02-06 — all verified from outside (`production-notes.md` §4). **Staging is live on the same host** since 2026-11-09: `/var/www/staging.homi.uz` at `main`, `*.staging.homi.uz` (five hosts, all `noindex`), Next SSR on `127.0.0.1:3200–3202`, `horizon-homi-staging`, database `homi_staging_db`, Redis DB 5/6. Deploys run with `homi-deploy <production|staging>`. The script is in `infra/production/bin/` and installed as `/usr/local/sbin/homi-deploy`. On 2026-11-09 staging ran a full repeat deploy plus a rollback and a forward deploy through it; production has had dry runs only (`production-notes.md` §3c). Not yet: bot tokens/webhooks (both environments), MinIO buckets + `cdn.*` DNS (still → app host), backups, atomic releases. Copies of the vhosts/units: `infra/production/`; runbook `docs/infrastructure/deployment.md`; log `docs/ai/reports/production-notes.md`.
-- Telegram: three bots exist (dev/staging/prod); tokens not in repo; no webhook registered by us.
+- Telegram: three bots exist (dev/staging/prod); tokens not in repo; no webhook registered by us. The webhook pipeline (WP-50) and the bot core (WP-51) are on `main`, not deployed; no handler is registered yet.
 
 ## AI tooling (Phase 4 in progress)
 - Claude Code 2.1.319; Agent models sonnet/opus/haiku/fable. codex 0.167, gemini 0.67, grok 1.0.70 present. Codex: root `AGENTS.md` (2026-11-09) is loaded and the 37 skills in `.agents/skills` are listed (`codex debug prompt-input`); Boost MCP for Codex is a user-level `codex mcp add` (`docs/handoff/environment.md` §4), not committed. Gemini/Grok not configured (waiting).
