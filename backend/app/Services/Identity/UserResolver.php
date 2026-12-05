@@ -100,6 +100,32 @@ final class UserResolver
     }
 
     /**
+     * The actor of a bot update (WP-51): a known user is looked up first, so a returning user's update runs no INSERT,
+     * and gets the update's premium and username flags, its language (a missing one keeps the last known) and
+     * `last_seen_at` in one save; a first contact is created through `createForTelegramId()` with those values and
+     * WP-40's settings defaults for the language. `has_photo` (updates carry no photo flag), `first_start_param` and
+     * `bot_chat_state` (both WP-52) are never written here.
+     *
+     * @throws NewUserRefused outside `local` and `testing` while `ERASURE_SUBJECT_KEY` is unusable
+     */
+    public function fromBotUpdate(#[\SensitiveParameter] int $telegramUserId, ?string $languageCode, bool $isPremium, bool $hasUsername): User
+    {
+        $facts = ['is_premium' => $isPremium, 'has_username' => $hasUsername, 'last_seen_at' => CarbonImmutable::now()];
+        $user = User::query()->where('telegram_user_id', $telegramUserId)->first()
+            ?? $this->createForTelegramId($telegramUserId, [...$facts, 'language_code' => $languageCode]);
+
+        if ($user->wasRecentlyCreated) {
+            $this->settings->createDefaults($user, $languageCode);
+
+            return $user;
+        }
+
+        $user->forceFill([...$facts, 'language_code' => $languageCode ?? $user->language_code])->save();
+
+        return $user;
+    }
+
+    /**
      * The user of a Telegram id, created with the attributes on a first contact — race-safe through `createOrFirst` on the
      * unique `telegram_user_id`, so two concurrent first contacts make one user — blocked at once when its subject was
      * blocked at an erasure (DEC-116), with the day's limits used up when it erased its data earlier that Tashkent day

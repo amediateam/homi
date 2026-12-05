@@ -1,0 +1,39 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Brand (WP-51, DEC-40)
+|--------------------------------------------------------------------------
+|
+| Every name, handle and address of HOMI that a bot text or a button shows comes from here, never from a catalogue:
+| `App\Support\Brand` reads these values and `App\Telegram\Rendering\BotText` fills the placeholders `:brand`, `:bot`,
+| `:support` and `:site` from them. `BrandWordsTest` fails on a brand word, a `t.me/` link or an `@handle` in
+| `backend/lang/**`.
+|
+| - `bot_username` and `support_username` read the env names of `config/telegram.php` (`telegram.bot.username`,
+|   `telegram.support.username`; no second env name). This file is loaded before `telegram.php`, so it reads the env
+|   itself instead of `config('telegram…')`. A leading `@` is allowed; `Brand` answers an unusable name as empty.
+| - `site_url` (BRAND_SITE_URL): the landing site; `:site` shows its host. Blank means https://homi.uz.
+| - `miniapp_url` (TELEGRAM_MINIAPP_URL): the Mini App's address for `web_app` buttons (WP-52); blank leaves it unset,
+|   so no button points at a wrong host. `.env.example` names the local value.
+| - `privacy_url` (BRAND_PRIVACY_URL): the privacy page; blank means `<site_url>/privacy` (WP-61 owns the path).
+|
+| A blank env value is the default, as if the key were absent.
+*/
+
+$value = static function (string $key): ?string {
+    $raw = env($key);
+
+    return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
+};
+
+$site = rtrim($value('BRAND_SITE_URL') ?? 'https://homi.uz', '/');
+
+return [
+    'name' => 'HOMI',
+    'bot_username' => $value('TELEGRAM_BOT_USERNAME'),
+    'support_username' => $value('TELEGRAM_SUPPORT_USERNAME'),
+    'site_url' => $site,
+    'miniapp_url' => $value('TELEGRAM_MINIAPP_URL'),
+    'privacy_url' => $value('BRAND_PRIVACY_URL') ?? $site.'/privacy',
+];

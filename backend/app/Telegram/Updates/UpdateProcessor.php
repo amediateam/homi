@@ -6,7 +6,7 @@ use App\Models\TelegramUpdate;
 use Throwable;
 
 /**
- * What the ledger's job hands a claimed update to (WP-50). This package binds `NullUpdateProcessor`; WP-51 binds its
+ * What the ledger's job hands a claimed update to (WP-50). WP-50 bound `NullUpdateProcessor`; WP-51 binds its
  * router instead. `$update` is the stored update, already redacted by `UpdateRedactor::beforeStore()`.
  */
 interface UpdateProcessor

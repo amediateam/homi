@@ -62,6 +62,16 @@ final class AccessGate
         return new AccessDecision($this->evaluate($user, admit: false));
     }
 
+    /**
+     * Whether an operator blocked the user: the one state that stops the bot's handlers (WP-51). The grant is read fresh,
+     * before and regardless of the pause (a blocked user stays stopped while access is paused), and nothing is written:
+     * the bot never takes a seat of `open` mode in the user's name.
+     */
+    public function isBlocked(User $user): bool
+    {
+        return $this->grant($user) === AccessGrantState::Blocked;
+    }
+
     /** Drops the cached decision of the user, after a change of his grant or of his chat with the bot. */
     public function forget(User $user): void
     {

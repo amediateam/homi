@@ -1,0 +1,2539 @@
+{
+  "texts": {
+    "TXT-BOT-001": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.profile.description"
+            }
+          ],
+          "text": "🇷🇺 RU · Жильё из Telegram-каналов Узбекистана: без повторов, с картой и радаром.\n\n🇺🇿 UZ · Telegram-kanallardan uy-joy: takrorlarsiz, xarita va radar bilan.\n\n🇬🇧 EN · Homes from Uzbekistan's Telegram channels in one feed: no duplicates, with a map and a radar for new ones.\n\nНажмите «Запустить» · «Boshlash»ni bosing · Tap “Start”\n\n💬 @homi_support_test\n🌐 homi.test"
+        }
+      ]
+    },
+    "TXT-BOT-002": {
+      "asset": "description_picture"
+    },
+    "TXT-BOT-003": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.profile.short_description"
+            }
+          ],
+          "text": "Жильё из Telegram-каналов Узбекистана: без повторов, с картой и радаром.\n💬: @homi_support_test\n🌐: homi.test"
+        }
+      ]
+    },
+    "TXT-BOT-004": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.profile.menu_button"
+            }
+          ],
+          "text": "Открыть"
+        }
+      ]
+    },
+    "TXT-BOT-005": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.commands.start"
+            }
+          ],
+          "text": "Начало"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.app"
+            }
+          ],
+          "text": "Открыть приложение"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.new"
+            }
+          ],
+          "text": "Новый радар"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.subs"
+            }
+          ],
+          "text": "Радар"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.fav"
+            }
+          ],
+          "text": "Избранное"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.settings"
+            }
+          ],
+          "text": "Настройки"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.owner"
+            }
+          ],
+          "text": "Я хозяин: подтвердить номер"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.help"
+            }
+          ],
+          "text": "Помощь и связь"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.privacy"
+            }
+          ],
+          "text": "Конфиденциальность"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.commands.ping"
+            }
+          ],
+          "text": "Проверка связи"
+        }
+      ]
+    },
+    "TXT-BOT-006": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.welcome.intro",
+              "params": {
+                "cities": "Ташкент, Ташкентская область, Андижан, Наманган, Коканд, Фергана"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.welcome.counters",
+              "params": {
+                "active": "18 657",
+                "new": "1 050"
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.welcome.heading"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.welcome.body"
+            }
+          ],
+          "text": "👋 Привет! HOMI собирает объявления о жилье из Telegram-каналов в одном месте: Ташкент, Ташкентская область, Андижан, Наманган, Коканд, Фергана.\nСейчас актуальных — 18 657, за сутки новых — 1 050.\n\nЧем удобнее каналов\n• все каналы в одной ленте — не нужно листать десятки чатов\n• фильтры: город, район, цена, комнаты, без риелторов\n• аккуратная карточка вместо простыни текста: цена, район, этаж, площадь, фото\n• повторы склеены: одна квартира у пяти риелторов — одна карточка\n• видно, дешевле или дороже обычного для района, и где это на карте\n• 📡 радар: проверяет каналы за вас и сразу присылает новые подходящие объявления в чат\n\nСмотрите всё в приложении, а сюда, в чат, радар присылает новые подходящие объявления — сразу, как появятся. Радар следит за каналами за вас.\n\nВключить радар можно и здесь: нажмите кнопку или напишите, что ищете, например «двушка в Юнусабаде до 600$»."
+        }
+      ]
+    },
+    "TXT-BOT-007": {
+      "locale": "en"
+    },
+    "TXT-BOT-008": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.handoff.body",
+              "params": {
+                "title": "2-комн. квартира · Юнусабад · $600"
+              }
+            }
+          ],
+          "text": "Квартира, по которой вы пришли: 2-комн. квартира · Юнусабад · $600. Откройте её кнопкой ниже 👇"
+        }
+      ]
+    },
+    "TXT-BOT-009": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.app.body"
+            }
+          ],
+          "text": "Лента объявлений, карточки с галереей и избранное — в приложении:"
+        }
+      ]
+    },
+    "TXT-BOT-010": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.frame.step",
+              "params": {
+                "n": "3",
+                "m": "8"
+              }
+            }
+          ],
+          "text": "📡 Новый радар · шаг 3 из 8"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.frame.step_first",
+              "params": {
+                "m": "7"
+              }
+            }
+          ],
+          "text": "📡 Новый радар · шаг 1 из 7"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.context.line",
+              "params": {
+                "deal": {
+                  "key": "bot.wizard.context.deal.rent_long"
+                },
+                "object": {
+                  "key": "bot.wizard.context.any_object"
+                }
+              }
+            }
+          ],
+          "text": "🏠 Аренда · любой объект"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.context.line",
+              "params": {
+                "deal": {
+                  "key": "bot.wizard.context.deal.rent_daily"
+                },
+                "object": {
+                  "key": "bot.wizard.context.any_object"
+                }
+              }
+            }
+          ],
+          "text": "🏠 Посуточно · любой объект"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.context.line",
+              "params": {
+                "deal": {
+                  "key": "bot.wizard.context.deal.sale"
+                },
+                "object": {
+                  "key": "bot.wizard.context.any_object"
+                }
+              }
+            }
+          ],
+          "text": "🏠 Покупка · любой объект"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.context.line_rooms",
+              "params": {
+                "deal": {
+                  "key": "bot.wizard.context.deal.rent_long"
+                },
+                "object": {
+                  "key": "bot.wizard.context.object.flat"
+                },
+                "rooms": {
+                  "key": "bot.wizard.context.rooms",
+                  "params": {
+                    "rooms": "2"
+                  }
+                }
+              }
+            }
+          ],
+          "text": "🏠 Аренда · квартира · 2 комн."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.context.rooms",
+              "params": {
+                "rooms": "2–3"
+              }
+            }
+          ],
+          "text": "2–3 комн."
+        }
+      ]
+    },
+    "TXT-BOT-011": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.radar.edit_step",
+              "params": {
+                "n": "2",
+                "m": "8"
+              }
+            }
+          ],
+          "text": "Изменение радара · шаг 2 из 8"
+        }
+      ]
+    },
+    "TXT-BOT-012": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.deal.question"
+            }
+          ],
+          "text": "Что ищете?"
+        }
+      ]
+    },
+    "TXT-BOT-013": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.object.question"
+            }
+          ],
+          "text": "Какой объект?"
+        }
+      ]
+    },
+    "TXT-BOT-014": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.rooms.question"
+            }
+          ],
+          "text": "Сколько комнат?"
+        }
+      ]
+    },
+    "TXT-BOT-015": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.area.question"
+            }
+          ],
+          "text": "Какие районы? Отметьте один или несколько и нажмите «Готово»."
+        }
+      ]
+    },
+    "TXT-BOT-016": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.area.hint_tashkent"
+            }
+          ],
+          "text": "«Центр» — от сквера Амира Темура до Малой кольцевой на востоке и до Ташкент-Сити и Себзара на западе (Ц-кварталы, Ойбек, Минор, Дархан), «Ближе к центру» — ещё ~2 км вокруг, без самого центра (Паркентский, УзБум, Авиагородок, Чорсу; нужно и то и другое — отметьте обе), «Рядом с метро» — до ближайшей станции не больше ~1 км (можно вместе с зоной или районами). Расстояние считаю по кварталу, ориентиру или метро из объявления, а не по району: в Юнусабадском районе есть и Ц-4 в километре от центра, и 19-й квартал в 7,5 км. Объявления без понятного места по зонам и районам не придут; «Весь Ташкент» — придут все."
+        }
+      ]
+    },
+    "TXT-BOT-017": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.area.hint_region"
+            }
+          ],
+          "text": "Можно отметить районы области или оставить «Вся Ташкентская область» — тогда придут все объявления области. Зон «Центр» и «Рядом с метро» в области нет — они есть пока только у Ташкента."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.area.hint_city",
+              "params": {
+                "city": "Андижан"
+              }
+            }
+          ],
+          "text": "Можно отметить районы области или оставить «Весь Андижан» — тогда придут все объявления города и области. Зоны «Центр» и «Рядом с метро» есть пока только у Ташкента."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.area.hint_city",
+              "params": {
+                "city": "Фергана"
+              }
+            }
+          ],
+          "text": "Можно отметить районы области или оставить «Весь Фергана» — тогда придут все объявления города и области. Зоны «Центр» и «Рядом с метро» есть пока только у Ташкента."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.area.hint_kokand"
+            }
+          ],
+          "text": "Районов для города Коканд пока нет — придут все объявления города."
+        }
+      ]
+    },
+    "TXT-BOT-018": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.budget.question.rent_long"
+            }
+          ],
+          "text": "Бюджет в месяц — до скольки?"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.budget.question.rent_daily"
+            }
+          ],
+          "text": "Бюджет за сутки — до скольки?"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.budget.question.sale"
+            }
+          ],
+          "text": "Бюджет на покупку — до скольки?"
+        }
+      ]
+    },
+    "TXT-BOT-019": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.budget.median_month",
+              "params": {
+                "city": "Ташкент",
+                "price": "$700"
+              }
+            }
+          ],
+          "text": "Ташкент: половина квартир — до $700 в месяц"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.budget.median_total",
+              "params": {
+                "city": "Ташкент",
+                "price": "$94 000"
+              }
+            }
+          ],
+          "text": "Ташкент: половина квартир — до $94 000"
+        }
+      ]
+    },
+    "TXT-BOT-020": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.budget.below_market_hint"
+            }
+          ],
+          "text": "«Не дороже рынка» — цена не выше обычной у ближайших похожих объявлений (иначе — по району) и не дороже района, с допуском до +10% — это «на уровне»: аренда — среди квартир с тем же числом комнат, покупка — по цене за м². Если обычной цены нет (мало объявлений, район или площадь не указаны), объявление с этой отметкой не придёт."
+        }
+      ]
+    },
+    "TXT-BOT-021": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.amount.prompt"
+            }
+          ],
+          "text": "Напишите сумму в долларах одним числом, например 650 или 85000."
+        }
+      ]
+    },
+    "TXT-BOT-022": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.amount.invalid"
+            }
+          ],
+          "text": "Не понял сумму. Напишите число в долларах, например 650."
+        }
+      ]
+    },
+    "TXT-BOT-023": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.owner.question"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.wizard.owner.hint"
+            }
+          ],
+          "text": "От кого объявления?\n\n«Без риелторов» скрывает явных риелторов, объявления без пометки остаются. «Только хозяева» — только с явной пометкой хозяина, таких заметно меньше."
+        }
+      ]
+    },
+    "TXT-BOT-024": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.tenant.question"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.wizard.tenant.hint"
+            }
+          ],
+          "text": "Кто будет жить?\n\nСкрою объявления «только девушкам / парням / семье», которые вам не подходят."
+        }
+      ]
+    },
+    "TXT-BOT-025": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.pets.question"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.wizard.pets.hint"
+            }
+          ],
+          "text": "🆕 Можно ли с животными?\n\n«Не запрещены» — не пришлю объявления «без животных»; где про животных ничего не сказано — пришлю. «Разрешены» — только где прямо написано «можно с животными», таких пока немного."
+        }
+      ]
+    },
+    "TXT-BOT-026": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.wizard.cancelled"
+            }
+          ],
+          "text": "Отменил. Новый радар — /new, список — /subs"
+        }
+      ]
+    },
+    "TXT-BOT-027": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.review.title"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.summary.home_rooms",
+              "params": {
+                "deal": "Аренда",
+                "object": "квартира",
+                "rooms": {
+                  "key": "bot.wizard.context.rooms",
+                  "params": {
+                    "rooms": "2"
+                  }
+                }
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.place",
+              "params": {
+                "city": "Ташкент",
+                "districts": "Юнусабад, Чиланзар"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.budget.month",
+              "params": {
+                "price": "$650"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.owner.no_agents"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.tenant.family"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.review.flow.per_day",
+              "count": 3
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.review.closing"
+            }
+          ],
+          "text": "📡 Новый радар — проверьте\n\n🏠 Аренда · квартира · 2 комн.\n📍 Ташкент · Юнусабад, Чиланзар\n💰 до $650/мес\n👤 без риелторов\n👥 для семьи\n\n📡 По последней неделе — ≈3 объявления в день (дубли из разных каналов — одной карточкой).\n\nРадар будет проверять каналы и присылать новые объявления по этим условиям сразу, как они появляются."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.summary.place",
+              "params": {
+                "city": "Ташкент",
+                "districts": "Юнусабад"
+              }
+            }
+          ],
+          "text": "📍 Ташкент · Юнусабад"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.summary.budget.total_below_market",
+              "params": {
+                "price": "$100 000"
+              }
+            }
+          ],
+          "text": "💰 до $100 000, не дороже рынка"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.summary.budget.any"
+            }
+          ],
+          "text": "💰 любой бюджет"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.summary.owner.any"
+            }
+          ],
+          "text": "👤 все объявления"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.summary.owner.owners"
+            }
+          ],
+          "text": "👤 только хозяева"
+        }
+      ]
+    },
+    "TXT-BOT-028": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.review.flow.per_day",
+              "count": 3
+            }
+          ],
+          "text": "📡 По последней неделе — ≈3 объявления в день (дубли из разных каналов — одной карточкой)."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.review.flow.per_week",
+              "count": 2
+            }
+          ],
+          "text": "📡 По последней неделе — 2 объявления за неделю: радар будет срабатывать нечасто."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.review.flow.per_day",
+              "count": 9
+            }
+          ],
+          "text": "📡 По последней неделе — ≈9 объявлений в день (дубли из разных каналов — одной карточкой)."
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.review.flow.none"
+            }
+          ],
+          "text": "📡 За последнюю неделю таких объявлений не было — радар будет срабатывать редко."
+        }
+      ]
+    },
+    "TXT-BOT-029": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.review.too_broad"
+            }
+          ],
+          "text": "Это много: сузьте условия или после сохранения включите «📬 Присылать подборкой» в /subs."
+        }
+      ]
+    },
+    "TXT-BOT-030": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.review.almost_nothing",
+              "count": 2
+            }
+          ],
+          "text": "Таких объявлений здесь почти нет: в этом городе за неделю всего 2 объявления с такой сделкой и типом жилья — даже без остальных условий."
+        }
+      ]
+    },
+    "TXT-BOT-031": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.review.broaden_title"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.review.broaden_option",
+              "params": {
+                "option": {
+                  "key": "bot.review.broaden_options.with_agents"
+                },
+                "flow": {
+                  "key": "bot.review.broaden_flow.week",
+                  "params": {
+                    "n": "2"
+                  }
+                }
+              }
+            }
+          ],
+          "text": "Чтобы приходило больше:\n• вместе с риелторами — 2 за неделю"
+        }
+      ]
+    },
+    "TXT-BOT-032": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.review.closing"
+            }
+          ],
+          "text": "Радар будет проверять каналы и присылать новые объявления по этим условиям сразу, как они появляются."
+        }
+      ]
+    },
+    "TXT-BOT-033": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.radar.edit_title"
+            }
+          ],
+          "text": "Радар — что изменить?"
+        }
+      ]
+    },
+    "TXT-BOT-034": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.radar.saved"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.summary.home_rooms",
+              "params": {
+                "deal": "Аренда",
+                "object": "квартира",
+                "rooms": {
+                  "key": "bot.wizard.context.rooms",
+                  "params": {
+                    "rooms": "2"
+                  }
+                }
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.place",
+              "params": {
+                "city": "Ташкент",
+                "districts": "Юнусабад, Чиланзар"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.budget.month",
+              "params": {
+                "price": "$800"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.owner.no_agents"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.tenant.family"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.radar.saved_matches",
+              "params": {
+                "n": "11"
+              }
+            }
+          ],
+          "text": "✅ Радар включён\n\n🏠 Аренда · квартира · 2 комн.\n📍 Ташкент · Юнусабад, Чиланзар\n💰 до $800/мес\n👤 без риелторов\n👥 для семьи\n\nПодходит уже сейчас: 11 — список ниже. Дальше радар будет присылать новые карточками, как только появятся."
+        }
+      ]
+    },
+    "TXT-BOT-035": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.starter.title",
+              "params": {
+                "n": "11"
+              }
+            }
+          ],
+          "text": "🗂 Уже есть за последние 3 дня: 11 — свежие сверху"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.starter.row",
+              "params": {
+                "i": "1",
+                "title": "2-комн. квартира · Юнусабад · $700",
+                "channel": "@канал",
+                "time": "30.10 17:00"
+              }
+            }
+          ],
+          "text": "1. 2-комн. квартира · Юнусабад · $700 · @канал · 30.10 17:00"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.starter.footer"
+            }
+          ],
+          "text": "Нажмите номер, чтобы открыть карточку."
+        }
+      ]
+    },
+    "TXT-BOT-036": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.tip.body"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.tip.delivery",
+              "params": {
+                "times": "09:00, 19:00"
+              }
+            }
+          ],
+          "text": "💡 Как пользоваться\n• 📡 Радар проверяет каналы и присылает сюда новые подходящие объявления сразу, как появятся.\n• Под карточкой: ⭐ — в избранное; «Это риелтор» — если пишет не хозяин; «Уже сдано» — уберу у всех; «Скрыть похожие» — этого риелтора, канал или район.\n• /subs — пауза, правка и удаление радаров; /settings — тихие часы, чтобы ночью не будило.\n\n🔔 Как присылать новые объявления?\nСразу, по одной — или подборкой утром и вечером, в 09:00, 19:00. Поменять можно в любой момент: /subs."
+        }
+      ]
+    },
+    "TXT-BOT-037": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.tip.instant"
+            }
+          ],
+          "text": "⚡ Хорошо — новые объявления буду присылать сразу, по одной. Поменять: /subs."
+        }
+      ]
+    },
+    "TXT-BOT-038": {
+      "spec": "Q-BOT-010"
+    },
+    "TXT-BOT-039": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.stale.alert"
+            }
+          ],
+          "text": "Форма устарела — начните заново: /new"
+        }
+      ]
+    },
+    "TXT-BOT-040": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.freetext.review_title"
+            }
+          ],
+          "text": "Вот что я понял — проверьте"
+        }
+      ]
+    },
+    "TXT-BOT-041": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.freetext.note_deal_default"
+            }
+          ],
+          "text": "Не назвали тип сделки — поставил по умолчанию, поправьте кнопками ниже."
+        }
+      ]
+    },
+    "TXT-BOT-042": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.freetext.note_unknown_place",
+              "params": {
+                "place": "Самарканд"
+              }
+            }
+          ],
+          "text": "Не понял, к какому району отнести: Самарканд. Районы можно выбрать кнопкой «✏️ Районы»."
+        }
+      ]
+    },
+    "TXT-BOT-043": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.freetext.not_understood"
+            }
+          ],
+          "text": "Не понял, что искать. Опишите жильё, например: «двушка в Юнусабаде до 600$ без риелторов» — или настройте радар кнопками."
+        }
+      ]
+    },
+    "TXT-BOT-044": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.title",
+              "params": {
+                "title": {
+                  "key": "bot.card.title.flat_rooms",
+                  "params": {
+                    "rooms": "2"
+                  }
+                },
+                "deal": {
+                  "key": "bot.card.body.deal.rent_long"
+                }
+              }
+            }
+          ],
+          "text": "🏠 2-комн. квартира · аренда"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.price_month",
+              "params": {
+                "price": "$500"
+              }
+            }
+          ],
+          "text": "💰 $500/мес"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.market_below",
+              "params": {
+                "percent": "20",
+                "count": "12",
+                "distance": "0,3",
+                "median": "$625"
+              }
+            }
+          ],
+          "text": "📊 на 20% ниже обычного у 12 ближайших в обычных домах (до ~0,3 км, ~$625/мес)"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.place",
+              "params": {
+                "place": "Юнусабад · ЖК / ориентир"
+              }
+            }
+          ],
+          "text": "📍 Юнусабад · ЖК / ориентир"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.metro",
+              "params": {
+                "station": "станция метро",
+                "km": "7"
+              }
+            }
+          ],
+          "text": "🚇 станция метро · ~7 км до центра"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.facts",
+              "params": {
+                "area": "30",
+                "floor": "7",
+                "floors": "9"
+              }
+            }
+          ],
+          "text": "🏢 30 м² · 7/9 этаж"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.repair",
+              "params": {
+                "repair": "евроремонт"
+              }
+            }
+          ],
+          "text": "🛠 евроремонт"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.terms",
+              "params": {
+                "terms": "депозит"
+              }
+            }
+          ],
+          "text": "👨‍👩‍👧 депозит"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.summary",
+              "params": {
+                "summary": "краткая выжимка"
+              }
+            }
+          ],
+          "text": "📝 Из объявления: краткая выжимка"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.source",
+              "params": {
+                "channel": "@канал",
+                "time": "20:34",
+                "ago": {
+                  "key": "bot.card.body.ago_days",
+                  "params": {
+                    "n": "1"
+                  }
+                }
+              }
+            }
+          ],
+          "text": "🔗 @канал · 🕐 20:34, 1 дн. назад"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.market_level",
+              "params": {
+                "area": "Юнусабад",
+                "median": "$640"
+              }
+            }
+          ],
+          "text": "📊 на уровне обычного (Юнусабад, ~$640/мес)"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.market_level_sqm",
+              "params": {
+                "area": "Чиланзар",
+                "median": "$11"
+              }
+            }
+          ],
+          "text": "📊 на уровне обычного (Чиланзар, ~$11/м²/мес)"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.place_distance",
+              "params": {
+                "place": "Чиланзар · Чилонзор 19",
+                "km": "10"
+              }
+            }
+          ],
+          "text": "📍 Чиланзар · Чилонзор 19 · ~10 км до центра"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.body.source_more",
+              "params": {
+                "channel": "@канал",
+                "more": "1",
+                "time": "18:19",
+                "ago": {
+                  "key": "bot.card.body.ago_hours",
+                  "params": {
+                    "n": "6"
+                  }
+                }
+              }
+            }
+          ],
+          "text": "🔗 @канал · ещё 1 · 🕐 18:19, 6 ч назад"
+        }
+      ]
+    },
+    "TXT-BOT-045": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.venue.title",
+              "params": {
+                "title": "3-комн. квартира",
+                "district": "Чиланзар",
+                "price": "$600"
+              }
+            }
+          ],
+          "text": "3-комн. квартира · Чиланзар · $600"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.card.venue.address",
+              "params": {
+                "district": "Чиланзар",
+                "address": "Чиланзар-19"
+              }
+            }
+          ],
+          "text": "Чиланзар · Чиланзар-19"
+        }
+      ]
+    },
+    "TXT-BOT-046": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.rented.line"
+            }
+          ],
+          "text": "🚫 Сдано — по вашей отметке (для других снимем, когда подтвердят)"
+        }
+      ]
+    },
+    "TXT-BOT-047": {
+      "spec": "Q-BOT-031"
+    },
+    "TXT-BOT-048": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.fav.added"
+            }
+          ],
+          "text": "Добавил в избранное ⭐ — список: /fav"
+        }
+      ]
+    },
+    "TXT-BOT-049": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.fav.removed"
+            }
+          ],
+          "text": "Убрал из избранного"
+        }
+      ]
+    },
+    "TXT-BOT-050": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.photos_unavailable"
+            }
+          ],
+          "text": "Фото больше недоступны"
+        }
+      ]
+    },
+    "TXT-BOT-051": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.hide.prompt"
+            }
+          ],
+          "text": "Что скрыть?"
+        }
+      ]
+    },
+    "TXT-BOT-052": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.hide.saved"
+            }
+          ],
+          "text": "Скрыл. Убрать правило — /subs → радар → «Показать скрытое»"
+        }
+      ]
+    },
+    "TXT-BOT-053": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.agent.voted"
+            }
+          ],
+          "text": "Запомнил номер как риелторский — отмечу во всех его объявлениях"
+        }
+      ]
+    },
+    "TXT-BOT-054": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.agent.already"
+            }
+          ],
+          "text": "Уже отмечено"
+        }
+      ]
+    },
+    "TXT-BOT-055": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.rented.marked"
+            }
+          ],
+          "text": "Отметил как сданное — у вас скрыто; другим снимем, когда подтвердят ещё"
+        }
+      ]
+    },
+    "TXT-BOT-056": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.card.rented.undone"
+            }
+          ],
+          "text": "Вернул объявление"
+        }
+      ]
+    },
+    "TXT-BOT-057": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.empty"
+            }
+          ],
+          "text": "Радаров пока нет. Опишите, что ищете, — включу первый: он будет следить за каналами и присылать новые подходящие объявления сюда, в чат."
+        }
+      ]
+    },
+    "TXT-BOT-062": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.paused"
+            }
+          ],
+          "text": "На паузе ⏸"
+        }
+      ]
+    },
+    "TXT-BOT-063": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.resumed"
+            }
+          ],
+          "text": "Радар снова включён ▶️ Нового подходящего пока нет — пришлю, как появится"
+        }
+      ]
+    },
+    "TXT-BOT-064": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.mode_digest"
+            }
+          ],
+          "text": "Теперь — подборкой в заданное время"
+        }
+      ]
+    },
+    "TXT-BOT-065": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.mode_instant"
+            }
+          ],
+          "text": "Теперь — сразу"
+        }
+      ]
+    },
+    "TXT-BOT-066": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.hidden_shown"
+            }
+          ],
+          "text": "Скрытое снова показывается"
+        }
+      ]
+    },
+    "TXT-BOT-067": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.deleted"
+            }
+          ],
+          "text": "Радар удалён"
+        }
+      ]
+    },
+    "TXT-BOT-070": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.found.thanks"
+            }
+          ],
+          "text": "🎉 Поздравляем! Спасибо, что рассказали — это помогает нам стать лучше."
+        }
+      ]
+    },
+    "TXT-BOT-072": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.fav.empty"
+            }
+          ],
+          "text": "В избранном пусто. Нажмите «⭐ В избранное» под карточкой — она появится здесь."
+        }
+      ]
+    },
+    "TXT-BOT-075": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.toasts.saved"
+            }
+          ],
+          "text": "Сохранил ✅"
+        }
+      ]
+    },
+    "TXT-BOT-077": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.owner.declined"
+            }
+          ],
+          "text": "Хорошо, номер не подтверждаем. Вернуться — /owner."
+        }
+      ]
+    },
+    "TXT-BOT-080": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.owner.removed"
+            }
+          ],
+          "text": "Номер убран, метка «номер подтверждён» снята. Подтвердить снова — /owner."
+        }
+      ]
+    },
+    "TXT-BOT-058": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.list_title",
+              "params": {
+                "k": "1",
+                "max": "10"
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.subs.list_hint"
+            }
+          ],
+          "text": "📡 Радар (1 из 10)\n\nРадар проверяет каналы и присылает новые объявления в чат. ▶️ — включён, ⏸ — на паузе. Нажмите на радар, чтобы изменить."
+        }
+      ]
+    },
+    "TXT-BOT-059": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.title.deal.rent_long"
+            },
+            {
+              "text": " · "
+            },
+            {
+              "key": "bot.subs.title.object.flat"
+            },
+            {
+              "text": " · "
+            },
+            {
+              "key": "bot.subs.title.rooms",
+              "params": {
+                "rooms": "2"
+              }
+            },
+            {
+              "text": " · Ташкент · "
+            },
+            {
+              "key": "bot.subs.title.districts_more",
+              "params": {
+                "district": "Юнусабад",
+                "n": "1"
+              }
+            },
+            {
+              "text": " · "
+            },
+            {
+              "key": "bot.subs.title.budget_month",
+              "params": {
+                "price": "$800"
+              }
+            }
+          ],
+          "text": "Аренда · квартира · 2 комн. · Ташкент · Юнусабад +1 · до $800/мес"
+        }
+      ]
+    },
+    "TXT-BOT-060": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "text": "Аренда · квартира · 2 комн. · Ташкент · Юнусабад +1 · до $800/мес"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.subs.card.status_active"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.summary.home_rooms",
+              "params": {
+                "deal": "Аренда",
+                "object": "квартира",
+                "rooms": {
+                  "key": "bot.wizard.context.rooms",
+                  "params": {
+                    "rooms": "2"
+                  }
+                }
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.place",
+              "params": {
+                "city": "Ташкент",
+                "districts": "Юнусабад, Чиланзар"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.budget.month",
+              "params": {
+                "price": "$800"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.owner.no_agents"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.summary.tenant.family"
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.subs.card.hidden",
+              "params": {
+                "rules": "@канал · Юнусабад"
+              }
+            }
+          ],
+          "text": "Аренда · квартира · 2 комн. · Ташкент · Юнусабад +1 · до $800/мес\n▶️ Включён — новые объявления приходят сразу\n\n🏠 Аренда · квартира · 2 комн.\n📍 Ташкент · Юнусабад, Чиланзар\n💰 до $800/мес\n👤 без риелторов\n👥 для семьи\n🙈 скрыто: @канал · Юнусабад"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.subs.card.status_paused"
+            }
+          ],
+          "text": "⏸ На паузе — объявления не приходят"
+        },
+        {
+          "parts": [
+            {
+              "key": "bot.subs.card.status_digest"
+            }
+          ],
+          "text": "📬 Подборкой — список новых объявлений в заданное время (/settings)"
+        }
+      ]
+    },
+    "TXT-BOT-061": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.subs.delete_confirm",
+              "params": {
+                "title": "Аренда · квартира"
+              }
+            }
+          ],
+          "text": "Удалить радар «Аренда · квартира»?"
+        }
+      ]
+    },
+    "TXT-BOT-068": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.found.question"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.found.question_hint"
+            }
+          ],
+          "text": "🏠 Нашли жильё?\n\nПодскажите одной кнопкой — так мы поймём, помогает ли HOMI искать."
+        }
+      ]
+    },
+    "TXT-BOT-069": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.found.where"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.found.where_hint"
+            }
+          ],
+          "text": "🏠 Где нашли?\n\nПодскажите — так мы поймём, каких объявлений нам не хватает."
+        }
+      ]
+    },
+    "TXT-BOT-071": {
+      "spec": "Q-BOT-006"
+    },
+    "TXT-BOT-073": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.fav.title",
+              "params": {
+                "n": "1"
+              }
+            },
+            {
+              "text": "\n"
+            },
+            {
+              "key": "bot.fav.row",
+              "params": {
+                "i": "1",
+                "title": "2-комн. квартира · Юнусабад · $700",
+                "channel": "@канал"
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.fav.footer"
+            }
+          ],
+          "text": "⭐ Избранное (1)\n1. 2-комн. квартира · Юнусабад · $700 · @канал\n\nНажмите на объявление, чтобы снова открыть карточку."
+        }
+      ]
+    },
+    "TXT-BOT-074": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.settings.panel.title"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.quiet",
+              "params": {
+                "value": {
+                  "key": "bot.settings.panel.quiet_off"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.digest",
+              "params": {
+                "value": "09:00, 19:00"
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.language",
+              "params": {
+                "value": {
+                  "key": "bot.buttons.lang_ru"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.currency",
+              "params": {
+                "value": {
+                  "key": "bot.settings.currency.usd"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.news",
+              "params": {
+                "value": {
+                  "key": "bot.settings.news.on"
+                }
+              }
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.settings.panel.timezone"
+            }
+          ],
+          "text": "⚙️ Настройки\n\n🌙 Тихие часы: выкл. В это время карточки не приходят; всё, что появилось за ночь, — одной подборкой утром.\n\n📬 Подборки: 09:00, 19:00 — для радаров в режиме «подборкой» (включается в /subs → радар).\n\n🌐 Язык: 🇷🇺 Русский\n\n💱 Валюта: Доллары, $\n\n📰 Новости сервиса: Присылать\n\nВремя — по Asia/Tashkent."
+        }
+      ]
+    },
+    "TXT-BOT-076": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.owner.intro"
+            }
+          ],
+          "text": "🏠 Сдаёте или продаёте свою квартиру?\n\nПодтвердите номер — и ваши объявления в HOMI будут с меткой «Хозяин · номер подтверждён». Многие ищут жильё без риелторов, и такую метку видно сразу: в ленте, на карте и в карточке.\n\nКак это работает: нажмите «📱 Поделиться номером» внизу — Telegram передаст боту номер вашего аккаунта. Если он совпадает с номером в объявлении, метка встанет сама. Сам номер мы не храним — только его хэш (цифровой отпечаток), чтобы сравнивать с номерами в объявлениях.\n\nМетка — для хозяев, которые сдают или продают 1–2 свои квартиры. Если номер стоит в объявлениях о 3 и больше разных квартирах или его отметили как номер риелтора, метку не ставим."
+        }
+      ]
+    },
+    "TXT-BOT-078": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.owner.verified"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.owner.no_listings"
+            }
+          ],
+          "text": "✅ Номер подтверждён\n\nОбъявлений с этим номером пока нет. Когда оно появится в одном из каналов, которые читает HOMI, метка встанет сама — обычно за несколько минут."
+        }
+      ]
+    },
+    "TXT-BOT-079": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.owner.status"
+            },
+            {
+              "text": "\n\n"
+            },
+            {
+              "key": "bot.owner.no_listings"
+            }
+          ],
+          "text": "✅ Ваш номер подтверждён\n\nОбъявлений с этим номером пока нет. Когда оно появится в одном из каналов, которые читает HOMI, метка встанет сама — обычно за несколько минут."
+        }
+      ]
+    },
+    "TXT-BOT-081": {
+      "spec": "Q-BOT-008"
+    },
+    "TXT-BOT-082": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.help.body"
+            }
+          ],
+          "text": "✉️ Вопрос, жалоба или идея — напишите в поддержку: @homi_support_test. Ответим там же."
+        }
+      ]
+    },
+    "TXT-BOT-083": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.privacy.text",
+              "params": {
+                "email": "support@homi.test"
+              }
+            }
+          ],
+          "text": "🔒 Конфиденциальность\n\nЧто бот хранит о вас: Telegram ID, язык и настройки, радары (сохранённые условия поиска), избранное, отметки под карточками, какие объявления вы открывали в приложении и какие карточки уже получили, а также откуда вы пришли (метка в ссылке на бота и, если пришли с сайта, номер визита) и журнал действий — что и когда нажимали в боте и приложении, без текстов (хранится 180 дней). Имя и контакты бот не хранит. Телефон — только если вы сами подтвердите его как хозяин объявления (/owner): тогда храним не сам номер, а его хэш и дату подтверждения, чтобы ставить вашим объявлениям метку «Хозяин · номер подтверждён». Убрать — там же кнопкой «Убрать номер» или удалив все данные. Для защиты от накруток голосов «Уже сдано», «Это риелтор» и жалоб храним три отметки из профиля Telegram — есть ли Premium, @username и фото профиля (сами имя и фото — нет), а по Telegram ID оцениваем примерный возраст аккаунта.\n\nНейросеть Google Gemini разбирает ваши запросы фразой и голосом (сами сообщения и голос бот не сохраняет), а ещё тексты объявлений: достаёт из них цену, район и другие поля и переводит на другие языки. Номера телефонов и @ники перед отправкой в Gemini скрываем.\n\nГеопозиция — только если вы сами нажмёте «Определить по геопозиции» или «Где я» на карте: город выбирается и точка рисуется прямо в приложении, координаты боту не отправляются и не хранятся.\n\nЗачем: чтобы присылать подходящие объявления, показывать ленту и понимать, что в сервисе работает, а что нет. Данные не продаём. Для статистики пользуемся сервисом PostHog (серверы в ЕС): туда уходит журнал действий под случайным номером — без Telegram ID, имени и телефона, а из приложения — каждое нажатие и экран и запись того, как вы листаете и нажимаете; номера телефонов, тексты объявлений и то, что вы вводите, скрыты. Когда вы удаляете свои данные, этот номер больше ни с кем не связан, и мы просим PostHog стереть его вместе с событиями и записями — там это происходит не сразу, а в фоне.\n\nПоддержка: то, что вы пишете боту поддержки, видит команда HOMI — это обычная переписка в Telegram, в ней видно ваше имя из Telegram. Бот хранит, какое сообщение от кого (90 дней), чтобы ответ дошёл до вас, а тексты разговора без телефонов и @ников — только пока он не закончен. Голосовые сообщения Gemini расшифровывает (аудио бот не хранит), а если вы пишете или говорите не по-русски, переводит ваши сообщения команде, а ответы — вам. Когда разговор закончен, Gemini составляет короткую сводку без имени и телефона (о чём был вопрос и что ответили): её храним год для статистики и списка частых вопросов, а тексты стираем.\n\nАвторам объявлений: объявления — текст, фото и телефон — мы берём из открытых Telegram-каналов, у каждого есть ссылка на оригинал. Не хотите, чтобы ваше объявление или номер показывались у нас, — пришлите ссылку на пост или номер в @homi_support_test или на support@homi.test: уберём объявление из ленты, с карты, сайта и рассылки, а уже отправленные карточки бот поправит на «Объявление снято». Снятые объявления (сданные, проданные, удалённые) храним 90 дней, потом стираем телефон, текст и фото — остаются цена, район и площадь для статистики. Карта — © OpenStreetMap contributors.\n\nУдалить всё о себе можно кнопкой ниже: из базы бота — сразу; в резервных копиях базы (на сервере и на нашем компьютере) данные остаются ещё около двух недель, потом копии стираются сами."
+        }
+      ]
+    },
+    "TXT-BOT-084": {
+      "spec": "Q-BOT-001"
+    },
+    "TXT-BOT-085": {
+      "samples": [
+        {
+          "parts": [
+            {
+              "key": "bot.ping.details",
+              "params": {
+                "version": "3.5.2"
+              }
+            }
+          ],
+          "text": "🏓 pong · БД: ок · PostGIS: 3.5.2"
+        }
+      ]
+    },
+    "TXT-BOT-086": {
+      "spec": "Q-BOT-002"
+    },
+    "TXT-BOT-087": {
+      "spec": "Q-BOT-003"
+    },
+    "TXT-BOT-088": {
+      "spec": "Q-BOT-004",
+      "content": "broadcast"
+    }
+  },
+  "buttons": {
+    "BTN-001": [
+      {
+        "key": "bot.buttons.open_app",
+        "text": "📱 Открыть HOMI"
+      }
+    ],
+    "BTN-002": [
+      {
+        "key": "bot.buttons.radar_on",
+        "text": "📡 Включить радар"
+      }
+    ],
+    "BTN-003": [
+      {
+        "key": "bot.buttons.lang_ru",
+        "text": "🇷🇺 Русский"
+      },
+      {
+        "key": "bot.buttons.lang_uz",
+        "text": "🇺🇿 Oʻzbekcha"
+      },
+      {
+        "key": "bot.buttons.lang_en",
+        "text": "🇬🇧 English"
+      }
+    ],
+    "BTN-004": [
+      {
+        "key": "bot.buttons.open_flat",
+        "text": "🏠 Открыть квартиру"
+      }
+    ],
+    "BTN-005": [
+      {
+        "key": "bot.buttons.open_application",
+        "text": "📱 Открыть приложение"
+      }
+    ],
+    "BTN-006": [
+      {
+        "key": "bot.wizard.deal.rent_long",
+        "text": "🔑 Снять надолго"
+      }
+    ],
+    "BTN-007": [
+      {
+        "key": "bot.wizard.deal.rent_daily",
+        "text": "🌙 Снять посуточно"
+      }
+    ],
+    "BTN-008": [
+      {
+        "key": "bot.wizard.deal.sale",
+        "text": "🏷 Купить"
+      }
+    ],
+    "BTN-012": [
+      {
+        "key": "bot.wizard.area.zone_center",
+        "text": "🏛 Центр"
+      }
+    ],
+    "BTN-013": [
+      {
+        "key": "bot.wizard.area.zone_near_center",
+        "text": "🏙 Ближе к центру"
+      }
+    ],
+    "BTN-014": [
+      {
+        "key": "bot.wizard.area.near_metro",
+        "text": "🚇 Рядом с метро (до ~1 км)"
+      }
+    ],
+    "BTN-019": [
+      {
+        "key": "bot.wizard.budget.own_amount",
+        "text": "✍️ Своя сумма"
+      }
+    ],
+    "BTN-020": [
+      {
+        "key": "bot.wizard.budget.below_market",
+        "text": "📊 Не дороже рынка"
+      }
+    ],
+    "BTN-024": [
+      {
+        "key": "bot.buttons.back",
+        "text": "◀️ Назад"
+      }
+    ],
+    "BTN-025": [
+      {
+        "key": "bot.wizard.cancel",
+        "text": "✖️ Отмена"
+      }
+    ],
+    "BTN-027": [
+      {
+        "key": "bot.review.relax.with_agents",
+        "text": "✅ Вместе с риелторами"
+      }
+    ],
+    "BTN-028": [
+      {
+        "key": "bot.review.save",
+        "text": "✅ Сохранить"
+      }
+    ],
+    "BTN-029": [
+      {
+        "key": "bot.radar.open_list",
+        "text": "📡 Радар"
+      }
+    ],
+    "BTN-030": [
+      {
+        "key": "bot.buttons.new_radar",
+        "text": "➕ Новый радар"
+      }
+    ],
+    "BTN-032": [
+      {
+        "key": "bot.tip.button_instant",
+        "text": "⚡ Сразу"
+      }
+    ],
+    "BTN-033": [
+      {
+        "key": "bot.tip.button_digest",
+        "text": "📬 Подборкой"
+      }
+    ],
+    "BTN-034": [
+      {
+        "key": "bot.buttons.write_support",
+        "text": "✉️ Написать в поддержку"
+      }
+    ],
+    "BTN-035": [
+      {
+        "key": "bot.card.buttons.open_in_app",
+        "text": "📱 Открыть в приложении"
+      }
+    ],
+    "BTN-036": [
+      {
+        "key": "bot.card.buttons.map",
+        "text": "📍 На карте"
+      }
+    ],
+    "BTN-037": [
+      {
+        "key": "bot.card.buttons.original",
+        "text": "🔗 Открыть оригинал"
+      }
+    ],
+    "BTN-039": [
+      {
+        "key": "bot.card.buttons.fav_add",
+        "text": "⭐ В избранное"
+      }
+    ],
+    "BTN-040": [
+      {
+        "key": "bot.card.buttons.fav_on",
+        "text": "★ В избранном"
+      }
+    ],
+    "BTN-041": [
+      {
+        "key": "bot.card.buttons.agent",
+        "text": "Это риелтор"
+      }
+    ],
+    "BTN-042": [
+      {
+        "key": "bot.card.buttons.rented",
+        "text": "Уже сдано"
+      }
+    ],
+    "BTN-043": [
+      {
+        "key": "bot.card.buttons.not_rented",
+        "text": "↩️ Не сдано"
+      }
+    ],
+    "BTN-044": [
+      {
+        "key": "bot.card.buttons.hide_similar",
+        "text": "Скрыть похожие"
+      }
+    ],
+    "BTN-048": [
+      {
+        "key": "bot.card.hide.cancel",
+        "text": "✖️ Отмена"
+      }
+    ],
+    "BTN-050": [
+      {
+        "key": "bot.subs.buttons.pause",
+        "text": "⏸ Пауза"
+      }
+    ],
+    "BTN-051": [
+      {
+        "key": "bot.subs.buttons.resume",
+        "text": "▶️ Включить"
+      }
+    ],
+    "BTN-052": [
+      {
+        "key": "bot.subs.buttons.mode_digest",
+        "text": "📬 Присылать подборкой"
+      }
+    ],
+    "BTN-053": [
+      {
+        "key": "bot.subs.buttons.mode_instant",
+        "text": "📡 Присылать сразу"
+      }
+    ],
+    "BTN-054": [
+      {
+        "key": "bot.subs.buttons.show_hidden",
+        "text": "🙉 Показать скрытое"
+      }
+    ],
+    "BTN-055": [
+      {
+        "key": "bot.subs.buttons.edit",
+        "text": "✏️ Изменить"
+      }
+    ],
+    "BTN-056": [
+      {
+        "key": "bot.radar.edit_save",
+        "text": "✅ Сохранить"
+      }
+    ],
+    "BTN-057": [
+      {
+        "key": "bot.subs.buttons.delete",
+        "text": "🗑 Удалить"
+      }
+    ],
+    "BTN-058": [
+      {
+        "key": "bot.subs.buttons.delete_yes",
+        "text": "🗑 Да, удалить"
+      }
+    ],
+    "BTN-059": [
+      {
+        "key": "bot.subs.buttons.delete_cancel",
+        "text": "✖️ Отмена"
+      }
+    ],
+    "BTN-060": [
+      {
+        "key": "bot.subs.buttons.to_list",
+        "text": "◀️ К списку"
+      }
+    ],
+    "BTN-062": [
+      {
+        "key": "bot.found.answers.elsewhere",
+        "text": "🏠 Да, в другом месте"
+      }
+    ],
+    "BTN-063": [
+      {
+        "key": "bot.found.answers.searching",
+        "text": "🔎 Ещё ищу"
+      }
+    ],
+    "BTN-064": [
+      {
+        "key": "bot.found.answers.stopped",
+        "text": "🙅 Больше не ищу"
+      }
+    ],
+    "BTN-073": [
+      {
+        "key": "bot.owner.share_number",
+        "text": "📱 Поделиться номером"
+      }
+    ],
+    "BTN-074": [
+      {
+        "key": "bot.owner.cancel",
+        "text": "Отмена"
+      }
+    ],
+    "BTN-075": [
+      {
+        "key": "bot.owner.remove",
+        "text": "🗑 Убрать номер"
+      }
+    ],
+    "BTN-076": [
+      {
+        "key": "bot.privacy.delete_button",
+        "text": "🗑 Удалить мои данные"
+      }
+    ],
+    "BTN-009": [
+      {
+        "key": "bot.wizard.object.flat",
+        "text": "Квартира"
+      },
+      {
+        "key": "bot.wizard.object.house",
+        "text": "Дом"
+      },
+      {
+        "key": "bot.wizard.object.flat_or_house",
+        "text": "Квартира или дом"
+      },
+      {
+        "key": "bot.wizard.object.room",
+        "text": "Комната / подселение"
+      },
+      {
+        "key": "bot.wizard.object.commercial",
+        "text": "Помещение"
+      },
+      {
+        "key": "bot.wizard.object.land",
+        "text": "Участок"
+      }
+    ],
+    "BTN-010": [
+      {
+        "key": "bot.wizard.rooms.any",
+        "text": "Не важно"
+      }
+    ],
+    "BTN-011": [],
+    "BTN-015": [],
+    "BTN-016": [
+      {
+        "key": "bot.wizard.area.whole_city",
+        "params": {
+          "city": "Фергана"
+        },
+        "text": "Фергана целиком"
+      }
+    ],
+    "BTN-017": [
+      {
+        "key": "bot.wizard.area.done",
+        "params": {
+          "n": "3"
+        },
+        "text": "Готово (3)"
+      }
+    ],
+    "BTN-018": [
+      {
+        "key": "bot.wizard.budget.preset",
+        "params": {
+          "price": "$800"
+        },
+        "text": "до $800"
+      },
+      {
+        "key": "bot.wizard.budget.any",
+        "text": "Не важно"
+      }
+    ],
+    "BTN-021": [
+      {
+        "key": "bot.wizard.owner.any",
+        "text": "Все объявления"
+      },
+      {
+        "key": "bot.wizard.owner.no_agents",
+        "text": "Без риелторов"
+      },
+      {
+        "key": "bot.wizard.owner.owners",
+        "text": "Только хозяева"
+      }
+    ],
+    "BTN-022": [
+      {
+        "key": "bot.wizard.tenant.family",
+        "text": "👨‍👩‍👧 Семья"
+      },
+      {
+        "key": "bot.wizard.tenant.men",
+        "text": "👨 Парень / парни"
+      },
+      {
+        "key": "bot.wizard.tenant.women",
+        "text": "👩 Девушка / девушки"
+      },
+      {
+        "key": "bot.wizard.tenant.any",
+        "text": "Не важно"
+      }
+    ],
+    "BTN-023": [
+      {
+        "key": "bot.wizard.pets.not_forbidden",
+        "text": "🐾 Не запрещены"
+      },
+      {
+        "key": "bot.wizard.pets.allowed",
+        "text": "🐾 Разрешены"
+      },
+      {
+        "key": "bot.wizard.pets.any",
+        "text": "Не важно"
+      }
+    ],
+    "BTN-026": [
+      {
+        "key": "bot.review.edit.deal",
+        "text": "✏️ Сделка"
+      },
+      {
+        "key": "bot.review.edit.object",
+        "text": "✏️ Объект"
+      },
+      {
+        "key": "bot.review.edit.rooms",
+        "text": "✏️ Комнаты"
+      },
+      {
+        "key": "bot.review.edit.area",
+        "text": "✏️ Районы"
+      },
+      {
+        "key": "bot.review.edit.budget",
+        "text": "✏️ Бюджет"
+      },
+      {
+        "key": "bot.review.edit.owner",
+        "text": "✏️ Риелторы"
+      },
+      {
+        "key": "bot.review.edit.tenant",
+        "text": "✏️ Кто живёт"
+      },
+      {
+        "key": "bot.review.edit.pets",
+        "text": "✏️ Животные"
+      }
+    ],
+    "BTN-031": [],
+    "BTN-038": [
+      {
+        "key": "bot.card.buttons.more_photos",
+        "params": {
+          "n": "5"
+        },
+        "text": "📷 Ещё 5 фото"
+      }
+    ],
+    "BTN-045": [
+      {
+        "key": "bot.card.hide.channel",
+        "params": {
+          "channel": "@канал"
+        },
+        "text": "📢 Канал @канал"
+      }
+    ],
+    "BTN-046": [
+      {
+        "key": "bot.card.hide.district",
+        "params": {
+          "district": "район"
+        },
+        "text": "📍 Район район"
+      }
+    ],
+    "BTN-047": [
+      {
+        "key": "bot.card.hide.realtor",
+        "spec": "Q-BOT-009"
+      }
+    ],
+    "BTN-049": [
+      {
+        "key": "bot.subs.row_active",
+        "params": {
+          "title": "название"
+        },
+        "text": "▶️ название"
+      },
+      {
+        "key": "bot.subs.row_paused",
+        "params": {
+          "title": "название"
+        },
+        "text": "⏸ название"
+      }
+    ],
+    "BTN-061": [
+      {
+        "key": "bot.found.answers.here",
+        "text": "🎉 Да, через HOMI"
+      }
+    ],
+    "BTN-065": [
+      {
+        "key": "bot.found.where_options.telegram",
+        "text": "📢 Telegram-канал"
+      },
+      {
+        "key": "bot.found.where_options.olx",
+        "text": "🛒 OLX"
+      },
+      {
+        "key": "bot.found.where_options.site",
+        "text": "🌐 Uybor, Uysot…"
+      },
+      {
+        "key": "bot.found.where_options.agent",
+        "text": "🤝 Риелтор"
+      },
+      {
+        "key": "bot.found.where_options.friends",
+        "text": "👥 Знакомые"
+      },
+      {
+        "key": "bot.found.where_options.street",
+        "text": "🪧 На доме, на улице"
+      },
+      {
+        "key": "bot.found.where_options.other",
+        "text": "Другое"
+      }
+    ],
+    "BTN-066": [],
+    "BTN-067": [
+      {
+        "key": "bot.settings.headers.quiet",
+        "text": "🌙 Тихие часы"
+      },
+      {
+        "key": "bot.settings.headers.digest",
+        "text": "📬 Время подборок"
+      },
+      {
+        "key": "bot.settings.headers.language",
+        "text": "🌐 Язык"
+      },
+      {
+        "key": "bot.settings.headers.currency",
+        "text": "💱 Валюта"
+      },
+      {
+        "key": "bot.settings.headers.news",
+        "text": "📰 Новости сервиса"
+      }
+    ],
+    "BTN-068": [
+      {
+        "key": "bot.settings.quiet.off",
+        "text": "выкл"
+      }
+    ],
+    "BTN-069": [
+      {
+        "key": "bot.settings.digest.and",
+        "params": {
+          "first": "09:00",
+          "second": "19:00"
+        },
+        "text": "09:00 и 19:00"
+      }
+    ],
+    "BTN-070": [
+      {
+        "key": "bot.buttons.lang_ru",
+        "text": "🇷🇺 Русский"
+      },
+      {
+        "key": "bot.buttons.lang_uz",
+        "text": "🇺🇿 Oʻzbekcha"
+      },
+      {
+        "key": "bot.buttons.lang_en",
+        "text": "🇬🇧 English"
+      }
+    ],
+    "BTN-071": [
+      {
+        "key": "bot.settings.currency.usd",
+        "text": "Доллары, $"
+      },
+      {
+        "key": "bot.settings.currency.uzs",
+        "text": "Сумы"
+      }
+    ],
+    "BTN-072": [
+      {
+        "key": "bot.settings.news.on",
+        "text": "Присылать"
+      },
+      {
+        "key": "bot.settings.news.off",
+        "text": "Не присылать"
+      }
+    ]
+  }
+}

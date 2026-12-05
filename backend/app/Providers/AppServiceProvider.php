@@ -29,8 +29,6 @@ use App\Services\Telegram\Metrics\RedisBotMetrics;
 use App\Services\Telegram\PhoneHmac;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramBotIdentity;
-use App\Telegram\Updates\NullUpdateProcessor;
-use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRedactor;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
@@ -82,11 +80,10 @@ class AppServiceProvider extends ServiceProvider
 
         // The update ledger (WP-50): the contact hash with the pepper of the moment (a blank or short pepper throws, so no
         // update is stored without it). The redactor reads it only when it redacts an update to store, never when it is
-        // built, so a malformed body or an ignored type is answered without the pepper. No processor until the bot's
-        // router (WP-51) binds its own here.
+        // built, so a malformed body or an ignored type is answered without the pepper. The processor, the bot's router,
+        // is bound by `TelegramServiceProvider` (WP-51); `NullUpdateProcessor` stays for the tests.
         $this->app->bind(PhoneHmac::class, fn (): PhoneHmac => PhoneHmac::fromConfig());
         $this->app->bind(UpdateRedactor::class, fn (): UpdateRedactor => new UpdateRedactor);
-        $this->app->bind(UpdateProcessor::class, NullUpdateProcessor::class);
 
         // The bot metrics (WP-50): one instance per application, so the array driver of the tests keeps what was counted.
         $this->app->singleton(BotMetrics::class, fn (Application $app): BotMetrics => $app->make(Repository::class)->get('telegram.metrics.driver') === 'array'
