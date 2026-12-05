@@ -5,6 +5,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Concurrency;
 use Tests\DuskTestCase;
 use Tests\PgsqlTestCase;
+use Tests\Support\Bot\Conversation;
 use Tests\Support\FakePlaceLookup;
 use Tests\Support\PairFailureGuard;
 use Tests\TestCase;
@@ -78,6 +79,16 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * A conversation of a Telegram user with the bot (WP-51): updates go in through the webhook, `FakeBotApi` captures
+ * the replies (`Tests\Support\Bot\Conversation`). `user` is a capital letter (`A` is `UpdateFactory::FIRST_USER_ID`),
+ * `locale` the client's `language_code` and the locale the expectations are rendered in.
+ */
+function conversation(string $user = 'A', string $locale = 'ru'): Conversation
+{
+    return new Conversation($user, $locale);
 }
 
 /**

@@ -190,3 +190,26 @@ it('lets a text of exactly 4 096 UTF-16 code units and a valid command list thro
 
     $this->api->assertNoViolations();
 });
+
+it('gives the result of each call, keeps the message id of an edit and the file id of a sent sticker (WP-51)', function (): void {
+    $api = FakeBotApi::install();
+    $bot = app(TelegramBot::class);
+
+    $sent = $bot->sendMessage(['chat_id' => 1, 'text' => 'x']);
+    $bot->editMessageText(['chat_id' => 1, 'message_id' => $sent['message_id'], 'text' => 'y']);
+    $bot->sendSticker(['chat_id' => 1, 'sticker' => 'known-file-id']);
+    $bot->sendSticker(['chat_id' => 1], ['sticker' => ['contents' => 'RIFF', 'filename' => 'welcome.webp']]);
+    $api->answer('sendMessage', FakeBotApi::blocked());
+
+    try {
+        $bot->sendMessage(['chat_id' => 1, 'text' => 'z']);
+    } catch (ChatUnreachable) {
+    }
+
+    expect($api->result(0)['message_id'])->toBe(1001)
+        ->and($api->result(1)['message_id'])->toBe(1001)
+        ->and($api->result(2)['sticker']['file_id'])->toBe('known-file-id')
+        ->and($api->result(3)['sticker']['file_id'])->toBe('uploaded-sticker-file-id')
+        ->and($api->result(4))->toBeNull()
+        ->and($api->result(99))->toBeNull();
+});

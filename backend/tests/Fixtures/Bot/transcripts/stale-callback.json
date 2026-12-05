@@ -1,0 +1,68 @@
+{
+    "name": "stale-callback",
+    "covers": {
+        "handlers": ["BOT-023"],
+        "buttons": [],
+        "texts": ["TXT-BOT-039"]
+    },
+    "oracle": "audit",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "steps": [
+        {
+            "in": { "send": "/menu" },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "menu",
+                    "keyboard": [["bot.radar.open_list", "Toast"]]
+                }
+            ]
+        },
+        {
+            "in": { "press_data": "garbage" },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.stale.alert",
+                    "show_alert": true
+                },
+                { "call": "editMessageReplyMarkup", "keyboard": null }
+            ]
+        },
+        {
+            "in": { "press_data": "k2:to" },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "TXT-BOT-039",
+                    "show_alert": true
+                },
+                { "call": "editMessageReplyMarkup", "keyboard": null }
+            ]
+        },
+        {
+            "in": { "press_data": "k1:zz" },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.stale.alert",
+                    "show_alert": true
+                },
+                { "call": "editMessageReplyMarkup", "keyboard": null }
+            ]
+        },
+        {
+            "in": { "press_data": "k1:to:extra" },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.stale.alert",
+                    "show_alert": true
+                },
+                { "call": "editMessageReplyMarkup", "keyboard": null }
+            ]
+        }
+    ]
+}

@@ -121,4 +121,35 @@ return [
         'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
     ],
 
+    // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{user_id}`
+    // in this cache store (`redis`; `array` in the test runs, no env name). `ttl` (seconds) is how long a conversation
+    // lives after its last update, from TELEGRAM_CONVERSATION_TTL, at most a day (86 400); a blank, zero, negative,
+    // larger or anything but whole seconds (`30m`, `1e3`) means the default 1 800.
+    'conversation' => [
+        'store' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
+        'ttl' => (static function (mixed $raw): int {
+            return is_string($raw) && preg_match('/^\s*0*[1-9]\d{0,4}\s*$/D', $raw) === 1 && (int) trim($raw) <= 86400 ? (int) trim($raw) : 1800;
+        })(env('TELEGRAM_CONVERSATION_TTL')),
+    ],
+
+    // The bot's artwork (WP-51, BOT-009, BOT-010). A sticker is `['set' => <public sticker set>, 'index' => <n>]`,
+    // `['file' => 'resources/telegram/stickers/<name>.webp']` or null (none: the bot sends text only). Until HOMI's
+    // artwork exists (Q-BOT-022) both stickers come from TELEGRAM_STICKER_SET when it is set — its first and second
+    // sticker — and are null otherwise. The profile pictures are repository paths for the BotFather checklist of WP-58;
+    // no Bot API call sets them.
+    'assets' => (static function (mixed $set): array {
+        $set = is_string($set) && trim($set) !== '' ? trim($set) : null;
+
+        return [
+            'stickers' => [
+                'welcome' => $set === null ? null : ['set' => $set, 'index' => 0],
+                'radar_saved' => $set === null ? null : ['set' => $set, 'index' => 1],
+            ],
+            'profile' => [
+                'avatar' => null,
+                'description_picture' => null,
+            ],
+        ];
+    })(env('TELEGRAM_STICKER_SET')),
+
 ];

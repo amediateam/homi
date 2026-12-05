@@ -2,7 +2,9 @@
 
 namespace App\Telegram\Updates;
 
+use App\Enums\Telegram\ConversationKind;
 use App\Enums\Telegram\UpdateKind;
+use App\Telegram\Conversations\Conversation;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
@@ -14,7 +16,9 @@ use LogicException;
  * (WP-52 … WP-56). One command, one callback action and one message kind belong to exactly one handler: a second
  * registration throws, so a clash fails at boot. A registration marked `radar: true` is an entry into the radar wizard
  * or a radar screen; while `radar.creation_enabled` is off the router answers `bot.radar.soon` instead of calling it
- * (DEC-51); the two fallbacks take the mark too. The conversation inputs (`input()`) arrive with the conversation store in part B.
+ * (DEC-51); the two fallbacks take the mark too. `input()` takes the free-form input a conversation waits for (its
+ * `awaiting`, for example `amount` of the wizard): a text, a voice or a contact goes there before the message handler of
+ * its kind.
  *
  * @phpstan-type Registration array{class: class-string, radar: bool}
  */
@@ -28,6 +32,9 @@ final class HandlerRegistry
 
     /** @var array<string, Registration> */
     private array $messages = [];
+
+    /** @var array<string, Registration> by `<conversation kind>:<awaiting>` */
+    private array $inputs = [];
 
     /** @var Registration|null */
     private ?array $commandFallback = null;
@@ -78,6 +85,16 @@ final class HandlerRegistry
     }
 
     /** @param  class-string<MessageHandler>  $class */
+    public function input(ConversationKind $kind, string $awaiting, string $class, bool $radar = false): self
+    {
+        $this->guard(preg_match(Conversation::AWAITING, $awaiting) === 1, "The awaited input {$awaiting} is not [a-z_]{1,32}.");
+        $this->guard(! isset($this->inputs[$kind->value.':'.$awaiting]), "The input {$awaiting} of {$kind->value} is registered twice.");
+        $this->inputs[$kind->value.':'.$awaiting] = ['class' => $class, 'radar' => $radar];
+
+        return $this;
+    }
+
+    /** @param  class-string<MessageHandler>  $class */
     public function messageFallback(string $class, bool $radar = false): self
     {
         $this->guard($this->messageFallback === null, 'The message fallback is registered twice.');
@@ -120,6 +137,12 @@ final class HandlerRegistry
     }
 
     /** @return Registration|null */
+    public function inputFor(ConversationKind $kind, string $awaiting): ?array
+    {
+        return $this->inputs[$kind->value.':'.$awaiting] ?? null;
+    }
+
+    /** @return Registration|null */
     public function messageFallbackFor(): ?array
     {
         return $this->messageFallback;
@@ -132,13 +155,13 @@ final class HandlerRegistry
     }
 
     /**
-     * Whether no handler at all is registered — the state of the bot at the end of part A of WP-51, in which the router
-     * sends no message of its own (no `slow_down`, no failure notice), so the bot stays silent until a package registers
-     * its handlers.
+     * Whether no handler at all is registered — the state of the bot at the end of WP-51, in which the router sends no
+     * message of its own (no `slow_down`, no failure notice, no outdated-button alert), so the bot stays silent until a
+     * package registers its handlers.
      */
     public function isEmpty(): bool
     {
-        return $this->commands === [] && $this->callbacks === [] && $this->messages === []
+        return $this->commands === [] && $this->callbacks === [] && $this->messages === [] && $this->inputs === []
             && $this->commandFallback === null && $this->messageFallback === null && $this->nonPrivate === null;
     }
 

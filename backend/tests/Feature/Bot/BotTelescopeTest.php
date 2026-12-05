@@ -1,5 +1,6 @@
 <?php
 
+use Laravel\Pulse\Recorders\CacheInteractions;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
@@ -53,3 +54,35 @@ it('keeps no exception whose message names the Telegram id, and still keeps othe
     'insert into users' => ['SQLSTATE[22001]: value too long (Connection: pgsql, SQL: insert into "users" ("telegram_user_id") values (279058398))', false],
     'another failure' => ['SQLSTATE[23505]: duplicate key (SQL: insert into "radars" ("user_id") values (5))', true],
 ]);
+
+it('keeps no cache event and no Redis command on a conversation or request-times key, whatever the cache prefix', function (string $prefix, string $key): void {
+    config(['telescope.record_all' => true, 'cache.prefix' => $prefix]);
+    $cache = IncomingEntry::make(['type' => 'set', 'key' => $key, 'value' => '{"kind":"wizard_new"}', 'expiration' => 1800])->type(EntryType::CACHE);
+    $redis = IncomingEntry::make(['connection' => 'cache', 'command' => 'setex '.config('cache.prefix').$key.' 1800 {"kind":"wizard_new"}', 'time' => '0.10'])->type(EntryType::REDIS);
+
+    expect(botTelescopeKeeps($cache))->toBeFalse()
+        ->and(botTelescopeKeeps($redis))->toBeFalse();
+})->with(['laravel-cache-', 'homi-cache-'])->with([
+    'conversation' => ['bot:conv:123456789:42'],
+    'request times' => ['requests:42'],
+    'response minutes' => ['requests:response:42'],
+]);
+
+it('keeps the conversation key out of the failed-only mode too', function (): void {
+    config(['telescope.record_all' => false]);
+
+    expect(botTelescopeKeeps(IncomingEntry::make(['type' => 'set', 'key' => 'bot:conv:123456789:42', 'value' => '{}'])->type(EntryType::CACHE)))->toBeFalse();
+});
+
+it('still keeps the cache events of other bot keys', function (): void {
+    config(['telescope.record_all' => true]);
+
+    expect(botTelescopeKeeps(IncomingEntry::make(['type' => 'hit', 'key' => 'bot:asset:123456789:welcome', 'value' => 'file-id'])->type(EntryType::CACHE)))->toBeTrue()
+        ->and(botTelescopeKeeps(IncomingEntry::make(['connection' => 'cache', 'command' => 'get laravel-cache-bot:asset:123456789:welcome', 'time' => '0.10'])->type(EntryType::REDIS)))->toBeTrue();
+});
+
+it('records no bot key in Pulse', function (string $key): void {
+    $ignore = config('pulse.recorders.'.CacheInteractions::class.'.ignore');
+
+    expect(collect($ignore)->contains(fn (string $pattern): bool => preg_match($pattern, $key) === 1))->toBeTrue();
+})->with(['bot:conv:123456789:42', 'bot:42:interactive', 'bot:limits:row:7', 'bot:replies:7', 'bot:asset:123456789:welcome']);

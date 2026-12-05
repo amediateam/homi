@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS (env keys merged in #171; part A in #172; part B next) |
+| Status | WAITING (env keys #171 and part A #172 merged, part B in #173; production track: the regular deploy with WP-50, no migration; the brand and bot env values; optionally `TELEGRAM_STICKER_SET` and `telegram:assets:refresh`) |
 | Depends on | WP-50 |
 | Size | about 5 000 changed lines, L; a third of it is catalogue text and fixtures. Above the 3 000-line guide: ship as two PRs, part A = steps 1–10 (router, actor, limits, locale, text helpers, brand layer, catalogues, key map), part B = steps 11–19 (replies, keyboards, callback codec, conversation store, assets, conversation runner). The bot stays silent after either part |
 | Behaviour reference | `04` §1 (rows "Stickers", "Avatar"), §2 (BOT-009, BOT-010, BOT-023, BOT-026), §3 preamble and §3.17, §4.1 (labels), §4.2 (all 88 texts), §4.3, §7, §8 (BR-BOT-001 … BR-BOT-005, BR-BOT-008 … BR-BOT-011, BR-BOT-015, BR-BOT-016, BR-BOT-076, BR-BOT-085, BR-BOT-087), §9.1 (LB-BOT-009 … LB-BOT-013); `16` §4.2–§4.4 (SEC-REQ-010, SEC-REQ-011, SEC-REQ-014, SEC-REQ-019, SEC-REQ-020, SEC-REQ-036); `.ai/agents/telegram-bot-engineer.md` rules 5, 7, 10, 12, 13; task files KV-TG-006 … KV-TG-013, KV-QA-007, KV-QA-009 |
@@ -477,8 +477,8 @@ One active conversation per user, on the server, with a TTL (`.ai/agents/telegra
 | Item | Contract |
 | ---- | -------- |
 | Store | cache store `telegram.conversation.store`, default `redis`, `array` under `testing` |
-| Key | `bot:conv:{bot_id}:{telegram_user_id}` |
-| Payload (JSON) | `{kind, sid, message_id, step, data, awaiting, edit_radar, updated_at}` |
+| Key | `bot:conv:{bot_id}:{user_id}`, the internal user id (as built in part B: no Telegram id in Redis, Telescope or Pulse) |
+| Payload (JSON) | `{kind, sid, message_id, step, data, awaiting, edit_radar, updated_at}`, and `ledger_row` (as built in part B: the update that began it) |
 | `kind` | enum `App\Enums\Telegram\ConversationKind`: `WizardNew`, `WizardEdit`, `Owner`, `PrivacyDelete` |
 | `sid` | six random characters of `[a-z0-9]`, new for every `begin()`; every button of the conversation carries it |
 | `message_id` | the message the conversation edits (BR-BOT-016) |
@@ -879,6 +879,60 @@ Steps 2–10, with these differences and readings:
   `HandlerRegistry::input()` and `BotContext::conversation()` need the codec and the conversation store of steps
   13–14; until then a callback is answered silently and dispatched nowhere.
 
+## As built (part B)
+
+Steps 11–18, PR #173. The app's handler registry is still empty: the bot answers every button silently and sends
+nothing else until WP-52 registers handlers.
+
+- **Replies.** `App\Telegram\Replies\` holds `Reply` and ten replies; `Responder` sends them in order. Edits take an
+  optional `messageId` (the message a conversation edits). `SendMessage`'s `silent` is `disable_notification`.
+  `SendMediaGroup` takes only a Telegram `file_id` or an https address on the media CDN host
+  (`filesystems.disks.public.url`). Text, caption and toast are cut to the Bot API's limits; a toast counts UTF-16
+  units. `ChatUnreachable` is dispatched by `Responder` and by the router's own notices.
+- **Once per ledger row.** `bot:replies:<row id>` (an hour) holds `{done, sent}`: how many replies of the row are done
+  and the `message_id` each send got. A retry after a later reply failed skips the done ones, and the button's answered
+  flag survives it; a skipped `forConversation` send still writes its recorded `message_id` into a conversation that
+  has none. A handler's own side effects are **not** covered: see Handoff.
+- **Answers.** A second answer, or an answer to something that is not a button, is skipped with
+  `bot.reply.answer_skipped` (it throws under unit tests); `Responder` takes `?bool $strict` for that.
+- **Keyboards.** `url()` takes https on `Html`'s allow-list only and refuses `tg://`, which the Bot API would accept.
+  `webApp()` takes the Mini App address or a path under it, without dot segments, `%2e`/`%2f` or a backslash. A second
+  style on one button throws.
+- **Callbacks.** `CallbackCodec` (grammar `k1`, at most 64 bytes) and router dispatch rows 3–5. The radar switch
+  (DEC-51) applies after `accepts()`: a forged or stale radar button gets the outdated alert, a valid one `radar.soon`,
+  answered silently before the message. A radar-marked contact input gets `radar.soon` on every message; only text and
+  voice are limited to once a minute.
+- **Stale buttons.** `StaleCallbackHandler::replies(string $locale, bool $removeKeyboard = true)` takes the locale the
+  alert needs. While the registry is empty a button gets only the silent answer, never the alert (the Goal's "answers
+  nothing except that alert" holds from WP-52 on).
+- **Conversation store.**
+  - The key is `bot:conv:<bot id>:<user id>`, the **internal** user id, not the Telegram id the design table names, so no
+    Telegram id sits in Redis, Telescope or Pulse; a non-positive id throws.
+  - The TTL comes from `TELEGRAM_CONVERSATION_TTL` (default 1 800), capped at 86 400 both when the env value is read
+    (an invalid one falls back to the default) and at run time. A non-positive bot id throws too, so a blank bot token
+    makes every conversation throw.
+  - `update()` returns `false` and writes nothing once another conversation has replaced this one. `begin()` is
+    idempotent per ledger row: begun again by the same update (a retry), it returns the current conversation with its
+    `sid`, `message_id` and data, so the buttons already sent stay valid. `begin()` takes a null message id:
+    `SendMessage::forConversation()` writes the sent `message_id` while the conversation keeps its `sid`. The store is reached through `BotContext::conversation()` and is not bound in the provider.
+  - The draft guard allows `[A-Za-z0-9_-]{1,32}` strings and keys with no run of nine digits once `-` and `_` are
+    dropped, numbers, booleans and nested lists; the edit-mode radar is a ULID. Integers are not checked (prices in soʻm reach ten digits).
+  - `awaiting` has one pattern, `Conversation::AWAITING`, shared by the store and `HandlerRegistry::input()`.
+- **Stickers.** `TELEGRAM_STICKER_SET` index 0 is `welcome`, index 1 `radar_saved`; both are `null` while it is blank,
+  and a `null` sticker makes no call. A refused set (400) or an index past its end is cached for a day as a miss; a
+  5xx is not cached. One warning a day per sticker and reason (`bot:asset_warning:<bot>:<name>:<reason>`, a closed list
+  of reasons). `telegram:assets:refresh` clears the misses and the warnings and makes no Bot API call.
+- **Telescope and Pulse.** Telescope drops cache and Redis entries on `bot:conv:` and `requests:` keys wherever the
+  prefix puts them; Pulse ignores `bot:` cache keys. The filter and tag callbacks are `static`: bound to the provider,
+  each kept a test's application alive, and the single-process suite ran out of its 512 MB (it now passes at 448 MB).
+- **Tests.** `TelegramArchTest` part 2 scans the tokens of `app/` (comments and strings skipped, `use` aliases
+  resolved): the reply keyboard and `request_contact` only in `/owner` handlers and the `ReplyKeyboard` class; making
+  an `HtmlString` (`new`, `::class`, `toHtmlString`) or calling `Html::raw` under any alias only in `Rendering`,
+  with naming one allowed in four replies (`toOnlyBeUsedIn()` alone cost about 120 MB). The runner
+  (`tests/Support/Bot/Conversation.php`) is strict and skips read-only calls; the transcript format gained `locales`,
+  `setup` and `repeat`, and every transcript runs in ru, uz and en. `FakeBotApi` gained `result()`, `message_id` on
+  edits and a `file_id` on a sent sticker.
+
 ## Handoff
 
 - 2026-12-05, development track: env keys merged (#171); part A built (#172) by a subagent, a security review and a
@@ -893,3 +947,21 @@ Steps 2–10, with these differences and readings:
      and per bot, and answers every button it is given. A group's anonymous admin writes as `GroupAnonymousBot`
      (`is_bot`), so those updates are `Ignored` before it; channel posts are not read at all.
   4. The proofreader: the Uzbek and English drafts of `translation-status.json`.
+- 2026-12-05, development track: part A merged (#172); part B built (#173) by the same subagent, a security review and a
+  specification review, one fix round, a narrow re-review; the integrator found and fixed the test-process memory leak
+  (static Telescope callbacks). Open:
+  5. WP-52+, rules for every handler:
+     - `handle()` is idempotent per ledger row, because a retry runs it again: only replies are de-duplicated;
+       toggles carry their target state.
+     - `accepts()` checks `matches(sid)` **and** that the action belongs to the conversation's current `step`.
+     - Every object named by a button is resolved through the user's own relation; "not found" and "not yours" get the
+       same outdated reply.
+     - Enum arguments are checked against an allow-list, and a null from `fromBase36()` is outdated.
+     - `update()`'s result is checked.
+     - A `contact` input requires `contact.user_id === from.id` and records consent (WP-56); no phone or free text goes
+       into the draft.
+  6. WP-47 (erasure): a conversation is keyed by the user id and expires within its TTL (at most a day); erasure may
+     call `forget()` but holds no personal data there.
+  7. Production track, with WP-50's deploy: `TELEGRAM_MINIAPP_URL`, `BRAND_SITE_URL`, `BRAND_PRIVACY_URL` and
+     `TELEGRAM_SUPPORT_USERNAME` for each environment; optionally `TELEGRAM_STICKER_SET` (a set the bot owns, ending in
+     `_by_<bot username>`), then `php artisan telegram:assets:refresh`. No migration.

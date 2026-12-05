@@ -31,7 +31,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|(?:^|:)requests:(?:\d|response:)/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:/';
 
     /**
      * Register any application services.
@@ -44,7 +44,9 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
 
         $isLocal = $this->app->environment('local');
 
-        Telescope::filter(function (IncomingEntry $entry) use ($isLocal): bool {
+        // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
+        // the provider would keep its whole application alive — in the single-process test run, one per test.
+        Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
             if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isTelegramIdQuery($entry)) {
                 return false;
             }
@@ -131,7 +133,9 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * A cache event on a translation, contact, listing card or day-of-disclosures key (`SENSITIVE_KEYS`): never kept,
      * in any environment, since the cache watcher keeps the key and the value read or written — a translated text, an
      * encrypted number, a card, or the user id and the listings a user asked a number for (SEC-REQ-047) — or on a
-     * seeker's request times (`requests:<user id>`) or an owner's response minutes (`requests:response:<id>`, WP-85).
+     * seeker's request times (`requests:<user id>`) or an owner's response minutes (`requests:response:<id>`, WP-85), or
+     * on the bot's conversation of a user (`bot:conv:<bot id>:<user id>`, WP-51). Matched anywhere in the key: the Redis
+     * store joins the cache prefix and the key without a separator (`homi-cache-bot:conv:…`).
      */
     private static function isSensitiveCache(IncomingEntry $entry): bool
     {
@@ -143,7 +147,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /**
      * A Redis command on a translation, contact or listing card key (`SENSITIVE_KEYS`): never kept, in any
      * environment, since the Redis watcher keeps the whole command, the value written included — a translated text,
-     * an encrypted number, a card or the listings a user asked a number for.
+     * an encrypted number, a card, the listings a user asked a number for or a bot conversation's Telegram id.
      */
     private static function isSensitiveRedisCommand(IncomingEntry $entry): bool
     {
@@ -304,7 +308,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // The parameters above are masked in the payload only, but a request entry also keeps its full address: the
         // same parameters are masked in its query string. A tag callback runs on every entry before the filters
         // decide; it adds no tag.
-        Telescope::tag(function (IncomingEntry $entry): array {
+        Telescope::tag(static function (IncomingEntry $entry): array {
             if (is_string($entry->content['uri'] ?? null)) {
                 $entry->content['uri'] = self::maskQuery($entry->content['uri'], Telescope::$hiddenRequestParameters);
             }

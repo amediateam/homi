@@ -154,6 +154,10 @@ return [
                 '/^contact:/',
                 '/^share:/',
                 '/^v1-translation:/',
+                // WP-51: the bot's keys of one user — his conversation (`bot:conv:<bot id>:<user id>`), his limits
+                // (`bot:<user id>:…`), the verdict and reply count of an update (`bot:limits:row:…`, `bot:replies:…`)
+                // — and the sticker ids, which need no record either.
+                '/^bot:/',
             ],
             'groups' => [
                 '/^job-exceptions:.*/' => 'job-exceptions:*',
