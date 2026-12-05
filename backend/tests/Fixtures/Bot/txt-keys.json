@@ -355,7 +355,10 @@
         "bot.city_names.andijan",
         "bot.city_names.namangan",
         "bot.city_names.kokand",
-        "bot.city_names.fergana"
+        "bot.city_names.fergana",
+        "bot.ping.public",
+        "bot.ping.db_error",
+        "bot.help.unavailable"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

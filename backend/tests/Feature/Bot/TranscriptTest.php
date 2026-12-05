@@ -6,7 +6,9 @@ use App\Enums\SourceDriver;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\AccessGrant;
 use App\Models\User;
+use App\Services\Identity\SettingsService;
 use App\Services\Identity\UserResolver;
+use App\Services\Telegram\PingProbe;
 use App\Services\Telegram\WelcomeCounters;
 use App\Services\Telegram\WelcomeCounts;
 use App\Telegram\Callbacks\CallbackPayload;
@@ -35,7 +37,11 @@ use Tests\Support\Telegram\UpdateFactory;
  * stores fresh welcome numbers (`{active, new, driver}`), `setup.sticker` configures the welcome sticker with a cached
  * `file_id`, `setup.user_state` stores the user's chat state. The counters' refresh job never runs here. A step's
  * `after` checks the stored state once its calls are consumed: `chat_state` (the user's `bot_chat_state`),
- * `attributions` (how many rows the user has) and `attribution` (columns of his latest row, `null` for none).
+ * `attributions` (how many rows the user has), `attribution` (columns of his latest row, `null` for none), `locale`
+ * (his settings locale) and `menu` (the stored locale of his chat's command menu, `null` for the default scopes). A
+ * step's `locale` renders its expectations, and those after it, in that locale (the user switched the bot's language;
+ * his Telegram client keeps its own); `setup.config` sets configuration values, `setup.postgis` fixes the version
+ * `/ping` reports (the database answering), `as` switches the user.
  */
 
 final class TranscriptHello implements CommandHandler
@@ -81,6 +87,22 @@ final class TranscriptButtons implements CallbackHandler
     }
 }
 
+/** The database probe of `/ping` with a fixed PostGIS version (`setup.postgis`), whatever database the run uses. */
+final class TranscriptPingProbe extends PingProbe
+{
+    public function __construct(private readonly ?string $version) {}
+
+    public function database(): bool
+    {
+        return true;
+    }
+
+    public function postgisVersion(): ?string
+    {
+        return $this->version;
+    }
+}
+
 /** @return array<string, array{0: string, 1: string}> every transcript in each of its locales */
 function botTranscripts(): array
 {
@@ -114,7 +136,8 @@ it('has the transcripts of WP-51 and WP-52 in the format of the specification', 
 
     expect($names)->toEqualCanonicalizing([
         'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
-        'start', 'start-payloads', 'handoff', 'interim', 'reachability',
+        'start', 'start-payloads', 'handoff', 'interim', 'reachability', 'language', 'app', 'help', 'ping',
+        'out-of-scope',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -142,6 +165,10 @@ it('runs the transcript', function (string $path, string $locale): void {
         Cache::forever('bot:asset:'.app(TelegramBotIdentity::class)->id().':welcome', 'welcome-sticker-file');
     }
 
+    if (array_key_exists('postgis', $transcript['setup'] ?? [])) {
+        app()->instance(PingProbe::class, new TranscriptPingProbe($transcript['setup']['postgis']));
+    }
+
     if (is_string($state = $transcript['setup']['user_state'] ?? null)) {
         app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false)
             ->forceFill(['bot_chat_state' => BotChatState::from($state)])->save();
@@ -165,7 +192,7 @@ it('runs the transcript', function (string $path, string $locale): void {
     $conversation->expectNothing();
 })->with(botTranscripts());
 
-/** @param  array{in: array<string, mixed>, out?: list<array<string, mixed>>}  $step */
+/** @param  array{in: array<string, mixed>, out?: list<array<string, mixed>>, locale?: string}  $step */
 function runTranscriptStep(Conversation $conversation, array $step): void
 {
     expect($step['in'])->toHaveCount(1);
@@ -179,6 +206,10 @@ function runTranscriptStep(Conversation $conversation, array $step): void
 
     $conversation->{$method}(...$arguments);
 
+    if (is_string($step['locale'] ?? null)) {
+        $conversation->expectLocale($step['locale']);
+    }
+
     foreach ($step['out'] ?? [] as $out) {
         $conversation->expectCall($out);
     }
@@ -186,7 +217,7 @@ function runTranscriptStep(Conversation $conversation, array $step): void
     $conversation->expectNothing();
 }
 
-/** @param  array{chat_state?: string, attributions?: int, attribution?: array<string, mixed>|null}  $after */
+/** @param  array{chat_state?: string, attributions?: int, attribution?: array<string, mixed>|null, locale?: string, menu?: string|null}  $after */
 function assertTranscriptState(int $telegramUserId, array $after): void
 {
     if ($after === []) {
@@ -197,6 +228,14 @@ function assertTranscriptState(int $telegramUserId, array $after): void
 
     if (array_key_exists('chat_state', $after)) {
         expect($user?->bot_chat_state?->value)->toBe($after['chat_state']);
+    }
+
+    if (array_key_exists('locale', $after)) {
+        expect($user === null ? null : app(SettingsService::class)->get($user)->locale->value)->toBe($after['locale']);
+    }
+
+    if (array_key_exists('menu', $after)) {
+        expect($user?->bot_commands_locale)->toBe($after['menu']);
     }
 
     if (array_key_exists('attributions', $after)) {

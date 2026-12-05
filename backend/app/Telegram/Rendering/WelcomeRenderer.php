@@ -12,6 +12,7 @@ use App\Services\Telegram\DemoDataState;
 use App\Services\Telegram\WelcomeCounters;
 use App\Telegram\DeepLinks\MiniAppUrl;
 use App\Telegram\Keyboards\InlineKeyboard;
+use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\SendMessage;
 use App\Telegram\Updates\HandlerRegistry;
 use Illuminate\Support\HtmlString;
@@ -42,6 +43,12 @@ final readonly class WelcomeRenderer
     public function message(User $user, string $locale): SendMessage
     {
         return new SendMessage($this->text($user, $locale), $this->keyboard($locale));
+    }
+
+    /** The same welcome as an edit of the pressed message (a language button, WP-52 section 4). */
+    public function edit(User $user, string $locale): EditMessage
+    {
+        return new EditMessage($this->text($user, $locale), $this->keyboard($locale));
     }
 
     private function text(User $user, string $locale): HtmlString

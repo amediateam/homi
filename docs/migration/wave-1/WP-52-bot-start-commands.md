@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS (env key #175 merged; part A, steps 2–9, in #176; part B, steps 10–13, next) |
+| Status | WAITING (env key #175, part A #176, part B #177; production track: the deploy, then the checklist inside Telegram) |
 | Depends on | WP-51 |
 | Size | ≈ 2 800 changed lines (about half of them tests and transcripts), L. If it grows past 3 000, cut after step 9: the first PR ships reachability, `/start`, payloads, the hand-off and the interim handler with `app`, `help` and `ping` temporarily in the interim list; the second PR ships steps 10–13 and removes those three names |
 | Behaviour reference | `04` §2 (rows of the eighteen handlers below), §3.1, §3.2, §3.3, §4.1, §4.2, §4.3, §6.1, §6.2, §7, §8, §9; `11b` §2.3; `05` TMA-010 … TMA-013, TMA-033; task files KV-TG-014 … KV-TG-021. Taken from the tasks: handlers, buttons, texts, rules, edge cases, tests, class names. Not taken: resets of menus left by another bot, migrated users, invite links, the legacy route group, parity-gate rows |
@@ -567,43 +567,43 @@ and store their transcripts as JSON.
 Run every functional line in `ru`, `uz` and `en` on staging, then on production (DEC-45); `uz` and `en` wording is a
 draft until proofread (Q-BOT-014).
 
-- [ ] `/start` sends the sticker (when an asset is configured) and then the welcome with two live numbers in the
+- [x] `/start` sends the sticker (when an asset is configured) and then the welcome with two live numbers in the
       number format of the language.
-- [ ] The welcome keyboard has three rows: the Mini App button (highlighted), the radar button, two language buttons.
+- [x] The welcome keyboard has three rows: the Mini App button (highlighted), the radar button, two language buttons.
 - [ ] The Mini App button opens the Mini App of this environment.
-- [ ] A second `/start` sends both messages again and loses no radar, favourite or setting.
-- [ ] While a listing method runs on the stub driver, the welcome ends with the demo notice; without stubs it does not.
-- [ ] With the listing source down and no cached value, the welcome arrives without the counters.
+- [x] A second `/start` sends both messages again and loses no radar, favourite or setting.
+- [x] While a listing method runs on the stub driver, the welcome ends with the demo notice; without stubs it does not.
+- [x] With the listing source down and no cached value, the welcome arrives without the counters.
 - [ ] The English welcome names places `Tashkent`, `Tashkent Region`, `Andijan`, `Namangan`, `Kokand`, `Fergana`.
-- [ ] A landing button (`s_web`, with and without a tag and a visit suffix) gives the ordinary welcome and one stored row.
-- [ ] `s_friend`, an `s_seo…` payload and an unknown payload each give the ordinary welcome; none fails.
-- [ ] «Перейти в бота» from the Mini App with a listing gives sticker, welcome and the hand-off message naming it.
-- [ ] `🏠 Открыть квартиру` opens that listing in the Mini App.
-- [ ] A hand-off for a withdrawn or unknown listing sends the welcome only.
-- [ ] With the listing source down, the hand-off sends the "source unavailable" text with the listing button
+- [x] A landing button (`s_web`, with and without a tag and a visit suffix) gives the ordinary welcome and one stored row.
+- [x] `s_friend`, an `s_seo…` payload and an unknown payload each give the ordinary welcome; none fails.
+- [x] «Перейти в бота» from the Mini App with a listing gives sticker, welcome and the hand-off message naming it.
+- [x] `🏠 Открыть квартиру` opens that listing in the Mini App.
+- [x] A hand-off for a withdrawn or unknown listing sends the welcome only.
+- [x] With the listing source down, the hand-off sends the "source unavailable" text with the listing button
       (shown by `ListingHandoffTest`; not reproducible by hand).
-- [ ] `/start l_<number>` sends the welcome only (flag `dev037` off).
-- [ ] A language button edits the same welcome into that language, shows the two other languages, and shows no toast.
-- [ ] After the switch the command menu of the chat is in the new language, and `/help` answers in it.
-- [ ] Switching back restores the first language and its menu.
-- [ ] Changing the language in the Mini App changes the bot's replies and the chat's command menu.
-- [ ] `/app` sends its line with `📱 Открыть приложение`, which opens the Mini App.
-- [ ] `/help` sends the support line with the configured contact and a highlighted button that opens it.
-- [ ] `/ping` answers `🏓 pong` to an ordinary user and the line with database state and PostGIS version to an admin.
-- [ ] `/foo` gets no reply (flag `dev027` off).
-- [ ] A photo, a sticker and a location each get the not-understood reply with two buttons, at most once a minute.
-- [ ] Plain text gets the not-understood reply (until WP-55 lands).
-- [ ] `/new`, `/subs`, `/fav`, `/settings`, `/owner`, `/privacy` and `📡 Включить радар` each get the interim
+- [x] `/start l_<number>` sends the welcome only (flag `dev037` off).
+- [x] A language button edits the same welcome into that language, shows the two other languages, and shows no toast.
+- [x] After the switch the command menu of the chat is in the new language, and `/help` answers in it.
+- [x] Switching back restores the first language and its menu.
+- [x] Changing the language in the Mini App changes the bot's replies and the chat's command menu.
+- [x] `/app` sends its line with `📱 Открыть приложение`, which opens the Mini App.
+- [x] `/help` sends the support line with the configured contact and a highlighted button that opens it.
+- [x] `/ping` answers `🏓 pong` to an ordinary user and the line with database state and PostGIS version to an admin.
+- [x] `/foo` gets no reply (flag `dev027` off).
+- [x] A photo, a sticker and a location each get the not-understood reply with two buttons, at most once a minute.
+- [x] Plain text gets the not-understood reply (until WP-55 lands).
+- [x] `/new`, `/subs`, `/fav`, `/settings`, `/owner`, `/privacy` and `📡 Включить радар` each get the interim
       message with the Mini App button (for the commands whose package has not landed).
-- [ ] Added to a group, the bot leaves and writes nothing.
-- [ ] Blocking the bot sets the state to `blocked`; unblocking or `/start` sets it to `active`; for a user whose
+- [x] Added to a group, the bot leaves and writes nothing.
+- [x] Blocking the bot sets the state to `blocked`; unblocking or `/start` sets it to `active`; for a user whose
       state is not `active` a radar write answers `no_chat` when `radar.require_chat` is on (shown by
       `ChatReachabilityTest`; on the servers the switch is turned on with WP-54).
-- [ ] No web_app or url button points anywhere but the configured Mini App address and `https://t.me/…`.
-- [ ] Tests of this package are green; `make ci-backend` is green; the DEV tests are `todo`, not skipped silently.
-- [ ] Every transcript of the list above exists and passes; `txt-keys.json` still maps all 88 texts and lists the
+- [x] No web_app or url button points anywhere but the configured Mini App address and `https://t.me/…`.
+- [x] Tests of this package are green; `make ci-backend` is green; the DEV tests are `todo`, not skipped silently.
+- [x] Every transcript of the list above exists and passes; `txt-keys.json` still maps all 88 texts and lists the
       new keys.
-- [ ] The env key is in `.env.example` and `docs/infrastructure/environments.md`; the migrations are named in the
+- [x] The env key is in `.env.example` and `docs/infrastructure/environments.md`; the migrations are named in the
       PR description for the production track.
 - [ ] The queue, the audit rows touched in step 13 and the session handoff are updated.
 
@@ -645,12 +645,49 @@ Steps 2–9 in one PR (#176; about 4 900 changed lines, so the cut of the Size r
   inline-message and wizard-looking callbacks run through the app's registry. Pgsql: `AttributionRaceTest`,
   `ChatReachabilityRaceTest`, `StartAttributionPgsqlTest`. No seeder for `UserAttribution`.
 
+## As built (part B)
+
+Steps 10–13 in #177. Differences and readings:
+
+- **Command menus.** No update handler waits on the Bot API for the menu: `BotCommandList::syncChat()` only
+  dispatches the queued job `SyncChatCommands` (queue `telegram`, unique per user until it starts, `WithoutOverlapping`
+  per user, `timeout` 28 s above the client's 22 s budget, `tries` 8). A run reads the user fresh; it does nothing when
+  the chat is not `active` or the two columns already name the wanted locale and version, else it makes one
+  `setMyCommands` call with no transaction open and writes `bot_commands_locale` and `bot_commands_version` with a
+  conditional update. A switch during a run queues the next run, which reads the latest locale; a write that matched
+  nothing (another run changed the columns while this call was in flight) queues one forced run that skips the
+  comparison. A `ChatUnreachable` refusal marks the chat `blocked`; any other refusal is logged by its class and
+  ends the run. `applyToChat()` of the Classes table is not built; `SyncBotCommandsOnLocaleChange` is not queued
+  itself, it dispatches the job. A slow `setMyCommands` holds one `supervisor-telegram` process (four on production,
+  two on staging) for up to 22 s.
+- **Commands.** `CommandFallback` stays the registered command fallback and hands every command outside the interim
+  list to `UnknownCommandHandler`. The `dev027` and `dev036` branches are built and their tests are Pest `todo`.
+  `/ping` shows the details only when `from.id` is in `telegram.admin_user_ids` (a forwarded `/ping` counts as the
+  forwarder's); `PingProbe` reads `pg_extension` before `postgis_lib_version()`, and any failure reads as "down" or
+  "no version" without the error's text. The texts `ping.public`, `ping.db_error` and `help.unavailable` are new
+  (named in Files).
+- **Out of scope.** `NonTextMessageHandler` is the message fallback; its limit `bot.limits.out_of_scope_per_minute`
+  is decided once per ledger row. While a conversation waits for input and no input handler is registered, that
+  input gets the not-understood reply (WP-51 dispatch row 5 needs a registered input handler).
+- **Groups.** No reply and no user in a group, supergroup or channel; a button there gets a silent answer. The bot
+  leaves when added (`member`, `administrator`, or `restricted` with `is_member`) and on any later message or button
+  from a group or supergroup it is still in: one `leaveChat` per chat per ten minutes (an HMAC of the chat id) and
+  twenty a minute for the whole bot, the bot-wide cap checked first; the chat's key is released when the cap refuses
+  or the leave fails for another reason than "not a member", so the next update tries again. A `my_chat_member` sent
+  by a bot (an anonymous admin's `GroupAnonymousBot`) reaches the handler in a non-private chat; every other update
+  from a bot stays `Ignored`.
+- **Tests.** The transcript runner gained the `@languages` keyboard row, a step `locale`, `setMyCommands`
+  expectations and `after.locale` / `after.menu`; `language.json` runs in ru and en. The welcome's language row
+  appears by itself now that `lg` is registered, so the five transcripts of part A expect it. Runs of one user cannot
+  overlap, so no Pgsql race test is needed for the menu.
+- **Step 13.** Q-BOT-012, Q-BOT-013, Q-BOT-032, Q-BOT-036 and Q-BOT-043 are closed by specification in `04` and
+  `20`, and Q-DATA-009 with Q-BOT-032 in `06`.
+
 ## Handoff
 
-1. **Part B** (steps 10–13): `BotCommandList`, `LanguageSwitcher`, `LanguageCallback`, `/app`, `/help`, `/ping`, the
-   out-of-scope handlers, the remaining transcripts, the registry rows in `docs/infrastructure/telegram-webhook.md`
-   and the audit rows of step 13; then remove `app`, `help` and `ping` from `bot.interim_commands`. The welcome's
-   language row appears by itself once `lg` is registered.
+1. **Group joins.** The bot leaves every group, but the production track should also turn group joins off in
+   BotFather (`/setjoingroups` → Disable). Updates from a group the bot sits in are kept in the update ledger for
+   `TELEGRAM_UPDATES_RETENTION_DAYS` like any other.
 2. **Retention of `user_attributions`** (security review F5): the rows are kept for the account's lifetime and erased
    with it (`config/erasure.php`, cascade). A shorter period — for example only the first and the last touch after
    some months — is a product decision; the privacy text (WP-56) should name attribution as a purpose.
@@ -662,4 +699,6 @@ Steps 2–9 in one PR (#176; about 4 900 changed lines, so the cut of the Size r
 5. **Production track** — as the "Needs" row says: `TELEGRAM_ADMIN_USER_IDS` (#175), real values of
    `TELEGRAM_MINIAPP_URL` and the support contact before this deploy, the two additive migrations
    (`user_attributions`; `users.bot_commands_locale`, `users.bot_commands_version`), `telegram:health` showing
-   `my_chat_member` in `allowed_updates`, then the checklist inside Telegram after part B.
+   `my_chat_member` in `allowed_updates`, group joins off (item 1). Then the developer runs the unticked items of the
+   checklist inside Telegram on staging and production: the Mini App button of each environment and the English
+   place names (item 4).

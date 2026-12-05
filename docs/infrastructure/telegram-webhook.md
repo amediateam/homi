@@ -223,13 +223,33 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 ## Handler registry
 
 The ledger job hands each stored update to `UpdateRouter` (WP-51), bound as the `UpdateProcessor` by
-`TelegramServiceProvider`. Handlers are registered in that provider's `boot()` by the package that owns them; at the
-end of WP-51 **none is registered**, and while the registry is empty the router sends nothing of its own (no notice,
-no outdated-button alert) and answers every button silently, so a deploy is silent.
+`TelegramServiceProvider`. Handlers are registered by the package that owns them in that provider's `handlers()`, the
+factory of the registry singleton. While the registry is empty — as at the end of WP-51 — the router sends nothing of
+its own (no notice, no outdated-button alert) and answers every button silently. WP-52 registers:
+
+| Registration | Handler | Behaviour (specification: WP-52) |
+| ------------ | ------- | --------------------------------- |
+| `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()` |
+| `command('app')`, `command('help')`, `command('ping')` | `AppCommand`, `HelpCommand`, `PingCommand` | section 5 and 6; `/ping` details only for `telegram.admin_user_ids` |
+| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (`new`, `subs`, `fav`, `settings`, `owner`, `privacy`) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
+| `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
+| `callback('nw')` | `InterimHandler` | silent answer and `bot.interim.use_app` until WP-54 |
+| `message(ChatMember)` | `ChatMemberHandler` | chat reachability (`kicked` → `blocked`, `member` → `active`) |
+| `messageFallback` | `NonTextMessageHandler` | a text starting with `/`, a service message: nothing; other text: the not-understood reply every time; other content: the same, at most `bot.limits.out_of_scope_per_minute` a user and minute |
+| `nonPrivate` | `GroupChatHandler` | no reply, no user; a button answered silently; added to a chat (also by an anonymous admin; `restricted` only with `is_member`) or any later update from a group or supergroup → `leaveChat`, at most once in ten minutes per chat and 20 a minute per bot; a refused leave (other than "not a member") is tried again on the next update |
+
+None is a radar entry. The chat's command menu is set by the queued job `SyncChatCommands` (queue `telegram`), which
+`BotCommandList::syncChat()` dispatches — from `/start`, the language switch and the listener
+`SyncBotCommandsOnLocaleChange` (a locale change in the Mini App) — so no handler waits on `setMyCommands`. One queued
+run per user (`ShouldBeUniqueUntilProcessing`), never two at once (`WithoutOverlapping`, released after 5 s, lock
+expiring after 40 s), `timeout` 28 s (the client's budget is 22 s, the supervisor's timeout 30 s), 8 tries. A run
+reads the user fresh, does nothing when the chat is not `active` or already shows the list, else calls once with no
+transaction open and records the two columns conditionally; a record that lost queues one forced run. While
+`supervisor-telegram` runs one process, a slow `setMyCommands` holds the processing of updates behind it.
 
 | Step | What happens | Exit |
 | ---- | ------------ | ---- |
-| 1 | `IncomingUpdate` from the stored payload and its `UpdateKind`: `Command`, `Text`, `Voice`, `Contact`, `Callback`, `ChatMember`, `OtherMessage`, `Ignored` | `Ignored` (no `from`, a bot sender, an unsupported type): nothing |
+| 1 | `IncomingUpdate` from the stored payload and its `UpdateKind`: `Command`, `Text`, `Voice`, `Contact`, `Callback`, `ChatMember`, `OtherMessage`, `Ignored` | `Ignored` (no `from`, a bot sender — but a group's or channel's `my_chat_member` from `GroupAnonymousBot` is `ChatMember` —, an unsupported type): nothing |
 | 2 | A chat other than `private` → the non-private handler if one is registered (WP-52); a button of an inline message (no chat) is answered silently. No user is created | — |
 | 3 | The actor (`UserResolver::fromBotUpdate()`; a membership update only finds a known user) and `BotContext` | — |
 | 4 | Per-user limits (`UpdateLimits`), counted for a blocked user too | dropped with or without a notice |
@@ -332,7 +352,7 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 
 | Action | Data | Registered by |
 | ------ | ---- | ------------- |
-| `lg` | `k1:lg:<ru, uz or en>` | WP-52 |
+| `lg` | `k1:lg:<ru, uz or en>[:<origin>]`; no origin = the welcome, `s` = the `/settings` panel (outdated until WP-56 registers its view) | WP-52; WP-56 adds `s` |
 | `nw` | `k1:nw` (start a wizard) | WP-52 with `InterimHandler`, then WP-54 |
 | `wz` | `k1:wz:<sid>:<op>[:<value>]`; operations `s1:<rl, rd or sl>`, `s2:<object>`, `s3:<1, 2, 3, 4p, 12, 23 or any>`, `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn`, `s5:<amount or any>`, `bm`, `am`, `s6:<any, na or ow>`, `s7:<fa, me, wo or any>`, `s8:<nf, al or any>`, `bk`, `cx`, `ed:<step>`, `rx:<code>`, `sv` | WP-54; WP-55 in edit mode |
 | `tp` | `k1:tp:<radar>:<in or dg>` (first-radar tip) | WP-54 |

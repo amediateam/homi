@@ -13,13 +13,19 @@ use App\Services\Identity\UserResolver;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Conversations\ConversationStore;
+use App\Telegram\Handlers\AppCommand;
 use App\Telegram\Handlers\ChatMemberHandler;
 use App\Telegram\Handlers\CommandFallback;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use App\Telegram\Handlers\GroupChatHandler;
+use App\Telegram\Handlers\HelpCommand;
 use App\Telegram\Handlers\InterimHandler;
+use App\Telegram\Handlers\LanguageCallback;
+use App\Telegram\Handlers\NonTextMessageHandler;
+use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Replies\EditMessage;
@@ -271,20 +277,25 @@ function answers(FakeBotApi $api): array
     return array_values(array_filter($api->calls(), fn (array $call): bool => $call[0] === 'answerCallbackQuery'));
 }
 
-it('is the update processor of the application, with the handlers of WP-52 part A registered and none a radar entry', function (): void {
+it('is the update processor of the application, with the handlers of WP-52 registered and none a radar entry', function (): void {
     app()->forgetInstance(HandlerRegistry::class);
     $registry = app(HandlerRegistry::class);
+    $plain = fn (string $class): array => ['class' => $class, 'radar' => false];
 
     expect(app(UpdateProcessor::class))->toBeInstanceOf(UpdateRouter::class)
         ->and($registry)->toBe(app(HandlerRegistry::class))
-        ->and($registry->commandFor('start'))->toBe(['class' => StartCommand::class, 'radar' => false])
-        ->and($registry->commandFallbackFor())->toBe(['class' => CommandFallback::class, 'radar' => false])
-        ->and($registry->callbackFor('nw'))->toBe(['class' => InterimHandler::class, 'radar' => false])
-        ->and($registry->messageFor(UpdateKind::ChatMember))->toBe(['class' => ChatMemberHandler::class, 'radar' => false])
-        ->and($registry->commandFor('help'))->toBeNull()
-        ->and($registry->callbackFor('lg'))->toBeNull()
-        ->and($registry->messageFallbackFor())->toBeNull()
-        ->and($registry->nonPrivateClass())->toBeNull();
+        ->and($registry->commandFor('start'))->toBe($plain(StartCommand::class))
+        ->and($registry->commandFor('app'))->toBe($plain(AppCommand::class))
+        ->and($registry->commandFor('help'))->toBe($plain(HelpCommand::class))
+        ->and($registry->commandFor('ping'))->toBe($plain(PingCommand::class))
+        ->and($registry->commandFallbackFor())->toBe($plain(CommandFallback::class))
+        ->and($registry->callbackFor('lg'))->toBe($plain(LanguageCallback::class))
+        ->and($registry->callbackFor('nw'))->toBe($plain(InterimHandler::class))
+        ->and($registry->messageFor(UpdateKind::ChatMember))->toBe($plain(ChatMemberHandler::class))
+        ->and($registry->messageFallbackFor())->toBe($plain(NonTextMessageHandler::class))
+        ->and($registry->nonPrivateClass())->toBe(GroupChatHandler::class)
+        ->and($registry->commandFor('new'))->toBeNull()
+        ->and($registry->messageFor(UpdateKind::Text))->toBeNull();
 });
 
 it('makes a user without a name on /start and calls its handler once with the payload (case 1)', function (): void {

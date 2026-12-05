@@ -16,9 +16,9 @@ it('has every DEV flag of the bot as a boolean that is off', function (): void {
         ->and($flags)->each->toBeFalse();
 });
 
-it('lists the interim commands, with app, help and ping until their handlers land', function (): void {
+it('lists the interim commands: the six whose packages have not landed, without app, help and ping', function (): void {
     expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe(['new', 'subs', 'fav', 'settings', 'owner', 'privacy', 'app', 'help', 'ping']);
+        ->toBe(['new', 'subs', 'fav', 'settings', 'owner', 'privacy']);
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {

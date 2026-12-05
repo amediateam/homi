@@ -14,14 +14,16 @@ use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
- * WP-51 ended with a silent bot; WP-52 part A registers `/start`, the interim commands and button, and the membership
- * handler. Through the application's own registry and the test run's sync queue, every update part A does not
- * register still makes no call to the Bot API: a command outside the interim list, texts, voices, contacts, photos,
- * edited messages, group messages (from a sender the bot has never seen, who gets no user row), a membership change,
- * the failure of a group or membership update, and input while a conversation awaits it. A button part A does not
- * own — forged, of another version, of an old or the current wizard — gets the outdated alert and its keyboard
- * removed, a button of an inline message the silent answer: no message in any case. The replies of part B (unknown
- * command, non-text messages, group chats) replace these cases as it lands.
+ * WP-51 ended with a silent bot; WP-52 registers `/start`, `/app`, `/help`, `/ping`, the language and interim buttons,
+ * the interim commands, the membership handler, the message fallback and the group handler. Through the application's
+ * own registry and the test run's sync queue, the updates WP-52 leaves silent still make no call to the Bot API: an
+ * unknown command while `dev027` is off, a command to another bot, an edited message, a service message, group
+ * messages (from a sender the bot has never seen, who gets no user row; the bot only leaves the group, once), a
+ * membership change of the private chat, and the failure of a group or membership update. A button WP-52 does not own — forged, of another version, of an
+ * old or the current wizard — gets the outdated alert and its keyboard removed, a button of an inline message the
+ * silent answer: no message in any case. While a conversation awaits input and no input handler of WP-54 … WP-56 is
+ * registered, the input is an ordinary message: the not-understood reply of section 7. Texts, voices, contacts and
+ * photos outside a conversation are covered by `OutOfScopeMessagesTest`.
  */
 
 beforeEach(function (): void {
@@ -29,13 +31,12 @@ beforeEach(function (): void {
     Bus::fake([RefreshWelcomeCounters::class]);
 });
 
-it('sends nothing for an update part A does not register', function (): void {
+it('sends nothing for an update WP-52 leaves silent', function (): void {
     $api = FakeBotApi::install();
     $factory = new UpdateFactory;
     $updates = [
-        $factory->command('/nosuch'), $factory->command('/start@OtherBot'), $factory->text('двушка'), $factory->voice(),
-        $factory->contact(), $factory->photo('caption'), $factory->editedMessage(), $factory->myChatMember('member'),
-        $factory->writeAccessAllowed(), $factory->fromUser(UpdateFactory::FIRST_USER_ID + 1, 'en')->text('hi'),
+        $factory->command('/nosuch'), $factory->command('/start@OtherBot'), $factory->editedMessage(), $factory->myChatMember('member'),
+        $factory->writeAccessAllowed(), $factory->fromUser(UpdateFactory::FIRST_USER_ID + 1, 'en')->text('/start@OtherBot hi'),
     ];
     $group = (new UpdateFactory(600_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 5, 'ru')->inGroup();
     $updates[] = $groupStart = $group->command('/start');
@@ -51,7 +52,7 @@ it('sends nothing for an update part A does not register', function (): void {
         app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
     }
 
-    expect($api->calls())->toBe([])
+    expect($api->calls())->toBe([['leaveChat', ['chat_id' => UpdateFactory::GROUP_ID]]])
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0)
         ->and(User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID + 5)->exists())->toBeFalse();
 });
@@ -92,7 +93,7 @@ it('answers a button part A does not own with the outdated alert or silently, an
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });
 
-it('sends nothing for input while a conversation awaits it', function (): void {
+it('answers input while a conversation awaits it as an ordinary message until an input handler is registered', function (): void {
     $api = FakeBotApi::install();
     $factory = new UpdateFactory(700_000_001);
     $store = ConversationStore::for(app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID, 'ru', false, false)->id);
@@ -104,6 +105,8 @@ it('sends nothing for input while a conversation awaits it', function (): void {
         $factory->post($update)->assertOk();
     }
 
-    expect($api->calls())->toBe([])
+    expect(array_column(array_column($api->calls(), 1), 'text'))->toBe([BotText::get('freetext.not_understood', [], 'ru'), BotText::get('freetext.not_understood', [], 'ru')])
+        ->and($store->current()?->sid)->toBe($current->sid)
+        ->and($store->current()?->awaiting)->toBe('amount')
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });

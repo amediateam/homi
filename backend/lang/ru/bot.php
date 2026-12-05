@@ -95,10 +95,13 @@ return [
 
     'help' => [
         'body' => '✉️ Вопрос, жалоба или идея — напишите в поддержку: :support. Ответим там же.',
+        'unavailable' => 'Поддержка скоро появится. Пока все вопросы — в приложении.',
     ],
 
     'ping' => [
         'details' => '🏓 pong · БД: ок · PostGIS: :version',
+        'public' => '🏓 pong',
+        'db_error' => '🏓 pong · БД: ошибка',
     ],
 
     'wizard' => [

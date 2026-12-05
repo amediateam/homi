@@ -1,0 +1,41 @@
+{
+    "name": "help",
+    "covers": {
+        "handlers": ["BOT-019", "BOT-011"],
+        "buttons": ["BTN-034"],
+        "texts": ["TXT-BOT-082"]
+    },
+    "oracle": "audit",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/help"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.help.body",
+                    "keyboard": [["bot.buttons.write_support"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/help@homi_test_bot"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.help.body",
+                    "keyboard": [["bot.buttons.write_support"]]
+                }
+            ]
+        }
+    ]
+}

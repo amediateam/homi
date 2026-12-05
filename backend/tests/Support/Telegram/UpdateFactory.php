@@ -42,6 +42,8 @@ final class UpdateFactory
 
     private ?int $groupId = null;
 
+    private string $groupType = 'supergroup';
+
     public function __construct(int $firstUpdateId = 500_000_001, ?int $date = null)
     {
         $this->updateId = $firstUpdateId;
@@ -66,9 +68,10 @@ final class UpdateFactory
     }
 
     /** The updates that follow come from a group chat instead of the private chat. */
-    public function inGroup(int $groupId = self::GROUP_ID): self
+    public function inGroup(int $groupId = self::GROUP_ID, string $type = 'supergroup'): self
     {
         $this->groupId = $groupId;
+        $this->groupType = $type;
 
         return $this;
     }
@@ -182,17 +185,36 @@ final class UpdateFactory
         ], fn (mixed $value): bool => $value !== null));
     }
 
-    /** @return array<string, mixed> */
-    public function myChatMember(string $status = 'kicked'): array
+    /**
+     * A message with the given content fields (`['sticker' => […]]`, `['pinned_message' => […]]`), for the kinds that
+     * have no helper of their own.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    public function content(array $fields): array
+    {
+        return $this->message($fields);
+    }
+
+    /**
+     * The bot's own membership changed. `$isMember` is the `is_member` flag of a `restricted` status; `$anonymous` makes
+     * the sender a group's anonymous admin (`GroupAnonymousBot`, `is_bot: true`).
+     *
+     * @return array<string, mixed>
+     */
+    public function myChatMember(string $status = 'kicked', ?bool $isMember = null, bool $anonymous = false): array
     {
         $bot = ['id' => 900_000_001, 'is_bot' => true, 'first_name' => 'HOMI', 'username' => 'homi_test_bot'];
+        $from = $anonymous ? ['id' => 1_087_968_824, 'is_bot' => true, 'first_name' => 'Group', 'username' => 'GroupAnonymousBot'] : $this->user;
 
         return $this->update('my_chat_member', [
             'chat' => $this->chat(),
-            'from' => $this->user,
+            'from' => $from,
             'date' => $this->date,
             'old_chat_member' => ['status' => 'member', 'user' => $bot],
-            'new_chat_member' => ['status' => $status, 'user' => $bot] + ($status === 'kicked' ? ['until_date' => 0] : []),
+            'new_chat_member' => ['status' => $status, 'user' => $bot] + ($status === 'kicked' ? ['until_date' => 0] : [])
+                + ($isMember === null ? [] : ['is_member' => $isMember]),
         ]);
     }
 
@@ -272,7 +294,7 @@ final class UpdateFactory
     private function chat(): array
     {
         if ($this->groupId !== null) {
-            return ['id' => $this->groupId, 'type' => 'supergroup', 'title' => 'Synthetic group'];
+            return ['id' => $this->groupId, 'type' => $this->groupType, 'title' => 'Synthetic group'];
         }
 
         return array_filter([

@@ -4,6 +4,7 @@ namespace App\Telegram\Handlers;
 
 use App\Models\UserAttribution;
 use App\Services\Telegram\AttributionRecorder;
+use App\Services\Telegram\BotCommandList;
 use App\Telegram\DeepLinks\StartPayloadParser;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Rendering\WelcomeRenderer;
@@ -18,7 +19,9 @@ use Illuminate\Support\Facades\Log;
  * `/start` (WP-52, sections 1–3; BOT-012, BOT-027 … BOT-034): the sticker `welcome` (skipped while no asset is
  * configured) and the welcome of the user's language; a repeated `/start` sends both again and resets nothing —
  * radars, favourites, settings and an open conversation stay (BR-BOT-011). The router has marked the chat `active`
- * before this runs. A payload is parsed strictly and stored (`AttributionRecorder`, once per ledger row); one with a
+ * before this runs; the chat's command menu follows the user's language (`BotCommandList::syncChat()`, section 4 row
+ * 6 — a menu version that changed, or a language chosen in the Mini App before the bot was started). A payload is
+ * parsed strictly and stored (`AttributionRecorder`, once per ledger row); one with a
  * listing number gets the hand-off as a third message (`ListingHandoff`; `l_<n>` only while `bot.dev037` is on), whose
  * channel and post then fill the stored row — at most `bot.limits.handoff_per_minute` and `handoff_per_day` a user,
  * past which `/start` sends the welcome only. Every payload gets the ordinary welcome; an attribution write that fails
@@ -30,18 +33,20 @@ final readonly class StartCommand implements CommandHandler
         private WelcomeRenderer $welcome,
         private AttributionRecorder $attribution,
         private ListingHandoff $handoff,
+        private BotCommandList $commands,
     ) {}
 
     public function handle(BotContext $ctx, string $payload): array
     {
+        $parsed = $payload === '' ? null : StartPayloadParser::parse($payload);
+        $row = $parsed === null ? null : $this->safely(fn (): ?UserAttribution => $this->attribution->record($ctx->user, $parsed, ledgerRowId: $ctx->ledgerRowId));
+        $this->commands->syncChat($ctx->user);
         $replies = [new SendSticker('welcome'), $this->welcome->message($ctx->user, $ctx->locale)];
 
-        if ($payload === '') {
+        if ($parsed === null) {
             return $replies;
         }
 
-        $parsed = StartPayloadParser::parse($payload);
-        $row = $this->safely(fn (): ?UserAttribution => $this->attribution->record($ctx->user, $parsed, ledgerRowId: $ctx->ledgerRowId));
         $number = $parsed->handoffNumber(Config::boolean('bot.dev037', false));
 
         if ($number === null || ! $this->handoff->allows($ctx->user, $ctx->ledgerRowId)) {

@@ -20,6 +20,15 @@ use App\Services\Identity\TelegramInitDataVerifier;
  */
 final class IncomingUpdate
 {
+    /**
+     * The content keys of a message a user wrote or sent (WP-52, section 7 rows 3 and 4); a message with none of them is
+     * a service message (`write_access_allowed`, `pinned_message`, …).
+     */
+    private const array USER_CONTENT = [
+        'text', 'photo', 'sticker', 'animation', 'video', 'video_note', 'audio', 'document', 'location', 'venue', 'poll',
+        'dice', 'voice', 'contact',
+    ];
+
     private const string COMMAND = '~^/([a-z_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?:\s+(.*))?$~sD';
 
     /** @var array{name: string, payload: string}|null|false false until read */
@@ -36,8 +45,16 @@ final class IncomingUpdate
 
     public function kind(): UpdateKind
     {
-        if ($this->fromId() === null || ($this->from()['is_bot'] ?? false) === true) {
+        if ($this->fromId() === null) {
             return UpdateKind::Ignored;
+        }
+
+        // A bot sender is ignored, except a membership update of a group or channel: a group's anonymous admin adds the
+        // bot as `GroupAnonymousBot` (`is_bot`), and the group handler must still see it to leave (WP-52, section 7).
+        if (($this->from()['is_bot'] ?? false) === true) {
+            return is_array($this->update['my_chat_member'] ?? null) && in_array($this->chatType(), ['group', 'supergroup', 'channel'], true)
+                ? UpdateKind::ChatMember
+                : UpdateKind::Ignored;
         }
 
         if ($this->callback() !== null) {
@@ -122,12 +139,32 @@ final class IncomingUpdate
         return isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
     }
 
+    /** The text of a message update, or null. */
+    public function text(): ?string
+    {
+        $text = $this->message()['text'] ?? null;
+
+        return is_string($text) ? $text : null;
+    }
+
+    /** Whether the message carries something a user wrote or sent (`USER_CONTENT`), not only a service field. */
+    public function hasUserContent(): bool
+    {
+        return array_intersect_key($this->message() ?? [], array_flip(self::USER_CONTENT)) !== [];
+    }
+
     /** The bot's new status in a `my_chat_member` update (`member`, `kicked`, …), else null. */
     public function memberStatus(): ?string
     {
         $status = $this->update['my_chat_member']['new_chat_member']['status'] ?? null;
 
         return is_string($status) ? $status : null;
+    }
+
+    /** Whether the bot's new status in a `my_chat_member` update carries `is_member: true` (a `restricted` member). */
+    public function isMember(): bool
+    {
+        return ($this->update['my_chat_member']['new_chat_member']['is_member'] ?? null) === true;
     }
 
     public function callbackQueryId(): ?string
