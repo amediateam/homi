@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\Telegram\WebhookCommand;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
@@ -283,4 +284,79 @@ it('reads TELEGRAM_WEBHOOK_MAX_CONNECTIONS within 1 to 100, else 40', function (
     'one' => ['1', 1],
     'one hundred' => ['100', 100],
     'in range' => ['55', 55],
+    'true, which env() reads as a bool' => ['true', 40],
+    'false' => ['false', 40],
+    '(true)' => ['(true)', 40],
 ]);
+
+/** Registers `telegram:webhook` as a run outside PHPUnit would see it: the PHPUnit seam answers false. */
+function webhookCommandOutsidePhpUnit(): void
+{
+    app(Kernel::class)->registerCommand(new class extends WebhookCommand
+    {
+        protected static function underPhpUnit(): bool
+        {
+            return false;
+        }
+    });
+}
+
+it('refuses testing outside PHPUnit: APP_ENV=testing in a server shell opens nothing', function (string $action): void {
+    webhookCommandOutsidePhpUnit();
+    app()['env'] = 'testing';
+    config(['app.env' => 'testing']);
+
+    [$code, $output] = webhookCommand(['action' => $action]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain(WebhookCommand::REFUSAL);
+    $this->api->assertNothingSent();
+})->with(['set', 'info', 'delete']);
+
+it('still runs under local outside PHPUnit', function (): void {
+    webhookCommandOutsidePhpUnit();
+    config(['app.env' => 'local']);
+
+    [$code] = webhookCommand(['action' => 'delete']);
+
+    expect($code)->toBe(0)
+        ->and($this->api->methods())->toBe(['deleteWebhook']);
+});
+
+it('refuses every action while the configured URL is on a server host, also under local', function (string $action, string $url): void {
+    config(['app.env' => 'local', 'telegram.webhook.url' => $url]);
+
+    [$code, $output] = webhookCommand(['action' => $action]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('server host');
+    $this->api->assertNothingSent();
+})->with(['info', 'delete', 'set'])->with([
+    'production' => ['https://hook.homi.uz/telegram/webhook'],
+    'staging, upper case, trailing dot' => ['https://HOOK.Staging.HOMI.uz./telegram/webhook'],
+]);
+
+it('refuses every action while the configured host is not plain ASCII, and never prints it', function (string $action, string $url): void {
+    config(['app.env' => 'local', 'telegram.webhook.url' => $url]);
+
+    [$code, $output] = webhookCommand(['action' => $action]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('plain https host')
+        ->and($output)->not->toContain('homi.uz');
+    $this->api->assertNothingSent();
+})->with(['info', 'delete', 'set'])->with([
+    'a full-width dot' => ['https://hook。homi.uz/x'],
+    'a space' => ['https://hook.homi.uz /x'],
+    'a percent' => ['https://hook%2Ehomi%2Euz/x'],
+    'a Cyrillic letter' => ['https://hооk.homi.uz/x'],
+]);
+
+it('lets info and delete through with no webhook URL configured', function (string $action): void {
+    config(['app.env' => 'local', 'telegram.webhook.url' => '']);
+
+    [$code] = webhookCommand(['action' => $action]);
+
+    expect($code)->toBe(0)
+        ->and($this->api->methods())->toHaveCount(1);
+})->with(['info', 'delete']);

@@ -34,9 +34,9 @@ class TelegramException extends RuntimeException
 {
     /**
      * A token as Telegram issues it (`<bot id>:<secret>`), with or without the `bot` prefix of the request path, its
-     * colon plain or URL-encoded (`%3A`, either case).
+     * colon plain or URL-encoded once or more (`%3A`, `%253A`, …, either case).
      */
-    private const string TOKEN_PATTERN = '/(?:bot)?\d{3,}(?::|%3A)[A-Za-z0-9_-]{8,}/i';
+    private const string TOKEN_PATTERN = '/(?:bot)?\d{3,}(?::|%(?:25)*3A)[A-Za-z0-9_-]{8,}/i';
 
     /** The longest wait a `retry_after` may ask for, in seconds. */
     public const int MAX_RETRY_AFTER = 3600;
@@ -112,15 +112,21 @@ class TelegramException extends RuntimeException
     }
 
     /**
-     * A Telegram description up to its second colon (`Bad Request: can't parse entities: …` keeps `Bad Request: can't
-     * parse entities`): what follows names the offending part of the request — a quoted fragment of the text, an
-     * offset, a number — which is the user's data, not the reason.
+     * A Telegram description up to its second colon or its first `"` or `«`, whichever comes first (`Bad Request:
+     * can't parse entities: …` keeps `Bad Request: can't parse entities`, `Bad Request: Wrong text "Ivan: …"` keeps
+     * `Bad Request: Wrong text`): what follows names the offending part of the request — a quoted fragment of the
+     * text, an offset, a number — which is the user's data, not the reason. An apostrophe does not cut (`can't`).
      */
     private static function firstTwoParts(#[\SensitiveParameter] string $description): string
     {
-        $parts = explode(':', $description, 3);
+        $first = strpos($description, ':');
+        $cuts = array_filter([
+            $first === false ? false : strpos($description, ':', $first + 1),
+            strpos($description, '"'),
+            strpos($description, '«'),
+        ], is_int(...));
 
-        return rtrim(count($parts) > 2 ? $parts[0].':'.$parts[1] : $description);
+        return trim($cuts === [] ? $description : substr($description, 0, min($cuts)));
     }
 
     /** The call was not sent: no usable bot token or Bot API address is configured. */
@@ -158,8 +164,8 @@ class TelegramException extends RuntimeException
     }
 
     /**
-     * The text with every token-shaped value (also URL-encoded) replaced by `bot***`, the configured token and webhook
-     * secrets, as they are and URL-encoded, by `***`, and every run of seven or more digits (a chat id, a user id, a
+     * The text with every token-shaped value (also URL-encoded, once or more) replaced by `bot***`, the configured token
+     * and webhook secrets, as they are, URL-encoded and double-encoded, by `***`, and every run of seven or more digits (a chat id, a user id, a
      * phone) by `***`.
      */
     public static function scrub(#[\SensitiveParameter] string $text): string
@@ -172,7 +178,7 @@ class TelegramException extends RuntimeException
                 $secret = $container->make('config')->get($key);
 
                 if (is_string($secret) && strlen(trim($secret)) >= 8) {
-                    $text = str_ireplace([trim($secret), rawurlencode(trim($secret))], '***', $text);
+                    $text = str_ireplace([trim($secret), rawurlencode(trim($secret)), rawurlencode(rawurlencode(trim($secret)))], '***', $text);
                 }
             }
         }

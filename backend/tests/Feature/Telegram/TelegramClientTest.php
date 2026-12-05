@@ -126,8 +126,9 @@ it('sends a non-repeatable method once on a timeout or a 5xx: Telegram may have 
 it('classifies the methods that are safe to repeat', function (string $method, bool $repeatable): void {
     expect(TelegramClient::repeatable($method))->toBe($repeatable);
 })->with([
-    ['getMe', true], ['getWebhookInfo', true], ['setMyCommands', true], ['setWebhook', true], ['deleteMessage', true],
-    ['deleteWebhook', true], ['editMessageText', true], ['downloadFile', true],
+    ['getMe', true], ['getWebhookInfo', true], ['setMyCommands', true], ['setWebhook', true],
+    ['deleteWebhook', true], ['deleteMyCommands', true], ['deleteChatPhoto', true],
+    ['deleteMessage', false], ['deleteMessages', false], ['editMessageText', true], ['downloadFile', true],
     ['sendMessage', false], ['sendPhoto', false], ['sendMediaGroup', false], ['forwardMessage', false],
     ['copyMessage', false], ['answerCallbackQuery', false], ['pinChatMessage', false], ['stopPoll', false],
     ['savePreparedInlineMessage', false], ['leaveChat', false], ['settle', false], ['getaway', false],
@@ -137,7 +138,7 @@ it('does not retry a slow first failure that would end past the budget', functio
     config(['telegram.http.retries' => 2]);
     $queue = queueBotAnswers([
         function (): PromiseInterface {
-            test()->travel(6)->seconds();
+            test()->travel(8)->seconds();
 
             return Factory::response(['ok' => false, 'error_code' => 502, 'description' => 'Bad Gateway'], 502);
         },
@@ -401,4 +402,76 @@ it('encodes the body before sending: invalid UTF-8 throws InvalidArgumentExcepti
 })->with([
     'JSON' => [[]],
     'multipart' => [['photo' => ['contents' => 'jpeg', 'filename' => 'p.jpg']]],
+]);
+
+it('waits out a 429 of 5 s after a 300 ms first attempt with the default budget', function (): void {
+    $queue = queueBotAnswers([
+        function (): PromiseInterface {
+            test()->travel(300)->milliseconds();
+
+            return tooManyRequests(5);
+        },
+        Factory::response(['ok' => true, 'result' => ['message_id' => 6]]),
+    ]);
+
+    expect(config('telegram.http.retry_budget'))->toBe(22)
+        ->and(app(TelegramClient::class)->call('sendMessage', ['chat_id' => 1, 'text' => 'x']))->toBe(['message_id' => 6])
+        ->and($queue->count())->toBe(0);
+    Sleep::assertSlept(fn ($duration): bool => (int) $duration->totalSeconds === 5, 1);
+});
+
+it('gives each request a timeout of at most the retry budget', function (int $timeout, int $budget, int $expected): void {
+    config(['telegram.http.timeout' => $timeout, 'telegram.http.retry_budget' => $budget]);
+    $seen = new ArrayObject;
+    Http::fake(function (Request $request, array $options) use ($seen): PromiseInterface {
+        $seen[] = $options['timeout'] ?? null;
+
+        return Factory::response(['ok' => true, 'result' => true]);
+    });
+
+    app(TelegramClient::class)->call('getMe');
+
+    expect($seen->getArrayCopy())->toBe([$expected]);
+})->with([
+    'the configured timeout' => [15, 22, 15],
+    'a timeout above the budget' => [60, 22, 22],
+]);
+
+it('refuses a multipart field or a file name that is not valid UTF-8, naming the method and the field only', function (array $params, array $files, string $field): void {
+    queueBotAnswers([]);
+
+    try {
+        app(TelegramClient::class)->call('sendPhoto', $params, $files);
+        $this->fail('The call did not fail.');
+    } catch (InvalidArgumentException $e) {
+        expect($e->getMessage())->toContain('sendPhoto')
+            ->and($e->getMessage())->toContain($field)
+            ->and($e->getMessage())->not->toContain('SENTINEL');
+    }
+
+    expect(Http::recorded())->toHaveCount(0)
+        ->and(app(BotMetrics::class)->read('telegram_send_total'))->toBe([]);
+})->with([
+    'a caption' => [['chat_id' => 1, 'caption' => "SENTINEL-\xB1\x31"], ['photo' => ['contents' => 'jpeg', 'filename' => 'p.jpg']], 'caption'],
+    'a file name' => [['chat_id' => 1], ['photo' => ['contents' => 'jpeg', 'filename' => "SENTINEL-\xB1.jpg"]], 'photo'],
+]);
+
+it('scrubs a double-encoded token, as a pattern and as the configured value', function (): void {
+    config(['telegram.bot.token' => '42:abcdefgh']);
+
+    expect(TelegramException::scrub('GET /bot123456789%253ATEST-homi-synthetic-token/getMe'))->toBe('GET /bot***/getMe')
+        ->and(TelegramException::scrub('id 12345%253atest-homi-synthetic here'))->toBe('id bot*** here')
+        ->and(TelegramException::scrub('triple 123456789%25253ATEST-homi-synthetic-token'))->toBe('triple bot***')
+        ->and(TelegramException::scrub('short 42%253Aabcdefgh here'))->toBe('short *** here')
+        ->and(TelegramException::scrub('secret '.rawurlencode(rawurlencode((string) config('telegram.webhook.secret')))))->toBe('secret ***');
+});
+
+it('cuts a description at the first quote as well as at the second colon, and keeps an apostrophe', function (string $description, string $kept): void {
+    expect(TelegramException::fromAnswer('sendMessage', $description, 400, null)->description)->toBe($kept);
+})->with([
+    'a quote with a colon inside' => ['Bad Request: Wrong text "Ivan: secret phrase"', 'Bad Request: Wrong text'],
+    'a quote before the second colon' => ['Bad Request: can\'t parse entities near "name: Ivan secret"', 'Bad Request: can\'t parse entities near'],
+    'guillemets' => ['Bad Request: chat «Ivan Petrov» not found', 'Bad Request: chat'],
+    'the second colon first' => ['Bad Request: can\'t parse entities: unsupported "x"', 'Bad Request: can\'t parse entities'],
+    'no colon, no quote' => ['Forbidden', 'Forbidden'],
 ]);

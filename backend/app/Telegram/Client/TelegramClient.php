@@ -24,7 +24,8 @@ use Throwable;
  * `GET {base_url}/file/bot<token>/<path>` for a download, with the timeouts of `telegram.http` and no redirect.
  *
  * - **Retries** (`send()`). At most `telegram.http.retries` more attempts (2), all within `telegram.http.retry_budget`
- *   (20 s, below a job's 25): a connection error or a `5xx` only for a method that is safe to repeat (`repeatable()`),
+ *   (22 s, below a job's 25; one request's timeout never exceeds it): a connection error or a `5xx` only for a method
+ *   that is safe to repeat (`repeatable()`),
  *   200 ms × the attempt apart; a `429` of any method after its `retry_after` when that is within
  *   `telegram.http.max_retry_after` (5 s); never after any other answer. A `429` that does not fit is thrown at once
  *   (`TooManyRequests`; a bulk sender releases its job, WP-57). `withoutRetries()` gives a client that sends once
@@ -49,6 +50,9 @@ final readonly class TelegramClient
 {
     /** The Bot API's own address when `telegram.http.base_url` is blank. */
     public const string DEFAULT_BASE_URL = 'https://api.telegram.org';
+
+    /** The `delete…` methods sent once: a repeat after a delete that went through fails as "not found". */
+    private const array DELETES_ONCE = ['deleteMessage', 'deleteMessages'];
 
     /** The pause before a retry, times the attempt that failed. */
     public const int RETRY_DELAY_MS = 200;
@@ -253,8 +257,8 @@ final readonly class TelegramClient
      * `TransportError`, counted.
      *
      * A retry happens only while `telegram.http.retries` allows another attempt, and only when the time since the
-     * first attempt, the wait and the request timeout together stay within `telegram.http.retry_budget` (20 s, below
-     * the 25 s of a job), so a call never outlives the job that makes it:
+     * first attempt, the wait and the request timeout together stay within `telegram.http.retry_budget` (22 s, below
+     * the 25 s of a job; `requestTimeout()` is never above it), so a call never outlives the job that makes it:
      * - a connection error or a `5xx` is retried after 200 ms × the attempt, for a method that is safe to repeat
      *   (`repeatable()`) only: any other method may have reached the chat already;
      * - a `429` is retried after its `retry_after` for any method (Telegram refused the call, nothing was done), when
@@ -308,11 +312,12 @@ final readonly class TelegramClient
      * Whether a Bot API method is safe to send again after a timeout or a `5xx`, when Telegram may have done it
      * already: the readers and the idempotent writers (`get…`, `set…`, `delete…`, `edit…`) and `downloadFile`. Every
      * other method — `send…`, `forward…`, `copy…`, `answer…`, `pin…`, `stop…`, `leaveChat`, … — would repeat its
-     * effect.
+     * effect, and `deleteMessage` / `deleteMessages` repeated after a timeout answer "message to delete not found".
      */
     public static function repeatable(string $method): bool
     {
-        return $method === 'downloadFile' || preg_match('/^(?:get|set|delete|edit)[A-Z]/', $method) === 1;
+        return $method === 'downloadFile'
+            || (preg_match('/^(?:get|set|delete|edit)[A-Z]/', $method) === 1 && ! in_array($method, self::DELETES_ONCE, true));
     }
 
     /** Whether a wait of `$wait` seconds and a whole request after it still end within the retry budget. */
@@ -320,7 +325,22 @@ final readonly class TelegramClient
     {
         $elapsed = max(0, now()->getTimestampMs() - $startedMs) / 1000;
 
-        return $elapsed + $wait + self::seconds('telegram.http.timeout', 15) <= self::seconds('telegram.http.retry_budget', 20);
+        return $elapsed + $wait + self::requestTimeout() <= self::retryBudget();
+    }
+
+    /** The whole time a call may take with its retries, in seconds (`telegram.http.retry_budget`, 22). */
+    private static function retryBudget(): int
+    {
+        return self::seconds('telegram.http.retry_budget', 22);
+    }
+
+    /**
+     * The timeout of one request: `telegram.http.timeout` (15 s), never above the retry budget, so a misconfigured
+     * timeout cannot keep a call past the 25 s of its job.
+     */
+    private static function requestTimeout(): int
+    {
+        return min(self::seconds('telegram.http.timeout', 15), self::retryBudget());
     }
 
     /** The pause before retry `$attempt` after a connection error or a `5xx`, in seconds. */
@@ -356,7 +376,8 @@ final readonly class TelegramClient
     /**
      * The request body, built before anything is sent: the JSON (`{}` without parameters) when no file is given, else
      * the multipart fields. A value JSON cannot hold (invalid UTF-8, a resource) is an `InvalidArgumentException` that
-     * names the method only; nothing is sent and nothing is counted.
+     * names the method only; in a multipart body a text field or a file name that is not valid UTF-8 is one naming
+     * the method and the field. Nothing is sent and nothing is counted.
      *
      * @param  array<string, mixed>  $params
      * @param  array<array-key, mixed>  $files
@@ -369,7 +390,15 @@ final readonly class TelegramClient
                 return [$params === [] ? '{}' : json_encode($params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), []];
             }
 
-            return [null, self::multipart($params)];
+            foreach ($files as $name => $file) {
+                $filename = is_array($file) ? ($file['filename'] ?? $name) : $name;
+
+                if (! mb_check_encoding((string) $name, 'UTF-8') || (is_string($filename) && ! mb_check_encoding($filename, 'UTF-8'))) {
+                    throw new InvalidArgumentException("The file {$name} of {$method} has a name that is not valid UTF-8.");
+                }
+            }
+
+            return [null, self::multipart($method, $params)];
         } catch (JsonException) {
             throw new InvalidArgumentException("The parameters of {$method} cannot be encoded: a value is not valid UTF-8 or not a JSON value.");
         }
@@ -379,7 +408,7 @@ final readonly class TelegramClient
     {
         return $this->http->createPendingRequest()
             ->baseUrl(self::baseUrl())
-            ->timeout(self::seconds('telegram.http.timeout', 15))
+            ->timeout(self::requestTimeout())
             ->connectTimeout(self::seconds('telegram.http.connect_timeout', 5))
             ->withoutRedirecting()
             ->acceptJson()
@@ -409,18 +438,22 @@ final readonly class TelegramClient
 
     /**
      * The parameters as multipart fields: scalars as text (`true` / `false` for booleans), arrays as JSON, as the Bot
-     * API reads a multipart request; `null` values are left out.
+     * API reads a multipart request; `null` values are left out. A text that is not valid UTF-8 is refused by name.
      *
      * @param  array<string, mixed>  $params
      * @return array<string, string>
      */
-    private static function multipart(#[\SensitiveParameter] array $params): array
+    private static function multipart(string $method, #[\SensitiveParameter] array $params): array
     {
         $fields = [];
 
         foreach ($params as $name => $value) {
             if ($value === null) {
                 continue;
+            }
+
+            if (is_string($value) && ! mb_check_encoding($value, 'UTF-8')) {
+                throw new InvalidArgumentException("The parameter {$name} of {$method} is not valid UTF-8.");
             }
 
             $fields[$name] = match (true) {

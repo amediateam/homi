@@ -7,16 +7,21 @@ use App\Telegram\Client\TelegramException;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
+use PHPUnit\Framework\TestCase;
 
 /**
  * The webhook of a developer's own dev bot (WP-50, KV-TG-005, DEC-45): `set`, `info` or `delete`.
  *
- * - It runs only where both the application's environment and `app.env` are exactly `local` or `testing` (an
- *   allow-list: `Production`, `prod`, `staging2` or `--env=local` on a server whose `APP_ENV` says otherwise are all
- *   refused). Anything else is refused (exit 1) before the bot is resolved, so no request can leave: the webhooks of
- *   the server bots are set by the production track from the server.
- * - `set` refuses a blank secret, a URL with userinfo or a `%` in its host, a secret the webhook would refuse (not 32 to 256 characters of `A-Z a-z 0-9 _ -`,
- *   `VerifyTelegramSecretToken`), a URL that is not `https`, and a URL on a host of `telegram.webhook.protected_hosts`;
+ * - It runs only where both the application's environment and `app.env` are exactly `local`, or exactly `testing`
+ *   under PHPUnit (`underPhpUnit()`): an allow-list, so `Production`, `prod`, `staging2`, `--env=local` on a server
+ *   whose `APP_ENV` says otherwise, and `APP_ENV=testing` typed in a server's shell are all refused.
+ * - Every action is refused while `telegram.webhook.url` is set and its host is a server host
+ *   (`telegram.webhook.protected_hosts`) or not a plain ASCII host (`hostOf()`): a machine configured with a server's
+ *   webhook URL holds a server's bot.
+ * - A refusal exits 1 before the bot is resolved, so no request can leave: the webhooks of the server bots are set by
+ *   the production track from the server.
+ * - `set` also refuses a blank URL, a blank secret, a secret the webhook would refuse (not 32 to 256 characters of
+ *   `A-Z a-z 0-9 _ -`, `VerifyTelegramSecretToken`), a URL that is not `https` and a URL with a user or a password;
  *   a `.loc` host gets a warning (Telegram cannot reach it) and the call is still sent. It sends `setWebhook` with
  *   `url`, `secret_token`, `allowed_updates` and `max_connections` from the configuration and
  *   `drop_pending_updates` = `--drop-pending`.
@@ -29,8 +34,8 @@ class WebhookCommand extends Command
 {
     public const string REFUSAL = 'Webhooks of staging and production are set by the production track from the server (the first developer approves).';
 
-    /** The environments the command runs in: both the application's environment and `app.env` must be one of them. */
-    public const array ENVIRONMENTS = ['local', 'testing'];
+    /** A host the command compares: lowercase ASCII letters, digits, dots and hyphens (no IDN, no encoding). */
+    private const string HOST_FORMAT = '/^[a-z0-9.-]+$/D';
 
     /** The secret format the webhook accepts (`VerifyTelegramSecretToken`). */
     private const string SECRET_FORMAT = '/^[A-Za-z0-9_-]{32,256}$/D';
@@ -43,10 +48,29 @@ class WebhookCommand extends Command
 
     public function handle(): int
     {
-        if (! in_array($this->laravel->environment(), self::ENVIRONMENTS, true) || ! in_array(Config::get('app.env'), self::ENVIRONMENTS, true)) {
+        if (! $this->allowedEnvironment()) {
             $this->error(self::REFUSAL);
 
             return self::FAILURE;
+        }
+
+        $url = Config::get('telegram.webhook.url');
+        $url = is_string($url) ? trim($url) : '';
+
+        if ($url !== '') {
+            $host = self::hostOf($url);
+
+            if ($host === null) {
+                $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) has no plain https host: use lowercase ASCII letters, digits, dots and hyphens.');
+
+                return self::FAILURE;
+            }
+
+            if (in_array($host, self::protectedHosts(), true)) {
+                $this->error("The webhook URL (TELEGRAM_WEBHOOK_URL) points at a server host ({$host}): a dev machine never touches the webhook of a server.");
+
+                return self::FAILURE;
+            }
         }
 
         $action = $this->argument('action');
@@ -90,22 +114,16 @@ class WebhookCommand extends Command
         $url = Config::get('telegram.webhook.url');
         $url = is_string($url) ? trim($url) : '';
         $parts = parse_url($url);
-        $host = is_array($parts) && is_string($parts['host'] ?? null) ? rtrim(strtolower($parts['host']), '.') : '';
+        $host = self::hostOf($url);
 
-        if (! is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || $host === '') {
+        if (! is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || $host === null) {
             $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) is not an https address.');
 
             return self::FAILURE;
         }
 
-        if (isset($parts['user']) || isset($parts['pass']) || str_contains($host, '%')) {
-            $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) has a user, a password or an encoded host: use a plain https host.');
-
-            return self::FAILURE;
-        }
-
-        if (in_array($host, self::protectedHosts(), true)) {
-            $this->error("The webhook URL (TELEGRAM_WEBHOOK_URL) points at a server host ({$host}): a dev machine never sets the webhook of a server.");
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) has a user or a password: use a plain https host.');
 
             return self::FAILURE;
         }
@@ -163,12 +181,49 @@ class WebhookCommand extends Command
         return $this->laravel->make(TelegramBot::class);
     }
 
+    /**
+     * Whether this run may touch a webhook: the application's environment and `app.env` both exactly `local`, or both
+     * exactly `testing` under PHPUnit. Without a config cache `APP_ENV` comes from the shell, so `testing` alone proves
+     * nothing on a server.
+     */
+    private function allowedEnvironment(): bool
+    {
+        $allowed = static::underPhpUnit() ? ['local', 'testing'] : ['local'];
+
+        return in_array($this->laravel->environment(), $allowed, true) && in_array(Config::get('app.env'), $allowed, true);
+    }
+
+    /**
+     * Whether the process is a PHPUnit run; the seam the tests override to see a run outside PHPUnit. The constants
+     * come from PHPUnit's own binary and the parallel workers; Pest's binary defines neither, so an already loaded
+     * `TestCase` counts too (`class_exists(…, false)` never autoloads: an artisan run has not loaded it).
+     */
+    protected static function underPhpUnit(): bool
+    {
+        return defined('PHPUNIT_COMPOSER_INSTALL')
+            || defined('__PHPUNIT_PHAR__')
+            || class_exists(TestCase::class, false);
+    }
+
+    /**
+     * The host of a URL, lowercased and without a trailing dot, or `null` when there is none or it is not made only of
+     * `a-z 0-9 . -` (a full-width dot, a space, a `%`, a non-ASCII letter): such a host is never compared, it is
+     * refused.
+     */
+    private static function hostOf(string $url): ?string
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        $host = is_string($host) ? rtrim(strtolower($host), '.') : '';
+
+        return preg_match(self::HOST_FORMAT, $host) === 1 ? $host : null;
+    }
+
     /** @return list<string> */
     private static function protectedHosts(): array
     {
-        return array_values(array_map(
+        return array_values(array_filter(array_map(
             fn (mixed $host): string => rtrim(strtolower(trim((string) $host)), '.'),
             array_filter(Config::array('telegram.webhook.protected_hosts'), is_string(...)),
-        ));
+        )));
     }
 }

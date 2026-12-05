@@ -6,9 +6,10 @@ use App\Telegram\Client\TelegramException;
 use Illuminate\Support\Facades\Config;
 
 /**
- * `429` (WP-50): the bot sends faster than Telegram allows. The client never waits or retries; an interactive reply
- * may wait `retryAfter()` when it `fitsInteractiveWait()` (`telegram.http.max_retry_after`, 5 s), a bulk sender
- * releases its job for `retryAfter()` seconds (WP-57).
+ * `429` (WP-50): the bot sends faster than Telegram allows. The client already waited and retried once the wait fit
+ * `telegram.http.max_retry_after` (5 s) and its retry budget, so this reaches the caller when it did not (or the
+ * client sends once, `withoutRetries()`): an interactive reply may still wait `retryAfter()` when it
+ * `fitsInteractiveWait()`, a bulk sender releases its job for `retryAfter()` seconds (WP-57).
  */
 final class TooManyRequests extends TelegramException
 {

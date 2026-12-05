@@ -143,26 +143,32 @@ The metrics driver has no env key: `redis` everywhere except `APP_ENV=testing` (
   `downloadFile(string $filePath): string` reads `{base_url}/file/bot<token>/<path>`; a path that is not relative
   letters, digits, `_ . - /` is refused before any request.
 - **Body.** Encoded before the first attempt (`{}` without parameters): a value JSON cannot hold (invalid UTF-8) is
-  an `InvalidArgumentException` naming the method only; nothing is sent and nothing is counted.
+  an `InvalidArgumentException` naming the method only; in a multipart body a text field or a file name that is not
+  valid UTF-8 is one naming the method and the field. Nothing is sent and nothing is counted.
 - **Retries.** At most `telegram.http.retries` (2) more attempts, and only while the time since the first attempt,
-  the wait and a whole request timeout fit `telegram.http.retry_budget` (20 s, below a job's 25 s); a slow first
-  failure is therefore not retried.
+  the wait and a whole request timeout fit `telegram.http.retry_budget` (22 s, below a job's 25 s); a slow first
+  failure is therefore not retried. One request's timeout is `telegram.http.timeout` (15 s) but never more than the
+  budget, so a misconfigured timeout cannot outlive the job.
   - A connection error or a `5xx` is retried, 200 ms × the attempt apart, only for a method that is safe to repeat:
-    names starting with `get`, `set`, `delete` or `edit`, and `downloadFile`. Any other method (`send…`, `forward…`,
-    `copy…`, `answer…`, `pin…`, `stop…`, …) may have reached the chat already and is sent once.
+    names starting with `get`, `set`, `delete` or `edit`, and `downloadFile` — except `deleteMessage` and
+    `deleteMessages`, whose repeat after a delete that went through answers "message to delete not found". Any other
+    method (`send…`, `forward…`, `copy…`, `answer…`, `pin…`, `stop…`, …) may have reached the chat already and is
+    sent once.
   - A `429` of any method (Telegram refused it, nothing was done) is retried after its `retry_after` when that is at
-    most `telegram.http.max_retry_after` (5 s) and fits the budget; otherwise `TooManyRequests` is thrown at once,
+    most `telegram.http.max_retry_after` (5 s) and fits the budget (a 5 s wait fits after a first attempt of up to
+    2 s: 2 + 5 + 15 = 22); otherwise `TooManyRequests` is thrown at once,
     with no sleep. `retry_after` is capped at 3 600 s; an interactive reply decides with
     `TooManyRequests::fitsInteractiveWait()`, bulk senders release their job (WP-57).
   - `withoutRetries()` sends once (the share of WP-43, and every bulk sender).
 - **Token.** Read from the configuration at each call; never a property, never in a serialised job (`TelegramClient`
   and `TelegramBot` serialise to nothing and resolve again). A blank or malformed token and a Bot API address that is
   not a bare `https` origin fail closed before anything is sent. Every message is scrubbed: token-shaped text, the
-  configured token and webhook secrets (also URL-encoded, `%3A` in either case), and every run of seven or more
-  digits. A Telegram description is kept only up to its second colon (`Bad Request: can't parse entities: …` keeps
-  `Bad Request: can't parse entities`): what follows quotes the request. The exception class is still chosen from
-  the whole description. A transport failure names its class
-  and the address with `/bot***`, never the HTTP client's message, and is never chained. Telescope keeps no Bot API
+  configured token and webhook secrets (also URL-encoded once or more: `%3A`, `%253A`, … in either case), and every
+  run of seven or more digits. A Telegram description is kept only up to its second colon or its first `"` or `«`,
+  whichever comes first (`Bad Request: can't parse entities: …` keeps `Bad Request: can't parse entities`;
+  `Bad Request: Wrong text "Ivan: …"` keeps `Bad Request: Wrong text`; an apostrophe does not cut): what follows
+  quotes the request. The exception class is still chosen from the whole description. A transport failure names its
+  class and the address with `/bot***`, never the HTTP client's message, and is never chained. Telescope keeps no Bot API
   request; Pulse groups its address without the token.
 - `TelegramBot` (singleton) wraps the methods below with typed answers; parameters are arrays shaped as the Bot API
   expects.
@@ -216,14 +222,19 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 
 ### `telegram:webhook {set|info|delete} {--drop-pending}`
 
-For a developer's **own dev bot** only. It runs only when both the application's environment and `app.env` are
-exactly `local` or `testing` (an allow-list: `Production`, `prod`, `staging2`, or `--env=local` on a server whose
-`APP_ENV` says otherwise, are refused). Anywhere else every action exits 1 with "Webhooks of staging and production
-are set by the production track from the server (the first developer approves)." before the client is built.
+For a developer's **own dev bot** only. Every refusal exits 1 before the client is built, so nothing is sent:
 
-- `set` refuses (exit 1) a blank secret, a secret the webhook would refuse, a URL that is not `https`, a URL with a
-  user or password or a `%` in its host, and a URL whose host, lowercased, is in `telegram.webhook.protected_hosts`
-  (`hook.homi.uz`, `hook.staging.homi.uz`). The URL it prints is scrubbed. A `.loc` host gets a warning
+- **Environment.** Both the application's environment and `app.env` must be exactly `local`, or exactly `testing`
+  under PHPUnit (an allow-list: `Production`, `prod`, `staging2`, `--env=local` on a server whose `APP_ENV` says
+  otherwise, and `APP_ENV=testing` typed in a server's shell are refused, with "Webhooks of staging and production
+  are set by the production track from the server (the first developer approves).").
+- **Host.** While `TELEGRAM_WEBHOOK_URL` is set, every action (`set`, `info`, `delete`) is refused when its host —
+  lowercased, without a trailing dot — is not made only of `a-z 0-9 . -` (a full-width dot, a space, a `%`, a
+  non-ASCII letter) or is in `telegram.webhook.protected_hosts` (`hook.homi.uz`, `hook.staging.homi.uz`): a machine
+  configured with a server's webhook URL holds a server's bot. `info` and `delete` run with no URL set.
+
+- `set` also refuses a blank URL or secret, a secret the webhook would refuse, a URL that is not `https` and a URL
+  with a user or password. The URL it prints is scrubbed. A `.loc` host gets a warning
   (Telegram cannot reach it) and the call is sent. It sends `setWebhook` with `url`, `secret_token`,
   `allowed_updates` (`message`, `callback_query`, `my_chat_member`), `max_connections` and `drop_pending_updates` =
   `--drop-pending`.

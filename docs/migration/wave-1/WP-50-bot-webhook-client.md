@@ -678,29 +678,34 @@ Steps 2–9, with the env names merged first (#168). What differs from the desig
 
 Steps 10–16 as specified, with these differences:
 
-- **Retries.** At most two more attempts, all within `telegram.http.retry_budget` (20 s, below the job's 25 s): a
+- **Retries.** At most two more attempts, all within `telegram.http.retry_budget` (22 s, below the job's 25 s; a
+  request's timeout is never above it): a
   retry happens only when the time spent, the wait and a whole request timeout still fit, so only fast failures are
   retried. A timeout, a connection error or a `5xx` is retried only for methods that are safe to repeat (`get*`,
-  `set*`, `delete*`, `edit*`, `downloadFile`); `send*`, `forward*`, `copy*`, `answer*` and the rest retry only a `429`,
+  `set*`, `delete*` except `deleteMessage(s)`, `edit*`, `downloadFile`); `send*`, `forward*`, `copy*`, `answer*`,
+  `deleteMessage(s)` and the rest retry only a `429`,
   which Telegram refused (security review L1: a timed-out `sendMessage` may have been delivered). A `429` is waited
   out only when its `retry_after` is within `max_retry_after` (5 s) and the budget; else `TooManyRequests` is thrown at
   once, and `retryAfter()` is capped at an hour.
-- **Request body.** Built before the first attempt: a value that cannot be encoded (invalid UTF-8) throws
-  `InvalidArgumentException` naming the method only, sends nothing and counts nothing.
-- **Messages.** A Telegram description is cut at its second `:` before the digit scrub (a "can't parse entities"
-  error quotes the message); the exception class is chosen from the whole text. The scrub also matches a token whose
-  `:` is URL-encoded and the URL-encoded forms of the configured secrets.
-- **`telegram:webhook`** runs only where both `environment()` and `app.env` are `local` or `testing` (an allow-list,
-  security review M1: `Production`, `prod` or `--env=local` on a server passed the spec's deny-list). `set` refuses a
-  URL with userinfo or an encoded host, compares the lowercased host with the protected ones, and prints the URL
-  scrubbed.
+- **Request body.** Built before the first attempt: a value that cannot be encoded (invalid UTF-8 in a JSON value, a
+  multipart field or a file name) throws `InvalidArgumentException` naming the method (and the multipart field), sends
+  nothing and counts nothing.
+- **Messages.** A Telegram description is cut at its second `:` or its first `"` or `«` before the digit scrub (a
+  "can't parse entities" error quotes the message); the exception class is chosen from the whole text. The scrub also
+  matches a token whose `:` is URL-encoded once or more and the single- and double-encoded forms of the configured
+  secrets.
+- **`telegram:webhook`** runs only where both `environment()` and `app.env` are `local`, or `testing` under PHPUnit
+  (an allow-list, security review M1 and its re-review: `Production`, `prod`, `--env=local` or `APP_ENV=testing` in a
+  server's shell passed earlier rules), and refuses every action while the configured URL's host is a protected
+  staging or production hook host. A host must be lowercase ASCII (`[a-z0-9.-]`); a URL with userinfo is refused; the
+  printed URL is scrubbed.
 - **Metrics.** `telegram_updates_processed_total` counts `done`/`ignored` only when this run's done write moved the
   row, and `failed` only when `failed()` marked it; an update type outside the Bot API list is labelled `other`, and
   `ignored` also counts the types outside `allowed_updates`. Label names and values that look like ids are refused.
   The driver follows `APP_ENV` (array under `testing`, else Redis), with no env key.
 - **Health.** `stuck` also counts a row still `received` ten minutes after it arrived or was re-armed; a failing
   `getWebhookInfo` reports `error_<status>`. Output names checks and reasons only.
-- **`TELEGRAM_WEBHOOK_MAX_CONNECTIONS`:** blank, non-numeric or outside 1–100 means 40.
+- **`TELEGRAM_WEBHOOK_MAX_CONNECTIONS`:** blank, non-numeric, a boolean word or outside 1–100 means 40.
 - **WP-43's share** sends once (`withoutRetries()`); the client returns `mixed`, so one frames dataset row of
   `SensitiveFramesTest` became "an ok answer without a result".
 - **`FakeBotApi`** counts text in UTF-16 code units (stricter than Telegram's wording), refuses `url` buttons that
@@ -727,7 +732,9 @@ Steps 10–16 as specified, with these differences:
      `PHONE_HMAC_PEPPER` before the deploy (without them every stored type answers `5xx`), the scheduler every
      minute (the prune and `telegram:close-abandoned`); `setWebhook` after part B.
 - 2026-12-05, development track: part B built (#170) after a security review (1 medium, 4 low, 3 info) and a
-  specification review (2 bugs, 4 gaps, nits), one fix round and the integrator's checks. Open:
+  specification review (2 bugs, 4 gaps, nits), a fix round, a narrow re-review (1 medium, 6 low, 2 info: the
+  `testing` shell variable, look-alike hosts, multipart encoding, double-encoded tokens, quoted descriptions,
+  `deleteMessage` repeats, the budget) and a second fix round. Open:
   4. `downloadFile()` keeps the whole body in memory without a size cap (security review I3): WP-55, which first
      downloads files, caps it at Telegram's 20 MB with a streamed sink.
   5. WP-51 decides how interactive replies use the client inside the job's 25 s: a `send*` is never repeated after a

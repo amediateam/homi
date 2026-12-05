@@ -14,7 +14,10 @@
 
 $webhookUrl = env('TELEGRAM_WEBHOOK_URL');
 $webhookHost = is_string($webhookUrl) ? parse_url(trim($webhookUrl), PHP_URL_HOST) : null;
-$maxConnections = filter_var(env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+$maxConnections = env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS');
+$maxConnections = is_string($maxConnections)
+    ? filter_var($maxConnections, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]])
+    : false;
 $maxConnections = is_int($maxConnections) ? $maxConnections : 40;
 
 return [
@@ -74,16 +77,19 @@ return [
         // A bare origin (WP-43, `TelegramClient`): `https` (plain `http` only in local and testing), a host and an
         // optional port, no user, path, query or fragment; anything else fails closed before the token is sent.
         'base_url' => env('TELEGRAM_API_BASE_URL', 'https://api.telegram.org'),
+        // One request's timeout; the client never lets it exceed `retry_budget`.
         'timeout' => (int) env('TELEGRAM_HTTP_TIMEOUT', 15),
         'connect_timeout' => (int) env('TELEGRAM_HTTP_CONNECT_TIMEOUT', 5),
-        // Attempts after the first, on a connection error or a 5xx only (never on a 429).
+        // Attempts after the first: on a connection error or a 5xx for a method safe to repeat (`TelegramClient::
+        // repeatable()`), on a 429 for any method when its wait fits; always within `retry_budget`.
         'retries' => 2,
         // The longest `retry_after` of a 429 the client (and an interactive reply) waits for; bulk senders send once and
         // release their job instead.
         'max_retry_after' => 5,
         // Seconds a call may take with its retries: a retry happens only when the time so far, its wait and a whole
-        // request timeout fit, so a call ends within the 25 s of a job.
-        'retry_budget' => 20,
+        // request timeout fit, so a call ends within the 25 s of a job. 22 lets a 429 of 5 s be waited out after a
+        // first attempt of up to 2 s (2 + 5 + 15).
+        'retry_budget' => 22,
     ],
 
     'queue' => 'telegram',
