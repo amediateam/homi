@@ -26,6 +26,7 @@ use App\Models\RadarHideRule;
 use App\Models\RadarOutboxItem;
 use App\Models\RequestBlock;
 use App\Models\User;
+use App\Models\UserAttribution;
 use App\Models\UserSetting;
 
 /**
@@ -65,6 +66,7 @@ final class ErasureFixtures
         ListingVote::factory()->for($other)->create(['listing_number' => self::VOTED, 'reason' => ReportReason::Rented]);
         ListingMark::factory()->create(['listing_number' => self::VOTED]);
         FoundAnswer::factory()->for($user)->create();
+        UserAttribution::factory()->for($user)->create(['raw_payload' => 's_web_erased', 'visit_id' => 'erasedvis1']);
         $radar = Radar::factory()->for($user)->create();
         RadarHideRule::factory()->create(['radar_id' => $radar->id]);
         RadarDelivery::factory()->for($user)->create(['chat_id' => self::TELEGRAM_ID, 'message_id' => 77]);

@@ -196,7 +196,8 @@ it('drops nothing for an unreachable chat handled after the chat came back', fun
     lifecycleRows($this->radar);
     $this->user->forceFill(['bot_chat_state' => BotChatState::Active])->save();
 
-    ChatUnreachable::dispatch($this->user->id);
+    // The queued listener alone, run late: dispatching the event now would also mark the chat blocked (WP-52).
+    app(DropOutboxOnChatUnreachable::class)->handle(new ChatUnreachable($this->user->id));
 
     expect(RadarOutboxItem::query()->count())->toBe(6);
 });

@@ -59,6 +59,7 @@ return [
         'radar_outbox' => ['strategy' => 'delete', 'column' => 'user_id'],
         'radar_deliveries' => ['strategy' => 'delete', 'column' => 'user_id'],
         'radars' => ['strategy' => 'delete', 'column' => 'user_id'],
+        'user_attributions' => ['strategy' => 'delete', 'column' => 'user_id'],
         'user_settings' => ['strategy' => 'delete', 'column' => 'user_id'],
         'access_grants' => ['strategy' => 'delete', 'column' => 'user_id'],
         'favorites' => ['strategy' => 'delete', 'column' => 'user_id'],

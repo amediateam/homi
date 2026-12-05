@@ -1,0 +1,83 @@
+{
+    "name": "reachability",
+    "covers": {
+        "handlers": ["BOT-012"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "welcome_counts": {
+            "active": 18657,
+            "new": 1050,
+            "driver": "stub"
+        },
+        "user_state": "active"
+    },
+    "steps": [
+        {
+            "in": {
+                "chat_member": "kicked"
+            },
+            "out": [],
+            "after": {
+                "chat_state": "blocked"
+            }
+        },
+        {
+            "in": {
+                "send": "/start"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"]
+                    ]
+                }
+            ],
+            "after": {
+                "chat_state": "active"
+            }
+        }
+    ]
+}

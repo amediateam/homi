@@ -73,6 +73,15 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'demo_notice' => '🧪 Baʼzi boʻlimlar hozircha sinov maʼlumotlarida ishlaydi — ulardagi eʼlonlar haqiqiy emas.',
     ],
 
+    'city_names' => [
+        'tashkent' => 'Toshkent',
+        'tashkent_region' => 'Toshkent viloyati',
+        'andijan' => 'Andijon',
+        'namangan' => 'Namangan',
+        'kokand' => 'Qoʻqon',
+        'fergana' => 'Fargʻona',
+    ],
+
     'handoff' => [
         'body' => 'Siz kelgan kvartira: :title. Uni pastdagi tugma bilan oching 👇',
     ],

@@ -1,9 +1,16 @@
 <?php
 
 use App\Enums\Access\AccessGrantState;
+use App\Enums\Identity\BotChatState;
+use App\Enums\SourceDriver;
+use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\AccessGrant;
+use App\Models\User;
 use App\Services\Identity\UserResolver;
+use App\Services\Telegram\WelcomeCounters;
+use App\Services\Telegram\WelcomeCounts;
 use App\Telegram\Callbacks\CallbackPayload;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
@@ -12,6 +19,8 @@ use App\Telegram\Replies\SendMessage;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\HandlerRegistry;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Telegram\UpdateFactory;
@@ -21,6 +30,12 @@ use Tests\Support\Telegram\UpdateFactory;
  * runner against toy handlers that exist only here — `/hello` (a catalogue text), `/menu` (a message with a radar
  * button and a toast button), `/radar` and the button `nw` (both marked `radar`), and `to` (a toast). A transcript
  * with `locales` runs once per locale. `setup` may block the user or set configuration values.
+ *
+ * WP-52's transcripts talk to the application's own handlers (`setup.registry: "app"`); `setup.welcome_counts`
+ * stores fresh welcome numbers (`{active, new, driver}`), `setup.sticker` configures the welcome sticker with a cached
+ * `file_id`, `setup.user_state` stores the user's chat state. The counters' refresh job never runs here. A step's
+ * `after` checks the stored state once its calls are consumed: `chat_state` (the user's `bot_chat_state`),
+ * `attributions` (how many rows the user has) and `attribution` (columns of his latest row, `null` for none).
  */
 
 final class TranscriptHello implements CommandHandler
@@ -85,6 +100,7 @@ function botTranscripts(): array
 beforeEach(function (): void {
     config(['brand.bot_username' => 'homi_test_bot', 'radar.creation_enabled' => true]);
     $this->freezeTime();
+    Bus::fake([RefreshWelcomeCounters::class]);
     app()->instance(HandlerRegistry::class, (new HandlerRegistry)
         ->command('hello', TranscriptHello::class)
         ->command('menu', TranscriptMenu::class)
@@ -93,10 +109,13 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the five transcripts of WP-51 in the format of the specification', function (): void {
+it('has the transcripts of WP-51 and WP-52 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
-    expect($names)->toEqualCanonicalizing(['stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon']);
+    expect($names)->toEqualCanonicalizing([
+        'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
+        'start', 'start-payloads', 'handoff', 'interim', 'reachability',
+    ]);
 
     foreach (botTranscripts() as [$path]) {
         $transcript = json_decode((string) file_get_contents($path), true);
@@ -110,6 +129,24 @@ it('runs the transcript', function (string $path, string $locale): void {
     $transcript = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
     config($transcript['setup']['config'] ?? []);
 
+    if (($transcript['setup']['registry'] ?? null) === 'app') {
+        app()->forgetInstance(HandlerRegistry::class);
+    }
+
+    if (is_array($counts = $transcript['setup']['welcome_counts'] ?? null)) {
+        app(WelcomeCounters::class)->put(new WelcomeCounts($counts['active'], $counts['new'], SourceDriver::from($counts['driver']), now()->toImmutable()));
+    }
+
+    if (($transcript['setup']['sticker'] ?? false) === true) {
+        config(['telegram.assets.stickers.welcome' => ['set' => 'HomiTestSet', 'index' => 0]]);
+        Cache::forever('bot:asset:'.app(TelegramBotIdentity::class)->id().':welcome', 'welcome-sticker-file');
+    }
+
+    if (is_string($state = $transcript['setup']['user_state'] ?? null)) {
+        app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false)
+            ->forceFill(['bot_chat_state' => BotChatState::from($state)])->save();
+    }
+
     if (($transcript['setup']['blocked'] ?? false) === true) {
         $user = app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false);
         AccessGrant::query()->create(['user_id' => $user->id, 'state' => AccessGrantState::Blocked]);
@@ -121,6 +158,8 @@ it('runs the transcript', function (string $path, string $locale): void {
         foreach (range(1, $step['repeat'] ?? 1) as $ignored) {
             runTranscriptStep($conversation, $step);
         }
+
+        assertTranscriptState(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $step['after'] ?? []);
     }
 
     $conversation->expectNothing();
@@ -145,4 +184,29 @@ function runTranscriptStep(Conversation $conversation, array $step): void
     }
 
     $conversation->expectNothing();
+}
+
+/** @param  array{chat_state?: string, attributions?: int, attribution?: array<string, mixed>|null}  $after */
+function assertTranscriptState(int $telegramUserId, array $after): void
+{
+    if ($after === []) {
+        return;
+    }
+
+    $user = User::query()->where('telegram_user_id', $telegramUserId)->first();
+
+    if (array_key_exists('chat_state', $after)) {
+        expect($user?->bot_chat_state?->value)->toBe($after['chat_state']);
+    }
+
+    if (array_key_exists('attributions', $after)) {
+        expect($user?->attributions()->count() ?? 0)->toBe($after['attributions']);
+    }
+
+    if (array_key_exists('attribution', $after)) {
+        $latest = $user?->attributions()->orderByDesc('id')->first();
+        $expected = $after['attribution'];
+        $actual = $latest === null || $expected === null ? null : array_map(fn (string $column): mixed => $latest->getAttributes()[$column] ?? null, array_combine(array_keys($expected), array_keys($expected)));
+        expect($latest === null ? null : $actual ?? [])->toBe($expected);
+    }
 }

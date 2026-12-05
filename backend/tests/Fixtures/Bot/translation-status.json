@@ -299,7 +299,13 @@
         "bot.buttons.lang_uz": "captured",
         "bot.buttons.lang_en": "captured",
         "bot.buttons.back": "draft",
-        "bot.buttons.new_radar": "draft"
+        "bot.buttons.new_radar": "draft",
+        "bot.city_names.tashkent": "draft",
+        "bot.city_names.tashkent_region": "draft",
+        "bot.city_names.andijan": "draft",
+        "bot.city_names.namangan": "draft",
+        "bot.city_names.kokand": "draft",
+        "bot.city_names.fergana": "draft"
     },
     "en": {
         "bot.profile.name": "draft",
@@ -601,6 +607,12 @@
         "bot.buttons.lang_uz": "captured",
         "bot.buttons.lang_en": "captured",
         "bot.buttons.back": "draft",
-        "bot.buttons.new_radar": "draft"
+        "bot.buttons.new_radar": "draft",
+        "bot.city_names.tashkent": "draft",
+        "bot.city_names.tashkent_region": "draft",
+        "bot.city_names.andijan": "draft",
+        "bot.city_names.namangan": "draft",
+        "bot.city_names.kokand": "draft",
+        "bot.city_names.fergana": "draft"
     }
 }

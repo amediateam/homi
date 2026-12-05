@@ -121,6 +121,21 @@ return [
         'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
     ],
 
+    // The Telegram ids of the people who see the details of `/ping` (WP-52, SEC-REQ-011), from TELEGRAM_ADMIN_USER_IDS
+    // (comma-separated; blank = nobody). Anything but a positive whole number is dropped, a repeat is kept once. Never
+    // echoed or logged.
+    'admin_user_ids' => (static function (mixed $raw): array {
+        $ids = [];
+
+        foreach (explode(',', is_string($raw) ? $raw : '') as $part) {
+            if (preg_match('/^\s*([1-9]\d{0,18})\s*$/D', $part, $match) === 1 && filter_var($match[1], FILTER_VALIDATE_INT) !== false) {
+                $ids[] = (int) $match[1];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    })(env('TELEGRAM_ADMIN_USER_IDS')),
+
     // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{user_id}`
     // in this cache store (`redis`; `array` in the test runs, no env name). `ttl` (seconds) is how long a conversation
     // lives after its last update, from TELEGRAM_CONVERSATION_TTL, at most a day (86 400); a blank, zero, negative,

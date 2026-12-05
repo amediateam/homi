@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS (env key #175 merged; part A, steps 2–9, in #176; part B, steps 10–13, next) |
 | Depends on | WP-51 |
 | Size | ≈ 2 800 changed lines (about half of them tests and transcripts), L. If it grows past 3 000, cut after step 9: the first PR ships reachability, `/start`, payloads, the hand-off and the interim handler with `app`, `help` and `ping` temporarily in the interim list; the second PR ships steps 10–13 and removes those three names |
 | Behaviour reference | `04` §2 (rows of the eighteen handlers below), §3.1, §3.2, §3.3, §4.1, §4.2, §4.3, §6.1, §6.2, §7, §8, §9; `11b` §2.3; `05` TMA-010 … TMA-013, TMA-033; task files KV-TG-014 … KV-TG-021. Taken from the tasks: handlers, buttons, texts, rules, edge cases, tests, class names. Not taken: resets of menus left by another bot, migrated users, invite links, the legacy route group, parity-gate rows |
@@ -607,6 +607,59 @@ draft until proofread (Q-BOT-014).
       PR description for the production track.
 - [ ] The queue, the audit rows touched in step 13 and the session handoff are updated.
 
+## As built (part A)
+
+Steps 2–9 in one PR (#176; about 4 900 changed lines, so the cut of the Size row was taken): `app`, `help` and
+`ping` stay in `bot.interim_commands` until part B. Differences and readings:
+
+- **Radar flag.** No registration of this package is `radar: true` (section 9); the welcome's radar row is always
+  shown — `k1:nw` answers the interim reply, so no radar write is reachable while DEC-51 holds.
+- **Welcome keyboard.** The language row appears only once an `lg` handler is registered (part B); until then the
+  welcome has two rows.
+- **Membership updates** go to `ChatMemberHandler` right after the user lookup, before the limits and the access
+  guard, so an access-blocked user's chat state follows the kick and the return too. A kick also dispatches
+  `ChatUnreachable` (WP-46 drops the user's outbox), which section 8 row 3 does not name. The enum is the existing
+  `App\Enums\Identity\BotChatState`. A new listener, `ForgetAccessDecision`, drops the access gate's cached decision
+  (two seconds, WP-40) on every `ChatReachabilityChanged`, so a Mini App waiting for the chat sees the change at once.
+  `write_access_allowed` is read as the Bot API service message of that name.
+- **Attribution.** `AttributionRecorder::record()` takes the ledger row id and returns the row; a retry of the same
+  update reuses it (a one-hour marker). The cap check and the write run under a lock on the user's row.
+  `attachSource()` fills the channel (`[A-Za-z0-9_]{1,64}`) and the post (a positive integer) and leaves both null
+  otherwise; a database error of an attribution write is logged by its class and never fails `/start`.
+- **Parser.** A source is `[a-z0-9]{1,40}`; a trailing `--l<number>` goes with an `s_…` kind only; an `Unknown`
+  payload keeps its raw value only. No payload whose own part (without the visit and listing suffixes, `-` and `_`)
+  holds nine digits in a row is stored, whatever its kind — a phone number in a tag, a source or a slice (security
+  review F4); `l_<number>` and a listing suffix are exempt.
+- **Hand-off limits** (security review F1, not in the spec): at most `bot.limits.handoff_per_minute` (5) and
+  `bot.limits.handoff_per_day` (50) hand-offs per user, fixed windows, decided once per ledger row; past them `/start`
+  sends the welcome only. The preview is read in the user's locale and currency but without the user, so a legacy read
+  is a background call that never waits for the outbound limiter; past the background share the user gets
+  `common.source_unavailable` instead of the hand-off. The driver is still chosen with the user's context.
+- **Welcome counters.** `DemoDataState` treats a method with no usable driver as not a stub. A failed refresh sets
+  `bot:welcome:refresh_failed` for `legacy.cache.after_failure` seconds (60 when unset): no dispatch while it exists,
+  one warning per window.
+- **Tests.** `l_<number>` with `dev037` on is a real test, not a `todo` (the checklist line asks for `todo`; the flag
+  stays off). The helper tests are Feature tests (they read config); the favourite and attribution cases are feature
+  tests, and the transcripts gained an `after` block (`chat_state`, `attributions`, `attribution`) checked after a
+  step. `BotSilenceTest` now asserts silence only for what part A does not register, with the forged, other-version,
+  inline-message and wizard-looking callbacks run through the app's registry. Pgsql: `AttributionRaceTest`,
+  `ChatReachabilityRaceTest`, `StartAttributionPgsqlTest`. No seeder for `UserAttribution`.
+
 ## Handoff
 
-Empty — nobody has started this package.
+1. **Part B** (steps 10–13): `BotCommandList`, `LanguageSwitcher`, `LanguageCallback`, `/app`, `/help`, `/ping`, the
+   out-of-scope handlers, the remaining transcripts, the registry rows in `docs/infrastructure/telegram-webhook.md`
+   and the audit rows of step 13; then remove `app`, `help` and `ping` from `bot.interim_commands`. The welcome's
+   language row appears by itself once `lg` is registered.
+2. **Retention of `user_attributions`** (security review F5): the rows are kept for the account's lifetime and erased
+   with it (`config/erasure.php`, cascade). A shorter period — for example only the first and the last touch after
+   some months — is a product decision; the privacy text (WP-56) should name attribution as a purpose.
+3. **Campaign tags.** The nine-digit rule ignores `-` and `_`, so a dated tag such as `s_web_2026_12_06_1030` or
+   `s_web_campaign-20261206-1` is refused and stores nothing. WP-61 (the landing's tags) should say that a tag holds
+   at most eight digits in a row, separators ignored.
+4. **City codes.** `CityNames` knows `namangan`, `kokand` and `fergana`, which no fixture or legacy answer seen so far
+   uses; check them against a live `meta` answer on staging.
+5. **Production track** — as the "Needs" row says: `TELEGRAM_ADMIN_USER_IDS` (#175), real values of
+   `TELEGRAM_MINIAPP_URL` and the support contact before this deploy, the two additive migrations
+   (`user_attributions`; `users.bot_commands_locale`, `users.bot_commands_version`), `telegram:health` showing
+   `my_chat_member` in `allowed_updates`, then the checklist inside Telegram after part B.

@@ -122,6 +122,14 @@ final class IncomingUpdate
         return isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
     }
 
+    /** The bot's new status in a `my_chat_member` update (`member`, `kicked`, …), else null. */
+    public function memberStatus(): ?string
+    {
+        $status = $this->update['my_chat_member']['new_chat_member']['status'] ?? null;
+
+        return is_string($status) ? $status : null;
+    }
+
     public function callbackQueryId(): ?string
     {
         $id = $this->callback()['id'] ?? null;

@@ -3,8 +3,11 @@
 namespace Tests\Support\Bot;
 
 use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Rendering\BotFormat;
 use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Rendering\CityNames;
+use App\Telegram\Rendering\Html;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Assert;
 use Tests\Support\Telegram\FakeBotApi;
@@ -390,10 +393,20 @@ final class Conversation
         Assert::assertSame($wanted, $labels, 'The keyboard differs.');
     }
 
-    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
+    /**
+     * A text of an expectation: a key or literal, `[key, params]`, or `{parts: [...]}` — parts joined by line breaks, each
+     * one of those or `{b: part}` (bold). A parameter is a literal or `{b: value}`, `{number: n}` (`BotFormat::number()`
+     * in the conversation's locale) or `{city_names: [codes]}` (the catalogue names, comma-separated).
+     *
+     * @param  string|array<array-key, mixed>  $text
+     */
     private function render(string|array $text, bool $plain): string
     {
-        [$key, $params] = is_array($text) ? [$text[0], $text[1]] : [$text, []];
+        if (is_array($text) && is_array($text['parts'] ?? null)) {
+            return self::normalise(implode("\n", array_map(fn (mixed $part): string => $this->part($part, $plain), $text['parts'])));
+        }
+
+        [$key, $params] = is_array($text) ? [$text[0], array_map(fn (mixed $value): mixed => $this->param($value), $text[1])] : [$text, []];
 
         if (preg_match('/^TXT-BOT-\d{3}$/D', $key) === 1) {
             $key = self::txtKeys()[$key][0] ?? Assert::fail("{$key} has no key in txt-keys.json.");
@@ -406,6 +419,27 @@ final class Conversation
         }
 
         return self::normalise($key);
+    }
+
+    private function part(mixed $part, bool $plain): string
+    {
+        if (is_array($part) && array_key_exists('b', $part)) {
+            return '<b>'.$this->part($part['b'], $plain).'</b>';
+        }
+
+        Assert::assertTrue(is_string($part) || is_array($part), 'A part of a text is a key, a literal or [key, params].');
+
+        return $this->render($part, $plain);
+    }
+
+    private function param(mixed $value): mixed
+    {
+        return match (true) {
+            is_array($value) && array_key_exists('b', $value) => Html::bold((string) $this->param($value['b'])),
+            is_array($value) && is_int($value['number'] ?? null) => BotFormat::number($value['number'], $this->locale),
+            is_array($value) && is_array($value['city_names'] ?? null) => implode(', ', array_map(fn (string $code): string => CityNames::name($code, $code, $this->locale), $value['city_names'])),
+            default => $value,
+        };
     }
 
     private static function normalise(string $text): string

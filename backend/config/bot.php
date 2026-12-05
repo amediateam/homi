@@ -16,7 +16,23 @@
 | The `devNNN` convention (DEC-36): a behaviour change of the migration audit (`DEV-NNN`) that is built but stays off
 | until the product owner switches it on is one boolean here, named after its item in lower case — `dev010` for
 | DEV-010 — default `false`, documented by the package that builds it (for example WP-53). A decision that turned an
-| item into a fix (DEC-52 … DEC-54) gets no flag. This package adds none.
+| item into a fix (DEC-52 … DEC-54) gets no flag. WP-51 adds none.
+|
+| WP-52:
+| - `interim_commands` — the commands whose package has not landed: each is answered by `InterimHandler` (a pointer to
+|   the Mini App) instead of silence, so production never shows a dead command. A registered handler always wins over
+|   the list; each package removes its names when it lands, and WP-58 asserts the list is empty. `app`, `help` and
+|   `ping` stay here until the second part of WP-52 registers them.
+| - `dev027` (a hint for an unknown command), `dev036` (`/ping` out of the command menu), `dev037` (`l_<number>` opens
+|   the listing hand-off): behaviour changes that are built and off.
+| - `welcome` — the two live numbers of the welcome: fresh for `counters_ttl` seconds, the last good value shown for
+|   `counters_keep` seconds while the source is down, refreshed at most `counters_calls_per_second` source calls a
+|   second (`RefreshWelcomeCounters`).
+| - `attribution.max_rows` — the stored `/start` payloads per user (SEC-REQ-022); beyond it the newest row is
+|   overwritten, so the first touch stays.
+| - `limits.out_of_scope_per_minute` — replies to a message the bot cannot read (a photo, a sticker) per user and minute.
+| - `limits.handoff_per_minute`, `limits.handoff_per_day` — listing hand-offs of `/start` per user (each reads one
+|   listing from the source); past either, `/start` sends the welcome only.
 |
 */
 
@@ -26,5 +42,24 @@ return [
         'free_text_per_hour' => 30,
         'voice_per_hour' => 10,
         'silent_after_per_minute' => 100,
+        'out_of_scope_per_minute' => 1,
+        'handoff_per_minute' => 5,
+        'handoff_per_day' => 50,
+    ],
+
+    'interim_commands' => ['new', 'subs', 'fav', 'settings', 'owner', 'privacy', 'app', 'help', 'ping'],
+
+    'dev027' => false,
+    'dev036' => false,
+    'dev037' => false,
+
+    'welcome' => [
+        'counters_ttl' => 600,
+        'counters_keep' => 86400,
+        'counters_calls_per_second' => 2,
+    ],
+
+    'attribution' => [
+        'max_rows' => 100,
     ],
 ];
