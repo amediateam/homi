@@ -7,8 +7,9 @@
 |
 | Read only through `App\Telegram\Rendering\BotText`, which escapes this text and its parameters and fills the brand
 | placeholders `:brand`, `:bot`, `:support` and `:site` from `config/brand.php`. The Russian texts are the legacy bot's,
-| verbatim from `04` §4.2 and the `tb` lines it cites, except brand words; `tests/Fixtures/Bot/txt-keys.json` maps each
-| audit id to its keys. Rules: no tag, no brand word, no `t.me/` link or `@handle` here; numbers come formatted
+| verbatim from `04` §4.2 and the `tb` lines it cites, except brand words and the whole-city label of DEC-54 («:city
+| целиком», in its button and in the hints that name it); `tests/Fixtures/Bot/txt-keys.json` maps each audit id to its
+| keys and lists those decided ids. Rules: no tag, no brand word, no `t.me/` link or `@handle` here; numbers come formatted
 | through parameters; a part the renderer formats on its own (bold, italic, a repeated row) is its own key; the `✅ `
 | of a selected option is added by the keyboard builder. A text legacy never showed is a draft marked
 | `// spec — <question id>`, finalised by its owner package.
@@ -135,9 +136,9 @@ return [
         ],
         'area' => [
             'question' => 'Какие районы? Отметьте один или несколько и нажмите «Готово».',
-            'hint_tashkent' => '«Центр» — от сквера Амира Темура до Малой кольцевой на востоке и до Ташкент-Сити и Себзара на западе (Ц-кварталы, Ойбек, Минор, Дархан), «Ближе к центру» — ещё ~2 км вокруг, без самого центра (Паркентский, УзБум, Авиагородок, Чорсу; нужно и то и другое — отметьте обе), «Рядом с метро» — до ближайшей станции не больше ~1 км (можно вместе с зоной или районами). Расстояние считаю по кварталу, ориентиру или метро из объявления, а не по району: в Юнусабадском районе есть и Ц-4 в километре от центра, и 19-й квартал в 7,5 км. Объявления без понятного места по зонам и районам не придут; «Весь Ташкент» — придут все.',
-            'hint_region' => 'Можно отметить районы области или оставить «Вся Ташкентская область» — тогда придут все объявления области. Зон «Центр» и «Рядом с метро» в области нет — они есть пока только у Ташкента.',
-            'hint_city' => 'Можно отметить районы области или оставить «Весь :city» — тогда придут все объявления города и области. Зоны «Центр» и «Рядом с метро» есть пока только у Ташкента.',
+            'hint_tashkent' => '«Центр» — от сквера Амира Темура до Малой кольцевой на востоке и до Ташкент-Сити и Себзара на западе (Ц-кварталы, Ойбек, Минор, Дархан), «Ближе к центру» — ещё ~2 км вокруг, без самого центра (Паркентский, УзБум, Авиагородок, Чорсу; нужно и то и другое — отметьте обе), «Рядом с метро» — до ближайшей станции не больше ~1 км (можно вместе с зоной или районами). Расстояние считаю по кварталу, ориентиру или метро из объявления, а не по району: в Юнусабадском районе есть и Ц-4 в километре от центра, и 19-й квартал в 7,5 км. Объявления без понятного места по зонам и районам не придут; «Ташкент целиком» — придут все.',
+            'hint_region' => 'Можно отметить районы области или оставить «Ташкентская область целиком» — тогда придут все объявления области. Зон «Центр» и «Рядом с метро» в области нет — они есть пока только у Ташкента.',
+            'hint_city' => 'Можно отметить районы области или оставить «:city целиком» — тогда придут все объявления города и области. Зоны «Центр» и «Рядом с метро» есть пока только у Ташкента.',
             'hint_kokand' => 'Районов для города Коканд пока нет — придут все объявления города.',
             'zone_center' => '🏛 Центр',
             'zone_near_center' => '🏙 Ближе к центру',

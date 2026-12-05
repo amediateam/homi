@@ -104,3 +104,11 @@ it('renders the corpus of SEC-REQ-020 literally, and the result passes the valid
     'a tg link' => ['<a href="tg://resolve?domain=x">'],
     'a script' => ['<script>alert(1)</script>'],
 ]);
+
+it('writes a quote in an address only as an entity Telegram knows', function (): void {
+    $html = Html::link("https://t.me/homi_test_bot?start=a'b\"c", 'x')->toHtml();
+
+    expect($html)->toBe('<a href="https://t.me/homi_test_bot?start=a&#039;b&quot;c">x</a>')
+        ->and($html)->not->toContain('&apos;')
+        ->and(FakeBotApi::violationsOf('sendMessage', ['chat_id' => 1, 'text' => $html, 'parse_mode' => 'HTML']))->toBe([]);
+});

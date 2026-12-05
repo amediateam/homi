@@ -14,7 +14,7 @@ use LogicException;
  * (WP-52 … WP-56). One command, one callback action and one message kind belong to exactly one handler: a second
  * registration throws, so a clash fails at boot. A registration marked `radar: true` is an entry into the radar wizard
  * or a radar screen; while `radar.creation_enabled` is off the router answers `bot.radar.soon` instead of calling it
- * (DEC-51). The conversation inputs (`input()`) arrive with the conversation store in part B.
+ * (DEC-51); the two fallbacks take the mark too. The conversation inputs (`input()`) arrive with the conversation store in part B.
  *
  * @phpstan-type Registration array{class: class-string, radar: bool}
  */
@@ -29,11 +29,11 @@ final class HandlerRegistry
     /** @var array<string, Registration> */
     private array $messages = [];
 
-    /** @var class-string<CommandHandler>|null */
-    private ?string $commandFallback = null;
+    /** @var Registration|null */
+    private ?array $commandFallback = null;
 
-    /** @var class-string<MessageHandler>|null */
-    private ?string $messageFallback = null;
+    /** @var Registration|null */
+    private ?array $messageFallback = null;
 
     /** @var class-string<NonPrivateHandler>|null */
     private ?string $nonPrivate = null;
@@ -49,10 +49,10 @@ final class HandlerRegistry
     }
 
     /** @param  class-string<CommandHandler>  $class */
-    public function commandFallback(string $class): self
+    public function commandFallback(string $class, bool $radar = false): self
     {
         $this->guard($this->commandFallback === null, 'The command fallback is registered twice.');
-        $this->commandFallback = $class;
+        $this->commandFallback = ['class' => $class, 'radar' => $radar];
 
         return $this;
     }
@@ -78,10 +78,10 @@ final class HandlerRegistry
     }
 
     /** @param  class-string<MessageHandler>  $class */
-    public function messageFallback(string $class): self
+    public function messageFallback(string $class, bool $radar = false): self
     {
         $this->guard($this->messageFallback === null, 'The message fallback is registered twice.');
-        $this->messageFallback = $class;
+        $this->messageFallback = ['class' => $class, 'radar' => $radar];
 
         return $this;
     }
@@ -101,8 +101,8 @@ final class HandlerRegistry
         return $this->commands[$name] ?? null;
     }
 
-    /** @return class-string<CommandHandler>|null */
-    public function commandFallbackClass(): ?string
+    /** @return Registration|null */
+    public function commandFallbackFor(): ?array
     {
         return $this->commandFallback;
     }
@@ -119,8 +119,8 @@ final class HandlerRegistry
         return $this->messages[$kind->value] ?? null;
     }
 
-    /** @return class-string<MessageHandler>|null */
-    public function messageFallbackClass(): ?string
+    /** @return Registration|null */
+    public function messageFallbackFor(): ?array
     {
         return $this->messageFallback;
     }

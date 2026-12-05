@@ -191,7 +191,16 @@ final readonly class TelegramInitDataVerifier
     /** The IETF tag of the user's language, or null when Telegram sent none or a value that is not one. */
     private function languageCode(mixed $value): ?string
     {
-        $code = $this->matching($value, self::LANGUAGE_CODE_PATTERN);
+        return self::languageCodeOf($value);
+    }
+
+    /**
+     * The rule of a Telegram `language_code`, shared with the bot's updates (WP-51): a tag of `[A-Za-z]{2,3}` with an
+     * optional subtag, at most eight characters (the size of `users.language_code`); anything else is null.
+     */
+    public static function languageCodeOf(mixed $value): ?string
+    {
+        $code = is_string($value) && preg_match(self::LANGUAGE_CODE_PATTERN, $value) === 1 ? $value : null;
 
         return $code !== null && strlen($code) <= self::LANGUAGE_CODE_MAX_LENGTH ? $code : null;
     }

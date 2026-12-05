@@ -9,10 +9,30 @@
 
 arch('formats and translates only in App\Telegram\Rendering')
     ->expect('App\Telegram')
-    ->not->toUse(['htmlspecialchars', 'number_format', 'strip_tags', '__', 'trans', 'trans_choice', 'Illuminate\Support\Facades\Lang'])
+    ->not->toUse([
+        'htmlspecialchars', 'html_entity_decode', 'e', 'number_format', 'strip_tags', '__', 'trans', 'trans_choice',
+        'Illuminate\Support\Facades\Lang', 'Illuminate\Support\Number', 'NumberFormatter', 'Illuminate\Translation', 'Illuminate\Contracts\Translation',
+    ])
     ->ignoring('App\Telegram\Rendering');
 
 arch('talks HTTP only in App\Telegram\Client')
     ->expect('App\Telegram')
     ->not->toUse(['Illuminate\Support\Facades\Http', 'Illuminate\Http\Client', 'GuzzleHttp', 'curl_init', 'file_get_contents', 'fsockopen'])
     ->ignoring('App\Telegram\Client');
+
+it('resolves no translator outside App\Telegram\Rendering', function (): void {
+    $root = dirname(__DIR__, 2).'/app/Telegram';
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+    $found = [];
+
+    foreach ($files as $file) {
+        $path = $file->getPathname();
+
+        if (str_ends_with($path, '.php') && ! str_starts_with($path, $root.'/Rendering/')
+            && preg_match('/\b(?:app|resolve|make)\(\s*[\'"](?:translator|Illuminate\\\\Translation)/i', (string) file_get_contents($path)) === 1) {
+            $found[] = substr($path, strlen($root) + 1);
+        }
+    }
+
+    expect($found)->toBe([]);
+});

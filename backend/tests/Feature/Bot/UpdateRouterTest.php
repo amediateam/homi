@@ -20,6 +20,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
@@ -209,11 +210,13 @@ it('makes no user and sends nothing for a group message, and hands it to the non
 });
 
 it('makes no user for a membership update of an unknown user, and none for an inline button', function (): void {
+    $inline = $this->factory->inlineCallback();
+
     expect(routeUpdate($this->factory->myChatMember('member')))->toBeNull()
-        ->and(routeUpdate($this->factory->inlineCallback()))->toBeNull()
+        ->and(routeUpdate($inline))->toBeNull()
         ->and(TelegramUpdate::query()->pluck('status')->all())->toBe([TelegramUpdateStatus::Done, TelegramUpdateStatus::Done])
         ->and(User::query()->count())->toBe(0)
-        ->and($this->api->calls())->toBe([]);
+        ->and($this->api->calls())->toBe([['answerCallbackQuery', ['callback_query_id' => $inline['callback_query']['id']]]]);
 });
 
 it('gives a blocked user nothing but the silent answer of a button, also while access is paused (case 6)', function (): void {
@@ -437,7 +440,7 @@ it('hands a private message to its handler, else to the fallback (rows 6 and 7)'
         ->and(array_column(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.replies.not_executed'), 2))->each->toHaveKeys(['update_id', 'kind', 'user_id', 'count']);
 });
 
-it('answers bot.radar.soon instead of a marked handler while radars are off — a command each time, a text and a voice once a minute each — and writes nothing else (case 16)', function (): void {
+it('answers bot.radar.soon instead of a marked handler while radars are off — a command each time, a text or a voice once a minute per user — and writes nothing else (case 16)', function (): void {
     config(['radar.creation_enabled' => false]);
     $this->freezeTime();
     $this->registry->command('new', RouterRadarCommand::class, radar: true)
@@ -456,6 +459,7 @@ it('answers bot.radar.soon instead of a marked handler while radars are off — 
     routeUpdate($this->factory->text('двушка'));
     routeUpdate($this->factory->text('двушка'));
     routeUpdate($this->factory->voice());
+    $this->travel(61)->seconds();
     routeUpdate($this->factory->voice());
 
     $soon = 'Радар скоро заработает. Мы включим уведомления о новых объявлениях в ближайшее время.';
@@ -502,4 +506,178 @@ it('ignores an update without a sender and a type it does not handle, without an
         ->and(RouterProbe::$calls)->toBe([])
         ->and(User::query()->count())->toBe(0)
         ->and($this->api->calls())->toBe([]);
+});
+
+final class RouterCommandFallback implements CommandHandler
+{
+    public function handle(BotContext $ctx, string $payload): array
+    {
+        RouterProbe::$calls[] = ['command_fallback', (string) ($ctx->update->command()['name'] ?? '')];
+
+        return [];
+    }
+}
+
+final class RouterMemberHandler implements MessageHandler
+{
+    public function handle(BotContext $ctx, IncomingUpdate $update): array
+    {
+        RouterProbe::$calls[] = ['member', $update->kind()->value];
+
+        return [];
+    }
+}
+
+it('stores an unusable language code as none, handles the update and sends nothing (F1)', function (): void {
+    $this->registry->message(UpdateKind::Text, RouterTextHandler::class);
+    $this->factory->fromUser(UpdateFactory::FIRST_USER_ID, str_repeat('x', 40));
+
+    expect(routeUpdate($this->factory->text('words')))->toBeNull();
+
+    expect(User::query()->sole()->language_code)->toBeNull()
+        ->and(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Done)
+        ->and(RouterProbe::$calls)->toBe([['text', 'text']])
+        ->and($this->api->calls())->toBe([]);
+});
+
+it('sends at most one failure notice per user in ten minutes (F1)', function (): void {
+    $this->freezeTime();
+    $this->registry->command('start', RouterStartHandler::class);
+
+    foreach (range(1, 5) as $i) {
+        $update = $this->factory->command('/start');
+        $this->factory->post($update)->assertOk();
+        $row = TelegramUpdate::query()->where('update_id', $update['update_id'])->sole();
+        app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+    }
+
+    expect($this->api->methods())->toBe(['sendMessage']);
+
+    $this->travel(601)->seconds();
+    $update = $this->factory->command('/start');
+    $this->factory->post($update)->assertOk();
+    $row = TelegramUpdate::query()->where('update_id', $update['update_id'])->sole();
+    app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+
+    expect($this->api->methods())->toBe(['sendMessage', 'sendMessage']);
+});
+
+it('caps the failure notices of a sender without a user by the chat', function (): void {
+    $this->freezeTime();
+    $this->registry->command('start', RouterStartHandler::class);
+
+    foreach (range(1, 3) as $i) {
+        $update = $this->factory->command('/start');
+        $this->factory->post($update)->assertOk();
+        $row = TelegramUpdate::query()->where('update_id', $update['update_id'])->sole();
+        app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+    }
+
+    expect(User::query()->count())->toBe(0)
+        ->and($this->api->methods())->toBe(['sendMessage']);
+});
+
+it('makes at most the silent limit of calls for a flood of buttons from a blocked user (F2)', function (): void {
+    $this->freezeTime();
+    $this->registry->command('start', RouterStartHandler::class);
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    AccessGrant::query()->create(['user_id' => $user->id, 'state' => AccessGrantState::Blocked]);
+
+    foreach (range(1, 150) as $i) {
+        routeUpdate($this->factory->callback('k1:nw'));
+    }
+
+    expect(count($this->api->calls()))->toBe(99)
+        ->and($this->api->methods())->each->toBe('answerCallbackQuery')
+        ->and(array_filter(answers($this->api), fn (array $call): bool => isset($call[1]['text'])))->toBe([]);
+});
+
+it('ignores an update sent by a bot: no user, no handler (F5)', function (): void {
+    $this->registry->command('start', RouterStartHandler::class)->messageFallback(RouterFallbackHandler::class);
+    $update = $this->factory->command('/start');
+    $update['message']['from']['is_bot'] = true;
+
+    expect(routeUpdate($update))->toBeNull()
+        ->and(User::query()->count())->toBe(0)
+        ->and(RouterProbe::$calls)->toBe([])
+        ->and($this->api->calls())->toBe([]);
+});
+
+it('answers bot.radar.soon instead of a radar-marked fallback while radars are off (F7)', function (): void {
+    config(['radar.creation_enabled' => false]);
+    $this->registry->commandFallback(RouterCommandFallback::class, radar: true)
+        ->messageFallback(RouterFallbackHandler::class, radar: true);
+
+    routeUpdate($this->factory->command('/whatever'));
+    routeUpdate($this->factory->photo());
+
+    expect(RouterProbe::$calls)->toBe([])
+        ->and(array_column(array_column($this->api->calls(), 1), 'text'))->toBe([
+            'Радар скоро заработает. Мы включим уведомления о новых объявлениях в ближайшее время.',
+            'Радар скоро заработает. Мы включим уведомления о новых объявлениях в ближайшее время.',
+        ]);
+
+    config(['radar.creation_enabled' => true]);
+    routeUpdate($this->factory->command('/whatever'));
+
+    expect(RouterProbe::$calls)->toBe([['command_fallback', 'whatever']]);
+});
+
+it('hands an unknown command to the command fallback (row 2)', function (): void {
+    $this->registry->command('start', RouterStartHandler::class)->commandFallback(RouterCommandFallback::class);
+
+    routeUpdate($this->factory->command('/settings', 'x'));
+
+    expect(RouterProbe::$calls)->toBe([['command_fallback', 'settings']])
+        ->and(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.command.unhandled'))->toBe([]);
+});
+
+it('hands a known user membership update to its handler, never to the message fallback (row 8)', function (): void {
+    $this->registry->messageFallback(RouterFallbackHandler::class);
+    User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+
+    routeUpdate($this->factory->myChatMember('kicked'));
+
+    expect(RouterProbe::$calls)->toBe([]);
+
+    $this->registry->message(UpdateKind::ChatMember, RouterMemberHandler::class);
+    routeUpdate($this->factory->myChatMember('member'));
+
+    expect(RouterProbe::$calls)->toBe([['member', 'chat_member']])
+        ->and($this->api->calls())->toBe([]);
+});
+
+it('sends no failure notice for a membership update', function (): void {
+    $this->registry->command('start', RouterStartHandler::class);
+    User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $update = $this->factory->myChatMember('member');
+    $this->factory->post($update)->assertOk();
+    $row = TelegramUpdate::query()->sole();
+
+    app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+
+    expect($this->api->calls())->toBe([]);
+});
+
+it('answers the button of an inline message silently, without the non-private handler', function (): void {
+    $this->registry->nonPrivate(RouterNonPrivateHandler::class);
+    $update = $this->factory->inlineCallback();
+
+    expect(routeUpdate($update))->toBeNull()
+        ->and(RouterProbe::$calls)->toBe([])
+        ->and(User::query()->count())->toBe(0)
+        ->and($this->api->calls())->toBe([['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]]]);
+});
+
+it('writes the support button label as plain text', function (): void {
+    Lang::get('bot.common.error', [], 'ru');
+    Lang::addLines(['bot.buttons.write_support' => 'Support & help'], 'ru');
+    $this->registry->command('start', RouterStartHandler::class);
+    $update = $this->factory->command('/start');
+    $this->factory->post($update)->assertOk();
+    $row = TelegramUpdate::query()->sole();
+
+    app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+
+    expect($this->api->calls()[0][1]['reply_markup']['inline_keyboard'][0][0]['text'])->toBe('Support & help');
 });

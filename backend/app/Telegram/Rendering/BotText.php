@@ -36,6 +36,17 @@ final class BotText
         return $line === null ? self::fullKey($key) : self::fill($line, $params);
     }
 
+    /**
+     * The text as plain text, for the places Telegram does not parse as HTML: a button label and the text of a toast or
+     * an alert (`answerCallbackQuery`). The same text as `get()`, with its entities decoded.
+     *
+     * @param  array<string, string|int|float|HtmlString>  $params
+     */
+    public static function plain(string $key, array $params = [], string $locale = 'ru'): string
+    {
+        return html_entity_decode(self::get($key, $params, $locale), ENT_QUOTES | ENT_HTML401, 'UTF-8');
+    }
+
     /** @param  array<string, string|int|float|HtmlString>  $params */
     public static function choice(string $key, int $count, array $params = [], string $locale = 'ru'): string
     {

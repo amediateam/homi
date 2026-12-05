@@ -5,7 +5,7 @@ namespace App\Enums\Telegram;
 /**
  * What a stored update is to the bot's router (WP-51): a command of this bot, plain text, a voice message, a shared
  * contact, a button press, a change of the bot's membership in a chat, any other message, or an update the bot does not
- * handle (no sender, or a type outside the router's list).
+ * handle (no sender, a bot as the sender, or a type outside the router's list).
  */
 enum UpdateKind: string
 {

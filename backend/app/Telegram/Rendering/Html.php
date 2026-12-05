@@ -12,7 +12,9 @@ use Illuminate\Support\HtmlString;
  *
  * `link()` builds `<a>` only for an `https` address without a user part on the allow-list — `t.me`, the Mini App's
  * host, the site's host — and shows anything else as plain text. `truncate()` counts what Telegram counts: the visible
- * text after the entities are parsed, in UTF-16 code units (4 096 for a text, 1 024 for a caption).
+ * text after the entities are parsed, in UTF-16 code units (4 096 for a text, 1 024 for a caption). Entities are
+ * HTML 4.01's — a quote in an address is `&quot;` or `&#039;` — since Telegram knows only `&lt;`, `&gt;`, `&amp;`,
+ * `&quot;` and numeric entities, never `&apos;`.
  */
 final class Html
 {
@@ -25,7 +27,7 @@ final class Html
     /** `&`, `<` and `>` as entities; quotes stay (they need escaping only inside an attribute). */
     public static function escape(string $text): string
     {
-        return htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+        return htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE | ENT_HTML401, 'UTF-8');
     }
 
     public static function raw(string $html): HtmlString
@@ -55,7 +57,7 @@ final class Html
             return new HtmlString(self::html($text));
         }
 
-        return new HtmlString('<a href="'.htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8').'">'.self::html($text).'</a>');
+        return new HtmlString('<a href="'.htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401, 'UTF-8').'">'.self::html($text).'</a>');
     }
 
     /** Whether `link()` would link the address. */

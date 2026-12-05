@@ -45,7 +45,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $isLocal = $this->app->environment('local');
 
         Telescope::filter(function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isTelegramIdQuery($entry)) {
                 return false;
             }
 
@@ -231,6 +231,18 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && (str_starts_with($command, 'owner:') || str_starts_with($command, 'requests:')),
             default => false,
         };
+    }
+
+    /**
+     * A query that names `telegram_user_id` (WP-51, security review F6): never kept, in any environment. The bot's router
+     * looks its actor up by the Telegram id on every update (and the sign-in on every launch), and the query watcher keeps
+     * the SQL with its bindings filled in, so the entry would hold the Telegram id.
+     */
+    private static function isTelegramIdQuery(IncomingEntry $entry): bool
+    {
+        return $entry->type === EntryType::QUERY
+            && is_string($sql = $entry->content['sql'] ?? null)
+            && preg_match('/(?<![A-Za-z0-9_])telegram_user_id(?![A-Za-z0-9_])/i', $sql) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

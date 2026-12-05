@@ -25,9 +25,10 @@ use Throwable;
 /**
  * The bot's update processor (WP-51), bound by `TelegramServiceProvider` in place of WP-50's null processor. For one
  * stored update: its kind (`Ignored` stops here); a chat other than a private one goes to the non-private handler, if
- * any, and no user is made; the actor (`UserResolver::fromBotUpdate()`; a membership update only finds a known user);
- * the access guard (a blocked user gets nothing but the silent answer of a callback); the per-user limits
- * (`UpdateLimits`); the dispatch to the registered handler, with the radar switch of DEC-51; and the callback guarantee
+ * any, and no user is made (a button of an inline message, which has no chat, is answered silently); the actor
+ * (`UserResolver::fromBotUpdate()`; a membership update only finds a known user); the per-user limits
+ * (`UpdateLimits`), counted for a blocked user too; the access guard (a blocked user gets nothing but the silent answer
+ * of a callback, and none from the 100th update of a minute); the dispatch to the registered handler, with the radar switch of DEC-51; and the callback guarantee
  * (one silent answer when nothing answered, never a second one).
  *
  * Part A of WP-51 ends without the callback codec, the conversation store and the responder: every callback is
@@ -40,6 +41,9 @@ use Throwable;
  */
 final class UpdateRouter implements UpdateProcessor
 {
+    /** The shortest time between two failure notices to one user or chat. */
+    public const int FAILURE_NOTICE_SECONDS = 600;
+
     public function __construct(
         private readonly HandlerRegistry $registry,
         private readonly UserResolver $users,
@@ -56,6 +60,12 @@ final class UpdateRouter implements UpdateProcessor
         $fromId = $incoming->fromId();
 
         if ($kind === UpdateKind::Ignored || $fromId === null) {
+            return;
+        }
+
+        if ($kind === UpdateKind::Callback && $incoming->chatType() === null) {
+            $this->answerQuery($incoming);
+
             return;
         }
 
@@ -85,20 +95,20 @@ final class UpdateRouter implements UpdateProcessor
             bot: $this->bot,
         );
 
+        $verdict = $kind === UpdateKind::ChatMember ? LimitVerdict::Pass : $this->limits->check($user, $kind, $row->id);
+
         if ($this->gate->isBlocked($user)) {
-            $this->answerSilently($ctx);
+            if ($verdict !== LimitVerdict::Silent) {
+                $this->answerSilently($ctx);
+            }
 
             return;
         }
 
-        if ($kind !== UpdateKind::ChatMember) {
-            $verdict = $this->limits->check($user, $kind, $row->id);
+        if ($verdict !== LimitVerdict::Pass) {
+            $this->dropped($ctx, $verdict);
 
-            if ($verdict !== LimitVerdict::Pass) {
-                $this->dropped($ctx, $verdict);
-
-                return;
-            }
+            return;
         }
 
         $this->dispatch($ctx, $kind);
@@ -108,7 +118,9 @@ final class UpdateRouter implements UpdateProcessor
     /**
      * The update failed for good: one `bot.common.error` to its private chat — a toast for a callback that can still be
      * answered, else a message with the support button when a support contact is configured. Nothing to a blocked user,
-     * to another chat, or while no handler is registered. Never throws.
+     * to another chat, for a membership update, or while no handler is registered; at most one notice per user (or,
+     * without a user, per chat) in `FAILURE_NOTICE_SECONDS`, so a sender whose updates keep failing is not flooded.
+     * Never throws.
      */
     public function failed(array $update, TelegramUpdate $row, Throwable $e): void
     {
@@ -117,7 +129,7 @@ final class UpdateRouter implements UpdateProcessor
             $fromId = $incoming->fromId();
             $chatId = $incoming->chatId();
 
-            if ($this->registry->isEmpty() || $incoming->kind() === UpdateKind::Ignored || $incoming->chatType() !== 'private' || $fromId === null || $chatId === null) {
+            if ($this->registry->isEmpty() || in_array($incoming->kind(), [UpdateKind::Ignored, UpdateKind::ChatMember], true) || $incoming->chatType() !== 'private' || $fromId === null || $chatId === null) {
                 return;
             }
 
@@ -127,13 +139,19 @@ final class UpdateRouter implements UpdateProcessor
                 return;
             }
 
+            $cap = $user !== null ? 'bot:failure_notice:user:'.$user->id : 'bot:failure_notice:chat:'.hash_hmac('sha256', (string) $chatId, (string) Config::get('app.key'));
+
+            if (! Cache::add($cap, 1, self::FAILURE_NOTICE_SECONDS)) {
+                return;
+            }
+
             $locale = $user !== null ? BotLocale::for($user, $incoming->languageCode()) : BotLocale::fromLanguageCode($incoming->languageCode());
             $text = BotText::get('common.error', [], $locale);
             $queryId = $incoming->callbackQueryId();
 
             if ($queryId !== null) {
                 try {
-                    $this->bot->answerCallbackQuery(['callback_query_id' => $queryId, 'text' => html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')]);
+                    $this->bot->answerCallbackQuery(['callback_query_id' => $queryId, 'text' => BotText::plain('common.error', [], $locale)]);
 
                     return;
                 } catch (QueryTooOld) {
@@ -146,7 +164,7 @@ final class UpdateRouter implements UpdateProcessor
                 'chat_id' => $chatId,
                 'text' => $text,
                 'parse_mode' => 'HTML',
-                'reply_markup' => $support === null ? null : ['inline_keyboard' => [[['text' => BotText::get('buttons.write_support', [], $locale), 'url' => $support]]]],
+                'reply_markup' => $support === null ? null : ['inline_keyboard' => [[['text' => BotText::plain('buttons.write_support', [], $locale), 'url' => $support]]]],
             ], fn (mixed $value): bool => $value !== null));
         } catch (Throwable $failure) {
             Log::warning('bot.failure_notice.not_sent', ['update_id' => $row->update_id, 'exception_class' => $failure::class]);
@@ -185,7 +203,7 @@ final class UpdateRouter implements UpdateProcessor
                 return;
             }
 
-            $fallback = $this->registry->commandFallbackClass();
+            $fallback = $this->registry->commandFallbackFor();
 
             if ($fallback === null) {
                 Log::info('bot.command.unhandled', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id]);
@@ -193,7 +211,13 @@ final class UpdateRouter implements UpdateProcessor
                 return;
             }
 
-            $this->run($ctx, $kind, $this->handler($fallback, CommandHandler::class)->handle($ctx, $command['payload']));
+            if ($this->radarClosed($fallback)) {
+                $this->radarSoon($ctx, $kind);
+
+                return;
+            }
+
+            $this->run($ctx, $kind, $this->handler($fallback['class'], CommandHandler::class)->handle($ctx, $command['payload']));
 
             return;
         }
@@ -212,11 +236,19 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
-        $fallback = $this->registry->messageFallbackClass();
+        $fallback = $this->registry->messageFallbackFor();
 
-        if ($fallback !== null && $kind !== UpdateKind::ChatMember) {
-            $this->run($ctx, $kind, $this->handler($fallback, MessageHandler::class)->handle($ctx, $ctx->update));
+        if ($fallback === null || $kind === UpdateKind::ChatMember) {
+            return;
         }
+
+        if ($this->radarClosed($fallback)) {
+            $this->radarSoon($ctx, $kind);
+
+            return;
+        }
+
+        $this->run($ctx, $kind, $this->handler($fallback['class'], MessageHandler::class)->handle($ctx, $ctx->update));
     }
 
     /**
@@ -230,10 +262,13 @@ final class UpdateRouter implements UpdateProcessor
         return $registration['radar'] && Config::get('radar.creation_enabled') !== true;
     }
 
-    /** One `bot.radar.soon` message instead of the handler; for a text, and for a voice, at most once a minute per user. */
+    /**
+     * One `bot.radar.soon` message instead of the handler; a text or a voice gets it at most once a minute per user (one
+     * window for both), a command and a callback every time.
+     */
     private function radarSoon(BotContext $ctx, UpdateKind $kind): void
     {
-        if (in_array($kind, [UpdateKind::Text, UpdateKind::Voice], true) && ! Cache::add("bot:{$ctx->user->id}:radar_soon:{$kind->value}", 1, 60)) {
+        if (in_array($kind, [UpdateKind::Text, UpdateKind::Voice], true) && ! Cache::add("bot:{$ctx->user->id}:radar_soon", 1, 60)) {
             return;
         }
 
@@ -248,15 +283,13 @@ final class UpdateRouter implements UpdateProcessor
         }
 
         if ($verdict === LimitVerdict::DropWithNotice && ! $this->registry->isEmpty()) {
-            $text = BotText::get('common.slow_down', [], $ctx->locale);
-
             if ($ctx->callbackQueryId !== null) {
-                $this->answer($ctx, html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $this->answer($ctx, BotText::plain('common.slow_down', [], $ctx->locale));
 
                 return;
             }
 
-            $this->send($ctx, $text);
+            $this->send($ctx, BotText::get('common.slow_down', [], $ctx->locale));
 
             return;
         }
@@ -283,6 +316,24 @@ final class UpdateRouter implements UpdateProcessor
             $this->bot->sendMessage(['chat_id' => $ctx->chatId, 'text' => $html, 'parse_mode' => 'HTML']);
         } catch (Throwable $failure) {
             Log::warning('bot.notice.not_sent', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id, 'exception_class' => $failure::class]);
+        }
+    }
+
+    /** The silent answer of a button on an inline message: it has no chat, so no user is made and no handler runs. */
+    private function answerQuery(IncomingUpdate $incoming): void
+    {
+        $queryId = $incoming->callbackQueryId();
+
+        if ($queryId === null) {
+            return;
+        }
+
+        try {
+            $this->bot->answerCallbackQuery(['callback_query_id' => $queryId]);
+        } catch (QueryTooOld) {
+            return;
+        } catch (Throwable $failure) {
+            Log::warning('bot.answer.not_sent', ['update_id' => $incoming->updateId(), 'exception_class' => $failure::class]);
         }
     }
 

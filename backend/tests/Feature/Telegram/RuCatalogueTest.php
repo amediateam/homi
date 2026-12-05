@@ -75,7 +75,9 @@ it('renders every button label as the legacy label, and the decided ones in thei
         }
     }
 
-    expect($this->map['decided'])->toBe(['BTN-016'])
+    expect(BotText::get('wizard.area.hint_city', ['city' => 'Фергана'], 'ru'))->toContain('«Фергана целиком»')
+        ->and(BotText::get('wizard.area.hint_region', [], 'ru'))->toContain('«Ташкентская область целиком»')
+        ->and(BotText::get('wizard.area.hint_tashkent', [], 'ru'))->toContain('«Ташкент целиком»')
         ->and(BotText::get('wizard.area.whole_city', ['city' => 'Фергана'], 'ru'))->toBe('Фергана целиком')
         ->and(BotText::get('summary.place_whole', ['city' => 'Фергана'], 'ru'))->toBe('📍 Фергана целиком')
         ->and(BotText::get('stale.alert', [], 'ru'))->toBe('Форма устарела — начните заново: /new')
@@ -100,5 +102,30 @@ it('marks exactly the eight never-observed texts as specification, each with its
 it('keeps tags out of the catalogue', function (): void {
     foreach ($this->ru as $key => $value) {
         expect(str_contains($value, '<'))->toBeFalse($key);
+    }
+});
+
+it('marks in the oracle exactly the ids txt-keys.json lists as decided, none of them with a removed label', function (): void {
+    $marked = [];
+
+    foreach ($this->oracle['texts'] as $id => $entry) {
+        if (isset($entry['decided'])) {
+            $marked[] = $id;
+        }
+    }
+
+    foreach ($this->oracle['buttons'] as $id => $samples) {
+        if (array_filter($samples, fn (array $sample): bool => isset($sample['decided'])) !== []) {
+            $marked[] = $id;
+        }
+    }
+
+    expect($marked)->toEqualCanonicalizing($this->map['decided'])
+        ->and($this->map['decided'])->not->toBe([]);
+
+    foreach ($this->map['decided'] as $id) {
+        foreach ($this->map['texts'][$id] ?? $this->map['buttons'][$id] as $key) {
+            expect(preg_match('/«(Весь|Вся|Всё) /u', $this->ru[$key]))->toBe(0, $key);
+        }
     }
 });

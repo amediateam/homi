@@ -4,8 +4,11 @@
 
 return [
     'title' => 'kvadro² · поиск жилья',
-    'support' => 'Пишите @KvadroSupportBot',
+    'cyrillic' => 'Бот Квадро',
+    'support' => 'Пишите @KvadroExampleBot',
     'link' => 'https://t.me/x',
     'brand' => 'Открыть HOMI',
-    'clean' => 'Сохранил ✅',
+    'address' => 'Подробнее: https://example.org/rules',
+    'domain' => 'Сайт example.uz',
+    'clean' => 'Сохранил ✅ — 2.5 км, Ц-4, 19-й квартал',
 ];

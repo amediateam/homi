@@ -3,6 +3,7 @@
 namespace App\Telegram\Updates;
 
 use App\Enums\Telegram\UpdateKind;
+use App\Services\Identity\TelegramInitDataVerifier;
 
 /**
  * The router's read-only view of one stored update (WP-51): the update as the ledger stored it, redacted by
@@ -13,6 +14,9 @@ use App\Enums\Telegram\UpdateKind;
  * A command is the whole start of a message text: `/` and 1 to 32 characters of `[a-z_]`, then the end, whitespace, or
  * `@` and this bot's username (compared without case). Another bot's username, any other character in the name
  * (`/start2`, a Cyrillic look-alike, upper case) or a command only inside the text make the message plain text.
+ *
+ * An update sent by a bot (`from.is_bot`) is `Ignored`, and the language tag is read by the initData verifier's rule
+ * (`TelegramInitDataVerifier::languageCodeOf()`), so no value longer than `users.language_code` reaches the database.
  */
 final class IncomingUpdate
 {
@@ -32,7 +36,7 @@ final class IncomingUpdate
 
     public function kind(): UpdateKind
     {
-        if ($this->fromId() === null) {
+        if ($this->fromId() === null || ($this->from()['is_bot'] ?? false) === true) {
             return UpdateKind::Ignored;
         }
 
@@ -92,11 +96,10 @@ final class IncomingUpdate
         return is_int($id) ? $id : null;
     }
 
+    /** The sender's language tag by the rule of the initData verifier (at most eight characters), else null. */
     public function languageCode(): ?string
     {
-        $code = $this->from()['language_code'] ?? null;
-
-        return is_string($code) && $code !== '' ? $code : null;
+        return TelegramInitDataVerifier::languageCodeOf($this->from()['language_code'] ?? null);
     }
 
     public function isPremium(): bool

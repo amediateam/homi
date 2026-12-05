@@ -125,3 +125,26 @@ it('has no command in a caption, a voice or a callback', function (): void {
     expect(incoming((new UpdateFactory)->photo('/start'))->command())->toBeNull()
         ->and(incoming((new UpdateFactory)->callback('/start'))->command())->toBeNull();
 });
+
+it('takes the language code by the rule of the initData verifier, else none', function (string $code, ?string $expected): void {
+    expect(incoming((new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, $code)->text('x'))->languageCode())->toBe($expected);
+})->with([
+    'plain' => ['uz', 'uz'],
+    'with a region' => ['pt-BR', 'pt-BR'],
+    'eight characters' => ['en-GB123', 'en-GB123'],
+    'nine characters' => ['en-GB1234', null],
+    'oversized' => [str_repeat('x', 40), null],
+    'Cyrillic' => ['ру', null],
+    'a space' => ['ru RU', null],
+    'empty' => ['', null],
+]);
+
+it('ignores an update sent by a bot', function (): void {
+    $update = (new UpdateFactory)->command('/start');
+    $update['message']['from']['is_bot'] = true;
+    $callback = (new UpdateFactory)->callback('k1:nw');
+    $callback['callback_query']['from']['is_bot'] = true;
+
+    expect(incoming($update)->kind())->toBe(UpdateKind::Ignored)
+        ->and(incoming($callback)->kind())->toBe(UpdateKind::Ignored);
+});
