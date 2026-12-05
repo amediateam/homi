@@ -209,6 +209,14 @@ it('makes no user and sends nothing for a group message, and hands it to the non
         ->and($this->api->calls())->toBe([]);
 });
 
+it('answers a button pressed in a group silently while no non-private handler is registered', function (): void {
+    $update = $this->factory->inGroup()->callback();
+
+    expect(routeUpdate($update))->toBeNull()
+        ->and(User::query()->count())->toBe(0)
+        ->and($this->api->calls())->toBe([['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]]]);
+});
+
 it('makes no user for a membership update of an unknown user, and none for an inline button', function (): void {
     $inline = $this->factory->inlineCallback();
 
@@ -575,6 +583,26 @@ it('caps the failure notices of a sender without a user by the chat', function (
 
     expect(User::query()->count())->toBe(0)
         ->and($this->api->methods())->toBe(['sendMessage']);
+});
+
+it('keeps the cap of a chat when its user row appears inside the window', function (): void {
+    $this->freezeTime();
+    $this->registry->command('start', RouterStartHandler::class);
+
+    $update = $this->factory->command('/start');
+    $this->factory->post($update)->assertOk();
+    $row = TelegramUpdate::query()->where('update_id', $update['update_id'])->sole();
+    User::query()->delete();
+    app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+
+    User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $this->travel(60)->seconds();
+    $update = $this->factory->command('/start');
+    $this->factory->post($update)->assertOk();
+    $row = TelegramUpdate::query()->where('update_id', $update['update_id'])->sole();
+    app(UpdateProcessor::class)->failed($row->payload, $row, new RuntimeException('x'));
+
+    expect($this->api->methods())->toBe(['sendMessage']);
 });
 
 it('makes at most the silent limit of calls for a flood of buttons from a blocked user (F2)', function (): void {

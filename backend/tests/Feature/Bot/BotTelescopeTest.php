@@ -43,3 +43,13 @@ it('still keeps other queries', function (string $sql): void {
     ['select * from "users" where "id" = 5'],
     ['select "not_telegram_user_id_x" from "t"'],
 ]);
+
+it('keeps no exception whose message names the Telegram id, and still keeps other exceptions', function (string $message, bool $kept): void {
+    config(['telescope.record_all' => true]);
+    $entry = IncomingEntry::make(['class' => 'Illuminate\\Database\\QueryException', 'message' => $message, 'file' => 'x.php', 'line' => 1])->type(EntryType::EXCEPTION);
+
+    expect(botTelescopeKeeps($entry))->toBe($kept);
+})->with([
+    'insert into users' => ['SQLSTATE[22001]: value too long (Connection: pgsql, SQL: insert into "users" ("telegram_user_id") values (279058398))', false],
+    'another failure' => ['SQLSTATE[23505]: duplicate key (SQL: insert into "radars" ("user_id") values (5))', true],
+]);

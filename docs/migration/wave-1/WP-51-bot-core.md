@@ -848,12 +848,13 @@ Steps 2–10, with these differences and readings:
   a sender with `is_bot` makes the update `Ignored`; a `language_code` that fails the initData rule
   (`TelegramInitDataVerifier::languageCodeOf()`) is stored as null. A button of an inline message (no chat) is
   answered silently and makes no user. The failure notice goes to an unknown but not blocked sender, in the update's
-  language, at most once per chat in ten minutes (the key is the user id, else an HMAC of the chat id), and never for
-  a membership update.
+  language, at most once per chat in ten minutes (the key is an HMAC of the chat id under `app.key`, so it does not
+  change when the user row appears), and never for a membership update.
 - **Order of steps 4 and 5.** The limits are counted before the block check, so a blocked user's flood is limited
   too: a blocked user's button gets a silent answer, and from the 100th update of a minute nothing at all (limit
   table rows 3 and 4).
-- **Telescope** keeps no query that binds `telegram_user_id` (`TelescopeServiceProvider::isTelegramIdQuery()`).
+- **Telescope** keeps no query and no exception that names `telegram_user_id`
+  (`TelescopeServiceProvider::isTelegramIdQuery()`).
 - **Escaping.** `Html` writes `ENT_HTML401` entities (`'` → `&#039;`), the only named ones Telegram's HTML mode
   knows besides `&lt; &gt; &amp; &quot;`. Labels and toasts are decoded through `BotText::plain()`.
 - **Fallbacks** carry the `radar` flag too, so DEC-51's switch covers them.
@@ -871,8 +872,9 @@ Steps 2–10, with these differences and readings:
   hints of TXT-BOT-016 and TXT-BOT-017 (their captured «Весь :city» is LB-BOT-009 itself): both are `decided` in
   `txt-keys.json`. `txt-keys.json` has a `handlers` key; the Uzbek `profile.description` is exempt from the draft
   list as captured.
-- **Contracts.** `NonPrivateHandler` (groups, channels, a callback without a private chat) is a contract the spec
-  does not name; WP-52 implements it.
+- **Contracts.** `NonPrivateHandler` (a message, command or button from a group or supergroup) is a contract the spec
+  does not name; WP-52 implements it. While none is registered a group's button is answered silently. A channel post
+  is not read (`Ignored`); a button of an inline message (no chat) is answered silently and never reaches it.
 - **Deferred to part B.** Callback dispatch (dispatch rows 3–5, the callback half of router cases 16 and 17),
   `HandlerRegistry::input()` and `BotContext::conversation()` need the codec and the conversation store of steps
   13–14; until then a callback is answered silently and dispatched nowhere.
@@ -887,6 +889,7 @@ Steps 2–10, with these differences and readings:
   2. WP-56 with the product owner, a release gate: `privacy.text` is the legacy text word for word, including
      PostHog on EU servers and 180- and 90-day retention; it must describe what HOMI processes (cross-border transfer
      under ЗРУ-547 needs a basis).
-  3. WP-52: updates from groups and channels reach `NonPrivateHandler` before any actor or limit; its handler limits
-     per chat (hashed) and per bot.
+  3. WP-52: group updates reach `NonPrivateHandler` before any actor or limit; its handler limits per chat (hashed)
+     and per bot, and answers every button it is given. A group's anonymous admin writes as `GroupAnonymousBot`
+     (`is_bot`), so those updates are `Ignored` before it; channel posts are not read at all.
   4. The proofreader: the Uzbek and English drafts of `translation-status.json`.

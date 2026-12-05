@@ -139,7 +139,9 @@ final class UpdateRouter implements UpdateProcessor
                 return;
             }
 
-            $cap = $user !== null ? 'bot:failure_notice:user:'.$user->id : 'bot:failure_notice:chat:'.hash_hmac('sha256', (string) $chatId, (string) Config::get('app.key'));
+            // Keyed by the chat alone: a key that switched from the chat to the user once the user row appeared
+            // would let a second notice through inside the window.
+            $cap = 'bot:failure_notice:chat:'.hash_hmac('sha256', (string) $chatId, (string) Config::get('app.key'));
 
             if (! Cache::add($cap, 1, self::FAILURE_NOTICE_SECONDS)) {
                 return;
@@ -177,6 +179,13 @@ final class UpdateRouter implements UpdateProcessor
 
         if ($class !== null) {
             $this->handler($class, NonPrivateHandler::class)->handle($incoming, $this->bot);
+
+            return;
+        }
+
+        // No handler for groups yet: a button pressed there is still answered, so its spinner stops.
+        if ($incoming->kind() === UpdateKind::Callback) {
+            $this->answerQuery($incoming);
         }
     }
 
