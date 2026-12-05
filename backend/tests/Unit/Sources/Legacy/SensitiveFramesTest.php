@@ -1,6 +1,5 @@
 <?php
 
-use App\Exceptions\TelegramException;
 use App\Http\Controllers\Pages\CallPageController;
 use App\Services\Listings\AuthorKey;
 use App\Services\Listings\CallLink;
@@ -18,7 +17,9 @@ use App\Services\Sources\Legacy\LegacyContact;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Telegram\PreparedShare;
 use App\Services\Telegram\ShareService;
-use App\Services\Telegram\TelegramClient;
+use App\Telegram\Client\TelegramBot;
+use App\Telegram\Client\TelegramClient;
+use App\Telegram\Client\TelegramException;
 
 /*
  * WP-42 (DEC-52, brief rule 6; review of `ec369f2`, point 3): every frame that takes a raw legacy card, item, event,
@@ -71,7 +72,7 @@ function sensitiveFrameClasses(): array
         LegacyContact::class, ContactService::class, ContactDisclosure::class, CallLinkService::class, CallLink::class,
         CallLinkClaims::class, CallPageController::class, TranslationService::class, TelegramClient::class,
         TelegramException::class, ShareService::class, PreparedShare::class, ListingTranslation::class,
-        AuthorLabel::class, BlockedAuthorService::class,
+        AuthorLabel::class, BlockedAuthorService::class, TelegramBot::class,
     ];
 
     return $classes;

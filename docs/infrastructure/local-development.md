@@ -65,8 +65,8 @@ Version pins (`.node-version`, `packageManager`, composer platform, PHP extensio
 | Next dev server port in use | `make dev-stop` frees the ports; otherwise `lsof -nP -iTCP:3001` |
 | A Playwright spec waits for `data-session="ready"`, or the local API answers `429` or `500` | the shared local API met its rate limit (KI-32) or cannot reach its database; run the spec with `scripts/dev/e2e-local.sh`, which starts its own API on SQLite |
 | HMR not working through nginx | the app host must be listed in `allowedDevOrigins` in that app's `next.config.ts` |
-| Telegram webhook tests | `.loc` is unreachable from Telegram; expose `hook.homi.loc` through an HTTPS tunnel and register the **dev** bot only |
+| Telegram webhook tests | `.loc` is unreachable from Telegram; expose `hook.homi.loc` through an HTTPS tunnel and register the **dev** bot only, with `php artisan telegram:webhook set` ([telegram-webhook.md](telegram-webhook.md)) |
 
 ## Not covered here
 
-Staging/production (`docs/infrastructure/environments.md`, Phase 3/6), the CDN and webhook internals (`cdn.md`, `telegram-webhook.md`, Phase 3), Docker (not used — both developers run macOS with Homebrew).
+Staging/production (`docs/infrastructure/environments.md`, Phase 3/6), the CDN and webhook internals (`cdn.md`, [`telegram-webhook.md`](telegram-webhook.md)), Docker (not used — both developers run macOS with Homebrew).

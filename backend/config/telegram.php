@@ -14,6 +14,11 @@
 
 $webhookUrl = env('TELEGRAM_WEBHOOK_URL');
 $webhookHost = is_string($webhookUrl) ? parse_url(trim($webhookUrl), PHP_URL_HOST) : null;
+$maxConnections = env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS');
+$maxConnections = is_string($maxConnections)
+    ? filter_var($maxConnections, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]])
+    : false;
+$maxConnections = is_int($maxConnections) ? $maxConnections : 40;
 
 return [
 
@@ -48,7 +53,9 @@ return [
         'secret_previous' => env('TELEGRAM_WEBHOOK_SECRET_PREVIOUS'),
         'secret_rotated_at' => env('TELEGRAM_WEBHOOK_SECRET_ROTATED_AT'),
         'secret_rotation_window' => 300,
-        'max_connections' => (int) env('TELEGRAM_WEBHOOK_MAX_CONNECTIONS', 40),
+        // The `max_connections` of `setWebhook`: 1 to 100 (the Bot API's range); blank, not a whole number or outside it
+        // means Telegram's default, 40.
+        'max_connections' => $maxConnections,
         // The update types the bot subscribes to with `setWebhook`; the ledger ignores any other type (SEC-030).
         'allowed_updates' => [
             'message',
@@ -70,12 +77,19 @@ return [
         // A bare origin (WP-43, `TelegramClient`): `https` (plain `http` only in local and testing), a host and an
         // optional port, no user, path, query or fragment; anything else fails closed before the token is sent.
         'base_url' => env('TELEGRAM_API_BASE_URL', 'https://api.telegram.org'),
+        // One request's timeout; the client never lets it exceed `retry_budget`.
         'timeout' => (int) env('TELEGRAM_HTTP_TIMEOUT', 15),
         'connect_timeout' => (int) env('TELEGRAM_HTTP_CONNECT_TIMEOUT', 5),
-        // Attempts after the first, on a connection error or a 5xx only (never on a 429).
+        // Attempts after the first: on a connection error or a 5xx for a method safe to repeat (`TelegramClient::
+        // repeatable()`), on a 429 for any method when its wait fits; always within `retry_budget`.
         'retries' => 2,
-        // The longest `retry_after` of a 429 an interactive reply waits for; bulk senders release their job instead.
+        // The longest `retry_after` of a 429 the client (and an interactive reply) waits for; bulk senders send once and
+        // release their job instead.
         'max_retry_after' => 5,
+        // Seconds a call may take with its retries: a retry happens only when the time so far, its wait and a whole
+        // request timeout fit, so a call ends within the 25 s of a job. 22 lets a 429 of 5 s be waited out after a
+        // first attempt of up to 2 s (2 + 5 + 15).
+        'retry_budget' => 22,
     ],
 
     'queue' => 'telegram',
@@ -99,5 +113,12 @@ return [
     // The pepper of `PhoneHmac` (WP-50, SEC-REQ-036): a shared contact's number is stored only as its HMAC-SHA-256 with
     // this value. At least 32 bytes, its own per environment; blank or shorter refuses every update (5xx).
     'phone_hmac_pepper' => env('PHONE_HMAC_PEPPER'),
+
+    // The bot's counters and gauges (WP-50, KV-TG-059): `redis` keeps one hash per metric, `ops:metrics:<metric>` on
+    // the default connection, for the endpoint of WP-70 and the checks of `homi-metrics`; `array` keeps them in memory
+    // and is the driver of the test runs. No env name: the driver follows APP_ENV.
+    'metrics' => [
+        'driver' => env('APP_ENV') === 'testing' ? 'array' : 'redis',
+    ],
 
 ];

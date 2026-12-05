@@ -4,12 +4,12 @@ use App\Enums\SourceDriver;
 use App\Exceptions\Listings\ShareFailed;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
-use App\Exceptions\TelegramException;
 use App\Models\User;
 use App\Services\Sources\Legacy\LegacyFakeServer;
 use App\Services\Sources\SourceContext;
 use App\Services\Telegram\ShareService;
-use App\Services\Telegram\TelegramClient;
+use App\Telegram\Client\TelegramClient;
+use App\Telegram\Client\TelegramException;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
@@ -44,7 +44,9 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
     Sleep::fake();
     Date::setTestNow('2026-11-27 09:00:00');
-    config(['telegram.bot.token' => SHARE_TOKEN, 'telegram.bot.username' => SHARE_BOT]);
+    // The tests that call the client directly expect one request per call (WP-50: the client retries a 5xx and a
+    // connection error `telegram.http.retries` times; the share itself always sends once).
+    config(['telegram.bot.token' => SHARE_TOKEN, 'telegram.bot.username' => SHARE_BOT, 'telegram.http.retries' => 0]);
     $this->user = User::factory()->telegram()->create();
     $this->botAnswers = new ArrayObject;
 });
@@ -244,6 +246,18 @@ it('fails with share_failed, once and without a retry, for every Bot API error a
     'not JSON' => [fn (): PromiseInterface => Factory::response('<html>Bad gateway</html>', 502)],
     'ok without an id' => [fn (): PromiseInterface => Factory::response(['ok' => true, 'result' => ['expiration_date' => 1795132800]])],
     'ok with a result that is no object' => [fn (): PromiseInterface => Factory::response(['ok' => true, 'result' => true])],
+]);
+
+it('sends the share once even when the client is configured to retry a 5xx or a connection error', function (Closure $answer): void {
+    config(['telegram.http.retries' => 2]);
+    $this->botAnswers[] = $answer;
+    fakeBotApi();
+
+    expect(fn () => shareFor($this->user, 100012))->toThrow(ShareFailed::class)
+        ->and(botRequests())->toHaveCount(1);
+})->with([
+    '500' => [fn (): PromiseInterface => Factory::response(['ok' => false, 'error_code' => 500, 'description' => 'Internal Server Error'], 500)],
+    'a timeout' => [fn (Request $request): PromiseInterface => (Http::failedConnection('cURL error 28: timed out'))($request)],
 ]);
 
 it('fails closed without a request: no usable token, no bot username, a caller without a Telegram id', function (Closure $arrange): void {
@@ -490,7 +504,7 @@ it('keeps the bot token, the Telegram id and the text out of the arguments of ev
 })->with([
     'a description that quotes the token' => [fn () => test()->botAnswers[] = fn (): PromiseInterface => Factory::response(['ok' => false, 'error_code' => 401, 'description' => 'Unauthorized: bot'.SHARE_TOKEN], 401), true],
     'an answer that is no Bot API object' => [fn () => test()->botAnswers[] = fn (): PromiseInterface => Factory::response('<html>'.SHARE_TOKEN.'</html>', 502), true],
-    'a result that is no object' => [fn () => test()->botAnswers[] = fn (): PromiseInterface => Factory::response(['ok' => true, 'result' => SHARE_TOKEN]), true],
+    'an ok answer without a result' => [fn () => test()->botAnswers[] = fn (): PromiseInterface => Factory::response(['ok' => true, 'echo' => SHARE_TOKEN]), true],
     'a connection error that quotes the address' => [fn () => test()->botAnswers[] = fn (): never => throw new ConnectionException('cURL error 7: https://api.telegram.org/bot'.SHARE_TOKEN.'/getMe'), false],
     'another exception that quotes the address' => [fn () => test()->botAnswers[] = fn (): never => throw new InvalidArgumentException('Unable to parse URI: https://api.telegram.org/bot'.SHARE_TOKEN.'/getMe'), false],
     'a malformed token' => [fn () => config(['telegram.bot.token' => SHARE_TOKEN.'/../getMe']), false],

@@ -75,3 +75,8 @@ Schedule::command('model:prune', ['--model' => [TelegramUpdate::class]])->dailyA
 // arrived — no job of theirs can still run — become `failed` and lose their text (telegram:close-abandoned). Its overlap
 // mutex expires after 10 minutes.
 Schedule::command('telegram:close-abandoned')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+
+// The bot's health (WP-50, KV-TG-059): every five minutes on staging and production, on one server, telegram:health
+// checks the token, the webhook and the ledger with read-only calls (getMe, getWebhookInfo), sets its gauges in
+// ops:metrics:* and logs telegram.health.failed at error when a check fails. Its overlap mutex expires after 10 minutes.
+Schedule::command('telegram:health')->everyFiveMinutes()->environments(['staging', 'production'])->withoutOverlapping(10)->onOneServer();

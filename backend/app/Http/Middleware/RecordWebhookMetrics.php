@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\Telegram\Metrics\BotMetrics;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/**
+ * Counts every answer of the webhook routes by status (WP-50, KV-TG-059): `webhook_requests_total{status}`. The
+ * outermost middleware of the `hooks` group, so the limiter's `429`, the secret's `403`, the body limits' `413` and
+ * `415`, the controller's `200` and `400` and a ledger's `5xx` are all counted; the route pipeline renders an
+ * exception into its response before this middleware sees it, and one that escapes anyway is counted as `500` and
+ * rethrown. The only label is the status code: never a chat, a user or an address.
+ */
+class RecordWebhookMetrics
+{
+    public function __construct(private readonly BotMetrics $metrics) {}
+
+    /**
+     * @param  Closure(Request): (Response)  $next
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        try {
+            $response = $next($request);
+        } catch (Throwable $e) {
+            $this->metrics->increment('webhook_requests_total', ['status' => '500']);
+
+            throw $e;
+        }
+
+        $this->metrics->increment('webhook_requests_total', ['status' => (string) $response->getStatusCode()]);
+
+        return $response;
+    }
+}
