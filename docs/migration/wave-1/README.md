@@ -183,7 +183,7 @@ its row is its place in the queue.
 | Package | Title | Depends on | Status |
 | ------- | ----- | ---------- | ------ |
 | [WP-50](WP-50-bot-webhook-client.md) | Webhook, update ledger, Bot API client | WP-40, WP-43 | WAITING (env keys #168, part A #169 and part B #170 merged; production track: migrations, keys, scheduler, `setWebhook`, staging check) |
-| [WP-51](WP-51-bot-core.md) | Router, locale, texts, reply conventions, callbacks, state, assets | WP-50 | TODO |
+| [WP-51](WP-51-bot-core.md) | Router, locale, texts, reply conventions, callbacks, state, assets | WP-50 | IN PROGRESS (env keys merged in #171; part A in PR 1; part B next) |
 | [WP-52](WP-52-bot-start-commands.md) | Start, commands, language, reachability | WP-51 | TODO |
 | [WP-53](WP-53-bot-cards.md) | Listing cards and card actions | WP-52, WP-42, WP-43, WP-44, WP-45 | TODO |
 | [WP-54](WP-54-bot-radar-wizard.md) | Radar wizard | WP-53, WP-45 | TODO |

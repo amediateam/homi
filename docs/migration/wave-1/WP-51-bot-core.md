@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS (env keys merged in #171; part A in PR 1; part B next) |
 | Depends on | WP-50 |
 | Size | about 5 000 changed lines, L; a third of it is catalogue text and fixtures. Above the 3 000-line guide: ship as two PRs, part A = steps 1–10 (router, actor, limits, locale, text helpers, brand layer, catalogues, key map), part B = steps 11–19 (replies, keyboards, callback codec, conversation store, assets, conversation runner). The bot stays silent after either part |
 | Behaviour reference | `04` §1 (rows "Stickers", "Avatar"), §2 (BOT-009, BOT-010, BOT-023, BOT-026), §3 preamble and §3.17, §4.1 (labels), §4.2 (all 88 texts), §4.3, §7, §8 (BR-BOT-001 … BR-BOT-005, BR-BOT-008 … BR-BOT-011, BR-BOT-015, BR-BOT-016, BR-BOT-076, BR-BOT-085, BR-BOT-087), §9.1 (LB-BOT-009 … LB-BOT-013); `16` §4.2–§4.4 (SEC-REQ-010, SEC-REQ-011, SEC-REQ-014, SEC-REQ-019, SEC-REQ-020, SEC-REQ-036); `.ai/agents/telegram-bot-engineer.md` rules 5, 7, 10, 12, 13; task files KV-TG-006 … KV-TG-013, KV-QA-007, KV-QA-009 |
@@ -830,6 +830,33 @@ time in WP-52 and WP-54, whose checklists repeat it; here it is proven by the co
       0; a message sent to the bot creates one user row with the right locale and no name, the ledger row ends
       `done`, and the bot sends nothing.
 
+## As built (part A)
+
+Steps 2–10, with these differences and readings:
+
+- **Block check.** The router asks `AccessGate::isBlocked()` (new) instead of `decide()`: `decide()` answers
+  `paused` before it looks at the block and writes a seat in open mode, neither of which the bot may do.
+  `AccessGate.php` is not in the Changed list of Files.
+- **Silent while empty.** With no handler registered (all of part A), the router sends no `slow_down` and no failure
+  notice; it still answers a callback query silently, and still creates the `users` and `user_settings` rows of a
+  first contact and its limiter keys. Replies a handler returns are dropped with one warning until the `Responder`
+  of part B exists; the router's own sends do not raise `ChatUnreachable` before step 11.
+- **Actor.** A membership update never creates a user and is exempt from the limits; a group update makes no user.
+  The failure notice goes to an unknown but not blocked sender, in the update's language.
+- **Limits.** The verdict is kept per ledger row for an hour, so a job's retry is not counted twice; the
+  `radar.soon` once-a-minute notice is kept per kind (text and voice each get it once). The radar switch is on only
+  when the config value is exactly `true`.
+- **Metric.** With the router bound, `telegram_updates_processed_total` reads `done` where WP-50's null processor
+  read `ignored`.
+- **Brand words.** `BrandWordsTest` allows a named list only: `call.brand` and `share.untitled` in the three
+  languages, and the `@username` forms of the Russian privacy text. `privacy.text` has an `:email` placeholder that
+  the brand layer does not fill yet.
+- **Catalogues.** The fixtures under `tests/Fixtures/Bot/` were generated from the audit and the `tb` lines, not
+  from the catalogue. Drafts: 276 Uzbek and 260 English keys (`translation-status.json`). The hints of TXT-BOT-016 and
+  TXT-BOT-017 keep «Весь …» as captured.
+
 ## Handoff
 
-Empty — nobody has started this package.
+- 2026-12-05, development track: env keys merged (#171); part A built (PR 1) by a subagent, checked by the
+  integrator on the rebased head. Part B (steps 11–19) is next. Open for the product owner: the support username
+  (`TELEGRAM_SUPPORT_USERNAME`), the contact e-mail of `privacy.text`, and the proofreader's pass over the drafts.
