@@ -1,0 +1,173 @@
+{
+    "texts": {
+        "TXT-BOT-001": {
+            "samples": [
+                {
+                    "parts": [
+                        {
+                            "key": "bot.profile.description"
+                        }
+                    ],
+                    "text": "🇷🇺 RU · Жильё из Telegram-каналов Узбекистана: без повторов, с картой и радаром.\n\n🇺🇿 UZ · Telegram-kanallardan uy-joy: takrorlarsiz, xarita va radar bilan.\n\n🇬🇧 EN · Homes from Uzbekistan's Telegram channels in one feed: no duplicates, with a map and a radar for new ones.\n\nНажмите «Запустить» · «Boshlash»ni bosing · Tap “Start”\n\n💬 @homi_support_test\n🌐 homi.test"
+                }
+            ]
+        },
+        "TXT-BOT-074": {
+            "samples": [
+                {
+                    "parts": [
+                        {
+                            "key": "bot.settings.panel.title"
+                        },
+                        {
+                            "text": "\n\n"
+                        },
+                        {
+                            "key": "bot.settings.panel.quiet",
+                            "params": {
+                                "value": {
+                                    "key": "bot.settings.panel.quiet_off"
+                                }
+                            }
+                        },
+                        {
+                            "text": "\n\n"
+                        },
+                        {
+                            "key": "bot.settings.panel.digest",
+                            "params": {
+                                "value": "09:00, 19:00"
+                            }
+                        },
+                        {
+                            "text": "\n\n"
+                        },
+                        {
+                            "key": "bot.settings.panel.language",
+                            "params": {
+                                "value": {
+                                    "key": "bot.buttons.lang_uz"
+                                }
+                            }
+                        },
+                        {
+                            "text": "\n\n"
+                        },
+                        {
+                            "key": "bot.settings.panel.currency",
+                            "params": {
+                                "value": {
+                                    "key": "bot.settings.currency.usd"
+                                }
+                            }
+                        },
+                        {
+                            "text": "\n\n"
+                        },
+                        {
+                            "key": "bot.settings.panel.news",
+                            "params": {
+                                "value": {
+                                    "key": "bot.settings.news.on"
+                                }
+                            }
+                        },
+                        {
+                            "text": "\n\n"
+                        },
+                        {
+                            "key": "bot.settings.panel.timezone"
+                        }
+                    ],
+                    "text": "⚙️ Sozlamalar\n\n🌙 Sokin soatlar: oʻch. Bu vaqtda kartochkalar kelmaydi; tunda chiqqanlarning hammasi ertalab bitta toʻplamda keladi.\n\n📬 Toʻplamlar: 09:00, 19:00 — «toʻplam» rejimidagi radarlar uchun (/subs → radar).\n\n🌐 Til: 🇺🇿 Oʻzbekcha\n\n💱 Valyuta: Dollar, $\n\n📰 Xizmat yangiliklari: Yuborish\n\nVaqt — Asia/Tashkent vaqti bilan."
+                }
+            ]
+        },
+        "TXT-BOT-075": {
+            "samples": [
+                {
+                    "parts": [
+                        {
+                            "key": "bot.toasts.saved"
+                        }
+                    ],
+                    "text": "Saqlab qoʻydim ✅"
+                }
+            ]
+        }
+    },
+    "buttons": {
+        "BTN-067": [
+            {
+                "key": "bot.settings.headers.quiet",
+                "text": "🌙 Sokin soatlar"
+            },
+            {
+                "key": "bot.settings.headers.digest",
+                "text": "📬 Toʻplamlar vaqti"
+            },
+            {
+                "key": "bot.settings.headers.language",
+                "text": "🌐 Til"
+            },
+            {
+                "key": "bot.settings.headers.currency",
+                "text": "💱 Valyuta"
+            },
+            {
+                "key": "bot.settings.headers.news",
+                "text": "📰 Xizmat yangiliklari"
+            }
+        ],
+        "BTN-068": [
+            {
+                "key": "bot.settings.quiet.off",
+                "text": "oʻch."
+            }
+        ],
+        "BTN-069": [
+            {
+                "key": "bot.settings.digest.and",
+                "params": {
+                    "first": "09:00",
+                    "second": "19:00"
+                },
+                "text": "09:00 va 19:00"
+            }
+        ],
+        "BTN-071": [
+            {
+                "key": "bot.settings.currency.usd",
+                "text": "Dollar, $"
+            },
+            {
+                "key": "bot.settings.currency.uzs",
+                "text": "Soʻm"
+            }
+        ],
+        "BTN-072": [
+            {
+                "key": "bot.settings.news.on",
+                "text": "Yuborish"
+            },
+            {
+                "key": "bot.settings.news.off",
+                "text": "Yubormaslik"
+            }
+        ],
+        "BTN-070": [
+            {
+                "key": "bot.buttons.lang_ru",
+                "text": "🇷🇺 Русский"
+            },
+            {
+                "key": "bot.buttons.lang_uz",
+                "text": "🇺🇿 Oʻzbekcha"
+            },
+            {
+                "key": "bot.buttons.lang_en",
+                "text": "🇬🇧 English"
+            }
+        ]
+    }
+}

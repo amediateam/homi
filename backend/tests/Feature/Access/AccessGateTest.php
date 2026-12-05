@@ -303,3 +303,23 @@ it('peeks past the cached decision of the API middleware, never reading it (WP-4
     expect(app(AccessGate::class)->peek($user)->state)->toBe(AccessState::Private)
         ->and(gateDecides($user))->toBe(AccessState::Granted);
 });
+
+/*
+ * WP-51: the bot's guard asks `isBlocked()`: only a `blocked` grant stops the bot's handlers. It reads the grant fresh,
+ * also while access is paused (where `decide()` answers `paused` first), and writes no seat in `open` mode.
+ */
+it('tells the bot whether a user is blocked, without a seat, the cache or the pause in the way', function (): void {
+    config(['access.mode' => 'open', 'access.max_seats' => 5, 'access.paused' => true]);
+    $blocked = User::factory()->telegram()->create();
+    AccessGrant::query()->create(['user_id' => $blocked->id, 'state' => AccessGrantState::Blocked]);
+    $free = User::factory()->telegram()->create();
+    $gate = app(AccessGate::class);
+
+    expect($gate->isBlocked($blocked))->toBeTrue()
+        ->and($gate->isBlocked($free))->toBeFalse()
+        ->and(AccessGrant::query()->count())->toBe(1);
+
+    AccessGrant::query()->whereKey($blocked->id)->update(['state' => AccessGrantState::Admitted]);
+
+    expect($gate->isBlocked($blocked))->toBeFalse();
+});

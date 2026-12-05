@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS (env keys merged in #171; part A in #172; part B next) |
 | Depends on | WP-50 |
 | Size | about 5 000 changed lines, L; a third of it is catalogue text and fixtures. Above the 3 000-line guide: ship as two PRs, part A = steps 1–10 (router, actor, limits, locale, text helpers, brand layer, catalogues, key map), part B = steps 11–19 (replies, keyboards, callback codec, conversation store, assets, conversation runner). The bot stays silent after either part |
 | Behaviour reference | `04` §1 (rows "Stickers", "Avatar"), §2 (BOT-009, BOT-010, BOT-023, BOT-026), §3 preamble and §3.17, §4.1 (labels), §4.2 (all 88 texts), §4.3, §7, §8 (BR-BOT-001 … BR-BOT-005, BR-BOT-008 … BR-BOT-011, BR-BOT-015, BR-BOT-016, BR-BOT-076, BR-BOT-085, BR-BOT-087), §9.1 (LB-BOT-009 … LB-BOT-013); `16` §4.2–§4.4 (SEC-REQ-010, SEC-REQ-011, SEC-REQ-014, SEC-REQ-019, SEC-REQ-020, SEC-REQ-036); `.ai/agents/telegram-bot-engineer.md` rules 5, 7, 10, 12, 13; task files KV-TG-006 … KV-TG-013, KV-QA-007, KV-QA-009 |
@@ -200,6 +200,9 @@ Every text and label of the audit that names the product, the bot, the support b
 | `bot.buttons.write_support` | BTN-034 | the label `✉️ Написать в поддержку` has no brand word; its address is `https://t.me/KvadroSupportBot` [support] | address built from `brand.support_username` |
 | `bot.profile.short_description` | TXT-BOT-003 (`tb:72–76`) | Russian line + support bot [support → `:support`] + site [site → `:site`], as the BOT-003 row describes it | scanned when copied |
 | `bot.profile.description` | TXT-BOT-001 (`tb:57–68`) | links the support bot (BOT-011 row) | scanned when copied |
+| `bot.welcome.intro` | TXT-BOT-006 (`tb:196–209`) | the welcome's opening line names the product [brand → `:brand`] | the same text with `:brand` (added in part A) |
+| `bot.owner.intro` | TXT-BOT-076 (`tb:818–824`) | the owner intro names the product [brand → `:brand`] | the same text with `:brand` (added in part A) |
+| `bot.privacy.text` | TXT-BOT-083 (`tb:850–864`) | names the product [brand], the support bot [support] and a contact e-mail | `:brand`, `:support` and `:email` (added in part A); `:email` has no brand key yet — WP-56 with the product owner |
 | `asset:description_picture` | TXT-BOT-002 | a banner with a phone mock-up; its two captions carry no brand word | new HOMI artwork from the product owner |
 | — (`brand.miniapp_url`) | BTN-001, BTN-004, BTN-005, BTN-035, menu button BOT-004, Main Mini App BOT-005 | `app.kvadro.app` [domain] | `TELEGRAM_MINIAPP_URL` |
 | — (`brand.privacy_url`) | privacy link of the profile (BOT-006) | target never opened | the landing privacy page |
@@ -830,6 +833,63 @@ time in WP-52 and WP-54, whose checklists repeat it; here it is proven by the co
       0; a message sent to the bot creates one user row with the right locale and no name, the ledger row ends
       `done`, and the bot sends nothing.
 
+## As built (part A)
+
+Steps 2–10, with these differences and readings:
+
+- **Block check.** The router asks `AccessGate::isBlocked()` (new) instead of `decide()`: `decide()` answers
+  `paused` before it looks at the block and writes a seat in open mode, neither of which the bot may do.
+  `AccessGate.php` is not in the Changed list of Files.
+- **Silent while empty.** With no handler registered (all of part A), the router sends no `slow_down` and no failure
+  notice; it still answers a callback query silently, and still creates the `users` and `user_settings` rows of a
+  first contact and its limiter keys. Replies a handler returns are dropped with one warning until the `Responder`
+  of part B exists; the router's own sends do not raise `ChatUnreachable` before step 11.
+- **Actor.** A membership update never creates a user and is exempt from the limits; a group update makes no user;
+  a sender with `is_bot` makes the update `Ignored`; a `language_code` that fails the initData rule
+  (`TelegramInitDataVerifier::languageCodeOf()`) is stored as null. A button of an inline message (no chat) is
+  answered silently and makes no user. The failure notice goes to an unknown but not blocked sender, in the update's
+  language, at most once per chat in ten minutes (the key is an HMAC of the chat id under `app.key`, so it does not
+  change when the user row appears), and never for a membership update.
+- **Order of steps 4 and 5.** The limits are counted before the block check, so a blocked user's flood is limited
+  too: a blocked user's button gets a silent answer, and from the 100th update of a minute nothing at all (limit
+  table rows 3 and 4).
+- **Telescope** keeps no query and no exception that names `telegram_user_id`
+  (`TelescopeServiceProvider::isTelegramIdQuery()`).
+- **Escaping.** `Html` writes `ENT_HTML401` entities (`'` → `&#039;`), the only named ones Telegram's HTML mode
+  knows besides `&lt; &gt; &amp; &quot;`. Labels and toasts are decoded through `BotText::plain()`.
+- **Fallbacks** carry the `radar` flag too, so DEC-51's switch covers them.
+- **Limits.** The verdict is kept per ledger row for an hour, so a job's retry is not counted twice; the
+  `radar.soon` notice is sent at most once a minute per user, text and voice together. The radar switch is on only
+  when the config value is exactly `true`.
+- **Metric.** With the router bound, `telegram_updates_processed_total` reads `done` where WP-50's null processor
+  read `ignored`.
+- **Brand words.** `BrandWordsTest` allows a named list only: `call.brand` and `share.untitled` in the three
+  languages, and the exact `@username` forms of the Russian privacy text. The scanner also finds «квадро», addresses
+  outside HOMI's hosts and bare domains. `privacy.text` has an `:email` placeholder that
+  the brand layer does not fill yet.
+- **Catalogues.** The fixtures under `tests/Fixtures/Bot/` were generated from the audit and the `tb` lines, not
+  from the catalogue. Drafts: 276 Uzbek and 260 English keys (`translation-status.json`). DEC-54 also covers the
+  hints of TXT-BOT-016 and TXT-BOT-017 (their captured «Весь :city» is LB-BOT-009 itself): both are `decided` in
+  `txt-keys.json`. `txt-keys.json` has a `handlers` key; the Uzbek `profile.description` is exempt from the draft
+  list as captured.
+- **Contracts.** `NonPrivateHandler` (a message, command or button from a group or supergroup) is a contract the spec
+  does not name; WP-52 implements it. While none is registered a group's button is answered silently. A channel post
+  is not read (`Ignored`); a button of an inline message (no chat) is answered silently and never reaches it.
+- **Deferred to part B.** Callback dispatch (dispatch rows 3–5, the callback half of router cases 16 and 17),
+  `HandlerRegistry::input()` and `BotContext::conversation()` need the codec and the conversation store of steps
+  13–14; until then a callback is answered silently and dispatched nowhere.
+
 ## Handoff
 
-Empty — nobody has started this package.
+- 2026-12-05, development track: env keys merged (#171); part A built (#172) by a subagent, a security review and a
+  specification review, one fix round, checked by the integrator on the rebased head. Part B (steps 11–19) is next.
+  Open:
+  1. Product owner, a release gate: `TELEGRAM_SUPPORT_USERNAME` and the contact e-mail of `privacy.text`; until both
+     are set the privacy text names no contact channel.
+  2. WP-56 with the product owner, a release gate: `privacy.text` is the legacy text word for word, including
+     PostHog on EU servers and 180- and 90-day retention; it must describe what HOMI processes (cross-border transfer
+     under ЗРУ-547 needs a basis).
+  3. WP-52: group updates reach `NonPrivateHandler` before any actor or limit; its handler limits per chat (hashed)
+     and per bot, and answers every button it is given. A group's anonymous admin writes as `GroupAnonymousBot`
+     (`is_bot`), so those updates are `Ignored` before it; channel posts are not read at all.
+  4. The proofreader: the Uzbek and English drafts of `translation-status.json`.

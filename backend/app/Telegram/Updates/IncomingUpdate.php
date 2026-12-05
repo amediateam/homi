@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Telegram\Updates;
+
+use App\Enums\Telegram\UpdateKind;
+use App\Services\Identity\TelegramInitDataVerifier;
+
+/**
+ * The router's read-only view of one stored update (WP-51): the update as the ledger stored it, redacted by
+ * `UpdateRedactor::beforeStore()` (no names, no username, a contact as its phone hash). It reads the kind, the chat,
+ * the sender's flags and a command; it never exposes a name, and the router logs none of its values except the update
+ * id and the kind.
+ *
+ * A command is the whole start of a message text: `/` and 1 to 32 characters of `[a-z_]`, then the end, whitespace, or
+ * `@` and this bot's username (compared without case). Another bot's username, any other character in the name
+ * (`/start2`, a Cyrillic look-alike, upper case) or a command only inside the text make the message plain text.
+ *
+ * An update sent by a bot (`from.is_bot`) is `Ignored`, and the language tag is read by the initData verifier's rule
+ * (`TelegramInitDataVerifier::languageCodeOf()`), so no value longer than `users.language_code` reaches the database.
+ */
+final class IncomingUpdate
+{
+    private const string COMMAND = '~^/([a-z_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?:\s+(.*))?$~sD';
+
+    /** @var array{name: string, payload: string}|null|false false until read */
+    private array|null|false $command = false;
+
+    /** @param  array<array-key, mixed>  $update */
+    private function __construct(private readonly array $update, private readonly ?string $botUsername) {}
+
+    /** @param  array<array-key, mixed>  $update */
+    public static function fromArray(#[\SensitiveParameter] array $update, ?string $botUsername): self
+    {
+        return new self($update, $botUsername);
+    }
+
+    public function kind(): UpdateKind
+    {
+        if ($this->fromId() === null || ($this->from()['is_bot'] ?? false) === true) {
+            return UpdateKind::Ignored;
+        }
+
+        if ($this->callback() !== null) {
+            return UpdateKind::Callback;
+        }
+
+        if (is_array($this->update['my_chat_member'] ?? null)) {
+            return UpdateKind::ChatMember;
+        }
+
+        $message = $this->message();
+
+        return match (true) {
+            $message === null => UpdateKind::Ignored,
+            $this->command() !== null => UpdateKind::Command,
+            is_string($message['text'] ?? null) => UpdateKind::Text,
+            is_array($message['voice'] ?? null) => UpdateKind::Voice,
+            is_array($message['contact'] ?? null) => UpdateKind::Contact,
+            default => UpdateKind::OtherMessage,
+        };
+    }
+
+    public function updateId(): ?int
+    {
+        return is_int($this->update['update_id'] ?? null) ? $this->update['update_id'] : null;
+    }
+
+    /** `private`, `group`, `supergroup` or `channel`; null when the update has no chat (a button of an inline message). */
+    public function chatType(): ?string
+    {
+        $type = $this->chat()['type'] ?? null;
+
+        return is_string($type) ? $type : null;
+    }
+
+    public function chatId(): ?int
+    {
+        $id = $this->chat()['id'] ?? null;
+
+        return is_int($id) ? $id : null;
+    }
+
+    /** The message of a message update, or the pressed message of a callback. */
+    public function messageId(): ?int
+    {
+        $message = $this->message() ?? $this->callbackMessage();
+        $id = $message['message_id'] ?? null;
+
+        return is_int($id) ? $id : null;
+    }
+
+    public function fromId(): ?int
+    {
+        $id = $this->from()['id'] ?? null;
+
+        return is_int($id) ? $id : null;
+    }
+
+    /** The sender's language tag by the rule of the initData verifier (at most eight characters), else null. */
+    public function languageCode(): ?string
+    {
+        return TelegramInitDataVerifier::languageCodeOf($this->from()['language_code'] ?? null);
+    }
+
+    public function isPremium(): bool
+    {
+        return ($this->from()['is_premium'] ?? false) === true;
+    }
+
+    /** Whether the sender has a username: the redactor's `has_username` flag, or a username in an unredacted update. */
+    public function hasUsername(): bool
+    {
+        $from = $this->from();
+
+        return ($from['has_username'] ?? false) === true || (is_string($from['username'] ?? null) && $from['username'] !== '');
+    }
+
+    public function isForwarded(): bool
+    {
+        $message = $this->message() ?? [];
+
+        return isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
+    }
+
+    public function callbackQueryId(): ?string
+    {
+        $id = $this->callback()['id'] ?? null;
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    public function callbackData(): ?string
+    {
+        $data = $this->callback()['data'] ?? null;
+
+        return is_string($data) ? $data : null;
+    }
+
+    /**
+     * The command of this bot that starts the message text, with the rest of the text trimmed as its payload.
+     *
+     * @return array{name: string, payload: string}|null
+     */
+    public function command(): ?array
+    {
+        if ($this->command !== false) {
+            return $this->command;
+        }
+
+        $text = $this->message()['text'] ?? null;
+        $this->command = null;
+
+        if (is_string($text) && preg_match(self::COMMAND, $text, $match) === 1) {
+            $addressee = $match[2] ?? '';
+
+            if ($addressee === '' || ($this->botUsername !== null && strcasecmp($addressee, $this->botUsername) === 0)) {
+                $this->command = ['name' => $match[1], 'payload' => trim($match[3] ?? '')];
+            }
+        }
+
+        return $this->command;
+    }
+
+    /** @return array<array-key, mixed>|null */
+    private function message(): ?array
+    {
+        $message = $this->update['message'] ?? null;
+
+        return is_array($message) ? $message : null;
+    }
+
+    /** @return array<array-key, mixed>|null */
+    private function callback(): ?array
+    {
+        $callback = $this->update['callback_query'] ?? null;
+
+        return is_array($callback) ? $callback : null;
+    }
+
+    /** @return array<array-key, mixed>|null */
+    private function callbackMessage(): ?array
+    {
+        $message = $this->callback()['message'] ?? null;
+
+        return is_array($message) ? $message : null;
+    }
+
+    /** @return array<array-key, mixed> */
+    private function chat(): array
+    {
+        $chat = $this->message()['chat'] ?? $this->callbackMessage()['chat'] ?? $this->update['my_chat_member']['chat'] ?? null;
+
+        return is_array($chat) ? $chat : [];
+    }
+
+    /** @return array<array-key, mixed> */
+    private function from(): array
+    {
+        $from = $this->message()['from'] ?? $this->callback()['from'] ?? $this->update['my_chat_member']['from'] ?? null;
+
+        return is_array($from) ? $from : [];
+    }
+}

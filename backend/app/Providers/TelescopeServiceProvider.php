@@ -45,7 +45,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $isLocal = $this->app->environment('local');
 
         Telescope::filter(function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isTelegramIdQuery($entry)) {
                 return false;
             }
 
@@ -231,6 +231,24 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && (str_starts_with($command, 'owner:') || str_starts_with($command, 'requests:')),
             default => false,
         };
+    }
+
+    /**
+     * A query, or an exception, that names `telegram_user_id` (WP-51, security review F6): never kept, in any
+     * environment. The bot's router looks its actor up by the Telegram id on every update (and the sign-in on every
+     * launch); the query watcher keeps the SQL with its bindings filled in, and a `QueryException`'s message holds the
+     * same SQL, so either entry would hold the Telegram id. (The update job itself reports only
+     * `UpdateProcessingFailed`, which carries a class and a line.)
+     */
+    private static function isTelegramIdQuery(IncomingEntry $entry): bool
+    {
+        $text = match ($entry->type) {
+            EntryType::QUERY => $entry->content['sql'] ?? null,
+            EntryType::EXCEPTION => $entry->content['message'] ?? null,
+            default => null,
+        };
+
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])telegram_user_id(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

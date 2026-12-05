@@ -1,0 +1,546 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| The bot's texts and button labels, Uzbek in Latin script (WP-51)
+|--------------------------------------------------------------------------
+|
+| The keys of `lang/ru/bot.php`. Captured Uzbek texts of the legacy bot (`tb` §13: `/settings`, «Saqlab qoʻydim ✅»,
+| the language button) are verbatim with the glossary fixes LB-BOT-010 … LB-BOT-012 (`oʻch.` with one dot, one term
+| «Sokin soatlar», `Soʻm`); everything else is a draft until a person proofreads it (Q-BOT-014), listed in
+| `tests/Fixtures/Bot/translation-status.json`. Latin script only: `ʻ` (U+02BB) in `oʻ` and `gʻ`, `ʼ` (U+02BC) for
+| the glottal stop, never `'` or `‘`; the only Cyrillic is the label `🇷🇺 Русский` and the trilingual profile text.
+*/
+
+return [
+
+    'profile' => [
+        'name' => ':brand · uy-joy qidiruvi',
+        'description' => '🇷🇺 RU · Жильё из Telegram-каналов Узбекистана: без повторов, с картой и радаром.
+
+🇺🇿 UZ · Telegram-kanallardan uy-joy: takrorlarsiz, xarita va radar bilan.
+
+🇬🇧 EN · Homes from Uzbekistan\'s Telegram channels in one feed: no duplicates, with a map and a radar for new ones.
+
+Нажмите «Запустить» · «Boshlash»ni bosing · Tap “Start”
+
+💬 :support
+🌐 :site',
+        'short_description' => 'Oʻzbekiston Telegram-kanallaridan uy-joy: takrorlarsiz, xarita va radar bilan.
+💬: :support
+🌐: :site',
+        'menu_button' => 'Ochish',
+    ],
+
+    'commands' => [
+        'start' => 'Boshlash',
+        'app' => 'Ilovani ochish',
+        'new' => 'Yangi radar',
+        'subs' => 'Radar',
+        'fav' => 'Saralanganlar',
+        'settings' => 'Sozlamalar',
+        'owner' => 'Men egasiman: raqamni tasdiqlash',
+        'help' => 'Yordam va aloqa',
+        'privacy' => 'Maxfiylik',
+        'ping' => 'Aloqani tekshirish',
+    ],
+
+    'common' => [
+        'source_unavailable' => 'Eʼlonlarni yuklay olmadim — manba hozir javob bermayapti. Bir daqiqadan keyin qayta urinib koʻring.',
+        'error' => 'Men tomonda nimadir buzildi — uzr. Birozdan keyin qayta urinib koʻring.',
+        'slow_down' => 'Soʻrovlar juda koʻp — bir daqiqa kuting.',
+        'unknown_command' => 'Bunday buyruqni bilmayman. Yangi radar — /new, roʻyxat — /subs, saralanganlar — /fav, sozlamalar — /settings, yordam — /help.',
+    ],
+
+    'interim' => [
+        'use_app' => 'Botning bu boʻlimi hali tayyor emas. Hammasi ilovada allaqachon bor:',
+    ],
+
+    'welcome' => [
+        'intro' => '👋 Salom! :brand uy-joy eʼlonlarini Telegram-kanallardan bir joyga yigʻadi: :cities.',
+        'counters' => 'Hozir faol eʼlonlar — :active, bir kunda yangilari — :new.',
+        'heading' => 'Kanallardan nimasi qulay',
+        'body' => '• barcha kanallar bitta lentada — oʻnlab chatlarni varaqlash shart emas
+• filtrlar: shahar, tuman, narx, xonalar, rieltorlarsiz
+• uzun matn oʻrniga ixcham kartochka: narx, tuman, qavat, maydon, rasmlar
+• takrorlar birlashtirilgan: beshta rieltordagi bitta kvartira — bitta kartochka
+• tuman uchun odatdagidan arzon yoki qimmatligi va xaritada qayerdaligi koʻrinadi
+• 📡 radar: kanallarni siz uchun tekshiradi va mos yangi eʼlonlarni darhol chatga yuboradi
+
+Hammasini ilovada koʻring, bu yerga, chatga esa radar mos yangi eʼlonlarni paydo boʻlishi bilan yuboradi. Radar kanallarni siz uchun kuzatadi.
+
+Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizni yozing, masalan «Yunusobodda 600$ gacha ikki xonali».',
+        'demo_notice' => '🧪 Baʼzi boʻlimlar hozircha sinov maʼlumotlarida ishlaydi — ulardagi eʼlonlar haqiqiy emas.',
+    ],
+
+    'handoff' => [
+        'body' => 'Siz kelgan kvartira: :title. Uni pastdagi tugma bilan oching 👇',
+    ],
+
+    'app' => [
+        'body' => 'Eʼlonlar lentasi, galereyali kartochkalar va saralanganlar — ilovada:',
+    ],
+
+    'help' => [
+        'body' => '✉️ Savol, shikoyat yoki gʻoya — qoʻllab-quvvatlashga yozing: :support. Oʻsha yerda javob beramiz.',
+    ],
+
+    'ping' => [
+        'details' => '🏓 pong · MB: ok · PostGIS: :version',
+    ],
+
+    'wizard' => [
+        'frame' => [
+            'step' => '📡 Yangi radar · :n-qadam, jami :m',
+            'step_first' => '📡 Yangi radar · 1-qadam, jami :m',
+        ],
+        'context' => [
+            'line' => '🏠 :deal · :object',
+            'line_rooms' => '🏠 :deal · :object · :rooms',
+            'rooms' => ':rooms xonali',
+            'any_object' => 'istalgan obyekt',
+            'deal' => [
+                'rent_long' => 'Ijara',
+                'rent_daily' => 'Kunlik',
+                'sale' => 'Sotib olish',
+            ],
+            'object' => [
+                'flat' => 'kvartira',
+                'house' => 'uy',
+                'room' => 'xona',
+                'commercial' => 'tijorat joyi',
+                'land' => 'yer uchastkasi',
+            ],
+        ],
+        'deal' => [
+            'question' => 'Nima qidiryapsiz?',
+            'rent_long' => '🔑 Uzoq muddatga ijara',
+            'rent_daily' => '🌙 Kunlik ijara',
+            'sale' => '🏷 Sotib olish',
+        ],
+        'object' => [
+            'question' => 'Qanday obyekt?',
+            'flat' => 'Kvartira',
+            'house' => 'Uy',
+            'flat_or_house' => 'Kvartira yoki uy',
+            'room' => 'Xona / sherikchilik',
+            'commercial' => 'Tijorat joyi',
+            'land' => 'Yer uchastkasi',
+        ],
+        'rooms' => [
+            'question' => 'Necha xona?',
+            'any' => 'Farqi yoʻq',
+        ],
+        'area' => [
+            'question' => 'Qaysi tumanlar? Bir yoki bir nechtasini belgilang va «Tayyor»ni bosing.',
+            'hint_tashkent' => '«Markaz» — Amir Temur xiyobonidan sharqda Kichik halqa yoʻligacha va gʻarbda Tashkent City va Sebzorgacha (C-kvartallar, Oybek, Minor, Darxon), «Markazga yaqin» — atrofida yana ~2 km, markazning oʻzisiz (Parkent, UzBum, Aviagorodok, Chorsu; ikkalasi kerak boʻlsa — ikkalasini belgilang), «Metro yonida» — eng yaqin bekatgacha ~1 km dan oshmaydi (zona yoki tumanlar bilan birga ham boʻladi). Masofani tuman boʻyicha emas, eʼlondagi kvartal, moʻljal yoki metro boʻyicha hisoblayman: Yunusobod tumanida markazdan bir kilometrdagi C-4 ham, 7,5 km dagi 19-kvartal ham bor. Joyi aniq boʻlmagan eʼlonlar zona va tumanlar boʻyicha kelmaydi; «Butun Toshkent» — hammasi keladi.',
+            'hint_region' => 'Viloyat tumanlarini belgilash yoki «Butun Toshkent viloyati»ni qoldirish mumkin — unda viloyatning barcha eʼlonlari keladi. Viloyatda «Markaz» va «Metro yonida» zonalari yoʻq — ular hozircha faqat Toshkentda bor.',
+            'hint_city' => 'Viloyat tumanlarini belgilash yoki «Butun :city»ni qoldirish mumkin — unda shahar va viloyatning barcha eʼlonlari keladi. «Markaz» va «Metro yonida» zonalari hozircha faqat Toshkentda bor.',
+            'hint_kokand' => 'Qoʻqon shahri uchun hozircha tumanlar yoʻq — shaharning barcha eʼlonlari keladi.',
+            'zone_center' => '🏛 Markaz',
+            'zone_near_center' => '🏙 Markazga yaqin',
+            'near_metro' => '🚇 Metro yonida (~1 km gacha)',
+            'whole_city' => 'Butun :city',
+            'done' => 'Tayyor (:n)',
+        ],
+        'budget' => [
+            'question' => [
+                'rent_long' => 'Oylik byudjet — qanchagacha?',
+                'rent_daily' => 'Kunlik byudjet — qanchagacha?',
+                'sale' => 'Xarid byudjeti — qanchagacha?',
+            ],
+            'median_month' => ':city: kvartiralarning yarmi — oyiga :price gacha',
+            'median_total' => ':city: kvartiralarning yarmi — :price gacha',
+            'below_market_hint' => '«Bozordan qimmat emas» — narx eng yaqin oʻxshash eʼlonlarning odatdagi narxidan (aks holda tumanning narxidan) yuqori emas va tumandan qimmat emas, +10% gacha farq bilan — bu «bozor darajasida»: ijara — xonalari soni bir xil kvartiralar orasida, xarid — m² narxi boʻyicha. Odatdagi narx boʻlmasa (eʼlonlar kam, tuman yoki maydon koʻrsatilmagan), bu belgi bilan eʼlon kelmaydi.',
+            'preset' => ':price gacha',
+            'any' => 'Farqi yoʻq',
+            'own_amount' => '✍️ Oʻz summam',
+            'below_market' => '📊 Bozordan qimmat emas',
+        ],
+        'amount' => [
+            'prompt' => 'Summani dollarda bitta raqam bilan yozing, masalan 650 yoki 85000.',
+            'invalid' => 'Summani tushunmadim. Dollarda raqam yozing, masalan 650.',
+        ],
+        'owner' => [
+            'question' => 'Kimning eʼlonlari?',
+            'hint' => '«Rieltorlarsiz» aniq rieltorlarni yashiradi, belgisiz eʼlonlar qoladi. «Faqat egalari» — faqat egasi aniq belgilangan eʼlonlar, ular ancha kam.',
+            'any' => 'Barcha eʼlonlar',
+            'no_agents' => 'Rieltorlarsiz',
+            'owners' => 'Faqat egalari',
+        ],
+        'tenant' => [
+            'question' => 'Kim yashaydi?',
+            'hint' => 'Sizga mos kelmaydigan «faqat qizlarga / yigitlarga / oilaga» eʼlonlarini yashiraman.',
+            'family' => '👨‍👩‍👧 Oila',
+            'men' => '👨 Yigit / yigitlar',
+            'women' => '👩 Qiz / qizlar',
+            'any' => 'Farqi yoʻq',
+        ],
+        'pets' => [
+            'question' => '🆕 Uy hayvonlari bilan mumkinmi?',
+            'hint' => '«Taqiqlanmagan» — «hayvonsiz» eʼlonlarni yubormayman; hayvonlar haqida hech narsa yozilmagan boʻlsa — yuboraman. «Ruxsat etilgan» — faqat «hayvon bilan mumkin» deb aniq yozilganlari, ular hozircha kam.',
+            'not_forbidden' => '🐾 Taqiqlanmagan',
+            'allowed' => '🐾 Ruxsat etilgan',
+            'any' => 'Farqi yoʻq',
+        ],
+        'cancel' => '✖️ Bekor qilish',
+        'cancelled' => 'Bekor qildim. Yangi radar — /new, roʻyxat — /subs',
+    ],
+
+    'review' => [
+        'title' => '📡 Yangi radar — tekshiring',
+        'flow' => [
+            'per_day' => '📡 Oxirgi hafta boʻyicha — kuniga ≈:count ta eʼlon (turli kanallardagi takrorlar — bitta kartochka).',
+            'per_week' => '📡 Oxirgi hafta boʻyicha — haftasiga :count ta eʼlon: radar kamdan-kam ishlaydi.',
+            'none' => '📡 Oxirgi haftada bunday eʼlonlar boʻlmadi — radar juda kam ishlaydi.',
+        ],
+        'too_broad' => 'Bu koʻp: shartlarni toraytiring yoki saqlagandan keyin /subs da «📬 Toʻplam bilan yuborish»ni yoqing.',
+        'almost_nothing' => 'Bu yerda bunday eʼlonlar deyarli yoʻq: bu shaharda bir haftada bunday bitim va uy-joy turi bilan jami :count ta eʼlon — boshqa shartlarsiz ham.',
+        'broaden_title' => 'Koʻproq kelishi uchun:',
+        'broaden_option' => '• :option — :flow',
+        'broaden_flow' => [
+            'week' => 'haftasiga :n ta',
+        ],
+        'broaden_options' => [
+            'with_agents' => 'rieltorlar bilan birga',
+        ],
+        'closing' => 'Radar kanallarni tekshiradi va shu shartlarga mos yangi eʼlonlarni paydo boʻlishi bilan yuboradi.',
+        'edit' => [
+            'deal' => '✏️ Bitim',
+            'object' => '✏️ Obyekt',
+            'rooms' => '✏️ Xonalar',
+            'area' => '✏️ Tumanlar',
+            'budget' => '✏️ Byudjet',
+            'owner' => '✏️ Rieltorlar',
+            'tenant' => '✏️ Kim yashaydi',
+            'pets' => '✏️ Hayvonlar',
+        ],
+        'relax' => [
+            'with_agents' => '✅ Rieltorlar bilan birga',
+        ],
+        'save' => '✅ Saqlash',
+    ],
+
+    'summary' => [
+        'home' => '🏠 :deal · :object',
+        'home_rooms' => '🏠 :deal · :object · :rooms',
+        'place' => '📍 :city · :districts',
+        'place_whole' => '📍 Butun :city',
+        'budget' => [
+            'month' => '💰 oyiga :price gacha',
+            'total' => '💰 :price gacha',
+            'total_below_market' => '💰 :price gacha, bozordan qimmat emas',
+            'any' => '💰 istalgan byudjet',
+        ],
+        'owner' => [
+            'any' => '👤 barcha eʼlonlar',
+            'no_agents' => '👤 rieltorlarsiz',
+            'owners' => '👤 faqat egalari',
+        ],
+        'tenant' => [
+            'family' => '👥 oila uchun',
+        ],
+    ],
+
+    'radar' => [
+        'edit_step' => 'Radarni oʻzgartirish · :n-qadam, jami :m',
+        'edit_title' => 'Radar — nimani oʻzgartiramiz?',
+        'saved' => '✅ Radar yoqildi',
+        'saved_matches' => 'Hozirning oʻzida mos keladi: :n — roʻyxat pastda. Bundan keyin radar yangilarini paydo boʻlishi bilan kartochka qilib yuboradi.',
+        'soon' => 'Radar tez orada ishga tushadi. Yangi eʼlonlar haqidagi bildirishnomalarni yaqin orada yoqamiz.',
+        'open_list' => '📡 Radar',
+        'edit_save' => '✅ Saqlash',
+    ],
+
+    'starter' => [
+        'title' => '🗂 Oxirgi 3 kunda allaqachon bor: :n — yangilari tepada',
+        'row' => ':i. :title · :channel · :time',
+        'footer' => 'Kartochkani ochish uchun raqamni bosing.',
+    ],
+
+    'tip' => [
+        'body' => '💡 Qanday foydalanish kerak
+• 📡 Radar kanallarni tekshiradi va mos yangi eʼlonlarni paydo boʻlishi bilan shu yerga yuboradi.
+• Kartochka ostida: ⭐ — saralanganlarga; «Bu rieltor» — egasi yozmayotgan boʻlsa; «Allaqachon ijaraga berilgan» — hammadan olib tashlayman; «Oʻxshashlarini yashirish» — shu rieltor, kanal yoki tuman.
+• /subs — radarlarni toʻxtatish, oʻzgartirish va oʻchirish; /settings — tunda bezovta qilmasligi uchun sokin soatlar.',
+        'delivery' => '🔔 Yangi eʼlonlar qanday yuborilsin?
+Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalgan vaqtda oʻzgartirish mumkin: /subs.',
+        'instant' => '⚡ Yaxshi — yangi eʼlonlarni darhol, bittadan yuboraman. Oʻzgartirish: /subs.',
+        // spec — Q-BOT-010
+        'digest' => '📬 Yaxshi — yangi eʼlonlarni toʻplam bilan, :times da yuboraman. Oʻzgartirish: /subs.',
+        'button_instant' => '⚡ Darhol',
+        'button_digest' => '📬 Toʻplam bilan',
+    ],
+
+    'stale' => [
+        'alert' => 'Shakl eskirgan — qaytadan boshlang: /new',
+    ],
+
+    'freetext' => [
+        'review_title' => 'Mana nimani tushundim — tekshiring',
+        'note_deal_default' => 'Bitim turini aytmadingiz — standart qiymatni qoʻydim, pastdagi tugmalar bilan tuzating.',
+        'note_unknown_place' => 'Qaysi tumanga tegishli ekanini tushunmadim: :place. Tumanlarni «✏️ Tumanlar» tugmasi bilan tanlash mumkin.',
+        'not_understood' => 'Nima qidirishni tushunmadim. Uy-joyni tasvirlab bering, masalan: «Yunusobodda 600$ gacha rieltorlarsiz ikki xonali» — yoki radarni tugmalar bilan sozlang.',
+    ],
+
+    'card' => [
+        'title' => [
+            'flat_rooms' => ':rooms xonali kvartira',
+        ],
+        'body' => [
+            'title' => '🏠 :title · :deal',
+            'price_month' => '💰 :price/oy',
+            'market_below' => '📊 oddiy uylardagi :count ta eng yaqin eʼlonning odatdagi narxidan :percent% past (~:distance km gacha, ~:median/oy)',
+            'market_level' => '📊 odatdagi darajada (:area, ~:median/oy)',
+            'market_level_sqm' => '📊 odatdagi darajada (:area, ~:median/m²/oy)',
+            'place' => '📍 :place',
+            'place_distance' => '📍 :place · markazgacha ~:km km',
+            'metro' => '🚇 :station · markazgacha ~:km km',
+            'facts' => '🏢 :area m² · :floor/:floors qavat',
+            'repair' => '🛠 :repair',
+            'terms' => '👨‍👩‍👧 :terms',
+            'summary' => '📝 Eʼlondan: :summary',
+            'source' => '🔗 :channel · 🕐 :time, :ago',
+            'source_more' => '🔗 :channel · yana :more · 🕐 :time, :ago',
+            'ago_days' => ':n kun oldin',
+            'ago_hours' => ':n soat oldin',
+            'deal' => [
+                'rent_long' => 'ijara',
+            ],
+        ],
+        'venue' => [
+            'title' => ':title · :district · :price',
+            'address' => ':district · :address',
+        ],
+        'rented' => [
+            'line' => '🚫 Ijaraga berilgan — sizning belgingiz boʻyicha (boshqalar uchun tasdiqlanganda olib tashlaymiz)',
+            'marked' => 'Ijaraga berilgan deb belgiladim — sizda yashirildi; boshqalar uchun yana tasdiqlashsa olib tashlaymiz',
+            'undone' => 'Eʼlonni qaytardim',
+        ],
+        // spec — Q-BOT-031
+        'withdrawn' => 'Eʼlon olib tashlandi',
+        'fav' => [
+            'added' => 'Saralanganlarga qoʻshdim ⭐ — roʻyxat: /fav',
+            'removed' => 'Saralanganlardan olib tashladim',
+        ],
+        'photos_unavailable' => 'Rasmlar endi mavjud emas',
+        'hide' => [
+            'prompt' => 'Nimani yashiramiz?',
+            'saved' => 'Yashirdim. Qoidani olib tashlash — /subs → radar → «Yashirilganni koʻrsatish»',
+            'channel' => '📢 Kanal :channel',
+            'district' => '📍 Tuman :district',
+            // spec — Q-BOT-009
+            'realtor' => '👤 Shu rieltor',
+            'cancel' => '✖️ Bekor qilish',
+        ],
+        'agent' => [
+            'voted' => 'Raqamni rieltorniki deb eslab qoldim — uning barcha eʼlonlarida belgilayman',
+            'already' => 'Allaqachon belgilangan',
+        ],
+        'buttons' => [
+            'open_in_app' => '📱 Ilovada ochish',
+            'map' => '📍 Xaritada',
+            'original' => '🔗 Asl eʼlonni ochish',
+            'more_photos' => '📷 Yana :n ta rasm',
+            'fav_add' => '⭐ Saralanganlarga',
+            'fav_on' => '★ Saralanganlarda',
+            'agent' => 'Bu rieltor',
+            'rented' => 'Allaqachon ijaraga berilgan',
+            'not_rented' => '↩️ Ijaraga berilmagan',
+            'hide_similar' => 'Oʻxshashlarini yashirish',
+        ],
+        // spec — Q-BOT-002
+        'radar_line' => '📡 Radar: :title',
+        'demo_marker' => '🧪 Demo maʼlumotlar',
+    ],
+
+    'subs' => [
+        'empty' => 'Hali radarlar yoʻq. Nima qidirayotganingizni yozing — birinchisini yoqaman: u kanallarni kuzatadi va mos yangi eʼlonlarni shu yerga, chatga yuboradi.',
+        'list_title' => '📡 Radar (:k / :max)',
+        'list_hint' => 'Radar kanallarni tekshiradi va yangi eʼlonlarni chatga yuboradi. ▶️ — yoqilgan, ⏸ — pauzada. Oʻzgartirish uchun radarni bosing.',
+        'title' => [
+            'deal' => [
+                'rent_long' => 'Ijara',
+            ],
+            'object' => [
+                'flat' => 'kvartira',
+            ],
+            'rooms' => ':rooms xonali',
+            'districts_more' => ':district +:n',
+            'budget_month' => 'oyiga :price gacha',
+        ],
+        'card' => [
+            'status_active' => '▶️ Yoqilgan — yangi eʼlonlar darhol keladi',
+            'status_paused' => '⏸ Pauzada — eʼlonlar kelmaydi',
+            'status_digest' => '📬 Toʻplam bilan — yangi eʼlonlar roʻyxati belgilangan vaqtda (/settings)',
+            'hidden' => '🙈 yashirilgan: :rules',
+        ],
+        'delete_confirm' => '«:title» radarini oʻchiraymi?',
+        'paused' => 'Pauzada ⏸',
+        'resumed' => 'Radar yana yoqildi ▶️ Hozircha yangi mos eʼlon yoʻq — paydo boʻlishi bilan yuboraman',
+        'mode_digest' => 'Endi — belgilangan vaqtda toʻplam bilan',
+        'mode_instant' => 'Endi — darhol',
+        'hidden_shown' => 'Yashirilganlar yana koʻrsatiladi',
+        'deleted' => 'Radar oʻchirildi',
+        'row_active' => '▶️ :title',
+        'row_paused' => '⏸ :title',
+        'buttons' => [
+            'pause' => '⏸ Pauza',
+            'resume' => '▶️ Yoqish',
+            'mode_digest' => '📬 Toʻplam bilan yuborish',
+            'mode_instant' => '📡 Darhol yuborish',
+            'show_hidden' => '🙉 Yashirilganni koʻrsatish',
+            'edit' => '✏️ Oʻzgartirish',
+            'delete' => '🗑 Oʻchirish',
+            'delete_yes' => '🗑 Ha, oʻchirish',
+            'delete_cancel' => '✖️ Bekor qilish',
+            'to_list' => '◀️ Roʻyxatga',
+        ],
+    ],
+
+    'found' => [
+        'question' => '🏠 Uy-joy topdingizmi?',
+        'question_hint' => 'Bitta tugma bilan ayting — shunda :brand qidirishga yordam beryaptimi, bilib olamiz.',
+        'where' => '🏠 Qayerdan topdingiz?',
+        'where_hint' => 'Ayting — shunda bizga qanday eʼlonlar yetishmayotganini bilib olamiz.',
+        'thanks' => '🎉 Tabriklaymiz! Aytganingiz uchun rahmat — bu bizga yaxshiroq boʻlishga yordam beradi.',
+        // spec — Q-BOT-006
+        'searching' => '🔎 Qidiruvda omad! Radar mos yangi eʼlonlarni yuborishda davom etadi.',
+        // spec — Q-BOT-006
+        'stopped' => '🙅 Tushundim, rahmat. Radarlarni /subs da pauzaga qoʻyish yoki oʻchirish mumkin.',
+        'answers' => [
+            'here' => '🎉 Ha, :brand orqali',
+            'elsewhere' => '🏠 Ha, boshqa joyda',
+            'searching' => '🔎 Hali qidiryapman',
+            'stopped' => '🙅 Endi qidirmayman',
+        ],
+        'where_options' => [
+            'telegram' => '📢 Telegram-kanal',
+            'olx' => '🛒 OLX',
+            'site' => '🌐 Uybor, Uysot…',
+            'agent' => '🤝 Rieltor',
+            'friends' => '👥 Tanishlar',
+            'street' => '🪧 Uy ustida, koʻchada',
+            'other' => 'Boshqa',
+        ],
+    ],
+
+    'fav' => [
+        'empty' => 'Saralanganlar boʻsh. Kartochka ostidagi «⭐ Saralanganlarga»ni bosing — u shu yerda paydo boʻladi.',
+        'title' => '⭐ Saralanganlar (:n)',
+        'row' => ':i. :title · :channel',
+        'footer' => 'Kartochkani yana ochish uchun eʼlonni bosing.',
+    ],
+
+    'settings' => [
+        'panel' => [
+            'title' => '⚙️ Sozlamalar',
+            'quiet' => '🌙 Sokin soatlar: :value. Bu vaqtda kartochkalar kelmaydi; tunda chiqqanlarning hammasi ertalab bitta toʻplamda keladi.',
+            'quiet_off' => 'oʻch',
+            'digest' => '📬 Toʻplamlar: :value — «toʻplam» rejimidagi radarlar uchun (/subs → radar).',
+            'language' => '🌐 Til: :value',
+            'currency' => '💱 Valyuta: :value',
+            'news' => '📰 Xizmat yangiliklari: :value',
+            'timezone' => 'Vaqt — Asia/Tashkent vaqti bilan.',
+        ],
+        'headers' => [
+            'quiet' => '🌙 Sokin soatlar',
+            'digest' => '📬 Toʻplamlar vaqti',
+            'language' => '🌐 Til',
+            'currency' => '💱 Valyuta',
+            'news' => '📰 Xizmat yangiliklari',
+        ],
+        'quiet' => [
+            'off' => 'oʻch.',
+        ],
+        'digest' => [
+            'and' => ':first va :second',
+        ],
+        'currency' => [
+            'usd' => 'Dollar, $',
+            'uzs' => 'Soʻm',
+        ],
+        'news' => [
+            'on' => 'Yuborish',
+            'off' => 'Yubormaslik',
+        ],
+    ],
+
+    'toasts' => [
+        'saved' => 'Saqlab qoʻydim ✅',
+    ],
+
+    'owner' => [
+        'intro' => '🏠 Oʻz kvartirangizni ijaraga berasizmi yoki sotasizmi?
+
+Raqamni tasdiqlang — va :brand dagi eʼlonlaringiz «Egasi · raqam tasdiqlangan» belgisi bilan chiqadi. Koʻpchilik uy-joyni rieltorlarsiz qidiradi va bu belgi darhol koʻrinadi: lentada, xaritada va kartochkada.
+
+Bu qanday ishlaydi: pastdagi «📱 Raqamni ulashish»ni bosing — Telegram botga akkauntingiz raqamini beradi. Agar u eʼlondagi raqam bilan mos kelsa, belgi oʻzi qoʻyiladi. Raqamning oʻzini saqlamaymiz — faqat uning xeshini (raqamli izini), eʼlonlardagi raqamlar bilan solishtirish uchun.
+
+Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uchun. Agar raqam 3 va undan koʻp turli kvartiralar haqidagi eʼlonlarda boʻlsa yoki u rieltor raqami deb belgilangan boʻlsa, belgi qoʻyilmaydi.',
+        'declined' => 'Yaxshi, raqamni tasdiqlamaymiz. Qaytish — /owner.',
+        'verified' => '✅ Raqam tasdiqlandi',
+        'no_listings' => 'Bu raqam bilan hali eʼlonlar yoʻq. U :brand oʻqiydigan kanallardan birida paydo boʻlganda, belgi oʻzi qoʻyiladi — odatda bir necha daqiqada.',
+        'status' => '✅ Raqamingiz tasdiqlangan',
+        'removed' => 'Raqam olib tashlandi, «raqam tasdiqlangan» belgisi olindi. Qayta tasdiqlash — /owner.',
+        // spec — Q-BOT-008
+        'verified_with_listings' => 'Bu raqam bilan eʼlonlar topildi: :n. Ularda «Egasi · raqam tasdiqlangan» belgisi allaqachon bor.',
+        // spec — Q-BOT-008
+        'refused_realtor' => 'Bu raqam rieltor raqami deb belgilangan, shuning uchun egasi belgisi qoʻyilmaydi. Agar bu xato boʻlsa — qoʻllab-quvvatlashga yozing: /help.',
+        // spec — Q-BOT-008
+        'refused_many_flats' => 'Bu raqam 3 va undan koʻp turli kvartiralar haqidagi eʼlonlarda bor, shuning uchun egasi belgisi qoʻyilmaydi. Agar bu xato boʻlsa — qoʻllab-quvvatlashga yozing: /help.',
+        // spec — Q-BOT-008
+        'not_own_contact' => 'Bu sizning raqamingiz emas. Pastdagi «📱 Raqamni ulashish»ni bosing — Telegram akkauntingiz raqamini beradi.',
+        'share_number' => '📱 Raqamni ulashish',
+        'cancel' => 'Bekor qilish',
+        'remove' => '🗑 Raqamni olib tashlash',
+    ],
+
+    'privacy' => [
+        'text' => '🔒 Maxfiylik
+
+Bot siz haqingizda nimani saqlaydi: Telegram ID, til va sozlamalar, radarlar (saqlangan qidiruv shartlari), saralanganlar, kartochkalar ostidagi belgilar, ilovada qaysi eʼlonlarni ochganingiz va qaysi kartochkalarni olganingiz, shuningdek qayerdan kelganingiz (botga havoladagi belgi va, saytdan kelgan boʻlsangiz, tashrif raqami) va harakatlar jurnali — botda va ilovada nimani qachon bosganingiz, matnlarsiz (180 kun saqlanadi). Bot ism va kontaktlarni saqlamaydi. Telefon — faqat uni eʼlon egasi sifatida oʻzingiz tasdiqlasangiz (/owner): unda raqamning oʻzini emas, uning xeshi va tasdiqlash sanasini saqlaymiz, eʼlonlaringizga «Egasi · raqam tasdiqlangan» belgisini qoʻyish uchun. Olib tashlash — oʻsha yerda «Raqamni olib tashlash» tugmasi bilan yoki barcha maʼlumotlarni oʻchirib. «Allaqachon ijaraga berilgan», «Bu rieltor» ovozlari va shikoyatlarni suiisteʼmoldan himoya qilish uchun Telegram profilidan uchta belgini saqlaymiz — Premium, foydalanuvchi nomi va profil rasmi bor-yoʻqligi (ism va rasmning oʻzi emas), Telegram ID boʻyicha esa akkauntning taxminiy yoshini baholaymiz.
+
+Google Gemini neyrotarmogʻi soʻrovlaringizni ibora va ovoz bilan tahlil qiladi (xabarlar va ovozning oʻzini bot saqlamaydi), shuningdek eʼlon matnlarini ham: ulardan narx, tuman va boshqa maydonlarni ajratadi va boshqa tillarga tarjima qiladi. Gemini ga yuborishdan oldin telefon raqamlari va foydalanuvchi nomlarini yashiramiz.
+
+Geolokatsiya — faqat xaritada «Geolokatsiya boʻyicha aniqlash» yoki «Men qayerdaman»ni oʻzingiz bossangiz: shahar tanlanadi va nuqta toʻgʻridan-toʻgʻri ilovada chiziladi, koordinatalar botga yuborilmaydi va saqlanmaydi.
+
+Nima uchun: mos eʼlonlarni yuborish, lentani koʻrsatish va xizmatda nima ishlayotganini, nima ishlamayotganini tushunish uchun. Maʼlumotlarni sotmaymiz. Statistika uchun PostHog xizmatidan foydalanamiz (serverlari YeIda): u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.
+
+Qoʻllab-quvvatlash: qoʻllab-quvvatlash botiga yozganlaringizni :brand jamoasi koʻradi — bu Telegramdagi oddiy yozishma, unda Telegramdagi ismingiz koʻrinadi. Javob sizga yetib borishi uchun bot qaysi xabar kimdan kelganini (90 kun) saqlaydi, telefon va foydalanuvchi nomlarisiz suhbat matnlarini esa — faqat suhbat tugaguncha. Ovozli xabarlarni Gemini matnga oʻgiradi (audioni bot saqlamaydi), agar rus tilida yozmasangiz yoki gapirmasangiz, xabarlaringizni jamoaga, javoblarni esa sizga tarjima qiladi. Suhbat tugagach, Gemini ism va telefonsiz qisqa xulosa tuzadi (savol nima haqida edi va nima javob berildi): uni statistika va koʻp beriladigan savollar roʻyxati uchun bir yil saqlaymiz, matnlarni esa oʻchiramiz.
+
+Eʼlon mualliflariga: eʼlonlarni — matn, rasm va telefonni — ochiq Telegram-kanallardan olamiz, har birida asl eʼlonga havola bor. Eʼloningiz yoki raqamingiz bizda koʻrsatilishini istamasangiz — post havolasini yoki raqamni :support ga yoki :email ga yuboring: eʼlonni lentadan, xaritadan, saytdan va yuborishlardan olib tashlaymiz, allaqachon yuborilgan kartochkalarni esa bot «Eʼlon olib tashlandi» deb tuzatadi. Olib tashlangan eʼlonlarni (ijaraga berilgan, sotilgan, oʻchirilgan) 90 kun saqlaymiz, keyin telefon, matn va rasmlarni oʻchiramiz — statistika uchun narx, tuman va maydon qoladi. Xarita — © OpenStreetMap contributors.
+
+Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin: bot bazasidan — darhol; baza zaxira nusxalarida (serverda va kompyuterimizda) maʼlumotlar yana taxminan ikki hafta qoladi, keyin nusxalar oʻzi oʻchadi.',
+        'delete_button' => '🗑 Maʼlumotlarimni oʻchirish',
+        // spec — Q-BOT-001
+        'delete_confirm' => 'Barcha maʼlumotlaringiz oʻchirilsinmi? Radarlar, saralanganlar, sozlamalar va belgilar oʻchiriladi, ularni qaytarib boʻlmaydi.',
+        // spec — Q-BOT-001
+        'deleted' => 'Tayyor: maʼlumotlaringiz oʻchirildi. Qaytadan boshlash uchun — /start.',
+    ],
+
+    'digest' => [
+        // spec — Q-BOT-003
+        'header' => '📬 Toʻplam: :n',
+        // spec — Q-BOT-003
+        'header_morning' => '📬 Ertalabki toʻplam: :n — tunda chiqqanlarning hammasi',
+        // spec — Q-BOT-003
+        'row' => ':i. :title · :time',
+        // spec — Q-BOT-003
+        'more' => 'Yana :n ta — ilovada.',
+    ],
+
+    'buttons' => [
+        'open_app' => '📱 :brand ni ochish',
+        'radar_on' => '📡 Radarni yoqish',
+        'open_flat' => '🏠 Kvartirani ochish',
+        'open_application' => '📱 Ilovani ochish',
+        'write_support' => '✉️ Qoʻllab-quvvatlashga yozish',
+        'lang_ru' => '🇷🇺 Русский',
+        'lang_uz' => '🇺🇿 Oʻzbekcha',
+        'lang_en' => '🇬🇧 English',
+        'back' => '◀️ Orqaga',
+        'new_radar' => '➕ Yangi radar',
+    ],
+
+];
