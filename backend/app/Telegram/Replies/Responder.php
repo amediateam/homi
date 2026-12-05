@@ -35,9 +35,11 @@ use LogicException;
  * - a `SendMessage::forConversation()` writes the sent message's id into the conversation it starts, while that
  *   conversation is still the current one;
  * - any other failure is thrown, so the job retries. The replies done are counted per ledger row
- *   (`bot:replies:<row id>`, one hour, like the limit verdict), so a retry sends only those after the failed one; an
- *   answer skipped this way still counts as given. The handler itself runs again: its `handle()` must be idempotent
- *   per ledger row and return the same replies.
+ *   (`bot:replies:<row id>`, one hour, like the limit verdict), together with the id of each message sent, so a retry
+ *   sends only those after the failed one; an answer skipped this way still counts as given, and a skipped
+ *   `forConversation()` send writes its recorded message id into the conversation when that one has none. The handler
+ *   itself runs again: its `handle()` must be idempotent per ledger row and return the same replies
+ *   (`ConversationStore::begin()` is, through `BotContext::conversation()`).
  *
  * Logs name the update, the user's internal id and the exception's class only.
  */
@@ -55,7 +57,7 @@ final readonly class Responder
     public function send(BotContext $ctx, array $replies): void
     {
         $counter = $ctx->ledgerRowId === null ? null : 'bot:replies:'.$ctx->ledgerRowId;
-        $done = $counter === null ? 0 : (int) Cache::get($counter, 0);
+        ['done' => $done, 'sent' => $sent] = self::progress($counter === null ? null : Cache::get($counter));
 
         foreach (array_values($replies) as $index => $reply) {
             if (! $reply instanceof Reply) {
@@ -67,11 +69,15 @@ final readonly class Responder
                     $ctx->markAnswered();
                 }
 
+                if ($reply instanceof SendMessage && isset($sent[$index])) {
+                    self::attach($ctx, $reply, $sent[$index], onlyWithout: true);
+                }
+
                 continue;
             }
 
             try {
-                $this->one($ctx, $reply);
+                $messageId = $this->one($ctx, $reply);
             } catch (ChatUnreachableException) {
                 Log::info('bot.chat.unreachable', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id]);
                 ChatUnreachable::dispatch($ctx->user->id);
@@ -80,9 +86,27 @@ final readonly class Responder
             }
 
             if ($counter !== null) {
-                Cache::put($counter, $index + 1, self::COUNT_SECONDS);
+                if ($messageId !== null) {
+                    $sent[$index] = $messageId;
+                }
+
+                Cache::put($counter, ['done' => $index + 1, 'sent' => $sent], self::COUNT_SECONDS);
             }
         }
+    }
+
+    /**
+     * The stored progress of a ledger row: the replies done and the message id sent by each of them.
+     *
+     * @return array{done: int, sent: array<int, int>}
+     */
+    private static function progress(mixed $stored): array
+    {
+        if (! is_array($stored) || ! is_int($stored['done'] ?? null) || ! is_array($stored['sent'] ?? null)) {
+            return ['done' => 0, 'sent' => []];
+        }
+
+        return ['done' => $stored['done'], 'sent' => array_filter($stored['sent'], is_int(...))];
     }
 
     private static function isAnswer(Reply $reply): bool
@@ -90,10 +114,14 @@ final readonly class Responder
         return $reply instanceof Toast || $reply instanceof Alert || $reply instanceof SilentAnswer;
     }
 
-    private function one(BotContext $ctx, Reply $reply): void
+    /** Sends one reply; the id of the message sent by a `SendMessage`, null for every other reply. */
+    private function one(BotContext $ctx, Reply $reply): ?int
     {
+        if ($reply instanceof SendMessage) {
+            return $this->message($ctx, $reply);
+        }
+
         match (true) {
-            $reply instanceof SendMessage => $this->message($ctx, $reply),
             $reply instanceof EditMessage => $this->edit($ctx, fn () => $ctx->bot->editMessageText(self::filled([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $reply->messageId ?? $ctx->messageId,
@@ -133,9 +161,11 @@ final readonly class Responder
             ]),
             default => throw new InvalidArgumentException('The responder does not know the reply '.$reply::class.'.'),
         };
+
+        return null;
     }
 
-    private function message(BotContext $ctx, SendMessage $reply): void
+    private function message(BotContext $ctx, SendMessage $reply): ?int
     {
         $sent = $ctx->bot->sendMessage(self::filled([
             'chat_id' => $ctx->chatId,
@@ -145,16 +175,33 @@ final readonly class Responder
             'disable_notification' => $reply->silent ? true : null,
         ]));
 
-        if ($reply->conversationSid === null || ! is_int($sent['message_id'] ?? null)) {
+        $messageId = is_int($sent['message_id'] ?? null) ? $sent['message_id'] : null;
+
+        if ($messageId !== null) {
+            self::attach($ctx, $reply, $messageId, onlyWithout: false);
+        }
+
+        return $messageId;
+    }
+
+    /**
+     * Writes the message id into the conversation the reply starts, while that conversation is the current one; with
+     * `onlyWithout`, only when the conversation has no message yet (a retry that skipped the send).
+     */
+    private static function attach(BotContext $ctx, SendMessage $reply, int $messageId, bool $onlyWithout): void
+    {
+        if ($reply->conversationSid === null) {
             return;
         }
 
         $current = $ctx->conversation()->current();
 
-        if ($current !== null && hash_equals($current->sid, $reply->conversationSid)) {
-            $current->messageId = $sent['message_id'];
-            $ctx->conversation()->update($current);
+        if ($current === null || ! hash_equals($current->sid, $reply->conversationSid) || ($onlyWithout && $current->messageId !== null)) {
+            return;
         }
+
+        $current->messageId = $messageId;
+        $ctx->conversation()->update($current);
     }
 
     /** @param  callable(): mixed  $call */

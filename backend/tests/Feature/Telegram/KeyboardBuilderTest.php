@@ -119,6 +119,14 @@ it('takes no path of the Mini App with a dot segment or an encoded dot or slash'
     'encoded slash' => ['https://app.homi.test/ru%2Fadmin'],
     'encoded slash lower case' => ['https://app.homi.test/ru%2fadmin'],
     'backslash' => ['https://app.homi.test/ru\\admin'],
+    'tab inside a dot segment' => ["https://app.homi.test/.\t./x"],
+    'line feed inside a dot segment' => ["https://app.homi.test/.\n./x"],
+    'carriage return' => ["https://app.homi.test/ru/\r/x"],
+    'nul' => ["https://app.homi.test/ru/\0/x"],
+    'delete' => ["https://app.homi.test/ru/\x7f/x"],
+    'space' => ['https://app.homi.test/ru/. ./x'],
+    'double-encoded dot' => ['https://app.homi.test/ru/%252e%252e/admin'],
+    'double-encoded slash' => ['https://app.homi.test/ru%252Fadmin'],
 ]);
 
 it('still takes a plain path and a query of the Mini App', function (): void {

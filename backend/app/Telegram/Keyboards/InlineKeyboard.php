@@ -136,12 +136,13 @@ final class InlineKeyboard implements Keyboard
     }
 
     /**
-     * Whether the address has no dot segment (`.`, `..`), no backslash and no encoded dot or slash (`%2e`, `%2f`, any
-     * case) — which could step out of the Mini App's path once decoded.
+     * Whether the address has no dot segment (`.`, `..`), no backslash, no control character or space (a client may drop
+     * one and join `.\t.` into `..`), no encoded dot or slash (`%2e`, `%2f`, any case) and no encoded percent sign (`%25`,
+     * so `%252e` cannot decode twice into a dot) — any of which could step out of the Mini App's path once decoded.
      */
     private static function plainPath(string $url): bool
     {
-        if (preg_match('~%2[ef]|\\\\~i', $url) === 1) {
+        if (preg_match('~%2[ef5]|\\\\|[\x00-\x20\x7f]~i', $url) === 1) {
             return false;
         }
 

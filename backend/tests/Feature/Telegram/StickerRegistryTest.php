@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use App\Telegram\Assets\StickerRegistry;
+use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\ServerError;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Replies\Responder;
 use App\Telegram\Replies\SendMessage;
@@ -190,4 +192,28 @@ it('asks again after a failure that is not a refusal', function (): void {
 
     expect($this->api->methods())->toBe(['getStickerSet', 'getStickerSet'])
         ->and(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'))->toHaveCount(1);
+});
+
+it('keeps one warning per sticker and reason, so a server error does not use up the warning of a refusal', function (): void {
+    config(['telegram.http.retries' => 0, 'telegram.assets.stickers.welcome' => ['set' => 'NoSuchSet', 'index' => 0]]);
+    $this->api->answer('getStickerSet', FakeBotApi::serverError(), FakeBotApi::error(400, 'Bad Request: STICKERSET_INVALID'));
+
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+
+    $warnings = array_values(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'));
+    expect($this->api->methods())->toBe(['getStickerSet', 'getStickerSet'])
+        ->and(array_column(array_column($warnings, 2), 'reason'))->toBe([ServerError::class, BadRequest::class]);
+});
+
+it('forgets the warnings on refresh, so the next refusal is reported again', function (): void {
+    config(['telegram.assets.stickers.welcome' => ['set' => 'NoSuchSet', 'index' => 0]]);
+    $this->api->answer('getStickerSet', FakeBotApi::error(400, 'Bad Request: STICKERSET_INVALID'), FakeBotApi::error(400, 'Bad Request: STICKERSET_INVALID'));
+
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+    $this->artisan('telegram:assets:refresh')->assertSuccessful();
+    app(Responder::class)->send(stickerContext($this->user), [new SendSticker('welcome')]);
+
+    expect($this->api->methods())->toBe(['getStickerSet', 'getStickerSet'])
+        ->and(array_filter($this->logged, fn (array $r): bool => $r[1] === 'bot.sticker.skipped'))->toHaveCount(2);
 });

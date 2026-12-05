@@ -3,8 +3,18 @@
 namespace App\Telegram\Assets;
 
 use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\ChatUnreachable;
+use App\Telegram\Client\Exceptions\MessageCantBeEdited;
+use App\Telegram\Client\Exceptions\MessageNotFound;
+use App\Telegram\Client\Exceptions\MessageNotModified;
+use App\Telegram\Client\Exceptions\QueryTooOld;
+use App\Telegram\Client\Exceptions\ServerError;
+use App\Telegram\Client\Exceptions\TooManyRequests;
+use App\Telegram\Client\Exceptions\TransportError;
+use App\Telegram\Client\Exceptions\Unauthorized;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Client\TelegramException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
@@ -21,14 +31,23 @@ use Illuminate\Support\Facades\Log;
  *   id Telegram gave;
  * - a null or unknown entry is no sticker: the bot sends its text only.
  *
- * `forget()` drops one id (a cached id Telegram refused); `refresh()` (`telegram:assets:refresh`) drops this bot's ids
- * and misses of every configured sticker and keeps other bots' ones. `skipped()` logs `bot.sticker.skipped` (the
- * name and the reason) at most once per sticker and day.
+ * `forget()` drops one id (a cached id Telegram refused); `refresh()` (`telegram:assets:refresh`) drops this bot's ids,
+ * misses and warnings of every configured sticker and keeps other bots' ones. `skipped()` logs `bot.sticker.skipped`
+ * (the name and the reason) at most once per sticker, reason and day (`bot:asset_warning:{bot_id}:{name}:{reason}`), so
+ * a server error does not use up the warning of a refusal. The reasons of the key are a closed list (`REASONS`, any
+ * other one counts as `other`), so `refresh()` can forget every key it may have written.
  */
 final readonly class StickerRegistry
 {
     /** How long a missing sticker is kept as a miss, and the gap between two warnings about one sticker. */
     private const int MISS_SECONDS = 86400;
+
+    /** The reasons a warning is keyed by: the client's exceptions and the words of this class; any other is `other`. */
+    private const array REASONS = [
+        BadRequest::class, ChatUnreachable::class, MessageCantBeEdited::class, MessageNotFound::class,
+        MessageNotModified::class, QueryTooOld::class, ServerError::class, TooManyRequests::class, TransportError::class,
+        Unauthorized::class, TelegramException::class, 'index_out_of_range', 'other',
+    ];
 
     public function __construct(private TelegramBot $bot, private TelegramBotIdentity $identity) {}
 
@@ -113,15 +132,19 @@ final readonly class StickerRegistry
         foreach ($names as $name) {
             $this->forget((string) $name);
             Cache::forget($this->missKey((string) $name));
+
+            foreach (self::REASONS as $reason) {
+                Cache::forget($this->warningKey((string) $name, $reason));
+            }
         }
 
         return count($names);
     }
 
-    /** Logs a sticker that was not sent, at most once per sticker and day; the reason is a class name or a word. */
+    /** Logs a sticker that was not sent, at most once per sticker, reason and day; the reason is a class name or a word. */
     public function skipped(string $name, string $reason): void
     {
-        if (Cache::add('bot:asset_warning:'.$this->identity->id().':'.$name, 1, self::MISS_SECONDS)) {
+        if (Cache::add($this->warningKey($name, in_array($reason, self::REASONS, true) ? $reason : 'other'), 1, self::MISS_SECONDS)) {
             Log::warning('bot.sticker.skipped', ['name' => $name, 'reason' => $reason]);
         }
     }
@@ -132,6 +155,12 @@ final readonly class StickerRegistry
         $entry = Config::get('telegram.assets.stickers.'.$name);
 
         return is_array($entry) ? $entry : [];
+    }
+
+    /** The key of one warning: the reason as its short class name or word, so a key holds no namespace separator. */
+    private function warningKey(string $name, string $reason): string
+    {
+        return 'bot:asset_warning:'.$this->identity->id().':'.$name.':'.class_basename($reason);
     }
 
     private function missKey(string $name): string

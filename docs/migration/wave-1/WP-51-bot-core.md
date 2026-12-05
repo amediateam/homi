@@ -477,8 +477,8 @@ One active conversation per user, on the server, with a TTL (`.ai/agents/telegra
 | Item | Contract |
 | ---- | -------- |
 | Store | cache store `telegram.conversation.store`, default `redis`, `array` under `testing` |
-| Key | `bot:conv:{bot_id}:{telegram_user_id}` |
-| Payload (JSON) | `{kind, sid, message_id, step, data, awaiting, edit_radar, updated_at}` |
+| Key | `bot:conv:{bot_id}:{user_id}`, the internal user id (as built in part B: no Telegram id in Redis, Telescope or Pulse) |
+| Payload (JSON) | `{kind, sid, message_id, step, data, awaiting, edit_radar, updated_at}`, and `ledger_row` (as built in part B: the update that began it) |
 | `kind` | enum `App\Enums\Telegram\ConversationKind`: `WizardNew`, `WizardEdit`, `Owner`, `PrivacyDelete` |
 | `sid` | six random characters of `[a-z0-9]`, new for every `begin()`; every button of the conversation carries it |
 | `message_id` | the message the conversation edits (BR-BOT-016) |
@@ -889,9 +889,10 @@ nothing else until WP-52 registers handlers.
   `SendMediaGroup` takes only a Telegram `file_id` or an https address on the media CDN host
   (`filesystems.disks.public.url`). Text, caption and toast are cut to the Bot API's limits; a toast counts UTF-16
   units. `ChatUnreachable` is dispatched by `Responder` and by the router's own notices.
-- **Once per ledger row.** The replies already done for a ledger row are counted (`bot:replies:<row id>`, an hour) and
-  skipped when the job retries after a later reply failed; the button's answered flag survives the retry. A handler's
-  own side effects are **not** covered: see Handoff.
+- **Once per ledger row.** `bot:replies:<row id>` (an hour) holds `{done, sent}`: how many replies of the row are done
+  and the `message_id` each send got. A retry after a later reply failed skips the done ones, and the button's answered
+  flag survives it; a skipped `forConversation` send still writes its recorded `message_id` into a conversation that
+  has none. A handler's own side effects are **not** covered: see Handoff.
 - **Answers.** A second answer, or an answer to something that is not a button, is skipped with
   `bot.reply.answer_skipped` (it throws under unit tests); `Responder` takes `?bool $strict` for that.
 - **Keyboards.** `url()` takes https on `Html`'s allow-list only and refuses `tg://`, which the Bot API would accept.
@@ -907,22 +908,27 @@ nothing else until WP-52 registers handlers.
 - **Conversation store.**
   - The key is `bot:conv:<bot id>:<user id>`, the **internal** user id, not the Telegram id the design table names, so no
     Telegram id sits in Redis, Telescope or Pulse; a non-positive id throws.
-  - The TTL comes from `TELEGRAM_CONVERSATION_TTL` (default 1 800), capped at 86 400; an invalid value falls back to
-    the default.
-  - `update()` returns `false` and writes nothing once another conversation has replaced this one. `begin()` takes a
-    null message id: `SendMessage::forConversation()` writes the sent `message_id` while the conversation keeps its
-    `sid`. The store is reached through `BotContext::conversation()` and is not bound in the provider.
-  - The draft guard allows `[A-Za-z0-9_-]{1,32}` strings and keys with no run of nine digits, numbers, booleans and
-    nested lists; the edit-mode radar is a ULID. Integers are not checked (prices in soʻm reach ten digits).
+  - The TTL comes from `TELEGRAM_CONVERSATION_TTL` (default 1 800), capped at 86 400 both when the env value is read
+    (an invalid one falls back to the default) and at run time. A non-positive bot id throws too, so a blank bot token
+    makes every conversation throw.
+  - `update()` returns `false` and writes nothing once another conversation has replaced this one. `begin()` is
+    idempotent per ledger row: begun again by the same update (a retry), it returns the current conversation with its
+    `sid`, `message_id` and data, so the buttons already sent stay valid. `begin()` takes a null message id:
+    `SendMessage::forConversation()` writes the sent `message_id` while the conversation keeps its `sid`. The store is reached through `BotContext::conversation()` and is not bound in the provider.
+  - The draft guard allows `[A-Za-z0-9_-]{1,32}` strings and keys with no run of nine digits once `-` and `_` are
+    dropped, numbers, booleans and nested lists; the edit-mode radar is a ULID. Integers are not checked (prices in soʻm reach ten digits).
   - `awaiting` has one pattern, `Conversation::AWAITING`, shared by the store and `HandlerRegistry::input()`.
 - **Stickers.** `TELEGRAM_STICKER_SET` index 0 is `welcome`, index 1 `radar_saved`; both are `null` while it is blank,
-  and a `null` sticker makes no call. A refused set (400) or an index past its end is cached for a day as a miss and
-  warned once; a 5xx is not cached. `telegram:assets:refresh` clears the bot's keys and makes no Bot API call.
+  and a `null` sticker makes no call. A refused set (400) or an index past its end is cached for a day as a miss; a
+  5xx is not cached. One warning a day per sticker and reason (`bot:asset_warning:<bot>:<name>:<reason>`, a closed list
+  of reasons). `telegram:assets:refresh` clears the misses and the warnings and makes no Bot API call.
 - **Telescope and Pulse.** Telescope drops cache and Redis entries on `bot:conv:` and `requests:` keys wherever the
   prefix puts them; Pulse ignores `bot:` cache keys. The filter and tag callbacks are `static`: bound to the provider,
   each kept a test's application alive, and the single-process suite ran out of its 512 MB (it now passes at 448 MB).
-- **Tests.** `TelegramArchTest` part 2 scans files for the reply keyboard outside `/owner` handlers and for
-  `new HtmlString` or `Html::raw(` outside `Rendering` (`toOnlyBeUsedIn()` alone cost about 120 MB). The runner
+- **Tests.** `TelegramArchTest` part 2 scans the tokens of `app/` (comments and strings skipped, `use` aliases
+  resolved): the reply keyboard and `request_contact` only in `/owner` handlers and the `ReplyKeyboard` class; making
+  an `HtmlString` (`new`, `::class`, `toHtmlString`) or calling `Html::raw` under any alias only in `Rendering`,
+  with naming one allowed in four replies (`toOnlyBeUsedIn()` alone cost about 120 MB). The runner
   (`tests/Support/Bot/Conversation.php`) is strict and skips read-only calls; the transcript format gained `locales`,
   `setup` and `repeat`, and every transcript runs in ru, uz and en. `FakeBotApi` gained `result()`, `message_id` on
   edits and a `file_id` on a sent sticker.

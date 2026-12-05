@@ -17,6 +17,7 @@ use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\SendMessage;
 use App\Telegram\Replies\Toast;
@@ -168,6 +169,26 @@ final class RouterRetriedButton implements CallbackHandler
         RouterProbe::$calls[] = ['rt', ''];
 
         return [new Toast('ok'), new SendMessage('new'), new EditMessage('edited')];
+    }
+}
+
+final class RouterBeginningButton implements CallbackHandler
+{
+    public function accepts(BotContext $ctx, CallbackPayload $p): bool
+    {
+        return true;
+    }
+
+    public function handle(BotContext $ctx, CallbackPayload $p): array
+    {
+        $conversation = $ctx->conversation()->begin(ConversationKind::WizardNew, null, ['deal' => 'rent_long']);
+        RouterProbe::$calls[] = ['bg', $conversation->sid];
+
+        return [
+            new Toast('ok'),
+            (new SendMessage('start', InlineKeyboard::make()->callback('go', 'k1:go:'.$conversation->sid)))->forConversation($conversation),
+            new EditMessage('edited'),
+        ];
     }
 }
 
@@ -454,6 +475,43 @@ it('sends each reply once when a later reply fails and the job retries (case 10,
         ->and($this->api->result(2))->toBeNull()
         ->and(RouterProbe::$calls)->toBe([['rt', ''], ['rt', '']])
         ->and(TelegramUpdate::query()->where('update_id', $update['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done);
+});
+
+it('keeps one conversation and its message across a retry of a handler that begins it (case 10, conversation)', function (): void {
+    $this->registry->callback('bg', RouterBeginningButton::class);
+    $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
+    $update = $this->factory->callback('k1:bg', 501);
+
+    expect(routeUpdate($update))->not->toBeNull()
+        ->and(rerunUpdate($update['update_id']))->toBeNull();
+
+    $sent = $this->api->result(1)['message_id'] ?? null;
+    $conversation = firstUserConversation()->current();
+
+    expect($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'editMessageText', 'editMessageText'])
+        ->and(RouterProbe::$calls)->toHaveCount(2)
+        ->and(RouterProbe::$calls[1])->toBe(RouterProbe::$calls[0])
+        ->and($conversation?->sid)->toBe(RouterProbe::$calls[0][1])
+        ->and($sent)->toBeInt()
+        ->and($conversation?->messageId)->toBe($sent)
+        ->and($this->api->calls()[1][1]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:go:'.$conversation?->sid);
+});
+
+it('writes the recorded message into the conversation when a retry skips the send and the conversation has none', function (): void {
+    $this->registry->callback('bg', RouterBeginningButton::class);
+    $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
+    $update = $this->factory->callback('k1:bg', 501);
+    routeUpdate($update);
+
+    $store = firstUserConversation();
+    $lost = $store->current();
+    $lost->messageId = null;
+    $store->update($lost);
+
+    expect(rerunUpdate($update['update_id']))->toBeNull()
+        ->and($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage', 'editMessageText', 'editMessageText'])
+        ->and($store->current()?->messageId)->toBe($this->api->result(1)['message_id'] ?? null)
+        ->and($store->current()?->messageId)->toBeInt();
 });
 
 it('keeps the count of a row apart from another row', function (): void {

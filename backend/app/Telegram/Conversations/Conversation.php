@@ -9,7 +9,8 @@ use App\Enums\Telegram\ConversationKind;
  * the message it edits (BR-BOT-016; null until the message that starts it is sent, see `SendMessage::forConversation()`),
  * its step, the owning package's draft (ids and enum values only), the free-form input it waits for (`amount`,
  * `contact`) and, in edit mode, the radar it edits. A handler changes `messageId`, `step`, `data` and `awaiting` and
- * saves them with `ConversationStore::update()`.
+ * saves them with `ConversationStore::update()`. `ledgerRow` is the ledger row (the update) that began it, so a retry of
+ * that update's job gets the same conversation back from `ConversationStore::begin()`.
  */
 final class Conversation
 {
@@ -28,9 +29,10 @@ final class Conversation
         public ?string $awaiting = null,
         public readonly ?string $editRadar = null,
         public int $updatedAt = 0,
+        public readonly ?int $ledgerRow = null,
     ) {}
 
-    /** @return array{kind: string, sid: string, message_id: int|null, step: string|null, data: array<string, mixed>, awaiting: string|null, edit_radar: string|null, updated_at: int} */
+    /** @return array{kind: string, sid: string, message_id: int|null, step: string|null, data: array<string, mixed>, awaiting: string|null, edit_radar: string|null, updated_at: int, ledger_row: int|null} */
     public function toArray(): array
     {
         return [
@@ -42,6 +44,7 @@ final class Conversation
             'awaiting' => $this->awaiting,
             'edit_radar' => $this->editRadar,
             'updated_at' => $this->updatedAt,
+            'ledger_row' => $this->ledgerRow,
         ];
     }
 
@@ -66,6 +69,7 @@ final class Conversation
             awaiting: is_string($stored['awaiting'] ?? null) ? $stored['awaiting'] : null,
             editRadar: is_string($stored['edit_radar'] ?? null) ? $stored['edit_radar'] : null,
             updatedAt: is_int($stored['updated_at'] ?? null) ? $stored['updated_at'] : 0,
+            ledgerRow: is_int($stored['ledger_row'] ?? null) ? $stored['ledger_row'] : null,
         );
     }
 }

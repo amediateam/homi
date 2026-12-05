@@ -35,7 +35,7 @@ final class BotContext
     /** The store of the actor's one conversation with this bot: `current()`, `begin()`, `update()`, `matches()`. */
     public function conversation(): ConversationStore
     {
-        return $this->conversation ??= ConversationStore::for($this->user->id);
+        return $this->conversation ??= ConversationStore::for($this->user->id, ledgerRowId: $this->ledgerRowId);
     }
 
     public function answered(): bool

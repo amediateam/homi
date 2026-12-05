@@ -164,6 +164,11 @@ it('refuses a name, a phone and a free text in a draft, as a value, as a key and
     'nested key' => [['who' => ['name' => 'x']]],
     'nested phone key' => [['who' => [998901234567 => 1]]],
     'deeply nested text' => [['a' => [['двушка']]]],
+    'phone with hyphens' => [['phone' => '90-123-45-67']],
+    'phone with underscores' => [['phone' => '90_123_45_67']],
+    'international phone with hyphens' => [['phone' => '998-90-123-45-67']],
+    'phone with hyphens as a key' => [['90-123-45-67' => 1]],
+    'phone with underscores nested' => [['who' => ['90_123_45_67']]],
 ]);
 
 it('keeps the ids and enum values of a draft', function (): void {
@@ -219,4 +224,45 @@ it('keys the conversation of an update by the internal user id, never by the Tel
 
     expect(Cache::store('array')->has('bot:conv:123456789:'.$user->id))->toBeTrue()
         ->and(Cache::store('array')->has('bot:conv:123456789:279058398'))->toBeFalse();
+});
+
+it('begins one conversation per ledger row: a retry of the same update gets it back unchanged', function (): void {
+    $first = ConversationStore::for(CONV_USER, botId: 123456789, ledgerRowId: 5);
+    $began = $first->begin(ConversationKind::WizardNew, null, ['deal' => 'rent_long']);
+    $began->messageId = 1001;
+    $first->update($began);
+
+    $again = ConversationStore::for(CONV_USER, botId: 123456789, ledgerRowId: 5)->begin(ConversationKind::WizardNew, null, ['deal' => 'sale']);
+
+    expect($again->sid)->toBe($began->sid)
+        ->and($again->messageId)->toBe(1001)
+        ->and($again->data)->toBe(['deal' => 'rent_long']);
+
+    $next = ConversationStore::for(CONV_USER, botId: 123456789, ledgerRowId: 6)->begin(ConversationKind::WizardNew, null);
+    $plain = $this->store->begin(ConversationKind::WizardNew, null);
+
+    expect($next->sid)->not->toBe($began->sid)
+        ->and($plain->sid)->not->toBe($next->sid)
+        ->and($this->store->matches($plain->sid))->toBeTrue();
+});
+
+it('clamps a configured TTL above a day at run time', function (): void {
+    config(['telegram.conversation.ttl' => 1_000_000]);
+    $store = ConversationStore::for(CONV_USER, botId: 123456789);
+    $conversation = $store->begin(ConversationKind::WizardNew, 501);
+
+    $this->travel(86399)->seconds();
+    expect($store->matches($conversation->sid))->toBeTrue();
+
+    $this->travel(2)->seconds();
+    expect($store->matches($conversation->sid))->toBeFalse();
+});
+
+it('refuses a bot id that is not positive, given or from a blank token', function (): void {
+    expect(fn () => ConversationStore::for(CONV_USER, botId: 0))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => ConversationStore::for(CONV_USER, botId: -7))->toThrow(InvalidArgumentException::class);
+
+    config(['telegram.bot.token' => '']);
+
+    expect(fn () => ConversationStore::for(CONV_USER))->toThrow(InvalidArgumentException::class);
 });

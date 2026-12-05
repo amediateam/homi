@@ -290,8 +290,8 @@ given as a string is escaped; an `HtmlString` (from `BotText::get()` or `Html`) 
 | `MessageNotFound`, `MessageCantBeEdited` on an edit | `info` `bot.reply.edit_skipped`, next reply |
 | `QueryTooOld` on an answer | ignored; the button counts as answered |
 | `ChatUnreachable` (`403` blocked, deactivated, kicked) | the event `App\Events\Telegram\ChatUnreachable(userId)`; the remaining replies are dropped. The router's own notices raise it too |
-| A refused sticker | skipped with one warning `bot.sticker.skipped` per sticker and day; the next reply is sent |
-| Any other failure | thrown: the job retries. The replies done are counted per ledger row (`bot:replies:<row id>`, one hour), so a retry sends only the rest; an answer already given counts as given |
+| A refused sticker | skipped with one warning `bot.sticker.skipped` per sticker, reason and day; a refused set (400) or an index past its end is cached as a miss for a day, a 5xx is not; `telegram:assets:refresh` clears the misses and the warnings; the next reply is sent |
+| Any other failure | thrown: the job retries. The replies done are recorded per ledger row (`bot:replies:<row id>`, one hour: the count and the `message_id` of each send), so a retry sends only the rest; an answer already given counts as given, and a skipped `forConversation` send still writes its recorded `message_id` |
 
 | Convention | Rule | Source |
 | ---------- | ---- | ------ |
@@ -381,11 +381,11 @@ One active conversation per user and bot, on the server, with a TTL. A handler r
 | `kind` | `App\Enums\Telegram\ConversationKind`: `WizardNew`, `WizardEdit`, `Owner`, `PrivacyDelete` |
 | `sid` | six random characters of `[a-z0-9]`, new for every `begin()`; every button of the conversation carries it |
 | `message_id` | the message the conversation edits (BR-BOT-016); null when `begin()` runs before the message that starts it is sent, until `SendMessage::forConversation()` writes it |
-| `data` | the draft of the owning package: ids and enum values only. Keys and strings are `[A-Za-z0-9_-]{1,32}` without a run of nine digits; numbers, booleans and nulls as they are; a nested array is a list of such values, without keys. A name, a phone or a message text — as a value, a key or nested — throws before anything is written |
+| `data` | the draft of the owning package: ids and enum values only. Keys and strings are `[A-Za-z0-9_-]{1,32}` without a run of nine digits once `-` and `_` are dropped; numbers, booleans and nulls as they are; a nested array is a list of such values, without keys. A name, a phone or a message text — as a value, a key or nested — throws before anything is written |
 | `edit_radar` | the radar of edit mode: a ULID, else `begin()` throws |
 | `awaiting` | `null`, or the free-form input the conversation waits for (`amount` in the wizard, `contact` in `/owner`), `[a-z_]{1,32}` (`Conversation::AWAITING`, the pattern of `HandlerRegistry::input()` too); the router sends a text, a voice or a contact to the input handler registered for the kind and `awaiting` |
 | TTL | `telegram.conversation.ttl` from `TELEGRAM_CONVERSATION_TTL`, at most 86 400 s (blank, zero, negative, larger or not whole seconds = 1 800 s); every `update()` refreshes it |
-| API | `ConversationStore::for(userId)`: `begin(kind, messageId or null, data = [], editRadar = null)` (replaces any current one), `current()`, `update(conversation)` (false, and nothing written, when another conversation replaced it), `forget()`, `matches(sid)` |
+| API | `ConversationStore::for(userId, botId = null, ledgerRowId = null)` (handlers get it from `BotContext::conversation()`): `begin(kind, messageId or null, data = [], editRadar = null)` (replaces any current one, except one begun by the same ledger row, which it returns unchanged so a retry keeps its `sid`), `current()`, `update(conversation)` (false, and nothing written, when another conversation replaced it), `forget()`, `matches(sid)` |
 
 A wizard message is outdated when the user started another conversation of any kind after it, when the conversation
 was idle longer than the TTL, or when none exists (finished, cancelled, erased, Redis flushed): `matches($sid)` is
