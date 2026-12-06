@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS (env key #178 merged; part A, steps 2–8, in #179; part B, steps 9–12, next) |
+| Status | WAITING (env key #178, part A #179 merged; part B, steps 9–12, in #180; production track: Handoff 2) |
 | Depends on | WP-52, WP-42, WP-43, WP-44, WP-45 (WP-43: `ContactService::disclose()` behind `📞 Показать номер`) |
 | Size | ≈ 3 000 changed lines (about half of them tests and transcripts), L. If it grows past 3 000, cut after step 8: the first PR ships the table, the card, the sender, `/fav`, the number buttons, the map and the photos, with keyboard rows 3 and 4 not rendered (`config('bot.card.actions')` = `false`); the second PR ships steps 9–12 and turns the key on |
 | Behaviour reference | `04` §2 (rows of the seven handlers below), §3.10, §3.13, §3.17, §4.1, §4.2, §4.3, §5 ("Migration constraint"), §8, §9, §10; `25` §4.5; task files KV-TG-022 … KV-TG-027 (handlers, buttons, texts, rules, edge cases, tests, class names) and KV-BE-038, KV-BE-040, KV-BE-041, KV-BE-043, KV-BE-106 (rules and service names of favourites, hidden listings, blocked authors, votes, hide rules). Not taken: the `listings` table and the alias resolver, signed legacy media addresses, the migrated card log, legacy `callback_data`, parity-gate rows |
@@ -689,10 +689,10 @@ lands: add favourites in the Mini App, then `/fav`.
       (shown by the feature tests; not reproducible by hand).
 - [ ] Every sent card has one row in `bot_listing_messages` with chat, message, number, channel, post and origin.
 - [ ] Telegram fetches card photos from the media host on staging and production (no upload, no fallback to text).
-- [ ] `fav` is gone from `config('bot.interim_commands')`.
+- [x] `fav` is gone from `config('bot.interim_commands')`.
 - [ ] Tests of this package are green; `make ci-backend` is green; DEV cases are `todo`, not skipped silently.
-- [ ] Every transcript of the list above exists and passes; captions and texts pass the fake Bot API validators.
-- [ ] The migration and the env key are named in the PR description for the production track.
+- [x] Every transcript of the list above exists and passes; captions and texts pass the fake Bot API validators.
+- [x] The migration and the env key are named in the PR description for the production track.
 - [ ] The queue, the audit rows touched in step 12 and the session handoff are updated.
 
 ## As built (part A)
@@ -744,13 +744,56 @@ rendered while `bot.card.actions` is `false`; part B builds them and turns the k
   `card-phone.json` and `card-map-photos.json` transcripts are part B's step 12 (they expect four or five keyboard
   rows); the map, photos and number cases are feature tests now.
 
+## As built (part B)
+
+Steps 9–12, after a security review, a specification review and one fix round.
+
+- **Handlers.** `ToggleFavourite` (`fv`), `MarkRented` (`rt`), `VoteRealtor` (`ag`), `HideSimilar` (`hs`, `hx`, the
+  rule buttons), `HideRuleTarget` and `HideTargetChoice` (the radar choice), over the WP-44 and WP-45 services only.
+  `RadarTitle` names a radar on a choice button (a plain-text label, cut to 40 characters).
+- **Once per ledger row; the newest press wins.** `CardRowMemo` keeps each press's decision per ledger row, so a
+  retried press answers what its first run decided. The newest ledger row per user, listing and operation is claimed
+  before the write: a late retry of an older press writes nothing and answers silently (a `rt:1` retried after a
+  `rt:0` never restores the vote).
+- **DEC-127.** `rt:1` and `ag:1` count toward the Mini App's `v1-reports` bucket (`ReportQuota` names it as
+  `ThrottleRequests` does for the named limiter, `user:<id>`; a test checks the API answers `429` after the bot's
+  marks). Past the cap: toast `card.report_limit`, no vote. A repeat answered «Уже отмечено» and every withdrawal are
+  free. As in the API, the check and the count are not one atomic step.
+- **Redraws need a delivered copy (`CardCopyGate`).** A press that redraws the full card (`fv`, `rt`, `ag` with
+  `bot.dev010` on, any press on a withdrawn listing) needs a `bot_listing_messages` row for this user, chat, message
+  and number. Without one the redraw counts as a card open (DEC-126), once per ledger row; past the cap the toast is
+  `card.daily_limit`, with no redraw and no write. Message ids are nulled after 30 days, so a press on an older copy
+  counts as an open. Hide presses change only the keyboard and are not gated.
+- **Answers.** The toast of `fv`, `rt` and `ag` comes after the re-render through `CardSender::rerender` (part A
+  answered first). `fv` works on a withdrawn listing; every other operation there re-renders the copy and answers
+  silently.
+- **`↩️ Не сдано`** withdraws the rented vote and unhides the listing whatever the reason of the hide (§6.3).
+- **DEV-010.** Its texts are `card.agent.dev010_voted`, `…_undo` and `…_withdrawn` (the spec's names clash with
+  TXT-BOT-053). Its cases are real tests, not `todo`: the code behind the flag exists, so it is checked. The DEC-86
+  exception for HOMI owner cards is a `todo` for WP-89. `bot.hide_rules.scope = user` (DEV-034) stays `todo`: WP-45
+  has no user-wide rules.
+- **Outdated buttons.** Another user's radar, a radar deleted before the choice or the press, a rule button the card
+  no longer offers, and any hide press on a rented copy get the outdated alert with the card keyboard put back. A
+  radar key that is not a ULID removes the keyboard, like other forged data.
+- **Radars off (DEC-51).** A rule button answers `card.hide.no_radar` and stores nothing; the submenu still opens.
+  A rule whose target `listing_refs` does not hold answers silently with one log line.
+- **Kill switch.** `bot.card.actions` stays, `true`: off, rows 3–4 are not drawn and their presses are outdated
+  buttons.
+- **Personal data.** Telescope drops the queries on `radar_hide_rules` and `listing_votes` (author keys).
+- **Tests.** Transcripts `card.json`, `card-phone.json`, `card-map-photos.json`, `card-favourite-rented.json`,
+  `card-realtor.json`, `card-hide-similar.json` (caption edits checked with `caption_contains` and
+  `caption_excludes`, an older copy's press with `press_on`, radar titles per locale with `by_locale`).
+  `tests/Pgsql/CardActionRaceTest.php`: ten concurrent presses of `fv`, `rt`, `ag` and `hc` end in one row. The suite
+  in one process peaks at 454 MiB of PHP memory (KI-75).
+
 ## Handoff
 
-1. **Part B** (steps 9–12): `ToggleFavourite`, `MarkRented`, `VoteRealtor` with `bot.dev010`, `HideSimilar` with
-   `HideRuleTarget`, the remaining transcripts, the registry rows of `docs/infrastructure/telegram-webhook.md` and the
-   audit rows (Q-BOT-009, Q-BOT-028, Q-BOT-038); then `bot.card.actions` on.
-2. **Card style.** The renderer ignores `card_style` (DEC-57); `POST /settings/card-sample` is still a stub. No step
+1. **Card style.** The renderer ignores `card_style` (DEC-57); `POST /settings/card-sample` is still a stub. No step
    of this package owns either: an open point for the plan.
-3. **Production track** — as the "Needs" row says: the media host reachable by Telegram (public https, no allow-list,
+2. **Production track** — as the "Needs" row says: the media host reachable by Telegram (public https, no allow-list,
    `200 image/jpeg`), `TELEGRAM_MEDIA_UPLOAD` unset (#178), the additive migration
-   `create_bot_listing_messages_table`; then the checklist inside Telegram after part B.
+   `create_bot_listing_messages_table`; then the checklist inside Telegram. The hide-rule lines need `listing_refs`
+   rows for the listings shown: the stub driver files none, so on stubs every rule button answers silently.
+3. **Product points.** While radars are off (DEC-51) the «Скрыть похожие» submenu opens, but every rule ends in
+   `card.hide.no_radar`: hiding the button until radars are on is a choice for the plan. DEV-010 and DEV-034 stay off
+   until approved.
