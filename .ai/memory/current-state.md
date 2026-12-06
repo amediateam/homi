@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-06 (WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-06 (WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -292,6 +292,21 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     SQLite `--parallel`): 7 205 tests, 7 105 passed, 99 skipped, `ExampleTest` red (no Vite manifest); PHPStan 0; Pint
     passed. The whole suite in one process passes at 512 MB and at 448 MB, not at 256 MB (KI-75). Pgsql suite 99 of
     99 (reported by the builder on `b916c23b`, not re-run).
+- **WP-52 (env key #175 `744a382`, part A #176 `234ad3e`, part B #177 `8a85b4d`, 2026-12-06; two additive migrations;
+  not deployed):** the first handlers — `/start` with its payloads (`StartPayloadParser`; no stored payload with nine
+  digits in a row), attribution (`AttributionRecorder`), the listing hand-off (`l_<n>`, limits 5 a minute and 50 a
+  day), the welcome and its counters, the command menus per locale (`SyncChatCommands`, a queued unique job),
+  language, `/help`, `/ping` (details only for `TELEGRAM_ADMIN_USER_IDS`), groups (`GroupChatHandler` leaves, capped),
+  and the chat reachability (`ChatMemberHandler`, `users.bot_chat_state`, routed before the limits).
+- **WP-53 (env key #178 `2a3e8c8`, part A #179 `21c436d`, part B #180 `7184285`, 2026-12-06; one additive migration;
+  not deployed):** listing cards in the bot — `CardSender` (photo by address or cached `file_id`, text fallback, the
+  "photos gone" flag), `bot_listing_messages` (ids nulled after 30 days), the renderer and keyboard, `/fav` with
+  paging, the number button, map, photos and phone (counted with the Mini App, DEC-126: `ListingOpens`), and the card
+  actions: favourite, rented and `↩️ Не сдано`, the realtor vote (`bot.dev010`, off), «Скрыть похожие» with the radar
+  choice (`card.hide.no_radar` while radars are off), presses on older copies. A redraw needs a delivered copy or
+  counts as an open (`CardCopyGate`); `rt:1`/`ag:1` count toward the Mini App's `v1-reports` day bucket (DEC-127,
+  `ReportQuota`); the newest press per user, listing and operation wins (`CardRowMemo`); `bot.card.actions` is the kill
+  switch (true). **Checks:** #179 on `4f5d9400` and #180 on `7fdadd48`: `ci` and `e2e` pass.
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
@@ -599,7 +614,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
 - Local tooling since #63/#64: `dev-check` follows redirects on the three Next hosts (the app's `/` → `/ru`, KI-30); `scripts/dev/nginx.sh` has `start`, `stop` (waits, TERM after 10 s), `restart` and `reload` as separate commands, signals only the root master, and reports "Operation not permitted" with the restart hint; `make dev-nginx-restart`.
 - Local tooling since 2026-11-21 (branch `chore/pipeline-speed`): `scripts/dev/e2e-local.sh [playwright arguments]` runs Playwright against an API of its own on stubs, as the CI job does (`php -S`, a temporary SQLite database, the array cache; no nginx, no database of `backend/.env`) — run on this machine while the shared local API answered `500`: `smoke.spec.ts` + `session.spec.ts` → 9 passed in 25 s. `scripts/audit/session_audit.py` splits the wall clock of the Claude Code sessions into model, tools and the kinds of waiting, from the local transcripts (`--gh` adds merged pull requests and CI runs); run on the window 2026-11-19T22:14:56Z … 2026-11-20T22:14:56Z.
 - Staging/production (production track, 2026-11-09): PostgreSQL 18.6 on `5.45.127.98` has `homi_db` (production) and `homi_staging_db` (staging) with same-named owner roles, reachable only from the app host `159.253.19.121` (`pg_hba` + ufw + nftables), `DB_SSLMODE=disable` by the developer's decision — verified with `psql` and PHP PDO from `159.253.19.121`. The app host (Debian 12) already runs nginx, PHP 8.5.12 (`pdo_pgsql`, `redis`, `imagick`) and a shared Redis for other projects; PostGIS is not installed on the DB host. **Production is live on `159.253.19.121` since 2026-11-09**: `/var/www/homi.uz` (git, read-only deploy key) at `main`, Laravel API `https://api.homi.uz` and webhook host `https://hook.homi.uz` over php8.5-fpm, Next SSR `https://homi.uz`, `app.`, `arm.` as systemd units on `127.0.0.1:3100–3102`, Horizon as a systemd unit (Redis DB 3/4), Let's Encrypt certificates to 2027-02-06 — all verified from outside (`production-notes.md` §4). **Staging is live on the same host** since 2026-11-09: `/var/www/staging.homi.uz` at `main`, `*.staging.homi.uz` (five hosts, all `noindex`), Next SSR on `127.0.0.1:3200–3202`, `horizon-homi-staging`, database `homi_staging_db`, Redis DB 5/6. Deploys run with `homi-deploy <production|staging>`. The script is in `infra/production/bin/` and installed as `/usr/local/sbin/homi-deploy`. On 2026-11-09 staging ran a full repeat deploy plus a rollback and a forward deploy through it; production has had dry runs only (`production-notes.md` §3c). Not yet: bot tokens/webhooks (both environments), MinIO buckets + `cdn.*` DNS (still → app host), backups, atomic releases. Copies of the vhosts/units: `infra/production/`; runbook `docs/infrastructure/deployment.md`; log `docs/ai/reports/production-notes.md`.
-- Telegram: three bots exist (dev/staging/prod); tokens not in repo; no webhook registered by us. The webhook pipeline (WP-50) and the bot core (WP-51) are on `main`, not deployed; no handler is registered yet.
+- Telegram: three bots exist (dev/staging/prod); tokens not in repo; no webhook registered by us. The webhook pipeline (WP-50), the bot core (WP-51), `/start` and the commands (WP-52) and the listing cards (WP-53) are on `main`, not deployed.
 
 ## AI tooling (Phase 4 in progress)
 - Claude Code 2.1.319; Agent models sonnet/opus/haiku/fable. codex 0.167, gemini 0.67, grok 1.0.70 present. Codex: root `AGENTS.md` (2026-11-09) is loaded and the 37 skills in `.agents/skills` are listed (`codex debug prompt-input`); Boost MCP for Codex is a user-level `codex mcp add` (`docs/handoff/environment.md` §4), not committed. Gemini/Grok not configured (waiting).

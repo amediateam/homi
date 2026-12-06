@@ -386,14 +386,8 @@ final class UpdateRouter implements UpdateProcessor
 
         $handler = $this->handler($registration['class'], MessageHandler::class);
 
-        if (! $handler instanceof TakesCommands || ! $handler->takesCommand($ctx)) {
+        if (! $handler instanceof TakesCommands || ! $handler->takesCommand($ctx) || $this->radarClosed($registration)) {
             return false;
-        }
-
-        if ($this->radarClosed($registration)) {
-            $this->radarSoon($ctx, UpdateKind::Command);
-
-            return true;
         }
 
         $this->run($ctx, $handler->handle($ctx, $ctx->update));
