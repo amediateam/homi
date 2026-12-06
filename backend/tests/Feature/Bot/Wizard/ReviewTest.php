@@ -276,12 +276,12 @@ it('leaves the flow lines out while the flow source is down and keeps the save b
         ->and(WizardHarness::state()?->relaxCodes)->toBe([]);
 });
 
-it('shows the tenant the wizard keeps for a daily rent (DEC-128)', function (): void {
+it('shows and keeps the tenant of a daily rent in the draft (DEC-128, WP-64)', function (): void {
     reviewFlow(21);
     $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_daily', 'bot.wizard.object.room', 'Готово (0)', '✅ Не важно', '✅ Все объявления', 'bot.wizard.tenant.women');
 
     expect(WizardHarness::lastText($chat))->toContain('👥 для девушек')
-        ->and(WizardHarness::filters()['tenant'])->toBeNull()
+        ->and(WizardHarness::filters()['tenant'])->toBe('women')
         ->and(WizardHarness::state()?->tenant)->toBe('women');
 });
 

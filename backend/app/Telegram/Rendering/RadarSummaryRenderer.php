@@ -15,8 +15,8 @@ use App\Services\Telegram\WizardReference;
  * "any". A last line `summary.extra_filters` says the filters hold conditions the wizard cannot show (a radar made in
  * the Mini App, Q-BOT-026). Names of the reference are escaped; a district the reference no longer has shows its code.
  *
- * `$tenant` is the wizard's own answer (DEC-128): the normaliser keeps the tenant for a long rent only until WP-64, so
- * the wizard passes the answer it keeps for a daily rent; without it the filters' tenant is shown.
+ * `$tenant` is the wizard's own answer, shown in place of the filters' tenant; since WP-64 the normaliser keeps the
+ * tenant for both rents (DEC-128), so the two agree for a saved draft.
  */
 final class RadarSummaryRenderer
 {

@@ -76,11 +76,10 @@ it('shows the tenant and the pets of a long rent, and leaves both out for "any"'
         ->and(summaryRows([...$base, 'pets_only' => true]))->toContain('🐾 можно с животными');
 });
 
-it('shows the tenant the wizard keeps for a daily rent although the filters dropped it (DEC-128)', function (): void {
-    $rows = summaryRows(['deal' => 'rent_daily', 'types' => ['apartment'], 'tenant' => 'family'], tenant: Tenant::Family);
-
-    expect($rows)->toContain('👥 для семьи')
-        ->and(summaryRows(['deal' => 'rent_daily', 'types' => ['apartment'], 'tenant' => 'family']))->not->toContain('👥 для семьи');
+it('shows the tenant of a daily rent, from the filters or from the wizard\'s answer (DEC-128, WP-64)', function (): void {
+    expect(summaryRows(['deal' => 'rent_daily', 'types' => ['apartment'], 'tenant' => 'family']))->toContain('👥 для семьи')
+        ->and(summaryRows(['deal' => 'rent_daily', 'types' => ['apartment']], tenant: Tenant::Family))->toContain('👥 для семьи')
+        ->and(summaryRows(['deal' => 'rent_daily', 'types' => ['apartment']]))->not->toContain('👥 для семьи');
 });
 
 it('adds the line for filters the wizard cannot show', function (array $raw): void {

@@ -3,6 +3,7 @@
 use App\Enums\Identity\BotChatState;
 use App\Enums\RadarMode;
 use App\Enums\Telegram\ConversationKind;
+use App\Enums\Tenant;
 use App\Events\Radar\RadarSaved;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Jobs\Telegram\SendStarterList;
@@ -322,7 +323,7 @@ it('passes no relax code the context would refuse', function (): void {
     expect(Radar::query()->sole()->relax_code)->toBeNull();
 });
 
-it('shows the tenant of a daily rent in the saved message although the radar keeps none until WP-64', function (): void {
+it('shows and stores the tenant of a daily rent (DEC-128, WP-64)', function (): void {
     saveSource(0);
     $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_daily', 'bot.wizard.object.room', 'Готово (0)', '✅ Не важно', '✅ Все объявления', 'bot.wizard.tenant.women');
 
@@ -331,7 +332,7 @@ it('shows the tenant of a daily rent in the saved message although the radar kee
     $saved = collect($chat->api()->calls())->last(fn (array $call): bool => $call[0] === 'editMessageText')[1]['text'];
 
     expect($saved)->toContain('👥 для девушек')
-        ->and(Radar::query()->sole()->searchFilters()->tenant)->toBeNull();
+        ->and(Radar::query()->sole()->searchFilters()->tenant)->toBe(Tenant::Women);
 });
 
 it('announces the bot save once and queues one starter list, with the listener of RadarSaved live', function (): void {

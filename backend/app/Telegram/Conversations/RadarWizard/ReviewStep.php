@@ -146,7 +146,7 @@ final class ReviewStep implements Step
             return Transition::stay();
         }
 
-        if ($option->filters->deal === Deal::RentLong) {
+        if ($option->filters->deal !== Deal::Sale) {
             $state->tenant = $option->filters->tenant?->value;
         }
 
