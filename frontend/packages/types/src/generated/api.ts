@@ -1935,7 +1935,7 @@ export interface components {
         };
         /**
          * Tenant
-         * @description Who the long rent is for (`tenant` filter, BR-API-029).
+         * @description Who the rent (long or daily) is for (`tenant` filter, BR-API-029, DEC-128).
          * @enum {string}
          */
         Tenant: "family" | "men" | "women";

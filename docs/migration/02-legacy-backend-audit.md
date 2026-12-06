@@ -263,7 +263,8 @@ The mode and owner list are server configuration (About:453). UI texts: «При
   present. *Evidence:* `feed.js:11-15`.
 - **BR-API-028** · `CONFIRMED` — `types` allowed per deal: `rent_long` → `apartment, house, room, commercial`;
   `rent_daily` → `apartment, house, room`; `sale` → `apartment, house, commercial, land`. *Evidence:* Doc:177-179.
-- **BR-API-029** · `CONFIRMED` — `tenant` (`family|men|women`), `pets`, `pets_only` exist only for `rent_long`;
+- **BR-API-029** · `CONFIRMED` — `tenant` (`family|men|women`), `pets`, `pets_only` exist only for `rent_long`
+  (HOMI: `tenant` for both rents since DEC-128, WP-64);
   `area_min`/`area_max` and `market` (`new|secondary`) only for `sale`; `appliances` only for rentals; `pets` and
   `pets_only` never together; `polygon`, `zones`, `districts` are mutually exclusive (UI-enforced). Since release
   `index-CIa0Ldj2.js` the Mini App shows the area range and sends `area_min` / `area_max` for every deal, while Doc

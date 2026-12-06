@@ -219,7 +219,7 @@ The feed, count, new-since, flow and map take the same filter parameters (WP-12)
 | `appliances[]` | appliance codes; rent only |
 | `floor_not_first`, `floor_not_last`, `near_metro`, `below_median`, `pets`, `pets_only` | applied only when `true`; `pets` and `pets_only` long rent only, `pets_only` wins over `pets` |
 | `market` | `new`, `secondary`; sale only |
-| `tenant` | `family`, `men`, `women`; long rent only |
+| `tenant` | `family`, `men`, `women`; long and daily rent (DEC-128) |
 | `polygon` | `lat,lon;lat,lon;…`, 3 … 40 vertices, rounded to 5 decimals, a closed polygon is opened |
 
 Keys that do not apply to the deal are stripped; of several geography modes the server keeps `polygon`, else `zones`,

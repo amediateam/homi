@@ -11,8 +11,7 @@ use App\Telegram\Rendering\BotText;
  * `women` or none, one per row, `Не важно` ticked by default. Shown for both rents, the legacy visibility (BR-BOT-037,
  * LB-BOT-030 kept; DEV-017 off). DEC-128: the tenant applies to daily rent too. The answer is kept in the state
  * (`WizardState::$tenant`) and ticked from there; `WizardRun::change()` hands it to the normaliser with every draft,
- * which keeps it for long rent only until WP-64 changes the shared rule. Next: the pets for long rent, the end for
- * daily rent.
+ * which keeps it for both rents (WP-64). Next: the pets for long rent, the end for daily rent.
  */
 final class TenantStep implements Step
 {

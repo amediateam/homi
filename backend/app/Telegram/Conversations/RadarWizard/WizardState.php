@@ -14,7 +14,7 @@ use InvalidArgumentException;
  *   a deal is chosen; every value came out of `SearchFiltersNormaliser`. The city and the district codes are reference
  *   codes, which the legacy driver passes through unchanged (Q-API-012) and which the store might refuse (a dot, nine
  *   digits, more than 32 characters): each is kept as the list of its bytes, so no reference code can fail a write;
- * - `tn`: the tenant answer (DEC-128: kept for daily rent too, which the normaliser drops until WP-64);
+ * - `tn`: the tenant answer, put into every draft before it is normalised (both rents, DEC-128);
  * - `mode` (`create`, `edit_step`, `edit_radar`) and `ret`, the step an edit returns to (`returnTo`);
  * - `ans`: the steps the user answered — the filters cannot say that no object was chosen (the normaliser answers
  *   `apartment` for none), so «любой объект» and the ticks read it;

@@ -10388,7 +10388,7 @@
             },
             "Tenant": {
                 "type": "string",
-                "description": "Who the long rent is for (`tenant` filter, BR-API-029).\n",
+                "description": "Who the rent (long or daily) is for (`tenant` filter, BR-API-029, DEC-128).\n",
                 "enum": [
                     "family",
                     "men",

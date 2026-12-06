@@ -180,7 +180,7 @@ describe("TypeSection (BR-APP-005)", () => {
 });
 
 describe("RentTermSection (BR-APP-003, BR-APP-004)", () => {
-  it("long → daily with [apartment, commercial] keeps [apartment] and clears the price, below-median, tenant and pets", () => {
+  it("long → daily with [apartment, commercial] keeps [apartment] and the tenant, clears the price, below-median and pets (DEC-128)", () => {
     const { container } = sheet(
       {
         types: ["apartment", "commercial"],
@@ -200,6 +200,7 @@ describe("RentTermSection (BR-APP-003, BR-APP-004)", () => {
 
     expect(latest()).toEqual({
       ...defaultFilters("rent_daily", "tashkent"),
+      tenant: "family",
       rooms_min: 2,
       rooms_max: 3,
     });

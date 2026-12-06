@@ -366,7 +366,7 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(route(page, "map")).toBeVisible();
     });
 
-    test("«Площадь, м²» shows for every deal (DEC-62); «Животные» only for long-term rent, «Кто будет жить» for both rents (DEC-58)", async ({ page }) => {
+    test("«Площадь, м²» shows for every deal (DEC-62); «Животные» only for long-term rent, «Кто будет жить» for both rents and kept across the term switch (DEC-58, DEC-128)", async ({ page }) => {
       await open(page, mode);
       await expect(cards(page).first()).toBeVisible();
       await chip(page, "filters").click();
@@ -378,9 +378,12 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(section("pets")).toHaveCount(1);
       await expect(section("tenant")).toHaveCount(1);
 
+      await section("tenant").getByRole("button", { name: "Семья" }).click();
+
       await section("rentTerm").getByRole("radio", { name: "Посуточно" }).click();
       await expect(section("pets")).toHaveCount(0);
       await expect(section("tenant")).toHaveCount(1);
+      await expect(section("tenant").getByRole("button", { name: "Семья" })).toHaveAttribute("aria-pressed", "true");
       await expect(section("area")).toHaveCount(1);
 
       await section("deal").getByRole("radio", { name: "Продажа" }).click();
@@ -388,6 +391,20 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(section("market")).toHaveCount(1);
       await expect(section("pets")).toHaveCount(0);
       await expect(section("tenant")).toHaveCount(0);
+    });
+
+    test("a tenant chosen on long-term rent is applied with daily rent (DEC-128)", async ({ page }) => {
+      await open(page, mode);
+      await expect(cards(page).first()).toBeVisible();
+      await chip(page, "filters").click();
+      const filters = sheet(page, "filters");
+      await expect(filters).toBeVisible();
+
+      await filters.locator('[data-section="tenant"]').getByRole("button", { name: "Семья" }).click();
+      await filters.locator('[data-section="rentTerm"]').getByRole("radio", { name: "Посуточно" }).click();
+      await action(page, "apply").click();
+
+      await landed(page, "/ru", { city: "tashkent", deal: "rent_daily", tenant: "family" });
     });
 
     test("a launch with news=pets opens the sheet scrolled to «Животные»", async ({ page }) => {

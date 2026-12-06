@@ -124,7 +124,7 @@ Step graph and numbering:
 | `area` | always | `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn` |
 | `budget` | always | `s5:<amount in base 36, or any>`, `bm`, `am` |
 | `owner` | always | `s6:<any, na or ow>` |
-| `tenant` | both rents, the legacy visibility (BR-BOT-037); the normaliser of WP-12 keeps `tenant` for long rent only until WP-64 makes it both rents (DEC-128) | `s7:<fa, me, wo or any>` |
+| `tenant` | both rents, the legacy visibility (BR-BOT-037); the normaliser keeps `tenant` for both rents since WP-64 (DEC-128) | `s7:<fa, me, wo or any>` |
 | `pets` | deal `rent_long` (BR-BOT-038) | `s8:<nf, al or any>` |
 | `review` | after the last shown step | `ed:<step>`, `rx:<code>`, `sv` |
 
