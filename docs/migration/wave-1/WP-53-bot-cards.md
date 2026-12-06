@@ -715,19 +715,23 @@ rendered while `bot.card.actions` is `false`; part B builds them and turns the k
   `publishedAt` drops only the time.
 - **Photos.** The `file_id` cache key is `tg:photo:{bot_id}:{sha1(address without query and fragment)}`, not the
   index of the spec, so a replaced photo is not answered from the old id (a signed query changes on every read; a
-  photo replaced at the same path would still reuse it). "Photos gone" is set only on a photo-specific refusal
-  (`wrong file identifier`, `IMAGE_PROCESS_FAILED`, `PHOTO_INVALID_DIMENSIONS`, `wrong type of the web page
-  content`), or on `failed to get HTTP URL content` when a `HEAD` of the media address answers 404 or 410; otherwise
-  the card goes out as text without the flag and keeps `📷`, and any other `400` is thrown so the job retries. A
-  successful photo send clears the flag. An album item Telegram names (`failed to send message #N`) is dropped and the
-  rest is sent again; the drop counts as a refusal only behind the same `HEAD` check. In upload mode the declared size
+  photo replaced at the same path would still reuse it). A cached `file_id` Telegram refuses for any reason is
+  dropped and the send is repeated once from the address. "Photos gone" is set only on a photo-specific refusal of the
+  address (`wrong file identifier`, `IMAGE_PROCESS_FAILED`, `PHOTO_INVALID_DIMENSIONS`, `wrong type of the web page
+  content`), or when the photo cannot be fetched or read and a `HEAD` of the media address answers 404 or 410;
+  any other refusal sends the text card without the flag and keeps `📷`, and only a failed text card is thrown. A
+  successful photo send clears the flag. In the album, an item Telegram names (`failed to send message #N`) is
+  dropped and the rest is sent again, one more attempt per dropped item; an unnamed refusal answers the button
+  quietly and keeps it. In upload mode the declared size
   is checked first and the body is streamed with the 10 MB cap. The album lock is keyed by the internal user id.
 - **Number button.** The ledger row is claimed before `disclose()`; a retry after a successful disclosure answers
   silently with no number. The call link (`InlineKeyboard::callLink()`) is accepted on HOMI's call page and on the
-  origins `LegacyListingSource::callUrl()` accepts (with their port), after `plainPath()`.
+  origins `LegacyListingSource::callUrl()` accepts (with their port), after `plainPath()` on the path only, so an
+  encoded slash in the query passes; Mini App buttons keep the whole-address check of WP-52.
 - **`/fav`.** Page numbers in callback data are base 36 and clamped by the user's own count; the keyset position of a
   page is read from the database, so any page costs one source read. Page one with no rows the source still knows
-  answers `fav.empty`. WP-44 sets no favourites cap.
+  answers `fav.empty` only when there is no next page; otherwise it shows the empty page with `▶️`. WP-44 sets no
+  favourites cap.
 - **The delivered-card log.** `chat_id` is nullable: `chat_id` and `message_id` are nulled after
   `delivery.outbox_retention_days` (30) like `radar_deliveries`, and `failed` rows are deleted after three days
   (`PruneRadars`, `config/retention.php`). A pressed copy carries its own chat and message ids; only WP-57's edits of
