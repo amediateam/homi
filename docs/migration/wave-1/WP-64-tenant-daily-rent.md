@@ -91,7 +91,7 @@ Out of scope:
 | `OwnerTenantPetsTest`: the daily branch's radar filters carry `tenant` | the bot stores the answer |
 | `transitions.test.ts`: the switch to daily keeps `tenant`, clears `pets` and `pets_only`, resets the price | the Mini App's switch |
 | `PreferenceSections.test.tsx`, `FiltersForm.test.tsx`: the chosen tenant stays after the term switch | the sheet |
-| `filters.spec.ts`: daily rent with a tenant goes to the address and to `/listings` | end to end |
+| `filters.spec.ts`: a tenant chosen on long rent stays pressed after the switch to daily rent, and the apply lands `deal=rent_daily&tenant=family` in the address | end to end |
 
 ## Acceptance checklist
 
@@ -109,8 +109,11 @@ Out of scope:
 - `switchRentTerm()` keeps `tenant` on the switch to daily rent and still clears `pets` and `pets_only`; the DEV-017
   flags and their branches are unchanged.
 - The wizard's daily branch now ends with `tenant` in the radar filters (the `todo` of WP-54 part A is a test).
-- Tests made red first: four in the backend, four in the frontend; the Playwright case picks «Семья», switches to
-  «Посуточно» and expects the chip still pressed.
+- Tests made red first: four in the backend, four in the frontend. Two Playwright cases: the sections case picks
+  «Семья», switches to «Посуточно» and expects the chip still pressed; a second case applies and expects
+  `deal=rent_daily&tenant=family` in the address (the request to `/listings` is covered by the unit tests only).
+- The review's notes: the wizard's docblocks lost their "until WP-64" wording, and the comment on
+  `dev017TenantPetsDailyRule` warns that turning it on would leave a tenant in the search the sheet cannot show.
 
 ## Handoff
 

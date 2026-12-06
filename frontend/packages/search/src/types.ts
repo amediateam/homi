@@ -121,7 +121,8 @@ export type SearchMode = "search" | "radar-new" | "radar-edit";
 export type SearchRules = {
   /**
    * LB-APP-029: hide the tenant section for daily rent (the half of DEV-017 legacy did not adopt). Stays off; DEC-128
-   * makes the tenant filter effective on daily rent, so the flag would hide a working filter.
+   * makes the tenant filter effective on daily rent, so the flag would hide a working filter, and since
+   * `switchRentTerm` keeps the tenant (WP-64) it would also leave a tenant in the search that the sheet cannot show.
    */
   readonly dev017TenantPetsDailyRule: boolean;
   /** DEV-017: the pets section only for long-term rent (legacy since `index-CIa0Ldj2.js`; on by default). */

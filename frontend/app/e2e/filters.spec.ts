@@ -393,6 +393,20 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(section("tenant")).toHaveCount(0);
     });
 
+    test("a tenant chosen on long-term rent is applied with daily rent (DEC-128)", async ({ page }) => {
+      await open(page, mode);
+      await expect(cards(page).first()).toBeVisible();
+      await chip(page, "filters").click();
+      const filters = sheet(page, "filters");
+      await expect(filters).toBeVisible();
+
+      await filters.locator('[data-section="tenant"]').getByRole("button", { name: "Семья" }).click();
+      await filters.locator('[data-section="rentTerm"]').getByRole("radio", { name: "Посуточно" }).click();
+      await action(page, "apply").click();
+
+      await landed(page, "/ru", { city: "tashkent", deal: "rent_daily", tenant: "family" });
+    });
+
     test("a launch with news=pets opens the sheet scrolled to «Животные»", async ({ page }) => {
       await open(page, mode, "/?news=pets");
       await expect(page).toHaveURL(/\/ru\/filters\?focus=pets$/);
