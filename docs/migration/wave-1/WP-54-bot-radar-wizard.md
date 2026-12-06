@@ -643,7 +643,8 @@ the wizard yet, and production registers none of its handlers.
   to (`bot:input:<row>`, an hour), and a photo, sticker or voice sent while waiting goes to the input (TXT-BOT-022),
   throttled like text while radars are off. With `dev029` off, every text — `/start`, `/new`, `/help` included — is
   read as the amount (BOT-042, LB-BOT-018) and the wait goes on; with it on, a command runs as usual (ending the wait
-  on a command stays `todo`). A draft the normaliser refuses (`FilterRejected`, a district gone from the reference)
+  on a command stays `todo`). While radars are switched off the input does not take commands, so `/start` still runs.
+  A second tap on «✍️ Своя сумма» re-renders the prompt silently. A draft the normaliser refuses (`FilterRejected`, a district gone from the reference)
   removes the prompt's keyboard, sends TXT-BOT-039 and ends the conversation. DEV-029's extra formats are built behind
   the flag (`6$50` is refused); its single error message and command exit are open.
 - **Catalogue.** `wizard.frame.step_first` has no total; TXT-BOT-010 is marked decided (LB-BOT-015) in the WP-51 oracle.
@@ -657,7 +658,8 @@ the wizard yet, and production registers none of its handlers.
 
 1. **Part B** (steps 10–16): review, relax, step edit, save, starter list and tip, `new` out of the interim list,
    registry rows. Relax codes and the review snapshot go into the draft through the same safe encoding as part A's
-   codes.
+   codes. Every change writes the state's `tenant` into the draft (`WizardRun`), so an edit seeded from a saved radar
+   must set the state's tenant (`tn`) first, or the first change drops it.
 2. **Step 1's names, against "What comes from where"** (reported by the builder): `RadarLimit`, not
    `RadarLimitReached`, and also `NoChat` and `RadarsDisabled`; `RadarMutationKind` lives in `App\Enums\Radar` (a
    duplicate in `App\Enums`); the reference comes from two source features, `source.reference` and `source.cities`;
