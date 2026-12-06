@@ -252,13 +252,55 @@ it('treats an unknown operation, an argument where none belongs and the card act
     'hide (part B)' => ['k1:cd:255r:hs'],
 ]);
 
-it('treats any other refusal of an album as a send failure, without the flag', function (): void {
+it('answers a refusal of an album off the list quietly, without the flag, and keeps the button', function (string $description): void {
     listingWithPhotos(4);
-    $this->api->answer('sendMediaGroup', FakeBotApi::error(400, 'Bad Request: message to be replied not found'));
+    $this->api->answer('sendMediaGroup', FakeBotApi::error(400, $description));
 
-    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300));
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
 
-    expect(albumSizes($this->api))->toBe([4])
+    expect($this->api->methods())->toBe(['sendMediaGroup', 'answerCallbackQuery'])
+        ->and($this->api->calls()[1][1])->not->toHaveKey('text')
+        ->and(CardPhotoSource::photosGone(100012))->toBeFalse();
+})->with([
+    'the reply' => ['Bad Request: message to be replied not found'],
+    'a passing fetch failure' => ['Bad Request: WEBPAGE_CURL_FAILED'],
+]);
+
+it('sends the eight good photos of ten when two named items are gone', function (): void {
+    listingWithPhotos(10);
+    config(['telegram.media.upload' => false]);
+    CardFixtures::media(refused: ['/stub/100012/3.jpg', '/stub/100012/5.jpg']);
+    $this->api->answer(
+        'sendMediaGroup',
+        FakeBotApi::error(400, 'Bad Request: failed to send message #3 with the error message "WEBPAGE_CURL_FAILED"'),
+        FakeBotApi::error(400, 'Bad Request: failed to send message #4 with the error message "WEBPAGE_CURL_FAILED"'),
+    );
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
+
+    expect(albumSizes($this->api))->toBe([10, 9, 8])
+        ->and(array_column(array_last(array_filter($this->api->calls(), fn (array $call): bool => $call[0] === 'sendMediaGroup'))[1]['media'], 'media'))
+        ->not->toContain(CardFixtures::MEDIA.'/stub/100012/3.jpg')
+        ->not->toContain(CardFixtures::MEDIA.'/stub/100012/5.jpg')
+        ->and($this->api->methods())->not->toContain('editMessageReplyMarkup')
+        ->and(CardPhotoSource::photosGone(100012))->toBeFalse();
+});
+
+it('answers quietly and flags nothing when the photos cannot be read in upload mode but the media host has them', function (): void {
+    listingWithPhotos(3);
+    CardFixtures::media(refused: []);
+    config(['media.public_url' => 'https://big.homi.test']);
+    Http::fake(['big.homi.test/*' => fn (Request $request) => Http::response('', $request->method() === 'HEAD' ? 200 : 503)]);
+    $fake = FakeListingSource::bind();
+    $fake->details = fn (int $number): ListingDetails => ListingDetails::fromArray(ListingArrays::details([
+        'number' => $number,
+        'photos' => ['preview' => [], 'count' => 3, 'cover' => null, 'items' => ['https://big.homi.test/a/1.jpg', 'https://big.homi.test/a/2.jpg', 'https://big.homi.test/a/3.jpg']],
+    ]));
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
+
+    expect($this->api->methods())->toBe(['answerCallbackQuery'])
+        ->and($this->api->calls()[0][1])->not->toHaveKey('text')
         ->and(CardPhotoSource::photosGone(100012))->toBeFalse();
 });
 
@@ -279,11 +321,11 @@ it('drops a named item the media host no longer has and flags the listing once n
     config(['telegram.media.upload' => false]);
     CardFixtures::media(refused: ['/stub/100012/']);
     $this->api->answer('sendMediaGroup', FakeBotApi::error(400, 'Bad Request: failed to send message #1 with the error message "WEBPAGE_CURL_FAILED"'))
-        ->answer('sendPhoto', FakeBotApi::error(400, 'Bad Request: failed to get HTTP URL content'));
+        ->answer('sendPhoto', FakeBotApi::error(400, 'Bad Request: failed to get HTTP URL content'), FakeBotApi::error(400, 'Bad Request: failed to get HTTP URL content'));
 
     $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
 
-    expect($this->api->methods())->toBe(['sendMediaGroup', 'sendPhoto', 'answerCallbackQuery', 'editMessageReplyMarkup'])
+    expect($this->api->methods())->toBe(['sendMediaGroup', 'sendPhoto', 'sendPhoto', 'answerCallbackQuery', 'editMessageReplyMarkup'])
         ->and(CardPhotoSource::photosGone(100012))->toBeTrue();
 });
 

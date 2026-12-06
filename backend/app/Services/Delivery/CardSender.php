@@ -27,19 +27,21 @@ use Illuminate\Support\Facades\Log;
  *
  * - `send()` looks the card up for the user (`ListingCardDataFactory`), renders it, sends it as a new message to the
  *   user's private chat and logs the copy in `bot_listing_messages` (ids only). A photo card hands Telegram what
- *   `CardPhotoSource` gives for the cover; a cached `file_id` refused as a photo is dropped and the send repeated once
- *   from the address; a cover still refused as a photo (or unreadable) makes the card a text card, sent once, and —
- *   only once that text was accepted — flags the listing "photos gone" (`sendCover()`; any other `400` is a send
- *   failure, thrown, nothing flagged). A `403` (`ChatUnreachable`) writes a `failed` row without a message
+ *   `CardPhotoSource` gives for the cover; a cached `file_id` refused with any `400` is dropped and the send repeated
+ *   once from the address; a cover refused from the address, or without an input, makes the card a text card, sent
+ *   once, and — only when Telegram refused the photo itself or the media host answers `404`/`410`, and that text was
+ *   accepted — flags the listing "photos gone" (`sendCover()`); otherwise the text card keeps `📷`. A `403` (`ChatUnreachable`) writes a `failed` row without a message
  *   id, raises `App\Events\Telegram\ChatUnreachable` and throws nothing; any other failure is thrown, so the job
  *   retries (a retry after a send whose log insert failed can send a second copy — accepted for cards a user opens).
  * - `rerender()` edits the pressed copy from the server state: `editMessageCaption` of a photo copy, `editMessageText`
  *   of a text copy, with the new keyboard (none in the `Withdrawn` variant). "Message is not modified" is success; any
  *   other edit Telegram refuses is logged at `info` and changes nothing else.
  * - `album()` sends the listing's photos as a reply to the card: one `sendMediaGroup` per ten, a chunk of one as
- *   `sendPhoto`; a chunk refused as photos is sent once more without the item Telegram named (`message #N`), or, when
- *   it named none, from fresh addresses; the chunks already sent for a ledger row are not sent again by its retry.
- *   Every delivered photo clears the listing's "photos gone" flag.
+ *   `sendPhoto`; an item Telegram names (`message #N`) is dropped and the rest sent again (one more attempt per item
+ *   dropped), a chunk refused as photos without a named item is sent once more from fresh addresses, any other refusal
+ *   ends the chunk (`chunk()`); it answers whether a photo left out was not confirmed missing, so the caller flags
+ *   nothing then. The chunks already sent for a ledger row are not sent again by its retry. Every delivered photo
+ *   clears the listing's "photos gone" flag.
  */
 final readonly class CardSender
 {
@@ -114,13 +116,17 @@ final readonly class CardSender
 
     /**
      * Sends the listing's photos as a reply to the card. Answers how many photos were delivered — counting those a
-     * retry of the ledger row found sent — or null when the chat is unreachable (the event is raised).
+     * retry of the ledger row found sent — and whether a photo left out was not confirmed missing (`unconfirmed`: the
+     * listing must not be flagged "photos gone"), or null when the chat is unreachable (the event is raised).
+     *
+     * @return array{delivered: int, unconfirmed: bool}|null
      */
-    public function album(BotContext $ctx, ListingCardData $card): ?int
+    public function album(BotContext $ctx, ListingCardData $card): ?array
     {
         $memo = $ctx->ledgerRowId === null ? null : 'bot:album:row:'.$ctx->ledgerRowId;
         $done = $memo === null ? [] : (array) Cache::get($memo, []);
         $delivered = 0;
+        $unconfirmed = false;
 
         foreach (array_chunk(array_keys($card->photos), self::ALBUM_SIZE) as $chunk => $indexes) {
             if (isset($done[$chunk])) {
@@ -130,7 +136,7 @@ final readonly class CardSender
             }
 
             try {
-                $sent = $this->chunk($ctx->chatId, $card, $indexes, $ctx->messageId);
+                [$sent, $left] = $this->chunk($ctx->chatId, $card, $indexes, $ctx->messageId);
             } catch (ChatUnreachableException) {
                 ChatUnreachable::dispatch($ctx->user->id);
 
@@ -138,6 +144,7 @@ final readonly class CardSender
             }
 
             $delivered += $sent;
+            $unconfirmed = $unconfirmed || $left;
             $done[$chunk] = $sent;
 
             if ($memo !== null) {
@@ -145,42 +152,45 @@ final readonly class CardSender
             }
         }
 
-        return $delivered;
+        return ['delivered' => $delivered, 'unconfirmed' => $unconfirmed];
     }
 
     /**
-     * One chunk of the album; answers the photos delivered. A refusal that names an item (`failed to send message #N`;
-     * the client keeps a description only up to its first `"`, so the item's own error is not seen) drops that item and
-     * sends the rest once more; the drop counts as the photo refused only when `refusesPhoto()` says so or the media host
-     * answers `404`/`410` for it (`gone()`). A chunk that ends with nothing delivered after a drop not so confirmed throws
-     * that refusal (a send failure, nothing flagged). A refusal of the photos themselves that names no item sends the
-     * chunk once more from fresh addresses; any other refusal is thrown (no item dropped, nothing flagged).
+     * One chunk of the album; answers the photos delivered and whether a photo left out was not confirmed missing.
+     *
+     * - An item whose input is missing (off the media host, unreadable) is left out; it is confirmed missing only when
+     *   the media host answers `404`/`410` (`CardPhotoSource::gone()`).
+     * - A refusal that names an item (`failed to send message #N`; the client keeps a description only up to its first
+     *   `"`, so the item's own error is not seen) drops that item, forgets its `file_id` and sends the rest again, one
+     *   more attempt per item dropped; the drop is confirmed when `refusesPhoto()` says so or the media host answers
+     *   `404`/`410`.
+     * - A refusal of the photos themselves that names no item sends the chunk once more from fresh addresses.
+     * - Any other refusal ends the chunk unconfirmed: nothing is dropped from the cache and nothing is flagged.
      *
      * @param  list<int>  $indexes
+     * @return array{0: int, 1: bool}
      */
-    private function chunk(int $chatId, ListingCardData $card, array $indexes, ?int $replyTo): int
+    private function chunk(int $chatId, ListingCardData $card, array $indexes, ?int $replyTo): array
     {
         $items = $this->items($card, $indexes, fresh: false);
-        $unconfirmed = null;
+        $unconfirmed = $this->unconfirmedMissing($card, $indexes, $items);
+        $limit = 2;
 
-        for ($attempt = 0; $attempt < 2 && $items !== []; $attempt++) {
+        for ($attempt = 0; $attempt < $limit && $items !== []; $attempt++) {
             try {
                 $sent = $this->sendItems($chatId, $card, $items, $replyTo);
                 CardPhotoSource::clearPhotosGone($card->number);
 
-                return $sent;
+                return [$sent, $unconfirmed];
             } catch (BadRequest $refused) {
                 $named = preg_match('/message #(\d+)/i', $refused->description, $match) === 1 ? (array_keys($items)[(int) $match[1] - 1] ?? null) : null;
 
                 if ($named !== null) {
                     $address = $card->photos[$named];
                     $this->photos->forget($address);
-
-                    if (! $this->refusesPhoto($refused, [$address]) && ! $this->photos->gone($address)) {
-                        $unconfirmed = $refused;
-                    }
-
+                    $unconfirmed = $unconfirmed || (! $this->refusesPhoto($refused, [$address]) && ! $this->photos->gone($address));
                     unset($items[$named]);
+                    $limit = min($limit + 1, count($indexes) + 1);
 
                     continue;
                 }
@@ -188,22 +198,39 @@ final readonly class CardSender
                 $addresses = array_map(fn (int $index): string => $card->photos[$index], array_keys($items));
 
                 if (! $this->refusesPhoto($refused, $addresses)) {
-                    throw $refused;
+                    Log::info('bot.card.album_refused', ['exception_class' => $refused::class]);
+
+                    return [0, true];
                 }
 
                 foreach ($addresses as $address) {
                     $this->photos->forget($address);
                 }
 
-                $items = $this->items($card, array_keys($items), fresh: true);
+                $fresh = $this->items($card, array_keys($items), fresh: true);
+                $unconfirmed = $unconfirmed || $this->unconfirmedMissing($card, array_keys($items), $fresh);
+                $items = $fresh;
             }
         }
 
-        if ($unconfirmed !== null) {
-            throw $unconfirmed;
+        return [0, $unconfirmed];
+    }
+
+    /**
+     * Whether a photo of the indexes has no input although the media host may still have it (no `404`/`410`).
+     *
+     * @param  list<int>  $indexes
+     * @param  array<int, PhotoInput>  $items
+     */
+    private function unconfirmedMissing(ListingCardData $card, array $indexes, array $items): bool
+    {
+        foreach ($indexes as $index) {
+            if (! isset($items[$index]) && ! $this->photos->gone($card->photos[$index])) {
+                return true;
+            }
         }
 
-        return 0;
+        return false;
     }
 
     /**
@@ -294,19 +321,24 @@ final readonly class CardSender
     }
 
     /**
-     * The card with its cover; a refused cached `file_id` is dropped and the cover sent once more from its address.
-     * A cover Telegram refuses as a photo (`refusesPhoto()`), or one that cannot be read, makes the card a text card and
-     * flags the listing "photos gone"; "failed to get HTTP URL content" on a photo the media host still has makes it a
-     * text card without the flag; any other refusal is thrown. A delivered cover clears the flag.
+     * The card with its cover; a cached `file_id` refused with any `400` is dropped and the cover sent once more from
+     * its address. A cover refused from the address, or without an input, makes the card a text card; the listing is
+     * flagged "photos gone" only when `refusesPhoto()` says so, or, without an input, the media host answers `404`/`410`
+     * (`CardPhotoSource::gone()`). The text card failing too is thrown. A delivered cover clears the flag.
      *
      * @return array{0: array<array-key, mixed>, 1: bool} the sent message and whether it is the photo card
      */
     private function sendCover(int $chatId, ListingCardData $card, CardMessage $message, string $cover, ?int $replyTo, ?string $heading): array
     {
         $input = $this->photos->input($cover);
-        $gone = true;
 
-        while ($input !== null) {
+        while (true) {
+            if ($input === null) {
+                $gone = $this->photos->gone($cover);
+
+                break;
+            }
+
             try {
                 $sent = $this->bot->sendPhoto(array_filter([
                     'chat_id' => $chatId,
@@ -321,20 +353,14 @@ final readonly class CardSender
 
                 return [$sent, true];
             } catch (BadRequest $refused) {
-                $photo = $this->refusesPhoto($refused, [$cover]);
-
-                if (! $photo && ! str_contains(strtolower($refused->description), 'failed to get http url content')) {
-                    throw $refused;
-                }
-
-                if ($photo && $input->cached) {
+                if ($input->cached) {
                     $this->photos->forget($cover);
                     $input = $this->photos->input($cover, fresh: true);
 
                     continue;
                 }
 
-                $gone = $photo;
+                $gone = $this->refusesPhoto($refused, [$cover]);
 
                 break;
             }

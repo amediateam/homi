@@ -92,7 +92,7 @@ final readonly class FavCommand implements CallbackHandler, CommandHandler
         $context = new SourceContext($locale, $ctx->user->settings?->currency->value ?? 'USD', $ctx->user);
         $read = $this->favorites->page($ctx->user, self::cursorAt($ctx->user, $page, $size), $size, $context);
 
-        if ($read->items === [] && $page === 1) {
+        if ($read->items === [] && $page === 1 && $read->nextCursor === null) {
             return $edit ? new EditMessage(FavListText::empty($locale)) : new SendMessage(FavListText::empty($locale));
         }
 

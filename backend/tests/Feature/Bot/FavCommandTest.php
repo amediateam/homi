@@ -210,6 +210,22 @@ it('answers the empty text without a keyboard when the source knows none of page
         ->and($this->api->calls()[2][1])->not->toHaveKey('reply_markup');
 });
 
+it('shows page one with the next button when the source knows none of its favourites but the next page has some', function (): void {
+    favourites($this->user, range(101001, 101025));
+    app()->instance(StubListingSource::class, Mockery::mock(ListingSource::class, function ($mock): void {
+        $mock->shouldReceive('previews')->andReturnUsing(fn (array $numbers): array => array_map(
+            fn (int $number): ListingSummary => ListingSummary::fromArray(ListingArrays::preview(['number' => $number])),
+            array_combine($known = array_values(array_filter($numbers, fn (int $number): bool => $number <= 101005)), $known),
+        ));
+    }));
+
+    $this->factory->post($this->factory->command('/fav'))->assertOk();
+
+    expect($this->api->calls()[0][1]['text'])->not->toBe(BotText::get('fav.empty'))
+        ->and($this->api->calls()[0][1]['text'])->toContain(BotText::get('fav.title', ['n' => '25']))
+        ->and(json_encode($this->api->calls()[0][1]['reply_markup']))->toContain('k1:fl:2');
+});
+
 it('reads a deep page with one source read, its position found in the database', function (int $page): void {
     favourites($this->user, range(101001, 101065));
     $reads = [];

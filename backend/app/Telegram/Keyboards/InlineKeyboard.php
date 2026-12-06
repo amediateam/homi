@@ -101,7 +101,7 @@ final class InlineKeyboard implements Keyboard
      */
     public static function callLinkAllowed(string $url): bool
     {
-        if (! self::plainPath($url)) {
+        if (! self::plainPath($url, pathOnly: true)) {
             return false;
         }
 
@@ -205,15 +205,19 @@ final class InlineKeyboard implements Keyboard
     /**
      * Whether the address has no dot segment (`.`, `..`), no backslash, no control character or space (a client may drop
      * one and join `.\t.` into `..`), no encoded dot or slash (`%2e`, `%2f`, any case) and no encoded percent sign (`%25`,
-     * so `%252e` cannot decode twice into a dot) — any of which could step out of the Mini App's path once decoded.
+     * so `%252e` cannot decode twice into a dot) — any of which could step out of the Mini App's path once decoded. With
+     * `$pathOnly` (a call link, whose query never becomes a path: `?text=a%2Fb`), the encodings are looked for in the
+     * path only.
      */
-    private static function plainPath(string $url): bool
+    private static function plainPath(string $url, bool $pathOnly = false): bool
     {
-        if (preg_match('~%2[ef5]|\\\\|[\x00-\x20\x7f]~i', $url) === 1) {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        if (preg_match('~\\\\|[\x00-\x20\x7f]~', $url) === 1 || preg_match('~%2[ef5]~i', $pathOnly ? $path : $url) === 1) {
             return false;
         }
 
-        $segments = explode('/', (string) parse_url($url, PHP_URL_PATH));
+        $segments = explode('/', $path);
 
         return ! in_array('.', $segments, true) && ! in_array('..', $segments, true);
     }

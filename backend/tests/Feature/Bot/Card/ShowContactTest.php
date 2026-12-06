@@ -152,6 +152,8 @@ it('replies the call link with one url button when the source gives no number', 
     'legacy base host' => ['https://legacy.homi.test/c/abc123'],
     'legacy link host' => ['https://calls.legacy.test/c/abc123'],
     'legacy link host on its port' => ['https://dial.legacy.test:8443/c/abc123'],
+    'an encoded slash in the query' => ['https://t.me/x?text=a%2Fb'],
+    'call page, encoded slash and percent in the query' => ['https://api.homi.test/call/abc123?t=a%2Fb%25c'],
 ]);
 
 it('answers the unavailable toast and sends nothing for a link on another host', function (string $url): void {

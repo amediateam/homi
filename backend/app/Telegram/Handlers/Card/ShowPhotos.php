@@ -21,8 +21,10 @@ use Illuminate\Support\Facades\Config;
  * the press that takes the cache lock sends, any other press in that window is answered silently. A retry of the same
  * ledger row keeps the lock it took (a row memo) and sends only the chunks not yet sent. No database lock is held.
  *
- * Nothing deliverable — no photos, the listing flagged "photos gone", or every item refused — answers the toast
- * `card.photos_unavailable`, removes the button from the pressed copy and flags the listing (LB-BOT-006).
+ * Nothing deliverable — no photos, the listing flagged "photos gone", or every item refused as a photo or missing on
+ * the media host (`404`/`410`) — answers the toast `card.photos_unavailable`, removes the button from the pressed copy
+ * and flags the listing (LB-BOT-006). An album that delivers nothing for any other reason (a refusal off the list, a
+ * photo the media host still has) is answered quietly: the button stays and nothing is flagged.
  */
 final readonly class ShowPhotos implements CardOperation
 {
@@ -41,9 +43,9 @@ final readonly class ShowPhotos implements CardOperation
             return [new SilentAnswer];
         }
 
-        $delivered = $this->sender->album($ctx, $card);
+        $album = $this->sender->album($ctx, $card);
 
-        if ($delivered === 0) {
+        if ($album !== null && $album['delivered'] === 0 && ! $album['unconfirmed']) {
             CardPhotoSource::markPhotosGone($card->number);
 
             return $this->gone($ctx, $card);

@@ -5,6 +5,7 @@ use App\Models\BotListingMessage;
 use App\Models\User;
 use App\Services\Delivery\CardPhotoSource;
 use App\Services\Delivery\CardSender;
+use App\Services\Sources\Data\ListingDetails;
 use App\Telegram\Client\Exceptions\BadRequest;
 use GuzzleHttp\Psr7\PumpStream;
 use Illuminate\Http\Client\Request;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\EnvOverride;
+use Tests\Support\FakeListingSource;
+use Tests\Support\ListingArrays;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -169,14 +172,59 @@ it('reads 410 from the media host as gone', function (): void {
         ->and(app(CardPhotoSource::class)->gone('https://evil.test/1.jpg'))->toBeFalse();
 });
 
-it('treats any other refusal of the photo card as a send failure, without the flag or a text card', function (): void {
+it('sends the text card without the flag, keeping the photo button and the log row, for a refusal off the list', function (string $description): void {
     config(['telegram.media.upload' => false]);
-    $this->api->answer('sendPhoto', FakeBotApi::error(400, 'Bad Request: message caption is too long'));
+    $this->api->answer('sendPhoto', FakeBotApi::error(400, $description));
+
+    sendCard($this->user);
+
+    expect($this->api->methods())->toBe(['sendPhoto', 'sendMessage'])
+        ->and(json_encode($this->api->calls()[1][1]['reply_markup']))->toContain(':ph')
+        ->and(CardPhotoSource::photosGone(100001))->toBeFalse()
+        ->and(BotListingMessage::query()->sole()->is_photo)->toBeFalse();
+})->with([
+    'a passing fetch failure' => ['Bad Request: WEBPAGE_CURL_FAILED'],
+    'no media at the address' => ['Bad Request: WEBPAGE_MEDIA_EMPTY'],
+    'the caption' => ['Bad Request: message caption is too long'],
+]);
+
+it('throws a refusal off the list only when the text card fails too', function (): void {
+    config(['telegram.media.upload' => false]);
+    $this->api->answer('sendPhoto', FakeBotApi::error(400, 'Bad Request: WEBPAGE_CURL_FAILED'))
+        ->answer('sendMessage', FakeBotApi::error(400, 'Bad Request: can\'t parse entities'));
 
     expect(fn () => sendCard($this->user))->toThrow(BadRequest::class)
-        ->and($this->api->methods())->toBe(['sendPhoto'])
         ->and(CardPhotoSource::photosGone(100001))->toBeFalse();
 });
+
+it('drops a cached file id refused with any wording and sends once more from the address', function (): void {
+    Cache::put(CardPhotoSource::key(COVER), 'stale-file-id', 60);
+    $this->api->answer('sendPhoto', FakeBotApi::error(400, 'Bad Request: wrong remote file identifier specified: Wrong padding'));
+
+    sendCard($this->user);
+
+    expect(array_column(array_map(fn (array $call): array => $call[1], $this->api->calls()), 'photo'))->toBe(['stale-file-id', '@file:photo.jpg'])
+        ->and(app(CardPhotoSource::class)->cached(COVER))->toBe('photo-'.$this->api->result(1)['message_id'])
+        ->and(CardPhotoSource::photosGone(100001))->toBeFalse();
+});
+
+it('flags an unreadable cover in upload mode only when the media host answers 404 or 410', function (int $head, bool $gone): void {
+    config(['media.public_url' => 'https://big.homi.test']);
+    Http::fake(['big.homi.test/*' => fn (Request $request) => Http::response('', $request->method() === 'HEAD' ? $head : 503)]);
+    $fake = FakeListingSource::bind();
+    $fake->details = fn (int $number): ListingDetails => ListingDetails::fromArray(ListingArrays::details([
+        'number' => $number,
+        'photos' => ['preview' => [], 'count' => 2, 'cover' => null, 'items' => ['https://big.homi.test/c/1.jpg', 'https://big.homi.test/c/2.jpg']],
+    ]));
+
+    app(CardSender::class)->send($this->user, 100012, CardOrigin::Number, locale: 'ru');
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'HEAD' && $request->url() === 'https://big.homi.test/c/1.jpg');
+    expect($this->api->methods())->toBe(['sendMessage'])
+        ->and(CardPhotoSource::photosGone(100012))->toBe($gone);
+    $markup = (string) json_encode($this->api->calls()[0][1]['reply_markup']);
+    $gone ? expect($markup)->not->toContain(':ph') : expect($markup)->toContain(':ph');
+})->with(['gone' => [404, true], 'removed' => [410, true], 'there' => [200, false]]);
 
 it('clears the flag when a photo of the listing is sent after all', function (): void {
     $this->api->during('sendPhoto', function (): void {
