@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D (a shared filter rule asked by the bot's radar wizard; the API, the Mini App and the bot follow it) |
-| Status | IN PROGRESS (PR #183) |
+| Status | WAITING (#183 merged; production track: deploy, and the staging check of Handoff 1) |
 | Depends on | WP-12 (the normaliser), WP-25 (the filter sheets), WP-54 part A (the wizard's tenant step and its test that pins the dropped value). The queue's place: after WP-54 part A; it may run beside WP-54 part B |
 | Size | about 350 changed lines with tests, S (the integrator's estimate: backend rule, descriptions and tests about 120, `@homi/search` and the filter sheet tests about 150, the contract regeneration and docs the rest) |
 | Behaviour reference | `24` §8.1 DEC-128 (`decisions/2026-12-06-developer-answers.md`); `02` BR-API-029, LB-API-025; `03` BR-APP-003, BR-APP-019, LB-APP-029; `04` BOT-045, BR-BOT-037, LB-BOT-030, Q-BOT-027; `07` C-01; `09` DEV-017, F-BOT-006 |

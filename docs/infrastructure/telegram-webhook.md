@@ -225,20 +225,26 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 The ledger job hands each stored update to `UpdateRouter` (WP-51), bound as the `UpdateProcessor` by
 `TelegramServiceProvider`. Handlers are registered by the package that owns them in that provider's `handlers()`, the
 factory of the registry singleton. While the registry is empty — as at the end of WP-51 — the router sends nothing of
-its own (no notice, no outdated-button alert) and answers every button silently. WP-52 registers:
+its own (no notice, no outdated-button alert) and answers every button silently. WP-52, WP-53 and WP-54 register:
 
 | Registration | Handler | Behaviour (specification: WP-52) |
 | ------------ | ------- | --------------------------------- |
 | `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()` |
 | `command('app')`, `command('help')`, `command('ping')` | `AppCommand`, `HelpCommand`, `PingCommand` | section 5 and 6; `/ping` details only for `telegram.admin_user_ids` |
-| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (`new`, `subs`, `fav`, `settings`, `owner`, `privacy`) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
+| `command('fav')`, `callback('fl')` | `FavCommand` | the favourites list and its pages (WP-53) |
+| `command('new')`, `callback('nw')` | `NewRadarCommand` | radar mark: starts the radar wizard (WP-54); «скоро» while radars are off (DEC-51) |
+| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (`subs`, `settings`, `owner`, `privacy`) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
-| `callback('nw')` | `InterimHandler` | silent answer and `bot.interim.use_app` until WP-54 |
+| `callback('wz')` | `Wizard` | radar mark: every step of the radar wizard, the review and the save (WP-54) |
+| `callback('sb')` | `InterimHandler` | the saved radar's buttons: silent answer and `bot.interim.use_app` until WP-55 |
+| `callback('tp')` | `FirstRadarTip` | radar mark: the first-radar tip's mode choice (WP-54) |
+| `callback('cd')`, `callback('ln')` | `CardCallback`, `OpenListingByNumber` | the card buttons and the card sends (WP-53) |
+| `input(WizardNew, 'amount')`, `input(WizardEdit, 'amount')` | `TypedAmountInput` | radar mark: the typed budget of the wizard (WP-54) |
 | `message(ChatMember)` | `ChatMemberHandler` | chat reachability (`kicked` → `blocked`, `member` → `active`) |
 | `messageFallback` | `NonTextMessageHandler` | a text starting with `/`, a service message: nothing; other text: the not-understood reply every time; other content: the same, at most `bot.limits.out_of_scope_per_minute` a user and minute |
 | `nonPrivate` | `GroupChatHandler` | no reply, no user; a button answered silently; added to a chat (also by an anonymous admin; `restricted` only with `is_member`) or any later update from a group or supergroup → `leaveChat`, at most once in ten minutes per chat and 20 a minute per bot; a refused leave (other than "not a member") is tried again on the next update |
 
-None is a radar entry. The chat's command menu is set by the queued job `SyncChatCommands` (queue `telegram`), which
+Rows with the radar mark answer «скоро» while radars are off (DEC-51); the others are not radar entries. The chat's command menu is set by the queued job `SyncChatCommands` (queue `telegram`), which
 `BotCommandList::syncChat()` dispatches — from `/start`, the language switch and the listener
 `SyncBotCommandsOnLocaleChange` (a locale change in the Mini App) — so no handler waits on `setMyCommands`. One queued
 run per user (`ShouldBeUniqueUntilProcessing`), never two at once (`WithoutOverlapping`, released after 5 s, lock
@@ -354,7 +360,7 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | ------ | ---- | ------------- |
 | `lg` | `k1:lg:<ru, uz or en>[:<origin>]`; no origin = the welcome, `s` = the `/settings` panel (outdated until WP-56 registers its view) | WP-52; WP-56 adds `s` |
 | `nw` | `k1:nw` (start a wizard) | WP-52 with `InterimHandler`, then WP-54 |
-| `wz` | `k1:wz:<sid>:<op>[:<value>]`; operations `s1:<rl, rd or sl>`, `s2:<object>`, `s3:<1, 2, 3, 4p, 12, 23 or any>`, `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn`, `s5:<amount or any>`, `bm`, `am`, `s6:<any, na or ow>`, `s7:<fa, me, wo or any>`, `s8:<nf, al or any>`, `bk`, `cx`, `ed:<step>`, `rx:<code>`, `sv` | WP-54; WP-55 in edit mode |
+| `wz` | `k1:wz:<sid>:<op>[:<value>]`; operations `s1:<rl, rd or sl>`, `s2:<object>`, `s3:<1, 2, 3, 4p, 12, 23 or any>`, `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn`, `s5:<amount or any>`, `bm`, `am`, `s6:<any, na or ow>`, `s7:<fa, me, wo or any>`, `s8:<nf, al or any>`, `bk`, `cx`, `ed:<step>`, `rx:<position>` (the position of the relax option in the flow the review rendered; its code is checked again against a fresh flow), `sv` | WP-54; WP-55 in edit mode |
 | `tp` | `k1:tp:<radar>:<in or dg>` (first-radar tip) | WP-54 |
 | `ln` | `k1:ln:<listing number>:<f, s or n>[:<radar>]` — send a card (`OpenListingByNumber`): `f` from the `/fav` list, `s` from a starter list (only `s` may carry the radar), `n` the number button | WP-53; WP-54, WP-57 |
 | `fl` | `k1:fl:<page>` (`/fav` paging, page from 1 in base 36; `FavCommand`, which edits the same message) | WP-53 |

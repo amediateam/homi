@@ -3,11 +3,11 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS (part A, steps 1–9, in #182; part B, steps 10–16, next) |
+| Status | WAITING (part A #182 merged; part B, steps 10–16, in #185; production track: the "Needs" row) |
 | Depends on | WP-53, WP-45 |
 | Size | about 4 500 changed lines, L. Above the 3 000-line guide: two PRs. Part A = steps 1–9 (engine and wizard steps 1–8, reachable only in tests: `new` stays in the interim list). Part B = steps 10–16 (review, step edit, save, starter list, tip, `new` leaves the interim list). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-014, BOT-036 … BOT-053), §3.4 … §3.8, §4.1 (BTN-006 … BTN-033), §4.2, §4.3, §8 (BR-BOT-016 … BR-BOT-050, BR-BOT-104), §9 (LB-BOT-001, LB-BOT-002, LB-BOT-003, LB-BOT-005, LB-BOT-009, LB-BOT-015, LB-BOT-016, LB-BOT-018, LB-BOT-019, LB-BOT-030, LB-BOT-031); `09` §4.2 and §4.3; `11b` §2.3 rows 1 and 4; task files KV-TG-028 … KV-TG-037; rules of KV-BE-100, KV-BE-102, KV-BE-105 |
-| Needs from the production track | (1) Approval of one migration: `users.first_radar_tip_sent_at` (nullable timestamp, additive). (2) After the deploy of part B, `php artisan telegram:assets:refresh` on staging and on production so the post-save sticker resolves for each bot (WP-51). (3) With the deploy of part B, in the server env of staging and production: `RADAR_STARTER_ENABLED=true` and `RADAR_REQUIRE_CHAT=true` (WP-45 left both `false` until this package, which sends the starter list and follows the reachability tracking of WP-52). `RADAR_CREATION_ENABLED` is **not** set here: radars stay switched off on the servers until WP-57 (DEC-51), so after this deploy `/new` answers the "soon" text there. No new queue or cron entry |
+| Needs from the production track | (1) Approval of one migration: `users.first_radar_tip_sent_at` (nullable `timestampTz`, additive; `2026_12_06_050502`). (2) After the deploy of part B, `php artisan telegram:assets:refresh` on staging and on production so the post-save sticker resolves for each bot (WP-51). (3) With the deploy of part B, in the server env of staging and production: `RADAR_STARTER_ENABLED=true` and `RADAR_REQUIRE_CHAT=true` (WP-45 left both `false` until this package, which sends the starter list and follows the reachability tracking of WP-52). `RADAR_CREATION_ENABLED` is **not** set here: radars stay switched off on the servers until WP-57 (DEC-51), so after this deploy `/new` answers the "soon" text there. No new queue or cron entry |
 
 ## Goal
 
@@ -638,7 +638,8 @@ the wizard yet, and production registers none of its handlers.
   ticked for a typed amount that is not a preset. The header `шаг 1` has no total until a deal is chosen; Back to
   step 1 afterwards shows `шаг 1 из M`.
 - **Tenant (DEC-128).** The tenant step shows on both rents (M = 7 on daily rent) and the answer is kept in the state
-  and fed into every normalisation; the normaliser drops it on daily rent until WP-64 (a Pest `todo` names it).
+  and fed into every normalisation; since WP-64 (#183) the normaliser keeps it on daily rent too, and the `todo` of
+  part A is a test.
 - **Typed amount.** `TypedAmountInput` is an awaited input; `UpdateRouter` remembers the input a ledger row was routed
   to (`bot:input:<row>`, an hour), and a photo, sticker or voice sent while waiting goes to the input (TXT-BOT-022),
   throttled like text while radars are off. With `dev029` off, every text — `/start`, `/new`, `/help` included — is
@@ -654,12 +655,51 @@ the wizard yet, and production registers none of its handlers.
   end step shows all three deal branches reach "after the last step". The suite in one process peaks at about 467 MiB
   of PHP memory (KI-75).
 
+## As built (part B)
+
+Steps 10–16, after a security review, a specification review and one fix round; WP-64 and KI-75 (#184) were merged
+in before the PR.
+
+- **Registry.** `/new` and `nw` → `NewRadarCommand`, `wz` → `Wizard`, `tp` → `FirstRadarTip` and the `amount` input
+  of both wizard kinds → `TypedAmountInput`, all with the radar mark (DEC-51: «скоро» while radars are off); `sb` →
+  `InterimHandler` until WP-55. `new` left `bot.interim_commands`. `sv` saves only the review of a new radar
+  (`WizardNew` in `create` mode); in a seeded edit it is an outdated button until WP-55.
+- **Review.** Relax buttons carry the option's **position** (`rx:<n>`), not its code (64-byte data, the store's
+  encoding); a press reads the flow again and applies the option only while its code is still offered there. A
+  relax option on either rent sets the state's tenant from the option's filters. The review lists districts in the
+  normaliser's (reference) order, not the order the user ticked them: the spec's sample shows the ticked order but
+  states no rule, and one canonical order is shared with the Mini App. DEV-021's flow line (the Mini App's rule and
+  wording, `review.flow_shared.*`) is built behind `bot.dev021`, off, with a `todo` test.
+- **Save.** `Cache::lock('bot:save:<sid>', 30)` — longer than the update job's 25 s timeout, shorter than the
+  ledger's 60 s processing timeout. Repeats: a retry of the same ledger row answers its first outcome again (a
+  refusal included, and a non-refused outcome of the same `sid` too); a later press of a saved review is silent and
+  the saved message keeps its keyboard; a press that meets the lock is silent. A "saving" mark
+  (`bot:wz:saving:<user>:<sid>`) is written before `create()`, so after a worker died between `create()` and the memo
+  the retry reads the twin it made as created and sends the list and tip; a twin paused and resumed elsewhere between
+  two presses of the same review would read the same way. `existing` shows the saved text without the count
+  paragraph. The limit error also covers `radar.limit_total` (DEC-113).
+- **Starter list and tip.** `SendStarterList` runs as a reply after the sticker (`QueueJob`); `BotRadarWrite` stops
+  the listener from queueing a second list. The job sends nothing while radars are off, even when it was queued
+  before the switch. Its claims are released on every failure it sees; claims a dead worker left without a message
+  are taken over by the job's next run once older than the job's timeout (60 s; `DeliveryLedger::adoptStarter()`,
+  one conditional update). Rows drop the area (the title up to its first comma, as on the card) and each part is cut
+  (title 80 characters), and the whole text stays within 4 096. The tip goes only when the saved radar is the user's
+  only radar (BR-BOT-047/050; a first radar made in the Mini App or migrated from legacy means no tip); a 60 s
+  "sending" stamp (`bot:wz:tip:<user>`) guards the send and `first_radar_tip_sent_at` is written after it (a `403`
+  writes it too). The digest answer is `tip.digest_chosen` (TXT-BOT-038); the unused `tip.digest` key is removed.
+- **Telescope** hides `bot:wz:` cache keys.
+- **Transcripts.** `wizard-rent-long`, `wizard-rent-daily`, `wizard-sale`, `wizard-amount`, `wizard-review` (relax,
+  ✏️, Back), `wizard-save` (ru, uz, en) and `starter-tip`. The three branch transcripts still list BTN-026, BTN-030
+  and BTN-031 as shown but do not press them.
+- **Tests.** 8 379 in the suite; 15 mutations of the builder and 9 of the fix round went red. The PostgreSQL race of
+  two saves (`tests/Pgsql/WizardSaveRaceTest.php`) is in the Pgsql suite; `adoptStarter` has no PostgreSQL
+  concurrency test.
+
 ## Handoff
 
-1. **Part B** (steps 10–16): review, relax, step edit, save, starter list and tip, `new` out of the interim list,
-   registry rows. Relax codes and the review snapshot go into the draft through the same safe encoding as part A's
-   codes. Every change writes the state's `tenant` into the draft (`WizardRun`), so an edit seeded from a saved radar
-   must set the state's tenant (`tn`) first, or the first change drops it.
+1. **WP-55** (edit mode): `WizardState::seeded()` sets the tenant (`tn`) from the saved radar first; `sv` must be
+   given its edit save (it is an outdated button in a seeded edit now); `sb` replaces its interim registration.
+   `/fav` and the hand-off still show the area in the title (`ListingTitleLine`), unlike the starter rows.
 2. **Step 1's names, against "What comes from where"** (reported by the builder): `RadarLimit`, not
    `RadarLimitReached`, and also `NoChat` and `RadarsDisabled`; `RadarMutationKind` lives in `App\Enums\Radar` (a
    duplicate in `App\Enums`); the reference comes from two source features, `source.reference` and `source.cities`;
@@ -668,5 +708,5 @@ the wizard yet, and production registers none of its handlers.
    ?Radar, DeliveryOrigin)` with `DeliveryOrigin` in `App\Enums\Delivery`; `RadarSaved(radarId, userId, kind,
    starterNumbers)`; `RadarCreateContext(entry, relaxed, locale, currency)`; the starter's open-listing data is
    `k1:ln:<b36>:s:<ULID>`; the edited radar comes from `Conversation::editRadar`.
-3. **WP-64** (DEC-128) makes the normaliser keep `tenant` on daily rent; its test replaces part A's `todo`.
+3. **WP-64** merged as #183: a daily-rent radar made in the bot stores its tenant.
 4. **Production track** — as the "Needs" row says, after part B.
