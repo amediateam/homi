@@ -22,7 +22,11 @@ use InvalidArgumentException;
  *   city or district press carries a position, resolved against the reference data again only while the fingerprint
  *   still matches;
  * - `pr`: the preset amounts of the rendered budget step, against which a press is resolved;
- * - `rx`, `snap`: the relax codes offered and the snapshot the review restores (WP-54 part B);
+ * - `rx`, `rxa`: the relax codes the review offered, in the order of its buttons, and the code applied (`relaxed`,
+ *   stored with the radar as `relax_code`); codes come from the listing source, so each is kept as the list of its
+ *   bytes, like the city and district codes;
+ * - `snap`: what a `✏️` edit from the review restores on Back (`takeSnapshot()`): the draft, the tenant, the answered
+ *   steps and the relax code applied, in the same encodings;
  * - `row`, `out`, `pm`: the ledger row last applied, how it was answered (`e` an edit, `n` the next step as a new
  *   message, `x` the amount refused) and the prompt it replaced — so a retried row answers what its first run decided;
  * - `nt`: a catalogue line the step shows once (`dev026`).
@@ -51,6 +55,8 @@ final class WizardState
 
     /** @var list<string> */
     public array $relaxCodes = [];
+
+    public ?string $relaxed = null;
 
     /** @var list<mixed>|null */
     public ?array $snapshot = null;
@@ -108,7 +114,8 @@ final class WizardState
         $state->areaKey = is_string($data['ak'] ?? null) ? $data['ak'] : null;
         $state->tenant = is_string($data['tn'] ?? null) ? $data['tn'] : null;
         $state->presets = array_values(array_filter(is_array($data['pr'] ?? null) ? $data['pr'] : [], is_int(...)));
-        $state->relaxCodes = self::strings($data['rx'] ?? []);
+        $state->relaxCodes = array_values(array_filter(array_map(self::text(...), is_array($data['rx'] ?? null) ? $data['rx'] : []), is_string(...)));
+        $state->relaxed = self::text($data['rxa'] ?? null);
         $state->snapshot = is_array($data['snap'] ?? null) ? array_values($data['snap']) : null;
         $state->row = is_int($data['row'] ?? null) ? $data['row'] : null;
         $state->outcome = is_string($data['out'] ?? null) ? $data['out'] : null;
@@ -137,7 +144,8 @@ final class WizardState
             'ak' => $this->areaKey,
             'tn' => $this->tenant,
             'pr' => $this->presets,
-            'rx' => $this->relaxCodes,
+            'rx' => array_map(self::bytes(...), $this->relaxCodes),
+            'rxa' => $this->relaxed === null ? null : self::bytes($this->relaxed),
             'snap' => $this->snapshot,
             'row' => $this->row,
             'out' => $this->outcome,
@@ -149,6 +157,61 @@ final class WizardState
     public function filters(): SearchFilters
     {
         return $this->filters ?? throw new \LogicException('The wizard has no draft before a deal is chosen.');
+    }
+
+    /**
+     * A seeded edit of a saved radar (WP-55): the radar's filters as the draft, its tenant as the wizard's tenant answer
+     * (the draft is normalised with `tn` on every change, so a seed without it would drop the radar's tenant at the
+     * first change), every step the branch shows answered.
+     *
+     * @param  list<string>  $answered
+     */
+    public static function seeded(SearchFilters $filters, string $mode, string $returnTo, array $answered): self
+    {
+        $state = new self($mode, $returnTo);
+        $state->filters = $filters;
+        $state->tenant = $filters->tenant?->value;
+        $state->answered = $answered;
+
+        return $state;
+    }
+
+    /** Remembers the draft before a `✏️` edit from the review, so Back restores it. */
+    public function takeSnapshot(): void
+    {
+        $data = $this->toData();
+        $this->snapshot = [$data['f'] ?? null, $this->tenant, $this->answered, $data['rxa'] ?? null];
+    }
+
+    /** Puts the draft of the snapshot back; false when there is none or it does not read as one. */
+    public function restoreSnapshot(): bool
+    {
+        $snapshot = $this->snapshot;
+
+        if ($snapshot === null || count($snapshot) !== 4) {
+            return false;
+        }
+
+        [$draft, $tenant, $answered, $relaxed] = $snapshot;
+
+        if (is_array($draft)) {
+            if (count($draft) !== count(SearchFilters::KEYS)) {
+                return false;
+            }
+
+            try {
+                $this->filters = SearchFilters::fromNormalised(self::decodeCodes(array_combine(SearchFilters::KEYS, array_values($draft))));
+            } catch (InvalidArgumentException) {
+                return false;
+            }
+        }
+
+        $this->tenant = is_string($tenant) ? $tenant : null;
+        $this->answered = self::strings($answered);
+        $this->relaxed = self::text($relaxed);
+        $this->snapshot = null;
+
+        return true;
     }
 
     public function isAnswered(string $step): bool
@@ -198,6 +261,26 @@ final class WizardState
         $filters['districts'] = array_map($code, is_array($filters['districts']) ? $filters['districts'] : []);
 
         return $filters;
+    }
+
+    /**
+     * A code as the list of its bytes, which the conversation store always accepts.
+     *
+     * @return list<int>
+     */
+    private static function bytes(string $code): array
+    {
+        return array_values(unpack('C*', $code) ?: []);
+    }
+
+    /** The code `bytes()` wrote, or null when the value is not such a list. */
+    private static function text(mixed $value): ?string
+    {
+        if (! is_array($value) || $value === [] || array_filter($value, static fn (mixed $byte): bool => ! is_int($byte) || $byte < 0 || $byte > 255) !== []) {
+            return null;
+        }
+
+        return pack('C*', ...$value);
     }
 
     /**

@@ -13,6 +13,8 @@ use App\Services\Identity\UserResolver;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Conversations\ConversationStore;
+use App\Telegram\Conversations\RadarWizard\TypedAmountInput;
+use App\Telegram\Conversations\RadarWizard\Wizard;
 use App\Telegram\Handlers\AppCommand;
 use App\Telegram\Handlers\ChatMemberHandler;
 use App\Telegram\Handlers\CommandFallback;
@@ -20,10 +22,12 @@ use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use App\Telegram\Handlers\FirstRadarTip;
 use App\Telegram\Handlers\GroupChatHandler;
 use App\Telegram\Handlers\HelpCommand;
 use App\Telegram\Handlers\InterimHandler;
 use App\Telegram\Handlers\LanguageCallback;
+use App\Telegram\Handlers\NewRadarCommand;
 use App\Telegram\Handlers\NonTextMessageHandler;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\StartCommand;
@@ -277,10 +281,11 @@ function answers(FakeBotApi $api): array
     return array_values(array_filter($api->calls(), fn (array $call): bool => $call[0] === 'answerCallbackQuery'));
 }
 
-it('is the update processor of the application, with the handlers of WP-52 registered and none a radar entry', function (): void {
+it('is the update processor of the application, with the handlers of WP-52 registered and the wizard of WP-54 as the radar entries', function (): void {
     app()->forgetInstance(HandlerRegistry::class);
     $registry = app(HandlerRegistry::class);
     $plain = fn (string $class): array => ['class' => $class, 'radar' => false];
+    $radar = fn (string $class): array => ['class' => $class, 'radar' => true];
 
     expect(app(UpdateProcessor::class))->toBeInstanceOf(UpdateRouter::class)
         ->and($registry)->toBe(app(HandlerRegistry::class))
@@ -290,11 +295,16 @@ it('is the update processor of the application, with the handlers of WP-52 regis
         ->and($registry->commandFor('ping'))->toBe($plain(PingCommand::class))
         ->and($registry->commandFallbackFor())->toBe($plain(CommandFallback::class))
         ->and($registry->callbackFor('lg'))->toBe($plain(LanguageCallback::class))
-        ->and($registry->callbackFor('nw'))->toBe($plain(InterimHandler::class))
+        ->and($registry->callbackFor('nw'))->toBe($radar(NewRadarCommand::class))
+        ->and($registry->callbackFor('wz'))->toBe($radar(Wizard::class))
+        ->and($registry->callbackFor('tp'))->toBe($radar(FirstRadarTip::class))
+        ->and($registry->callbackFor('sb'))->toBe($plain(InterimHandler::class))
+        ->and($registry->inputFor(ConversationKind::WizardNew, 'amount'))->toBe($radar(TypedAmountInput::class))
+        ->and($registry->inputFor(ConversationKind::WizardEdit, 'amount'))->toBe($radar(TypedAmountInput::class))
         ->and($registry->messageFor(UpdateKind::ChatMember))->toBe($plain(ChatMemberHandler::class))
         ->and($registry->messageFallbackFor())->toBe($plain(NonTextMessageHandler::class))
         ->and($registry->nonPrivateClass())->toBe(GroupChatHandler::class)
-        ->and($registry->commandFor('new'))->toBeNull()
+        ->and($registry->commandFor('new'))->toBe($radar(NewRadarCommand::class))
         ->and($registry->messageFor(UpdateKind::Text))->toBeNull();
 });
 

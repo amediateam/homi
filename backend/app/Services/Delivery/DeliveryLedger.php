@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  *   plan of the pair: a poll that meets a starter claim not yet committed waits for it, finds the row and plans
  *   nothing. The outbox's own claim takes no such lock: it holds the outbox row, which a plan of the same pair waits
  *   for, so taking the lock too could deadlock; and its pair is planned already.
+ * - `releaseStarter()` removes the `starter` claims a starter list inserted when the list could not be sent (WP-54),
+ *   only those without a message.
  * - `release()` removes a claim of a radar origin (`instant`, `digest`: the outbox's own) while no message exists for
  *   it (the send failed before any message, or is retried later), so a later claim can deliver. A row with a message
  *   is never released, nor a `starter` row: the outbox releases only what its claim inserted, and a caller that did not
@@ -109,6 +111,23 @@ final readonly class DeliveryLedger implements DeliveredSet
         return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
             ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])
             ->where('delivered_at', '>=', now()->utc()->subDays(Config::integer('delivery.outbox_retention_days')))->delete() > 0;
+    }
+
+    /**
+     * Removes the user's `starter` claims of these listings while no message exists for them (WP-54): `SendStarterList`
+     * calls it with the numbers its own claims inserted when the list could not be sent, so nothing counts as delivered
+     * that never reached the chat. A claim with a message, or of another origin, is never removed. How many were.
+     *
+     * @param  list<int>  $numbers
+     */
+    public function releaseStarter(User $user, array $numbers): int
+    {
+        if ($numbers === []) {
+            return 0;
+        }
+
+        return RadarDelivery::query()->where('user_id', $user->id)->whereIn('listing_number', $numbers)->whereNull('message_id')
+            ->where('origin', DeliveryOrigin::Starter->value)->delete();
     }
 
     /**

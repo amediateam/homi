@@ -44,6 +44,11 @@ use LogicException;
  *   run by the responder after the handler returned, outside any transaction.
  * - A source that is down answers the toast `common.source_unavailable` and keeps the state (`25` §4.1); a value the
  *   normaliser refuses (a district that left the reference data) is outdated.
+ * - The review (`ReviewStep`, the graph's end step) is part of the same message; its `sv` goes to `SaveRadar`. Every
+ *   press of a review that was saved is taken here (`SaveRadar::wasSaved()`): the saving row's retry gets its replies
+ *   again, any other press a silent answer, so the saved message keeps its keyboard.
+ * - A `✏️` edit from the review returns to it: when a transition lands on the step an edit returns to, the snapshot is
+ *   dropped and an `edit_step` becomes `create` again; Back from the edited step restores the snapshot first.
  */
 final class Wizard implements CallbackHandler
 {
@@ -54,7 +59,7 @@ final class Wizard implements CallbackHandler
 
     private const string OP = '/^[a-z][a-z0-9]$/D';
 
-    public function __construct(private readonly StepGraph $graph, private readonly SearchFiltersNormaliser $normaliser) {}
+    public function __construct(private readonly StepGraph $graph, private readonly SearchFiltersNormaliser $normaliser, private readonly SaveRadar $saver) {}
 
     /**
      * A new wizard in a new message (BR-BOT-016). A retry of the same update gets the same conversation back
@@ -92,7 +97,7 @@ final class Wizard implements CallbackHandler
             return false;
         }
 
-        if ($this->cancelledBy($ctx) === $args[0]) {
+        if ($this->cancelledBy($ctx) === $args[0] || SaveRadar::wasSaved($ctx, $args[0])) {
             return true;
         }
 
@@ -110,6 +115,10 @@ final class Wizard implements CallbackHandler
 
         if ($this->cancelledBy($ctx) === $sid) {
             return $this->cancel($ctx, $sid);
+        }
+
+        if (SaveRadar::wasSaved($ctx, $sid)) {
+            return SaveRadar::afterSave($ctx, $sid);
         }
 
         $conversation = $ctx->conversation()->current();
@@ -131,7 +140,11 @@ final class Wizard implements CallbackHandler
 
         try {
             if ($op !== 'bk' && ! in_array($op, $this->step($state)->ops(), true)) {
-                return $this->ofShownStep($state, $op) ? $this->edit($run, $conversation, $this->render($run, $state)) : StaleCallbackHandler::replies($ctx->locale);
+                return $this->ofShownStep($state, $op) ? $this->rerender($run, $conversation, $state) : StaleCallbackHandler::replies($ctx->locale);
+            }
+
+            if ($op === 'sv') {
+                return $value === null ? $this->saver->save($run, $conversation, $state) : StaleCallbackHandler::replies($ctx->locale);
             }
 
             $transition = $op === 'bk' && $value === null ? $this->back($state) : $this->step($state)->handle($op, $value, $state, $run);
@@ -172,6 +185,16 @@ final class Wizard implements CallbackHandler
             Transition::TO => $transition->target ?? $state->step,
             default => $this->after($state),
         };
+
+        if ($state->returnTo !== null && $state->step === $state->returnTo) {
+            $state->snapshot = null;
+
+            if ($state->mode === 'edit_step') {
+                $state->mode = 'create';
+                $state->returnTo = null;
+            }
+        }
+
         $state->note = $transition->note;
         $state->row = $run->ctx->ledgerRowId;
         $state->outcome = $transition->kind === Transition::NEW_MESSAGE ? 'n' : 'e';
@@ -219,7 +242,7 @@ final class Wizard implements CallbackHandler
     {
         $context = new SourceContext($ctx->locale, app(SettingsService::class)->get($ctx->user)->currency->value, $ctx->user);
 
-        return new WizardRun($ctx, $conversation->sid, WizardReference::for($context), $this->graph, $this->normaliser);
+        return new WizardRun($ctx, $conversation->sid, WizardReference::for($context), $this->graph, $this->normaliser, $context);
     }
 
     public function graph(): StepGraph
@@ -255,16 +278,38 @@ final class Wizard implements CallbackHandler
     private function replay(WizardRun $run, Conversation $conversation, WizardState $state): array
     {
         try {
-            return $this->edit($run, $conversation, $this->render($run, $state));
+            return $this->rerender($run, $conversation, $state);
         } catch (SourceUnavailable) {
             return [new Toast(BotText::plain('common.source_unavailable', [], $run->locale))];
         }
     }
 
+    /**
+     * The current step rendered again into the wizard message, silently, its state unchanged but for what the render
+     * records (the lists a press is resolved against, the review's offered relax codes), which is saved with it — only
+     * when the render changed it, so a re-render neither moves the conversation's time nor extends its life.
+     *
+     * @return list<Reply>
+     *
+     * @throws SourceUnavailable
+     */
+    private function rerender(WizardRun $run, Conversation $conversation, WizardState $state): array
+    {
+        $message = $this->render($run, $state);
+        $before = $conversation->toArray();
+        $state->writeTo($conversation);
+
+        if ($conversation->toArray() !== $before) {
+            $run->ctx->conversation()->update($conversation);
+        }
+
+        return $this->edit($run, $conversation, $message);
+    }
+
     /** Whether the operation belongs to a step the branch shows: a second tap on a button the wizard already left. */
     private function ofShownStep(WizardState $state, string $op): bool
     {
-        foreach ($this->graph->shown($state) as $step) {
+        foreach ([...$this->graph->shown($state), ...($this->graph->end() === null ? [] : [$this->graph->end()])] as $step) {
             if (in_array($op, $step->ops(), true)) {
                 return true;
             }
@@ -282,6 +327,8 @@ final class Wizard implements CallbackHandler
         }
 
         if ($state->mode !== 'create' && $state->returnTo !== null) {
+            $state->restoreSnapshot();
+
             return Transition::to($state->returnTo);
         }
 

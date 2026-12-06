@@ -400,7 +400,23 @@
         "bot.radar.title.budget_total",
         "bot.radar.title.more",
         "bot.wizard.area.zone_cleared_districts",
-        "bot.wizard.object.new_builds"
+        "bot.wizard.object.new_builds",
+        "bot.summary.budget.day",
+        "bot.summary.budget.month_below_market",
+        "bot.summary.budget.any_below_market",
+        "bot.summary.tenant.men",
+        "bot.summary.tenant.women",
+        "bot.summary.near_metro",
+        "bot.summary.pets.not_forbidden",
+        "bot.summary.pets.allowed",
+        "bot.summary.extra_filters",
+        "bot.radar.saved_none",
+        "bot.radar.limit_reached",
+        "bot.radar.limit_total",
+        "bot.radar.twin_exists",
+        "bot.radar.open",
+        "bot.starter.row_no_channel",
+        "bot.tip.digest_chosen"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

@@ -5,12 +5,19 @@ namespace App\Telegram\Conversations\RadarWizard;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Identity\SettingsService;
 use App\Services\Search\FilterRejected;
+use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
+use App\Services\Sources\Data\FlowEstimate;
+use App\Services\Sources\Data\FlowOption;
+use App\Services\Sources\SourceContext;
+use App\Services\Sources\SourceManager;
 use App\Services\Telegram\WizardReference;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Updates\BotContext;
 use Closure;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 
 /**
  * One handling of a wizard update (WP-54): the actor's context, the conversation's `sid`, the reference adapter (read
@@ -25,6 +32,9 @@ use Illuminate\Support\Facades\Config;
  */
 final class WizardRun
 {
+    /** How long a flow answer is kept (s). */
+    private const int FLOW_SECONDS = 60;
+
     public readonly string $locale;
 
     public function __construct(
@@ -33,6 +43,7 @@ final class WizardRun
         public readonly WizardReference $reference,
         public readonly StepGraph $graph,
         private readonly SearchFiltersNormaliser $normaliser,
+        public readonly ?SourceContext $context = null,
     ) {
         $this->locale = $ctx->locale;
     }
@@ -75,6 +86,52 @@ final class WizardRun
     }
 
     /**
+     * The flow of the filters (`source.listings.flow`), each answer kept 60 seconds by the canonical hash, the
+     * `posted_days`, the polygon as drawn, the locale and the currency (the options' labels are localised); null while
+     * the source is down, so the review is shown without its flow lines. Only arrays are cached.
+     */
+    public function flow(SearchFilters $filters): ?FlowEstimate
+    {
+        $context = $this->context ?? throw new \LogicException('A run without a source context reads no flow.');
+        $key = 'bot:wz:flow:'.hash('sha256', implode('|', [$filters->canonicalHash(), $filters->postedDays ?? 'all', $filters->polygonDigest(), $context->locale, $context->currency]));
+        $cached = self::flowFrom(Cache::get($key));
+
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        try {
+            $flow = app(SourceManager::class)->listings('source.listings.flow', $context)->source->flow($filters, $context);
+        } catch (SourceUnavailable) {
+            Log::warning('bot.wizard.flow_unavailable', ['update_id' => $this->ctx->updateId, 'user_id' => $this->ctx->user->id]);
+
+            return null;
+        }
+
+        Cache::put($key, [
+            'week' => $flow->week,
+            'days' => $flow->days,
+            'options' => array_map(static fn (FlowOption $option): array => [
+                'code' => $option->code, 'label' => $option->label, 'rate' => $option->rate, 'count' => $option->count, 'filters' => $option->filters->toArray(),
+            ], $flow->options),
+        ], self::FLOW_SECONDS);
+
+        return $flow;
+    }
+
+    /**
+     * Raw filters through the normaliser, for a radar (DEC-41), without touching the state: the review's base filters.
+     *
+     * @param  array<string, mixed>  $raw
+     *
+     * @throws FilterRejected
+     */
+    public function normalise(array $raw): SearchFilters
+    {
+        return $this->normaliser->normalise($raw, forRadar: true);
+    }
+
+    /**
      * The city a new draft starts with: the one the user chose in the settings when the reference data has it, else
      * the first city of the reference data (Tashkent; `04` §3.4, "Tashkent at first").
      *
@@ -89,6 +146,22 @@ final class WizardRun
         }
 
         return $this->reference->cities()[0]->code ?? throw new SourceUnavailable('The reference data has no city.');
+    }
+
+    /** The flow of a cached array, or null when it does not read as one. */
+    private static function flowFrom(mixed $cached): ?FlowEstimate
+    {
+        if (! is_array($cached) || ! is_int($cached['week'] ?? null) || ! is_int($cached['days'] ?? null) || ! is_array($cached['options'] ?? null)) {
+            return null;
+        }
+
+        try {
+            return new FlowEstimate($cached['week'], $cached['days'], array_values(array_map(static fn (mixed $option): FlowOption => is_array($option)
+                ? FlowOption::fromArray($option)
+                : throw new \InvalidArgumentException('A cached option is an array.'), $cached['options'])));
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
     }
 
     /**

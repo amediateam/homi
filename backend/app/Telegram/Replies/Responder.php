@@ -13,6 +13,7 @@ use App\Telegram\Client\Exceptions\QueryTooOld;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Rendering\Html;
 use App\Telegram\Updates\BotContext;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
@@ -30,6 +31,7 @@ use LogicException;
  * - "message is not modified" is success; an edit of a message that is gone or cannot be edited is skipped (`info`);
  * - a chat that blocked the bot or is gone raises `App\Events\Telegram\ChatUnreachable` with the internal user id and
  *   ends the list;
+ * - a `QueueJob` is dispatched in its place, after the replies before it (WP-54);
  * - a sticker without an asset is skipped without a call; a refused sticker is skipped with one warning per sticker and
  *   day, and its cached `file_id` is dropped; the next reply still goes;
  * - a `SendMessage::forConversation()` writes the sent message's id into the conversation it starts, while that
@@ -138,6 +140,7 @@ final readonly class Responder
             $reply instanceof Alert => $this->answer($ctx, ['text' => self::plain($reply->text, self::ANSWER_LIMIT), 'show_alert' => true]),
             $reply instanceof SilentAnswer => $this->answer($ctx, []),
             $reply instanceof SendSticker => $this->sticker($ctx, $reply->name),
+            $reply instanceof QueueJob => app(Dispatcher::class)->dispatch($reply->job),
             $reply instanceof React => $ctx->bot->setMessageReaction([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $ctx->messageId,

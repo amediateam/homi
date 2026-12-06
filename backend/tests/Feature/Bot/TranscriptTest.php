@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Identity\SettingsService;
 use App\Services\Identity\UserResolver;
 use App\Services\Search\SearchFilters;
+use App\Services\Sources\Data\FlowEstimate;
 use App\Services\Telegram\PingProbe;
 use App\Services\Telegram\WelcomeCounters;
 use App\Services\Telegram\WelcomeCounts;
@@ -31,6 +32,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\WizardHarness;
+use Tests\Support\FakeListingSource;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
@@ -57,7 +59,10 @@ use Tests\Support\Telegram\UpdateFactory;
  * photo copy re-rendered), `editMessageReplyMarkup` with a keyboard, `sendVenue` and `sendMediaGroup`.
  *
  * WP-54 part A adds `setup.registry: "wizard"`: the radar wizard as `WizardHarness` installs it (its entries, the
- * six-city reference, the test-only end step), reachable only here while `new` stays interim.
+ * six-city reference, the test-only end step). Part B adds `setup.registry: "review"` (the review as the end step, the
+ * chat required, the starter on, the `radar_saved` sticker cached) and `setup.listings` (`{week, starter}`: the flow
+ * every draft gets and how many stub listings match, their previews from the same items); the three deal branches
+ * run from `/new` to the tip's answer.
  */
 
 final class TranscriptHello implements CommandHandler
@@ -154,7 +159,7 @@ it('has the transcripts of WP-51 … WP-54 in the format of the specification', 
         'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
         'start', 'start-payloads', 'handoff', 'interim', 'reachability', 'language', 'app', 'help', 'ping',
         'out-of-scope', 'fav', 'card', 'card-phone', 'card-map-photos', 'card-favourite-rented', 'card-realtor',
-        'card-hide-similar', 'wizard-area',
+        'card-hide-similar', 'wizard-area', 'wizard-rent-long', 'wizard-rent-daily', 'wizard-sale',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -175,6 +180,21 @@ it('runs the transcript', function (string $path, string $locale): void {
 
     if (($transcript['setup']['registry'] ?? null) === 'wizard') {
         WizardHarness::install();
+    }
+
+    if (($transcript['setup']['registry'] ?? null) === 'review') {
+        WizardHarness::installReview();
+        CardFixtures::media();
+        config(['radar.require_chat' => true, 'radar.starter_enabled' => true, 'telegram.assets.stickers.radar_saved' => ['set' => 'HomiTestSet', 'index' => 1]]);
+        Cache::forever('bot:asset:'.app(TelegramBotIdentity::class)->id().':radar_saved', 'radar-sticker-file');
+    }
+
+    if (is_array($listings = $transcript['setup']['listings'] ?? null)) {
+        $source = FakeListingSource::bind();
+        $week = (int) $listings['week'];
+        $source->flow = static fn (SearchFilters $filters): FlowEstimate => new FlowEstimate($week, 7, []);
+        $source->withItems($listings['starter'] === 0 ? [] : array_fill_keys(range(100001, 100000 + (int) $listings['starter']), []));
+        $source->previewsFromItems = true;
     }
 
     if (is_array($counts = $transcript['setup']['welcome_counts'] ?? null)) {

@@ -40,6 +40,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property bool $is_team
  * @property string|null $first_start_param
  * @property CarbonImmutable|null $last_seen_at
+ * @property CarbonImmutable|null $first_radar_tip_sent_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read UserSetting|null $settings
@@ -204,6 +205,7 @@ class User extends Authenticatable
             'bot_chat_state' => BotChatState::class,
             'is_team' => 'boolean',
             'last_seen_at' => 'datetime',
+            'first_radar_tip_sent_at' => 'datetime',
         ];
     }
 }

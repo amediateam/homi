@@ -143,6 +143,7 @@ it('re-renders the budget step silently for a press of another shown step, its v
     $chat = budgetStep('rent_long', 'Ташкент');
     $before = WizardHarness::store()->current()?->toArray();
     $sid = WizardHarness::store()->current()?->sid;
+    $this->travel(2)->seconds();
     $chat->pressData("k1:wz:{$sid}:{$op}")->expectSilent();
     WizardHarness::skip($chat);
 

@@ -244,6 +244,9 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
             'month' => '💰 oyiga :price gacha',
             'total' => '💰 :price gacha',
             'total_below_market' => '💰 :price gacha, bozordan qimmat emas',
+            'day' => '💰 sutkasiga :price gacha',
+            'month_below_market' => '💰 oyiga :price gacha, bozordan qimmat emas',
+            'any_below_market' => '💰 istalgan byudjet, bozordan qimmat emas',
             'any' => '💰 istalgan byudjet',
         ],
         'owner' => [
@@ -253,7 +256,15 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         ],
         'tenant' => [
             'family' => '👥 oila uchun',
+            'men' => '👥 yigitlar uchun',
+            'women' => '👥 qizlar uchun',
         ],
+        'near_metro' => 'metro yaqinida',
+        'pets' => [
+            'not_forbidden' => '🐾 hayvonlar taqiqlanmagan',
+            'allowed' => '🐾 hayvonlar bilan mumkin',
+        ],
+        'extra_filters' => '➕ va ilovadagi boshqa shartlar',
     ],
 
     'radar' => [
@@ -263,6 +274,11 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'saved_matches' => 'Hozirning oʻzida mos keladi: :n — roʻyxat pastda. Bundan keyin radar yangilarini paydo boʻlishi bilan kartochka qilib yuboradi.',
         'soon' => 'Radar tez orada ishga tushadi. Yangi eʼlonlar haqidagi bildirishnomalarni yaqin orada yoqamiz.',
         'open_list' => '📡 Radar',
+        'saved_none' => 'Hozircha mos eʼlonlar yoʻq. Bundan keyin radar yangilarini paydo boʻlishi bilan kartochka qilib yuboradi.',
+        'limit_reached' => 'Eng koʻpi :n ta radar yoqilishi mumkin. Ortiqchasini /subs da oʻchiring yoki pauza qiling va qayta saqlang.',
+        'limit_total' => 'Jami eng koʻpi :n ta radar, yoqilgan va pauzadagilar birga. Ortiqchasini /subs da oʻchiring va qayta saqlang.',
+        'twin_exists' => 'Bunday radar allaqachon yoqilgan',
+        'open' => '📡 Radarni ochish',
         'edit_save' => '✅ Saqlash',
         'title' => [
             'budget_month' => ':price/oy gacha',
@@ -275,6 +291,7 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
     'starter' => [
         'title' => '🗂 Oxirgi 3 kunda allaqachon bor: :n — yangilari tepada',
         'row' => ':i. :title · :channel · :time',
+        'row_no_channel' => ':i. :title · :time',
         'footer' => 'Kartochkani ochish uchun raqamni bosing.',
     ],
 
@@ -290,6 +307,7 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         'digest' => '📬 Yaxshi — yangi eʼlonlarni toʻplam bilan, :times da yuboraman. Oʻzgartirish: /subs.',
         'button_instant' => '⚡ Darhol',
         'button_digest' => '📬 Toʻplam bilan',
+        'digest_chosen' => '📬 Yaxshi — :times da toʻplam qilib yuboraman. Oʻzgartirish: /subs.',
     ],
 
     'stale' => [

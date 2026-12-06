@@ -50,6 +50,9 @@ final class FakeListingSource implements ListingSource
     /** @var (Closure(int): ListingSummary)|null */
     public ?Closure $preview = null;
 
+    /** Whether `previews()` answers the asked numbers among `$items` (WP-54's starter list), once a test set it. */
+    public bool $previewsFromItems = false;
+
     /** @var (Closure(string): void)|null called with the method's name before it answers */
     public ?Closure $before = null;
 
@@ -183,7 +186,20 @@ final class FakeListingSource implements ListingSource
 
     public function previews(array $numbers, SourceContext $context): array
     {
-        return $this->unfaked('previews', $numbers, $context);
+        if (! $this->previewsFromItems) {
+            return $this->unfaked('previews', $numbers, $context);
+        }
+
+        $this->answering('previews', $numbers, $context);
+        $found = [];
+
+        foreach ($this->items as $item) {
+            if (in_array($item->number, $numbers, true)) {
+                $found[$item->number] = $item;
+            }
+        }
+
+        return $found;
     }
 
     public function hasContact(int $number, SourceContext $context): bool
