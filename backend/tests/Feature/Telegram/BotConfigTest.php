@@ -5,15 +5,23 @@ use Tests\Support\EnvOverride;
 /*
  * WP-52, step 2: the keys of `config/bot.php` this package adds — the interim list, the three DEV flags (typed `bool`,
  * `false`, no env), the welcome counters, the attribution bound and the out-of-scope limit — and `admin_user_ids` of
- * `config/telegram.php`, parsed from `TELEGRAM_ADMIN_USER_IDS`.
+ * `config/telegram.php`, parsed from `TELEGRAM_ADMIN_USER_IDS`. WP-54 part A adds seven DEV flags (off) and the
+ * wizard's review thresholds and amount bound; `new` stays interim until its part B.
  */
 
 it('has every DEV flag of the bot as a boolean that is off', function (): void {
     $bot = require config_path('bot.php');
     $flags = array_filter($bot, fn (string $key): bool => preg_match('/^dev\d{3}$/D', $key) === 1, ARRAY_FILTER_USE_KEY);
 
-    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010'])
+    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052'])
         ->and($flags)->each->toBeFalse();
+});
+
+it('has the wizard keys of WP-54: the review thresholds and the bound of a typed amount', function (): void {
+    $bot = require config_path('bot.php');
+
+    expect($bot['review'])->toBe(['too_broad_per_day' => 20, 'base_scarce_per_week' => 2])
+        ->and($bot['amount'])->toBe(['max_usd' => 10_000_000]);
 });
 
 it('lists the interim commands: the five whose packages have not landed, without app, help, ping and fav', function (): void {

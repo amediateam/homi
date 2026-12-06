@@ -1,9 +1,10 @@
 # Developer's answers of 2026-12-06
 
-Conventions: [`../README.md`](../README.md). The record of the two questions asked on 2026-12-06 during WP-53 (listing
-cards in the bot); the security reviews of WP-53 part A (F4) and part B (F2) had found them. Each answer is quoted in
-Russian as the option chosen. They are **decisions of the developer**, registered in
-[`../24-three-wave-strategy.md`](../24-three-wave-strategy.md) §8.1 as DEC-126 and DEC-127.
+Conventions: [`../README.md`](../README.md). The record of the questions asked on 2026-12-06: two during WP-53 (listing
+cards in the bot), which the security reviews of WP-53 part A (F4) and part B (F2) had found, and one during WP-54 (the
+radar wizard), which its specification review found. Each answer is quoted in Russian as the option chosen. They are
+**decisions of the developer**, registered in [`../24-three-wave-strategy.md`](../24-three-wave-strategy.md) §8.1 as
+DEC-126, DEC-127 and DEC-128.
 
 ## Whether the bot's card opens count toward the daily cap (DEC-126)
 
@@ -50,3 +51,25 @@ Answer: «Общий лимит (Рекомендуется)». Registered as **
 
 - WP-53 counts `rt:1` and `ag:1` with the per-day counter of the Mini App's `v1-reports` limiter, once per update;
   past the cap no vote is written and the bot answers the toast `bot.card.report_limit`. `rt:0` and `ag:0` are free.
+
+## Whether the tenant filter applies to daily rent (DEC-128)
+
+Question (asked in Russian): the radar wizard's step «Кому сдают?» (family, students and so on) on daily rent. The
+legacy bot asks it on daily rent too (seven steps). In HOMI's shared filter model, which the Mini App uses as well, the
+filter exists for long rent only, and on daily rent the answer is silently dropped: the bot asks a question whose answer
+changes nothing. What should happen?
+
+Options:
+
+- Do not ask (recommended): on daily rent the step is skipped, six steps instead of seven; a departure from legacy, but
+  the bot asks no question that changes nothing.
+- As in legacy: the step stays (seven steps) and the answer is dropped; matches legacy, but the question is useless.
+- The filter for daily rent too: HOMI's filter model applies «Кому сдают» to daily rent as well, in the bot and in the
+  Mini App; it changes the shared model and touches more packages.
+
+Answer: «Фильтр и для посуточной». Registered as **DEC-128**. Consequences:
+
+- WP-54 keeps the tenant step on daily rent (seven steps) and stores the answer.
+- A new package, [WP-64](../wave-1/WP-64-tenant-daily-rent.md): `SearchFiltersNormaliser` keeps `tenant` for both
+  rents; the Mini App's switch to daily rent keeps a chosen tenant; the descriptions of the contract follow. The pets
+  rule (long rent only) does not change; the DEV-017 flags stay (DEC-58).

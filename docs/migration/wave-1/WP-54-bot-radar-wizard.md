@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS (part A, steps 1–9, in #182; part B, steps 10–16, next) |
 | Depends on | WP-53, WP-45 |
 | Size | about 4 500 changed lines, L. Above the 3 000-line guide: two PRs. Part A = steps 1–9 (engine and wizard steps 1–8, reachable only in tests: `new` stays in the interim list). Part B = steps 10–16 (review, step edit, save, starter list, tip, `new` leaves the interim list). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-014, BOT-036 … BOT-053), §3.4 … §3.8, §4.1 (BTN-006 … BTN-033), §4.2, §4.3, §8 (BR-BOT-016 … BR-BOT-050, BR-BOT-104), §9 (LB-BOT-001, LB-BOT-002, LB-BOT-003, LB-BOT-005, LB-BOT-009, LB-BOT-015, LB-BOT-016, LB-BOT-018, LB-BOT-019, LB-BOT-030, LB-BOT-031); `09` §4.2 and §4.3; `11b` §2.3 rows 1 and 4; task files KV-TG-028 … KV-TG-037; rules of KV-BE-100, KV-BE-102, KV-BE-105 |
@@ -124,7 +124,7 @@ Step graph and numbering:
 | `area` | always | `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn` |
 | `budget` | always | `s5:<amount in base 36, or any>`, `bm`, `am` |
 | `owner` | always | `s6:<any, na or ow>` |
-| `tenant` | the normaliser of WP-12 allows `tenant` for the deal — today both rents, which is the legacy visibility (BR-BOT-037) | `s7:<fa, me, wo or any>` |
+| `tenant` | both rents, the legacy visibility (BR-BOT-037); the normaliser of WP-12 keeps `tenant` for long rent only until WP-64 makes it both rents (DEC-128) | `s7:<fa, me, wo or any>` |
 | `pets` | deal `rent_long` (BR-BOT-038) | `s8:<nf, al or any>` |
 | `review` | after the last shown step | `ed:<step>`, `rx:<code>`, `sv` |
 
@@ -614,6 +614,59 @@ screenshots go into that PR and are linked from this one.
 - [ ] Tests of this package are green; `make ci-backend` is green; the registry rows of `nw`, `wz`, `tp` are in
       `docs/infrastructure/telegram-webhook.md`.
 
+## As built (part A)
+
+Steps 1–9, after a specification review and one fix round. `new` stays in `bot.interim_commands`: users do not reach
+the wizard yet, and production registers none of its handlers.
+
+- **Engine.** `Wizard`, `WizardState`, `Step`, `StepView`, `Transition`, `StepGraph`, plus `WizardRun` (each `Step`
+  method takes it; `Wizard::commit()` writes the state and sends the next step, so a typed amount can answer with a new
+  message). Each step names its own operations: a press of another step the branch shows (a double tap on the live
+  message) answers silently and re-renders the current step, state unchanged; an operation of a step the branch does
+  not show, a stale `sid` or an expired state takes the stale-button path. Back on step 1 is an outdated button (step 1
+  shows Cancel alone). Every press and every typed message is decided once per ledger row; a retried `/new` after a
+  newer press sends nothing.
+- **Draft.** The conversation store refuses nested maps, characters outside `[A-Za-z0-9_-]`, runs of nine digits and
+  long values, so the draft keeps the filters as a positional list, the answered steps as `ans`, and every city and
+  district code as a list of byte values. The area step stores a 12-letter fingerprint of the cities and districts it
+  showed; a press is resolved against the reference read again and is outdated when the fingerprint differs. Zone
+  codes are stored as they are (only `center` and `near_center` reach a button). Part B's relax codes and review
+  snapshot need the same care.
+- **Steps.** A deal change in `create` mode resets object, rooms, budget and `below_median`; in an edit mode it resets
+  the budget, keeps an object the new deal offers and otherwise opens the object step (rooms cleared), whose choice
+  returns to the edit target. Ticking a district clears the zones; the current city is a no-op. «✍️ Своя сумма» is
+  ticked for a typed amount that is not a preset. The header `шаг 1` has no total until a deal is chosen; Back to
+  step 1 afterwards shows `шаг 1 из M`.
+- **Tenant (DEC-128).** The tenant step shows on both rents (M = 7 on daily rent) and the answer is kept in the state
+  and fed into every normalisation; the normaliser drops it on daily rent until WP-64 (a Pest `todo` names it).
+- **Typed amount.** `TypedAmountInput` is an awaited input; `UpdateRouter` remembers the input a ledger row was routed
+  to (`bot:input:<row>`, an hour), and a photo, sticker or voice sent while waiting goes to the input (TXT-BOT-022),
+  throttled like text while radars are off. With `dev029` off, every text — `/start`, `/new`, `/help` included — is
+  read as the amount (BOT-042, LB-BOT-018) and the wait goes on; with it on, a command runs as usual (ending the wait
+  on a command stays `todo`). While radars are switched off the input does not take commands, so `/start` still runs.
+  A second tap on «✍️ Своя сумма» re-renders the prompt silently. A draft the normaliser refuses (`FilterRejected`, a district gone from the reference)
+  removes the prompt's keyboard, sends TXT-BOT-039 and ends the conversation. DEV-029's extra formats are built behind
+  the flag (`6$50` is refused); its single error message and command exit are open.
+- **Catalogue.** `wizard.frame.step_first` has no total; TXT-BOT-010 is marked decided (LB-BOT-015) in the WP-51 oracle.
+  New keys `wizard.area.zone_cleared_districts` and `wizard.object.new_builds` (uz and en drafts).
+- **Tests.** A six-city reference fixture of the tests' own holds the legacy district counts; the stub (three cities
+  with 12, 5 and 0 districts) is checked for agreement between `reference`, `cities` and the area keyboard. A test-only
+  end step shows all three deal branches reach "after the last step". The suite in one process peaks at about 467 MiB
+  of PHP memory (KI-75).
+
 ## Handoff
 
-Empty — nobody has started this package.
+1. **Part B** (steps 10–16): review, relax, step edit, save, starter list and tip, `new` out of the interim list,
+   registry rows. Relax codes and the review snapshot go into the draft through the same safe encoding as part A's
+   codes. Every change writes the state's `tenant` into the draft (`WizardRun`), so an edit seeded from a saved radar
+   must set the state's tenant (`tn`) first, or the first change drops it.
+2. **Step 1's names, against "What comes from where"** (reported by the builder): `RadarLimit`, not
+   `RadarLimitReached`, and also `NoChat` and `RadarsDisabled`; `RadarMutationKind` lives in `App\Enums\Radar` (a
+   duplicate in `App\Enums`); the reference comes from two source features, `source.reference` and `source.cities`;
+   `CityStats` uses camelCase (`pricePresets`, `typicalPrice`); `ReferenceData` also carries presets per deal; the
+   stub's relax options are `price` and `districts`, not `agents`; `DeliveryLedger::claim(User, ListingPointer,
+   ?Radar, DeliveryOrigin)` with `DeliveryOrigin` in `App\Enums\Delivery`; `RadarSaved(radarId, userId, kind,
+   starterNumbers)`; `RadarCreateContext(entry, relaxed, locale, currency)`; the starter's open-listing data is
+   `k1:ln:<b36>:s:<ULID>`; the edited radar comes from `Conversation::editRadar`.
+3. **WP-64** (DEC-128) makes the normaliser keep `tenant` on daily rent; its test replaces part A's `todo`.
+4. **Production track** — as the "Needs" row says, after part B.

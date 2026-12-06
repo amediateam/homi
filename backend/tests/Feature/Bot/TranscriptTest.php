@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\Bot\Conversation;
+use Tests\Support\Bot\WizardHarness;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
@@ -54,6 +55,9 @@ use Tests\Support\Telegram\UpdateFactory;
  * a listing's photos gone) and `card_source` (`legacy`: cards from a legacy-marked fixture); and the expectations
  * `sendPhoto` (a card with its cover: the caption's first line and the keyboard), `editMessageCaption` (the pressed
  * photo copy re-rendered), `editMessageReplyMarkup` with a keyboard, `sendVenue` and `sendMediaGroup`.
+ *
+ * WP-54 part A adds `setup.registry: "wizard"`: the radar wizard as `WizardHarness` installs it (its entries, the
+ * six-city reference, the test-only end step), reachable only here while `new` stays interim.
  */
 
 final class TranscriptHello implements CommandHandler
@@ -143,14 +147,14 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the transcripts of WP-51, WP-52 and WP-53 in the format of the specification', function (): void {
+it('has the transcripts of WP-51 … WP-54 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
     expect($names)->toEqualCanonicalizing([
         'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
         'start', 'start-payloads', 'handoff', 'interim', 'reachability', 'language', 'app', 'help', 'ping',
         'out-of-scope', 'fav', 'card', 'card-phone', 'card-map-photos', 'card-favourite-rented', 'card-realtor',
-        'card-hide-similar',
+        'card-hide-similar', 'wizard-area',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -167,6 +171,10 @@ it('runs the transcript', function (string $path, string $locale): void {
 
     if (($transcript['setup']['registry'] ?? null) === 'app') {
         app()->forgetInstance(HandlerRegistry::class);
+    }
+
+    if (($transcript['setup']['registry'] ?? null) === 'wizard') {
+        WizardHarness::install();
     }
 
     if (is_array($counts = $transcript['setup']['welcome_counts'] ?? null)) {

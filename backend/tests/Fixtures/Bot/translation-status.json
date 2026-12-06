@@ -348,7 +348,9 @@
         "bot.city_names.andijan": "draft",
         "bot.city_names.namangan": "draft",
         "bot.city_names.kokand": "draft",
-        "bot.city_names.fergana": "draft"
+        "bot.city_names.fergana": "draft",
+        "bot.wizard.area.zone_cleared_districts": "draft",
+        "bot.wizard.object.new_builds": "draft"
     },
     "en": {
         "bot.profile.name": "draft",
@@ -699,6 +701,8 @@
         "bot.city_names.andijan": "draft",
         "bot.city_names.namangan": "draft",
         "bot.city_names.kokand": "draft",
-        "bot.city_names.fergana": "draft"
+        "bot.city_names.fergana": "draft",
+        "bot.wizard.area.zone_cleared_districts": "draft",
+        "bot.wizard.object.new_builds": "draft"
     }
 }

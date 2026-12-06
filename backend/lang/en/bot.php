@@ -103,7 +103,7 @@ You can turn on a radar here too: tap the button or type what you’re looking f
     'wizard' => [
         'frame' => [
             'step' => '📡 New radar · step :n of :m',
-            'step_first' => '📡 New radar · step 1 of :m',
+            'step_first' => '📡 New radar · step 1',
         ],
         'context' => [
             'line' => '🏠 :deal · :object',
@@ -137,6 +137,7 @@ You can turn on a radar here too: tap the button or type what you’re looking f
             'room' => 'Room / shared flat',
             'commercial' => 'Commercial space',
             'land' => 'Land plot',
+            'new_builds' => '🏗 New builds only',
         ],
         'rooms' => [
             'question' => 'How many rooms?',
@@ -153,6 +154,7 @@ You can turn on a radar here too: tap the button or type what you’re looking f
             'near_metro' => '🚇 Near the metro (up to ~1 km)',
             'whole_city' => 'All of :city',
             'done' => 'Done (:n)',
+            'zone_cleared_districts' => 'District ticks removed: a zone and districts can’t be chosen together.',
         ],
         'budget' => [
             'question' => [

@@ -104,7 +104,7 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
     'wizard' => [
         'frame' => [
             'step' => '📡 Yangi radar · :n-qadam, jami :m',
-            'step_first' => '📡 Yangi radar · 1-qadam, jami :m',
+            'step_first' => '📡 Yangi radar · 1-qadam',
         ],
         'context' => [
             'line' => '🏠 :deal · :object',
@@ -138,6 +138,7 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
             'room' => 'Xona / sherikchilik',
             'commercial' => 'Tijorat joyi',
             'land' => 'Yer uchastkasi',
+            'new_builds' => '🏗 Faqat yangi binolar',
         ],
         'rooms' => [
             'question' => 'Necha xona?',
@@ -154,6 +155,7 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
             'near_metro' => '🚇 Metro yonida (~1 km gacha)',
             'whole_city' => 'Butun :city',
             'done' => 'Tayyor (:n)',
+            'zone_cleared_districts' => 'Tuman belgilari olib tashlandi: zona va tumanlar birga tanlanmaydi.',
         ],
         'budget' => [
             'question' => [

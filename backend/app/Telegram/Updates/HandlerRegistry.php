@@ -17,8 +17,8 @@ use LogicException;
  * registration throws, so a clash fails at boot. A registration marked `radar: true` is an entry into the radar wizard
  * or a radar screen; while `radar.creation_enabled` is off the router answers `bot.radar.soon` instead of calling it
  * (DEC-51); the two fallbacks take the mark too. `input()` takes the free-form input a conversation waits for (its
- * `awaiting`, for example `amount` of the wizard): a text, a voice or a contact goes there before the message handler of
- * its kind.
+ * `awaiting`, for example `amount` of the wizard): a text, a voice, a contact or another message (WP-54) goes there
+ * before the message handler of its kind.
  *
  * @phpstan-type Registration array{class: class-string, radar: bool}
  */
