@@ -49,6 +49,9 @@ it('keeps no query on the delivered-card log nor one that names a chat id, nor s
     'exception on the card log' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "bot_listing_messages" ("chat_id") values (279058398))'],
     'hide rule insert (an author key)' => [EntryType::QUERY, 'insert into "radar_hide_rules" ("radar_id", "kind", "target") values (\'01J\', \'author\', \'phone:abc\')'],
     'hide rule select' => [EntryType::QUERY, 'select * from radar_hide_rules where radar_id in (\'01J\')'],
+    'author mark insert (an author key)' => [EntryType::QUERY, 'insert or ignore into "author_marks" ("author_key", "user_id") values (\'phone:abc\', 5)'],
+    'author mark select' => [EntryType::QUERY, 'select * from "author_marks" where "author_key" = \'phone:abc\''],
+    'blocked author select' => [EntryType::QUERY, 'select * from "blocked_authors" where "author_key" = \'phone:abc\''],
     'vote insert (an author key)' => [EntryType::QUERY, 'insert into "listing_votes" ("user_id", "author_key") values (5, \'phone:abc\')'],
     'exception on a vote' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "listing_votes" ("author_key") values (\'phone:abc\'))'],
 ]);

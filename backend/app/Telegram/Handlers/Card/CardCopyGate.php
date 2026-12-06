@@ -23,7 +23,11 @@ final readonly class CardCopyGate
 
     public function __construct(private ListingOpens $opens) {}
 
-    public function allows(BotContext $ctx, int $number): bool
+    /**
+     * `$number` is the listing the source answered, `$pressed` the number in the callback data: a merged listing is
+     * answered under another number than the one its copy was sent with, and the copy's log row holds the latter.
+     */
+    public function allows(BotContext $ctx, int $number, ?int $pressed = null): bool
     {
         $memo = $ctx->ledgerRowId === null ? null : 'bot:cd:copy:row:'.$ctx->ledgerRowId;
         $kept = $memo === null ? null : Cache::get($memo);
@@ -32,7 +36,7 @@ final readonly class CardCopyGate
             return $kept === 'allowed';
         }
 
-        $allowed = $this->logged($ctx, $number) || $this->open($ctx, $number);
+        $allowed = $this->logged($ctx, array_values(array_unique(array_filter([$number, $pressed], static fn (?int $n): bool => $n !== null)))) || $this->open($ctx, $number);
 
         if ($memo !== null) {
             Cache::put($memo, $allowed ? 'allowed' : 'refused', self::ROW_SECONDS);
@@ -41,13 +45,14 @@ final readonly class CardCopyGate
         return $allowed;
     }
 
-    private function logged(BotContext $ctx, int $number): bool
+    /** @param  list<int>  $numbers */
+    private function logged(BotContext $ctx, array $numbers): bool
     {
         return $ctx->messageId !== null && BotListingMessage::query()
             ->where('user_id', $ctx->user->id)
             ->where('chat_id', $ctx->chatId)
             ->where('message_id', $ctx->messageId)
-            ->where('listing_number', $number)
+            ->whereIn('listing_number', $numbers)
             ->exists();
     }
 

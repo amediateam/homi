@@ -9,6 +9,7 @@ use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Rendering\ListingCardDataFactory;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
@@ -67,10 +68,15 @@ final readonly class CardCallback implements CallbackHandler
             && (Config::boolean('bot.card.actions', true) || ! in_array($payload->args[1], self::ACTIONS, true));
     }
 
-    /** Whether the operation redraws the pressed message as the full card (`CardSender::rerender()`). */
-    private static function redraws(string $op, bool $withdrawn): bool
+    /**
+     * Whether the operation redraws the pressed message as the full card (`CardSender::rerender()`): a withdrawn
+     * listing, a favourite or rented press, a realtor press under DEV-010, and a map press on a listing that lost its
+     * point (`ShowOnMap` redraws the copy without the button).
+     */
+    private static function redraws(string $op, ListingCardData $card): bool
     {
-        return $withdrawn || $op === 'fv' || $op === 'rt' || ($op === 'ag' && Config::boolean('bot.dev010', false));
+        return $card->withdrawn || $op === 'fv' || $op === 'rt' || ($op === 'ag' && Config::boolean('bot.dev010', false))
+            || ($op === 'map' && ! $card->hasPoint());
     }
 
     /** @param  list<string>  $rest  the arguments after the operation */
@@ -101,7 +107,7 @@ final readonly class CardCallback implements CallbackHandler
         $card = $lookup->card;
         $op = $payload->args[1];
 
-        if (self::redraws($op, $card->withdrawn) && ! $this->copies->allows($ctx, $card->number)) {
+        if (self::redraws($op, $card) && ! $this->copies->allows($ctx, $card->number, (int) CallbackCodec::fromBase36($payload->args[0]))) {
             return [new Toast(BotText::plain('card.daily_limit', [], $ctx->locale))];
         }
 

@@ -255,7 +255,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|radar_hide_rules|listing_votes)(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|radar_hide_rules|listing_votes|author_marks|blocked_authors)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

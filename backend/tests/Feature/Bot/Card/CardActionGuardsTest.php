@@ -12,6 +12,7 @@ use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Handlers\Card\CardCallback;
+use App\Telegram\Handlers\Card\CardCopyGate;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Replies\Responder;
 use App\Telegram\Updates\BotContext;
@@ -184,6 +185,36 @@ it('gates the withdrawn re-render too', function (): void {
 
     expect(count(array_filter($this->api->calls(), static fn (array $call): bool => $call[0] === 'editMessageText')))->toBe(1)
         ->and(guardAnswers($this->api)[1])->toBe(BotText::plain('card.daily_limit'));
+});
+
+it('gates the map press on a listing without a point, which redraws the copy without the button', function (): void {
+    config(['rate_limits.listing_opens_per_day' => 1]);
+    guardPress($this->factory, 100001, 'fv', '1', 300);
+
+    guardPress($this->factory, 100007, 'map', null, 301);
+
+    expect(count(array_filter($this->api->calls(), static fn (array $call): bool => $call[0] === 'editMessageText')))->toBe(1)
+        ->and(guardAnswers($this->api)[1])->toBe(BotText::plain('card.daily_limit'));
+});
+
+it('keeps the map press free on a listing with a point: it sends a venue and draws no card', function (): void {
+    config(['rate_limits.listing_opens_per_day' => 1]);
+    guardPress($this->factory, 100001, 'fv', '1', 300);
+
+    guardPress($this->factory, 100012, 'map', null, 301);
+
+    expect(count(array_filter($this->api->calls(), static fn (array $call): bool => $call[0] === 'sendVenue')))->toBe(1);
+});
+
+it('accepts the log row of the pressed number when the source answers a merged listing under another number', function (): void {
+    config(['rate_limits.listing_opens_per_day' => 1]);
+    guardPress($this->factory, 100001, 'fv', '1', 300);
+    logCopy($this->user, 100012, 301);
+    $card = app(CardCopyGate::class);
+    $ctx = new BotContext($this->user, 'ru', UpdateFactory::FIRST_USER_ID, 301, 9001, 'q-9001', IncomingUpdate::fromArray($this->factory->callback('x', 301), 'homi_test_bot'), app(TelegramBot::class), 9001);
+
+    expect($card->allows($ctx, 100099, 100012))->toBeTrue()
+        ->and($card->allows(new BotContext($this->user, 'ru', UpdateFactory::FIRST_USER_ID, 301, 9002, 'q-9002', IncomingUpdate::fromArray($this->factory->callback('x', 301), 'homi_test_bot'), app(TelegramBot::class), 9002), 100099, 100013))->toBeFalse();
 });
 
 it('never lets a delayed retry of an older row undo a newer press (F3)', function (): void {
