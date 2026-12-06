@@ -127,10 +127,10 @@ describe("visibility of sections 9–16 per deal and mode (sectionsFor, BR-APP-0
     }
   }
 
-  it("default rules: the tenant section stays offered for daily rent although the term switch cleared it, the pets one goes (LB-APP-029, DEC-58)", () => {
+  it("default rules: a tenant chosen on long rent stays after the switch to daily rent, the pets choice is cleared and its section goes (DEC-128, DEC-58)", () => {
     const daily = switchRentTerm(normalizeFilters({ ...defaultFilters(), tenant: "family", pets_only: true }), "rent_daily");
 
-    expect(daily).toMatchObject({ tenant: null, pets: false, pets_only: false });
+    expect(daily).toMatchObject({ tenant: "family", pets: false, pets_only: false });
     expect(sectionsFor(daily, CITY, "search", DEFAULT_RULES)).toMatchObject({ tenant: true, pets: false });
   });
 });

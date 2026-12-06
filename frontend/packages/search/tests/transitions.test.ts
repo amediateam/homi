@@ -68,7 +68,7 @@ describe("switchDeal", () => {
 });
 
 describe("switchRentTerm", () => {
-  it("BR-APP-003 to daily: keeps allowed types, resets price and below-median, clears tenant and pets", () => {
+  it("BR-APP-003, DEC-128 to daily: keeps allowed types and the tenant, resets price and below-median, clears pets", () => {
     const before = { ...busy, types: ["apartment", "commercial"], below_median: true, pets_only: true, pets: false };
     expect(switchRentTerm(before as SearchFilters, "rent_daily")).toEqual({
       ...before,
@@ -77,7 +77,7 @@ describe("switchRentTerm", () => {
       price_min: null,
       price_max: null,
       below_median: false,
-      tenant: null,
+      tenant: "family",
       pets: false,
       pets_only: false,
     });

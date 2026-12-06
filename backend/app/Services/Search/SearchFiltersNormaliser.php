@@ -23,8 +23,9 @@ use Illuminate\Support\Facades\Config;
  * 1. unknown keys are ignored; `city` and `deal` are required; enums are closed; codes are those of the reference
  *    data (`source.reference`); numbers, lists and the polygon are bounded by `config('filters.limits')`;
  * 2. combinations that cannot exist are normalised (DEV-004 off): types and renovations of another deal and zones of
- *    a city without zones are dropped (no type left → `apartment`); keys of another deal are stripped (`tenant`,
- *    `pets`, `pets_only` exist only for long rent, `market` only for sale, `appliances` only for rent, BR-API-029;
+ *    a city without zones are dropped (no type left → `apartment`); keys of another deal are stripped (`tenant`
+ *    exists for both rents, DEC-128; `pets`, `pets_only` only for long rent, `market` only for sale, `appliances`
+ *    only for rent, BR-API-029;
  *    `area_*` applies to every deal since legacy release `index-CIa0Ldj2.js`); one geography mode is kept (polygon,
  *    else zones, else districts); `pets_only` wins over `pets`;
  * 3. `min > max` is swapped (DEV-025 off).
@@ -94,7 +95,7 @@ final class SearchFiltersNormaliser
             'near_metro' => $this->flag($raw, 'near_metro'),
             'below_median' => $this->flag($raw, 'below_median'),
             'owner' => ($this->enum($raw, 'owner', OwnerFilter::class) ?? OwnerFilter::Any)->value,
-            'tenant' => $this->onlyFor($longRent, 'tenant', $tenant)?->value,
+            'tenant' => $this->onlyFor($longRent || $deal === Deal::RentDaily, 'tenant', $tenant)?->value,
             'pets' => $this->onlyFor($longRent, 'pets', $pets) ?? false,
             'pets_only' => $this->onlyFor($longRent, 'pets_only', $petsOnly) ?? false,
             'furnished' => $this->bool($raw, 'furnished'),

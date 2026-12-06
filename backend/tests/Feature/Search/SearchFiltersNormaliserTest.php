@@ -34,7 +34,6 @@ it('falls back to apartment when no type is left for the deal', function (): voi
 it('strips the keys that do not apply to the deal (BR-API-029)', function (string $deal, string $key, mixed $value, mixed $stripped): void {
     expect(normaliser()->normalise(['city' => 'tashkent', 'deal' => $deal, $key => $value])->toArray()[$key])->toBe($stripped);
 })->with([
-    'tenant on daily rent' => ['rent_daily', 'tenant', 'family', null],
     'tenant on sale' => ['sale', 'tenant', 'men', null],
     'pets on daily rent' => ['rent_daily', 'pets', 'true', false],
     'pets_only on sale' => ['sale', 'pets_only', 'true', false],
@@ -46,6 +45,7 @@ it('keeps the keys that apply to the deal', function (string $deal, string $key,
     expect(normaliser()->normalise(['city' => 'tashkent', 'deal' => $deal, $key => $value])->toArray()[$key])->toBe($kept);
 })->with([
     'tenant on long rent' => ['rent_long', 'tenant', 'family', 'family'],
+    'tenant on daily rent (DEC-128)' => ['rent_daily', 'tenant', 'family', 'family'],
     'pets on long rent' => ['rent_long', 'pets', 'true', true],
     'area on sale' => ['sale', 'area_min', '40', 40],
     'area on long rent' => ['rent_long', 'area_min', '40', 40],
@@ -195,6 +195,13 @@ describe('switches', function (): void {
 
         expect(normaliser()->normalise(['city' => 'tashkent', 'deal' => $deal, 'area_min' => '40', 'area_max' => '90'])->toArray())
             ->toMatchArray(['area_min' => 40, 'area_max' => 90]);
+    })->with(['rent_long', 'rent_daily']);
+
+    it('accepts a tenant on a rent deal with strict_combinations (DEC-128)', function (string $deal): void {
+        config(['filters.strict_combinations' => true]);
+
+        expect(normaliser()->normalise(['city' => 'tashkent', 'deal' => $deal, 'tenant' => 'women'])->toArray())
+            ->toMatchArray(['tenant' => 'women']);
     })->with(['rent_long', 'rent_daily']);
 
     it('rejects inverted ranges with inverted_range (DEV-025)', function (): void {

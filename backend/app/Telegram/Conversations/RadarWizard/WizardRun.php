@@ -19,9 +19,8 @@ use Illuminate\Support\Facades\Config;
  * did not return. After a change the keys of what the branch no longer offers are reset, because the normaliser keeps
  * them: the rooms when the rooms step is not shown, `near_metro` in a city without a metro, `below_median` where
  * «Не дороже рынка» is not offered. The tenant answer lives in the state (`WizardState::$tenant`) and is put into every
- * draft before it is normalised: DEC-128 applies the tenant to daily rent as well, but until WP-64 changes the shared
- * normaliser it keeps the tenant for rent_long only, so the state carries the daily-rent answer meanwhile; a branch
- * without the tenant step drops it.
+ * draft before it is normalised, which keeps it for both rents (DEC-128, WP-64) and strips it on a sale; the state
+ * keeps the answer so the step can show it ticked again, and a branch without the tenant step drops it.
  */
 final class WizardRun
 {

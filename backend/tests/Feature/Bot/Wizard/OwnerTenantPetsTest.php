@@ -64,7 +64,7 @@ it('sets pets only for «Не запрещены», pets_only only for «Раз�
     ['✅ Не важно', false, false],
 ]);
 
-it('ends rent_daily after the tenant step, its value dropped by the shared rule (LB-BOT-030)', function (): void {
+it('ends rent_daily after the tenant step, its value kept by the shared rule (LB-BOT-030, DEC-128)', function (): void {
     $chat = ownerStep('rent_daily');
 
     expect(WizardHarness::lastText($chat))->toContain('шаг 5 из 6');
@@ -78,7 +78,7 @@ it('ends rent_daily after the tenant step, its value dropped by the shared rule 
 
     expect(WizardHarness::state()?->step)->toBe('review')
         ->and(WizardHarness::state()?->tenant)->toBe('women')
-        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'rent_daily', 'types' => ['room'], 'owner' => 'owners', 'pets' => false]);
+        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'rent_daily', 'types' => ['room'], 'owner' => 'owners', 'tenant' => 'women', 'pets' => false]);
 });
 
 it('ticks the daily-rent tenant the draft carries when the step is shown again (DEC-128)', function (): void {
@@ -93,7 +93,13 @@ it('ticks the daily-rent tenant the draft carries when the step is shown again (
         ->and(WizardHarness::lastKeyboard($chat)[3])->toBe(['Не важно']);
 });
 
-it('keeps tenant in the normalised filters of daily rent (DEC-128, WP-64)', function (): void {})->todo();
+it('keeps tenant in the normalised filters of daily rent (DEC-128, WP-64)', function (): void {
+    $chat = ownerStep('rent_daily');
+    WizardHarness::then($chat, '✅ Все объявления', 'bot.wizard.tenant.family');
+
+    expect(WizardHarness::state()?->step)->toBe('review')
+        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'rent_daily', 'tenant' => 'family', 'pets' => false, 'pets_only' => false]);
+});
 
 it('ends sale after the owner step', function (): void {
     $chat = ownerStep('sale');

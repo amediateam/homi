@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-/** Who the long rent is for (`tenant` filter, BR-API-029). */
+/** Who the rent (long or daily) is for (`tenant` filter, BR-API-029, DEC-128). */
 enum Tenant: string
 {
     case Family = 'family';

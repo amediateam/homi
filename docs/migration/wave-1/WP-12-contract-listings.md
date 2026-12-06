@@ -70,7 +70,7 @@ Arrays are sent as repeated bracket keys (`types[]=apartment&types[]=house`). Bo
 | `appliances[]` | string | appliance codes; rent only |
 | `floor_not_first`, `floor_not_last`, `near_metro`, `below_median`, `pets`, `pets_only` | boolean | applied only when `true`; `pets` and `pets_only` long rent only |
 | `market` | string | `new`, `secondary`; sale only |
-| `tenant` | string | `family`, `men`, `women`; long rent only |
+| `tenant` | string | `family`, `men`, `women`; long rent only (amended by DEC-128: long and daily rent, WP-64) |
 | `polygon` | string | `lat,lon;lat,lon;…`, 3 … 40 vertices, 5 decimals, not closed |
 
 Types per deal: long rent `apartment, house, room, commercial`; daily rent `apartment, house, room`; sale
@@ -81,7 +81,7 @@ polygon is `422` with the parameter name in `errors`. Feed only: `sort` (`new` d
 
 *Corrected while executing (rule 6).*
 - `tenant`, `pets` and `pets_only` exist only for long rent (BR-API-029, BR-APP-003); "rent only" in the table
-  above was DEV-017, which stays off.
+  above was DEV-017, which stays off. Amended by DEC-128 (WP-64): `tenant` exists for long and daily rent.
 - A zone of a city without zones and a renovation code of another deal are dropped like a type of another deal (an
   impossible combination, DEV-004 off); a value outside every list is `422`.
 - Lists hold at most 100 values, codes at most 64 characters, the polygon text at most 2 000 characters.
