@@ -26,8 +26,8 @@ export function switchDeal(filters: SearchFilters, deal: Deal): SearchFilters {
 
 /**
  * Long-term / daily rent (BR-APP-003): keeps the types the term allows (else apartments — `normalizeFilters` keeps
- * only the types a deal offers), resets the price and `below_median`; daily rent also clears `tenant`, `pets` and
- * `pets_only`.
+ * only the types a deal offers), resets the price and `below_median`; daily rent also clears `pets` and `pets_only`
+ * but keeps `tenant`, which applies to both rents (DEC-128).
  */
 export function switchRentTerm(filters: SearchFilters, term: "rent_long" | "rent_daily"): SearchFilters {
   if (filters.deal === term) {
@@ -40,7 +40,6 @@ export function switchRentTerm(filters: SearchFilters, term: "rent_long" | "rent
     price_min: null,
     price_max: null,
     below_median: false,
-    tenant: daily ? null : filters.tenant,
     pets: daily ? false : filters.pets,
     pets_only: daily ? false : filters.pets_only,
   });

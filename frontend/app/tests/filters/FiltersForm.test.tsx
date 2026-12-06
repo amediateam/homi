@@ -291,6 +291,16 @@ describe("FiltersForm: sections", () => {
     ]);
   });
 
+  it("a tenant chosen on long rent stays, ticked and applied, after the switch to daily rent; the pets choice is cleared (DEC-128)", () => {
+    form({}, { tenant: "family", pets: true });
+
+    fireEvent.click(within(sheet()).getByRole("radio", { name: "Посуточно" }));
+
+    const family = within(content().querySelector<HTMLElement>('[data-section="tenant"]')!).getByRole("button", { name: "Семья" });
+    expect(family.getAttribute("aria-pressed")).toBe("true");
+    expect(applied()).toMatchObject({ deal: "rent_daily", tenant: "family", pets: false, pets_only: false });
+  });
+
   it("sale: area and market instead of tenant, pets and appliances; no rent term", () => {
     form({}, { deal: "sale" });
 

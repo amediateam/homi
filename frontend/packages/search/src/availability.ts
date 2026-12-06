@@ -13,7 +13,7 @@ export type Sections = {
   readonly unitPriceHint: boolean;
   /** BR-APP-017: «Не дороже рынка». */
   readonly belowMedian: boolean;
-  /** BR-APP-019: both rents; daily rent loses it with `dev017TenantPetsDailyRule` (LB-APP-029). */
+  /** BR-APP-019: both rents (DEC-128 makes the filter effective for daily rent); the flag `dev017TenantPetsDailyRule` (LB-APP-029) would hide it there, off. */
   readonly tenant: boolean;
   /** BR-APP-019: long-term rent with `dev017PetsLongRentOnly` (legacy since `index-CIa0Ldj2.js`), else both rents. */
   readonly pets: boolean;

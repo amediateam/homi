@@ -12,7 +12,7 @@ type RentTerm = "rent_long" | "rent_daily";
 /**
  * Section 4 of the filters sheet (SCR-014, legacy `DealSections.jsx`): «Срок аренды», «Надолго» / «Посуточно». The
  * form shows it by `sections.rentTerm` (BR-APP-004). A switch goes through `switchRentTerm` (BR-APP-003): the
- * types the term allows, the price and `below_median` cleared, and for daily rent the tenant and pets too. No
+ * types the term allows, the price and `below_median` cleared, and for daily rent the pets too (the tenant stays, DEC-128). No
  * haptic, as legacy.
  */
 export function RentTermSection({ filters, update }: SectionProps) {

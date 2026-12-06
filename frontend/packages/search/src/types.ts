@@ -119,7 +119,10 @@ export type SearchMode = "search" | "radar-new" | "radar-edit";
  * (`frontend/app/lib/search/rules.ts`), whose names they repeat.
  */
 export type SearchRules = {
-  /** LB-APP-029: hide the tenant section for daily rent (the half of DEV-017 legacy did not adopt). */
+  /**
+   * LB-APP-029: hide the tenant section for daily rent (the half of DEV-017 legacy did not adopt). Stays off; DEC-128
+   * makes the tenant filter effective on daily rent, so the flag would hide a working filter.
+   */
   readonly dev017TenantPetsDailyRule: boolean;
   /** DEV-017: the pets section only for long-term rent (legacy since `index-CIa0Ldj2.js`; on by default). */
   readonly dev017PetsLongRentOnly: boolean;
