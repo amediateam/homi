@@ -373,6 +373,8 @@ return [
         'call_button' => '📞 Позвонить',
         'phone_unavailable' => 'Номер сейчас недоступен',
         'daily_limit' => 'На сегодня лимит просмотров исчерпан — попробуйте завтра.',
+        // DEC-127: the daily report cap the Mini App's reports share
+        'report_limit' => 'На сегодня лимит отметок исчерпан — попробуйте завтра.',
         'hide' => [
             'prompt' => 'Что скрыть?',
             'saved' => 'Скрыл. Убрать правило — /subs → радар → «Показать скрытое»',

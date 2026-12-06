@@ -10,6 +10,7 @@ use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Keyboards\ListingCardKeyboard;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Rendering\CardVariant;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Rendering\ListingCardRenderer;
 use App\Telegram\Rendering\RadarTitle;
@@ -18,6 +19,7 @@ use App\Telegram\Replies\Reply;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 
@@ -30,8 +32,9 @@ use Illuminate\Support\Facades\Log;
  * - `hx` → the card keyboard back (the variant from the server state), silent.
  * - `hc` / `hd` / `ha` [`:<radar>`] → a rule of that kind; a button the card cannot have (no channel, no district, the
  *   realtor row hidden) and a radar key that is not the actor's (another user's, deleted since the choice) are answered
- *   with the outdated alert and the card keyboard back, so the copy keeps its buttons; a radar key that is not a ULID
- *   never reaches here (`CardCallback`). While radars are switched off (`radar.creation_enabled`, DEC-51) no rule can be
+ *   with the outdated alert and the card keyboard back, so the copy keeps its buttons — so is a radar deleted between
+ *   the choice and the store (security review F4) and any hide press on a copy in the `Rented` variant, which has no
+ *   hide button; a radar key that is not a ULID never reaches here (`CardCallback`). While radars are switched off (`radar.creation_enabled`, DEC-51) no rule can be
  *   stored: `card.hide.no_radar`. Otherwise `HideRuleTarget` names the radar: none → `card.hide.no_radar`; several →
  *   `card.hide.which_radar` and the `RadarChoice` keyboard (titles `RadarTitle`); a radar → the rule through
  *   `RadarHideRuleService::addFromListing()` of WP-45, which reads the target from `listing_refs` (never from callback
@@ -56,6 +59,10 @@ final readonly class HideSimilar implements CardOperation
     public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
         $locale = $ctx->locale;
+
+        if (CardVariant::of($card) === CardVariant::Rented) {
+            return $this->outdated($ctx, $card);
+        }
 
         if ($op === 'hs') {
             return [new Toast(BotText::plain('card.hide.prompt', [], $locale)), new EditKeyboard(ListingCardKeyboard::hideSubmenu($card, self::realtorAllowed($card)))];
@@ -88,6 +95,11 @@ final readonly class HideSimilar implements CardOperation
             }
 
             $outcome = $target instanceof Radar ? $this->store($ctx, $card, $kind, $target) : 'no_radar';
+
+            if ($outcome === 'gone') {
+                return $this->outdated($ctx, $card);
+            }
+
             CardRowMemo::put($ctx, $outcome);
         }
 
@@ -100,13 +112,15 @@ final readonly class HideSimilar implements CardOperation
         return [$answer, new EditKeyboard($this->cardKeyboard($ctx, $card))];
     }
 
-    /** @return 'saved'|'nothing'|'no_radar' */
+    /** @return 'saved'|'nothing'|'no_radar'|'gone' */
     private function store(BotContext $ctx, ListingCardData $card, HideRuleKind $kind, Radar $radar): string
     {
         try {
             $stored = $this->rules->addFromListing($ctx->user, $card->number, $kind, $radar);
         } catch (RadarsDisabled) {
             return 'no_radar';
+        } catch (ModelNotFoundException) {
+            return 'gone';
         }
 
         if (! $stored) {

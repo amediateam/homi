@@ -121,12 +121,13 @@ it('withdraws the rented vote with ↩️ Не сдано, shows the listing aga
         ->and(lastCall($this->api, 'answerCallbackQuery')['text'])->toBe(BotText::plain('card.rented.undone'));
 });
 
-it('keeps a manual hide when the rented vote is withdrawn', function (): void {
+it('shows the listing again on ↩️ Не сдано whatever hid it, a manual hide too (section 6.3)', function (): void {
     HiddenListing::factory()->create(['user_id' => $this->user->id, 'listing_number' => 100001, 'reason' => HiddenReason::Manual]);
     pressCard($this->factory, 100001, 'rt', '1');
     pressCard($this->factory, 100001, 'rt', '0');
 
-    expect(HiddenListing::query()->sole()->reason)->toBe(HiddenReason::Manual);
+    expect(HiddenListing::query()->count())->toBe(0)
+        ->and(lastCall($this->api, 'answerCallbackQuery')['text'])->toBe(BotText::plain('card.rented.undone'));
 });
 
 it('keeps the rented variant when a favourite is pressed on it', function (): void {

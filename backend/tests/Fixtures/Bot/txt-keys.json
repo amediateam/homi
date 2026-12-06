@@ -388,6 +388,7 @@
         "bot.card.body.source_plain",
         "bot.card.body.source_more_plain",
         "bot.card.daily_limit",
+        "bot.card.report_limit",
         "bot.card.hide.which_radar",
         "bot.card.hide.no_radar",
         "bot.card.hide.saved_user",

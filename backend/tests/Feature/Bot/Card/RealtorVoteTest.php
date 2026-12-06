@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Personal\ReportReason;
+use App\Exceptions\Sources\SourceNotFound;
 use App\Models\AuthorMark;
 use App\Models\ListingRef;
 use App\Models\ListingVote;
@@ -158,3 +159,40 @@ it('with bot.dev010 on, hides the button where isOwner is false or ownerVerified
     'not an owner' => [['is_owner' => false]],
     'a verified owner' => [['owner_verified' => true]],
 ]);
+
+it('answers the outdated alert, keyboard kept, when the source no longer knows the listing while filing its author', function (): void {
+    ListingRef::query()->delete();
+    $reads = 0;
+    FakeListingSource::bind()->details = static function (int $number) use (&$reads): ListingDetails {
+        if (++$reads > 1) {
+            throw new SourceNotFound;
+        }
+
+        return ListingDetails::fromArray(ListingArrays::details(['number' => $number]));
+    };
+
+    pressRealtor($this->factory);
+
+    expect(ListingVote::query()->count())->toBe(0)
+        ->and($this->api->methods())->toBe(['answerCallbackQuery'])
+        ->and($this->api->calls()[0][1])->toMatchArray(['text' => BotText::plain('stale.alert'), 'show_alert' => true]);
+});
+
+it('with bot.dev010 on, answers ag:0 quietly when there is no vote to withdraw', function (): void {
+    config(['bot.dev010' => true]);
+
+    pressRealtor($this->factory, '0');
+
+    expect($this->api->methods())->toBe(['editMessageText', 'answerCallbackQuery'])
+        ->and(array_keys($this->api->calls()[1][1]))->toBe(['callback_query_id']);
+});
+
+it('casts no realtor vote on a withdrawn listing and re-renders the copy silently', function (): void {
+    ListingRef::factory()->ofAuthor(REALTOR_AUTHOR)->create(['listing_number' => 100015]);
+
+    $this->factory->post($this->factory->callback(CallbackCodec::encode('cd', CallbackCodec::toBase36(100015), 'ag', '1'), 300))->assertOk();
+
+    expect(ListingVote::query()->count())->toBe(0)
+        ->and($this->api->methods())->toBe(['editMessageText', 'answerCallbackQuery'])
+        ->and(array_keys($this->api->calls()[1][1]))->toBe(['callback_query_id']);
+});

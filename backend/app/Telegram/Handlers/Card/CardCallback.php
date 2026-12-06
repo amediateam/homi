@@ -8,8 +8,10 @@ use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\StaleCallbackHandler;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardDataFactory;
 use App\Telegram\Replies\SilentAnswer;
+use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use Illuminate\Support\Facades\Config;
 
@@ -33,6 +35,11 @@ use Illuminate\Support\Facades\Config;
  * → `common.source_unavailable` (logged once a minute), nothing changed; a withdrawn listing → the pressed copy
  * re-rendered into the `Withdrawn` variant and a silent answer — except `fv`, which still sets the favourite
  * (section 11).
+ *
+ * A press that redraws the message as the full card (`fv`, `rt`, `ag` under `bot.dev010`, any press on a withdrawn
+ * listing) needs `CardCopyGate`: a copy the delivered-card log does not hold is a card open of DEC-126, refused past
+ * the daily cap with the toast `card.daily_limit` — no redraw, no write (security review F1). While `bot.card.actions`
+ * is off, the operations of rows 3 and 4 are outdated buttons.
  */
 final readonly class CardCallback implements CallbackHandler
 {
@@ -43,17 +50,27 @@ final readonly class CardCallback implements CallbackHandler
         'hs' => HideSimilar::class, 'hx' => HideSimilar::class, 'hc' => HideSimilar::class, 'hd' => HideSimilar::class, 'ha' => HideSimilar::class,
     ];
 
+    /** The operations of rows 3 and 4, which `bot.card.actions` switches off (a production kill switch). */
+    private const array ACTIONS = ['fv', 'rt', 'ag', 'hs', 'hx', 'hc', 'hd', 'ha'];
+
     /** A radar key: an upper-case ULID (`Radar::newUniqueId()`). */
     private const string RADAR_KEY = '/^[0-9A-HJKMNP-TV-Z]{26}$/D';
 
-    public function __construct(private ListingCardDataFactory $cards, private CardSender $sender) {}
+    public function __construct(private ListingCardDataFactory $cards, private CardSender $sender, private CardCopyGate $copies) {}
 
     public function accepts(BotContext $ctx, CallbackPayload $payload): bool
     {
         $number = CallbackCodec::fromBase36($payload->args[0] ?? '');
 
         return $payload->action === 'cd' && $number !== null && $number > 0
-            && isset($payload->args[1], self::OPERATIONS[$payload->args[1]]) && self::validArgument($payload->args[1], array_slice($payload->args, 2));
+            && isset($payload->args[1], self::OPERATIONS[$payload->args[1]]) && self::validArgument($payload->args[1], array_slice($payload->args, 2))
+            && (Config::boolean('bot.card.actions', true) || ! in_array($payload->args[1], self::ACTIONS, true));
+    }
+
+    /** Whether the operation redraws the pressed message as the full card (`CardSender::rerender()`). */
+    private static function redraws(string $op, bool $withdrawn): bool
+    {
+        return $withdrawn || $op === 'fv' || $op === 'rt' || ($op === 'ag' && Config::boolean('bot.dev010', false));
     }
 
     /** @param  list<string>  $rest  the arguments after the operation */
@@ -83,6 +100,10 @@ final readonly class CardCallback implements CallbackHandler
 
         $card = $lookup->card;
         $op = $payload->args[1];
+
+        if (self::redraws($op, $card->withdrawn) && ! $this->copies->allows($ctx, $card->number)) {
+            return [new Toast(BotText::plain('card.daily_limit', [], $ctx->locale))];
+        }
 
         if ($card->withdrawn && $op !== 'fv') {
             $this->sender->rerender($ctx, $card);

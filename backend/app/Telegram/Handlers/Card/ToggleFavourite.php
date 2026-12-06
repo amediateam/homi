@@ -6,6 +6,7 @@ use App\Services\Delivery\CardSender;
 use App\Services\Personal\FavoriteService;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
+use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 
@@ -14,7 +15,8 @@ use App\Telegram\Updates\BotContext;
  * its label names through `FavoriteService` of WP-44 — never a toggle, so a stale copy does what it says or nothing
  * (LB-BOT-007) — then re-renders only the pressed copy (`CardSender::rerender()`) and answers TXT-BOT-048 or
  * TXT-BOT-049. It works in every variant and on a withdrawn listing too (`CardCallback` lets it through). The write
- * runs once per ledger row (`CardRowMemo`); a retry re-renders from the server state.
+ * runs once per ledger row (`CardRowMemo`); a retry re-renders from the server state; a row older than the latest
+ * `fv` press of the user on the listing writes nothing and answers silently (`CardRowMemo::superseded()`).
  */
 final readonly class ToggleFavourite implements CardOperation
 {
@@ -25,6 +27,10 @@ final readonly class ToggleFavourite implements CardOperation
         $on = $value === '1';
 
         if (CardRowMemo::get($ctx) === null) {
+            if (CardRowMemo::superseded($ctx, $card->number, 'fv')) {
+                return [new SilentAnswer];
+            }
+
             $on ? $this->favorites->set($ctx->user, $card->ref()) : $this->favorites->unset($ctx->user, $card->number);
             CardRowMemo::put($ctx, $on ? 'on' : 'off');
             $card = $card->with(['favorite' => $on]);

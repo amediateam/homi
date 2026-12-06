@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\Delivery\CardOrigin;
+use App\Enums\Personal\ReportReason;
 use App\Models\BotListingMessage;
 use App\Models\ListingRef;
+use App\Models\ListingVote;
 use App\Models\Radar;
 use App\Models\RadarHideRule;
 use App\Models\User;
@@ -18,6 +20,7 @@ use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\IncomingUpdate;
 use Database\Factories\RadarFactory;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
@@ -273,3 +276,58 @@ it('words a radar title as TXT-BOT-059', function (): void {
 it('with scope user, stores a channel rule as a blocked source without asking for a radar')->todo();
 it('with scope user, stores a realtor rule as a blocked author')->todo();
 it('with scope user, stores a district rule user-wide, shown in «Скрытое»')->todo();
+
+it('answers the outdated alert when the chosen radar is deleted between the choice and the store (F4)', function (): void {
+    $radar = radarOf($this->user);
+    radarOf($this->user);
+    Radar::retrieved(static function (Radar $retrieved) use ($radar): void {
+        static $deleted = false;
+
+        if (! $deleted && $retrieved->id === $radar->id) {
+            $deleted = true;
+            Radar::query()->whereKey($radar->id)->delete();
+        }
+    });
+
+    pressHide($this->factory, 'hc', $radar->id);
+
+    expect(hideRules())->toBe([])
+        ->and($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup'])
+        ->and($this->api->calls()[0][1])->toMatchArray(['text' => BotText::plain('stale.alert'), 'show_alert' => true])
+        ->and(hideLabels($this->api->calls()[1][1])[2])->toBe(['⭐ В избранное', 'Это риелтор']);
+});
+
+it('answers quietly and logs one line when listing_refs files no target for the rule', function (): void {
+    radarOf($this->user);
+    ListingRef::query()->delete();
+    Log::spy();
+
+    pressHide($this->factory, 'hc');
+
+    expect(hideRules())->toBe([])
+        ->and($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup'])
+        ->and(array_keys($this->api->calls()[0][1]))->toBe(['callback_query_id']);
+    Log::shouldHaveReceived('info')->with('bot.card.hide_rule_without_target', Mockery::on(static fn (array $context): bool => array_keys($context) === ['update_id', 'kind']))->once();
+});
+
+it('treats a hide press on a rented copy as an outdated button', function (string $op): void {
+    radarOf($this->user);
+    ListingVote::factory()->create(['user_id' => $this->user->id, 'listing_number' => 100001, 'reason' => ReportReason::Rented]);
+
+    pressHide($this->factory, $op);
+
+    expect(hideRules())->toBe([])
+        ->and($this->api->calls()[0][1])->toHaveKey('show_alert')
+        ->and(hideLabels($this->api->calls()[1][1])[2])->toBe(['⭐ В избранное', '↩️ Не сдано']);
+})->with(['hs', 'hc', 'hx']);
+
+it('stores no rule for a withdrawn listing and re-renders the copy silently', function (): void {
+    radarOf($this->user);
+    ListingRef::factory()->create(['listing_number' => 100015, 'source_channel' => 'stub_channel_a', 'district_code' => 'yunusobod']);
+
+    pressHide($this->factory, 'hc', number: 100015);
+
+    expect(hideRules())->toBe([])
+        ->and($this->api->methods())->toBe(['editMessageText', 'answerCallbackQuery'])
+        ->and(array_keys($this->api->calls()[1][1]))->toBe(['callback_query_id']);
+});

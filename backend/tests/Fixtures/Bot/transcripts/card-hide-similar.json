@@ -8,6 +8,7 @@
     "oracle": "spec",
     "user": "A",
     "locale": "ru",
+    "locales": ["ru", "uz", "en"],
     "setup": {
         "registry": "app",
         "media": true,
@@ -185,8 +186,24 @@
                 {
                     "call": "editMessageReplyMarkup",
                     "keyboard": [
-                        ["Аренда · комната · Ташкент · до $300/мес"],
-                        ["Аренда · дом · Ташкент · до $900/мес"],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Аренда · комната · Ташкент · до $300/мес",
+                                    "uz": "Ijara · xona · Toshkent · $300/oy gacha",
+                                    "en": "Rent · room · Tashkent · up to $300/mon…"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Аренда · дом · Ташкент · до $900/мес",
+                                    "uz": "Ijara · uy · Toshkent · $900/oy gacha",
+                                    "en": "Rent · house · Tashkent · up to $900/mo…"
+                                }
+                            }
+                        ],
                         ["bot.card.hide.cancel"]
                     ]
                 }
@@ -194,7 +211,15 @@
         },
         {
             "in": {
-                "press": "Аренда · комната · Ташкент · до $300/мес"
+                "press": [
+                    {
+                        "by_locale": {
+                            "ru": "Аренда · комната · Ташкент · до $300/мес",
+                            "uz": "Ijara · xona · Toshkent · $300/oy gacha",
+                            "en": "Rent · room · Tashkent · up to $300/mon…"
+                        }
+                    }
+                ]
             },
             "out": [
                 {

@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Config;
  *   [Скрыть похожие]` / `[📞 Показать номер]`; `Rented` — rows 1 and 2, `[⭐ or ★][↩️ Не сдано]`, the phone row;
  *   `Withdrawn` — none. The map button needs coordinates, the original button a channel and post, the photo button
  *   deliverable photos, the phone button `hasPhone`; `Это риелтор` stands on every card while `bot.dev010` is off; with
- *   it on (DEV-010) only where `agentShown()`, and as `↩️ Не риелтор` (`ag:0`) once the viewer voted.
+ *   it on (DEV-010) only where `agentShown()`, and as `↩️ Не риелтор` (`ag:0`) once the viewer voted. Rows 3 and 4
+ *   (and the rented variant's third row) stand while `bot.card.actions` is on, the default: a production kill switch.
  * - `hideSubmenu()`: channel, district (when known), realtor (when the caller allows it), cancel — one per row.
  * - `radarChoice()`: one row per radar, titles given by the caller, then cancel.
  */
@@ -55,23 +56,25 @@ final class ListingCardKeyboard
 
         $keyboard->row();
 
-        $keyboard->callback(self::label($card->favorite ? 'fav_on' : 'fav_add', $locale), self::data($card->number, 'fv', $card->favorite ? '0' : '1'));
+        if (Config::boolean('bot.card.actions', true)) {
+            $keyboard->callback(self::label($card->favorite ? 'fav_on' : 'fav_add', $locale), self::data($card->number, 'fv', $card->favorite ? '0' : '1'));
 
-        if ($variant === CardVariant::Rented) {
-            $keyboard->callback(self::label('not_rented', $locale), self::data($card->number, 'rt', '0'));
-        } else {
-            if (! Config::boolean('bot.dev010', false)) {
-                $keyboard->callback(self::label('agent', $locale), self::data($card->number, 'ag', '1'));
-            } elseif (self::agentShown($card)) {
-                $keyboard->callback($card->agentVotedByViewer ? BotText::plain('card.agent.undo', [], $locale) : self::label('agent', $locale), self::data($card->number, 'ag', $card->agentVotedByViewer ? '0' : '1'));
+            if ($variant === CardVariant::Rented) {
+                $keyboard->callback(self::label('not_rented', $locale), self::data($card->number, 'rt', '0'));
+            } else {
+                if (! Config::boolean('bot.dev010', false)) {
+                    $keyboard->callback(self::label('agent', $locale), self::data($card->number, 'ag', '1'));
+                } elseif (self::agentShown($card)) {
+                    $keyboard->callback($card->agentVotedByViewer ? BotText::plain('card.agent.undo', [], $locale) : self::label('agent', $locale), self::data($card->number, 'ag', $card->agentVotedByViewer ? '0' : '1'));
+                }
+
+                $keyboard->row()
+                    ->callback(self::label('rented', $locale), self::data($card->number, 'rt', '1'))
+                    ->callback(self::label('hide_similar', $locale), self::data($card->number, 'hs'));
             }
 
-            $keyboard->row()
-                ->callback(self::label('rented', $locale), self::data($card->number, 'rt', '1'))
-                ->callback(self::label('hide_similar', $locale), self::data($card->number, 'hs'));
+            $keyboard->row();
         }
-
-        $keyboard->row();
 
         if ($card->hasPhone) {
             $keyboard->callback(BotText::plain('card.show_phone', [], $locale), self::data($card->number, 'ct'));

@@ -57,7 +57,42 @@
         },
         {
             "in": {
-                "press": "bot.card.buttons.fav_add"
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press_on": [0, "bot.card.buttons.fav_add"]
             },
             "out": [
                 {
@@ -83,6 +118,69 @@
                             "bot.card.buttons.hide_similar"
                         ],
                         ["bot.card.show_phone"]
+                    ],
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": {
+                                    "b": "2-комн. квартира"
+                                },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ]
+                    ],
+                    "caption_excludes": ["bot.card.rented.line"]
+                },
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.fav.added"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press_on": [1, "bot.card.buttons.fav_add"]
+            },
+            "out": [
+                {
+                    "call": "editMessageCaption",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_on", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ],
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": {
+                                    "b": "2-комн. квартира"
+                                },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ]
                     ]
                 },
                 {
@@ -119,6 +217,19 @@
                             "bot.card.buttons.hide_similar"
                         ],
                         ["bot.card.show_phone"]
+                    ],
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": {
+                                    "b": "2-комн. квартира"
+                                },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ]
                     ]
                 },
                 {
@@ -154,6 +265,20 @@
                             "bot.card.buttons.not_rented"
                         ],
                         ["bot.card.show_phone"]
+                    ],
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": {
+                                    "b": "2-комн. квартира"
+                                },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ],
+                        "bot.card.rented.line"
                     ]
                 },
                 {
@@ -190,7 +315,21 @@
                             "bot.card.buttons.hide_similar"
                         ],
                         ["bot.card.show_phone"]
-                    ]
+                    ],
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": {
+                                    "b": "2-комн. квартира"
+                                },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ]
+                    ],
+                    "caption_excludes": ["bot.card.rented.line"]
                 },
                 {
                     "call": "answerCallbackQuery",

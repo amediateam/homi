@@ -370,6 +370,8 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         'call_button' => '📞 Qoʻngʻiroq qilish',
         'phone_unavailable' => 'Raqam hozir mavjud emas',
         'daily_limit' => 'Bugungi koʻrish limiti tugadi — ertaga urinib koʻring.',
+        // DEC-127: the daily report cap the Mini App's reports share
+        'report_limit' => 'Bugungi belgilar limiti tugadi — ertaga urinib koʻring.',
         'hide' => [
             'prompt' => 'Nimani yashiramiz?',
             'saved' => 'Yashirdim. Qoidani olib tashlash — /subs → radar → «Yashirilganni koʻrsatish»',

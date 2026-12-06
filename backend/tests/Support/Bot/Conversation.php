@@ -89,8 +89,11 @@ final class Conversation
         return $this->post($this->factory->text($text));
     }
 
-    /** Presses the button with this label in the last message of the bot that has a keyboard. */
-    /** @param  string|array{0: string, 1: array<string, mixed>}  $label */
+    /**
+     * Presses the button with this label in the last message of the bot that has a keyboard.
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $label
+     */
     public function press(string|array $label): self
     {
         $withKeyboard = array_filter($this->messages, fn (array $message): bool => $message['keyboard'] !== []);
@@ -99,8 +102,12 @@ final class Conversation
         return $this->pressIn((int) array_key_last($withKeyboard), $label);
     }
 
-    /** Presses the button with this label in the bot's message at this index (0 = the first one it sent). */
-    public function pressOn(int $messageIndex, string $label): self
+    /**
+     * Presses the button with this label in the bot's message at this index (0 = the first one it sent).
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $label
+     */
+    public function pressOn(int $messageIndex, string|array $label): self
     {
         $ids = array_keys($this->messages);
         Assert::assertArrayHasKey($messageIndex, $ids, "The bot sent no message at index {$messageIndex}.");
@@ -228,8 +235,8 @@ final class Conversation
      * are the renderer's tests' business) and whose keyboard is the one given.
      *
      * @param  string|array{0: string, 1: array<string, mixed>}  $firstLine
-     * @param  list<string>  $contains  literals the whole caption holds
-     * @param  list<string>  $excludes  literals it must not hold
+     * @param  list<string|array<array-key, mixed>>  $contains  texts (keys or literals) the whole caption holds
+     * @param  list<string|array<array-key, mixed>>  $excludes  texts it must not hold
      */
     public function expectPhoto(string|array $firstLine, ?array $keyboard = null, array $contains = [], array $excludes = []): self
     {
@@ -238,13 +245,7 @@ final class Conversation
         $this->assertText($firstLine, explode("\n", $caption)[0], false);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
 
-        foreach ($contains as $literal) {
-            Assert::assertStringContainsString($literal, $caption, 'The caption lacks a text it should hold.');
-        }
-
-        foreach ($excludes as $literal) {
-            Assert::assertStringNotContainsString($literal, $caption, 'The caption holds a text it must not.');
-        }
+        $this->assertCaptionHolds($caption, $contains, $excludes);
 
         return $this;
     }
@@ -254,15 +255,36 @@ final class Conversation
      * the text, with the keyboard given.
      *
      * @param  string|array{0: string, 1: array<string, mixed>}  $firstLine
+     * @param  list<string|array<array-key, mixed>>  $contains  texts (keys or literals) the whole caption holds
+     * @param  list<string|array<array-key, mixed>>  $excludes  texts it must not hold
      */
-    public function expectCaptionEdit(string|array $firstLine, ?array $keyboard = null): self
+    public function expectCaptionEdit(string|array $firstLine, ?array $keyboard = null, array $contains = [], array $excludes = []): self
     {
         $params = $this->next('editMessageCaption');
         Assert::assertSame($this->pressed, $params['message_id'] ?? null, 'The caption of another message was edited.');
-        $this->assertText($firstLine, explode("\n", (string) ($params['caption'] ?? ''))[0], false);
+        $caption = (string) ($params['caption'] ?? '');
+        $this->assertText($firstLine, explode("\n", $caption)[0], false);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+        $this->assertCaptionHolds($caption, $contains, $excludes);
 
         return $this;
+    }
+
+    /**
+     * @param  list<string|array<array-key, mixed>>  $contains
+     * @param  list<string|array<array-key, mixed>>  $excludes
+     */
+    private function assertCaptionHolds(string $caption, array $contains, array $excludes): void
+    {
+        $caption = self::normalise($caption);
+
+        foreach ($contains as $text) {
+            Assert::assertStringContainsString($this->render($text, false), $caption, 'The caption lacks a text it should hold.');
+        }
+
+        foreach ($excludes as $text) {
+            Assert::assertStringNotContainsString($this->render($text, false), $caption, 'The caption holds a text it must not.');
+        }
     }
 
     /** The keyboard of the pressed message replaced by the one given (WP-53: the submenus and their restore). */
@@ -377,8 +399,8 @@ final class Conversation
 
     /**
      * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `show_alert`, `sticker`, `emoji`
-     * (`sendPhoto` and `editMessageCaption`: `text` is the caption's first line; `sendPhoto` may add `caption_contains`
-     * and `caption_excludes`, lists of literals; `editMessageReplyMarkup` with a keyboard is a new keyboard, without one
+     * (`sendPhoto` and `editMessageCaption`: `text` is the caption's first line; both may add `caption_contains` and
+     * `caption_excludes`, lists of texts — keys or literals; `editMessageReplyMarkup` with a keyboard is a new keyboard, without one
      * the keyboard removed; `sendMediaGroup` takes `count`).
      *
      * @param  array<string, mixed>  $out
@@ -392,7 +414,7 @@ final class Conversation
             'sendMessage' => $this->expectNew($text, $keyboard),
             'sendPhoto' => $this->expectPhoto($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageText' => $this->expectEdit($text, $keyboard),
-            'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard),
+            'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageReplyMarkup' => is_array($keyboard) && $keyboard !== [] ? $this->expectKeyboardEdit($keyboard) : $this->expectKeyboardRemoved(),
             'sendVenue' => $this->expectVenue(),
             'sendMediaGroup' => $this->expectAlbum((int) ($out['count'] ?? 0)),
@@ -573,7 +595,8 @@ final class Conversation
     }
 
     /**
-     * A text of an expectation: a key or literal, `[key, params]`, or `{parts: [...]}` — parts joined by line breaks, each
+     * A text of an expectation: a key or literal, `[key, params]`, `{by_locale: {ru, uz, en}}` (a literal per locale: a
+     * text the spec words outside the catalogue, such as a radar title), or `{parts: [...]}` — parts joined by line breaks, each
      * one of those or `{b: part}` (bold). A parameter is a literal or `{b: value}`, `{number: n}` (`BotFormat::number()`
      * in the conversation's locale), `{city_names: [codes]}` (the catalogue names, comma-separated) or `{key: text}` (a
      * key rendered in the conversation's locale).
@@ -582,6 +605,12 @@ final class Conversation
      */
     private function render(string|array $text, bool $plain): string
     {
+        if (is_array($text) && is_array($text['by_locale'] ?? null)) {
+            $literal = $text['by_locale'][$this->locale] ?? Assert::fail("The text has no wording in {$this->locale}.");
+
+            return self::normalise((string) $literal);
+        }
+
         if (is_array($text) && is_array($text['parts'] ?? null)) {
             return self::normalise(implode("\n", array_map(fn (mixed $part): string => $this->part($part, $plain), $text['parts'])));
         }

@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Favorite;
+use App\Models\ListingVote;
 use App\Services\Delivery\CardPhotoSource;
 use App\Services\Identity\UserResolver;
 use App\Services\Sources\Data\ListingDetails;
@@ -352,4 +354,23 @@ it('keys the album lock by the user, never by the Telegram chat id', function ()
 
     expect(albumSizes($this->api))->toBe([])
         ->and($this->api->methods())->toBe(['answerCallbackQuery']);
+});
+
+it('treats every card action as an outdated button while bot.card.actions is off', function (string $op): void {
+    config(['bot.card.actions' => false]);
+
+    $this->factory->post($this->factory->callback(cardData(100012, $op), 300))->assertOk();
+
+    expect($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup'])
+        ->and($this->api->calls()[0][1])->toHaveKey('show_alert')
+        ->and(Favorite::query()->count())->toBe(0)
+        ->and(ListingVote::query()->count())->toBe(0);
+})->with(['fv:1', 'fv:0', 'rt:1', 'rt:0', 'ag:1', 'hs', 'hx', 'hc', 'hd']);
+
+it('keeps map, photos and phone working while bot.card.actions is off', function (): void {
+    config(['bot.card.actions' => false]);
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'map'), 300))->assertOk();
+
+    expect($this->api->methods())->toContain('sendVenue');
 });

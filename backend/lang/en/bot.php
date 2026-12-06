@@ -369,6 +369,8 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
         'call_button' => '📞 Call',
         'phone_unavailable' => 'The number is not available right now',
         'daily_limit' => 'Today’s viewing limit is used up — try again tomorrow.',
+        // DEC-127: the daily report cap the Mini App's reports share
+        'report_limit' => 'Today’s report limit is used up — try again tomorrow.',
         'hide' => [
             'prompt' => 'What to hide?',
             'saved' => 'Hidden. Remove the rule — /subs → radar → “Show hidden”',

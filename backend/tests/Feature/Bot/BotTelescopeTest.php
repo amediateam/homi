@@ -47,6 +47,10 @@ it('keeps no query on the delivered-card log nor one that names a chat id, nor s
     'card log select' => [EntryType::QUERY, 'select * from bot_listing_messages where listing_number = 100001'],
     'chat id of a delivery' => [EntryType::QUERY, 'update "radar_deliveries" set "message_id" = 4711 where "user_id" = 5 and "chat_id" = 279058398'],
     'exception on the card log' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "bot_listing_messages" ("chat_id") values (279058398))'],
+    'hide rule insert (an author key)' => [EntryType::QUERY, 'insert into "radar_hide_rules" ("radar_id", "kind", "target") values (\'01J\', \'author\', \'phone:abc\')'],
+    'hide rule select' => [EntryType::QUERY, 'select * from radar_hide_rules where radar_id in (\'01J\')'],
+    'vote insert (an author key)' => [EntryType::QUERY, 'insert into "listing_votes" ("user_id", "author_key") values (5, \'phone:abc\')'],
+    'exception on a vote' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "listing_votes" ("author_key") values (\'phone:abc\'))'],
 ]);
 
 it('still keeps other queries', function (string $sql): void {

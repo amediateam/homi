@@ -243,7 +243,9 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * id): never kept, in any environment. The bot's router looks its actor up by the Telegram id on every update (and the sign-in on every
      * launch); the query watcher keeps the SQL with its bindings filled in, and a `QueryException`'s message holds the
      * same SQL, so either entry would hold the Telegram id. (The update job itself reports only
-     * `UpdateProcessingFailed`, which carries a class and a line.)
+     * `UpdateProcessingFailed`, which carries a class and a line.) Queries on `radar_hide_rules` and `listing_votes` are
+     * dropped too (WP-53 part B, security review F5): their bindings hold author keys (an `author` rule's target, the
+     * key of an `agent` vote), which are personal data.
      */
     private static function isTelegramIdQuery(IncomingEntry $entry): bool
     {
@@ -253,7 +255,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages)(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|radar_hide_rules|listing_votes)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

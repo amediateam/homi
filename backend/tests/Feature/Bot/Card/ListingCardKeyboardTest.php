@@ -44,13 +44,21 @@ it('has the four audited rows and the phone row in the default variant', functio
         ->and($rows[4][0]['callback_data'])->toBe('k1:cd:'.CallbackCodec::toBase36(100001).':ct');
 });
 
-it('renders rows 3 and 4 with no switch to leave them out', function (): void {
-    config(['bot.card' => ['album_lock_seconds' => 30]]);
+it('renders rows 3 and 4 while bot.card.actions is on (the default), and leaves them out while it is off', function (): void {
+    $rows = static fn (CardVariant $variant): array => cardLabels(ListingCardKeyboard::card(CardFixtures::data(), $variant, photos: true));
 
-    expect(cardLabels(ListingCardKeyboard::card(CardFixtures::data(), CardVariant::Default, photos: true))[2])->toBe(['⭐ В избранное', 'Это риелтор'])
-        ->and(config()->has('bot.card.actions'))->toBeFalse();
+    expect(config('bot.card.actions'))->toBeTrue()
+        ->and($rows(CardVariant::Default)[2])->toBe(['⭐ В избранное', 'Это риелтор'])
+        ->and($rows(CardVariant::Default))->toHaveCount(5);
+
+    config(['bot.card.actions' => false]);
+
+    expect($rows(CardVariant::Default))->toBe([
+        ['📱 Открыть в приложении', '📍 На карте'],
+        ['🔗 Открыть оригинал', '📷 Ещё 4 фото'],
+        ['📞 Показать номер'],
+    ])->and($rows(CardVariant::Rented))->toHaveCount(3);
 });
-
 it('with bot.dev010 on, shows Это риелтор only where agentShown, and ↩️ Не риелтор once voted', function (): void {
     config(['bot.dev010' => true]);
     $labels = static fn (array $with): array => cardLabels(ListingCardKeyboard::card(CardFixtures::data($with), CardVariant::Default, photos: true))[2];
@@ -131,3 +139,5 @@ it('labels the buttons in the viewer\'s language', function (): void {
     expect(cardLabels(ListingCardKeyboard::card(CardFixtures::data(['locale' => 'en']), CardVariant::Default, photos: true))[4])->toBe(['📞 Show number'])
         ->and(cardLabels(ListingCardKeyboard::card(CardFixtures::data(['locale' => 'uz']), CardVariant::Default, photos: true))[1][1])->toBe('📷 Yana 4 ta rasm');
 });
+
+it('keeps Это риелтор on a HOMI owner listing\'s card while bot.dev010 is on (DEC-86, metaSource native)')->todo();
