@@ -94,7 +94,7 @@ it('words the flow in its three ways', function (int $week, string $line): void 
     'a day' => [21, '📡 По последней неделе — ≈3 объявления в день'],
 ]);
 
-it('says «Это много» at 140 a week and not at 133', function (): void {
+it('says «Это много» at 140 a week (20 a day)', function (): void {
     reviewFlow(140);
     $broad = WizardHarness::lastText(WizardHarness::then(sampleReview(), '✅ Не важно'));
 

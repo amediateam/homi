@@ -8,8 +8,12 @@ use App\Exceptions\Radar\RadarLimit;
 use App\Exceptions\Radar\RadarsDisabled;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Jobs\Telegram\SendStarterList;
+use App\Models\Radar;
 use App\Services\Radar\RadarCreateContext;
+use App\Services\Radar\RadarMutation;
 use App\Services\Radar\RadarService;
+use App\Services\Radar\Starter;
+use App\Services\Radar\StarterSelector;
 use App\Services\Search\FilterRejected;
 use App\Support\Telegram\BotRadarWrite;
 use App\Telegram\Callbacks\CallbackCodec;
@@ -31,36 +35,46 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * `✅ Сохранить` of the review (WP-54, BOT-051; SEC-REQ-015): the radar is written once, whatever the presses.
+ * `✅ Сохранить` of the review (WP-54, BOT-051; SEC-REQ-015): the radar is written once, whatever the presses. Only a
+ * new radar's review saves (`Wizard` answers `sv` of an edit as outdated).
  *
  * - Three repeats are told apart. A retry of the saving ledger row finds the row's memo (`bot:wz:sv:<row>`, an hour)
- *   and answers what its first run decided, so the responder sends only what it had not. A later row of the same
- *   review — a second tap delivered after the save — finds the review's `sid` saved (`bot:wz:saved:<user>:<sid>`, as
- *   long as a conversation lives) and is answered silently; `Wizard::accepts()` takes that `sid`, so the saved message
- *   keeps its keyboard instead of the outdated path stripping it. A row that meets the save in progress meets its lock
- *   (`Cache::lock('bot:save:<sid>', 10)`, the `array` store in tests) and is answered silently.
+ *   and answers what its first run decided, so the responder sends only what it had not — also when that run died
+ *   after the memo and before it marked the review saved, which the retry then does. A later row of the same review —
+ *   a second tap delivered after the save — finds the review's `sid` saved (`bot:wz:saved:<user>:<sid>`, as long as a
+ *   conversation lives) and is answered silently; `Wizard::accepts()` takes that `sid`, so the saved message keeps its
+ *   keyboard instead of the outdated path stripping it. A row that meets the save in progress meets its lock
+ *   (`Cache::lock('bot:save:<sid>', 30)`, the `array` store in tests) and is answered silently. The lock outlives the
+ *   update job that holds it (`ProcessTelegramUpdateJob`, 25 s, killed past it), so slow sources inside `create()`
+ *   never let a second press in, and it ends before a dead row is retried (`telegram.updates.processing_timeout`, 60 s).
+ * - A run marks the review as being saved (`bot:wz:saving:<user>:<sid>`, the time, an hour) before the write. A run
+ *   that finds the mark of an earlier one and the twin of its draft — written as `bot_wizard`, switched on since that
+ *   mark — answers as that run would have: the earlier run wrote it and died, or failed after the write, before its
+ *   memo. Its starter is selected again (the ledger keeps a listing from being sent twice). A twin switched on before
+ *   the mark is `existing`. A refusal by the limit or the switch drops the mark; any other failure keeps it.
  * - Inside the lock: the summary rows first (the reference; a source that is down writes nothing), the draft through
  *   the normaliser once more with the wizard's tenant (SEC-REQ-017), then `RadarService::create()` inside
  *   `BotRadarWrite::run()` with the entry `bot_wizard`, the relax code applied when the context accepts it, the user's
  *   locale and currency. No Bot API call is made here: the replies are run by the responder after the lock is released.
  * - `created` and `reactivated`: toast TXT-BOT-075, the review edited into TXT-BOT-034 with `📡 Радар` (`k1:sb:0:ls`) ·
  *   `➕ Новый радар` (`k1:nw`), the sticker `radar_saved`, then `SendStarterList` with the starter's numbers and the tip
- *   for a user who never had it — dispatched by the responder after the sticker (`QueueJob`). `existing`: toast
- *   `radar.twin_exists` and the same text without the count, with `📡 Открыть радар` (`k1:sb:<radar>:op`); no sticker,
- *   no list. Both forget the conversation.
+ *   when the radar is the user's only one and he never had the tip (BR-BOT-047) — dispatched by the responder after
+ *   the sticker (`QueueJob`). `existing`: toast `radar.twin_exists` and the same text without the count, with
+ *   `📡 Открыть радар` (`k1:sb:<radar>:op`); no sticker, no list. Both forget the conversation.
  * - `RadarLimit`: the alert with the limit reached (the active limit or the total cap); the review stays. Any other
- *   failure: the toast `common.error`; the review stays and nothing is written. A refusal is kept for its row too, so
- *   a retry of the row answers it again instead of saving.
+ *   failure: the toast `common.error`; the review stays. A refusal is kept for its row too, so a retry of the row
+ *   answers it again instead of saving.
  */
 final readonly class SaveRadar
 {
-    private const int LOCK_SECONDS = 10;
+    /** Above `ProcessTelegramUpdateJob::$timeout` (25 s), below `telegram.updates.processing_timeout` (60 s). */
+    private const int LOCK_SECONDS = 30;
 
     private const int ROW_SECONDS = 3600;
 
     private const int SAVED_SECONDS = 1800;
 
-    public function __construct(private RadarService $radars) {}
+    public function __construct(private RadarService $radars, private StarterSelector $starters) {}
 
     /**
      * @return list<Reply>
@@ -78,10 +92,16 @@ final readonly class SaveRadar
         }
 
         try {
-            $refused = $ctx->ledgerRowId === null ? null : Cache::get(self::rowKey($ctx->ledgerRowId));
+            $memo = $ctx->ledgerRowId === null ? null : Cache::get(self::rowKey($ctx->ledgerRowId));
 
-            if (is_array($refused) && ($refused['sid'] ?? null) === $conversation->sid && is_array($refused['refused'] ?? null)) {
-                return [self::refusal($refused['refused'], $run->locale)];
+            if (is_array($memo) && ($memo['sid'] ?? null) === $conversation->sid) {
+                if (is_array($memo['refused'] ?? null)) {
+                    return [self::refusal($memo['refused'], $run->locale)];
+                }
+
+                $this->markSaved($ctx, $conversation->sid);
+
+                return self::replies($memo, $run->locale);
             }
 
             if (self::savedRow($ctx, $conversation->sid) !== null || ! $ctx->conversation()->matches($conversation->sid)) {
@@ -128,11 +148,23 @@ final readonly class SaveRadar
         $relaxed = $state->relaxed !== null && preg_match('/^[a-z_]{1,32}$/D', $state->relaxed) === 1 ? $state->relaxed : null;
         $context = new RadarCreateContext('bot_wizard', $relaxed, $run->locale, $run->context->currency ?? 'USD');
 
+        $savingKey = self::savingKey($ctx, $conversation->sid);
+        $earlier = Cache::get($savingKey);
+        $earlier = is_int($earlier) ? $earlier : null;
+
+        if ($earlier === null) {
+            Cache::put($savingKey, now()->getTimestamp(), self::ROW_SECONDS);
+        }
+
         try {
             $mutation = BotRadarWrite::run(fn () => $this->radars->create($ctx->user, $filters, $context));
         } catch (RadarLimit $limit) {
+            Cache::forget($savingKey);
+
             return self::refuse($ctx, $conversation->sid, ['alert', $limit->total ? 'radar.limit_total' : 'radar.limit_reached', (string) $limit->limit], $run->locale);
         } catch (RadarsDisabled) {
+            Cache::forget($savingKey);
+
             return self::refuse($ctx, $conversation->sid, ['toast', 'radar.soon', ''], $run->locale);
         } catch (Throwable $failure) {
             Log::warning('bot.wizard.save_failed', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id, 'exception_class' => $failure::class]);
@@ -140,16 +172,16 @@ final readonly class SaveRadar
             return self::refuse($ctx, $conversation->sid, ['toast', 'common.error', ''], $run->locale);
         }
 
-        $existing = $mutation->kind === RadarMutationKind::Existing;
+        [$existing, $starter] = $this->outcome($mutation, $earlier, $run);
         $memo = [
             'sid' => $conversation->sid,
             'existing' => $existing,
             'radar' => $mutation->radar->id,
             'user' => $ctx->user->id,
             'rows' => $rows,
-            'count' => $existing ? null : $mutation->starter->count,
-            'numbers' => $existing ? [] : $mutation->starter->numbers,
-            'tip' => ! $existing && $ctx->user->first_radar_tip_sent_at === null,
+            'count' => $existing ? null : $starter->count,
+            'numbers' => $existing ? [] : $starter->numbers,
+            'tip' => ! $existing && $ctx->user->first_radar_tip_sent_at === null && $ctx->user->radars()->count() === 1,
             'message' => $conversation->messageId ?? $ctx->messageId,
         ];
 
@@ -157,10 +189,58 @@ final readonly class SaveRadar
             Cache::put(self::rowKey($ctx->ledgerRowId), $memo, self::ROW_SECONDS);
         }
 
-        Cache::put(self::savedKey($ctx, $conversation->sid), $ctx->ledgerRowId ?? 0, self::SAVED_SECONDS);
-        $ctx->conversation()->forget();
+        $this->markSaved($ctx, $conversation->sid);
 
         return self::replies($memo, $run->locale);
+    }
+
+    /**
+     * Whether the save answers `existing`, and the starter of its list. An `existing` twin that an earlier run of this
+     * review wrote — the mark of that run (`$earlier`) set, the twin written as `bot_wizard` and switched on since —
+     * is this review's save: its starter is selected again, as `create()` would have (a new radar's, or a resumed one's).
+     *
+     * @return array{0: bool, 1: Starter}
+     */
+    private function outcome(RadarMutation $mutation, ?int $earlier, WizardRun $run): array
+    {
+        if ($mutation->kind !== RadarMutationKind::Existing) {
+            return [false, $mutation->starter];
+        }
+
+        $radar = $mutation->radar;
+
+        if ($earlier === null || $radar->entry !== 'bot_wizard' || $radar->activatedAt()->getTimestamp() < $earlier) {
+            return [true, Starter::none()];
+        }
+
+        return [false, $this->starterOf($radar, $radar->created_at->getTimestamp() >= $earlier, $run)];
+    }
+
+    private function starterOf(Radar $radar, bool $created, WizardRun $run): Starter
+    {
+        $user = $run->ctx->user;
+        $currency = $run->context->currency ?? 'USD';
+
+        try {
+            return $created
+                ? $this->starters->forCreate($user, $radar, $run->locale, $currency)
+                : $this->starters->forResume($user, $radar, $run->locale, $currency);
+        } catch (Throwable $failure) {
+            Log::warning('bot.wizard.starter_failed', ['update_id' => $run->ctx->updateId, 'user_id' => $user->id, 'exception_class' => $failure::class]);
+
+            return Starter::none();
+        }
+    }
+
+    /** The review is saved: later presses are repeats, the conversation is over. */
+    private function markSaved(BotContext $ctx, string $sid): void
+    {
+        Cache::put(self::savedKey($ctx, $sid), $ctx->ledgerRowId ?? 0, self::SAVED_SECONDS);
+        Cache::forget(self::savingKey($ctx, $sid));
+
+        if ($ctx->conversation()->matches($sid)) {
+            $ctx->conversation()->forget();
+        }
     }
 
     /**
@@ -240,5 +320,10 @@ final readonly class SaveRadar
     private static function savedKey(BotContext $ctx, string $sid): string
     {
         return 'bot:wz:saved:'.$ctx->user->id.':'.$sid;
+    }
+
+    private static function savingKey(BotContext $ctx, string $sid): string
+    {
+        return 'bot:wz:saving:'.$ctx->user->id.':'.$sid;
     }
 }

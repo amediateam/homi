@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\Identity\BotChatState;
 use App\Exceptions\Radar\RadarsDisabled;
+use App\Jobs\Telegram\SendStarterList;
 use App\Models\Radar;
+use App\Models\RadarDelivery;
 use App\Models\User;
 use App\Services\Radar\RadarCreateContext;
 use App\Services\Radar\RadarService;
@@ -10,13 +13,17 @@ use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Updates\HandlerRegistry;
 use Tests\Support\Bot\WizardHarness;
+use Tests\Support\FakeListingSource;
+use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-54 step 15, feature test 11: the radar switch of DEC-51 over the application's own registrations (WP-51's
  * `radar` mark). With `radar.creation_enabled` off, `/new`, `k1:nw` (the welcome button, `➕ Новый радар`), a `wz`
  * press of a wizard opened before, a `tp` press and a number typed while an amount is awaited each get
  * `bot.radar.soon` (a callback silently answered first), the pressed message is not touched, no conversation is
- * opened and no radar written; `RadarService::create` itself refuses. With the switch on, `/new` opens step 1.
+ * opened and no radar written; `RadarService::create` itself refuses, and a starter job queued (or retried) before
+ * the switch went off sends neither the list nor the tip. With the switch on, `/new` opens step 1.
  */
 
 const SWITCH_RADAR = '01JD8Y7Q3M2N4P5R6S7T8V9W0X';
@@ -84,6 +91,22 @@ it('refuses a radar written directly while the switch is off', function (): void
     expect(fn () => app(RadarService::class)->create(User::factory()->create(), $filters, new RadarCreateContext('bot_wizard', null, 'ru', 'USD')))
         ->toThrow(RadarsDisabled::class)
         ->and(Radar::query()->count())->toBe(0);
+});
+
+it('sends neither the list nor the tip from a starter job queued before the switch went off', function (): void {
+    $source = FakeListingSource::bind();
+    $source->withItems([100001 => [], 100002 => []]);
+    $source->previewsFromItems = true;
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $api = FakeBotApi::install();
+    config(['radar.creation_enabled' => false]);
+
+    app()->call([new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: true), 'handle']);
+
+    expect($api->calls())->toBe([])
+        ->and(RadarDelivery::query()->count())->toBe(0)
+        ->and($user->refresh()->first_radar_tip_sent_at)->toBeNull();
 });
 
 it('opens step 1 of the wizard from /new and from k1:nw once the switch is on', function (): void {

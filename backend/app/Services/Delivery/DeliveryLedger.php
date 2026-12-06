@@ -26,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  *   nothing. The outbox's own claim takes no such lock: it holds the outbox row, which a plan of the same pair waits
  *   for, so taking the lock too could deadlock; and its pair is planned already.
  * - `releaseStarter()` removes the `starter` claims a starter list inserted when the list could not be sent (WP-54),
- *   only those without a message.
+ *   only those without a message. `adoptStarter()` hands a run of the same radar's list the `starter` claim a dead run
+ *   left without a message, once it is older than that job could live.
  * - `release()` removes a claim of a radar origin (`instant`, `digest`: the outbox's own) while no message exists for
  *   it (the send failed before any message, or is retried later), so a later claim can deliver. A row with a message
  *   is never released, nor a `starter` row: the outbox releases only what its claim inserted, and a caller that did not
@@ -128,6 +129,22 @@ final readonly class DeliveryLedger implements DeliveredSet
 
         return RadarDelivery::query()->where('user_id', $user->id)->whereIn('listing_number', $numbers)->whereNull('message_id')
             ->where('origin', DeliveryOrigin::Starter->value)->delete();
+    }
+
+    /**
+     * Takes over the user's `starter` claim of the listing that a run of the same radar's starter list inserted and
+     * left without a message — its worker died between the claim and the send — once the claim is older than
+     * `$staleSeconds` (the job's timeout: a run still alive never holds a claim that long). One conditional update that
+     * renews the claim's time, so of two runs only one takes it over; whether this call did. A claim with a message, of
+     * another radar or another origin is never taken.
+     */
+    public function adoptStarter(User $user, int $number, Radar $radar, int $staleSeconds): bool
+    {
+        $now = now()->utc();
+
+        return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
+            ->where('origin', DeliveryOrigin::Starter->value)->where('first_radar_id', $radar->id)
+            ->where('delivered_at', '<=', $now->subSeconds($staleSeconds))->update(['delivered_at' => $now]) === 1;
     }
 
     /**

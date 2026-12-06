@@ -44,7 +44,8 @@ use LogicException;
  *   run by the responder after the handler returned, outside any transaction.
  * - A source that is down answers the toast `common.source_unavailable` and keeps the state (`25` §4.1); a value the
  *   normaliser refuses (a district that left the reference data) is outdated.
- * - The review (`ReviewStep`, the graph's end step) is part of the same message; its `sv` goes to `SaveRadar`. Every
+ * - The review (`ReviewStep`, the graph's end step) is part of the same message; its `sv` goes to `SaveRadar` for a new
+ *   radar's review only (a `WizardNew` in the `create` mode): an `sv` of an edit is outdated, never a new radar. Every
  *   press of a review that was saved is taken here (`SaveRadar::wasSaved()`): the saving row's retry gets its replies
  *   again, any other press a silent answer, so the saved message keeps its keyboard.
  * - A `✏️` edit from the review returns to it: when a transition lands on the step an edit returns to, the snapshot is
@@ -144,7 +145,9 @@ final class Wizard implements CallbackHandler
             }
 
             if ($op === 'sv') {
-                return $value === null ? $this->saver->save($run, $conversation, $state) : StaleCallbackHandler::replies($ctx->locale);
+                return $value === null && $conversation->kind === ConversationKind::WizardNew && $state->mode === 'create'
+                    ? $this->saver->save($run, $conversation, $state)
+                    : StaleCallbackHandler::replies($ctx->locale);
             }
 
             $transition = $op === 'bk' && $value === null ? $this->back($state) : $this->step($state)->handle($op, $value, $state, $run);

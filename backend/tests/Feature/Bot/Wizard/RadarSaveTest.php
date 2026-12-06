@@ -2,7 +2,9 @@
 
 use App\Enums\Identity\BotChatState;
 use App\Enums\RadarMode;
+use App\Enums\Telegram\ConversationKind;
 use App\Events\Radar\RadarSaved;
+use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Jobs\Telegram\SendStarterList;
 use App\Models\Radar;
 use App\Models\TelegramUpdate;
@@ -13,12 +15,16 @@ use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Data\FlowEstimate;
 use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Conversations\RadarWizard\StepGraph;
+use App\Telegram\Conversations\RadarWizard\WizardState;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Updates\UpdateRouter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\WizardHarness;
 use Tests\Support\FakeListingSource;
@@ -328,14 +334,108 @@ it('shows the tenant of a daily rent in the saved message although the radar kee
         ->and(Radar::query()->sole()->searchFilters()->tenant)->toBeNull();
 });
 
-it('announces the bot save once and lists it once', function (): void {
-    Event::fake([RadarSaved::class]);
+it('announces the bot save once and queues one starter list, with the listener of RadarSaved live', function (): void {
+    Queue::fake([SendStarterList::class]);
+    $announced = 0;
+    Event::listen(RadarSaved::class, static function () use (&$announced): void {
+        $announced++;
+    });
     saveSource(2);
     $chat = saveReview();
     $chat->press('bot.review.save')->expectToast('bot.toasts.saved');
     WizardHarness::skip($chat);
 
-    Event::assertDispatched(RadarSaved::class, 1);
+    expect($announced)->toBe(1);
+    Queue::assertPushed(SendStarterList::class, 1);
+});
+
+it('holds the save lock while a save runs past ten seconds, for longer than the update job may live', function (): void {
+    $source = saveSource(2);
+    $chat = saveReview();
+    $sid = (string) WizardHarness::store()->current()?->sid;
+    $free = null;
+    $source->before = function (string $method) use (&$free, $sid): void {
+        if ($method === 'feed' && $free === null) {
+            $this->travel(26)->seconds();
+            $free = Cache::lock('bot:save:'.$sid, 1)->get();
+        }
+    };
+
+    $chat->press('bot.review.save')->expectToast('bot.toasts.saved');
+    WizardHarness::skip($chat);
+
+    expect($free)->toBeFalse()
+        ->and((new ReflectionProperty(ProcessTelegramUpdateJob::class, 'timeout'))->getDefaultValue())->toBeLessThan(26);
+});
+
+it('answers a retry of the saving row whose run died after its memo with the saved answer, not «existing»', function (): void {
+    saveSource(2);
+    $chat = saveReview();
+    $conversation = WizardHarness::store()->current();
+    $key = 'bot:conv:'.app(TelegramBotIdentity::class)->id().':'.User::query()->sole()->id;
+    $raw = Cache::get($key);
+    $update = (new UpdateFactory(900_000_103))->callback("k1:wz:{$conversation?->sid}:sv", $conversation?->messageId);
+    $api = $chat->api();
+
+    saveRow($update, 9103);
+    Cache::forget('bot:wz:saved:'.User::query()->sole()->id.':'.$conversation?->sid);
+    Cache::put($key, $raw);
+    Cache::forget('bot:replies:9103');
+    $before = count($api->calls());
+    saveRow($update, 9103);
+    $second = array_slice($api->calls(), $before);
+    WizardHarness::skip($chat);
+
+    expect(Radar::query()->count())->toBe(1)
+        ->and(array_column($second, 0))->toBe(['answerCallbackQuery', 'editMessageText', 'sendSticker'])
+        ->and($second[0][1]['text'])->toBe(BotText::plain('toasts.saved', [], 'ru'))
+        ->and(WizardHarness::store()->current())->toBeNull();
+});
+
+it('treats the radar a run of this review wrote before it failed as saved by it: the saved message, the list, the tip', function (): void {
+    saveSource(2);
+    $chat = saveReview();
+    $failed = false;
+    Event::listen(RadarSaved::class, static function () use (&$failed): void {
+        if (! $failed) {
+            $failed = true;
+
+            throw new RuntimeException('The worker died after the write.');
+        }
+    });
+
+    $chat->press('bot.review.save')->expectToast('bot.common.error');
+    expect(Radar::query()->count())->toBe(1);
+
+    $chat->press('bot.review.save')->expectToast('bot.toasts.saved')
+        ->expectEdit(['parts' => ['bot.radar.saved', ...SAVE_ROWS, ['bot.radar.saved_matches', ['n' => '2']]]], [['bot.radar.open_list', 'bot.buttons.new_radar']])
+        ->expectSticker('radar_saved');
+    $calls = $chat->api()->calls();
+    WizardHarness::skip($chat);
+    $texts = array_map(static fn (array $call): string => (string) ($call[1]['text'] ?? ''), array_filter($calls, static fn (array $call): bool => $call[0] === 'sendMessage'));
+
+    expect(Radar::query()->count())->toBe(1)
+        ->and(count(array_filter($texts, static fn (string $text): bool => str_starts_with($text, '🗂 Уже есть за последние 3 дня: 2'))))->toBe(1)
+        ->and(count(array_filter($texts, static fn (string $text): bool => str_starts_with($text, '💡'))))->toBe(1);
+});
+
+it('answers a save pressed on a review seeded to edit a radar as outdated, and creates nothing', function (): void {
+    saveSource(0);
+    $chat = conversation();
+    $chat->send('/new');
+    WizardHarness::skip($chat);
+    $messageId = WizardHarness::store()->current()?->messageId;
+    $filters = app(SearchFiltersNormaliser::class)->normalise(['city' => 'tashkent', 'deal' => 'rent_long', 'types' => ['apartment'], 'price_max' => 600], forRadar: true);
+    $state = WizardState::seeded($filters, 'edit_radar', StepGraph::END, ['deal', 'object', 'rooms', 'area', 'budget', 'owner', 'tenant', 'pets']);
+    $state->step = StepGraph::END;
+    $conversation = WizardHarness::store()->begin(ConversationKind::WizardEdit, $messageId, $state->toData(), (string) Str::ulid());
+    $state->writeTo($conversation);
+    WizardHarness::store()->update($conversation);
+
+    $chat->pressData(CallbackCodec::encode('wz', $conversation->sid, 'sv'))->expectAlert('TXT-BOT-039');
+    WizardHarness::skip($chat);
+
+    expect(Radar::query()->count())->toBe(0);
 });
 
 it('lets the radar button of the saved message answer the interim reply until WP-55', function (): void {

@@ -1,0 +1,654 @@
+{
+    "name": "wizard-save",
+    "covers": {
+        "handlers": [
+            "BOT-014",
+            "BOT-036",
+            "BOT-037",
+            "BOT-038",
+            "BOT-040",
+            "BOT-041",
+            "BOT-044",
+            "BOT-047",
+            "BOT-050",
+            "BOT-051",
+            "BOT-052",
+            "BOT-053"
+        ],
+        "buttons": [
+            "BTN-008",
+            "BTN-009",
+            "BTN-017",
+            "BTN-018",
+            "BTN-021",
+            "BTN-025",
+            "BTN-028",
+            "BTN-030",
+            "BTN-032"
+        ],
+        "texts": [
+            "TXT-BOT-010",
+            "TXT-BOT-012",
+            "TXT-BOT-013",
+            "TXT-BOT-015",
+            "TXT-BOT-016",
+            "TXT-BOT-018",
+            "TXT-BOT-019",
+            "TXT-BOT-020",
+            "TXT-BOT-023",
+            "TXT-BOT-026",
+            "TXT-BOT-027",
+            "TXT-BOT-028",
+            "TXT-BOT-032",
+            "TXT-BOT-034",
+            "TXT-BOT-035",
+            "TXT-BOT-036",
+            "TXT-BOT-037",
+            "TXT-BOT-075"
+        ]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "review",
+        "listings": {
+            "week": 21,
+            "starter": 2
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            "bot.wizard.frame.step_first",
+                            "bot.wizard.deal.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.deal.rent_long"],
+                        ["bot.wizard.deal.rent_daily"],
+                        ["bot.wizard.deal.sale"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.deal.sale"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "by_locale": {
+                                    "ru": "📡 Новый радар · шаг 2 из 6",
+                                    "uz": "📡 Yangi radar · 2-qadam, jami 6",
+                                    "en": "📡 New radar · step 2 of 6"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "🏠 Покупка · любой объект",
+                                    "uz": "🏠 Sotib olish · istalgan obyekt",
+                                    "en": "🏠 Buy · any property"
+                                }
+                            },
+                            "bot.wizard.object.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.object.flat", "bot.wizard.object.house"],
+                        [
+                            "bot.wizard.object.flat_or_house",
+                            "bot.wizard.object.land"
+                        ],
+                        ["bot.wizard.object.commercial"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.object.land"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "by_locale": {
+                                    "ru": "📡 Новый радар · шаг 3 из 5",
+                                    "uz": "📡 Yangi radar · 3-qadam, jami 5",
+                                    "en": "📡 New radar · step 3 of 5"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "🏠 Покупка · участок",
+                                    "uz": "🏠 Sotib olish · yer uchastkasi",
+                                    "en": "🏠 Buy · land plot"
+                                }
+                            },
+                            "bot.wizard.area.question",
+                            "bot.wizard.area.hint_tashkent"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "✅ Ташкент",
+                                    "uz": "✅ Toshkent",
+                                    "en": "✅ Tashkent"
+                                }
+                            },
+                            "bot.city_names.tashkent_region",
+                            "bot.city_names.andijan"
+                        ],
+                        [
+                            "bot.city_names.namangan",
+                            "bot.city_names.kokand",
+                            "bot.city_names.fergana"
+                        ],
+                        [
+                            "bot.wizard.area.zone_center",
+                            "bot.wizard.area.zone_near_center"
+                        ],
+                        ["bot.wizard.area.near_metro"],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Алмазар",
+                                    "uz": "Bektemir",
+                                    "en": "Almazar"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "Бектемир",
+                                    "uz": "Mirobod",
+                                    "en": "Bektemir"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Мирабад",
+                                    "uz": "Mirzo Ulugʻbek",
+                                    "en": "Chilanzar"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "Мирзо-Улугбек",
+                                    "uz": "Olmazor",
+                                    "en": "Mirabad"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Сергели",
+                                    "uz": "Sergeli",
+                                    "en": "Mirzo Ulugbek"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "Учтепа",
+                                    "uz": "Uchtepa",
+                                    "en": "Sergeli"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Чиланзар",
+                                    "uz": "Yakkasaroy",
+                                    "en": "Shaykhantahur"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "Шайхантахур",
+                                    "uz": "Yangihayot",
+                                    "en": "Uchtepa"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Юнусабад",
+                                    "uz": "Yashnobod",
+                                    "en": "Yakkasaray"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "Яккасарай",
+                                    "uz": "Yunusobod",
+                                    "en": "Yangihayot"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "Янгихаёт",
+                                    "uz": "Shayxontohur",
+                                    "en": "Yashnabad"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "Яшнабад",
+                                    "uz": "Chilonzor",
+                                    "en": "Yunusabad"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "✅ Ташкент целиком",
+                                    "uz": "✅ Butun Toshkent",
+                                    "en": "✅ All of Tashkent"
+                                }
+                            },
+                            [
+                                "bot.wizard.area.done",
+                                {
+                                    "n": "0"
+                                }
+                            ]
+                        ],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    [
+                        "bot.wizard.area.done",
+                        {
+                            "n": "0"
+                        }
+                    ]
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "by_locale": {
+                                    "ru": "📡 Новый радар · шаг 4 из 5",
+                                    "uz": "📡 Yangi radar · 4-qadam, jami 5",
+                                    "en": "📡 New radar · step 4 of 5"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "🏠 Покупка · участок",
+                                    "uz": "🏠 Sotib olish · yer uchastkasi",
+                                    "en": "🏠 Buy · land plot"
+                                }
+                            },
+                            "bot.wizard.budget.question.sale",
+                            {
+                                "by_locale": {
+                                    "ru": "Ташкент: половина квартир — до $94 000",
+                                    "uz": "Toshkent: kvartiralarning yarmi — $94 000 gacha",
+                                    "en": "Tashkent: half of the flats — up to $94,000"
+                                }
+                            },
+                            "bot.wizard.budget.below_market_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "до $40 000",
+                                    "uz": "$40 000 gacha",
+                                    "en": "up to $40,000"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "до $60 000",
+                                    "uz": "$60 000 gacha",
+                                    "en": "up to $60,000"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "до $80 000",
+                                    "uz": "$80 000 gacha",
+                                    "en": "up to $80,000"
+                                }
+                            }
+                        ],
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "до $100 000",
+                                    "uz": "$100 000 gacha",
+                                    "en": "up to $100,000"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "до $150 000",
+                                    "uz": "$150 000 gacha",
+                                    "en": "up to $150,000"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "до $200 000",
+                                    "uz": "$200 000 gacha",
+                                    "en": "up to $200,000"
+                                }
+                            }
+                        ],
+                        [
+                            "bot.wizard.budget.own_amount",
+                            {
+                                "by_locale": {
+                                    "ru": "✅ Не важно",
+                                    "uz": "✅ Farqi yoʻq",
+                                    "en": "✅ Doesn’t matter"
+                                }
+                            }
+                        ],
+                        ["bot.wizard.budget.below_market"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    {
+                        "by_locale": {
+                            "ru": "✅ Не важно",
+                            "uz": "✅ Farqi yoʻq",
+                            "en": "✅ Doesn’t matter"
+                        }
+                    }
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "by_locale": {
+                                    "ru": "📡 Новый радар · шаг 5 из 5",
+                                    "uz": "📡 Yangi radar · 5-qadam, jami 5",
+                                    "en": "📡 New radar · step 5 of 5"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "🏠 Покупка · участок",
+                                    "uz": "🏠 Sotib olish · yer uchastkasi",
+                                    "en": "🏠 Buy · land plot"
+                                }
+                            },
+                            "bot.wizard.owner.question",
+                            "bot.wizard.owner.hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            {
+                                "by_locale": {
+                                    "ru": "✅ Все объявления",
+                                    "uz": "✅ Barcha eʼlonlar",
+                                    "en": "✅ All listings"
+                                }
+                            }
+                        ],
+                        ["bot.wizard.owner.no_agents"],
+                        ["bot.wizard.owner.owners"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    {
+                        "by_locale": {
+                            "ru": "✅ Все объявления",
+                            "uz": "✅ Barcha eʼlonlar",
+                            "en": "✅ All listings"
+                        }
+                    }
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.review.title",
+                            {
+                                "by_locale": {
+                                    "ru": "🏠 Покупка · участок",
+                                    "uz": "🏠 Sotib olish · yer uchastkasi",
+                                    "en": "🏠 Buy · land plot"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "📍 Ташкент целиком",
+                                    "uz": "📍 Butun Toshkent",
+                                    "en": "📍 All of Tashkent"
+                                }
+                            },
+                            "bot.summary.budget.any",
+                            "bot.summary.owner.any",
+                            {
+                                "by_locale": {
+                                    "ru": "📡 По последней неделе — ≈3 объявления в день (дубли из разных каналов — одной карточкой).",
+                                    "uz": "📡 Oxirgi hafta boʻyicha — kuniga ≈3 ta eʼlon (turli kanallardagi takrorlar — bitta kartochka).",
+                                    "en": "📡 Over the last week — ≈3 listings a day (duplicates from different channels as one card)."
+                                }
+                            },
+                            "bot.review.closing"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.area", "bot.review.edit.budget"],
+                        ["bot.review.edit.owner"],
+                        ["bot.review.save"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.review.save"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.radar.saved",
+                            {
+                                "by_locale": {
+                                    "ru": "🏠 Покупка · участок",
+                                    "uz": "🏠 Sotib olish · yer uchastkasi",
+                                    "en": "🏠 Buy · land plot"
+                                }
+                            },
+                            {
+                                "by_locale": {
+                                    "ru": "📍 Ташкент целиком",
+                                    "uz": "📍 Butun Toshkent",
+                                    "en": "📍 All of Tashkent"
+                                }
+                            },
+                            "bot.summary.budget.any",
+                            "bot.summary.owner.any",
+                            [
+                                "bot.radar.saved_matches",
+                                {
+                                    "n": "2"
+                                }
+                            ]
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.radar.open_list", "bot.buttons.new_radar"]
+                    ]
+                },
+                {
+                    "call": "sendSticker",
+                    "sticker": "radar_saved"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.starter.title",
+                                {
+                                    "n": "2"
+                                }
+                            ],
+                            "1. 2-комн. квартира · Юнусабадский · $600 · @stub_channel_a · 13.11 13:10",
+                            "2. 2-комн. квартира · Юнусабадский · $600 · @stub_channel_a · 13.11 13:10",
+                            "bot.starter.footer"
+                        ]
+                    },
+                    "keyboard": [["1", "2"]]
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            "bot.tip.body",
+                            [
+                                "bot.tip.delivery",
+                                {
+                                    "times": "09:00"
+                                }
+                            ]
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.tip.button_instant", "bot.tip.button_digest"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.tip.button_instant"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": ["bot.tip.body", "bot.tip.instant"]
+                    },
+                    "keyboard": []
+                }
+            ]
+        },
+        {
+            "in": {
+                "press_on": [0, "bot.buttons.new_radar"]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            "bot.wizard.frame.step_first",
+                            "bot.wizard.deal.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.deal.rent_long"],
+                        ["bot.wizard.deal.rent_daily"],
+                        ["bot.wizard.deal.sale"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.cancel"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": ["bot.wizard.cancelled"]
+                    },
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

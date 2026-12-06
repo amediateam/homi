@@ -13,7 +13,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->timestamp('first_radar_tip_sent_at')->nullable();
+            $table->timestampTz('first_radar_tip_sent_at')->nullable();
         });
     }
 

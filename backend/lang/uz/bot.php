@@ -208,6 +208,12 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
             'per_week' => '📡 Oxirgi hafta boʻyicha — haftasiga :count ta eʼlon: radar kamdan-kam ishlaydi.',
             'none' => '📡 Oxirgi haftada bunday eʼlonlar boʻlmadi — radar juda kam ishlaydi.',
         ],
+        // DEV-021 (`bot.dev021`, off): the Mini App's flow wording (`sheet.flow*` of the legacy catalogue)
+        'flow_shared' => [
+            'per_day' => '📡 Radar: kuniga ≈:n',
+            'per_week' => '📡 Radar: haftasiga :n ta',
+            'none' => '📡 Bir haftada bunday eʼlon boʻlmadi — radar kam ishlaydi',
+        ],
         'too_broad' => 'Bu koʻp: shartlarni toraytiring yoki saqlagandan keyin /subs da «📬 Toʻplam bilan yuborish»ni yoqing.',
         'almost_nothing' => 'Bu yerda bunday eʼlonlar deyarli yoʻq: bu shaharda bir haftada bunday bitim va uy-joy turi bilan jami :count ta eʼlon — boshqa shartlarsiz ham.',
         'broaden_title' => 'Koʻproq kelishi uchun:',
@@ -303,10 +309,9 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'delivery' => '🔔 Yangi eʼlonlar qanday yuborilsin?
 Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalgan vaqtda oʻzgartirish mumkin: /subs.',
         'instant' => '⚡ Yaxshi — yangi eʼlonlarni darhol, bittadan yuboraman. Oʻzgartirish: /subs.',
-        // spec — Q-BOT-010
-        'digest' => '📬 Yaxshi — yangi eʼlonlarni toʻplam bilan, :times da yuboraman. Oʻzgartirish: /subs.',
         'button_instant' => '⚡ Darhol',
         'button_digest' => '📬 Toʻplam bilan',
+        // spec — Q-BOT-010
         'digest_chosen' => '📬 Yaxshi — :times da toʻplam qilib yuboraman. Oʻzgartirish: /subs.',
     ],
 

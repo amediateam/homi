@@ -21,6 +21,7 @@ use App\Services\Sources\Stub\StubListingSource;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Rendering\BotText;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Bot\CardFixtures;
@@ -85,7 +86,7 @@ it('sends the list of eleven with a 5/5/1 grid, then the tip of the first radar'
     [$tip] = starterSends($chat, '💡');
 
     expect($list[1]['text'])->toStartWith('🗂 Уже есть за последние 3 дня: 11 — свежие сверху')
-        ->toContain("\n\n1. 2-комн. квартира, 54 м² · Юнусабадский · $600 · @stub_channel_a · 13.11 13:10\n2. ")
+        ->toContain("\n\n1. 2-комн. квартира · Юнусабадский · $600 · @stub_channel_a · 13.11 13:10\n2. ")
         ->toEndWith("\n\nНажмите номер, чтобы открыть карточку.")
         ->and(starterGrid($list))->toBe([['1', '2', '3', '4', '5'], ['6', '7', '8', '9', '10'], ['11']])
         ->and($list[1]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:ln:'.CallbackCodec::toBase36(100001).':s:'.$radar->id)
@@ -156,10 +157,11 @@ it('opens a starter number as a card in a new message with the starter origin, t
         ->and(collect($after)->filter(fn (array $call): bool => in_array($call[0], ['editMessageText', 'editMessageReplyMarkup'], true) && str_contains(json_encode($call[1]) ?: '', '🗂'))->count())->toBe(0);
 });
 
-it('ends the tip with «Сразу»: the keyboard removed and the last paragraph replaced, silently', function (): void {
+it('ends the tip with «Сразу»: the radar back in instant mode, the keyboard removed and the last paragraph replaced, silently', function (): void {
     starterSource(0);
     $chat = starterSave();
     $radar = Radar::query()->sole();
+    $radar->forceFill(['mode' => RadarMode::Digest])->save();
 
     $chat->press('bot.tip.button_instant')->expectSilent()
         ->expectEdit(['parts' => ['bot.tip.body', 'bot.tip.instant']], []);
@@ -227,6 +229,117 @@ it('lists a number once when the job runs twice', function (): void {
 
     expect($api->methods())->toBe(['sendMessage']);
 });
+
+it('lists the claims a dead run of the same radar left without a message, once they are older than the job\'s timeout', function (): void {
+    starterSource(3);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $other = Radar::factory()->for($user)->create();
+    $ledger = app(DeliveryLedger::class);
+    $ledger->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+    $ledger->claim($user, new ListingPointer(100002, null, null), $radar, DeliveryOrigin::Starter);
+    $ledger->claim($user, new ListingPointer(100003, null, null), $other, DeliveryOrigin::Starter);
+    $api = FakeBotApi::install();
+    $this->travel(61)->seconds();
+
+    starterRun(new SendStarterList($user->id, $radar->id, [100001, 100002, 100003], withTip: false));
+
+    expect($api->methods())->toBe(['sendMessage'])
+        ->and($api->calls()[0][1]['text'])->toStartWith('🗂 Уже есть за последние 3 дня: 2 — свежие сверху')
+        ->and(RadarDelivery::query()->whereNotNull('message_id')->orderBy('listing_number')->pluck('listing_number')->all())->toBe([100001, 100002])
+        ->and(RadarDelivery::query()->where('listing_number', 100003)->value('message_id'))->toBeNull();
+});
+
+it('hands a stale claim of the radar to one run only, and renews its time', function (): void {
+    $user = User::factory()->create();
+    $radar = Radar::factory()->for($user)->create();
+    $ledger = app(DeliveryLedger::class);
+    $ledger->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+    $this->travel(61)->seconds();
+
+    expect($ledger->adoptStarter($user, 100001, $radar, 60))->toBeTrue()
+        ->and($ledger->adoptStarter($user, 100001, $radar, 60))->toBeFalse()
+        ->and(RadarDelivery::query()->sole()->delivered_at->getTimestamp())->toBe(now()->getTimestamp());
+});
+
+it('leaves out a claim of the same radar younger than the job\'s timeout: another run may be sending it', function (): void {
+    starterSource(2);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    app(DeliveryLedger::class)->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+    $api = FakeBotApi::install();
+    $this->travel(59)->seconds();
+
+    starterRun(new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: false));
+
+    expect($api->calls()[0][1]['text'])->toStartWith('🗂 Уже есть за последние 3 дня: 1 — свежие сверху')
+        ->and(array_column($api->calls()[0][1]['reply_markup']['inline_keyboard'][0], 'callback_data'))->toBe(['k1:ln:'.CallbackCodec::toBase36(100002).':s:'.$radar->id]);
+});
+
+it('holds the tip while a run is sending it, and sends it once that run is past the job\'s timeout', function (): void {
+    starterSource(0);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $api = FakeBotApi::install();
+    Cache::add('bot:wz:tip:'.$user->id, 1, 60);
+
+    starterRun(new SendStarterList($user->id, $radar->id, [], withTip: true));
+
+    expect($api->calls())->toBe([])
+        ->and($user->refresh()->first_radar_tip_sent_at)->toBeNull();
+
+    $this->travel(61)->seconds();
+    starterRun(new SendStarterList($user->id, $radar->id, [], withTip: true));
+    starterRun(new SendStarterList($user->id, $radar->id, [], withTip: true));
+
+    expect($api->methods())->toBe(['sendMessage'])
+        ->and($user->refresh()->first_radar_tip_sent_at)->not->toBeNull();
+});
+
+it('sends the tip once when a second run starts while the first is sending it', function (): void {
+    starterSource(0);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $api = FakeBotApi::install();
+    $nested = false;
+    $api->during('sendMessage', static function () use (&$nested, $user, $radar): void {
+        if (! $nested) {
+            $nested = true;
+            starterRun(new SendStarterList($user->id, $radar->id, [], withTip: true));
+        }
+    });
+
+    starterRun(new SendStarterList($user->id, $radar->id, [], withTip: true));
+
+    expect($api->methods())->toBe(['sendMessage'])
+        ->and($user->refresh()->first_radar_tip_sent_at)->not->toBeNull();
+});
+
+it('sends no tip to a user with another radar, whatever the job says', function (): void {
+    starterSource(0);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    Radar::factory()->for($user)->create();
+    $radar = Radar::factory()->for($user)->create();
+    $api = FakeBotApi::install();
+
+    starterRun(new SendStarterList($user->id, $radar->id, [], withTip: true));
+
+    expect($api->calls())->toBe([])
+        ->and($user->refresh()->first_radar_tip_sent_at)->toBeNull();
+});
+
+it('sends no tip after a bot save when the user\'s first radar came through the API or from legacy', function (string $entry): void {
+    starterSource(2);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    Radar::factory()->for($user)->filters(['deal' => 'sale'])->create(['entry' => $entry]);
+    Queue::fake([SendStarterList::class]);
+
+    starterSave();
+
+    expect(Radar::query()->count())->toBe(2);
+    Queue::assertPushed(SendStarterList::class, 1);
+    Queue::assertPushed(SendStarterList::class, static fn (SendStarterList $job): bool => ! $job->withTip && $job->numbers === [100001, 100002]);
+})->with(['filters', 'legacy']);
 
 it('releases the claims when the chat refuses the list, and marks the chat blocked', function (): void {
     starterSource(2);

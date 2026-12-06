@@ -65,7 +65,7 @@ final class ReviewStep implements Step
         $options = [];
 
         if ($flow !== null) {
-            $lines[] = FlowLine::for($flow->week, $locale);
+            $lines[] = FlowLine::for($flow->week, $locale, $flow->days);
 
             if ($flow->week / 7 >= Config::integer('bot.review.too_broad_per_day')) {
                 $lines[] = BotText::get('review.too_broad', [], $locale);

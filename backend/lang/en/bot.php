@@ -207,6 +207,12 @@ You can turn on a radar here too: tap the button or type what you’re looking f
             'per_week' => '📡 Over the last week — :count listing a week: the radar will fire rarely.|📡 Over the last week — :count listings a week: the radar will fire rarely.',
             'none' => '📡 There were no such listings last week — the radar will rarely fire.',
         ],
+        // DEV-021 (`bot.dev021`, off): the Mini App's flow wording (`sheet.flow*` of the legacy catalogue)
+        'flow_shared' => [
+            'per_day' => '📡 Radar: ≈:n a day',
+            'per_week' => '📡 Radar: :n a week',
+            'none' => '📡 None in the past week — radar will rarely go off',
+        ],
         'too_broad' => 'That’s a lot: narrow the conditions or, after saving, turn on “📬 Send as a digest” in /subs.',
         'almost_nothing' => 'There are almost no such listings here: this city had only :count listing with this deal and property type last week — even without the other conditions.|There are almost no such listings here: this city had only :count listings with this deal and property type last week — even without the other conditions.',
         'broaden_title' => 'To get more:',
@@ -302,10 +308,9 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'delivery' => '🔔 How should new listings come?
 Right away, one by one — or as a digest in the morning and evening, at :times. You can change it any time: /subs.',
         'instant' => '⚡ Fine — I’ll send new listings right away, one by one. Change it: /subs.',
-        // spec — Q-BOT-010
-        'digest' => '📬 Fine — I’ll send new listings as a digest, at :times. Change it: /subs.',
         'button_instant' => '⚡ Right away',
         'button_digest' => '📬 As a digest',
+        // spec — Q-BOT-010
         'digest_chosen' => '📬 Fine — I’ll send a digest at :times. Change it: /subs.',
     ],
 

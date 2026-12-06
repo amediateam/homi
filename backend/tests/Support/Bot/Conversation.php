@@ -380,11 +380,17 @@ final class Conversation
         return $this;
     }
 
+    /** The keyboard of the pressed message removed; after a text input, of a message the bot sent (WP-54's amount prompt). */
     public function expectKeyboardRemoved(): self
     {
         $params = $this->next('editMessageReplyMarkup');
         Assert::assertSame(['inline_keyboard' => []], $params['reply_markup'] ?? null, 'The keyboard was not removed.');
-        Assert::assertSame($this->pressed, $params['message_id'] ?? null, 'The keyboard of another message was removed.');
+
+        if ($this->pressed === null) {
+            Assert::assertArrayHasKey((int) ($params['message_id'] ?? 0), $this->messages, 'The keyboard of a message the bot did not send was removed.');
+        } else {
+            Assert::assertSame($this->pressed, $params['message_id'] ?? null, 'The keyboard of another message was removed.');
+        }
 
         return $this;
     }

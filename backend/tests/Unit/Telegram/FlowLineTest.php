@@ -42,3 +42,14 @@ it('words the week in uz and en with their plural forms', function (int $week, s
 it('refuses a negative week', function (): void {
     FlowLine::for(-1, 'ru');
 })->throws(InvalidArgumentException::class);
+
+it('words the flow with the Mini App\'s rule and wording when bot.dev021 is on (DEV-021)', function (int $week, int $days, string $line): void {
+    config(['bot.dev021' => true]);
+
+    expect(FlowLine::for($week, 'ru', $days))->toBe($line);
+})->with([
+    [0, 7, '📡 За неделю таких не было — радар будет срабатывать редко'],
+    [6, 7, '📡 Радар: 6 за неделю'],
+    [21, 7, '📡 Радар: ≈3 в день'],
+    [6, 5, '📡 Радар: ≈1 в день'],
+])->todo();

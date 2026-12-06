@@ -25,25 +25,33 @@ use App\Telegram\Rendering\FirstRadarTipMessage;
 use App\Telegram\Rendering\StarterListRenderer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Throwable;
 
 /**
  * The starter list and the first-radar tip of a radar (WP-54, BOT-052, BOT-053), in that order, in one job on the
  * `telegram` queue, so they never interleave. Dispatched by the bot's save after the sticker (with the tip for a user
- * who never had it) and by `QueueStarterListOnRadarSaved` for a radar written through the API (without it).
+ * whose first radar it is) and by `QueueStarterListOnRadarSaved` for a radar written through the API (without it).
+ * While `radar.creation_enabled` is off (DEC-51) a job queued or retried before the switch sends nothing.
  *
  * - The list: the previews of the numbers (`source.listings.card`, in the user's language and currency); each number is
  *   claimed in WP-46's ledger (origin `starter`) before the send, and a number whose claim is refused — another sender
- *   delivered it, or this job ran already — is left out, so N is what is listed. No list without a number. The send
- *   runs outside any transaction (each claim commits on its own). A `403` releases this run's claims, raises
- *   `ChatUnreachable` and ends the job; a `429` releases them and the job for `retry_after`; any other failure
- *   releases them and is thrown, so the job's retry sends the list again. Once sent, the list's message is stored on
- *   every claim before the tip goes, so a failing tip never sends the list twice.
- * - The tip: claimed by one conditional update of `users.first_radar_tip_sent_at` (null → now) before the send, so two
- *   runs send it at most once; a failed send puts the column back to null and is thrown (a `403` keeps it set). A user
- *   who deleted every radar keeps the column and never gets the tip again (BR-BOT-050). No tip without the radar (its
- *   buttons carry its key).
+ *   delivered it, or this job ran already — is left out, so N is what is listed. A claim of the same radar that a dead
+ *   run left without a message is taken over once it is older than this job's `timeout` (`adoptStarter()`), so a retry
+ *   after a worker died between the claims and the send still lists them; a younger one may be another run's send and
+ *   is left out. No list without a number. The send runs outside any transaction (each claim commits on its own). A
+ *   `403` releases this run's claims, raises `ChatUnreachable` and ends the job; a `429` releases them and the job for
+ *   `retry_after`; any other failure releases them and is thrown, so the job's retry sends the list again. Once sent,
+ *   the list's message is stored on every claim before the tip goes, so a failing tip never sends the list twice.
+ * - The tip: only while the radar is the user's only radar (BR-BOT-047: a first radar written through the API or
+ *   migrated from legacy got none, and deleted radars are gone — `Radar` has no soft deletes) and
+ *   `users.first_radar_tip_sent_at` is null. A run takes the sending stamp `bot:wz:tip:<user>` (`Cache::add`, for this
+ *   job's `timeout`: a run still alive never holds it longer) before the send, and the column is set once the tip is
+ *   sent, so two runs send it at most once while a run that died with the stamp leaves the tip to a retry after the
+ *   stamp ran out; a run that meets the stamp releases the job for that long. A failed send drops the stamp and is
+ *   thrown (a `429` releases the job); a `403` sets the column, so the tip never goes. A user who deleted every radar
+ *   keeps the column and never gets the tip again (BR-BOT-050). No tip without the radar (its buttons carry its key).
  * - A user whose chat is not reachable gets nothing; a user or radar that is gone, nothing either (a radar deleted
  *   before the list leaves its numbers unlisted).
  */
@@ -76,7 +84,7 @@ final class SendStarterList implements ShouldQueue
         $user = User::query()->find($this->userId);
         $radar = $user?->radars()->find($this->radarId);
 
-        if ($user === null || $user->telegram_user_id === null || ! $chat->canWrite($user) || ! $radar instanceof Radar) {
+        if (! Config::boolean('radar.creation_enabled') || $user === null || $user->telegram_user_id === null || ! $chat->canWrite($user) || ! $radar instanceof Radar) {
             return;
         }
 
@@ -103,7 +111,8 @@ final class SendStarterList implements ShouldQueue
         foreach ($this->numbers as $number) {
             $item = $previews[$number] ?? null;
 
-            if ($item !== null && $ledger->claim($user, new ListingPointer($number, $item->sourceRef?->channel, $item->sourceRef?->postId), $radar, DeliveryOrigin::Starter)) {
+            if ($item !== null && ($ledger->claim($user, new ListingPointer($number, $item->sourceRef?->channel, $item->sourceRef?->postId), $radar, DeliveryOrigin::Starter)
+                || $ledger->adoptStarter($user, $number, $radar, $this->timeout))) {
                 $listed[] = $item;
             }
         }
@@ -152,9 +161,21 @@ final class SendStarterList implements ShouldQueue
 
     private function sendTip(User $user, Radar $radar, string $locale, TelegramBot $bot, SettingsService $settings): void
     {
-        $claimed = User::query()->whereKey($user->id)->whereNull('first_radar_tip_sent_at')->update(['first_radar_tip_sent_at' => now()]) === 1;
+        if ($user->first_radar_tip_sent_at !== null || $user->radars()->count() !== 1) {
+            return;
+        }
 
-        if (! $claimed) {
+        $stamp = self::tipStamp($user->id);
+
+        if (! Cache::add($stamp, 1, $this->timeout)) {
+            $this->release($this->timeout);
+
+            return;
+        }
+
+        if (! self::tipPending($user)) {
+            Cache::forget($stamp);
+
             return;
         }
 
@@ -172,9 +193,13 @@ final class SendStarterList implements ShouldQueue
                 'reply_markup' => $keyboard->toArray(),
             ]);
         } catch (ChatUnreachable) {
+            self::markTipSent($user);
+            Cache::forget($stamp);
             ChatUnreachableEvent::dispatch($user->id);
+
+            return;
         } catch (Throwable $failure) {
-            User::query()->whereKey($user->id)->update(['first_radar_tip_sent_at' => null]);
+            Cache::forget($stamp);
 
             if ($failure instanceof TooManyRequests) {
                 $this->release($failure->retryAfter());
@@ -184,6 +209,26 @@ final class SendStarterList implements ShouldQueue
 
             throw $failure;
         }
+
+        self::markTipSent($user);
+        Cache::forget($stamp);
+    }
+
+    /** Whether the user still has no tip, read again once the stamp is held (another run may have sent it meanwhile). */
+    private static function tipPending(User $user): bool
+    {
+        return User::query()->whereKey($user->id)->whereNull('first_radar_tip_sent_at')->exists();
+    }
+
+    private static function markTipSent(User $user): void
+    {
+        User::query()->whereKey($user->id)->whereNull('first_radar_tip_sent_at')->update(['first_radar_tip_sent_at' => now()]);
+    }
+
+    /** The stamp of a run sending the user's tip. */
+    private static function tipStamp(int $userId): string
+    {
+        return 'bot:wz:tip:'.$userId;
     }
 
     /**
