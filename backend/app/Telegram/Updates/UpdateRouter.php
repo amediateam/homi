@@ -20,6 +20,7 @@ use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
+use App\Telegram\Handlers\Contracts\TakesCommands;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\SupportButton;
 use App\Telegram\Rendering\BotLocale;
@@ -227,6 +228,10 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
+        if ($kind === UpdateKind::Command && $this->commandToInput($ctx)) {
+            return;
+        }
+
         if ($kind === UpdateKind::Command) {
             $command = $ctx->update->command() ?? ['name' => '', 'payload' => ''];
             $registration = $this->registry->commandFor($command['name']);
@@ -330,7 +335,8 @@ final class UpdateRouter implements UpdateProcessor
 
     /**
      * Row 5: the input handler of the current conversation's `awaiting` for a text, a voice, a contact or another
-     * message (a photo, a sticker: the wizard answers it with its error, WP-54). The choice is kept per ledger row, so a
+     * message (a photo, a sticker: the wizard answers it with its error, WP-54), and for a command that handler takes
+     * (`commandToInput()`). The choice is kept per ledger row, so a
      * retried row whose first run already ended the wait (a typed amount taken) still reaches that input handler, which
      * answers what the first run decided.
      *
@@ -338,7 +344,7 @@ final class UpdateRouter implements UpdateProcessor
      */
     private function input(BotContext $ctx, UpdateKind $kind): ?array
     {
-        if (! in_array($kind, [UpdateKind::Text, UpdateKind::Voice, UpdateKind::Contact, UpdateKind::OtherMessage], true)) {
+        if (! in_array($kind, [UpdateKind::Command, UpdateKind::Text, UpdateKind::Voice, UpdateKind::Contact, UpdateKind::OtherMessage], true)) {
             return null;
         }
 
@@ -367,6 +373,35 @@ final class UpdateRouter implements UpdateProcessor
     }
 
     /**
+     * Row 5 for a command: the awaited input takes it when its handler says so (`TakesCommands`; the typed amount in
+     * legacy mode), else the command runs. True when the input handled it.
+     */
+    private function commandToInput(BotContext $ctx): bool
+    {
+        $registration = $this->input($ctx, UpdateKind::Command);
+
+        if ($registration === null) {
+            return false;
+        }
+
+        $handler = $this->handler($registration['class'], MessageHandler::class);
+
+        if (! $handler instanceof TakesCommands || ! $handler->takesCommand($ctx)) {
+            return false;
+        }
+
+        if ($this->radarClosed($registration)) {
+            $this->radarSoon($ctx, UpdateKind::Command);
+
+            return true;
+        }
+
+        $this->run($ctx, $handler->handle($ctx, $ctx->update));
+
+        return true;
+    }
+
+    /**
      * DEC-51: a registration marked `radar` is closed while `radar.creation_enabled` is off — read at dispatch time, and
      * anything but `true` is off.
      *
@@ -378,15 +413,15 @@ final class UpdateRouter implements UpdateProcessor
     }
 
     /**
-     * One `bot.radar.soon` message instead of the handler; a text or a voice gets it at most once a minute per user (one
-     * window for both), a command, a contact and a callback every time. A callback is answered silently first, so its
+     * One `bot.radar.soon` message instead of the handler; a text, a voice or another message (a photo, a sticker) gets
+     * it at most once a minute per user (one window for all), a command, a contact and a callback every time. A callback is answered silently first, so its
      * spinner stops before the message arrives.
      */
     private function radarSoon(BotContext $ctx, UpdateKind $kind): void
     {
         $this->answerSilently($ctx);
 
-        if (in_array($kind, [UpdateKind::Text, UpdateKind::Voice], true) && ! Cache::add("bot:{$ctx->user->id}:radar_soon", 1, 60)) {
+        if (in_array($kind, [UpdateKind::Text, UpdateKind::Voice, UpdateKind::OtherMessage], true) && ! Cache::add("bot:{$ctx->user->id}:radar_soon", 1, 60)) {
             return;
         }
 

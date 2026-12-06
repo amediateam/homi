@@ -29,9 +29,30 @@ final class ObjectStep implements Step
         'sale' => [['ap', 'ho'], ['ah', 'ld'], ['cm']],
     ];
 
+    /**
+     * Whether the deal offers an option with exactly these types (a deal edited from the review keeps such an object).
+     *
+     * @param  list<string>  $types
+     */
+    public static function allows(string $deal, array $types): bool
+    {
+        foreach (array_merge(...self::LAYOUT[$deal] ?? [[]]) as $code) {
+            if (self::OBJECTS[$code] === $types) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function key(): string
     {
         return 'object';
+    }
+
+    public function ops(): array
+    {
+        return ['s2'];
     }
 
     public function isShown(WizardState $state): bool

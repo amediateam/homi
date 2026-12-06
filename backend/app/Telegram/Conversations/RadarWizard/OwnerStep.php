@@ -19,6 +19,11 @@ final class OwnerStep implements Step
         return 'owner';
     }
 
+    public function ops(): array
+    {
+        return ['s6'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return true;

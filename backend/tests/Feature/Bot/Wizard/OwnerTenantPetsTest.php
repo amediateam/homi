@@ -77,8 +77,23 @@ it('ends rent_daily after the tenant step, its value dropped by the shared rule 
     $chat->expectEdit(WizardHarness::endText(WizardHarness::state()->filters()));
 
     expect(WizardHarness::state()?->step)->toBe('review')
-        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'rent_daily', 'types' => ['room'], 'owner' => 'owners', 'tenant' => null, 'pets' => false]);
+        ->and(WizardHarness::state()?->tenant)->toBe('women')
+        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'rent_daily', 'types' => ['room'], 'owner' => 'owners', 'pets' => false]);
 });
+
+it('ticks the daily-rent tenant the draft carries when the step is shown again (DEC-128)', function (): void {
+    $chat = ownerStep('rent_daily');
+    WizardHarness::then($chat, '✅ Все объявления', 'bot.wizard.tenant.men');
+    WizardHarness::editAt('tenant');
+    $sid = WizardHarness::store()->current()?->sid;
+    $chat->pressData("k1:wz:{$sid}:s6:any")->expectSilent();
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::lastKeyboard($chat)[1])->toBe(['✅ 👨 Парень / парни'])
+        ->and(WizardHarness::lastKeyboard($chat)[3])->toBe(['Не важно']);
+});
+
+it('keeps tenant in the normalised filters of daily rent (DEC-128, WP-64)', function (): void {})->todo();
 
 it('ends sale after the owner step', function (): void {
     $chat = ownerStep('sale');
@@ -114,4 +129,4 @@ it('answers a forged pets press under sale, a tenant press on the owner step or 
 
     expect(WizardHarness::filters())->toBe($before)
         ->and(WizardHarness::state()?->step)->toBe('owner');
-})->with([['sale', 's8:al'], ['rent_long', 's7:fa'], ['rent_long', 's6:xx'], ['rent_long', 's6'], ['sale', 's6:ow:1']]);
+})->with([['sale', 's8:al'], ['sale', 's7:fa'], ['rent_long', 's6:xx'], ['rent_long', 's6'], ['sale', 's6:ow:1']]);

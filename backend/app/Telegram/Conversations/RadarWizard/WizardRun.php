@@ -18,7 +18,10 @@ use Illuminate\Support\Facades\Config;
  * `SearchFiltersNormaliser::normalise($raw, forRadar: true)` (DEC-41), so the wizard stores no value the normaliser
  * did not return. After a change the keys of what the branch no longer offers are reset, because the normaliser keeps
  * them: the rooms when the rooms step is not shown, `near_metro` in a city without a metro, `below_median` where
- * «Не дороже рынка» is not offered.
+ * «Не дороже рынка» is not offered. The tenant answer lives in the state (`WizardState::$tenant`) and is put into every
+ * draft before it is normalised: DEC-128 applies the tenant to daily rent as well, but until WP-64 changes the shared
+ * normaliser it keeps the tenant for rent_long only, so the state carries the daily-rent answer meanwhile; a branch
+ * without the tenant step drops it.
  */
 final class WizardRun
 {
@@ -56,8 +59,14 @@ final class WizardRun
      */
     public function change(WizardState $state, Closure $mutate): void
     {
-        $filters = $this->normaliser->normalise($mutate($state->filters?->toArray() ?? ['city' => $this->defaultCity()]), forRadar: true);
+        $draft = $mutate($state->filters?->toArray() ?? ['city' => $this->defaultCity()]);
+        $filters = $this->normaliser->normalise([...$draft, 'tenant' => $state->tenant], forRadar: true);
         $state->filters = $filters;
+
+        if ($this->graph->step('tenant')?->isShown($state) === false) {
+            $state->tenant = null;
+        }
+
         $pruned = $this->prune($state, $filters->toArray());
 
         if ($pruned !== $filters->toArray()) {

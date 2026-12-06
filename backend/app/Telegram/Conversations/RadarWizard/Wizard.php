@@ -58,7 +58,8 @@ final class Wizard implements CallbackHandler
 
     /**
      * A new wizard in a new message (BR-BOT-016). A retry of the same update gets the same conversation back
-     * (`ConversationStore::begin()` per ledger row), so the message it sends carries the same `sid`.
+     * (`ConversationStore::begin()` per ledger row), so the message it sends carries the same `sid`; once a newer row
+     * applied a press to that message, the retry sends nothing (its message was delivered).
      *
      * @return list<Reply>
      */
@@ -70,6 +71,11 @@ final class Wizard implements CallbackHandler
         $conversation = $ctx->conversation()->begin(ConversationKind::WizardNew, null, $state->toData());
         $state = WizardState::fromConversation($conversation) ?? $state;
         $state->step = $conversation->step ?? $this->graph->first()->key();
+
+        if ($ctx->ledgerRowId !== null && $state->row !== null && $state->row > $ctx->ledgerRowId) {
+            return [];
+        }
+
         $run = $this->run($ctx, $conversation);
         $message = $this->render($run, $state);
         $state->writeTo($conversation);
@@ -124,6 +130,10 @@ final class Wizard implements CallbackHandler
         }
 
         try {
+            if ($op !== 'bk' && ! in_array($op, $this->step($state)->ops(), true)) {
+                return $this->ofShownStep($state, $op) ? $this->edit($run, $conversation, $this->render($run, $state)) : StaleCallbackHandler::replies($ctx->locale);
+            }
+
             $transition = $op === 'bk' && $value === null ? $this->back($state) : $this->step($state)->handle($op, $value, $state, $run);
 
             return $this->apply($run, $conversation, $state, $transition);
@@ -249,6 +259,18 @@ final class Wizard implements CallbackHandler
         } catch (SourceUnavailable) {
             return [new Toast(BotText::plain('common.source_unavailable', [], $run->locale))];
         }
+    }
+
+    /** Whether the operation belongs to a step the branch shows: a second tap on a button the wizard already left. */
+    private function ofShownStep(WizardState $state, string $op): bool
+    {
+        foreach ($this->graph->shown($state) as $step) {
+            if (in_array($op, $step->ops(), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function back(WizardState $state): Transition

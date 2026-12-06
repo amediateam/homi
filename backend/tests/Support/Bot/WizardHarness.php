@@ -96,6 +96,21 @@ final class WizardHarness
         return $chat;
     }
 
+    /**
+     * A fake edit target (part B's review is not built): turns the user's wizard into `edit_step` mode on the step,
+     * returning to the end step, as `✏️ <step>` of the review will.
+     */
+    public static function editAt(string $step, string $user = 'A'): void
+    {
+        $conversation = self::store($user)->current() ?? throw new \LogicException('No wizard to edit.');
+        $state = WizardState::fromConversation($conversation) ?? throw new \LogicException('Not a wizard.');
+        $state->mode = 'edit_step';
+        $state->returnTo = StepGraph::END;
+        $state->step = $step;
+        $state->writeTo($conversation);
+        self::store($user)->update($conversation);
+    }
+
     /** Each press in order on the conversation, their output consumed unchecked. */
     public static function then(Conversation $chat, string|array ...$presses): Conversation
     {

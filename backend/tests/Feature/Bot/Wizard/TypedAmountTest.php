@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\TelegramUpdate;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Updates\UpdateRouter;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\Bot\Conversation;
@@ -14,7 +15,7 @@ use Tests\Support\Telegram\UpdateFactory;
  */
 
 beforeEach(function (): void {
-    WizardHarness::install();
+    $this->reference = WizardHarness::install();
 });
 
 /** The wizard on the amount prompt of Tashkent's long rent (a flat, any rooms, the whole city). */
@@ -199,6 +200,50 @@ it('changes nothing when an older row is retried after a newer one applied', fun
 
     expect(WizardHarness::filters()['price_max'])->toBe(700);
     WizardHarness::skip($chat);
+});
+
+it('answers the outdated form when the draft no longer passes the normaliser, and ends the wait', function (): void {
+    $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_long', 'bot.wizard.object.flat', '✅ Не важно', 'Чиланзар', 'Готово (1)');
+    $chat->press('✍️ Своя сумма')->expectSilent()->expectEdit('TXT-BOT-021');
+    $prompt = WizardHarness::store()->current()?->messageId;
+    $this->reference->drop = ['chilonzor'];
+    $from = count($chat->api()->calls());
+    $chat->send('650');
+    $calls = array_slice($chat->api()->calls(), $from);
+
+    expect(array_column($calls, 0))->toBe(['editMessageReplyMarkup', 'sendMessage'])
+        ->and($calls[0][1]['message_id'])->toBe($prompt)
+        ->and($calls[1][1]['text'])->toBe(BotText::get('stale.alert'))
+        ->and(WizardHarness::store()->current())->toBeNull();
+
+    WizardHarness::skip($chat);
+});
+
+it('takes a command while waiting as a refused amount: TXT-BOT-022, the command does not run, the wait goes on (LB-BOT-018)', function (string $command): void {
+    $chat = amountPrompt();
+    $chat->send($command)->expectNew('TXT-BOT-022', [])->expectNothing();
+
+    expect(WizardHarness::store()->current()?->awaiting)->toBe('amount');
+})->with(['/start', '/new', '/help']);
+
+it('lets a command run with bot.dev029 on', function (): void {
+    $chat = amountPrompt();
+    config(['bot.dev029' => true]);
+    $from = count($chat->api()->calls());
+    $chat->send('/new');
+    WizardHarness::skip($chat);
+
+    expect(array_column(array_slice($chat->api()->calls(), $from), 0))->toBe(['sendMessage'])
+        ->and(WizardHarness::store()->current()?->awaiting)->toBeNull()
+        ->and(WizardHarness::state()?->step)->toBe('deal');
+});
+
+it('throttles bot.radar.soon for a photo sent to the amount while radars are off, as for a text', function (): void {
+    $chat = amountPrompt();
+    config(['radar.creation_enabled' => false]);
+    $chat->sendPhoto()->expectNew('bot.radar.soon');
+    $chat->sendPhoto()->expectNothing();
+    $chat->send('650')->expectNothing();
 });
 
 it('edits one error message in place and lets a command end the wait (DEV-029)', function (): void {})->todo();

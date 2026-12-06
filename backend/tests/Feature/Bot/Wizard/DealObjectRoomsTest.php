@@ -1,5 +1,6 @@
 <?php
 
+use App\Telegram\Conversations\RadarWizard\StepGraph;
 use Tests\Support\Bot\WizardHarness;
 
 /*
@@ -121,8 +122,8 @@ it('answers a forged object of another deal or an unknown room code with the ale
     ['rent_daily', 's2:cm'],
     ['sale', 's2:rm'],
     ['rent_long', 's2:zz'],
-    ['rent_long', 's3:2'],
-    ['rent_long', 's1:xx'],
+    ['sale', 's8:nf'],
+    ['rent_long', 's9:xx'],
 ]);
 
 it('resets the keys of a step that became hidden to their defaults', function (): void {
@@ -147,6 +148,33 @@ it('resets the keys of a step that became hidden to their defaults', function ()
     WizardHarness::skip($other);
 
     expect(WizardHarness::filters('B'))->toMatchArray(['deal' => 'sale', 'tenant' => null, 'pets' => false, 'pets_only' => false]);
+});
+
+it('keeps an object the new deal allows when the deal is edited, and resets budget and pets (edit mode, spec «Draft» and BR-BOT-045)', function (): void {
+    $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_long', 'bot.wizard.object.flat', '2', 'Готово (0)', 'до $600', '✅ Все объявления', '✅ Не важно', 'bot.wizard.pets.allowed');
+    WizardHarness::editAt('deal');
+    $sid = WizardHarness::store()->current()?->sid;
+    $chat->pressData("k1:wz:{$sid}:s1:rd")->expectSilent();
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::state()?->step)->toBe(StepGraph::END)
+        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'rent_daily', 'types' => ['apartment'], 'rooms_min' => 2, 'rooms_max' => 2, 'price_max' => null, 'pets' => false, 'pets_only' => false]);
+});
+
+it('opens the object step when the edited deal does not allow the object, then returns with rooms «Не важно»', function (): void {
+    $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_long', 'bot.wizard.object.room', 'Готово (0)', '✅ Не важно', '✅ Все объявления', 'bot.wizard.tenant.family', '✅ Не важно');
+    WizardHarness::editAt('deal');
+    $sid = WizardHarness::store()->current()?->sid;
+    $chat->pressData("k1:wz:{$sid}:s1:sl")->expectSilent();
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::state()?->step)->toBe('object')
+        ->and(WizardHarness::lastKeyboard($chat)[0])->toBe(['Квартира', 'Дом']);
+
+    WizardHarness::then($chat, 'bot.wizard.object.flat');
+
+    expect(WizardHarness::state()?->step)->toBe(StepGraph::END)
+        ->and(WizardHarness::filters())->toMatchArray(['deal' => 'sale', 'types' => ['apartment'], 'rooms_min' => null, 'rooms_max' => null, 'tenant' => null, 'price_max' => null]);
 });
 
 it('offers «🏗 Только новостройки» for sale and a flat (DEV-046)', function (): void {})->todo();

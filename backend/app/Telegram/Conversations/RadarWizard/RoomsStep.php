@@ -25,6 +25,11 @@ final class RoomsStep implements Step
         return 'rooms';
     }
 
+    public function ops(): array
+    {
+        return ['s3', 'nb'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         $types = $state->filters->types ?? [PropertyType::Apartment];

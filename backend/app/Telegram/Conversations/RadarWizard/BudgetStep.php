@@ -32,6 +32,11 @@ final class BudgetStep implements Step
         return 'budget';
     }
 
+    public function ops(): array
+    {
+        return ['s5', 'bm', 'am'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return true;

@@ -3,7 +3,9 @@
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\User;
 use App\Services\Sources\SourceContext;
+use App\Services\Sources\Stub\StubReferenceSource;
 use App\Services\Telegram\WizardReference;
+use App\Telegram\Keyboards\AreaKeyboard;
 use Tests\Support\Bot\WizardReferenceFixture;
 
 /*
@@ -84,15 +86,34 @@ it('asks the source once per adapter for each kind of data', function (): void {
     expect($fixture->calls)->toBe(['reference', 'cities']);
 });
 
-it('has the legacy number of districts per city in the wizard\'s fixture (BR-BOT-026)', function (): void {
+it('has the legacy number of districts per city in the wizard\'s six-city fixture (BR-BOT-026)', function (): void {
     WizardReferenceFixture::bind();
     $reference = wizardReference();
+    $counts = [];
 
-    foreach (WizardReferenceFixture::COUNTS as $city => $count) {
-        expect(count($reference->districts($city)))->toBe($count, $city);
+    foreach ($reference->cities() as $city) {
+        $counts[$city->code] = count($reference->districts($city->code));
     }
 
-    expect(array_map(static fn ($city): string => $city->code, $reference->cities()))->toBe(array_keys(WizardReferenceFixture::COUNTS));
+    expect($counts)->toBe(['tashkent' => 12, 'tashkent_region' => 22, 'andijan' => 15, 'namangan' => 13, 'kokand' => 0, 'fergana' => 17]);
+});
+
+it('keeps the stub fixture consistent: the same cities in reference and cities, and the district buttons the area keyboard shows', function (): void {
+    $reference = wizardReference();
+    $codes = array_map(static fn ($city): string => $city->code, $reference->cities());
+    $stats = array_map(static fn ($city): string => $city->code, app(StubReferenceSource::class)->cities(new SourceContext('ru', 'USD', null)));
+
+    expect($stats)->toEqualCanonicalizing($codes)
+        ->and($codes)->toBe(['tashkent', 'tashkent_region', 'andijan']);
+
+    foreach ($reference->cities() as $city) {
+        $districts = AreaKeyboard::sorted($reference->districts($city->code), 'ru');
+        $keyboard = AreaKeyboard::for($reference->cities(), $city, $districts, [], [], false, 'ru', static fn (string $op, ?string $value): string => 'k1:wz:abc123:'.$op.($value === null ? '' : ':'.$value));
+        $buttons = array_filter(array_merge(...$keyboard->toArray()['inline_keyboard']), static fn (array $button): bool => str_starts_with($button['callback_data'], 'k1:wz:abc123:ds:'));
+
+        expect(count($buttons))->toBe(count($city->districts), $city->code)
+            ->and(count($districts))->toBe(['tashkent' => 12, 'tashkent_region' => 5, 'andijan' => 0][$city->code], $city->code);
+    }
 });
 
 it('throws SourceUnavailable unchanged when the source is down', function (string $method, array $args): void {

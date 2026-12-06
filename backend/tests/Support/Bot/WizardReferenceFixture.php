@@ -15,7 +15,8 @@ use App\Services\Sources\Stub\StubReferenceSource;
  * 12, 5 and 0 districts; this one keeps its Tashkent (12 districts, zones, metro, median) and its region's five
  * districts, and adds the rest so the counts are the legacy ones: Tashkent 12, the region 22, Andijan 15, Namangan 13,
  * Fergana 17, Kokand none. The added districts are synthetic (`<city>_NN`, «Район NN», `NN-tuman`, `District NN`).
- * Presets and typical prices are those of `04` §3.6. `down` makes both methods throw `SourceUnavailable`.
+ * Presets and typical prices are those of `04` §3.6. `down` makes both methods throw `SourceUnavailable`; `extra` adds
+ * districts to a city (codes of any shape the legacy driver may pass through, Q-API-012) and `drop` leaves codes out.
  */
 final class WizardReferenceFixture implements ReferenceSource
 {
@@ -39,6 +40,15 @@ final class WizardReferenceFixture implements ReferenceSource
 
     /** @var list<string> the methods asked, in order */
     public array $calls = [];
+
+    /** @var array<string, list<array{code: string, name: string}>> districts added to a city, after its own */
+    public array $extra = [];
+
+    /** @var array<string, string> a city's code as the source spells it, by the fixture's code */
+    public array $cityCodes = [];
+
+    /** @var list<string> district codes left out of the reference (a district that left the list) */
+    public array $drop = [];
 
     public static function bind(): self
     {
@@ -76,6 +86,11 @@ final class WizardReferenceFixture implements ReferenceSource
                 $city['districts'][] = ['code' => sprintf('%s_%02d', $code, $i), 'name' => self::districtName($i, $context->locale)];
             }
 
+            $city['districts'] = array_values(array_filter(
+                [...$city['districts'], ...($this->extra[$code] ?? [])],
+                fn (array $district): bool => ! in_array($district['code'], $this->drop, true),
+            ));
+            $city['code'] = $this->cityCodes[$code] ?? $code;
             $cities[$code] = $city;
         }
 
@@ -103,7 +118,7 @@ final class WizardReferenceFixture implements ReferenceSource
             ];
         }
 
-        return array_map(static fn (array $city): CityStats => CityStats::fromArray($city), array_values($stats));
+        return array_map(fn (array $city): CityStats => CityStats::fromArray([...$city, 'code' => $this->cityCodes[$city['code']] ?? $city['code']]), array_values($stats));
     }
 
     private function guard(): void

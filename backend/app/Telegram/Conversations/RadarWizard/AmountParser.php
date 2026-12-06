@@ -27,7 +27,11 @@ final class AmountParser
     private static function extended(string $text): ?int
     {
         $plain = mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}\x{202F}]+/u', ' ', $text)));
-        $plain = trim(str_replace('$', '', $plain));
+        $plain = trim((string) preg_replace('/^\$\s*|\s*\$$/D', '', $plain, 1));
+
+        if (str_contains($plain, '$')) {
+            return null;
+        }
 
         if (preg_match('/^([0-9]{1,3}(?: [0-9]{3})+|[0-9]{1,15})$/D', $plain) === 1) {
             return (int) str_replace(' ', '', $plain);

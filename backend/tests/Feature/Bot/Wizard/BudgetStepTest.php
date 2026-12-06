@@ -122,7 +122,7 @@ it('answers a forged amount, a toggle that is not offered or an unknown operatio
     'a value that is no number' => ['rent_long', 's5:-1'],
     'the toggle on daily rent' => ['rent_daily', 'bm'],
     'the toggle with a value' => ['rent_long', 'bm:1'],
-    'an owner press' => ['rent_long', 's6:ow'],
+    'a pets press on sale' => ['sale', 's8:al'],
 ]);
 
 it('offers only «✍️ Своя сумма» and «✅ Не важно» without presets', function (): void {
@@ -138,3 +138,14 @@ it('formats the presets for the locale', function (): void {
 });
 
 it('keeps the presets and the typed amount in soʻm for a UZS user (DEV-006)', function (): void {})->todo();
+
+it('re-renders the budget step silently for a press of another shown step, its value unchecked, and changes nothing', function (string $op): void {
+    $chat = budgetStep('rent_long', 'Ташкент');
+    $before = WizardHarness::store()->current()?->toArray();
+    $sid = WizardHarness::store()->current()?->sid;
+    $chat->pressData("k1:wz:{$sid}:{$op}")->expectSilent();
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::store()->current()?->toArray())->toBe($before)
+        ->and(WizardHarness::lastKeyboard($chat)[3])->toBe(['✍️ Своя сумма', '✅ Не важно']);
+})->with(['s6:ow', 's1:xx', 's3:2', 'dn', 's7:fa']);

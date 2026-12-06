@@ -20,6 +20,11 @@ final class DealStep implements Step
         return 'deal';
     }
 
+    public function ops(): array
+    {
+        return ['s1'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return true;
@@ -48,10 +53,17 @@ final class DealStep implements Step
         if ($state->filters === null) {
             $run->change($state, static fn (array $filters): array => [...$filters, 'deal' => $deal]);
         } elseif ($state->filters->deal->value !== $deal) {
+            $keep = $state->mode !== 'create'
+                && $state->isAnswered('object')
+                && ObjectStep::allows($deal, array_map(static fn ($type): string => $type->value, $state->filters->types));
             $run->change($state, static fn (array $filters): array => [
-                ...$filters, 'deal' => $deal, 'types' => [], 'rooms_min' => null, 'rooms_max' => null, 'price_max' => null, 'below_median' => false,
+                ...$filters, 'deal' => $deal, 'price_max' => null, 'below_median' => false,
+                ...($keep ? [] : ['types' => [], 'rooms_min' => null, 'rooms_max' => null]),
             ]);
-            $state->unanswer('object', 'rooms', 'budget');
+            $state->unanswer('budget', ...($keep ? [] : ['object', 'rooms']));
+            $state->answer('deal');
+
+            return $state->mode !== 'create' && ! $keep ? Transition::to('object') : Transition::next();
         }
 
         $state->answer('deal');

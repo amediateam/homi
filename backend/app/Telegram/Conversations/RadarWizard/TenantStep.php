@@ -9,9 +9,10 @@ use App\Telegram\Rendering\BotText;
 /**
  * Step 7 — who will live (BOT-045, TXT-BOT-024, BTN-022): `s7:<fa, me, wo or any>` → `tenant` = `family`, `men`,
  * `women` or none, one per row, `Не важно` ticked by default. Shown for both rents, the legacy visibility (BR-BOT-037,
- * LB-BOT-030 kept; DEV-017 off). The normaliser of WP-12 keeps `tenant` for long rent only (BR-API-029), so on daily
- * rent the answer is asked and dropped: the draft keeps no value the normaliser did not return (DEC-41), and Back shows
- * `Не важно` ticked. Next: the pets for long rent, the end for daily rent.
+ * LB-BOT-030 kept; DEV-017 off). DEC-128: the tenant applies to daily rent too. The answer is kept in the state
+ * (`WizardState::$tenant`) and ticked from there; `WizardRun::change()` hands it to the normaliser with every draft,
+ * which keeps it for long rent only until WP-64 changes the shared rule. Next: the pets for long rent, the end for
+ * daily rent.
  */
 final class TenantStep implements Step
 {
@@ -22,6 +23,11 @@ final class TenantStep implements Step
         return 'tenant';
     }
 
+    public function ops(): array
+    {
+        return ['s7'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return in_array($state->filters?->deal, [Deal::RentLong, Deal::RentDaily], true);
@@ -29,7 +35,7 @@ final class TenantStep implements Step
 
     public function render(WizardState $state, WizardRun $run): StepView
     {
-        $current = $state->filters()->tenant?->value;
+        $current = $state->tenant;
         $keyboard = InlineKeyboard::make();
 
         foreach (self::TENANTS as $code => $tenant) {
@@ -45,8 +51,8 @@ final class TenantStep implements Step
             return Transition::stale();
         }
 
-        $tenant = self::TENANTS[$value];
-        $run->change($state, static fn (array $draft): array => [...$draft, 'tenant' => $tenant]);
+        $state->tenant = self::TENANTS[$value];
+        $run->change($state, static fn (array $draft): array => $draft);
         $state->answer('tenant');
 
         return Transition::next();

@@ -23,6 +23,11 @@ final class PetsStep implements Step
         return 'pets';
     }
 
+    public function ops(): array
+    {
+        return ['s8'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return $state->filters?->deal === Deal::RentLong;

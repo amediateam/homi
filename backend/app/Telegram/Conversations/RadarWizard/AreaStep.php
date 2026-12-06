@@ -17,21 +17,29 @@ use App\Telegram\Rendering\CityNames;
  * - a district (`ds:<position>`) toggles in place and clears the zones (the normaliser keeps the zones and drops the
  *   districts when both are set, so a tick would otherwise do nothing); `<Город> целиком` (`wc`) clears districts and
  *   zones and stays; `Готово (N)` (`dn`) goes on, `N = 0` meaning the whole city (BR-BOT-028, BR-BOT-029);
- * - a city (`ct:<position>`) selects it with the whole city and jumps to the budget (LB-BOT-002);
+ * - a city (`ct:<position>`) selects it with the whole city and jumps to the budget (LB-BOT-002); the current city is a
+ *   silent no-op that keeps the districts;
  * - `🏛 Центр`, `🏙 Ближе к центру` (`zn:center`, `zn:near_center`) toggle the zone, clear the districts without a
  *   notice and jump (BR-BOT-030, LB-BOT-001, LB-BOT-031); `🚇 Рядом с метро` (`zn:metro`) toggles `near_metro`, keeps
  *   the districts and jumps.
  *
  * With `bot.dev026` on (DEV-026, off; tests `todo`) city, zone and metro presses stay on the step, and a zone that
  * cleared districts adds the line `wizard.area.zone_cleared_districts`. In an edit mode every jump returns to the step
- * the edit returns to (`Transition::next()`). A position outside the rendered list, a zone the city does not have and a
- * district that left the reference data are outdated.
+ * the edit returns to (`Transition::next()`). A position resolves against the reference data read again, and only
+ * while the fingerprint of the rendered cities and districts (`WizardState::$areaKey`) still matches: a reference that
+ * changed since, a position outside the list, a zone the city does not have and a district that left the reference
+ * data are outdated. No reference code is stored for a press, so none can make the conversation store refuse a write.
  */
 final class AreaStep implements Step
 {
     public function key(): string
     {
         return 'area';
+    }
+
+    public function ops(): array
+    {
+        return ['dn', 'wc', 'ds', 'ct', 'zn'];
     }
 
     public function isShown(WizardState $state): bool
@@ -45,8 +53,7 @@ final class AreaStep implements Step
         $city = $this->city($filters->city, $run);
         $cities = $run->reference->cities();
         $districts = AreaKeyboard::sorted($city->districts, $run->locale);
-        $state->cities = array_map(static fn (CityData $candidate): string => $candidate->code, $cities);
-        $state->districts = array_map(static fn (NamedCode $district): string => $district->code, $districts);
+        $state->areaKey = self::fingerprint($cities, $districts);
         $keyboard = AreaKeyboard::for($cities, $city, $districts, $filters->districts, $filters->zones, $filters->nearMetro, $run->locale, $run->data(...));
 
         return new StepView([BotText::get('wizard.area.question', [], $run->locale), $this->hint($city, $run->locale)], $keyboard);
@@ -78,7 +85,7 @@ final class AreaStep implements Step
                 return Transition::stay();
 
             case 'ds':
-                $code = $this->resolve($value, $state->districts);
+                $code = $this->resolve($value, $this->rendered($state, $city, $run)[1] ?? []);
 
                 if ($code === null) {
                     return Transition::stale();
@@ -93,11 +100,15 @@ final class AreaStep implements Step
                 return Transition::stay();
 
             case 'ct':
-                $code = $this->resolve($value, $state->cities);
+                $code = $this->resolve($value, $this->rendered($state, $city, $run)[0] ?? []);
                 $chosen = $code === null ? null : $run->reference->city($code);
 
                 if ($chosen === null) {
                     return Transition::stale();
+                }
+
+                if ($chosen->code === $filters->city) {
+                    return Transition::stay();
                 }
 
                 $run->change($state, static fn (array $draft): array => [
@@ -144,6 +155,47 @@ final class AreaStep implements Step
     private function city(string $code, WizardRun $run): CityData
     {
         return $run->reference->city($code) ?? throw new SourceUnavailable('The city of the draft is not in the reference data.');
+    }
+
+    /**
+     * The city codes and the sorted district codes the rendered keyboard showed, read from the reference data again;
+     * null when the reference changed since (the fingerprint differs), so a position may point elsewhere.
+     *
+     * @return array{0: list<string>, 1: list<string>}|null
+     *
+     * @throws SourceUnavailable
+     */
+    private function rendered(WizardState $state, CityData $city, WizardRun $run): ?array
+    {
+        $cities = $run->reference->cities();
+        $districts = AreaKeyboard::sorted($city->districts, $run->locale);
+
+        if ($state->areaKey === null || ! hash_equals($state->areaKey, self::fingerprint($cities, $districts))) {
+            return null;
+        }
+
+        return [
+            array_map(static fn (CityData $candidate): string => $candidate->code, $cities),
+            array_map(static fn (NamedCode $district): string => $district->code, $districts),
+        ];
+    }
+
+    /**
+     * Twelve letters `a`–`p` from the SHA-256 of the cities and the districts in their rendered order: an id the
+     * conversation store takes whatever the codes are (no digits, so never nine in a row).
+     *
+     * @param  list<CityData>  $cities
+     * @param  list<NamedCode>  $districts
+     */
+    private static function fingerprint(array $cities, array $districts): string
+    {
+        $codes = [
+            ...array_map(static fn (CityData $candidate): string => $candidate->code, $cities),
+            "\x1E",
+            ...array_map(static fn (NamedCode $district): string => $district->code, $districts),
+        ];
+
+        return strtr(substr(hash('sha256', implode("\x1F", $codes)), 0, 12), '0123456789abcdef', 'abcdefghijklmnop');
     }
 
     /** @param  list<string>  $rendered */

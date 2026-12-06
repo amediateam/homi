@@ -42,4 +42,4 @@ it('reads the DEV-029 formats only with the flag', function (string $text, int $
 
 it('keeps the limit and the refusals under DEV-029', function (string $text): void {
     expect(AmountParser::parse($text, AMOUNT_MAX, extended: true))->toBeNull();
-})->with(['11 млн', '0k', 'шестьсот', '85 00', '1.2.3k']);
+})->with(['11 млн', '0k', 'шестьсот', '85 00', '1.2.3k', '6$50', '$6$50', '650$$']);

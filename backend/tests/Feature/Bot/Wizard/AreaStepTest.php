@@ -221,16 +221,33 @@ it('answers bot.common.source_unavailable while the reference is down, and keeps
 it('treats a district that left the reference, or a position it never rendered, as an outdated button', function (string $data): void {
     $chat = areaStep();
     $sid = WizardHarness::store()->current()?->sid;
-    $state = WizardHarness::state();
-    $state->districts[0] = 'gone_district';
-    $conversation = WizardHarness::store()->current();
-    $state->writeTo($conversation);
-    WizardHarness::store()->update($conversation);
+    $this->reference->drop = ['olmazor'];
     $before = WizardHarness::filters();
     $chat->pressData(str_replace('<sid>', (string) $sid, $data))->expectAlert('TXT-BOT-039')->expectKeyboardRemoved();
 
     expect(WizardHarness::filters())->toBe($before);
 })->with(['k1:wz:<sid>:ds:0', 'k1:wz:<sid>:ds:zz', 'k1:wz:<sid>:ct:9', 'k1:wz:<sid>:zn:far', 'k1:wz:<sid>:dn:1', 'k1:wz:<sid>:wc:1', 'k1:wz:<sid>:ds']);
+
+it('treats a press on the area keyboard as outdated once the rendered district list changed', function (): void {
+    $chat = areaStep();
+    $sid = WizardHarness::store()->current()?->sid;
+    $this->reference->extra = ['tashkent' => [['code' => 'abay', 'name' => 'Абай']]];
+    $chat->pressData("k1:wz:{$sid}:ds:1")->expectAlert('TXT-BOT-039')->expectKeyboardRemoved();
+
+    expect(WizardHarness::filters()['districts'])->toBe([]);
+});
+
+it('takes a press on the current city as a silent no-op that keeps the districts and the step', function (): void {
+    $chat = areaStep();
+    WizardHarness::then($chat, 'Чиланзар');
+    $before = WizardHarness::filters();
+    $chat->press('✅ Ташкент')->expectSilent();
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::filters())->toBe($before)
+        ->and(WizardHarness::state()?->step)->toBe('area')
+        ->and(WizardHarness::lastKeyboard($chat)[10])->toBe(['Ташкент целиком', 'Готово (1)']);
+});
 
 it('re-renders step 4 on a city, zone or metro press and advances only on Готово (DEV-026)', function (): void {})->todo();
 it('adds the line wizard.area.zone_cleared_districts when a zone clears districts (DEV-026)', function (): void {})->todo();

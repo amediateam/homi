@@ -32,6 +32,11 @@ final class EngineColourStep implements Step
         return 'colour';
     }
 
+    public function ops(): array
+    {
+        return ['c1'];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return true;
@@ -67,6 +72,11 @@ final class EngineSizeStep implements Step
     public function key(): string
     {
         return 'size';
+    }
+
+    public function ops(): array
+    {
+        return ['c2'];
     }
 
     public function isShown(WizardState $state): bool
@@ -174,7 +184,16 @@ describe('with two toy steps', function (): void {
         $chat->pressData(str_replace('<sid>', (string) $sid, $data))->expectAlert('TXT-BOT-039')->expectKeyboardRemoved();
 
         expect(WizardHarness::state()?->filters)->toBeNull();
-    })->with(['k1:wz:<sid>:c2:sz', 'k1:wz:<sid>:c1:gr', 'k1:wz:<sid>:c1', 'k1:wz:<sid>:cx:x', 'k1:wz:<sid>:s1:rl:x', 'k1:wz:<sid>']);
+    })->with(['k1:wz:<sid>:c1:gr', 'k1:wz:<sid>:c1', 'k1:wz:<sid>:cx:x', 'k1:wz:<sid>:s1:rl:x', 'k1:wz:<sid>', 'k1:wz:<sid>:zz']);
+
+    it('answers an operation of another shown step silently and re-renders the current step with its keyboard', function (): void {
+        $chat = conversation();
+        $chat->send('/new')->expectNew(engineToyText('Colour?', null));
+        $before = WizardHarness::store()->current();
+        $chat->pressData("k1:wz:{$before?->sid}:c2:sz")->expectSilent()->expectEdit(engineToyText('Colour?', null), [['Red', 'Blue'], ['bot.wizard.cancel']])->expectNothing();
+
+        expect(WizardHarness::store()->current()?->toArray())->toBe($before?->toArray());
+    });
 
     it('applies a ledger row once: its retry re-renders what it decided and toggles nothing again', function (): void {
         $chat = conversation();
@@ -349,6 +368,68 @@ describe('with the real steps', function (): void {
         $chat->pressOn(0, 'bot.buttons.radar_on')->expectSilent()->expectNew(['parts' => ['bot.wizard.frame.step_first', 'TXT-BOT-012']])->expectNothing();
 
         expect(array_column(array_slice($chat->api()->calls(), $welcome), 0))->toBe(['answerCallbackQuery', 'sendMessage']);
+    });
+
+    it('answers a second tap on a deal silently and keeps the object step live (double tap)', function (): void {
+        $chat = conversation();
+        $chat->send('/new')->expectNew(['parts' => ['bot.wizard.frame.step_first', 'TXT-BOT-012']]);
+        $chat->press('bot.wizard.deal.rent_long')->expectSilent()->expectEdit(['parts' => [['bot.wizard.frame.step', ['n' => '2', 'm' => '8']], '🏠 Аренда · любой объект', 'TXT-BOT-013']]);
+        $sid = WizardHarness::store()->current()?->sid;
+        $before = WizardHarness::store()->current()?->toArray();
+        $chat->pressData("k1:wz:{$sid}:s1:rl")->expectSilent()->expectEdit(['parts' => [['bot.wizard.frame.step', ['n' => '2', 'm' => '8']], '🏠 Аренда · любой объект', 'TXT-BOT-013']], [
+            ['bot.wizard.object.flat', 'bot.wizard.object.house'],
+            ['bot.wizard.object.flat_or_house', 'bot.wizard.object.room'],
+            ['bot.wizard.object.commercial'],
+            ['bot.buttons.back', 'bot.wizard.cancel'],
+        ])->expectNothing();
+
+        expect(WizardHarness::store()->current()?->toArray())->toBe($before);
+
+        $chat->press('bot.wizard.object.flat')->expectSilent()->expectEdit(['parts' => [['bot.wizard.frame.step', ['n' => '3', 'm' => '8']], '🏠 Аренда · квартира', 'TXT-BOT-014']]);
+    });
+
+    it('answers a second tap on Готово silently and keeps the budget step live (double tap)', function (): void {
+        $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_long', 'bot.wizard.object.flat', '✅ Не важно');
+        $sid = WizardHarness::store()->current()?->sid;
+        $chat->press('Готово (0)')->expectSilent();
+        WizardHarness::skip($chat);
+        $before = WizardHarness::store()->current()?->toArray();
+        $chat->pressData("k1:wz:{$sid}:dn")->expectSilent()->expectEdit(['parts' => [
+            ['bot.wizard.frame.step', ['n' => '5', 'm' => '8']], '🏠 Аренда · квартира', 'TXT-BOT-018',
+            ['bot.wizard.budget.median_month', ['city' => 'Ташкент', 'price' => '$700']], 'TXT-BOT-020',
+        ]])->expectNothing();
+
+        expect(WizardHarness::store()->current()?->toArray())->toBe($before)
+            ->and(WizardHarness::lastKeyboard($chat))->not->toBe([]);
+
+        $chat->press('✅ Не важно')->expectSilent();
+        WizardHarness::skip($chat);
+
+        expect(WizardHarness::state()?->step)->toBe('owner');
+    });
+
+    it('answers a press of a step the branch does not show with the alert', function (): void {
+        $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.sale');
+        $sid = WizardHarness::store()->current()?->sid;
+        $chat->pressData("k1:wz:{$sid}:s8:al")->expectAlert('TXT-BOT-039')->expectKeyboardRemoved();
+    });
+
+    it('sends nothing for a retried /new whose reply cache is gone once a newer press applied', function (): void {
+        $chat = conversation();
+        $update = (new UpdateFactory(950_000_001))->command('/new');
+        engineRow($update, 9701);
+        WizardHarness::skip($chat);
+        $conversation = WizardHarness::store()->current();
+        $press = (new UpdateFactory(950_000_101))->callback("k1:wz:{$conversation?->sid}:s1:rl", $conversation?->messageId);
+        engineRow($press, 9702);
+        $after = WizardHarness::store()->current()?->toArray();
+        $from = WizardHarness::skip($chat);
+
+        Cache::forget('bot:replies:9701');
+        engineRow($update, 9701);
+
+        expect(array_slice($chat->api()->calls(), $from))->toBe([])
+            ->and(WizardHarness::store()->current()?->toArray())->toBe($after);
     });
 
     it('answers the alert to a forged sid of another user and changes nothing', function (): void {

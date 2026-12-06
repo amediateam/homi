@@ -19,6 +19,11 @@ final class WizardEndProbe implements Step
         return StepGraph::END;
     }
 
+    public function ops(): array
+    {
+        return [];
+    }
+
     public function isShown(WizardState $state): bool
     {
         return true;
