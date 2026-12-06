@@ -36,10 +36,12 @@ abstract class TestCase extends BaseTestCase
      */
     protected function tearDown(): void
     {
-        parent::tearDown();
-
-        Telescope::$filterUsing = [];
-        Telescope::$tagUsing = [];
-        Telescope::$hiddenRequestParameters = array_values(array_unique(Telescope::$hiddenRequestParameters));
+        try {
+            parent::tearDown();
+        } finally {
+            Telescope::$filterUsing = [];
+            Telescope::$tagUsing = [];
+            Telescope::$hiddenRequestParameters = array_values(array_unique(Telescope::$hiddenRequestParameters));
+        }
     }
 }
