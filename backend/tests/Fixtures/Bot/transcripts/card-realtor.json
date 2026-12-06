@@ -1,0 +1,75 @@
+{
+    "name": "card-realtor",
+    "covers": {
+        "handlers": ["BOT-059"],
+        "buttons": ["BTN-041"],
+        "texts": ["TXT-BOT-053", "TXT-BOT-054"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "media": true
+    },
+    "steps": [
+        {
+            "in": {
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.agent"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.agent.voted"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.agent"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.agent.already"
+                }
+            ]
+        }
+    ]
+}

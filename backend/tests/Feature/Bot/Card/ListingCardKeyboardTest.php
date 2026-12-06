@@ -7,13 +7,8 @@ use App\Telegram\Rendering\CardVariant;
 use Tests\Support\Bot\CardFixtures;
 
 /*
- * WP-53 step 5: the card's keyboard in every variant (BR-BOT-057, BR-BOT-004). Part A ships rows 3 and 4 behind
- * `bot.card.actions` (off); the phone row is always the last one.
+ * WP-53 step 5: the card's keyboard in every variant (BR-BOT-057, BR-BOT-004); the phone row is always the last one.
  */
-
-beforeEach(function (): void {
-    config(['bot.card.actions' => true]);
-});
 
 /** @return list<list<array<string, mixed>>> */
 function cardRows(?InlineKeyboard $keyboard): array
@@ -24,7 +19,7 @@ function cardRows(?InlineKeyboard $keyboard): array
 /** @return list<list<string>> the labels by row */
 function cardLabels(?InlineKeyboard $keyboard): array
 {
-    return array_map(fn (array $row): array => array_map(fn (array $button): string => $button['text'], $row), cardRows($keyboard));
+    return array_map(static fn (array $row): array => array_map(static fn (array $button): string => $button['text'], $row), cardRows($keyboard));
 }
 
 it('has the four audited rows and the phone row in the default variant', function (): void {
@@ -49,19 +44,21 @@ it('has the four audited rows and the phone row in the default variant', functio
         ->and($rows[4][0]['callback_data'])->toBe('k1:cd:'.CallbackCodec::toBase36(100001).':ct');
 });
 
-it('leaves rows 3 and 4 out while bot.card.actions is off', function (): void {
-    config(['bot.card.actions' => false]);
+it('renders rows 3 and 4 with no switch to leave them out', function (): void {
+    config(['bot.card' => ['album_lock_seconds' => 30]]);
 
-    expect(cardLabels(ListingCardKeyboard::card(CardFixtures::data(), CardVariant::Default, photos: true)))->toBe([
-        ['📱 Открыть в приложении', '📍 На карте'],
-        ['🔗 Открыть оригинал', '📷 Ещё 4 фото'],
-        ['📞 Показать номер'],
-    ])
-        ->and(cardLabels(ListingCardKeyboard::card(CardFixtures::data(['rentedByViewer' => true]), CardVariant::Rented, photos: true)))->toBe([
-            ['📱 Открыть в приложении', '📍 На карте'],
-            ['🔗 Открыть оригинал', '📷 Ещё 4 фото'],
-            ['📞 Показать номер'],
-        ]);
+    expect(cardLabels(ListingCardKeyboard::card(CardFixtures::data(), CardVariant::Default, photos: true))[2])->toBe(['⭐ В избранное', 'Это риелтор'])
+        ->and(config()->has('bot.card.actions'))->toBeFalse();
+});
+
+it('with bot.dev010 on, shows Это риелтор only where agentShown, and ↩️ Не риелтор once voted', function (): void {
+    config(['bot.dev010' => true]);
+    $labels = static fn (array $with): array => cardLabels(ListingCardKeyboard::card(CardFixtures::data($with), CardVariant::Default, photos: true))[2];
+
+    expect($labels([]))->toBe(['⭐ В избранное', 'Это риелтор'])
+        ->and($labels(['isOwner' => false]))->toBe(['⭐ В избранное'])
+        ->and($labels(['ownerVerified' => true]))->toBe(['⭐ В избранное'])
+        ->and($labels(['agentVotedByViewer' => true]))->toBe(['⭐ В избранное', '↩️ Не риелтор']);
 });
 
 it('drops the buttons the listing has nothing for, and a row left empty', function (): void {
@@ -78,7 +75,7 @@ it('drops the buttons the listing has nothing for, and a row left empty', functi
 it('swaps the lower rows in the rented variant', function (): void {
     $rows = cardRows(ListingCardKeyboard::card(CardFixtures::data(['rentedByViewer' => true]), CardVariant::Rented, photos: true));
 
-    expect(array_map(fn (array $row): array => array_column($row, 'text'), $rows))->toBe([
+    expect(array_map(static fn (array $row): array => array_column($row, 'text'), $rows))->toBe([
         ['📱 Открыть в приложении', '📍 На карте'],
         ['🔗 Открыть оригинал', '📷 Ещё 4 фото'],
         ['⭐ В избранное', '↩️ Не сдано'],
@@ -102,7 +99,7 @@ it('lists one radar per row, then the cancel button, with the pressed rule and t
     $radar = '01JDQZ9M4V6S8K2N3P5R7T9W1X';
     $rows = cardRows(ListingCardKeyboard::radarChoice(CardFixtures::data(), 'hc', [$radar => '2-комн. · Юнусабад · до $700']));
 
-    expect(array_map(fn (array $row): array => array_column($row, 'text'), $rows))->toBe([['2-комн. · Юнусабад · до $700'], ['✖️ Отмена']])
+    expect(array_map(static fn (array $row): array => array_column($row, 'text'), $rows))->toBe([['2-комн. · Юнусабад · до $700'], ['✖️ Отмена']])
         ->and($rows[0][0]['callback_data'])->toBe('k1:cd:'.CallbackCodec::toBase36(100001).':hc:'.$radar);
 });
 

@@ -1,0 +1,202 @@
+{
+    "name": "card-favourite-rented",
+    "covers": {
+        "handlers": ["BOT-059", "BOT-060", "BOT-024"],
+        "buttons": ["BTN-039", "BTN-040", "BTN-042", "BTN-043"],
+        "texts": [
+            "TXT-BOT-046",
+            "TXT-BOT-048",
+            "TXT-BOT-049",
+            "TXT-BOT-055",
+            "TXT-BOT-056"
+        ]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "media": true
+    },
+    "steps": [
+        {
+            "in": {
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.fav_add"
+            },
+            "out": [
+                {
+                    "call": "editMessageCaption",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_on", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.fav.added"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.fav_on"
+            },
+            "out": [
+                {
+                    "call": "editMessageCaption",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.fav.removed"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.rented"
+            },
+            "out": [
+                {
+                    "call": "editMessageCaption",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        [
+                            "bot.card.buttons.fav_add",
+                            "bot.card.buttons.not_rented"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.rented.marked"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.not_rented"
+            },
+            "out": [
+                {
+                    "call": "editMessageCaption",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.rented.undone"
+                }
+            ]
+        }
+    ]
+}

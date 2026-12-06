@@ -5,9 +5,12 @@ use App\Enums\Identity\BotChatState;
 use App\Enums\SourceDriver;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\AccessGrant;
+use App\Models\ListingRef;
+use App\Models\Radar;
 use App\Models\User;
 use App\Services\Identity\SettingsService;
 use App\Services\Identity\UserResolver;
+use App\Services\Search\SearchFilters;
 use App\Services\Telegram\PingProbe;
 use App\Services\Telegram\WelcomeCounters;
 use App\Services\Telegram\WelcomeCounts;
@@ -21,6 +24,7 @@ use App\Telegram\Replies\SendMessage;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\HandlerRegistry;
+use Database\Factories\RadarFactory;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -44,9 +48,12 @@ use Tests\Support\Telegram\UpdateFactory;
  * his Telegram client keeps its own); `setup.config` sets configuration values, `setup.postgis` fixes the version
  * `/ping` reports (the database answering), `as` switches the user.
  *
- * WP-53's transcripts add `setup.media` (the listing photos on the test media host, `CardFixtures::media()`), the
- * input `favourite` (saves a listing number as the user's favourite) and the expectation `sendPhoto` (a card with its
- * cover: the caption's first line and the keyboard).
+ * WP-53's transcripts add `setup.media` (the listing photos on the test media host, `CardFixtures::media()`),
+ * `setup.listing_refs` (rows of `listing_refs`, the targets of hide rules) and `setup.radars` (the user's radars by
+ * filters, oldest first); the inputs `favourite` (saves a listing number as the user's favourite), `photos_gone` (flags
+ * a listing's photos gone) and `card_source` (`legacy`: cards from a legacy-marked fixture); and the expectations
+ * `sendPhoto` (a card with its cover: the caption's first line and the keyboard), `editMessageCaption` (the pressed
+ * photo copy re-rendered), `editMessageReplyMarkup` with a keyboard, `sendVenue` and `sendMediaGroup`.
  */
 
 final class TranscriptHello implements CommandHandler
@@ -142,7 +149,8 @@ it('has the transcripts of WP-51, WP-52 and WP-53 in the format of the specifica
     expect($names)->toEqualCanonicalizing([
         'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
         'start', 'start-payloads', 'handoff', 'interim', 'reachability', 'language', 'app', 'help', 'ping',
-        'out-of-scope', 'fav',
+        'out-of-scope', 'fav', 'card', 'card-phone', 'card-map-photos', 'card-favourite-rented', 'card-realtor',
+        'card-hide-similar',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -181,6 +189,18 @@ it('runs the transcript', function (string $path, string $locale): void {
     if (is_string($state = $transcript['setup']['user_state'] ?? null)) {
         app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false)
             ->forceFill(['bot_chat_state' => BotChatState::from($state)])->save();
+    }
+
+    foreach ($transcript['setup']['listing_refs'] ?? [] as $ref) {
+        ListingRef::factory()->create($ref);
+    }
+
+    if (is_array($radars = $transcript['setup']['radars'] ?? null)) {
+        $owner = app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false);
+
+        foreach ($radars as $offset => $filters) {
+            Radar::factory()->create(['user_id' => $owner->id, 'created_at' => now()->subDays(count($radars) - $offset), ...Radar::filterAttributes(SearchFilters::fromNormalised([...RadarFactory::DEFAULT_FILTERS, ...$filters]))]);
+        }
     }
 
     if (($transcript['setup']['blocked'] ?? false) === true) {

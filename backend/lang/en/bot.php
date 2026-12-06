@@ -261,6 +261,12 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'soon' => 'Radar is coming soon. We’ll turn on alerts about new listings shortly.',
         'open_list' => '📡 Radar',
         'edit_save' => '✅ Save',
+        'title' => [
+            'budget_month' => 'up to :price/month',
+            'budget_day' => 'up to :price/day',
+            'budget_total' => 'up to :price',
+            'more' => '+:n',
+        ],
     ],
 
     'starter' => [
@@ -371,10 +377,18 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
             // spec — Q-BOT-009
             'realtor' => '👤 This agent',
             'cancel' => '✖️ Cancel',
+            'which_radar' => 'Hide it in which radar?',
+            'no_radar' => 'Rules live in a radar. Turn a radar on first: /new',
+            // DEV-034 (bot.hide_rules.scope = user)
+            'saved_user' => 'Hidden. To remove the rule — in the app: Settings → Hidden',
         ],
         'agent' => [
             'voted' => 'Saved the number as an agent’s — I’ll mark it in all their listings',
             'already' => 'Already marked',
+            // DEV-010 (bot.dev010)
+            'dev010_voted' => 'Thanks, we will check',
+            'undo' => '↩️ Not an agent',
+            'withdrawn' => 'Mark removed',
         ],
         'buttons' => [
             'open_in_app' => '📱 Open in the app',

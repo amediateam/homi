@@ -1,0 +1,231 @@
+{
+    "name": "card-hide-similar",
+    "covers": {
+        "handlers": ["BOT-061"],
+        "buttons": ["BTN-044", "BTN-045", "BTN-046", "BTN-048"],
+        "texts": ["TXT-BOT-051", "TXT-BOT-052"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "media": true,
+        "listing_refs": [
+            {
+                "listing_number": 100001,
+                "source_channel": "stub_channel_a",
+                "source_post_id": 4001,
+                "district_code": "yunusobod"
+            }
+        ],
+        "radars": [
+            {
+                "types": ["house"],
+                "price_max": 900
+            },
+            {
+                "types": ["room"],
+                "price_max": 300
+            }
+        ]
+    },
+    "steps": [
+        {
+            "in": {
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.hide_similar"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.hide.prompt"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": [
+                        [
+                            [
+                                "bot.card.hide.channel",
+                                {
+                                    "channel": "@stub_channel_a"
+                                }
+                            ]
+                        ],
+                        [
+                            [
+                                "bot.card.hide.district",
+                                {
+                                    "district": "Юнусабад"
+                                }
+                            ]
+                        ],
+                        ["bot.card.hide.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.hide.cancel"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.buttons.hide_similar"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.hide.prompt"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": [
+                        [
+                            [
+                                "bot.card.hide.channel",
+                                {
+                                    "channel": "@stub_channel_a"
+                                }
+                            ]
+                        ],
+                        [
+                            [
+                                "bot.card.hide.district",
+                                {
+                                    "district": "Юнусабад"
+                                }
+                            ]
+                        ],
+                        ["bot.card.hide.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    [
+                        "bot.card.hide.channel",
+                        {
+                            "channel": "@stub_channel_a"
+                        }
+                    ]
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.hide.which_radar"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": [
+                        ["Аренда · комната · Ташкент · до $300/мес"],
+                        ["Аренда · дом · Ташкент · до $900/мес"],
+                        ["bot.card.hide.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Аренда · комната · Ташкент · до $300/мес"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.card.hide.saved"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                }
+            ]
+        }
+    ]
+}

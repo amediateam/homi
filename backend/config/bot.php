@@ -38,8 +38,6 @@
 | - `hide_rules.scope` — `radar` (legacy, BR-BOT-063) is the only accepted value until DEV-034 is approved.
 | - `fav.page_size` — rows of a `/fav` page, the default of `GET /favorites` (DEC-53).
 | - `card.album_lock_seconds` — presses of `📷 Ещё N фото` for one chat and listing inside this window send one album.
-| - `card.actions` — rows 3 and 4 of the card (favourite, realtor, rented, hide); off until part B of WP-53 builds
-|   their handlers, then removed.
 |
 */
 
@@ -82,6 +80,5 @@ return [
 
     'card' => [
         'album_lock_seconds' => 30,
-        'actions' => false,
     ],
 ];

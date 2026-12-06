@@ -38,7 +38,7 @@ beforeEach(function (): void {
 
 function cardData(int $number, string $op): string
 {
-    return CallbackCodec::encode('cd', CallbackCodec::toBase36($number), $op);
+    return CallbackCodec::encode('cd', CallbackCodec::toBase36($number), ...explode(':', $op));
 }
 
 /** Binds a source whose listing 100012 has `$photos` photos on the media host, with the overrides. */
@@ -221,7 +221,7 @@ it('re-renders a withdrawn listing\'s copy and does nothing else', function (str
     expect($this->api->methods())->toBe(['editMessageText', 'answerCallbackQuery'])
         ->and($this->api->calls()[0][1])->not->toHaveKey('reply_markup')
         ->and(array_keys($this->api->calls()[1][1]))->toBe(['callback_query_id']);
-})->with(['map', 'ph', 'ct']);
+})->with(['map', 'ph', 'ct', 'rt:1', 'rt:0', 'ag:1', 'hs', 'hx', 'hc', 'hd']);
 
 it('answers the outdated alert for an unknown number and keeps the card\'s keyboard', function (): void {
     $this->factory->post($this->factory->callback(cardData(StubListingSource::NOT_FOUND, 'map'), 300))->assertOk();
@@ -235,9 +235,9 @@ it('answers the source-unavailable toast and changes nothing while the source is
 
     expect($this->api->methods())->toBe(['answerCallbackQuery'])
         ->and($this->api->calls()[0][1])->toMatchArray(['text' => BotText::plain('common.source_unavailable')]);
-})->with(['map', 'ph', 'ct']);
+})->with(['map', 'ph', 'ct', 'fv:1', 'fv:0', 'rt:1', 'rt:0', 'ag:1', 'hs', 'hx', 'hc']);
 
-it('treats an unknown operation, an argument where none belongs and the card actions of part B as outdated', function (string $data): void {
+it('treats an unknown operation, an argument where none belongs or a state a button cannot carry as outdated', function (string $data): void {
     $this->factory->post($this->factory->callback($data, 300))->assertOk();
 
     expect($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup']);
@@ -247,9 +247,12 @@ it('treats an unknown operation, an argument where none belongs and the card act
     'photos with an argument' => ['k1:cd:255r:ph:1'],
     'no operation' => ['k1:cd:255r'],
     'number zero' => ['k1:cd:0:map'],
-    'favourite (part B)' => ['k1:cd:255r:fv:1'],
-    'rented (part B)' => ['k1:cd:255r:rt:1'],
-    'hide (part B)' => ['k1:cd:255r:hs'],
+    'favourite without a state' => ['k1:cd:255r:fv'],
+    'rented with two states' => ['k1:cd:255r:rt:1:1'],
+    'hide with an argument' => ['k1:cd:255r:hs:1'],
+    'cancel with an argument' => ['k1:cd:255r:hx:1'],
+    'realtor undo while dev010 is off' => ['k1:cd:255r:ag:0'],
+    'a rule with a short radar key' => ['k1:cd:255r:hc:ABC'],
 ]);
 
 it('answers a refusal of an album off the list quietly, without the flag, and keeps the button', function (string $description): void {
