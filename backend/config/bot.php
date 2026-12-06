@@ -33,6 +33,14 @@
 | - `limits.handoff_per_minute`, `limits.handoff_per_day` — listing hand-offs of `/start` per user (each reads one
 |   listing from the source); past either, `/start` sends the welcome only.
 |
+| WP-53:
+| - `dev010` — DEV-010 (the realtor vote's undo, wording and visibility): built and off.
+| - `hide_rules.scope` — `radar` (legacy, BR-BOT-063) is the only accepted value until DEV-034 is approved.
+| - `fav.page_size` — rows of a `/fav` page, the default of `GET /favorites` (DEC-53).
+| - `card.album_lock_seconds` — presses of `📷 Ещё N фото` for one chat and listing inside this window send one album.
+| - `card.actions` — rows 3 and 4 of the card (favourite, realtor, rented, hide); off until part B of WP-53 builds
+|   their handlers, then removed.
+|
 */
 
 return [
@@ -46,7 +54,7 @@ return [
         'handoff_per_day' => 50,
     ],
 
-    'interim_commands' => ['new', 'subs', 'fav', 'settings', 'owner', 'privacy'],
+    'interim_commands' => ['new', 'subs', 'settings', 'owner', 'privacy'],
 
     'dev027' => false,
     'dev036' => false,
@@ -60,5 +68,20 @@ return [
 
     'attribution' => [
         'max_rows' => 100,
+    ],
+
+    'dev010' => false,
+
+    'hide_rules' => [
+        'scope' => 'radar',
+    ],
+
+    'fav' => [
+        'page_size' => 20,
+    ],
+
+    'card' => [
+        'album_lock_seconds' => 30,
+        'actions' => false,
     ],
 ];

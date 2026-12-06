@@ -6,6 +6,7 @@ use App\Enums\Personal\ReportReason;
 use App\Models\AccessGrant;
 use App\Models\ActionLogEntry;
 use App\Models\BlockedAuthor;
+use App\Models\BotListingMessage;
 use App\Models\ContactRequest;
 use App\Models\Favorite;
 use App\Models\FoundAnswer;
@@ -67,6 +68,7 @@ final class ErasureFixtures
         ListingMark::factory()->create(['listing_number' => self::VOTED]);
         FoundAnswer::factory()->for($user)->create();
         UserAttribution::factory()->for($user)->create(['raw_payload' => 's_web_erased', 'visit_id' => 'erasedvis1']);
+        BotListingMessage::factory()->for($user)->create(['chat_id' => $user->telegram_user_id, 'message_id' => 7001, 'listing_number' => 100001]);
         $radar = Radar::factory()->for($user)->create();
         RadarHideRule::factory()->create(['radar_id' => $radar->id]);
         RadarDelivery::factory()->for($user)->create(['chat_id' => self::TELEGRAM_ID, 'message_id' => 77]);

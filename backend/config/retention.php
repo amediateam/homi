@@ -60,6 +60,7 @@ return [
         'found_answers' => ['kept' => $whileUser],
         'radars' => ['kept' => $whileUser],
         'user_attributions' => ['kept' => 'The user\'s own record of where they came to the bot from; the erasure (config/erasure.php) removes it.'],
+        'bot_listing_messages' => ['kept' => 'Needed to edit delivered copies of a card when its listing is withdrawn; the erasure removes a user\'s rows, and WP-70 sets the window.'],
         'radar_hide_rules' => ['kept' => 'Kept with its radar: deleted with it (foreign key, cascade).'],
 
         // Audit and aggregates without a user link.

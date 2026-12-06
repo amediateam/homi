@@ -2,6 +2,8 @@
 
 namespace Tests\Support\Bot;
 
+use App\Models\Favorite;
+use App\Models\User;
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Rendering\BotFormat;
@@ -131,6 +133,15 @@ final class Conversation
         return $this->post($this->factory->photo());
     }
 
+    /** Saves the listing as a favourite of the current user (WP-53), as the Mini App would; posts nothing. */
+    public function favourite(int $number): self
+    {
+        $user = User::query()->where('telegram_user_id', $this->userId)->firstOrFail();
+        Favorite::query()->insert(['user_id' => $user->id, 'listing_number' => $number, 'created_at' => now()]);
+
+        return $this;
+    }
+
     public function chatMember(string $status): self
     {
         return $this->post($this->factory->myChatMember($status));
@@ -172,6 +183,21 @@ final class Conversation
     {
         $params = $this->next('sendMessage');
         $this->assertText($text, $params['text'] ?? null, false);
+        $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+
+        return $this;
+    }
+
+    /**
+     * A card sent with its cover (WP-53): `sendPhoto` whose caption's first line is the text (the card's lines below it
+     * are the renderer's tests' business) and whose keyboard is the one given.
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $firstLine
+     */
+    public function expectPhoto(string|array $firstLine, ?array $keyboard = null): self
+    {
+        $params = $this->next('sendPhoto');
+        $this->assertText($firstLine, explode("\n", (string) ($params['caption'] ?? ''))[0], false);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
 
         return $this;
@@ -259,7 +285,8 @@ final class Conversation
     }
 
     /**
-     * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `show_alert`, `sticker`, `emoji`.
+     * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `show_alert`, `sticker`, `emoji`
+     * (`sendPhoto`: `text` is the caption's first line).
      *
      * @param  array<string, mixed>  $out
      */
@@ -270,6 +297,7 @@ final class Conversation
 
         return match ($out['call'] ?? null) {
             'sendMessage' => $this->expectNew($text, $keyboard),
+            'sendPhoto' => $this->expectPhoto($text, $keyboard),
             'editMessageText' => $this->expectEdit($text, $keyboard),
             'editMessageReplyMarkup' => $this->expectKeyboardRemoved(),
             'answerCallbackQuery' => match (true) {
@@ -347,9 +375,9 @@ final class Conversation
     {
         $keyboard = fn (): array => is_array($params['reply_markup']['inline_keyboard'] ?? null) ? $params['reply_markup']['inline_keyboard'] : [];
 
-        if ($method === 'sendMessage') {
+        if ($method === 'sendMessage' || $method === 'sendPhoto') {
             $result = $this->api->result($index);
-            $this->messages[(int) ($result['message_id'] ?? 0)] = ['text' => (string) ($params['text'] ?? ''), 'keyboard' => $keyboard()];
+            $this->messages[(int) ($result['message_id'] ?? 0)] = ['text' => (string) ($params['text'] ?? $params['caption'] ?? ''), 'keyboard' => $keyboard()];
 
             return;
         }
@@ -405,11 +433,11 @@ final class Conversation
     }
 
     /**
-     * A row of an expected keyboard: its labels, or `@languages` — the language buttons other than the conversation's
-     * locale, in the fixed order ru, uz, en (the welcome's third row).
+     * A row of an expected keyboard: its labels (each a key or literal, or `[key, params]`), or `@languages` — the
+     * language buttons other than the conversation's locale, in the fixed order ru, uz, en (the welcome's third row).
      *
-     * @param  list<string>|string  $row
-     * @return list<string>
+     * @param  list<string|array{0: string, 1: array<string, mixed>}>|string  $row
+     * @return list<string|array{0: string, 1: array<string, mixed>}>
      */
     private function row(array|string $row): array
     {
@@ -431,7 +459,7 @@ final class Conversation
 
         $rows = is_array($markup) && is_array($markup['inline_keyboard'] ?? null) ? $markup['inline_keyboard'] : [];
         $labels = array_map(fn (array $row): array => array_map(fn (array $button): string => self::normalise((string) ($button['text'] ?? '')), $row), $rows);
-        $wanted = array_map(fn (array|string $row): array => array_map(fn (string $label): string => $this->render($label, true), $this->row($row)), $expected);
+        $wanted = array_map(fn (array|string $row): array => array_map(fn (string|array $label): string => $this->render($label, true), $this->row($row)), $expected);
 
         Assert::assertSame($wanted, $labels, 'The keyboard differs.');
     }

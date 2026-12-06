@@ -358,7 +358,26 @@
         "bot.city_names.fergana",
         "bot.ping.public",
         "bot.ping.db_error",
-        "bot.help.unavailable"
+        "bot.help.unavailable",
+        "bot.card.body.title_plain",
+        "bot.card.body.price",
+        "bot.card.body.market_below_area",
+        "bot.card.body.market_above",
+        "bot.card.body.market_above_area",
+        "bot.card.body.metro_station",
+        "bot.card.body.area",
+        "bot.card.body.deal.rent_daily",
+        "bot.card.body.deal.sale",
+        "bot.card.deposit.required",
+        "bot.card.deposit.not_required",
+        "bot.card.show_phone",
+        "bot.card.phone",
+        "bot.card.call_link",
+        "bot.card.call_button",
+        "bot.card.phone_unavailable",
+        "bot.fav.row_plain",
+        "bot.fav.prev",
+        "bot.fav.next"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

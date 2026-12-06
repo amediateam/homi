@@ -300,14 +300,21 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
         ],
         'body' => [
             'title' => '🏠 :title · :deal',
+            'title_plain' => '🏠 :title',
             'price_month' => '💰 :price/month',
+            'price' => '💰 :price',
             'market_below' => '📊 :percent% below the usual of the :count nearest in regular buildings (within ~:distance km, ~:median/month)',
             'market_level' => '📊 at the usual level (:area, ~:median/month)',
             'market_level_sqm' => '📊 at the usual level (:area, ~:median/m²/month)',
+            'market_below_area' => '📊 :percent% below the usual (:area, ~:median/month)',
+            'market_above' => '📊 :percent% above the usual of the :count nearest in regular buildings (within ~:distance km, ~:median/month)',
+            'market_above_area' => '📊 :percent% above the usual (:area, ~:median/month)',
             'place' => '📍 :place',
             'place_distance' => '📍 :place · ~:km km to the centre',
             'metro' => '🚇 :station · ~:km km to the centre',
+            'metro_station' => '🚇 :station',
             'facts' => '🏢 :area m² · floor :floor/:floors',
+            'area' => '🏢 :area m²',
             'repair' => '🛠 :repair',
             'terms' => '👨‍👩‍👧 :terms',
             'summary' => '📝 From the listing: :summary',
@@ -317,6 +324,8 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
             'ago_hours' => ':n h ago',
             'deal' => [
                 'rent_long' => 'rent',
+                'rent_daily' => 'daily rent',
+                'sale' => 'sale',
             ],
         ],
         'venue' => [
@@ -335,6 +344,15 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
             'removed' => 'Removed from favorites',
         ],
         'photos_unavailable' => 'Photos are no longer available',
+        'deposit' => [
+            'required' => '🔐 deposit',
+            'not_required' => '🔐 no deposit',
+        ],
+        'show_phone' => '📞 Show number',
+        'phone' => '📞 :phone',
+        'call_link' => 'You can call through the link:',
+        'call_button' => '📞 Call',
+        'phone_unavailable' => 'The number is not available right now',
         'hide' => [
             'prompt' => 'What to hide?',
             'saved' => 'Hidden. Remove the rule — /subs → radar → “Show hidden”',
@@ -440,7 +458,10 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
         'empty' => 'Favorites are empty. Tap “⭐ To favorites” under a card — it will appear here.',
         'title' => '⭐ Favorites (:n)',
         'row' => ':i. :title · :channel',
+        'row_plain' => ':i. :title',
         'footer' => 'Tap a listing to open its card again.',
+        'prev' => '◀️',
+        'next' => '▶️',
     ],
 
     'settings' => [

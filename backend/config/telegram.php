@@ -167,4 +167,12 @@ return [
         ];
     })(env('TELEGRAM_STICKER_SET')),
 
+    // Listing photos of the bot's cards (WP-53, "Photos"). `upload` false (staging, production): Telegram is handed the
+    // HOMI media address and fetches it itself. True (local machines, tests, CI, where Telegram cannot reach `*.homi.loc`):
+    // the backend reads the bytes from the same address and uploads them. From TELEGRAM_MEDIA_UPLOAD; anything but a
+    // true boolean word means false.
+    'media' => [
+        'upload' => filter_var(env('TELEGRAM_MEDIA_UPLOAD', false), FILTER_VALIDATE_BOOL),
+    ],
+
 ];

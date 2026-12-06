@@ -304,14 +304,21 @@ return [
         ],
         'body' => [
             'title' => '🏠 :title · :deal',
+            'title_plain' => '🏠 :title',
             'price_month' => '💰 :price/мес',
+            'price' => '💰 :price',
             'market_below' => '📊 на :percent% ниже обычного у :count ближайших в обычных домах (до ~:distance км, ~:median/мес)',
             'market_level' => '📊 на уровне обычного (:area, ~:median/мес)',
             'market_level_sqm' => '📊 на уровне обычного (:area, ~:median/м²/мес)',
+            'market_below_area' => '📊 на :percent% ниже обычного (:area, ~:median/мес)',
+            'market_above' => '📊 на :percent% выше обычного у :count ближайших в обычных домах (до ~:distance км, ~:median/мес)',
+            'market_above_area' => '📊 на :percent% выше обычного (:area, ~:median/мес)',
             'place' => '📍 :place',
             'place_distance' => '📍 :place · ~:km км до центра',
             'metro' => '🚇 :station · ~:km км до центра',
+            'metro_station' => '🚇 :station',
             'facts' => '🏢 :area м² · :floor/:floors этаж',
+            'area' => '🏢 :area м²',
             'repair' => '🛠 :repair',
             'terms' => '👨‍👩‍👧 :terms',
             'summary' => '📝 Из объявления: :summary',
@@ -321,6 +328,8 @@ return [
             'ago_hours' => ':n ч назад',
             'deal' => [
                 'rent_long' => 'аренда',
+                'rent_daily' => 'посуточно',
+                'sale' => 'продажа',
             ],
         ],
         'venue' => [
@@ -339,6 +348,15 @@ return [
             'removed' => 'Убрал из избранного',
         ],
         'photos_unavailable' => 'Фото больше недоступны',
+        'deposit' => [
+            'required' => '🔐 депозит',
+            'not_required' => '🔐 без депозита',
+        ],
+        'show_phone' => '📞 Показать номер',
+        'phone' => '📞 :phone',
+        'call_link' => 'Позвонить можно по ссылке:',
+        'call_button' => '📞 Позвонить',
+        'phone_unavailable' => 'Номер сейчас недоступен',
         'hide' => [
             'prompt' => 'Что скрыть?',
             'saved' => 'Скрыл. Убрать правило — /subs → радар → «Показать скрытое»',
@@ -444,7 +462,10 @@ return [
         'empty' => 'В избранном пусто. Нажмите «⭐ В избранное» под карточкой — она появится здесь.',
         'title' => '⭐ Избранное (:n)',
         'row' => ':i. :title · :channel',
+        'row_plain' => ':i. :title',
         'footer' => 'Нажмите на объявление, чтобы снова открыть карточку.',
+        'prev' => '◀️',
+        'next' => '▶️',
     ],
 
     'settings' => [

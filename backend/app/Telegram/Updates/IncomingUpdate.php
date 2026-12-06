@@ -167,6 +167,12 @@ final class IncomingUpdate
         return ($this->update['my_chat_member']['new_chat_member']['is_member'] ?? null) === true;
     }
 
+    /** Whether the pressed message of a callback is a photo (a card sent with its cover, WP-53). */
+    public function callbackMessageIsPhoto(): bool
+    {
+        return is_array($this->callbackMessage()['photo'] ?? null);
+    }
+
     public function callbackQueryId(): ?string
     {
         $id = $this->callback()['id'] ?? null;

@@ -157,6 +157,25 @@ final readonly class VoteService
     }
 
     /**
+     * The reasons of the user's live votes on the listing (WP-53: the card's «Сдано» state and, with the DEV-010 flag,
+     * the realtor undo), looked for under the pointer's number and every alias given — the same number set
+     * `withdraw()` takes (`ListingResolver::numbersOf()`), so the state shown and the undo agree. In the order of
+     * `ReportReason`, without repeats.
+     *
+     * @param  list<int>  $aliases
+     * @return list<ReportReason>
+     */
+    public function activeReasons(User $user, ListingPointer $pointer, array $aliases = []): array
+    {
+        $stored = $user->listingVotes()->whereIn('listing_number', array_values(array_unique([$pointer->number, ...$aliases])))
+            ->whereNull('withdrawn_at')->distinct()->pluck('reason')
+            ->map(fn (mixed $reason): ?ReportReason => $reason instanceof ReportReason ? $reason : ReportReason::tryFrom((string) $reason))
+            ->all();
+
+        return array_values(array_filter(ReportReason::cases(), fn (ReportReason $reason): bool => in_array($reason, $stored, true)));
+    }
+
+    /**
      * Deletes every vote of the user, withdrawn ones too, and recounts each subject a live one counted towards, once,
      * in `withdraw()`'s ascending order (WP-47's erasure, Q-SEC-016): a mark that loses its majority without the user
      * is removed, with its `unmarked` decision; nothing is marked. Runs inside the caller's transaction, which

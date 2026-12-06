@@ -55,6 +55,7 @@
         <env name="PHONE_HMAC_PEPPER" value="homi-test-phone-pepper-not-a-secret-0123456789"/>
         <!-- The brand layer of WP-51 (`config/brand.php`), synthetic: the Mini App's address and the support contact. -->
         <env name="TELEGRAM_MINIAPP_URL" value="https://app.homi.test/"/>
+        <env name="TELEGRAM_MEDIA_UPLOAD" value="true"/>
         <env name="TELEGRAM_SUPPORT_USERNAME" value="homi_support_test"/>
         <!-- Stub mode of the native methods off, whatever the local .env says for `make e2e`; a test turns it on. -->
         <env name="SOURCES_NATIVE_STUBS" value="false"/>

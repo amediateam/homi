@@ -301,14 +301,21 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         ],
         'body' => [
             'title' => '🏠 :title · :deal',
+            'title_plain' => '🏠 :title',
             'price_month' => '💰 :price/oy',
+            'price' => '💰 :price',
             'market_below' => '📊 oddiy uylardagi :count ta eng yaqin eʼlonning odatdagi narxidan :percent% past (~:distance km gacha, ~:median/oy)',
             'market_level' => '📊 odatdagi darajada (:area, ~:median/oy)',
             'market_level_sqm' => '📊 odatdagi darajada (:area, ~:median/m²/oy)',
+            'market_below_area' => '📊 odatdagi narxdan :percent% past (:area, ~:median/oy)',
+            'market_above' => '📊 oddiy uylardagi :count ta eng yaqin eʼlonning odatdagi narxidan :percent% yuqori (~:distance km gacha, ~:median/oy)',
+            'market_above_area' => '📊 odatdagi narxdan :percent% yuqori (:area, ~:median/oy)',
             'place' => '📍 :place',
             'place_distance' => '📍 :place · markazgacha ~:km km',
             'metro' => '🚇 :station · markazgacha ~:km km',
+            'metro_station' => '🚇 :station',
             'facts' => '🏢 :area m² · :floor/:floors qavat',
+            'area' => '🏢 :area m²',
             'repair' => '🛠 :repair',
             'terms' => '👨‍👩‍👧 :terms',
             'summary' => '📝 Eʼlondan: :summary',
@@ -318,6 +325,8 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
             'ago_hours' => ':n soat oldin',
             'deal' => [
                 'rent_long' => 'ijara',
+                'rent_daily' => 'kunlik ijara',
+                'sale' => 'sotuv',
             ],
         ],
         'venue' => [
@@ -336,6 +345,15 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
             'removed' => 'Saralanganlardan olib tashladim',
         ],
         'photos_unavailable' => 'Rasmlar endi mavjud emas',
+        'deposit' => [
+            'required' => '🔐 depozit',
+            'not_required' => '🔐 depozitsiz',
+        ],
+        'show_phone' => '📞 Raqamni koʻrsatish',
+        'phone' => '📞 :phone',
+        'call_link' => 'Havola orqali qoʻngʻiroq qilish mumkin:',
+        'call_button' => '📞 Qoʻngʻiroq qilish',
+        'phone_unavailable' => 'Raqam hozir mavjud emas',
         'hide' => [
             'prompt' => 'Nimani yashiramiz?',
             'saved' => 'Yashirdim. Qoidani olib tashlash — /subs → radar → «Yashirilganni koʻrsatish»',
@@ -441,7 +459,10 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         'empty' => 'Saralanganlar boʻsh. Kartochka ostidagi «⭐ Saralanganlarga»ni bosing — u shu yerda paydo boʻladi.',
         'title' => '⭐ Saralanganlar (:n)',
         'row' => ':i. :title · :channel',
+        'row_plain' => ':i. :title',
         'footer' => 'Kartochkani yana ochish uchun eʼlonni bosing.',
+        'prev' => '◀️',
+        'next' => '▶️',
     ],
 
     'settings' => [

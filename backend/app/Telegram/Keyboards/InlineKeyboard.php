@@ -15,6 +15,8 @@ use LogicException;
  *   be decoded when it is pressed;
  * - `url()` takes an `https` address on `Html`'s allow-list only (`t.me`, the Mini App's host, the site's host), never
  *   `http`, `tg://` or another host;
+ * - `callLink()` (WP-53, `📞 Позвонить`) takes what `url()` takes, or an `https` address under `/call/` on the call
+ *   page's host (`contacts.call_page_base`, else `app.url`) — the one extension of the allow-list (SEC-REQ-019);
  * - `webApp()` takes the Mini App's own address (`brand.miniapp_url`) or a path under it — the same scheme, host,
  *   port and path, with any query (`MiniAppUrl::listing()`, WP-52) — without a user part, a dot segment, a backslash,
  *   a control character or an encoded dot, slash or percent sign.
@@ -77,6 +79,30 @@ final class InlineKeyboard implements Keyboard
         }
 
         return $this->add($label, ['url' => $url]);
+    }
+
+    public function callLink(string $label, string $url): self
+    {
+        if (! Html::allowed($url) && ! self::onCallPage($url)) {
+            throw new InvalidArgumentException('A call link button takes an https address on the allow-list or the call page only.');
+        }
+
+        return $this->add($label, ['url' => $url]);
+    }
+
+    /** Whether the address is `https` under `/call/` on the call page's host, without a user part or a port. */
+    public static function onCallPage(string $url): bool
+    {
+        $parts = parse_url($url);
+        $path = is_array($parts) ? ($parts['path'] ?? '') : '';
+        $base = config('contacts.call_page_base') ?? config('app.url');
+        $host = is_string($base) && str_starts_with(strtolower($base), 'https://') ? strtolower((string) parse_url($base, PHP_URL_HOST)) : '';
+
+        return is_array($parts) && $host !== ''
+            && strtolower($parts['scheme'] ?? '') === 'https' && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['port'])
+            && strtolower($parts['host'] ?? '') === $host
+            && str_starts_with($path, '/call/')
+            && ! str_contains($path, '..');
     }
 
     public function webApp(string $label, string $url): self

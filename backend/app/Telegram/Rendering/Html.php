@@ -121,6 +121,12 @@ final class Html
         return $out;
     }
 
+    /** The length Telegram counts for the HTML: its visible text after the entities are parsed, in UTF-16 code units. */
+    public static function visibleLength(string $html): int
+    {
+        return array_sum(array_column(self::tokens($html), 1));
+    }
+
     private static function html(string|HtmlString $text): string
     {
         return $text instanceof HtmlString ? $text->toHtml() : self::escape($text);
