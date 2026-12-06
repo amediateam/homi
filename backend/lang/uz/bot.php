@@ -262,6 +262,12 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'soon' => 'Radar tez orada ishga tushadi. Yangi eʼlonlar haqidagi bildirishnomalarni yaqin orada yoqamiz.',
         'open_list' => '📡 Radar',
         'edit_save' => '✅ Saqlash',
+        'title' => [
+            'budget_month' => ':price/oy gacha',
+            'budget_day' => ':price/sutka gacha',
+            'budget_total' => ':price gacha',
+            'more' => '+:n',
+        ],
     ],
 
     'starter' => [
@@ -364,6 +370,8 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         'call_button' => '📞 Qoʻngʻiroq qilish',
         'phone_unavailable' => 'Raqam hozir mavjud emas',
         'daily_limit' => 'Bugungi koʻrish limiti tugadi — ertaga urinib koʻring.',
+        // DEC-127: the daily report cap the Mini App's reports share
+        'report_limit' => 'Bugungi belgilar limiti tugadi — ertaga urinib koʻring.',
         'hide' => [
             'prompt' => 'Nimani yashiramiz?',
             'saved' => 'Yashirdim. Qoidani olib tashlash — /subs → radar → «Yashirilganni koʻrsatish»',
@@ -372,10 +380,18 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
             // spec — Q-BOT-009
             'realtor' => '👤 Shu rieltor',
             'cancel' => '✖️ Bekor qilish',
+            'which_radar' => 'Qaysi radarda yashiray?',
+            'no_radar' => 'Qoidalar radarda saqlanadi. Avval radarni yoqing: /new',
+            // DEV-034 (bot.hide_rules.scope = user)
+            'saved_user' => 'Yashirdim. Qoidani olib tashlash — ilovada: Sozlamalar → Yashirilganlar',
         ],
         'agent' => [
             'voted' => 'Raqamni rieltorniki deb eslab qoldim — uning barcha eʼlonlarida belgilayman',
             'already' => 'Allaqachon belgilangan',
+            // DEV-010 (bot.dev010)
+            'dev010_voted' => 'Rahmat, tekshiramiz',
+            'undo' => '↩️ Rieltor emas',
+            'withdrawn' => 'Belgini olib tashladim',
         ],
         'buttons' => [
             'open_in_app' => '📱 Ilovada ochish',

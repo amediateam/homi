@@ -1,0 +1,75 @@
+{
+    "name": "card-phone",
+    "covers": {
+        "handlers": ["BOT-059"],
+        "buttons": ["BTN-035", "BTN-036", "BTN-037", "BTN-038"],
+        "texts": ["TXT-BOT-044"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "media": true
+    },
+    "steps": [
+        {
+            "in": {
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ],
+                    "caption_contains": ["+998 ** *** ** 67"],
+                    "caption_excludes": ["000 00 67"]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.card.show_phone"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": [
+                        "bot.card.phone",
+                        {
+                            "phone": "+998 00 000-00-67"
+                        }
+                    ],
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

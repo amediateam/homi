@@ -179,7 +179,7 @@ DEC-112 on 2026-11-28, asked by WP-44, and DEC-113 the same day, asked by WP-45
 releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` (`decisions/2026-12-03-developer-answers.md`), and DEC-121 …
 DEC-124 the same day, asked by the intake of legacy landing releases `1f7feec3b575` … `d82e3a08283c`
 (`decisions/2026-12-03-landing-answers.md`); DEC-125 on 2026-12-04, asked by WP-85
-(`decisions/2026-12-04-developer-answers.md`); DEC-126 on 2026-12-06, asked by WP-53
+(`decisions/2026-12-04-developer-answers.md`); DEC-126 and DEC-127 on 2026-12-06, asked by WP-53
 (`decisions/2026-12-06-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
@@ -280,6 +280,7 @@ DEC-124 the same day, asked by the intake of legacy landing releases `1f7feec3b5
 | DEC-124 | The figures of the block «Хозяевам» (2026-12-03) | As legacy has them, fixed in the landing's catalogue: «×11» (calls to owners' flats against realtors' flats in the app) and «40 %» (rental radars set to «без риелторов»). They are kvadro's measurements, not HOMI's, and the block says nothing of where they come from. «Цифры legacy как есть» (not the recommended option, which showed the block without figures) | Product owner: replace them with HOMI's own once HOMI has the data | `03b` LND-071; WP-61 |
 | DEC-125 | What an erasure does with a seeker's request blocks (2026-12-04) | Both survive: `erasure_requests` keeps `requests_blocked_at` and how many owners marked the subject a realtor or late within the warning's window (`seeker_marks`, a number, no owner, at most 50; it counts for 30 days after the erasure and is cleared then), and the ledger's copy keeps both; a later first sign-in of the same Telegram account gets a `request_blocks` row back until `requests:unblock`, and the several-owners warning counts the carried marks. «Блок оператора и отметки» (not the recommended option, which kept the operator's block only) | — | WP-85, WP-47 |
 | DEC-126 | Whether the bot's card opens count toward the daily cap (2026-12-06) | Yes: a full card the user opens by a press in the bot (`ln` from the radar list or `/fav`) counts toward the cap of DEC-104 shared with the Mini App, the same listing once a day in either place; past the cap the bot answers `bot.card.daily_limit`. Radar deliveries (WP-57), the hand-off preview of WP-52 and the `/fav` list do not count. «Общий лимит (Рекомендуется)» | — | WP-53 |
+| DEC-127 | Whether the bot's rented and realtor marks count toward the daily report cap (2026-12-06) | Yes: `rt:1` and `ag:1` in the bot count toward the per-day cap of the Mini App's `v1-reports` (30 a day), shared by both; past it no mark is written and the bot answers `bot.card.report_limit`; withdrawing a mark is free. «Общий лимит (Рекомендуется)» | — | WP-53 |
 
 ### 8.2 Questions
 

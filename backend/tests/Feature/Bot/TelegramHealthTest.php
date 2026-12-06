@@ -115,6 +115,7 @@ it('fails the username check when getMe names another bot', function (): void {
 });
 
 it('fails on a new webhook error once, then passes while the error stays the same', function (): void {
+    $this->freezeTime();
     [$first] = healthCommand();
 
     $this->api->answer('getWebhookInfo', webhookInfo(['last_error_date' => now()->subMinutes(2)->getTimestamp(), 'last_error_message' => 'Wrong response from the webhook: 500 Internal Server Error']));

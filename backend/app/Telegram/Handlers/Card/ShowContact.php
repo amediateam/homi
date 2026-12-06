@@ -41,7 +41,7 @@ final readonly class ShowContact implements CardOperation
 
     public function __construct(private ContactService $contacts) {}
 
-    public function run(BotContext $ctx, ListingCardData $card): array
+    public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
         if (! $card->hasPhone) {
             return StaleCallbackHandler::replies($ctx->locale);

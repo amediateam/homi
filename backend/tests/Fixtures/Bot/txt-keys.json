@@ -387,7 +387,18 @@
         "bot.card.body.unit_sqm",
         "bot.card.body.source_plain",
         "bot.card.body.source_more_plain",
-        "bot.card.daily_limit"
+        "bot.card.daily_limit",
+        "bot.card.report_limit",
+        "bot.card.hide.which_radar",
+        "bot.card.hide.no_radar",
+        "bot.card.hide.saved_user",
+        "bot.card.agent.dev010_voted",
+        "bot.card.agent.undo",
+        "bot.card.agent.withdrawn",
+        "bot.radar.title.budget_month",
+        "bot.radar.title.budget_day",
+        "bot.radar.title.budget_total",
+        "bot.radar.title.more"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

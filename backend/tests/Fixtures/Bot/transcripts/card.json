@@ -1,0 +1,112 @@
+{
+    "name": "card",
+    "covers": {
+        "handlers": ["BOT-059"],
+        "buttons": [
+            "BTN-035",
+            "BTN-036",
+            "BTN-037",
+            "BTN-038",
+            "BTN-039",
+            "BTN-041",
+            "BTN-042",
+            "BTN-044"
+        ],
+        "texts": ["TXT-BOT-044"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "media": true
+    },
+    "steps": [
+        {
+            "in": {
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "8"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "card_source": "legacy"
+            }
+        },
+        {
+            "in": {
+                "press_data": "k1:ln:255t:n"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": [
+                        "bot.card.body.title",
+                        {
+                            "title": {
+                                "b": "2-комн. квартира"
+                            },
+                            "deal": {
+                                "key": "bot.card.body.deal.rent_long"
+                            }
+                        }
+                    ],
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            [
+                                "bot.card.buttons.more_photos",
+                                {
+                                    "n": "2"
+                                }
+                            ]
+                        ],
+                        ["bot.card.buttons.fav_add", "bot.card.buttons.agent"],
+                        [
+                            "bot.card.buttons.rented",
+                            "bot.card.buttons.hide_similar"
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        }
+    ]
+}

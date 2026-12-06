@@ -20,7 +20,7 @@ final readonly class ShowOnMap implements CardOperation
 {
     public function __construct(private CardSender $sender) {}
 
-    public function run(BotContext $ctx, ListingCardData $card): array
+    public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
         if (! $card->hasPoint()) {
             $this->sender->rerender($ctx, $card);

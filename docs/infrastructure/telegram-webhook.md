@@ -356,9 +356,9 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `nw` | `k1:nw` (start a wizard) | WP-52 with `InterimHandler`, then WP-54 |
 | `wz` | `k1:wz:<sid>:<op>[:<value>]`; operations `s1:<rl, rd or sl>`, `s2:<object>`, `s3:<1, 2, 3, 4p, 12, 23 or any>`, `ct:<city>`, `zn:<center, near_center or metro>`, `ds:<district>`, `wc`, `dn`, `s5:<amount or any>`, `bm`, `am`, `s6:<any, na or ow>`, `s7:<fa, me, wo or any>`, `s8:<nf, al or any>`, `bk`, `cx`, `ed:<step>`, `rx:<code>`, `sv` | WP-54; WP-55 in edit mode |
 | `tp` | `k1:tp:<radar>:<in or dg>` (first-radar tip) | WP-54 |
-| `ln` | `k1:ln:<listing number>:<f, s or n>[:<radar>]` | WP-53; WP-54, WP-57 |
-| `fl` | `k1:fl:<page>` (`/fav` paging) | WP-53 |
-| `cd` | `k1:cd:<listing number>:<op>[:<value>]`; operations `map`, `ph`, `fv:<1 or 0>`, `rt:<1 or 0>`, `ag:<1 or 0>`, `hs`, `hc[:<radar>]`, `hd[:<radar>]`, `ha[:<radar>]`, `hx`, `ct` | WP-53 |
+| `ln` | `k1:ln:<listing number>:<f, s or n>[:<radar>]` — send a card (`OpenListingByNumber`): `f` from the `/fav` list, `s` from a starter list (only `s` may carry the radar), `n` the number button | WP-53; WP-54, WP-57 |
+| `fl` | `k1:fl:<page>` (`/fav` paging, page from 1 in base 36; `FavCommand`, which edits the same message) | WP-53 |
+| `cd` | `k1:cd:<listing number>:<op>[:<value>]` (`CardCallback`); operations `map`, `ph`, `ct` (no value), `fv:<1 or 0>` and `rt:<1 or 0>` (the state the press sets), `ag:1` (`ag:0` only while `bot.dev010` is on), `hs`, `hx` (submenu, cancel), `hc[:<radar>]`, `hd[:<radar>]`, `ha[:<radar>]` (a hide rule; the radar, an upper-case ULID, once the radar choice named it). Any other operation or value is outdated; the channel, district and author are read from `listing_refs`, never from the data | WP-53 |
 | `sb` | `k1:sb:<radar or 0>:<op>[:<value>]`; operations `ls`, `op`, `ps`, `on`, `dg`, `in`, `ra`, `ray`, `hr`, `rr:<rule>`, `ed`, `dl`, `dly`, `dln` | WP-55 |
 | `fp` | `k1:fp:<p or d>:<hm, el, se or st>`, `k1:fp:w:<tg, ol, si, ag, fr, st or ot>` | WP-55 |
 | `st` | `k1:st:<q, d, c or n>:<value>` | WP-56 |

@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\Config;
  * - `card()`: `Default` — `[📱 app][📍 map]` / `[🔗 original][📷 N photos]` / `[⭐ or ★][Это риелтор]` / `[Уже сдано]
  *   [Скрыть похожие]` / `[📞 Показать номер]`; `Rented` — rows 1 and 2, `[⭐ or ★][↩️ Не сдано]`, the phone row;
  *   `Withdrawn` — none. The map button needs coordinates, the original button a channel and post, the photo button
- *   deliverable photos, the phone button `hasPhone`; `Это риелтор` stands while `bot.dev010` is off. Rows 3 and 4 (and
- *   the rented variant's third row) are shown only while `bot.card.actions` is on: part A of WP-53 ships them off.
+ *   deliverable photos, the phone button `hasPhone`; `Это риелтор` stands on every card while `bot.dev010` is off; with
+ *   it on (DEV-010) only where `agentShown()`, and as `↩️ Не риелтор` (`ag:0`) once the viewer voted. Rows 3 and 4
+ *   (and the rented variant's third row) stand while `bot.card.actions` is on, the default: a production kill switch.
  * - `hideSubmenu()`: channel, district (when known), realtor (when the caller allows it), cancel — one per row.
  * - `radarChoice()`: one row per radar, titles given by the caller, then cancel.
  */
@@ -63,6 +64,8 @@ final class ListingCardKeyboard
             } else {
                 if (! Config::boolean('bot.dev010', false)) {
                     $keyboard->callback(self::label('agent', $locale), self::data($card->number, 'ag', '1'));
+                } elseif (self::agentShown($card)) {
+                    $keyboard->callback($card->agentVotedByViewer ? BotText::plain('card.agent.undo', [], $locale) : self::label('agent', $locale), self::data($card->number, 'ag', $card->agentVotedByViewer ? '0' : '1'));
                 }
 
                 $keyboard->row()
@@ -78,6 +81,16 @@ final class ListingCardKeyboard
         }
 
         return $keyboard->isEmpty() ? null : $keyboard;
+    }
+
+    /**
+     * Whether `Это риелтор` stands on the card while `bot.dev010` is on (DEV-010): hidden where `isOwner` is `false` or
+     * `ownerVerified` is `true`. The exception for a HOMI owner listing's card (`origin: native`, which keeps it, DEC-86)
+     * is WP-89's, which builds those cards.
+     */
+    public static function agentShown(ListingCardData $card): bool
+    {
+        return $card->isOwner !== false && ! $card->ownerVerified;
     }
 
     public static function hideSubmenu(ListingCardData $card, bool $realtor): InlineKeyboard

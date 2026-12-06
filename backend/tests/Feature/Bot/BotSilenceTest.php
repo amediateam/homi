@@ -57,7 +57,7 @@ it('sends nothing for an update WP-52 leaves silent', function (): void {
         ->and(User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID + 5)->exists())->toBeFalse();
 });
 
-it('answers a button part A does not own with the outdated alert or silently, and sends no message', function (): void {
+it('answers a button the bot does not own with the outdated alert or silently, and sends no message', function (): void {
     $api = FakeBotApi::install();
     $factory = new UpdateFactory(800_000_001);
     $store = ConversationStore::for(app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID, 'ru', false, false)->id);
@@ -68,7 +68,7 @@ it('answers a button part A does not own with the outdated alert or silently, an
         'current wizard' => [$factory->callback("k1:wz:{$current}:s3:any", 1002), true],
         'another version' => [$factory->callback('k2:nw', 1003), true],
         'too long' => [$factory->callback(str_repeat('k', 65), 1004), true],
-        'an unknown action' => [$factory->callback('k1:cd:256s:fv:1', 1005), true],
+        'an unknown operation' => [$factory->callback('k1:cd:256s:zz:1', 1005), true],
         'garbage' => [$factory->callback('garbage', 1006), true],
         'an inline message' => [$factory->inlineCallback(), false],
     ];

@@ -28,10 +28,10 @@ it('has the welcome counters and the attribution bound of the specification', fu
         ->and($bot['attribution'])->toBe(['max_rows' => 100]);
 });
 
-it('has the card keys of WP-53 part A: actions off, the radar scope, twenty favourites a page, a 30-second album lock', function (): void {
+it('has the card keys of WP-53: the radar scope, twenty favourites a page, a 30-second album lock, the card actions on', function (): void {
     $bot = require config_path('bot.php');
 
-    expect($bot['card'])->toBe(['album_lock_seconds' => 30, 'actions' => false])
+    expect($bot['card'])->toBe(['album_lock_seconds' => 30, 'actions' => true])
         ->and($bot['hide_rules'])->toBe(['scope' => 'radar'])
         ->and($bot['fav'])->toBe(['page_size' => 20]);
 });

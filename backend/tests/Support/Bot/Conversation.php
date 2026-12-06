@@ -4,6 +4,9 @@ namespace Tests\Support\Bot;
 
 use App\Models\Favorite;
 use App\Models\User;
+use App\Services\Delivery\CardPhotoSource;
+use App\Services\Sources\Data\ListingDetails;
+use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Rendering\BotFormat;
@@ -13,6 +16,8 @@ use App\Telegram\Rendering\CityNames;
 use App\Telegram\Rendering\Html;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Assert;
+use Tests\Support\FakeListingSource;
+use Tests\Support\ListingArrays;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -48,7 +53,7 @@ final class Conversation
     /** Index of the next call of `FakeBotApi::calls()` to consume. */
     private int $cursor = 0;
 
-    /** @var array<int, array{text: string, keyboard: list<list<array<string, mixed>>>}> the bot's messages by id, in sent order */
+    /** @var array<int, array{text: string, keyboard: list<list<array<string, mixed>>>, photo: bool}> the bot's messages by id, in sent order */
     private array $messages = [];
 
     private ?int $pressed = null;
@@ -84,8 +89,12 @@ final class Conversation
         return $this->post($this->factory->text($text));
     }
 
-    /** Presses the button with this label in the last message of the bot that has a keyboard. */
-    public function press(string $label): self
+    /**
+     * Presses the button with this label in the last message of the bot that has a keyboard.
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $label
+     */
+    public function press(string|array $label): self
     {
         $withKeyboard = array_filter($this->messages, fn (array $message): bool => $message['keyboard'] !== []);
         Assert::assertNotSame([], $withKeyboard, 'No message of the bot has a keyboard to press.');
@@ -93,8 +102,12 @@ final class Conversation
         return $this->pressIn((int) array_key_last($withKeyboard), $label);
     }
 
-    /** Presses the button with this label in the bot's message at this index (0 = the first one it sent). */
-    public function pressOn(int $messageIndex, string $label): self
+    /**
+     * Presses the button with this label in the bot's message at this index (0 = the first one it sent).
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $label
+     */
+    public function pressOn(int $messageIndex, string|array $label): self
     {
         $ids = array_keys($this->messages);
         Assert::assertArrayHasKey($messageIndex, $ids, "The bot sent no message at index {$messageIndex}.");
@@ -138,6 +151,35 @@ final class Conversation
     {
         $user = User::query()->where('telegram_user_id', $this->userId)->firstOrFail();
         Favorite::query()->insert(['user_id' => $user->id, 'listing_number' => $number, 'created_at' => now()]);
+
+        return $this;
+    }
+
+    /** Flags the listing's photos as gone (WP-53, LB-BOT-006), as a refused cover would; posts nothing. */
+    public function photosGone(int $number): self
+    {
+        CardPhotoSource::markPhotosGone($number);
+
+        return $this;
+    }
+
+    /**
+     * Answers the listing cards from another driver from now on (WP-53): `legacy` puts `source.listings.card` on the
+     * legacy driver, answered by a fake with the shape of `ListingArrays::details()` and its photos on the test media
+     * host, so the card carries no demo marker; posts nothing.
+     */
+    public function cardSource(string $driver): self
+    {
+        Assert::assertSame('legacy', $driver, 'Only the legacy card source can be chosen.');
+        $features = config('sources.features');
+        $features['source.listings.card']['default'] = ['*' => 'legacy'];
+        config(['sources.features' => $features]);
+        $fake = new FakeListingSource;
+        $fake->details = static fn (int $number): ListingDetails => ListingDetails::fromArray(ListingArrays::details([
+            'number' => $number,
+            'photos' => ['preview' => [], 'count' => 2, 'cover' => null, 'items' => [CardFixtures::MEDIA.'/legacy/'.$number.'/1.jpg', CardFixtures::MEDIA.'/legacy/'.$number.'/2.jpg']],
+        ]));
+        app()->instance(LegacyListingSource::class, $fake);
 
         return $this;
     }
@@ -193,12 +235,83 @@ final class Conversation
      * are the renderer's tests' business) and whose keyboard is the one given.
      *
      * @param  string|array{0: string, 1: array<string, mixed>}  $firstLine
+     * @param  list<string|array<array-key, mixed>>  $contains  texts (keys or literals) the whole caption holds
+     * @param  list<string|array<array-key, mixed>>  $excludes  texts it must not hold
      */
-    public function expectPhoto(string|array $firstLine, ?array $keyboard = null): self
+    public function expectPhoto(string|array $firstLine, ?array $keyboard = null, array $contains = [], array $excludes = []): self
     {
         $params = $this->next('sendPhoto');
-        $this->assertText($firstLine, explode("\n", (string) ($params['caption'] ?? ''))[0], false);
+        $caption = (string) ($params['caption'] ?? '');
+        $this->assertText($firstLine, explode("\n", $caption)[0], false);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+
+        $this->assertCaptionHolds($caption, $contains, $excludes);
+
+        return $this;
+    }
+
+    /**
+     * The re-render of a pressed photo copy (WP-53): `editMessageCaption` of that message whose caption's first line is
+     * the text, with the keyboard given.
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $firstLine
+     * @param  list<string|array<array-key, mixed>>  $contains  texts (keys or literals) the whole caption holds
+     * @param  list<string|array<array-key, mixed>>  $excludes  texts it must not hold
+     */
+    public function expectCaptionEdit(string|array $firstLine, ?array $keyboard = null, array $contains = [], array $excludes = []): self
+    {
+        $params = $this->next('editMessageCaption');
+        Assert::assertSame($this->pressed, $params['message_id'] ?? null, 'The caption of another message was edited.');
+        $caption = (string) ($params['caption'] ?? '');
+        $this->assertText($firstLine, explode("\n", $caption)[0], false);
+        $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+        $this->assertCaptionHolds($caption, $contains, $excludes);
+
+        return $this;
+    }
+
+    /**
+     * @param  list<string|array<array-key, mixed>>  $contains
+     * @param  list<string|array<array-key, mixed>>  $excludes
+     */
+    private function assertCaptionHolds(string $caption, array $contains, array $excludes): void
+    {
+        $caption = self::normalise($caption);
+
+        foreach ($contains as $text) {
+            Assert::assertStringContainsString($this->render($text, false), $caption, 'The caption lacks a text it should hold.');
+        }
+
+        foreach ($excludes as $text) {
+            Assert::assertStringNotContainsString($this->render($text, false), $caption, 'The caption holds a text it must not.');
+        }
+    }
+
+    /** The keyboard of the pressed message replaced by the one given (WP-53: the submenus and their restore). */
+    public function expectKeyboardEdit(array $keyboard): self
+    {
+        $params = $this->next('editMessageReplyMarkup');
+        Assert::assertSame($this->pressed, $params['message_id'] ?? null, 'The keyboard of another message was edited.');
+        $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+
+        return $this;
+    }
+
+    /** A venue replying to the pressed message (WP-53, `📍 На карте`). */
+    public function expectVenue(): self
+    {
+        $params = $this->next('sendVenue');
+        Assert::assertSame($this->pressed, $params['reply_parameters']['message_id'] ?? null, 'The venue does not reply to the card.');
+
+        return $this;
+    }
+
+    /** An album of this many photos replying to the pressed message (WP-53, `📷 Ещё N фото`). */
+    public function expectAlbum(int $count): self
+    {
+        $params = $this->next('sendMediaGroup');
+        Assert::assertCount($count, is_array($params['media'] ?? null) ? $params['media'] : [], 'The album has another number of photos.');
+        Assert::assertSame($this->pressed, $params['reply_parameters']['message_id'] ?? null, 'The album does not reply to the card.');
 
         return $this;
     }
@@ -286,7 +399,9 @@ final class Conversation
 
     /**
      * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `show_alert`, `sticker`, `emoji`
-     * (`sendPhoto`: `text` is the caption's first line).
+     * (`sendPhoto` and `editMessageCaption`: `text` is the caption's first line; both may add `caption_contains` and
+     * `caption_excludes`, lists of texts — keys or literals; `editMessageReplyMarkup` with a keyboard is a new keyboard, without one
+     * the keyboard removed; `sendMediaGroup` takes `count`).
      *
      * @param  array<string, mixed>  $out
      */
@@ -297,9 +412,12 @@ final class Conversation
 
         return match ($out['call'] ?? null) {
             'sendMessage' => $this->expectNew($text, $keyboard),
-            'sendPhoto' => $this->expectPhoto($text, $keyboard),
+            'sendPhoto' => $this->expectPhoto($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageText' => $this->expectEdit($text, $keyboard),
-            'editMessageReplyMarkup' => $this->expectKeyboardRemoved(),
+            'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
+            'editMessageReplyMarkup' => is_array($keyboard) && $keyboard !== [] ? $this->expectKeyboardEdit($keyboard) : $this->expectKeyboardRemoved(),
+            'sendVenue' => $this->expectVenue(),
+            'sendMediaGroup' => $this->expectAlbum((int) ($out['count'] ?? 0)),
             'answerCallbackQuery' => match (true) {
                 $text === null => $this->expectSilent(),
                 ($out['show_alert'] ?? false) === true => $this->expectAlert($text),
@@ -314,7 +432,8 @@ final class Conversation
 
     // Internals.
 
-    private function pressIn(int $messageId, string $label): self
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $label */
+    private function pressIn(int $messageId, string|array $label): self
     {
         $wanted = $this->render($label, true);
 
@@ -333,6 +452,12 @@ final class Conversation
     {
         $this->pressed = $messageId;
         $update = $this->factory->callback($data, $messageId);
+
+        if ($this->messages[$messageId]['photo'] ?? false) {
+            unset($update['callback_query']['message']['text']);
+            $update['callback_query']['message']['photo'] = [['file_id' => 'photo-'.$messageId, 'file_unique_id' => 'u'.$messageId, 'width' => 800, 'height' => 600]];
+            $update['callback_query']['message']['caption'] = $this->messages[$messageId]['text'];
+        }
         $this->query = (string) $update['callback_query']['id'];
         $this->post($update);
 
@@ -377,17 +502,22 @@ final class Conversation
 
         if ($method === 'sendMessage' || $method === 'sendPhoto') {
             $result = $this->api->result($index);
-            $this->messages[(int) ($result['message_id'] ?? 0)] = ['text' => (string) ($params['text'] ?? $params['caption'] ?? ''), 'keyboard' => $keyboard()];
+            $this->messages[(int) ($result['message_id'] ?? 0)] = ['text' => (string) ($params['text'] ?? $params['caption'] ?? ''), 'keyboard' => $keyboard(), 'photo' => $method === 'sendPhoto'];
 
             return;
         }
 
-        if (in_array($method, ['editMessageText', 'editMessageReplyMarkup'], true)) {
+        if (in_array($method, ['editMessageText', 'editMessageCaption', 'editMessageReplyMarkup'], true)) {
             $id = (int) ($params['message_id'] ?? 0);
             Assert::assertTrue(isset($this->messages[$id]) || $id === $this->pressed, "An edit targets the message {$id}, which the bot did not send in this conversation.");
             $this->messages[$id] = [
-                'text' => $method === 'editMessageText' ? (string) ($params['text'] ?? '') : ($this->messages[$id]['text'] ?? ''),
+                'text' => match ($method) {
+                    'editMessageText' => (string) ($params['text'] ?? ''),
+                    'editMessageCaption' => (string) ($params['caption'] ?? ''),
+                    default => $this->messages[$id]['text'] ?? '',
+                },
                 'keyboard' => $keyboard(),
+                'photo' => $this->messages[$id]['photo'] ?? false,
             ];
         }
     }
@@ -465,14 +595,22 @@ final class Conversation
     }
 
     /**
-     * A text of an expectation: a key or literal, `[key, params]`, or `{parts: [...]}` — parts joined by line breaks, each
+     * A text of an expectation: a key or literal, `[key, params]`, `{by_locale: {ru, uz, en}}` (a literal per locale: a
+     * text the spec words outside the catalogue, such as a radar title), or `{parts: [...]}` — parts joined by line breaks, each
      * one of those or `{b: part}` (bold). A parameter is a literal or `{b: value}`, `{number: n}` (`BotFormat::number()`
-     * in the conversation's locale) or `{city_names: [codes]}` (the catalogue names, comma-separated).
+     * in the conversation's locale), `{city_names: [codes]}` (the catalogue names, comma-separated) or `{key: text}` (a
+     * key rendered in the conversation's locale).
      *
      * @param  string|array<array-key, mixed>  $text
      */
     private function render(string|array $text, bool $plain): string
     {
+        if (is_array($text) && is_array($text['by_locale'] ?? null)) {
+            $literal = $text['by_locale'][$this->locale] ?? Assert::fail("The text has no wording in {$this->locale}.");
+
+            return self::normalise((string) $literal);
+        }
+
         if (is_array($text) && is_array($text['parts'] ?? null)) {
             return self::normalise(implode("\n", array_map(fn (mixed $part): string => $this->part($part, $plain), $text['parts'])));
         }
@@ -507,6 +645,7 @@ final class Conversation
     {
         return match (true) {
             is_array($value) && array_key_exists('b', $value) => Html::bold((string) $this->param($value['b'])),
+            is_array($value) && is_string($value['key'] ?? null) => $this->render($value['key'], true),
             is_array($value) && is_int($value['number'] ?? null) => BotFormat::number($value['number'], $this->locale),
             is_array($value) && is_array($value['city_names'] ?? null) => implode(', ', array_map(fn (string $code): string => CityNames::name($code, $code, $this->locale), $value['city_names'])),
             default => $value,

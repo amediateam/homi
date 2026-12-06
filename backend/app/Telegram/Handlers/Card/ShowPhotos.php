@@ -33,7 +33,7 @@ final readonly class ShowPhotos implements CardOperation
 
     public function __construct(private CardSender $sender, private ListingCardRenderer $renderer) {}
 
-    public function run(BotContext $ctx, ListingCardData $card): array
+    public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
         if ($card->photos === [] || CardPhotoSource::photosGone($card->number)) {
             return $this->gone($ctx, $card);
