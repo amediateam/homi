@@ -760,8 +760,9 @@ Steps 9–12, after a security review, a specification review and one fix round.
   marks). Past the cap: toast `card.report_limit`, no vote. A repeat answered «Уже отмечено» and every withdrawal are
   free. As in the API, the check and the count are not one atomic step.
 - **Redraws need a delivered copy (`CardCopyGate`).** A press that redraws the full card (`fv`, `rt`, `ag` with
-  `bot.dev010` on, any press on a withdrawn listing) needs a `bot_listing_messages` row for this user, chat, message
-  and number. Without one the redraw counts as a card open (DEC-126), once per ledger row; past the cap the toast is
+  `bot.dev010` on, `map` on a listing that lost its point, any press on a withdrawn listing) needs a
+  `bot_listing_messages` row for this user, chat, message and number (the number pressed or the one the source
+  answers, for a merged listing). Without one the redraw counts as a card open (DEC-126), once per ledger row; past the cap the toast is
   `card.daily_limit`, with no redraw and no write. Message ids are nulled after 30 days, so a press on an older copy
   counts as an open. Hide presses change only the keyboard and are not gated.
 - **Answers.** The toast of `fv`, `rt` and `ag` comes after the re-render through `CardSender::rerender` (part A
@@ -779,7 +780,13 @@ Steps 9–12, after a security review, a specification review and one fix round.
   A rule whose target `listing_refs` does not hold answers silently with one log line.
 - **Kill switch.** `bot.card.actions` stays, `true`: off, rows 3–4 are not drawn and their presses are outdated
   buttons.
-- **Personal data.** Telescope drops the queries on `radar_hide_rules` and `listing_votes` (author keys).
+- **Personal data.** Telescope drops the queries on `radar_hide_rules`, `listing_votes`, `author_marks` and
+  `blocked_authors` (author keys).
+- **Known edges (low, left as they are).** The open of an ungated redraw is counted before `MarkRented` or
+  `VoteRealtor` may still refuse (report cap, newer press), so such a press can cost an open with nothing drawn. The
+  report quota is counted before the vote is written: a crash between the two counts the retry again. With
+  `bot.card.actions` off, a press of rows 3–4 takes the outdated path, which removes the whole keyboard of that copy;
+  the key is a literal in `config/bot.php`, so turning it off takes a deploy.
 - **Tests.** Transcripts `card.json`, `card-phone.json`, `card-map-photos.json`, `card-favourite-rented.json`,
   `card-realtor.json`, `card-hide-similar.json` (caption edits checked with `caption_contains` and
   `caption_excludes`, an older copy's press with `press_on`, radar titles per locale with `by_locale`).
