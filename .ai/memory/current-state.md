@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-06 (WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -307,6 +307,21 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   counts as an open (`CardCopyGate`); `rt:1`/`ag:1` count toward the Mini App's `v1-reports` day bucket (DEC-127,
   `ReportQuota`); the newest press per user, listing and operation wins (`CardRowMemo`); `bot.card.actions` is the kill
   switch (true). **Checks:** #179 on `4f5d9400` and #180 on `7fdadd48`: `ci` and `e2e` pass.
+- **WP-54 (part A #182 `8297102`, part B #185 `2e85dae`, 2026-12-06; one additive migration
+  `users.first_radar_tip_sent_at`; not deployed):** the bot's radar wizard — the engine (`Wizard`, `WizardState`,
+  `WizardRun`, `StepGraph`; the draft as positional lists and byte-coded codes, the store's rules), steps 1–8 with the
+  typed amount (`TypedAmountInput`, `dev029` off: commands are read as the amount), the review with flow line, relax
+  by position and step edits, the save (`SaveRadar`: lock `bot:wz:lock:<user>:<sid>` 30 s, per-row memo, "saving"
+  mark; `sv` only for a new radar), the saved message, the starter list (`SendStarterList` after the sticker, claims
+  taken over after 60 s) and the first-radar tip (only for the user's only radar). `/new` left the interim list; every
+  entry carries the radar mark (DEC-51). Handoff 5 lists two low edges for WP-57. **Checks:** #182 on `f8389b48` and
+  #185 on `b373a644`: `ci` and `e2e` pass.
+- **WP-64 (#183 `112cbd7`, 2026-12-06; no migration; not deployed):** DEC-128 — `SearchFiltersNormaliser` keeps
+  `tenant` for both rents (a sale strips it); `switchRentTerm()` keeps it on the switch to daily rent; the `Tenant`
+  description in the contract. Native listings stay long rent only. **Checks:** `ci` and `e2e` pass on `1378967e`.
+- **KI-75 (#184 `b17d183`, 2026-12-06; tests only):** `tests/TestCase.php` uses `WithCachedConfig` and
+  `WithCachedRoutes` and empties Telescope's static lists; `OpenApiDocumentTest` empties Scramble's caches. The suite
+  passes in one process at 448M on `2e85dae`'s branch (8 381 tests).
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
