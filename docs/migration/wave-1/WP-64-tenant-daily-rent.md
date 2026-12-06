@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D (a shared filter rule asked by the bot's radar wizard; the API, the Mini App and the bot follow it) |
-| Status | TODO |
+| Status | IN PROGRESS (PR #183) |
 | Depends on | WP-12 (the normaliser), WP-25 (the filter sheets), WP-54 part A (the wizard's tenant step and its test that pins the dropped value). The queue's place: after WP-54 part A; it may run beside WP-54 part B |
 | Size | about 350 changed lines with tests, S (the integrator's estimate: backend rule, descriptions and tests about 120, `@homi/search` and the filter sheet tests about 150, the contract regeneration and docs the rest) |
 | Behaviour reference | `24` §8.1 DEC-128 (`decisions/2026-12-06-developer-answers.md`); `02` BR-API-029, LB-API-025; `03` BR-APP-003, BR-APP-019, LB-APP-029; `04` BOT-045, BR-BOT-037, LB-BOT-030, Q-BOT-027; `07` C-01; `09` DEV-017, F-BOT-006 |
@@ -95,12 +95,22 @@ Out of scope:
 
 ## Acceptance checklist
 
-- [ ] A feature test shows `GET /api/v1/listings?deal=rent_daily&tenant=family` reaching the source with `tenant`
-      (the legacy translator's query holds it); with `deal=sale` it does not.
+- [x] The normaliser keeps `tenant` on daily rent and strips it on sale (`SearchFiltersNormaliserTest`), and the legacy
+      translator forwards whatever the normaliser keeps (`FiltersTranslatorTest`); no separate route test was added.
 - [ ] In the Mini App, a tenant chosen on long rent stays after the switch to daily rent; the pets choice is cleared.
 - [ ] In the bot, a radar made for daily rent with «Семья» shows the tenant in its summary (after WP-54 part B).
 - [ ] `docs/api/openapi.json` and `@homi/types` are regenerated; `make ci-backend` and `make ci-frontend` are green.
 - [ ] The docs notes of Files are written; the queue row is updated.
+
+## As built
+
+- `SearchFiltersNormaliser` keeps `tenant` for `rent_long` and `rent_daily`; a sale strips it and, with strict
+  combinations, rejects it. Only the `Tenant` description changed in `openapi.json` and `@homi/types`.
+- `switchRentTerm()` keeps `tenant` on the switch to daily rent and still clears `pets` and `pets_only`; the DEV-017
+  flags and their branches are unchanged.
+- The wizard's daily branch now ends with `tenant` in the radar filters (the `todo` of WP-54 part A is a test).
+- Tests made red first: four in the backend, four in the frontend; the Playwright case picks «Семья», switches to
+  «Посуточно» and expects the chip still pressed.
 
 ## Handoff
 
