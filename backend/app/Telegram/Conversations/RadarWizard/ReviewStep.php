@@ -147,13 +147,24 @@ final class ReviewStep implements Step
         }
 
         if ($option->filters->deal !== Deal::Sale) {
-            $state->tenant = $option->filters->tenant?->value;
+            $state->tenant = $option->filters->tenant->value
+                ?? ($option->filters->deal === Deal::RentDaily && ! self::dropsTenantAlone($option->filters, $state->filters()) ? $state->tenant : null);
         }
 
         $run->change($state, static fn (array $draft): array => $option->filters->toArray());
         $state->relaxed = $option->code;
 
         return Transition::stay();
+    }
+
+    /**
+     * Whether the option differs from the draft by the tenant alone (a relaxation of the tenant). Legacy's server keeps
+     * the tenant for a long rent only (BR-API-029, Q-BOT-027), so its options for a daily rent may come without the
+     * tenant although they relax something else; such an option keeps the wizard's tenant (DEC-128).
+     */
+    private static function dropsTenantAlone(SearchFilters $option, SearchFilters $draft): bool
+    {
+        return [...$option->toArray(), 'tenant' => null] === [...$draft->toArray(), 'tenant' => null];
     }
 
     /**

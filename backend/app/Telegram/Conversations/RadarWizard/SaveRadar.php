@@ -44,7 +44,7 @@ use Throwable;
  *   a second tap delivered after the save — finds the review's `sid` saved (`bot:wz:saved:<user>:<sid>`, as long as a
  *   conversation lives) and is answered silently; `Wizard::accepts()` takes that `sid`, so the saved message keeps its
  *   keyboard instead of the outdated path stripping it. A row that meets the save in progress meets its lock
- *   (`Cache::lock('bot:save:<sid>', 30)`, the `array` store in tests) and is answered silently. The lock outlives the
+ *   (`Cache::lock('bot:wz:lock:<user>:<sid>', 30)`, the `array` store in tests) and is answered silently. The lock outlives the
  *   update job that holds it (`ProcessTelegramUpdateJob`, 25 s, killed past it), so slow sources inside `create()`
  *   never let a second press in, and it ends before a dead row is retried (`telegram.updates.processing_timeout`, 60 s).
  * - A run marks the review as being saved (`bot:wz:saving:<user>:<sid>`, the time, an hour) before the write. A run
@@ -76,6 +76,12 @@ final readonly class SaveRadar
 
     public function __construct(private RadarService $radars, private StarterSelector $starters) {}
 
+    /** The key of the save lock of one review: per user, since a `sid` is unique only within a user's conversations. */
+    public static function lockKey(int $userId, string $sid): string
+    {
+        return 'bot:wz:lock:'.$userId.':'.$sid;
+    }
+
     /**
      * @return list<Reply>
      *
@@ -85,7 +91,7 @@ final readonly class SaveRadar
     public function save(WizardRun $run, Conversation $conversation, WizardState $state): array
     {
         $ctx = $run->ctx;
-        $lock = Cache::lock('bot:save:'.$conversation->sid, self::LOCK_SECONDS);
+        $lock = Cache::lock(self::lockKey($ctx->user->id, $conversation->sid), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return [new SilentAnswer];

@@ -42,9 +42,15 @@ final class WizardHarness
     /** The store of the conversation of user `A` (`B` …). */
     public static function store(string $user = 'A'): ConversationStore
     {
+        return ConversationStore::for(self::userId($user));
+    }
+
+    /** The internal id of user `A` (`B` …), 0 before the user exists. */
+    public static function userId(string $user = 'A'): int
+    {
         $id = User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID + ord($user) - ord('A'))->value('id');
 
-        return ConversationStore::for(is_int($id) ? $id : 0);
+        return is_int($id) ? $id : 0;
     }
 
     public static function state(string $user = 'A'): ?WizardState
