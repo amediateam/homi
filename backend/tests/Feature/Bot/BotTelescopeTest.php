@@ -88,6 +88,12 @@ it('keeps no cache event and no Redis command on a conversation or request-times
     'conversation' => ['bot:conv:123456789:42'],
     'request times' => ['requests:42'],
     'response minutes' => ['requests:response:42'],
+    'wizard save memo' => ['bot:wz:sv:9101'],
+    'wizard saved review' => ['bot:wz:saved:42:a1b2c3'],
+    'wizard flow' => ['bot:wz:flow:0f1e2d3c4b5a'],
+    'wizard cancel' => ['bot:wz:cx:9101'],
+    'wizard saving mark' => ['bot:wz:saving:42:a1b2c3'],
+    'tip sending stamp' => ['bot:wz:tip:42'],
 ]);
 
 it('keeps the conversation key out of the failed-only mode too', function (): void {

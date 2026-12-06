@@ -12,8 +12,8 @@ use Tests\Support\Telegram\UpdateFactory;
 /*
  * WP-52, section 9 and feature row 8: a command of `bot.interim_commands` — whose package has not landed — gets one new
  * message `bot.interim.use_app` with `📱 Открыть приложение` (a `web_app` button to the Mini App) instead of silence;
- * the button `k1:nw` (`📡 Включить радар`, `➕ Новый радар`) gets a silent answer and the same message, and the message it
- * sits on stays. None of these registrations is a radar entry (section 9): the radar switch of DEC-51 does not change
+ * the buttons of a radar saved in the bot (`k1:sb:0:ls`, `k1:sb:<radar>:op`, WP-54, until WP-55) get a silent answer
+ * and the same message, and the message they sit on stays. `/new` and `k1:nw` left the list with WP-54 (the wizard). None of these registrations is a radar entry (section 9): the radar switch of DEC-51 does not change
  * them. A registered command always wins over the list; a command outside it is unknown (silent while `dev027` is off).
  */
 
@@ -54,7 +54,7 @@ it('answers each interim command with the pointer to the Mini App, whatever the 
 
     expect($this->api->calls())->toBe([interimMessage('ru')]);
     $this->api->assertNoViolations();
-})->with(['new', 'subs', 'settings', 'owner', 'privacy'])->with(['radars on' => [true], 'radars off' => [false]]);
+})->with(['subs', 'settings', 'owner', 'privacy'])->with(['radars on' => [true], 'radars off' => [false]]);
 
 it('answers in the language of the user', function (): void {
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'en');
@@ -64,9 +64,9 @@ it('answers in the language of the user', function (): void {
     expect($this->api->calls())->toBe([interimMessage('en')]);
 });
 
-it('answers the radar button with a silent answer and a new message, and leaves the pressed message alone', function (bool $radars): void {
+it('answers the saved radar\'s buttons with a silent answer and a new message, and leaves the pressed message alone', function (string $data, bool $radars): void {
     config(['radar.creation_enabled' => $radars]);
-    $callback = $this->factory->callback('k1:nw', 777);
+    $callback = $this->factory->callback($data, 777);
 
     $this->factory->post($callback)->assertOk();
 
@@ -74,13 +74,22 @@ it('answers the radar button with a silent answer and a new message, and leaves 
         ['answerCallbackQuery', ['callback_query_id' => $callback['callback_query']['id']]],
         interimMessage('ru'),
     ]);
-})->with(['radars on' => [true], 'radars off' => [false]]);
+})->with(['k1:sb:0:ls', 'k1:sb:01JD8Y7Q3M2N4P5R6S7T8V9W0X:op'])->with(['radars on' => [true], 'radars off' => [false]]);
 
-it('treats a radar button with arguments as outdated', function (): void {
-    $this->factory->post($this->factory->callback('k1:nw:x', 777))->assertOk();
+it('treats a saved radar\'s button with other arguments as outdated', function (string $data): void {
+    $this->factory->post($this->factory->callback($data, 777))->assertOk();
 
     expect(array_column($this->api->calls(), 0))->not->toContain('sendMessage')
         ->and($this->api->calls()[0][1])->toHaveKey('show_alert');
+})->with(['k1:sb', 'k1:sb:0', 'k1:sb:1:ls', 'k1:sb:0:op', 'k1:sb:01JD8Y7Q3M2N4P5R6S7T8V9W0X:ls', 'k1:sb:0:ls:x']);
+
+it('no longer answers /new and k1:nw: the radar wizard of WP-54 took them over', function (): void {
+    config(['radar.creation_enabled' => false]);
+
+    $this->factory->post($this->factory->command('/new'))->assertOk();
+    $this->factory->post($this->factory->callback('k1:nw', 777))->assertOk();
+
+    expect(array_column(interimMessages($this->api), 1))->each->toHaveKey('text', BotText::get('radar.soon', [], 'ru'));
 });
 
 it('sends the text without the button while the Mini App address is unset', function (): void {

@@ -21,7 +21,7 @@
 | WP-52:
 | - `interim_commands` — the commands whose package has not landed: each is answered by `InterimHandler` (a pointer to
 |   the Mini App) instead of silence, so production never shows a dead command. A registered handler always wins over
-|   the list; each package removes its names when it lands, and WP-58 asserts the list is empty.
+|   the list; each package removes its names when it lands (WP-54 `new`), and WP-58 asserts the list is empty.
 | - `dev027` (a hint for an unknown command), `dev036` (`/ping` out of the command menu), `dev037` (`l_<number>` opens
 |   the listing hand-off): behaviour changes that are built and off.
 | - `welcome` — the two live numbers of the welcome: fresh for `counters_ttl` seconds, the last good value shown for
@@ -62,7 +62,7 @@ return [
         'handoff_per_day' => 50,
     ],
 
-    'interim_commands' => ['new', 'subs', 'settings', 'owner', 'privacy'],
+    'interim_commands' => ['subs', 'settings', 'owner', 'privacy'],
 
     'dev027' => false,
     'dev036' => false,

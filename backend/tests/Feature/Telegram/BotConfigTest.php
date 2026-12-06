@@ -6,7 +6,7 @@ use Tests\Support\EnvOverride;
  * WP-52, step 2: the keys of `config/bot.php` this package adds — the interim list, the three DEV flags (typed `bool`,
  * `false`, no env), the welcome counters, the attribution bound and the out-of-scope limit — and `admin_user_ids` of
  * `config/telegram.php`, parsed from `TELEGRAM_ADMIN_USER_IDS`. WP-54 part A adds seven DEV flags (off) and the
- * wizard's review thresholds and amount bound; `new` stays interim until its part B.
+ * wizard's review thresholds and amount bound; its part B takes `new` off the interim list.
  */
 
 it('has every DEV flag of the bot as a boolean that is off', function (): void {
@@ -24,9 +24,9 @@ it('has the wizard keys of WP-54: the review thresholds and the bound of a typed
         ->and($bot['amount'])->toBe(['max_usd' => 10_000_000]);
 });
 
-it('lists the interim commands: the five whose packages have not landed, without app, help, ping and fav', function (): void {
+it('lists the interim commands: the four whose packages have not landed, without app, help, ping, fav and new', function (): void {
     expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe(['new', 'subs', 'settings', 'owner', 'privacy']);
+        ->toBe(['subs', 'settings', 'owner', 'privacy']);
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {

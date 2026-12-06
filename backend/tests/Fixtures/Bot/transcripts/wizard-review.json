@@ -1,0 +1,551 @@
+{
+    "name": "wizard-review",
+    "covers": {
+        "handlers": [
+            "BOT-014",
+            "BOT-036",
+            "BOT-037",
+            "BOT-038",
+            "BOT-039",
+            "BOT-040",
+            "BOT-041",
+            "BOT-044",
+            "BOT-045",
+            "BOT-046",
+            "BOT-047",
+            "BOT-048",
+            "BOT-049",
+            "BOT-050"
+        ],
+        "buttons": [
+            "BTN-006",
+            "BTN-009",
+            "BTN-010",
+            "BTN-017",
+            "BTN-018",
+            "BTN-021",
+            "BTN-022",
+            "BTN-023",
+            "BTN-024",
+            "BTN-025",
+            "BTN-026",
+            "BTN-027"
+        ],
+        "texts": [
+            "TXT-BOT-010",
+            "TXT-BOT-012",
+            "TXT-BOT-013",
+            "TXT-BOT-014",
+            "TXT-BOT-015",
+            "TXT-BOT-016",
+            "TXT-BOT-018",
+            "TXT-BOT-019",
+            "TXT-BOT-020",
+            "TXT-BOT-023",
+            "TXT-BOT-024",
+            "TXT-BOT-025",
+            "TXT-BOT-026",
+            "TXT-BOT-027",
+            "TXT-BOT-028",
+            "TXT-BOT-031",
+            "TXT-BOT-032"
+        ]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "review",
+        "listings": {
+            "week": 3,
+            "starter": 0,
+            "relax": [
+                {
+                    "code": "agents",
+                    "label": "Вместе с риелторами",
+                    "rate": "2 в неделю",
+                    "count": 5,
+                    "filters": {
+                        "city": "tashkent",
+                        "deal": "rent_long",
+                        "types": ["apartment"],
+                        "price_max": 600,
+                        "tenant": "family",
+                        "owner": "any"
+                    }
+                }
+            ]
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            "bot.wizard.frame.step_first",
+                            "bot.wizard.deal.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.deal.rent_long"],
+                        ["bot.wizard.deal.rent_daily"],
+                        ["bot.wizard.deal.sale"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.deal.rent_long"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 2 из 8",
+                            "🏠 Аренда · любой объект",
+                            "bot.wizard.object.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.object.flat", "bot.wizard.object.house"],
+                        [
+                            "bot.wizard.object.flat_or_house",
+                            "bot.wizard.object.room"
+                        ],
+                        ["bot.wizard.object.commercial"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.object.flat"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 3 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.rooms.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["1", "2", "3", "4+"],
+                        ["1–2", "2–3", "✅ Не важно"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Не важно"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 4 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.area.question",
+                            "bot.wizard.area.hint_tashkent"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            "✅ Ташкент",
+                            "bot.city_names.tashkent_region",
+                            "bot.city_names.andijan"
+                        ],
+                        [
+                            "bot.city_names.namangan",
+                            "bot.city_names.kokand",
+                            "bot.city_names.fergana"
+                        ],
+                        [
+                            "bot.wizard.area.zone_center",
+                            "bot.wizard.area.zone_near_center"
+                        ],
+                        ["bot.wizard.area.near_metro"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["Чиланзар", "Шайхантахур"],
+                        ["Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        [
+                            "✅ Ташкент целиком",
+                            [
+                                "bot.wizard.area.done",
+                                {
+                                    "n": "0"
+                                }
+                            ]
+                        ],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Готово (0)"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 5 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.budget.question.rent_long",
+                            "Ташкент: половина квартир — до $700 в месяц",
+                            "bot.wizard.budget.below_market_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        ["до $300", "до $400", "до $500"],
+                        ["до $600", "до $800", "до $1 000"],
+                        ["до $1 500"],
+                        ["bot.wizard.budget.own_amount", "✅ Не важно"],
+                        ["bot.wizard.budget.below_market"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "до $600"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 6 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.owner.question",
+                            "bot.wizard.owner.hint"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Все объявления"],
+                        ["bot.wizard.owner.no_agents"],
+                        ["bot.wizard.owner.owners"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.owner.no_agents"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 7 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.tenant.question",
+                            "bot.wizard.tenant.hint"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.tenant.family"],
+                        ["bot.wizard.tenant.men"],
+                        ["bot.wizard.tenant.women"],
+                        ["✅ Не важно"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.tenant.family"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 8 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.pets.question",
+                            "bot.wizard.pets.hint"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.pets.not_forbidden"],
+                        ["bot.wizard.pets.allowed"],
+                        ["✅ Не важно"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Не важно"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.review.title",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $600/мес",
+                            "bot.summary.owner.no_agents",
+                            "bot.summary.tenant.family",
+                            "📡 По последней неделе — 3 объявления за неделю: радар будет срабатывать нечасто.",
+                            "bot.review.broaden_title",
+                            [
+                                "bot.review.broaden_option",
+                                {
+                                    "option": "вместе с риелторами",
+                                    "flow": "5 за неделю"
+                                }
+                            ],
+                            "bot.review.closing"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.review.relax.with_agents"],
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.review.save"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Вместе с риелторами"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.review.title",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $600/мес",
+                            "bot.summary.owner.any",
+                            "bot.summary.tenant.family",
+                            "📡 По последней неделе — 3 объявления за неделю: радар будет срабатывать нечасто.",
+                            "bot.review.closing"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.review.save"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.review.edit.budget"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 5 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.budget.question.rent_long",
+                            "Ташкент: половина квартир — до $700 в месяц",
+                            "bot.wizard.budget.below_market_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        ["до $300", "до $400", "до $500"],
+                        ["✅ до $600", "до $800", "до $1 000"],
+                        ["до $1 500"],
+                        [
+                            "bot.wizard.budget.own_amount",
+                            "bot.wizard.budget.any"
+                        ],
+                        ["bot.wizard.budget.below_market"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.buttons.back"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.review.title",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $600/мес",
+                            "bot.summary.owner.any",
+                            "bot.summary.tenant.family",
+                            "📡 По последней неделе — 3 объявления за неделю: радар будет срабатывать нечасто.",
+                            "bot.review.closing"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.review.save"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.review.edit.owner"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "📡 Новый радар · шаг 6 из 8",
+                            "🏠 Аренда · квартира",
+                            "bot.wizard.owner.question",
+                            "bot.wizard.owner.hint"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Все объявления"],
+                        ["bot.wizard.owner.no_agents"],
+                        ["bot.wizard.owner.owners"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.owner.owners"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.review.title",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $600/мес",
+                            "bot.summary.owner.owners",
+                            "bot.summary.tenant.family",
+                            "📡 По последней неделе — 3 объявления за неделю: радар будет срабатывать нечасто.",
+                            "bot.review.broaden_title",
+                            [
+                                "bot.review.broaden_option",
+                                {
+                                    "option": "вместе с риелторами",
+                                    "flow": "5 за неделю"
+                                }
+                            ],
+                            "bot.review.closing"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.review.relax.with_agents"],
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.review.save"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.cancel"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": ["bot.wizard.cancelled"]
+                    },
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

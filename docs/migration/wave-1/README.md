@@ -187,8 +187,8 @@ its row is its place in the queue.
 | [WP-51](WP-51-bot-core.md) | Router, locale, texts, reply conventions, callbacks, state, assets | WP-50 | WAITING (env keys #171, part A #172 and part B #173 merged; production track: the regular deploy with WP-50, no migration; the brand and bot env values; optionally `TELEGRAM_STICKER_SET` and `telegram:assets:refresh`) |
 | [WP-52](WP-52-bot-start-commands.md) | Start, commands, language, reachability | WP-51 | WAITING (env key #175, part A #176, part B #177; production track: two additive migrations, `TELEGRAM_ADMIN_USER_IDS`, real `TELEGRAM_MINIAPP_URL` and support contact, `my_chat_member` in `allowed_updates`, group joins off in BotFather; then the checklist inside Telegram) |
 | [WP-53](WP-53-bot-cards.md) | Listing cards and card actions | WP-52, WP-42, WP-43, WP-44, WP-45 | WAITING (env key #178, part A #179 merged; part B in #180; production track) |
-| [WP-54](WP-54-bot-radar-wizard.md) | Radar wizard | WP-53, WP-45 | IN PROGRESS (part A in #182, part B next) |
-| [WP-64](WP-64-tenant-daily-rent.md) | The tenant filter for daily rent, in the API, the Mini App and the bot (DEC-128) | WP-12, WP-25, WP-54 part A | IN PROGRESS (#183) |
+| [WP-54](WP-54-bot-radar-wizard.md) | Radar wizard | WP-53, WP-45 | WAITING (part A #182 merged, part B in #185; production track: the spec's "Needs" row) |
+| [WP-64](WP-64-tenant-daily-rent.md) | The tenant filter for daily rent, in the API, the Mini App and the bot (DEC-128) | WP-12, WP-25, WP-54 part A | WAITING (#183 merged; production track: deploy, and the staging check of Handoff 1) |
 | [WP-55](WP-55-bot-radar-screens.md) | Free text and voice, poll, radar list and card, edit | WP-54 | TODO |
 | [WP-56](WP-56-bot-settings-owner-privacy.md) | Settings, owner verification, privacy, erasure | WP-52, WP-47 | TODO |
 | [WP-88](WP-88-bot-owner-phone.md) | Bot: the owner's phone and the way back to the draft | WP-56, WP-84 | TODO |

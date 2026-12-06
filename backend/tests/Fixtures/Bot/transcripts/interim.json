@@ -1,7 +1,7 @@
 {
     "name": "interim",
     "covers": {
-        "handlers": [],
+        "handlers": ["BOT-014"],
         "buttons": ["BTN-002"],
         "texts": []
     },
@@ -20,7 +20,7 @@
     "steps": [
         {
             "in": {
-                "send": "/new"
+                "send": "/subs"
             },
             "out": [
                 {
@@ -89,8 +89,18 @@
                 },
                 {
                     "call": "sendMessage",
-                    "text": "bot.interim.use_app",
-                    "keyboard": [["bot.buttons.open_application"]]
+                    "text": {
+                        "parts": [
+                            "bot.wizard.frame.step_first",
+                            "bot.wizard.deal.question"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.deal.rent_long"],
+                        ["bot.wizard.deal.rent_daily"],
+                        ["bot.wizard.deal.sale"],
+                        ["bot.wizard.cancel"]
+                    ]
                 }
             ]
         }

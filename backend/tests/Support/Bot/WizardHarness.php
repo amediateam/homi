@@ -2,29 +2,24 @@
 
 namespace Tests\Support\Bot;
 
-use App\Enums\Telegram\ConversationKind;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\User;
 use App\Services\Search\SearchFilters;
 use App\Telegram\Conversations\ConversationStore;
+use App\Telegram\Conversations\RadarWizard\ReviewStep;
 use App\Telegram\Conversations\RadarWizard\Step;
 use App\Telegram\Conversations\RadarWizard\StepGraph;
-use App\Telegram\Conversations\RadarWizard\TypedAmountInput;
 use App\Telegram\Conversations\RadarWizard\Wizard;
 use App\Telegram\Conversations\RadarWizard\WizardState;
-use App\Telegram\Handlers\NewRadarCommand;
-use App\Telegram\Handlers\NonTextMessageHandler;
-use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Updates\HandlerRegistry;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Telegram\UpdateFactory;
 
 /**
- * The radar wizard as part A of WP-54 leaves it: built, and reachable only here (`new` stays in the interim list). The
- * harness registers `/start`, `/new` and `k1:nw` (`NewRadarCommand`), `wz` (`Wizard`) and the awaited `amount`
- * (`TypedAmountInput`) — the wizard's entries with the `radar` mark — plus the message fallback, binds the six-city
- * reference (`WizardReferenceFixture`) over the stub driver and gives the step graph the test-only end step
- * `WizardEndProbe`, which shows the draft once the last shown step is answered.
+ * The radar wizard over the application's own registrations (`TelegramServiceProvider::handlers()`, WP-54 part B):
+ * radars switched on, the six-city reference (`WizardReferenceFixture`) bound over the stub driver, and a step graph
+ * with either the test-only end step `WizardEndProbe` (the draft shown once the last shown step is answered; the step
+ * tests of part A) or the review (`installReview()`, the graph the provider binds).
  */
 final class WizardHarness
 {
@@ -33,24 +28,29 @@ final class WizardHarness
         config(['brand.bot_username' => 'homi_test_bot', 'radar.creation_enabled' => true]);
         Queue::fake([RefreshWelcomeCounters::class]);
         app()->instance(StepGraph::class, $graph ?? StepGraph::wizard(new WizardEndProbe));
-        app()->instance(HandlerRegistry::class, (new HandlerRegistry)
-            ->command('start', StartCommand::class)
-            ->command('new', NewRadarCommand::class, radar: true)
-            ->callback('nw', NewRadarCommand::class, radar: true)
-            ->callback('wz', Wizard::class, radar: true)
-            ->input(ConversationKind::WizardNew, 'amount', TypedAmountInput::class, radar: true)
-            ->input(ConversationKind::WizardEdit, 'amount', TypedAmountInput::class, radar: true)
-            ->messageFallback(NonTextMessageHandler::class));
+        app()->forgetInstance(HandlerRegistry::class);
 
         return WizardReferenceFixture::bind();
+    }
+
+    /** The wizard with its own end step, the review of part B (the graph `TelegramServiceProvider` binds). */
+    public static function installReview(): WizardReferenceFixture
+    {
+        return self::install(StepGraph::wizard(new ReviewStep));
     }
 
     /** The store of the conversation of user `A` (`B` …). */
     public static function store(string $user = 'A'): ConversationStore
     {
+        return ConversationStore::for(self::userId($user));
+    }
+
+    /** The internal id of user `A` (`B` …), 0 before the user exists. */
+    public static function userId(string $user = 'A'): int
+    {
         $id = User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID + ord($user) - ord('A'))->value('id');
 
-        return ConversationStore::for(is_int($id) ? $id : 0);
+        return is_int($id) ? $id : 0;
     }
 
     public static function state(string $user = 'A'): ?WizardState

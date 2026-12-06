@@ -207,6 +207,12 @@ You can turn on a radar here too: tap the button or type what you’re looking f
             'per_week' => '📡 Over the last week — :count listing a week: the radar will fire rarely.|📡 Over the last week — :count listings a week: the radar will fire rarely.',
             'none' => '📡 There were no such listings last week — the radar will rarely fire.',
         ],
+        // DEV-021 (`bot.dev021`, off): the Mini App's flow wording (`sheet.flow*` of the legacy catalogue)
+        'flow_shared' => [
+            'per_day' => '📡 Radar: ≈:n a day',
+            'per_week' => '📡 Radar: :n a week',
+            'none' => '📡 None in the past week — radar will rarely go off',
+        ],
         'too_broad' => 'That’s a lot: narrow the conditions or, after saving, turn on “📬 Send as a digest” in /subs.',
         'almost_nothing' => 'There are almost no such listings here: this city had only :count listing with this deal and property type last week — even without the other conditions.|There are almost no such listings here: this city had only :count listings with this deal and property type last week — even without the other conditions.',
         'broaden_title' => 'To get more:',
@@ -243,6 +249,9 @@ You can turn on a radar here too: tap the button or type what you’re looking f
             'month' => '💰 up to :price/month',
             'total' => '💰 up to :price',
             'total_below_market' => '💰 up to :price, not above market',
+            'day' => '💰 up to :price/day',
+            'month_below_market' => '💰 up to :price/month, not above market',
+            'any_below_market' => '💰 any budget, not above market',
             'any' => '💰 any budget',
         ],
         'owner' => [
@@ -252,7 +261,15 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         ],
         'tenant' => [
             'family' => '👥 for a family',
+            'men' => '👥 for men',
+            'women' => '👥 for women',
         ],
+        'near_metro' => 'near the metro',
+        'pets' => [
+            'not_forbidden' => '🐾 pets not forbidden',
+            'allowed' => '🐾 pets allowed',
+        ],
+        'extra_filters' => '➕ and other conditions from the app',
     ],
 
     'radar' => [
@@ -262,6 +279,11 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'saved_matches' => 'Matching right now: :n — the list is below. From now on the radar will send new ones as cards as soon as they appear.',
         'soon' => 'Radar is coming soon. We’ll turn on alerts about new listings shortly.',
         'open_list' => '📡 Radar',
+        'saved_none' => 'No matching listings yet. From now on the radar will send new ones as cards as soon as they appear.',
+        'limit_reached' => 'At most :n radars can be on. Delete or pause one in /subs and save again.',
+        'limit_total' => 'At most :n radars in total, on and paused together. Delete one in /subs and save again.',
+        'twin_exists' => 'This radar is already on',
+        'open' => '📡 Open the radar',
         'edit_save' => '✅ Save',
         'title' => [
             'budget_month' => 'up to :price/month',
@@ -274,6 +296,7 @@ You can turn on a radar here too: tap the button or type what you’re looking f
     'starter' => [
         'title' => '🗂 Already there from the last 3 days: :n — newest first',
         'row' => ':i. :title · :channel · :time',
+        'row_no_channel' => ':i. :title · :time',
         'footer' => 'Tap a number to open the card.',
     ],
 
@@ -285,10 +308,10 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'delivery' => '🔔 How should new listings come?
 Right away, one by one — or as a digest in the morning and evening, at :times. You can change it any time: /subs.',
         'instant' => '⚡ Fine — I’ll send new listings right away, one by one. Change it: /subs.',
-        // spec — Q-BOT-010
-        'digest' => '📬 Fine — I’ll send new listings as a digest, at :times. Change it: /subs.',
         'button_instant' => '⚡ Right away',
         'button_digest' => '📬 As a digest',
+        // spec — Q-BOT-010
+        'digest_chosen' => '📬 Fine — I’ll send a digest at :times. Change it: /subs.',
     ],
 
     'stale' => [

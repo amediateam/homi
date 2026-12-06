@@ -1,0 +1,364 @@
+{
+    "name": "wizard-rent-daily",
+    "covers": {
+        "handlers": [
+            "BOT-014",
+            "BOT-036",
+            "BOT-037",
+            "BOT-038",
+            "BOT-039",
+            "BOT-044",
+            "BOT-045",
+            "BOT-051",
+            "BOT-052",
+            "BOT-053"
+        ],
+        "buttons": [
+            "BTN-006",
+            "BTN-026",
+            "BTN-030",
+            "BTN-031",
+            "BTN-032",
+            "BTN-033"
+        ],
+        "texts": [
+            "TXT-BOT-010",
+            "TXT-BOT-012",
+            "TXT-BOT-013",
+            "TXT-BOT-014",
+            "TXT-BOT-015",
+            "TXT-BOT-016",
+            "TXT-BOT-018",
+            "TXT-BOT-023",
+            "TXT-BOT-024",
+            "TXT-BOT-027",
+            "TXT-BOT-028",
+            "TXT-BOT-032",
+            "TXT-BOT-034",
+            "TXT-BOT-035",
+            "TXT-BOT-036"
+        ]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "review",
+        "listings": {
+            "week": 21,
+            "starter": 2
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": ["bot.wizard.frame.step_first", "TXT-BOT-012"]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.deal.rent_long"],
+                        ["bot.wizard.deal.rent_daily"],
+                        ["bot.wizard.deal.sale"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.deal.rent_daily"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "2",
+                                    "m": "7"
+                                }
+                            ],
+                            "🏠 Посуточно · любой объект",
+                            "TXT-BOT-013"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.object.flat"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "3",
+                                    "m": "7"
+                                }
+                            ],
+                            "🏠 Посуточно · квартира",
+                            "TXT-BOT-014"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Не важно"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "7"
+                                }
+                            ],
+                            "🏠 Посуточно · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Готово (0)"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "5",
+                                    "m": "7"
+                                }
+                            ],
+                            "🏠 Посуточно · квартира",
+                            "bot.wizard.budget.question.rent_daily"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Не важно"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "6",
+                                    "m": "7"
+                                }
+                            ],
+                            "🏠 Посуточно · квартира",
+                            "bot.wizard.owner.question",
+                            "bot.wizard.owner.hint"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Все объявления"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "7",
+                                    "m": "7"
+                                }
+                            ],
+                            "🏠 Посуточно · квартира",
+                            "bot.wizard.tenant.question",
+                            "bot.wizard.tenant.hint"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.tenant.family"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.review.title",
+                            "🏠 Посуточно · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 любой бюджет",
+                            "👤 все объявления",
+                            "👥 для семьи",
+                            "📡 По последней неделе — ≈3 объявления в день (дубли из разных каналов — одной карточкой).",
+                            "bot.review.closing"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant"],
+                        ["bot.review.save"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.review.save"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.radar.saved",
+                            "🏠 Посуточно · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 любой бюджет",
+                            "👤 все объявления",
+                            "👥 для семьи",
+                            [
+                                "bot.radar.saved_matches",
+                                {
+                                    "n": "2"
+                                }
+                            ]
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.radar.open_list", "bot.buttons.new_radar"]
+                    ]
+                },
+                {
+                    "call": "sendSticker",
+                    "sticker": "radar_saved"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.starter.title",
+                                {
+                                    "n": "2"
+                                }
+                            ],
+                            "1. 2-комн. квартира · Юнусабадский · $600 · @stub_channel_a · 13.11 13:10",
+                            "2. 2-комн. квартира · Юнусабадский · $600 · @stub_channel_a · 13.11 13:10",
+                            "bot.starter.footer"
+                        ]
+                    },
+                    "keyboard": [["1", "2"]]
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            "bot.tip.body",
+                            [
+                                "bot.tip.delivery",
+                                {
+                                    "times": "09:00"
+                                }
+                            ]
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.tip.button_instant", "bot.tip.button_digest"]
+                    ]
+                }
+            ],
+            "after": {
+                "chat_state": "active"
+            }
+        },
+        {
+            "in": {
+                "press": "bot.tip.button_digest"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.tip.body",
+                            [
+                                "bot.tip.digest_chosen",
+                                {
+                                    "times": "09:00"
+                                }
+                            ]
+                        ]
+                    },
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

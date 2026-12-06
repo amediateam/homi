@@ -208,6 +208,12 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
             'per_week' => '📡 Oxirgi hafta boʻyicha — haftasiga :count ta eʼlon: radar kamdan-kam ishlaydi.',
             'none' => '📡 Oxirgi haftada bunday eʼlonlar boʻlmadi — radar juda kam ishlaydi.',
         ],
+        // DEV-021 (`bot.dev021`, off): the Mini App's flow wording (`sheet.flow*` of the legacy catalogue)
+        'flow_shared' => [
+            'per_day' => '📡 Radar: kuniga ≈:n',
+            'per_week' => '📡 Radar: haftasiga :n ta',
+            'none' => '📡 Bir haftada bunday eʼlon boʻlmadi — radar kam ishlaydi',
+        ],
         'too_broad' => 'Bu koʻp: shartlarni toraytiring yoki saqlagandan keyin /subs da «📬 Toʻplam bilan yuborish»ni yoqing.',
         'almost_nothing' => 'Bu yerda bunday eʼlonlar deyarli yoʻq: bu shaharda bir haftada bunday bitim va uy-joy turi bilan jami :count ta eʼlon — boshqa shartlarsiz ham.',
         'broaden_title' => 'Koʻproq kelishi uchun:',
@@ -244,6 +250,9 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
             'month' => '💰 oyiga :price gacha',
             'total' => '💰 :price gacha',
             'total_below_market' => '💰 :price gacha, bozordan qimmat emas',
+            'day' => '💰 sutkasiga :price gacha',
+            'month_below_market' => '💰 oyiga :price gacha, bozordan qimmat emas',
+            'any_below_market' => '💰 istalgan byudjet, bozordan qimmat emas',
             'any' => '💰 istalgan byudjet',
         ],
         'owner' => [
@@ -253,7 +262,15 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         ],
         'tenant' => [
             'family' => '👥 oila uchun',
+            'men' => '👥 yigitlar uchun',
+            'women' => '👥 qizlar uchun',
         ],
+        'near_metro' => 'metro yaqinida',
+        'pets' => [
+            'not_forbidden' => '🐾 hayvonlar taqiqlanmagan',
+            'allowed' => '🐾 hayvonlar bilan mumkin',
+        ],
+        'extra_filters' => '➕ va ilovadagi boshqa shartlar',
     ],
 
     'radar' => [
@@ -263,6 +280,11 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'saved_matches' => 'Hozirning oʻzida mos keladi: :n — roʻyxat pastda. Bundan keyin radar yangilarini paydo boʻlishi bilan kartochka qilib yuboradi.',
         'soon' => 'Radar tez orada ishga tushadi. Yangi eʼlonlar haqidagi bildirishnomalarni yaqin orada yoqamiz.',
         'open_list' => '📡 Radar',
+        'saved_none' => 'Hozircha mos eʼlonlar yoʻq. Bundan keyin radar yangilarini paydo boʻlishi bilan kartochka qilib yuboradi.',
+        'limit_reached' => 'Eng koʻpi :n ta radar yoqilishi mumkin. Ortiqchasini /subs da oʻchiring yoki pauza qiling va qayta saqlang.',
+        'limit_total' => 'Jami eng koʻpi :n ta radar, yoqilgan va pauzadagilar birga. Ortiqchasini /subs da oʻchiring va qayta saqlang.',
+        'twin_exists' => 'Bunday radar allaqachon yoqilgan',
+        'open' => '📡 Radarni ochish',
         'edit_save' => '✅ Saqlash',
         'title' => [
             'budget_month' => ':price/oy gacha',
@@ -275,6 +297,7 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
     'starter' => [
         'title' => '🗂 Oxirgi 3 kunda allaqachon bor: :n — yangilari tepada',
         'row' => ':i. :title · :channel · :time',
+        'row_no_channel' => ':i. :title · :time',
         'footer' => 'Kartochkani ochish uchun raqamni bosing.',
     ],
 
@@ -286,10 +309,10 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'delivery' => '🔔 Yangi eʼlonlar qanday yuborilsin?
 Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalgan vaqtda oʻzgartirish mumkin: /subs.',
         'instant' => '⚡ Yaxshi — yangi eʼlonlarni darhol, bittadan yuboraman. Oʻzgartirish: /subs.',
-        // spec — Q-BOT-010
-        'digest' => '📬 Yaxshi — yangi eʼlonlarni toʻplam bilan, :times da yuboraman. Oʻzgartirish: /subs.',
         'button_instant' => '⚡ Darhol',
         'button_digest' => '📬 Toʻplam bilan',
+        // spec — Q-BOT-010
+        'digest_chosen' => '📬 Yaxshi — :times da toʻplam qilib yuboraman. Oʻzgartirish: /subs.',
     ],
 
     'stale' => [

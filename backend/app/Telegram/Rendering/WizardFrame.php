@@ -50,14 +50,22 @@ final class WizardFrame
     public static function context(SearchFilters $filters, bool $objectChosen, string $locale): string
     {
         $deal = BotText::get('wizard.context.deal.'.$filters->deal->value, [], $locale);
-        $object = $objectChosen
-            ? implode(', ', array_map(static fn (PropertyType $type): string => BotText::get('wizard.context.object.'.self::OBJECTS[$type->value], [], $locale), $filters->types))
-            : BotText::get('wizard.context.any_object', [], $locale);
+        $object = $objectChosen ? self::objects($filters->types, $locale) : BotText::get('wizard.context.any_object', [], $locale);
         $rooms = self::rooms($filters->roomsMin, $filters->roomsMax);
 
         return $rooms === null
             ? BotText::get('wizard.context.line', ['deal' => Html::raw($deal), 'object' => Html::raw($object)], $locale)
             : BotText::get('wizard.context.line_rooms', ['deal' => Html::raw($deal), 'object' => Html::raw($object), 'rooms' => Html::raw(BotText::get('wizard.context.rooms', ['rooms' => $rooms], $locale))], $locale);
+    }
+
+    /**
+     * The object labels of the types, joined (`квартира, дом`).
+     *
+     * @param  list<PropertyType>  $types
+     */
+    public static function objects(array $types, string $locale): string
+    {
+        return implode(', ', array_map(static fn (PropertyType $type): string => BotText::get('wizard.context.object.'.self::OBJECTS[$type->value], [], $locale), $types));
     }
 
     /** `2`, `2–3`, `4+`, or null for any number of rooms. */

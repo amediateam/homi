@@ -93,12 +93,12 @@ it('answers a button the bot does not own with the outdated alert or silently, a
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });
 
-it('answers input while a conversation awaits it as an ordinary message until an input handler is registered', function (): void {
+it('answers input while a conversation awaits it as an ordinary message while no input handler is registered for it', function (): void {
     $api = FakeBotApi::install();
     $factory = new UpdateFactory(700_000_001);
     $store = ConversationStore::for(app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID, 'ru', false, false)->id);
     $current = $store->begin(ConversationKind::WizardNew, 1002);
-    $current->awaiting = 'amount';
+    $current->awaiting = 'no_handler_yet';
     $store->update($current);
 
     foreach ([$factory->text('800'), $factory->voice(), $factory->contact()] as $update) {
@@ -107,6 +107,6 @@ it('answers input while a conversation awaits it as an ordinary message until an
 
     expect(array_column(array_column($api->calls(), 1), 'text'))->toBe([BotText::get('freetext.not_understood', [], 'ru'), BotText::get('freetext.not_understood', [], 'ru')])
         ->and($store->current()?->sid)->toBe($current->sid)
-        ->and($store->current()?->awaiting)->toBe('amount')
+        ->and($store->current()?->awaiting)->toBe('no_handler_yet')
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });
