@@ -6,10 +6,13 @@ use App\Models\BotListingMessage;
 use App\Models\Favorite;
 use App\Models\User;
 use App\Services\Identity\UserResolver;
+use App\Services\Personal\FavoriteService;
 use App\Services\Sources\Contracts\ListingSource;
 use App\Services\Sources\Data\ListingSummary;
+use App\Services\Sources\SourceContext;
 use App\Services\Sources\Stub\StubListingSource;
 use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Handlers\FavCommand;
 use App\Telegram\Rendering\BotText;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\ListingArrays;
@@ -191,3 +194,47 @@ it('treats a malformed page as an outdated button', function (string $data): voi
 
     expect($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup']);
 })->with(['k1:fl:0', 'k1:fl', 'k1:fl:1:2', 'k1:fl:01']);
+
+it('answers the empty text without a keyboard when the source knows none of page one\'s favourites', function (): void {
+    favourites($this->user, [101001, 101002]);
+    app()->instance(StubListingSource::class, Mockery::mock(ListingSource::class, function ($mock): void {
+        $mock->shouldReceive('previews')->andReturn([]);
+    }));
+
+    $this->factory->post($this->factory->command('/fav'))->assertOk();
+    $this->factory->post($this->factory->callback('k1:fl:1'))->assertOk();
+
+    expect($this->api->calls()[0])->toBe(['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('fav.empty'), 'parse_mode' => 'HTML']])
+        ->and($this->api->calls()[2][0])->toBe('editMessageText')
+        ->and($this->api->calls()[2][1]['text'])->toBe(BotText::get('fav.empty'))
+        ->and($this->api->calls()[2][1])->not->toHaveKey('reply_markup');
+});
+
+it('reads a deep page with one source read, its position found in the database', function (int $page): void {
+    favourites($this->user, range(101001, 101065));
+    $reads = [];
+    app()->instance(StubListingSource::class, Mockery::mock(ListingSource::class, function ($mock) use (&$reads): void {
+        $mock->shouldReceive('previews')->andReturnUsing(function (array $numbers) use (&$reads): array {
+            $reads[] = $numbers;
+
+            return array_map(fn (int $number): ListingSummary => ListingSummary::fromArray(ListingArrays::preview(['number' => $number])), array_combine($numbers, $numbers));
+        });
+    }));
+
+    $this->factory->post($this->factory->callback('k1:fl:'.CallbackCodec::toBase36($page)))->assertOk();
+    $first = 101065 - ($page - 1) * 20;
+
+    expect($reads)->toHaveCount(1)
+        ->and($reads[0][0])->toBe($first)
+        ->and($reads[0])->toBe(range($first, max(101001, $first - 19), -1))
+        ->and($this->api->calls()[1][1]['text'])->toContain("\n".(($page - 1) * 20 + 1).'. ');
+})->with([1, 2, 3, 4]);
+
+it('starts page two at the first page\'s cursor', function (): void {
+    favourites($this->user, range(101001, 101025));
+    $context = new SourceContext('ru', 'USD', $this->user);
+
+    expect(FavCommand::cursorAt($this->user, 1, 20))->toBeNull()
+        ->and(FavCommand::cursorAt($this->user, 2, 20))->toBe(app(FavoriteService::class)->page($this->user, null, 20, $context)->nextCursor)
+        ->and(FavCommand::cursorAt($this->user, 3, 20))->toBe(app(FavoriteService::class)->page($this->user, FavCommand::cursorAt($this->user, 2, 20), 20, $context)->nextCursor);
+});

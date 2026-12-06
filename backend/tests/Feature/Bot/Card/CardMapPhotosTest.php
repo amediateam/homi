@@ -13,6 +13,9 @@ use App\Telegram\Rendering\BotText;
 use App\Telegram\Replies\Responder;
 use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\IncomingUpdate;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
@@ -132,7 +135,7 @@ it('replies the photos as albums of ten without captions, in the listing\'s orde
 it('caches the file_id of each sent photo and hands it over the next time', function (): void {
     listingWithPhotos(2);
     $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
-    $cached = [app(CardPhotoSource::class)->cached(100012, 0), app(CardPhotoSource::class)->cached(100012, 1)];
+    $cached = [app(CardPhotoSource::class)->cached(CardFixtures::MEDIA.'/stub/100012/1.jpg'), app(CardPhotoSource::class)->cached(CardFixtures::MEDIA.'/stub/100012/2.jpg')];
     $this->travel(31)->seconds();
 
     $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
@@ -248,3 +251,60 @@ it('treats an unknown operation, an argument where none belongs and the card act
     'rented (part B)' => ['k1:cd:255r:rt:1'],
     'hide (part B)' => ['k1:cd:255r:hs'],
 ]);
+
+it('treats any other refusal of an album as a send failure, without the flag', function (): void {
+    listingWithPhotos(4);
+    $this->api->answer('sendMediaGroup', FakeBotApi::error(400, 'Bad Request: message to be replied not found'));
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300));
+
+    expect(albumSizes($this->api))->toBe([4])
+        ->and(CardPhotoSource::photosGone(100012))->toBeFalse();
+});
+
+it('does not flag the photos gone when every item fails for a reason Telegram hides and the media host still has them', function (int $photos): void {
+    listingWithPhotos($photos);
+    $passing = FakeBotApi::error(400, 'Bad Request: failed to send message #1 with the error message "WEBPAGE_CURL_FAILED"');
+    $this->api->answer('sendMediaGroup', $passing, $passing);
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300));
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'HEAD' && $request->url() === CardFixtures::MEDIA.'/stub/100012/1.jpg');
+    expect(CardPhotoSource::photosGone(100012))->toBeFalse()
+        ->and($this->api->methods())->not->toContain('editMessageReplyMarkup');
+})->with(['the rest delivered' => [2], 'nothing delivered' => [3]]);
+
+it('drops a named item the media host no longer has and flags the listing once nothing is left', function (): void {
+    listingWithPhotos(2);
+    config(['telegram.media.upload' => false]);
+    CardFixtures::media(refused: ['/stub/100012/']);
+    $this->api->answer('sendMediaGroup', FakeBotApi::error(400, 'Bad Request: failed to send message #1 with the error message "WEBPAGE_CURL_FAILED"'))
+        ->answer('sendPhoto', FakeBotApi::error(400, 'Bad Request: failed to get HTTP URL content'));
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
+
+    expect($this->api->methods())->toBe(['sendMediaGroup', 'sendPhoto', 'answerCallbackQuery', 'editMessageReplyMarkup'])
+        ->and(CardPhotoSource::photosGone(100012))->toBeTrue();
+});
+
+it('clears the flag when an album of the listing is sent after all', function (): void {
+    listingWithPhotos(4);
+    $this->api->during('sendMediaGroup', function (): void {
+        CardPhotoSource::markPhotosGone(100012);
+    });
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
+
+    expect(albumSizes($this->api))->toBe([4])
+        ->and(CardPhotoSource::photosGone(100012))->toBeFalse();
+});
+
+it('keys the album lock by the user, never by the Telegram chat id', function (): void {
+    listingWithPhotos(4);
+    expect(Cache::lock('bot:album:'.$this->user->id.':100012', 30)->get())->toBeTrue();
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
+
+    expect(albumSizes($this->api))->toBe([])
+        ->and($this->api->methods())->toBe(['answerCallbackQuery']);
+});

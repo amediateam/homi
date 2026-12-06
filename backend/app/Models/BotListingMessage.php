@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property int $id
  * @property int $user_id
- * @property int $chat_id
+ * @property int|null $chat_id
  * @property int|null $message_id
  * @property int $listing_number
  * @property string|null $source_channel

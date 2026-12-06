@@ -377,7 +377,17 @@
         "bot.card.phone_unavailable",
         "bot.fav.row_plain",
         "bot.fav.prev",
-        "bot.fav.next"
+        "bot.fav.next",
+        "bot.card.body.market_below_sqm",
+        "bot.card.body.market_above_sqm",
+        "bot.card.body.market_below_area_sqm",
+        "bot.card.body.market_above_area_sqm",
+        "bot.card.body.market_level_unit",
+        "bot.card.body.unit_sqm_month",
+        "bot.card.body.unit_sqm",
+        "bot.card.body.source_plain",
+        "bot.card.body.source_more_plain",
+        "bot.card.daily_limit"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

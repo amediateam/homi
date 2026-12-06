@@ -51,7 +51,9 @@ final class ListingCardRenderer
         $cover = $photo && $card->photos !== [] ? $card->photos[0] : null;
 
         if ($variant === CardVariant::Withdrawn) {
-            return new CardMessage($cover !== null, $cover, $this->titleRow($card)."\n".BotText::get('card.withdrawn', [], $card->locale), null, $variant);
+            $marker = $card->metaSource === SourceDriver::Stub ? BotText::get('card.demo_marker', [], $card->locale)."\n" : '';
+
+            return new CardMessage($cover !== null, $cover, $marker.$this->titleRow($card)."\n".BotText::get('card.withdrawn', [], $card->locale), null, $variant);
         }
 
         $build = fn (?string $quote, ?string $summary): string => $this->body($card, $variant, $heading, $quote, $summary);
@@ -123,38 +125,60 @@ final class ListingCardRenderer
         return BotText::get('card.body.price', ['price' => Html::bold($card->price->display.($card->price->period ?? ''))], $card->locale);
     }
 
+    /**
+     * The `📊` line (BR-BOT-059, KV-BE-140): long-term rent against a monthly median (`/мес`) or a per-m² one
+     * (`/м²/мес`), a sale against a per-m² median only (`/м²`, legacy's sale comparison); none for daily rent, a sale
+     * with a monthly median, or an unknown metric. The own value is `own`, else `price_per_m2` for a per-m² median, else
+     * `price_usd` of the comparison, else the card's USD price for a monthly one. Under 10 % apart is "at the level";
+     * the nearest-listings wording needs `n` and the radius, else the area's is used.
+     */
     private function marketRow(ListingCardData $card): ?string
     {
         $market = $card->market;
-        $own = $market->own ?? ($card->price?->usd === null ? null : (float) $card->price->usd);
 
-        if ($market === null || $card->deal !== Deal::RentLong || $own === null || $own <= 0 || $market->value <= 0) {
+        if ($market === null || $market->value <= 0) {
+            return null;
+        }
+
+        $sqm = $market->metric === 'm2';
+        $month = $market->metric === null || $market->metric === 'month';
+        $unit = match (true) {
+            $card->deal === Deal::RentLong && $sqm => 'card.body.unit_sqm_month',
+            $card->deal === Deal::Sale && $sqm => 'card.body.unit_sqm',
+            $card->deal === Deal::RentLong && $month => null,
+            default => false,
+        };
+
+        if ($unit === false) {
+            return null;
+        }
+
+        $own = $sqm
+            ? $market->own ?? $market->pricePerM2
+            : $market->own ?? ($market->priceUsd !== null ? (float) $market->priceUsd : ($card->price?->usd === null ? null : (float) $card->price->usd));
+
+        if ($own === null || $own <= 0) {
             return null;
         }
 
         $locale = $card->locale;
         $delta = $own / $market->value - 1;
         $level = abs($delta) < self::LEVEL;
-        $percent = (string) (int) round(abs($delta) * 100);
         $median = BotFormat::money((int) round($market->value), $locale);
         $area = $market->district ?? $card->districtName;
+        $params = ['percent' => (string) (int) round(abs($delta) * 100), 'median' => $median];
 
-        if ($market->metric === 'm2') {
-            return $level && $area !== null ? BotText::get('card.body.market_level_sqm', ['area' => $area, 'median' => $median], $locale) : null;
+        if ($unit !== null) {
+            $params['unit'] = BotText::get($unit, [], $locale);
         }
 
-        if ($market->metric !== null && $market->metric !== 'month') {
-            return null;
-        }
+        $suffix = $unit === null ? '' : '_sqm';
 
-        $near = $market->scope === 'near' && $market->n !== null && $market->radiusKm !== null;
-
-        if ($near && ! $level) {
-            return BotText::get($delta < 0 ? 'card.body.market_below' : 'card.body.market_above', [
-                'percent' => $percent,
+        if ($market->scope === 'near' && $market->n !== null && $market->radiusKm !== null && ! $level) {
+            return BotText::get(($delta < 0 ? 'card.body.market_below' : 'card.body.market_above').$suffix, [
+                ...$params,
                 'count' => BotFormat::number($market->n, $locale),
                 'distance' => self::km($market->radiusKm, $locale),
-                'median' => $median,
             ], $locale);
         }
 
@@ -163,9 +187,11 @@ final class ListingCardRenderer
         }
 
         return match (true) {
-            $level => BotText::get('card.body.market_level', ['area' => $area, 'median' => $median], $locale),
-            $delta < 0 => BotText::get('card.body.market_below_area', ['percent' => $percent, 'area' => $area, 'median' => $median], $locale),
-            default => BotText::get('card.body.market_above_area', ['percent' => $percent, 'area' => $area, 'median' => $median], $locale),
+            $level && $unit === null => BotText::get('card.body.market_level', ['area' => $area, 'median' => $median], $locale),
+            $level && $unit === 'card.body.unit_sqm_month' => BotText::get('card.body.market_level_sqm', ['area' => $area, 'median' => $median], $locale),
+            $level => BotText::get('card.body.market_level_unit', ['area' => $area, ...$params], $locale),
+            $delta < 0 => BotText::get('card.body.market_below_area'.$suffix, ['area' => $area, ...$params], $locale),
+            default => BotText::get('card.body.market_above_area'.$suffix, ['area' => $area, ...$params], $locale),
         };
     }
 
@@ -219,11 +245,21 @@ final class ListingCardRenderer
     {
         $post = $card->postUrl();
 
-        if ($post === null || $card->sourceChannel === null || $card->publishedAt === null) {
+        if ($post === null || $card->sourceChannel === null) {
             return null;
         }
 
         $locale = $card->locale;
+
+        if ($card->publishedAt === null) {
+            $channel = ['channel' => Html::link($post, '@'.$card->sourceChannel)];
+            $row = $card->duplicates > 0
+                ? BotText::get('card.body.source_more_plain', [...$channel, 'more' => BotFormat::number($card->duplicates, $locale)], $locale)
+                : BotText::get('card.body.source_plain', $channel, $locale);
+
+            return Html::italic(new HtmlString($row))->toHtml();
+        }
+
         $hours = max(0, (int) floor($card->publishedAt->diffInHours(now(), true)));
         $ago = $hours < 24
             ? BotText::get('card.body.ago_hours', ['n' => (string) $hours], $locale)

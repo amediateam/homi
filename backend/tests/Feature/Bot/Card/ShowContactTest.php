@@ -134,7 +134,7 @@ it('writes no digit run of the number into a log line or the log table', functio
 });
 
 it('replies the call link with one url button when the source gives no number', function (string $url): void {
-    config(['contacts.call_page_base' => 'https://api.homi.test']);
+    config(['contacts.call_page_base' => 'https://api.homi.test', 'legacy.base_url' => 'https://legacy.homi.test', 'legacy.contact.link_hosts' => ['calls.legacy.test', 'dial.legacy.test:8443']]);
     listingWithContact(new ListingContact($url, now()->addMinutes(10)->toIso8601String(), null, null));
 
     $this->factory->post($this->factory->callback(contactData(100012), 300))->assertOk();
@@ -146,17 +146,33 @@ it('replies the call link with one url button when the source gives no number', 
             'reply_parameters' => ['message_id' => 300, 'allow_sending_without_reply' => true],
         ]);
     $this->api->assertNoViolations();
-})->with(['call page' => ['https://api.homi.test/call/abc123'], 'telegram' => ['https://t.me/stub_author_7']]);
+})->with([
+    'call page' => ['https://api.homi.test/call/abc123'],
+    'telegram' => ['https://t.me/stub_author_7'],
+    'legacy base host' => ['https://legacy.homi.test/c/abc123'],
+    'legacy link host' => ['https://calls.legacy.test/c/abc123'],
+    'legacy link host on its port' => ['https://dial.legacy.test:8443/c/abc123'],
+]);
 
 it('answers the unavailable toast and sends nothing for a link on another host', function (string $url): void {
-    config(['contacts.call_page_base' => 'https://api.homi.test']);
+    config(['contacts.call_page_base' => 'https://api.homi.test', 'legacy.base_url' => 'https://legacy.homi.test', 'legacy.contact.link_hosts' => ['calls.legacy.test']]);
     listingWithContact(new ListingContact($url, now()->addMinutes(10)->toIso8601String(), null, null));
 
     $this->factory->post($this->factory->callback(contactData(100012), 300))->assertOk();
 
     expect($this->api->methods())->toBe(['answerCallbackQuery'])
         ->and($this->api->calls()[0][1])->toMatchArray(['text' => BotText::plain('card.phone_unavailable')]);
-})->with(['foreign host' => ['https://evil.example/call/x'], 'http' => ['http://api.homi.test/call/x'], 'not the call path' => ['https://api.homi.test/admin']]);
+})->with([
+    'foreign host' => ['https://evil.example/call/x'],
+    'http' => ['http://api.homi.test/call/x'],
+    'not the call path' => ['https://api.homi.test/admin'],
+    'an encoded dot segment' => ['https://api.homi.test/call/%2e%2e/admin'],
+    'a dot segment' => ['https://api.homi.test/call/../admin'],
+    'an encoded slash' => ['https://api.homi.test/call/x%2fadmin'],
+    'a legacy host on another port' => ['https://calls.legacy.test:8443/c/x'],
+    'a legacy look-alike host' => ['https://calls.legacy.test.evil.example/c/x'],
+    'a user part' => ['https://user@legacy.homi.test/c/x'],
+]);
 
 it('answers the unavailable toast past the soft limit and the number again for a listing already disclosed today', function (): void {
     Event::fake([ContactDisclosed::class]);

@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Keyboards;
 
+use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Support\Brand;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Rendering\Html;
@@ -15,8 +16,9 @@ use LogicException;
  *   be decoded when it is pressed;
  * - `url()` takes an `https` address on `Html`'s allow-list only (`t.me`, the Mini App's host, the site's host), never
  *   `http`, `tg://` or another host;
- * - `callLink()` (WP-53, `📞 Позвонить`) takes what `url()` takes, or an `https` address under `/call/` on the call
- *   page's host (`contacts.call_page_base`, else `app.url`) — the one extension of the allow-list (SEC-REQ-019);
+ * - `callLink()` (WP-53, `📞 Позвонить`) takes what `url()` takes, an `https` address under `/call/` on the call
+ *   page's origin, or one on a legacy call link origin, always with a plain path (`callLinkAllowed()`) — the one
+ *   extension of the allow-list (SEC-REQ-019);
  * - `webApp()` takes the Mini App's own address (`brand.miniapp_url`) or a path under it — the same scheme, host,
  *   port and path, with any query (`MiniAppUrl::listing()`, WP-52) — without a user part, a dot segment, a backslash,
  *   a control character or an encoded dot, slash or percent sign.
@@ -83,26 +85,43 @@ final class InlineKeyboard implements Keyboard
 
     public function callLink(string $label, string $url): self
     {
-        if (! Html::allowed($url) && ! self::onCallPage($url)) {
-            throw new InvalidArgumentException('A call link button takes an https address on the allow-list or the call page only.');
+        if (! self::callLinkAllowed($url)) {
+            throw new InvalidArgumentException('A call link button takes an https address on the allow-list, the call page or a legacy call link host only.');
         }
 
         return $this->add($label, ['url' => $url]);
     }
 
-    /** Whether the address is `https` under `/call/` on the call page's host, without a user part or a port. */
-    public static function onCallPage(string $url): bool
+    /**
+     * Whether a call link may go into a button: an address `url()` takes, or an `https` address with a plain path (no
+     * dot segment, no encoded dot, slash or percent sign, no backslash or control character) and without a user part
+     * that is either under `/call/` on the call page's origin (`contacts.call_page_base`, else `app.url`) or on an
+     * origin of `LegacyListingSource::linkOrigins()` — the links of a source that has only a link (Q-API-062), which the
+     * legacy driver already checked against the same origins. The port is part of the origin (443 when none is named).
+     */
+    public static function callLinkAllowed(string $url): bool
     {
-        $parts = parse_url($url);
-        $path = is_array($parts) ? ($parts['path'] ?? '') : '';
-        $base = config('contacts.call_page_base') ?? config('app.url');
-        $host = is_string($base) && str_starts_with(strtolower($base), 'https://') ? strtolower((string) parse_url($base, PHP_URL_HOST)) : '';
+        if (! self::plainPath($url)) {
+            return false;
+        }
 
-        return is_array($parts) && $host !== ''
-            && strtolower($parts['scheme'] ?? '') === 'https' && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['port'])
-            && strtolower($parts['host'] ?? '') === $host
-            && str_starts_with($path, '/call/')
-            && ! str_contains($path, '..');
+        if (Html::allowed($url)) {
+            return true;
+        }
+
+        $parts = parse_url($url);
+
+        if (! is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['pass']) || ($parts['host'] ?? '') === '') {
+            return false;
+        }
+
+        $origin = strtolower($parts['host']).':'.($parts['port'] ?? 443);
+        $base = config('contacts.call_page_base') ?? config('app.url');
+        $page = is_string($base) && str_starts_with(strtolower($base), 'https://') ? parse_url($base) : null;
+        $pageOrigin = is_array($page) && ($page['host'] ?? '') !== '' ? strtolower($page['host']).':'.($page['port'] ?? 443) : null;
+
+        return ($origin === $pageOrigin && str_starts_with($parts['path'] ?? '', '/call/'))
+            || in_array($origin, LegacyListingSource::linkOrigins(), true);
     }
 
     public function webApp(string $label, string $url): self

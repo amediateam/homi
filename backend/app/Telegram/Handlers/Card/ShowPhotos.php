@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Config;
 
 /**
  * `📷 Ещё N фото` (WP-53, section 4; BTN-038): the listing's photos as albums without captions, a reply to the card
- * (`CardSender::album()`), then a silent answer. One album per chat and listing within `bot.card.album_lock_seconds`:
+ * (`CardSender::album()`), then a silent answer. One album per user and listing within `bot.card.album_lock_seconds`
+ * (the lock is keyed by HOMI's user id, never the Telegram chat id, security review F6):
  * the press that takes the cache lock sends, any other press in that window is answered silently. A retry of the same
  * ledger row keeps the lock it took (a row memo) and sends only the chunks not yet sent. No database lock is held.
  *
@@ -60,7 +61,7 @@ final readonly class ShowPhotos implements CardOperation
             return true;
         }
 
-        if (! Cache::lock('bot:album:'.$ctx->chatId.':'.$number, max(1, Config::integer('bot.card.album_lock_seconds', 30)))->get()) {
+        if (! Cache::lock('bot:album:'.$ctx->user->id.':'.$number, max(1, Config::integer('bot.card.album_lock_seconds', 30)))->get()) {
             return false;
         }
 

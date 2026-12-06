@@ -12,7 +12,6 @@ use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Rendering\BotText;
-use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Replies\Reply;
 use App\Telegram\Replies\SendMessage;
@@ -87,7 +86,7 @@ final readonly class ShowContact implements CardOperation
             return [new SilentAnswer, new SendMessage(BotText::get('card.phone', ['phone' => $contact->phoneDisplay], $ctx->locale), replyTo: $ctx->messageId)];
         }
 
-        if (! Html::allowed($contact->callUrl) && ! InlineKeyboard::onCallPage($contact->callUrl)) {
+        if (! InlineKeyboard::callLinkAllowed($contact->callUrl)) {
             Log::warning('bot.card.call_link_refused', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id]);
 
             return [new Toast(BotText::plain('card.phone_unavailable', [], $ctx->locale))];

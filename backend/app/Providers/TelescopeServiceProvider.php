@@ -238,8 +238,9 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     }
 
     /**
-     * A query, or an exception, that names `telegram_user_id` (WP-51, security review F6): never kept, in any
-     * environment. The bot's router looks its actor up by the Telegram id on every update (and the sign-in on every
+     * A query, or an exception, that names `telegram_user_id` (WP-51, security review F6), a `chat_id` column or the
+     * delivered-card log `bot_listing_messages` (WP-53, security review F6: a private chat's id is the user's Telegram
+     * id): never kept, in any environment. The bot's router looks its actor up by the Telegram id on every update (and the sign-in on every
      * launch); the query watcher keeps the SQL with its bindings filled in, and a `QueryException`'s message holds the
      * same SQL, so either entry would hold the Telegram id. (The update job itself reports only
      * `UpdateProcessingFailed`, which carries a class and a line.)
@@ -252,7 +253,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])telegram_user_id(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

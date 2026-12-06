@@ -3,14 +3,18 @@
 use App\Enums\Personal\ReportReason;
 use App\Enums\SourceDriver;
 use App\Enums\Telegram\DepositState;
+use App\Exceptions\Listings\DailyLimitReached;
 use App\Models\Favorite;
 use App\Models\ListingRef;
 use App\Models\ListingVote;
 use App\Models\User;
 use App\Services\Listings\ListingPointer;
 use App\Services\Personal\VoteService;
+use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Stub\StubListingSource;
 use App\Telegram\Rendering\ListingCardDataFactory;
+use Tests\Support\FakeListingSource;
+use Tests\Support\ListingArrays;
 
 /*
  * WP-53 step 3: the card a viewer sees, read like `GET /listings/{number}` without recording a view, plus the
@@ -92,4 +96,15 @@ it('finds a vote cast under a number since merged into the card\'s', function ()
 
     expect(app(VoteService::class)->activeReasons($user, new ListingPointer(100001, null, null), [100099]))->toBe([ReportReason::Rented])
         ->and(app(ListingCardDataFactory::class)->for($user, 100001, 'ru')->card?->rentedByViewer)->toBeTrue();
+});
+
+it('treats the daily limit of the source as a source that is down', function (): void {
+    $fake = FakeListingSource::bind();
+    $fake->details = fn (int $number): ListingDetails => ListingDetails::fromArray(ListingArrays::details(['number' => $number]));
+    $fake->failure = new DailyLimitReached(3600);
+
+    $lookup = app(ListingCardDataFactory::class)->for(User::factory()->create(), 100012, 'ru');
+
+    expect($lookup->isUnavailable())->toBeTrue()
+        ->and($lookup->card)->toBeNull();
 });

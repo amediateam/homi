@@ -6,6 +6,7 @@ use App\Enums\Telegram\DepositState;
 use App\Services\Delivery\CardPhotoSource;
 use App\Services\Sources\Data\ListingSourceLink;
 use App\Services\Sources\Data\PriceInfo;
+use App\Telegram\Rendering\BotFormat;
 use App\Telegram\Rendering\CardMessage;
 use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\ListingCardRenderer;
@@ -102,7 +103,36 @@ it('composes the market line from the comparison', function (array $market, ?str
     'district, below' => [['scope' => 'district', 'own' => 500.0, 'value' => 640.0], '📊 на 22% ниже обычного (Юнусабад, ~$640/мес)'],
     'near, above' => [['own' => 800.0], '📊 на 28% выше обычного у 12 ближайших в обычных домах (до ~0,3 км, ~$625/мес)'],
     'per m², at the level' => [['metric' => 'm2', 'scope' => 'district', 'value' => 11.0, 'own' => 11.2, 'district' => 'Чиланзар'], '📊 на уровне обычного (Чиланзар, ~$11/м²/мес)'],
-    'per m², below' => [['metric' => 'm2', 'scope' => 'district', 'value' => 11.0, 'own' => 8.0], null],
+    'per m², below' => [['metric' => 'm2', 'scope' => 'district', 'value' => 11.0, 'own' => 8.0], '📊 на 27% ниже обычного (Юнусабад, ~$11/м²/мес)'],
+    'per m², above' => [['metric' => 'm2', 'scope' => 'district', 'value' => 11.0, 'own' => 14.0], '📊 на 27% выше обычного (Юнусабад, ~$11/м²/мес)'],
+    'per m², near, below' => [['metric' => 'm2', 'value' => 11.0, 'own' => 8.0], '📊 на 27% ниже обычного у 12 ближайших в обычных домах (до ~0,3 км, ~$11/м²/мес)'],
+    'per m², own from price_per_m2' => [['metric' => 'm2', 'scope' => 'district', 'value' => 11.0, 'own' => null, 'pricePerM2' => 8.0], '📊 на 27% ниже обычного (Юнусабад, ~$11/м²/мес)'],
+    'per m², no own value' => [['metric' => 'm2', 'scope' => 'district', 'value' => 11.0, 'own' => null, 'pricePerM2' => null], null],
+    'month, own from price_usd' => [['own' => null, 'priceUsd' => 800], '📊 на 28% выше обычного у 12 ближайших в обычных домах (до ~0,3 км, ~$625/мес)'],
+]);
+
+it('compares a sale per m² only, without the month', function (array $market, ?string $line): void {
+    $html = renderCard(['deal' => Deal::Sale, 'price' => new PriceInfo('$85 000', null, null, [], 85000, null), 'market' => CardFixtures::market($market)])->html;
+    $line = $line === null ? null : str_replace('{1150}', BotFormat::money(1150, 'ru'), $line);
+
+    $line === null ? expect($html)->not->toContain('📊') : expect($html)->toContain("\n{$line}\n");
+})->with([
+    'near, below' => [['metric' => 'm2', 'value' => 1150.0, 'own' => null, 'pricePerM2' => 950.0, 'n' => 15, 'radiusKm' => 0.7], '📊 на 17% ниже обычного у 15 ближайших в обычных домах (до ~0,7 км, ~{1150}/м²)'],
+    'district, above' => [['metric' => 'm2', 'scope' => 'district', 'value' => 1150.0, 'own' => 1400.0], '📊 на 22% выше обычного (Юнусабад, ~{1150}/м²)'],
+    'district, at the level' => [['metric' => 'm2', 'scope' => 'district', 'value' => 1150.0, 'own' => 1200.0], '📊 на уровне обычного (Юнусабад, ~{1150}/м²)'],
+    'a monthly comparison' => [['metric' => 'month'], null],
+]);
+
+it('shows no market line for daily rent', function (): void {
+    expect(renderCard(['deal' => Deal::RentDaily, 'price' => new PriceInfo('$45', '/сутки', null, [], 45, null), 'market' => CardFixtures::market(['metric' => 'm2', 'value' => 11.0, 'own' => 8.0])])->html)
+        ->not->toContain('📊');
+});
+
+it('keeps the source row with its channel link when the publication time is unknown', function (int $duplicates, string $row): void {
+    expect(renderCard(['publishedAt' => null, 'duplicates' => $duplicates])->html)->toContain("\n<i>{$row}</i>\n");
+})->with([
+    'one source' => [0, '🔗 <a href="https://t.me/kanal_test/4001">@kanal_test</a>'],
+    'with duplicates' => [2, '🔗 <a href="https://t.me/kanal_test/4001">@kanal_test</a> · ещё 2'],
 ]);
 
 it('shows no market line for a sale and the price of other deals without the month', function (): void {
@@ -155,6 +185,10 @@ it('renders a withdrawn listing as its title and the withdrawn line, without a k
     expect($card->html)->toBe("🏠 <b>2-комн. квартира</b> · аренда\nОбъявление снято")
         ->and($card->isPhoto)->toBeFalse()
         ->and($card->keyboard)->toBeNull();
+});
+
+it('starts a withdrawn stub card with the demo marker', function (): void {
+    expect(renderCard(['withdrawn' => true, 'metaSource' => SourceDriver::Stub])->html)->toBe("🧪 Демо-данные\n🏠 <b>2-комн. квартира</b> · аренда\nОбъявление снято");
 });
 
 it('sends a text card without photos, or once the photos are gone', function (): void {
