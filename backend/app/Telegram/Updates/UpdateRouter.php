@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Updates;
 
+use App\Enums\Telegram\ConversationKind;
 use App\Enums\Telegram\LimitVerdict;
 use App\Enums\Telegram\UpdateKind;
 use App\Events\Telegram\ChatUnreachable;
@@ -44,8 +45,8 @@ use Throwable;
  * (one silent answer when nothing answered, never a second one).
  *
  * A callback is decoded by `CallbackCodec` and goes to the handler of its action when `accepts()` is true; anything
- * else gets `StaleCallbackHandler`'s alert. A text, a voice or a contact goes to the input handler of the current
- * conversation's `awaiting` before the handler of its kind. The replies a handler returns are run by `Responder`. No
+ * else gets `StaleCallbackHandler`'s alert. A text, a voice, a contact or another message goes to the input handler of
+ * the current conversation's `awaiting` before the handler of its kind (a retried row to the input its first run took). The replies a handler returns are run by `Responder`. No
  * handler is registered in production yet: while the registry is empty the router sends no message of its own — no
  * notice, no outdated-button alert — and answers every callback silently.
  *
@@ -57,6 +58,9 @@ final class UpdateRouter implements UpdateProcessor
 {
     /** The shortest time between two failure notices to one user or chat. */
     public const int FAILURE_NOTICE_SECONDS = 600;
+
+    /** How long the input a ledger row was routed to is kept: longer than every retry of the job. */
+    private const int INPUT_SECONDS = 3600;
 
     public function __construct(
         private readonly HandlerRegistry $registry,
@@ -325,19 +329,41 @@ final class UpdateRouter implements UpdateProcessor
     }
 
     /**
-     * Row 5: the input handler of the current conversation's `awaiting` for a text, a voice or a contact.
+     * Row 5: the input handler of the current conversation's `awaiting` for a text, a voice, a contact or another
+     * message (a photo, a sticker: the wizard answers it with its error, WP-54). The choice is kept per ledger row, so a
+     * retried row whose first run already ended the wait (a typed amount taken) still reaches that input handler, which
+     * answers what the first run decided.
      *
      * @return array{class: class-string, radar: bool}|null
      */
     private function input(BotContext $ctx, UpdateKind $kind): ?array
     {
-        if (! in_array($kind, [UpdateKind::Text, UpdateKind::Voice, UpdateKind::Contact], true)) {
+        if (! in_array($kind, [UpdateKind::Text, UpdateKind::Voice, UpdateKind::Contact, UpdateKind::OtherMessage], true)) {
             return null;
+        }
+
+        $memo = $ctx->ledgerRowId === null ? null : 'bot:input:'.$ctx->ledgerRowId;
+        $taken = $memo === null ? null : Cache::get($memo);
+
+        if (is_string($taken) && preg_match('/^([a-z_]+):([a-z_]{1,32})$/D', $taken, $match) === 1) {
+            $kindOf = ConversationKind::tryFrom($match[1]);
+
+            return $kindOf === null ? null : $this->registry->inputFor($kindOf, $match[2]);
         }
 
         $conversation = $ctx->conversation()->current();
 
-        return $conversation?->awaiting === null ? null : $this->registry->inputFor($conversation->kind, $conversation->awaiting);
+        if ($conversation === null || $conversation->awaiting === null) {
+            return null;
+        }
+
+        $registration = $this->registry->inputFor($conversation->kind, $conversation->awaiting);
+
+        if ($registration !== null && $memo !== null) {
+            Cache::put($memo, $conversation->kind->value.':'.$conversation->awaiting, self::INPUT_SECONDS);
+        }
+
+        return $registration;
     }
 
     /**

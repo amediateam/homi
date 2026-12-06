@@ -207,13 +207,10 @@
                 {
                     "parts": [
                         {
-                            "key": "bot.wizard.frame.step_first",
-                            "params": {
-                                "m": "7"
-                            }
+                            "key": "bot.wizard.frame.step_first"
                         }
                     ],
-                    "text": "📡 Новый радар · шаг 1 из 7"
+                    "text": "📡 Новый радар · шаг 1"
                 },
                 {
                     "parts": [
@@ -296,7 +293,8 @@
                     ],
                     "text": "2–3 комн."
                 }
-            ]
+            ],
+            "decided": "LB-BOT-015"
         },
         "TXT-BOT-011": {
             "samples": [

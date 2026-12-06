@@ -107,7 +107,7 @@ return [
     'wizard' => [
         'frame' => [
             'step' => '📡 Новый радар · шаг :n из :m',
-            'step_first' => '📡 Новый радар · шаг 1 из :m',
+            'step_first' => '📡 Новый радар · шаг 1',
         ],
         'context' => [
             'line' => '🏠 :deal · :object',
@@ -141,6 +141,8 @@ return [
             'room' => 'Комната / подселение',
             'commercial' => 'Помещение',
             'land' => 'Участок',
+            // spec — DEV-046
+            'new_builds' => '🏗 Только новостройки',
         ],
         'rooms' => [
             'question' => 'Сколько комнат?',
@@ -157,6 +159,8 @@ return [
             'near_metro' => '🚇 Рядом с метро (до ~1 км)',
             'whole_city' => ':city целиком',
             'done' => 'Готово (:n)',
+            // spec — DEV-026
+            'zone_cleared_districts' => 'Отметки районов сняты: зона и районы вместе не выбираются.',
         ],
         'budget' => [
             'question' => [

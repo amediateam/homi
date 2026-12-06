@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\Telegram\UpdateKind;
 use App\Telegram\Assets\StickerRegistry;
+use App\Telegram\Conversations\RadarWizard\StepGraph;
 use App\Telegram\Handlers\AppCommand;
 use App\Telegram\Handlers\Card\CardCallback;
 use App\Telegram\Handlers\ChatMemberHandler;
@@ -32,6 +33,9 @@ use Illuminate\Support\ServiceProvider;
  * instance — is the application's own. Each package adds its lines there: WP-52 `/start`, the interim replies (none of
  * them a radar entry, its section 9) and the membership handler (its section 8); WP-53 `/fav` with its pages (`fl`),
  * the card buttons (`cd`) and the "open this listing" buttons (`ln`); the factory is a static closure, so it keeps no provider (and no test's application) alive.
+ *
+ * WP-54 part A binds the radar wizard's step graph (without an end step: the review lands with part B) and registers
+ * nothing: `new` and `nw` stay with `InterimHandler` until part B, so the wizard is reachable in the tests only.
  */
 class TelegramServiceProvider extends ServiceProvider
 {
@@ -42,6 +46,7 @@ class TelegramServiceProvider extends ServiceProvider
     {
         $this->app->singleton(HandlerRegistry::class, static fn (): HandlerRegistry => self::handlers(new HandlerRegistry));
         $this->app->singleton(StickerRegistry::class);
+        $this->app->bind(StepGraph::class, static fn (): StepGraph => StepGraph::wizard());
         $this->app->bind(UpdateProcessor::class, UpdateRouter::class);
         $this->app->when(LanguageCallback::class)->needs('$views')->give(self::LANGUAGE_VIEWS);
     }

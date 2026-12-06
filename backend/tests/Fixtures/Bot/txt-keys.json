@@ -398,10 +398,12 @@
         "bot.radar.title.budget_month",
         "bot.radar.title.budget_day",
         "bot.radar.title.budget_total",
-        "bot.radar.title.more"
+        "bot.radar.title.more",
+        "bot.wizard.area.zone_cleared_districts",
+        "bot.wizard.object.new_builds"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]
     },
-    "decided": ["TXT-BOT-016", "TXT-BOT-017", "BTN-016"]
+    "decided": ["TXT-BOT-016", "TXT-BOT-017", "BTN-016", "TXT-BOT-010"]
 }

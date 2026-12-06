@@ -1,0 +1,527 @@
+{
+    "name": "wizard-area",
+    "covers": {
+        "handlers": [
+            "BOT-014",
+            "BOT-036",
+            "BOT-037",
+            "BOT-038",
+            "BOT-039",
+            "BOT-040",
+            "BOT-050"
+        ],
+        "buttons": [
+            "BTN-006",
+            "BTN-009",
+            "BTN-010",
+            "BTN-011",
+            "BTN-012",
+            "BTN-015",
+            "BTN-016",
+            "BTN-017",
+            "BTN-024",
+            "BTN-025"
+        ],
+        "texts": [
+            "TXT-BOT-010",
+            "TXT-BOT-012",
+            "TXT-BOT-013",
+            "TXT-BOT-014",
+            "TXT-BOT-015",
+            "TXT-BOT-016",
+            "TXT-BOT-017",
+            "TXT-BOT-018",
+            "TXT-BOT-019",
+            "TXT-BOT-020",
+            "TXT-BOT-026"
+        ]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "wizard"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": ["bot.wizard.frame.step_first", "TXT-BOT-012"]
+                    },
+                    "keyboard": [
+                        ["bot.wizard.deal.rent_long"],
+                        ["bot.wizard.deal.rent_daily"],
+                        ["bot.wizard.deal.sale"],
+                        ["bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.deal.rent_long"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "2",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · любой объект",
+                            "TXT-BOT-013"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.object.flat"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "3",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-014"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "✅ Не важно"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "Фергана"],
+                        ["🏛 Центр", "🏙 Ближе к центру"],
+                        ["🚇 Рядом с метро (до ~1 км)"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["Чиланзар", "Шайхантахур"],
+                        ["Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        ["✅ Ташкент целиком", "Готово (0)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Чиланзар"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "Фергана"],
+                        ["🏛 Центр", "🏙 Ближе к центру"],
+                        ["🚇 Рядом с метро (до ~1 км)"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["✅ Чиланзар", "Шайхантахур"],
+                        ["Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        ["Ташкент целиком", "Готово (1)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Юнусабад"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "Фергана"],
+                        ["🏛 Центр", "🏙 Ближе к центру"],
+                        ["🚇 Рядом с метро (до ~1 км)"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["✅ Чиланзар", "Шайхантахур"],
+                        ["✅ Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        ["Ташкент целиком", "Готово (2)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Готово (2)"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "5",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-018",
+                            [
+                                "bot.wizard.budget.median_month",
+                                {
+                                    "city": "Ташкент",
+                                    "price": "$700"
+                                }
+                            ],
+                            "TXT-BOT-020"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.buttons.back"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "Фергана"],
+                        ["🏛 Центр", "🏙 Ближе к центру"],
+                        ["🚇 Рядом с метро (до ~1 км)"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["✅ Чиланзар", "Шайхантахур"],
+                        ["✅ Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        ["Ташкент целиком", "Готово (2)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "🏛 Центр"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "5",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-018",
+                            [
+                                "bot.wizard.budget.median_month",
+                                {
+                                    "city": "Ташкент",
+                                    "price": "$700"
+                                }
+                            ],
+                            "TXT-BOT-020"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.buttons.back"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "Фергана"],
+                        ["✅ 🏛 Центр", "🏙 Ближе к центру"],
+                        ["🚇 Рядом с метро (до ~1 км)"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["Чиланзар", "Шайхантахур"],
+                        ["Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        ["Ташкент целиком", "Готово (0)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Ташкент целиком"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            "TXT-BOT-016"
+                        ]
+                    },
+                    "keyboard": [
+                        ["✅ Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "Фергана"],
+                        ["🏛 Центр", "🏙 Ближе к центру"],
+                        ["🚇 Рядом с метро (до ~1 км)"],
+                        ["Алмазар", "Бектемир"],
+                        ["Мирабад", "Мирзо-Улугбек"],
+                        ["Сергели", "Учтепа"],
+                        ["Чиланзар", "Шайхантахур"],
+                        ["Юнусабад", "Яккасарай"],
+                        ["Янгихаёт", "Яшнабад"],
+                        ["✅ Ташкент целиком", "Готово (0)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "Фергана"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "5",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-018",
+                            [
+                                "bot.wizard.budget.median_month",
+                                {
+                                    "city": "Фергана",
+                                    "price": "$250"
+                                }
+                            ]
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.buttons.back"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.wizard.frame.step",
+                                {
+                                    "n": "4",
+                                    "m": "8"
+                                }
+                            ],
+                            "🏠 Аренда · квартира",
+                            "TXT-BOT-015",
+                            [
+                                "bot.wizard.area.hint_city",
+                                {
+                                    "city": "Фергана"
+                                }
+                            ]
+                        ]
+                    },
+                    "keyboard": [
+                        ["Ташкент", "Ташкентская область", "Андижан"],
+                        ["Наманган", "Коканд", "✅ Фергана"],
+                        ["Район 01", "Район 02"],
+                        ["Район 03", "Район 04"],
+                        ["Район 05", "Район 06"],
+                        ["Район 07", "Район 08"],
+                        ["Район 09", "Район 10"],
+                        ["Район 11", "Район 12"],
+                        ["Район 13", "Район 14"],
+                        ["Район 15", "Район 16"],
+                        ["Район 17"],
+                        ["✅ Фергана целиком", "Готово (0)"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.wizard.cancel"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": "TXT-BOT-026",
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

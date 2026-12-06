@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Telegram\Conversations\RadarWizard;
+
+use App\Exceptions\Sources\SourceUnavailable;
+use App\Services\Identity\SettingsService;
+use App\Services\Search\FilterRejected;
+use App\Services\Search\SearchFiltersNormaliser;
+use App\Services\Telegram\WizardReference;
+use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Updates\BotContext;
+use Closure;
+use Illuminate\Support\Facades\Config;
+
+/**
+ * One handling of a wizard update (WP-54): the actor's context, the conversation's `sid`, the reference adapter (read
+ * at most once per run), the step graph and the one way to change the draft — `change()`, through
+ * `SearchFiltersNormaliser::normalise($raw, forRadar: true)` (DEC-41), so the wizard stores no value the normaliser
+ * did not return. After a change the keys of what the branch no longer offers are reset, because the normaliser keeps
+ * them: the rooms when the rooms step is not shown, `near_metro` in a city without a metro, `below_median` where
+ * «Не дороже рынка» is not offered.
+ */
+final class WizardRun
+{
+    public readonly string $locale;
+
+    public function __construct(
+        public readonly BotContext $ctx,
+        public readonly string $sid,
+        public readonly WizardReference $reference,
+        public readonly StepGraph $graph,
+        private readonly SearchFiltersNormaliser $normaliser,
+    ) {
+        $this->locale = $ctx->locale;
+    }
+
+    /** The data of a button of this wizard: `k1:wz:<sid>:<op>[:<value>]`. */
+    public function data(string $op, ?string $value = null): string
+    {
+        return $value === null ? CallbackCodec::encode('wz', $this->sid, $op) : CallbackCodec::encode('wz', $this->sid, $op, $value);
+    }
+
+    public function flag(string $name): bool
+    {
+        return Config::get('bot.'.$name) === true;
+    }
+
+    /**
+     * Changes the draft: `$mutate` gets the filters as an array (the defaults of a new draft before the first deal)
+     * and returns the raw input of the normaliser.
+     *
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $mutate
+     *
+     * @throws FilterRejected for a value the normaliser refuses (an outdated or forged press)
+     * @throws SourceUnavailable
+     */
+    public function change(WizardState $state, Closure $mutate): void
+    {
+        $filters = $this->normaliser->normalise($mutate($state->filters?->toArray() ?? ['city' => $this->defaultCity()]), forRadar: true);
+        $state->filters = $filters;
+        $pruned = $this->prune($state, $filters->toArray());
+
+        if ($pruned !== $filters->toArray()) {
+            $state->filters = $this->normaliser->normalise($pruned, forRadar: true);
+        }
+    }
+
+    /**
+     * The city a new draft starts with: the one the user chose in the settings when the reference data has it, else
+     * the first city of the reference data (Tashkent; `04` §3.4, "Tashkent at first").
+     *
+     * @throws SourceUnavailable
+     */
+    public function defaultCity(): string
+    {
+        $chosen = app(SettingsService::class)->get($this->ctx->user)->city;
+
+        if ($chosen !== null && $this->reference->city($chosen) !== null) {
+            return $chosen;
+        }
+
+        return $this->reference->cities()[0]->code ?? throw new SourceUnavailable('The reference data has no city.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function prune(WizardState $state, array $filters): array
+    {
+        $draft = $state->filters ?? throw new \LogicException('A draft is pruned after it is normalised.');
+
+        if ($this->graph->step('rooms')?->isShown($state) === false) {
+            $filters['rooms_min'] = null;
+            $filters['rooms_max'] = null;
+        }
+
+        if ($this->reference->city($draft->city)?->hasMetro !== true) {
+            $filters['near_metro'] = false;
+        }
+
+        $types = array_map(static fn ($type): string => $type->value, $draft->types);
+
+        if (! $this->reference->belowMedianAvailable($draft->city, $draft->deal->value, $types)) {
+            $filters['below_median'] = false;
+        }
+
+        return $filters;
+    }
+}

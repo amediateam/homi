@@ -41,6 +41,14 @@
 | - `card.actions` — rows 3 and 4 of the card (favourite, realtor, rented, hide) and their presses; on. A production
 |   kill switch: off, the rows are left out and a press of one of them is an outdated button.
 |
+| WP-54 (the radar wizard), behaviour changes built and off: `dev006` (the budget in the user's currency; needs the
+| filter contract to carry a currency, so only the flag exists), `dev017` (reserved: tenant and pets follow the
+| normaliser), `dev021` (the shared flow wording), `dev026` (the area step's city, zone and metro buttons toggle in
+| place), `dev029` (more amount formats and one error message), `dev046` (the new-build choice for sale), `dev052` (one
+| availability rule for «Не дороже рынка»).
+| - `review.too_broad_per_day`, `review.base_scarce_per_week` — the review's two warnings (TXT-BOT-029, TXT-BOT-030).
+| - `amount.max_usd` — the largest typed amount, in whole USD (Q-BOT-024).
+|
 */
 
 return [
@@ -83,5 +91,22 @@ return [
     'card' => [
         'album_lock_seconds' => 30,
         'actions' => true,
+    ],
+
+    'dev006' => false,
+    'dev017' => false,
+    'dev021' => false,
+    'dev026' => false,
+    'dev029' => false,
+    'dev046' => false,
+    'dev052' => false,
+
+    'review' => [
+        'too_broad_per_day' => 20,
+        'base_scarce_per_week' => 2,
+    ],
+
+    'amount' => [
+        'max_usd' => 10_000_000,
     ],
 ];
