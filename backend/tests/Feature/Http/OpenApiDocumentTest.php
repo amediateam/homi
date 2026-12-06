@@ -1,5 +1,10 @@
 <?php
 
+use Dedoc\Scramble\Infer\Context;
+use Dedoc\Scramble\Infer\Reflector\ClassReflector;
+use Dedoc\Scramble\Infer\Reflector\MethodReflector;
+use Dedoc\Scramble\Infer\Reflector\PropertyReflector;
+use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -8,7 +13,8 @@ use Tests\Support\FakeSourcedController;
 /**
  * The OpenAPI document exported with the two test routes of the sourced helpers and a foreign `APP_URL`. It is
  * exported once per process: Scramble keeps the parsed code of every class it reads in static caches, so each
- * export in the test process adds to the memory of the whole suite.
+ * export in the test process adds to the memory of the whole suite. The caches are emptied after the export (about
+ * 50 MB in the one-process run, KI-75); the document itself is kept here.
  *
  * @return array<string, mixed>
  */
@@ -28,8 +34,27 @@ function exportedOpenApi(): array
     test()->artisan('scramble:export', ['--path' => $path])->assertSuccessful();
     $document = json_decode(File::get($path), true, flags: JSON_THROW_ON_ERROR);
     File::delete($path);
+    forgetScrambleCaches();
 
     return $document;
+}
+
+/**
+ * Empties Scramble's static caches: the inference context and the class, method and property reflectors (private,
+ * so emptied in their own scope).
+ */
+function forgetScrambleCaches(): void
+{
+    Context::reset();
+    FileNameResolver::$nameContextCache = [];
+
+    foreach ([ClassReflector::class, MethodReflector::class, PropertyReflector::class] as $class) {
+        if (property_exists($class, 'cache')) {
+            Closure::bind(static function (): void {
+                static::$cache = [];
+            }, null, $class)();
+        }
+    }
 }
 
 /**
