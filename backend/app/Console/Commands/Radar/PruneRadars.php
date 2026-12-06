@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands\Radar;
 
+use App\Enums\Delivery\CardMessageState;
+use App\Models\BotListingMessage;
 use App\Models\RadarDelivery;
 use App\Models\RadarOutboxItem;
 use App\Services\Delivery\DatabaseRadarOutbox;
@@ -24,6 +26,10 @@ use Illuminate\Support\Facades\Config;
  *   null: the chat id of a private chat is the user's Telegram id). The row and its number stay, so a listing is never
  *   sent twice even months later, and `DeliveryLedger::release()` never removes a row that old (only the outbox's own
  *   stale claim, never handed to the sender, is released whatever its age);
+ * - forgets the chat and message of every card of the delivered-card log more than that old
+ *   (`bot_listing_messages.chat_id` and `message_id` null, WP-53, security review F5) and deletes its `failed` rows
+ *   after `FAILED_CARD_DAYS` (3) days: a pressed copy carries its own chat and message, so only edits of copies
+ *   nobody pressed (WP-57) need the ids, within the same window;
  * - deletes the filter sets that no active radar holds (`FilterSetRegistry::prune()`), an hour after their last
  *   write: the set a deleted, paused or replaced radar left, which no event names.
  */
@@ -31,6 +37,9 @@ use Illuminate\Support\Facades\Config;
 #[Description('Delete the radar outbox rows of long ago, forget old delivery messages and the filter sets without an active radar')]
 class PruneRadars extends Command
 {
+    /** How many days a `failed` row of the delivered-card log is kept. */
+    private const int FAILED_CARD_DAYS = 3;
+
     /** How many unsent rows one drop takes. */
     private const int CHUNK = 500;
 
@@ -50,6 +59,11 @@ class PruneRadars extends Command
         RadarDelivery::query()->where('delivered_at', '<', $before)->where(function (Builder $kept): void {
             $kept->whereNotNull('chat_id')->orWhereNotNull('message_id');
         })->update(['chat_id' => null, 'message_id' => null]);
+
+        BotListingMessage::query()->where('sent_at', '<', $before)->where(function (Builder $kept): void {
+            $kept->whereNotNull('chat_id')->orWhereNotNull('message_id');
+        })->update(['chat_id' => null, 'message_id' => null]);
+        BotListingMessage::query()->where('state', CardMessageState::Failed->value)->where('sent_at', '<', $now->subDays(self::FAILED_CARD_DAYS))->delete();
 
         $sets = $registry->prune($now);
 

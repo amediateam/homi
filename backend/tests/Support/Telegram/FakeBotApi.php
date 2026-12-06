@@ -39,7 +39,8 @@ use PHPUnit\Framework\Assert;
  * `blocked()`, `notModified()`, `unauthorized()`, `serverError()`, `connectionFailure()`, `error()`, `file()`); after
  * them, and for every other method, a default answer shaped as the Bot API's (`getMe` and `getWebhookInfo` from the
  * configuration, a Message for a send or an edit — an edit keeps the edited `message_id`, a sent sticker carries its
- * `file_id` — and `true` otherwise). `result($index)` gives the `result` of each call, so a test knows the `message_id`
+ * `file_id`, a sent photo (alone or in an album) its sizes with the `file_id` `photo-<message_id>` — and `true`
+ * otherwise). `result($index)` gives the `result` of each call, so a test knows the `message_id`
  * of a sent message.
  */
 final class FakeBotApi
@@ -380,10 +381,11 @@ final class FakeBotApi
                 'max_connections' => Config::integer('telegram.webhook.max_connections', 40),
                 'allowed_updates' => Config::array('telegram.webhook.allowed_updates'),
             ],
-            'sendMessage', 'sendPhoto', 'sendVenue' => $message(),
+            'sendMessage', 'sendVenue' => $message(),
+            'sendPhoto' => self::withPhoto($message()),
             'sendSticker' => $message() + ['sticker' => ['file_id' => is_string($params['sticker'] ?? null) && ! str_starts_with($params['sticker'], '@file:') ? $params['sticker'] : 'uploaded-sticker-file-id', 'file_unique_id' => 'sticker']],
             'editMessageText', 'editMessageCaption', 'editMessageMedia', 'editMessageReplyMarkup' => isset($params['inline_message_id']) ? true : $message(is_int($params['message_id'] ?? null) ? $params['message_id'] : null),
-            'sendMediaGroup' => array_map(fn (): array => $message(), is_array($params['media'] ?? null) ? $params['media'] : []),
+            'sendMediaGroup' => array_map(fn (): array => self::withPhoto($message()), is_array($params['media'] ?? null) ? $params['media'] : []),
             'getFile' => ['file_id' => $params['file_id'] ?? 'file', 'file_unique_id' => 'unique', 'file_size' => 1024, 'file_path' => 'voice/file_1.oga'],
             'getStickerSet' => ['name' => $params['name'] ?? 'set', 'title' => 'Synthetic', 'sticker_type' => 'regular', 'stickers' => []],
             'getMyCommands' => [],
@@ -394,6 +396,23 @@ final class FakeBotApi
             'savePreparedInlineMessage' => ['id' => 'prepared-'.(++$this->messageId), 'expiration_date' => now()->addHour()->getTimestamp()],
             default => true,
         };
+    }
+
+    /**
+     * A sent photo message as Telegram answers it: its `photo` sizes, the largest last, with a `file_id` named after the
+     * message (`photo-<message_id>`), so a test knows what a sender caches.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>
+     */
+    private static function withPhoto(array $message): array
+    {
+        $id = is_int($message['message_id'] ?? null) ? $message['message_id'] : 0;
+
+        return $message + ['photo' => [
+            ['file_id' => 'photo-'.$id.'-small', 'file_unique_id' => 'ps'.$id, 'width' => 90, 'height' => 90],
+            ['file_id' => 'photo-'.$id, 'file_unique_id' => 'p'.$id, 'width' => 1280, 'height' => 960],
+        ]];
     }
 
     /**

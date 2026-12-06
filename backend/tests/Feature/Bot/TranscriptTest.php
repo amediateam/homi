@@ -24,6 +24,7 @@ use App\Telegram\Updates\HandlerRegistry;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Tests\Support\Bot\CardFixtures;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -42,6 +43,10 @@ use Tests\Support\Telegram\UpdateFactory;
  * step's `locale` renders its expectations, and those after it, in that locale (the user switched the bot's language;
  * his Telegram client keeps its own); `setup.config` sets configuration values, `setup.postgis` fixes the version
  * `/ping` reports (the database answering), `as` switches the user.
+ *
+ * WP-53's transcripts add `setup.media` (the listing photos on the test media host, `CardFixtures::media()`), the
+ * input `favourite` (saves a listing number as the user's favourite) and the expectation `sendPhoto` (a card with its
+ * cover: the caption's first line and the keyboard).
  */
 
 final class TranscriptHello implements CommandHandler
@@ -131,13 +136,13 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the transcripts of WP-51 and WP-52 in the format of the specification', function (): void {
+it('has the transcripts of WP-51, WP-52 and WP-53 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
     expect($names)->toEqualCanonicalizing([
         'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
         'start', 'start-payloads', 'handoff', 'interim', 'reachability', 'language', 'app', 'help', 'ping',
-        'out-of-scope',
+        'out-of-scope', 'fav',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -163,6 +168,10 @@ it('runs the transcript', function (string $path, string $locale): void {
     if (($transcript['setup']['sticker'] ?? false) === true) {
         config(['telegram.assets.stickers.welcome' => ['set' => 'HomiTestSet', 'index' => 0]]);
         Cache::forever('bot:asset:'.app(TelegramBotIdentity::class)->id().':welcome', 'welcome-sticker-file');
+    }
+
+    if (($transcript['setup']['media'] ?? false) === true) {
+        CardFixtures::media();
     }
 
     if (array_key_exists('postgis', $transcript['setup'] ?? [])) {

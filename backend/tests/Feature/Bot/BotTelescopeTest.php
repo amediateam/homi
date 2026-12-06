@@ -35,6 +35,20 @@ it('keeps no query that names the Telegram id, whether every entry is recorded o
     'unquoted' => ['select id from users where telegram_user_id in (279058398)'],
 ]);
 
+it('keeps no query on the delivered-card log nor one that names a chat id, nor such an exception (WP-53, F6)', function (string $type, string $text): void {
+    config(['telescope.record_all' => true]);
+    $entry = $type === EntryType::QUERY
+        ? botQueryEntry($text)
+        : IncomingEntry::make(['class' => 'Illuminate\\Database\\QueryException', 'message' => $text, 'trace' => [], 'line' => 1, 'file' => 'x.php'])->type(EntryType::EXCEPTION);
+
+    expect(botTelescopeKeeps($entry))->toBeFalse();
+})->with([
+    'card log insert' => [EntryType::QUERY, 'insert into "bot_listing_messages" ("user_id", "listing_number") values (5, 100001)'],
+    'card log select' => [EntryType::QUERY, 'select * from bot_listing_messages where listing_number = 100001'],
+    'chat id of a delivery' => [EntryType::QUERY, 'update "radar_deliveries" set "message_id" = 4711 where "user_id" = 5 and "chat_id" = 279058398'],
+    'exception on the card log' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "bot_listing_messages" ("chat_id") values (279058398))'],
+]);
+
 it('still keeps other queries', function (string $sql): void {
     config(['telescope.record_all' => true]);
 
@@ -43,6 +57,7 @@ it('still keeps other queries', function (string $sql): void {
     ['select * from "radars" where "user_id" = 5'],
     ['select * from "users" where "id" = 5'],
     ['select "not_telegram_user_id_x" from "t"'],
+    ['select "group_chat_ids" from "t"'],
 ]);
 
 it('keeps no exception whose message names the Telegram id, and still keeps other exceptions', function (string $message, bool $kept): void {

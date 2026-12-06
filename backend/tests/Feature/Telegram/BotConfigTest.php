@@ -12,13 +12,13 @@ it('has every DEV flag of the bot as a boolean that is off', function (): void {
     $bot = require config_path('bot.php');
     $flags = array_filter($bot, fn (string $key): bool => preg_match('/^dev\d{3}$/D', $key) === 1, ARRAY_FILTER_USE_KEY);
 
-    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037'])
+    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010'])
         ->and($flags)->each->toBeFalse();
 });
 
-it('lists the interim commands: the six whose packages have not landed, without app, help and ping', function (): void {
+it('lists the interim commands: the five whose packages have not landed, without app, help, ping and fav', function (): void {
     expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe(['new', 'subs', 'fav', 'settings', 'owner', 'privacy']);
+        ->toBe(['new', 'subs', 'settings', 'owner', 'privacy']);
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {
@@ -26,6 +26,14 @@ it('has the welcome counters and the attribution bound of the specification', fu
 
     expect($bot['welcome'])->toBe(['counters_ttl' => 600, 'counters_keep' => 86400, 'counters_calls_per_second' => 2])
         ->and($bot['attribution'])->toBe(['max_rows' => 100]);
+});
+
+it('has the card keys of WP-53 part A: actions off, the radar scope, twenty favourites a page, a 30-second album lock', function (): void {
+    $bot = require config_path('bot.php');
+
+    expect($bot['card'])->toBe(['album_lock_seconds' => 30, 'actions' => false])
+        ->and($bot['hide_rules'])->toBe(['scope' => 'radar'])
+        ->and($bot['fav'])->toBe(['page_size' => 20]);
 });
 
 it('parses the admin ids of /ping from TELEGRAM_ADMIN_USER_IDS', function (?string $raw, array $expected): void {

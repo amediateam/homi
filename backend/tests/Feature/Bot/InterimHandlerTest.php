@@ -54,7 +54,7 @@ it('answers each interim command with the pointer to the Mini App, whatever the 
 
     expect($this->api->calls())->toBe([interimMessage('ru')]);
     $this->api->assertNoViolations();
-})->with(['new', 'subs', 'fav', 'settings', 'owner', 'privacy'])->with(['radars on' => [true], 'radars off' => [false]]);
+})->with(['new', 'subs', 'settings', 'owner', 'privacy'])->with(['radars on' => [true], 'radars off' => [false]]);
 
 it('answers in the language of the user', function (): void {
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'en');
@@ -86,15 +86,15 @@ it('treats a radar button with arguments as outdated', function (): void {
 it('sends the text without the button while the Mini App address is unset', function (): void {
     config(['brand.miniapp_url' => null]);
 
-    $this->factory->post($this->factory->command('/fav'))->assertOk();
+    $this->factory->post($this->factory->command('/subs'))->assertOk();
 
     expect($this->api->calls())->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('interim.use_app', [], 'ru'), 'parse_mode' => 'HTML']]]);
 });
 
 it('lets a registered command win over the interim list', function (): void {
-    app()->instance(HandlerRegistry::class, TelegramServiceProvider::handlers(new HandlerRegistry)->command('fav', InterimProbeFav::class));
+    app()->instance(HandlerRegistry::class, TelegramServiceProvider::handlers(new HandlerRegistry)->command('subs', InterimProbeFav::class));
 
-    $this->factory->post($this->factory->command('/fav'))->assertOk();
+    $this->factory->post($this->factory->command('/subs'))->assertOk();
 
     expect(interimMessages($this->api))->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => 'own fav', 'parse_mode' => 'HTML']]]);
 });
@@ -102,7 +102,7 @@ it('lets a registered command win over the interim list', function (): void {
 it('treats a command outside the list as unknown: nothing while dev027 is off', function (): void {
     config(['bot.interim_commands' => []]);
 
-    $this->factory->post($this->factory->command('/fav'))->assertOk();
+    $this->factory->post($this->factory->command('/subs'))->assertOk();
     $this->factory->post($this->factory->command('/nosuch'))->assertOk();
     $this->factory->post($this->factory->text('/start@OtherBot'))->assertOk();
 

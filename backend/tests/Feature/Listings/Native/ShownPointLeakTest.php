@@ -34,7 +34,7 @@ beforeEach(function (): void {
         $owner = User::factory()->create();
         $shown = ShownPoint::for($owner->id, $true);
 
-        if (ShownPoint::metres($true, $shown) >= 100) {
+        if (ShownPoint::metres($true, $shown) >= 100 && ! shownLeakSharesDigits($true, $shown)) {
             break;
         }
     }
@@ -54,6 +54,26 @@ function shownLeakSquare(GeoPoint $centre, float $metres): string
     $corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
 
     return implode(';', array_map(fn (array $c): string => sprintf('%.5f,%.5f', $centre->lat + $c[0] * $dLat, $centre->lon + $c[1] * $dLon), $corners));
+}
+
+/**
+ * Whether a written form of the shown point holds a form of the true point the test looks for (the full value, five
+ * or four decimals): a shown point 100 m away along one axis can keep the other axis's first decimals, and the test
+ * would then see a leak that is not one.
+ */
+function shownLeakSharesDigits(GeoPoint $true, GeoPoint $shown): bool
+{
+    foreach ([[$true->lat, $shown->lat], [$true->lon, $shown->lon]] as [$t, $s]) {
+        foreach ([(string) $t, sprintf('%.5f', $t), sprintf('%.4f', $t)] as $needle) {
+            foreach ([(string) $s, sprintf('%.6f', $s), sprintf('%.5f', $s), sprintf('%.4f', $s)] as $hay) {
+                if (str_contains($hay, $needle)) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
 }
 
 /** Whether the square of `shownLeakSquare()` holds `$point`, by its own rounded corners. */

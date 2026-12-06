@@ -1,0 +1,88 @@
+{
+    "name": "fav",
+    "covers": {
+        "handlers": ["BOT-016", "BOT-072", "BOT-073", "BOT-059"],
+        "buttons": ["BTN-066", "BTN-035", "BTN-036", "BTN-037", "BTN-038"],
+        "texts": ["TXT-BOT-072", "TXT-BOT-073"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "media": true
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/fav"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.fav.empty",
+                    "keyboard": []
+                }
+            ]
+        },
+        {
+            "in": {
+                "favourite": 100001
+            }
+        },
+        {
+            "in": {
+                "send": "/fav"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            ["bot.fav.title", { "n": "1" }],
+                            [
+                                "bot.fav.row",
+                                {
+                                    "i": "1",
+                                    "title": "2-комн. квартира, 54 м² · Юнусабад · $600",
+                                    "channel": "@stub_channel_a"
+                                }
+                            ],
+                            "",
+                            "bot.fav.footer"
+                        ]
+                    },
+                    "keyboard": [
+                        ["1. 2-комн. квартира, 54 м² · Юнусабад · $600"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "1. 2-комн. квартира, 54 м² · Юнусабад · $600"
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker",
+                    "keyboard": [
+                        [
+                            "bot.card.buttons.open_in_app",
+                            "bot.card.buttons.map"
+                        ],
+                        [
+                            "bot.card.buttons.original",
+                            ["bot.card.buttons.more_photos", { "n": "8" }]
+                        ],
+                        ["bot.card.show_phone"]
+                    ]
+                },
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        }
+    ]
+}

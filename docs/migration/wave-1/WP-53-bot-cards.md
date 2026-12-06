@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS (env key #178 merged; part A, steps 2–8, in #179; part B, steps 9–12, next) |
 | Depends on | WP-52, WP-42, WP-43, WP-44, WP-45 (WP-43: `ContactService::disclose()` behind `📞 Показать номер`) |
 | Size | ≈ 3 000 changed lines (about half of them tests and transcripts), L. If it grows past 3 000, cut after step 8: the first PR ships the table, the card, the sender, `/fav`, the number buttons, the map and the photos, with keyboard rows 3 and 4 not rendered (`config('bot.card.actions')` = `false`); the second PR ships steps 9–12 and turns the key on |
 | Behaviour reference | `04` §2 (rows of the seven handlers below), §3.10, §3.13, §3.17, §4.1, §4.2, §4.3, §5 ("Migration constraint"), §8, §9, §10; `25` §4.5; task files KV-TG-022 … KV-TG-027 (handlers, buttons, texts, rules, edge cases, tests, class names) and KV-BE-038, KV-BE-040, KV-BE-041, KV-BE-043, KV-BE-106 (rules and service names of favourites, hidden listings, blocked authors, votes, hide rules). Not taken: the `listings` table and the alias resolver, signed legacy media addresses, the migrated card log, legacy `callback_data`, parity-gate rows |
@@ -695,6 +695,62 @@ lands: add favourites in the Mini App, then `/fav`.
 - [ ] The migration and the env key are named in the PR description for the production track.
 - [ ] The queue, the audit rows touched in step 12 and the session handoff are updated.
 
+## As built (part A)
+
+Steps 2–8 in #179 (about 5 000 changed lines, so the cut of the Size row was taken): keyboard rows 3 and 4 are not
+rendered while `bot.card.actions` is `false`; part B builds them and turns the key on. Differences and readings:
+
+- **Daily cap (DEC-126).** A card the user opens by a press (`ln`, `OpenListingByNumber`) counts toward the cap of
+  DEC-104 shared with the Mini App: `App\Services\Listings\ListingOpens` holds the marker and counter that
+  `CountListingOpens` now uses too, so the same listing counts once a day in either place. The decision is made once
+  per ledger row and the open is counted only after the card was sent; an unknown listing or an unavailable source
+  counts nothing. Past the cap no card is sent and the bot answers `bot.card.daily_limit`.
+- **Source outcomes.** `DailyLimitReached` from the legacy driver reads as "source unavailable". The deposit row is
+  always "unknown": the contract has no deposit field yet (the only trace is the display string in `price.notes`).
+- **Market row.** For a per-m² median the own value is `own`, else `price_per_m2`; for a monthly median `own`, else
+  `price_usd`, else the card's USD price. Long-term rent gets a line for a monthly or a per-m² median, a sale only for a
+  per-m² median, daily rent none. New keys beyond the spec's list (drafts in uz and en): the per-m² market lines and
+  units, `body.title_plain`, `price`, `metro_station`, `area`, `deal.rent_daily`, `deal.sale`, `fav.row_plain`,
+  `source_plain`, `source_more_plain`, `card.daily_limit`. A missing value leaves its row out; a missing
+  `publishedAt` drops only the time.
+- **Photos.** The `file_id` cache key is `tg:photo:{bot_id}:{sha1(address without query and fragment)}`, not the
+  index of the spec, so a replaced photo is not answered from the old id (a signed query changes on every read; a
+  photo replaced at the same path would still reuse it). A cached `file_id` Telegram refuses for any reason is
+  dropped and the send is repeated once from the address. "Photos gone" is set only on a photo-specific refusal of the
+  address (`wrong file identifier`, `IMAGE_PROCESS_FAILED`, `PHOTO_INVALID_DIMENSIONS`, `wrong type of the web page
+  content`), or when the photo cannot be fetched or read and a `HEAD` of the media address answers 404 or 410;
+  any other refusal sends the text card without the flag and keeps `📷`, and only a failed text card is thrown. A
+  successful photo send clears the flag. In the album, an item Telegram names (`failed to send message #N`) is
+  dropped and the rest is sent again, one more attempt per dropped item; an unnamed refusal answers the button
+  quietly and keeps it. In upload mode the declared size
+  is checked first and the body is streamed with the 10 MB cap. The album lock is keyed by the internal user id.
+- **Number button.** The ledger row is claimed before `disclose()`; a retry after a successful disclosure answers
+  silently with no number. The call link (`InlineKeyboard::callLink()`) is accepted on HOMI's call page and on the
+  origins `LegacyListingSource::callUrl()` accepts (with their port), after `plainPath()` on the path only, so an
+  encoded slash in the query passes; Mini App buttons keep the whole-address check of WP-52.
+- **`/fav`.** Page numbers in callback data are base 36 and clamped by the user's own count; the keyset position of a
+  page is read from the database, so any page costs one source read. Page one with no rows the source still knows
+  answers `fav.empty` only when there is no next page; otherwise it shows the empty page with `▶️`. WP-44 sets no
+  favourites cap.
+- **The delivered-card log.** `chat_id` is nullable: `chat_id` and `message_id` are nulled after
+  `delivery.outbox_retention_days` (30) like `radar_deliveries`, and `failed` rows are deleted after three days
+  (`PruneRadars`, `config/retention.php`). A pressed copy carries its own chat and message ids; only WP-57's edits of
+  unpressed copies need the stored ids, within those 30 days. Telescope drops queries on this table and
+  `radar_deliveries` queries naming `chat_id`.
+- **Callbacks.** The answer comes after the send for `ln`, `ph` and the withdrawn re-render (the spinner lasts as
+  long as the send), first for every other reply. `ListingCardDataFactory::for()` and `CardSender::send()` take a
+  `locale`; the `/fav` list text lives in `Rendering` (`FavListText`), the only place trusted HTML is allowed.
+- **Tests.** The renderer and keyboard tests are Feature tests (they read config). The `card.json`,
+  `card-phone.json` and `card-map-photos.json` transcripts are part B's step 12 (they expect four or five keyboard
+  rows); the map, photos and number cases are feature tests now.
+
 ## Handoff
 
-Empty — nobody has started this package.
+1. **Part B** (steps 9–12): `ToggleFavourite`, `MarkRented`, `VoteRealtor` with `bot.dev010`, `HideSimilar` with
+   `HideRuleTarget`, the remaining transcripts, the registry rows of `docs/infrastructure/telegram-webhook.md` and the
+   audit rows (Q-BOT-009, Q-BOT-028, Q-BOT-038); then `bot.card.actions` on.
+2. **Card style.** The renderer ignores `card_style` (DEC-57); `POST /settings/card-sample` is still a stub. No step
+   of this package owns either: an open point for the plan.
+3. **Production track** — as the "Needs" row says: the media host reachable by Telegram (public https, no allow-list,
+   `200 image/jpeg`), `TELEGRAM_MEDIA_UPLOAD` unset (#178), the additive migration
+   `create_bot_listing_messages_table`; then the checklist inside Telegram after part B.

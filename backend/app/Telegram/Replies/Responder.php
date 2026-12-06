@@ -143,13 +143,14 @@ final readonly class Responder
                 'message_id' => $ctx->messageId,
                 'reaction' => [['type' => 'emoji', 'emoji' => $reply->emoji]],
             ]),
-            $reply instanceof SendVenue => $ctx->bot->sendVenue([
+            $reply instanceof SendVenue => $ctx->bot->sendVenue(self::filled([
                 'chat_id' => $ctx->chatId,
                 'latitude' => $reply->latitude,
                 'longitude' => $reply->longitude,
                 'title' => self::plain($reply->title, 256),
                 'address' => self::plain($reply->address, 256),
-            ]),
+                'reply_parameters' => self::replyTo($reply->replyTo),
+            ])),
             $reply instanceof SendMediaGroup => $ctx->bot->sendMediaGroup([
                 'chat_id' => $ctx->chatId,
                 'media' => array_map(fn (string $photo, int $i): array => self::filled([
@@ -173,6 +174,7 @@ final readonly class Responder
             'parse_mode' => 'HTML',
             'reply_markup' => $reply->keyboard?->toArray(),
             'disable_notification' => $reply->silent ? true : null,
+            'reply_parameters' => self::replyTo($reply->replyTo),
         ]));
 
         $messageId = is_int($sent['message_id'] ?? null) ? $sent['message_id'] : null;
@@ -301,6 +303,12 @@ final readonly class Responder
         }
 
         return $cut.'…';
+    }
+
+    /** @return array{message_id: int, allow_sending_without_reply: true}|null */
+    private static function replyTo(?int $messageId): ?array
+    {
+        return $messageId === null ? null : ['message_id' => $messageId, 'allow_sending_without_reply' => true];
     }
 
     /**

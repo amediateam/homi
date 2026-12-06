@@ -907,11 +907,12 @@ final class LegacyListingSource implements ListingSource
      * The hosts and ports a call link of variant B may point to, as `host:port`, lower-cased: the host of
      * `legacy.base_url` on its port (443 when it names none), read at call time, and each entry of
      * `legacy.contact.link_hosts` (`LEGACY_CONTACT_LINK_HOSTS`): `host` on 443, or `host:port` on that port. A port
-     * outside 1…65535 (`:0` among them) and an entry of any other form (a path, a user, a scheme) add nothing.
+     * outside 1…65535 (`:0` among them) and an entry of any other form (a path, a user, a scheme) add nothing. Public
+     * for the bot's call link button (WP-53, `InlineKeyboard::callLink()`), which accepts the links this driver gives.
      *
      * @return list<string>
      */
-    private static function linkOrigins(): array
+    public static function linkOrigins(): array
     {
         $base = parse_url(Config::string('legacy.base_url'));
         $origins = [];
