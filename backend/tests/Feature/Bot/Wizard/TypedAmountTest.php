@@ -248,3 +248,30 @@ it('throttles bot.radar.soon for a photo sent to the amount while radars are off
 
 it('edits one error message in place and lets a command end the wait (DEV-029)', function (): void {})->todo();
 it('returns to the review as a new message in an edit mode (part B)', function (): void {})->todo();
+
+it('answers a second tap on ✍️ Своя сумма silently and keeps the prompt with Back and Cancel (double tap)', function (): void {
+    $chat = amountPrompt();
+    $sid = WizardHarness::store()->current()?->sid;
+    $filters = WizardHarness::filters();
+
+    $chat->pressData("k1:wz:{$sid}:am")->expectSilent()->expectEdit('TXT-BOT-021', [['bot.buttons.back', 'bot.wizard.cancel']])->expectNothing();
+
+    expect(WizardHarness::state()?->awaiting)->toBe('amount')
+        ->and(WizardHarness::state()?->step)->toBe('budget')
+        ->and(WizardHarness::filters())->toBe($filters);
+    $chat->send('650');
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::state()?->step)->toBe('owner')
+        ->and(WizardHarness::state()?->awaiting)->toBeNull();
+});
+
+it('runs /start under its own registration when radars are switched off during the wait', function (): void {
+    $chat = amountPrompt();
+    config(['radar.creation_enabled' => false]);
+
+    $chat->send('/start');
+
+    expect(WizardHarness::lastText($chat))->toContain(BotText::plain('bot.welcome.heading'))
+        ->not->toContain(BotText::plain('bot.radar.soon'));
+});

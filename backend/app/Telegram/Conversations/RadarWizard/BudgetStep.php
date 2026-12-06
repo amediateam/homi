@@ -74,7 +74,7 @@ final class BudgetStep implements Step
     public function handle(string $op, ?string $value, WizardState $state, WizardRun $run): Transition
     {
         if ($state->awaiting !== null) {
-            return Transition::stale();
+            return $state->awaiting === 'amount' && $op === 'am' && $value === null ? Transition::stay() : Transition::stale();
         }
 
         if ($op === 's5' && $value === 'any') {
