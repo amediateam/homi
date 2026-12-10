@@ -749,7 +749,8 @@
       "+ on radar tab",
       "Включить радар on radar empty state",
       "Настроить on the return banner (default filters, since index-DY_DH7h-.js)",
-      "Настроить радар on the in-feed radar card (default filters, since index-DY_DH7h-.js)"
+      "Настроить радар on the in-feed radar card (default filters, since index-DY_DH7h-.js)",
+      "directly on the step «Уточним радар» from the feed's radar card, the return banner or the follow nudge when the radar would be noisy (since index-BUU2_cHg.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx",
@@ -758,7 +759,9 @@
       "$KVADRO_ROOT/demo/app/src/app/App.jsx",
       "$KVADRO_ROOT/demo/app/src/features/filters/sheet/SheetFooter.jsx",
       "$KVADRO_ROOT/demo/app/src/components/RollNumber.jsx",
-      "$KVADRO_ROOT/demo/app/src/components/SaveState.jsx"
+      "$KVADRO_ROOT/demo/app/src/components/SaveState.jsx",
+      "$KVADRO_ROOT/demo/app/src/features/filters/sheet/NarrowStep.jsx",
+      "$KVADRO_ROOT/demo/app/src/features/filters/PriceSection.jsx"
     ],
     "apis": [
       "GET /api/subscriptions",
@@ -772,7 +775,9 @@
     "analytics_events": [
       "$pageview",
       "chat_access_declined",
-      "chat_access_allowed"
+      "chat_access_allowed",
+      "narrow_step_shown",
+      "narrow_step_skipped"
     ],
     "status": "CONFIRMED"
   },
@@ -1141,7 +1146,8 @@
       "GET /api/feed/new",
       "GET /api/subscriptions",
       "POST /api/subscriptions",
-      "PATCH /api/subscriptions/:id"
+      "PATCH /api/subscriptions/:id",
+      "GET /api/feed/flow"
     ],
     "storage_keys": [
       "kv-visits",
@@ -1174,7 +1180,8 @@
     "apis": [
       "GET /api/subscriptions",
       "POST /api/subscriptions",
-      "PATCH /api/subscriptions/:id"
+      "PATCH /api/subscriptions/:id",
+      "GET /api/feed/flow"
     ],
     "storage_keys": [
       "kv-nudge"

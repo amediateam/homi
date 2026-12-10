@@ -11,11 +11,14 @@ available. Text added for a later release names it. The audit is brought up to `
 intake cites files "at r31", to `index-CIa0Ldj2.js` (source at SVN r33, the previous pin), whose intake cites the
 source "at r33", the state the release was read in, and the changelog at r36, to `index-YX9bFVws.js` (source at SVN
 r38, the previous pin), whose intake cites the source and `$KVADRO_ROOT/docs/api.md` "at r38" and the changelog at
-r39, and by the intake of 2026-12-03 to the pinned release `index-BWBs2Kjq.js` (source at SVN r47;
+r39, and by the intake of 2026-12-03 to `index-BWBs2Kjq.js` (source at SVN r47;
 `wave-1/baseline.md`), which took in four releases (`index-D95lzbQ1.js`, `index-K96obfF-.js`, `index-B8IA72mi.js`)
 and cites the source and `$KVADRO_ROOT/docs/api.md` "at r47". None of the four changes a Telegram integration point:
 the no-access screen's report is a request of the app's own API and a plain `fetch` option, not an SDK call, and the
-other three touch no SDK call (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47).
+other three touch no SDK call (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47). The intake of 2026-12-10 brought
+it to the pinned release `index-BUU2_cHg.js` (source at SVN r50), cited "at r50": it adds no SDK call; the step
+«Уточним радар» pushes a handler onto the Back stack (TMA-022) and the Settings handler resets one more state
+(TMA-023) (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28` at r50).
 
 Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defects are tracked as `LB-APP-NNN` in
 `03-legacy-frontend-audit.md` §5 and §5b.
@@ -275,6 +278,10 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   top (`$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:51-52` at r31); on the first map step of a new draft
   that close shuts the whole form. «Мои объявления» and «Отклики» close like any settings sub-page, and the limit
   sheet closes itself (`03` SCR-049 to SCR-058).
+- **The step «Уточним радар»** (since release `index-BUU2_cHg.js`): while the step shows, the create-radar sheet pushes
+  a handler that returns to the full sheet. Opened by a tap, it sits above the sheet's close and Back returns; opened
+  directly on the step, it is pushed before the sheet's close, so Back closes the whole sheet (`03` LB-APP-092;
+  `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:106-112` at r50).
 - **Gesture parity:** swipe-back exists on iOS and desktop only (`$KVADRO_ROOT/demo/app/src/hooks/useSwipeBack.js:27`).
 - **Gaps:** the map selection card is not in the stack (LB-APP-024).
 
@@ -289,6 +296,8 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   sheet, the radar editor, the radar-create sheet, the quick filter, the city picker and the sort sheet; remembers the
   feed scroll (`03` BR-APP-105); opens the settings tab; and scrolls to the top (`useTelegramButtons.js:12-40` at
   r33).
+- **Since release `index-BUU2_cHg.js`:** the handler also resets the create-radar sheet's "open on the step" state
+  right after closing it (`useTelegramButtons.js:31-32` at r50).
 - **Gap:** up to `index-CBlEKxdL.js` other sheets stayed open. Since release `index-CIa0Ldj2.js` the handler closes
   them, but not the owner form or «Мои объявления» (`03` LB-APP-046, partly fixed).
 

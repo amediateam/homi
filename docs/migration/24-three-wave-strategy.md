@@ -180,7 +180,8 @@ releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` (`decisions/2026-12-03-deve
 DEC-124 the same day, asked by the intake of legacy landing releases `1f7feec3b575` … `d82e3a08283c`
 (`decisions/2026-12-03-landing-answers.md`); DEC-125 on 2026-12-04, asked by WP-85
 (`decisions/2026-12-04-developer-answers.md`); DEC-126 and DEC-127 on 2026-12-06, asked by WP-53, and DEC-128, asked by WP-54
-(`decisions/2026-12-06-developer-answers.md`).
+(`decisions/2026-12-06-developer-answers.md`); DEC-129 … DEC-134 on 2026-12-10, asked by the intake of the legacy
+release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
 | -- | -------- | ------ | ----------- | ------ |
@@ -282,6 +283,12 @@ DEC-124 the same day, asked by the intake of legacy landing releases `1f7feec3b5
 | DEC-126 | Whether the bot's card opens count toward the daily cap (2026-12-06) | Yes: a full card the user opens by a press in the bot (`ln` from the radar list or `/fav`) counts toward the cap of DEC-104 shared with the Mini App, the same listing once a day in either place; past the cap the bot answers `bot.card.daily_limit`. Radar deliveries (WP-57), the hand-off preview of WP-52 and the `/fav` list do not count. «Общий лимит (Рекомендуется)» | — | WP-53 |
 | DEC-127 | Whether the bot's rented and realtor marks count toward the daily report cap (2026-12-06) | Yes: `rt:1` and `ag:1` in the bot count toward the per-day cap of the Mini App's `v1-reports` (30 a day), shared by both; past it no mark is written and the bot answers `bot.card.report_limit`; withdrawing a mark is free. «Общий лимит (Рекомендуется)» | — | WP-53 |
 | DEC-128 | Whether the tenant filter applies to daily rent (2026-12-06) | Yes: `tenant` applies to long and daily rent in the shared filter model, in the bot and in the Mini App; the wizard keeps its tenant step on daily rent; pets stay long rent only; the DEV-017 flags stay. «Фильтр и для посуточной» | — | WP-54, WP-64 |
+| DEC-129 | Where the catch-up package of `index-BUU2_cHg.js` goes (2026-12-10) | Right after its intake, before WP-55: WP-65 brings the built Mini App code up to `index-BUU2_cHg.js`, as WP-90 did for the previous releases (DEC-120); WP-57 then switches radars on with the Mini App at the pin. «Принять все (Рекомендуется)» | — | WP-65, the queue |
+| DEC-130 | Where the noisy-radar threshold lives (2026-12-10) | A constant of the Mini App, as legacy: a radar is noisy when `GET /listings/flow` answers `days > 0` and `week / days ≥ 15`; no contract change, nothing served by `GET /reference`, no `noisy` flag. «Принять все (Рекомендуется)» | — | WP-65 |
+| DEC-131 | What Telegram's Back does on a sheet opened directly on the step «Уточним радар» (2026-12-10) | As legacy (`03` LB-APP-092): it closes the whole sheet and returns to where the user tapped; the header arrow opens the full sheet; on a step opened by a tap Back returns to the full sheet. «Принять все (Рекомендуется)» | — | WP-65 |
+| DEC-132 | When `narrow_step_skipped` is sent (2026-12-10) | As legacy (`03` LB-APP-093): on the tap of «Включить как есть» with the filters untouched, before the create, also when the create then fails or finds the radar on; a narrowed create sends no event of its own. «Принять все (Рекомендуется)» | — | WP-65, WP-32 |
+| DEC-133 | Which flow the follow nudge's «Включить» uses (2026-12-10) | The flow it read when it was shown, with no new request; the feed's radar card and the return banner read the flow before the create. «Принять все (Рекомендуется)» | — | WP-65 |
+| DEC-134 | Whether the step comes before the check for an existing radar (2026-12-10) | As legacy (`03` LB-APP-094): the flow is checked first, so the step can be offered for a search whose radar is already on, and «Включить как есть» then gives the «уже включён» answer (`kind: existing`). «Принять все (Рекомендуется)» | — | WP-65 |
 
 ### 8.2 Questions
 

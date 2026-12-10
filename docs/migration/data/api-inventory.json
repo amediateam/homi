@@ -90,10 +90,12 @@
       "$KVADRO_ROOT/demo/app/src/lib/api/feed.js:110-113",
       "$KVADRO_ROOT/demo/app/src/features/filters/useLiveFeedStats.js:38",
       "$KVADRO_ROOT/demo/app/src/features/radar/useRadarPreviews.js:59",
-      "$KVADRO_ROOT/demo/app/src/app/useFollowNudge.js:63"
+      "$KVADRO_ROOT/demo/app/src/app/useFollowNudge.js:63",
+      "$KVADRO_ROOT/demo/app/src/app/App.jsx:660-669 (since index-BUU2_cHg.js, at r50)",
+      "$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:205-211 (since index-BUU2_cHg.js, at r50)"
     ],
     "status": "CONFIRMED",
-    "notes": "{week, days>0, options?[{code,label,rate,filters(25 keys)}]}; option code goes as 'relaxed' in POST/PUT subscriptions. server logic DOCUMENTED_ONLY. LB-API-005, -006, -007, -036, -038, -052."
+    "notes": "{week, days>0, options?[{code,label,rate,filters(25 keys)}]}; option code goes as 'relaxed' in POST/PUT subscriptions. server logic DOCUMENTED_ONLY. LB-API-005, -006, -007, -036, -038, -052. Since index-BUU2_cHg.js also read before a radar is created (the feed's radar card, the return banner, the create sheet's first «Включить радар»); week/days ≥ 15 (days > 0) opens the step «Уточним радар» before POST /api/subscriptions (02 BR-API-200, 03 BR-APP-129)."
   },
   {
     "id": "API-035",
@@ -321,7 +323,7 @@
       "$KVADRO_ROOT/demo/app/src/app/App.jsx:752"
     ],
     "status": "CONFIRMED",
-    "notes": "Body {filters, entry: filters|empty|few|prompt, relaxed?}; since index-DY_DH7h-.js entry also feed (in-feed radar card) | return (return banner), sent directly for custom filters or from the create-radar sheet for default filters; relaxed only from a filters sheet (App.jsx lines at the pin); 409 no_chat before any write; 409 limit without no_chat. SubscriptionMutationResult with relaxed[] always. server logic DOCUMENTED_ONLY. LB-API-013, -014, -033..037; Q-API-027, -031, -033, -034. Since index-B8IA72mi.js a 409 with detail duplicate (a radar with the same filters) shows toast.alreadyOn and counts as a failure; any other 409 stays the limit (subscriptionActions.js:167-177 at r47; Doc r47:91-97; BR-API-199; Q-API-092)."
+    "notes": "Body {filters, entry: filters|empty|few|prompt, relaxed?}; since index-DY_DH7h-.js entry also feed (in-feed radar card) | return (return banner), sent directly for custom filters or from the create-radar sheet for default filters; relaxed only from a filters sheet (App.jsx lines at the pin); 409 no_chat before any write; 409 limit without no_chat. SubscriptionMutationResult with relaxed[] always. server logic DOCUMENTED_ONLY. LB-API-013, -014, -033..037; Q-API-027, -031, -033, -034. Since index-B8IA72mi.js a 409 with detail duplicate (a radar with the same filters) shows toast.alreadyOn and counts as a failure; any other 409 stays the limit (subscriptionActions.js:167-177 at r47; Doc r47:91-97; BR-API-199; Q-API-092). Since index-BUU2_cHg.js a noisy radar (02 BR-API-200) from the feed's radar card, the return banner or the follow nudge is sent from the create sheet opened on the step «Уточним радар», with the same entry (feed, return, prompt)."
   },
   {
     "id": "API-020",
@@ -581,7 +583,7 @@
       "$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:147"
     ],
     "status": "CONFIRMED",
-    "notes": "{name, ...props} at top level; since index-DY_DH7h-.js also return_prompt_shown {n, custom}, return_prompt_expired|closed {custom}, feed_radar_shown|closed {custom} (last five call sites at the pin); React fetch keepalive + boot XHR; accept unknown fields; 204. server logic DOCUMENTED_ONLY. LB-API-001, -047; Q-API-045, -046. Since index-BnFvC-Ft.js app_launch also carries tg = Telegram.WebApp.version. Since index-CBlEKxdL.js also owner_info_opened {listing_id} from the owner chip of the listing screen (the last call site, at r31). Since index-CIa0Ldj2.js: six owner events (owner_attention, owner_mascot_tap, owner_limit_sheet, owner_place_set, owner_place_autofill, owner_hint_opened) and app_error with source i18n for a missing dictionary key (BR-API-123). Since index-YX9bFVws.js: owner_entry {src: feed_end|empty|listing}, sent before GET /api/owner/listings and also when it fails, with no guard against a second tap (BR-APP-115, LB-APP-084), and landlord_share {src: kvadro|elsewhere} on every tap on «Отправить хозяину», before the share (BR-APP-116) (last two call sites, at r38)."
+    "notes": "{name, ...props} at top level; since index-DY_DH7h-.js also return_prompt_shown {n, custom}, return_prompt_expired|closed {custom}, feed_radar_shown|closed {custom} (last five call sites at the pin); React fetch keepalive + boot XHR; accept unknown fields; 204. server logic DOCUMENTED_ONLY. LB-API-001, -047; Q-API-045, -046. Since index-BnFvC-Ft.js app_launch also carries tg = Telegram.WebApp.version. Since index-CBlEKxdL.js also owner_info_opened {listing_id} from the owner chip of the listing screen (the last call site, at r31). Since index-CIa0Ldj2.js: six owner events (owner_attention, owner_mascot_tap, owner_limit_sheet, owner_place_set, owner_place_autofill, owner_hint_opened) and app_error with source i18n for a missing dictionary key (BR-API-123). Since index-YX9bFVws.js: owner_entry {src: feed_end|empty|listing}, sent before GET /api/owner/listings and also when it fails, with no guard against a second tap (BR-APP-115, LB-APP-084), and landlord_share {src: kvadro|elsewhere} on every tap on «Отправить хозяину», before the share (BR-APP-116) (last two call sites, at r38). Since index-BUU2_cHg.js two more names without properties: narrow_step_shown, narrow_step_skipped (03 BR-APP-130, LB-APP-093)."
   },
   {
     "id": "API-037",

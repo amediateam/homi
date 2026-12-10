@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -367,6 +367,10 @@ Since the intake of `index-BWBs2Kjq.js` (with `index-D95lzbQ1.js`, `index-K96obf
 audit also holds BR-APP-122 … BR-APP-128; their lines are in the specification of WP-90 (all seven; the server's half
 of BR-APP-125 is WP-84's, DEC-119) and join this checklist with it, with the scenarios of those releases under the
 acceptance checklist. The numbers in the headings below are unchanged (*added by the intake of `index-BWBs2Kjq.js`*).
+
+Since the intake of `index-BUU2_cHg.js` the audit also holds BR-APP-129 … BR-APP-131 and LB-APP-092 … LB-APP-094; their
+lines are in the specification of WP-65 and join this checklist with it, with the release's scenarios under the
+acceptance checklist. The numbers in the headings below are unchanged (*added by the intake of `index-BUU2_cHg.js`*).
 
 ### Rules (74)
 
@@ -739,6 +743,31 @@ mark is `homi-stale-reload` (*added by the intake of `index-BWBs2Kjq.js`*).
 | 27 | — | `stale-chunk-throttled` | WP-90 | a mark younger than 60 s: no reload |
 | 28 | — | `stale-chunk-expired` | WP-90 | a mark older than 60 s: one reload |
 
+### Scenarios of legacy release `index-BUU2_cHg.js` (14)
+
+That release added 14 scenarios to legacy's base parity suite (158 → 172; `$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:655-683`
+at r50), all about the step «Уточним радар». Legacy's mock answers the noisy flow `{week: 140, days: 7}` (20 a day);
+HOMI's stub gives it through the scenario `flow_noisy` of WP-65. All are WP-65's; they are ticked once WP-65 is merged,
+on stubs with radars switched on locally, and inside Telegram in WP-57 (DEC-51). Row 11 follows DEC-131, rows 3 and 14
+follow DEC-132 (*added by the intake of `index-BUU2_cHg.js`*).
+
+| # | Screen row | Legacy scenario | Package | What to tick |
+| - | ---------- | --------------- | ------- | ------------ |
+| 1 | 30 | `narrow-sheet` | WP-65 | a quiet radar (5 a day) from the card with default filters: the wide button with «≈5 в день», the count above it, no flow line |
+| 2 | 30 | `narrow-setup` | WP-65 | a noisy radar (20 a day): «Включить радар» reads the flow afresh and shows the step instead of creating; `narrow_step_shown` |
+| 3 | 30 | `narrow-setup-asis` | WP-65 | «Включить как есть»: `narrow_step_skipped`, then the create with `entry: feed` and the filters of the step's entry |
+| 4 | 30 | `narrow-setup-chip` | WP-65 | a budget chip: the button reads «Включить радар» again, the subtitle keeps its number |
+| 5 | 30 | `narrow-setup-chip-save` | WP-65 | a chip and rooms, then «Включить радар»: the create with them, no `narrow_step_skipped`, no second step |
+| 6 | 30 | `narrow-setup-back` | WP-65 | the header arrow: the full sheet again |
+| 7 | 30 | `narrow-setup-back-save` | WP-65 | the arrow, then «Включить радар»: the create at once, no second step |
+| 8 | 30 | `narrow-setup-tgback` | WP-65 | Telegram's Back on a step opened by a tap: the full sheet |
+| 9 | 30 | `narrow-setup-sale` | WP-65 | for sale: «Бюджет» and the sale presets |
+| 10 | 47 | `narrow-custom` | WP-65 | custom filters, the card's «Включить радар»: the flow is read, the sheet opens directly on the step; `narrow_step_shown` |
+| 11 | 47 | `narrow-custom-tgback` | WP-65 | Back on a sheet opened on the step closes the whole sheet, as legacy (DEC-131) |
+| 12 | 40 | `follow-nudge-enable` | WP-65 | a quiet flow: the follow nudge's «Включить» creates at once with `entry: prompt` |
+| 13 | 40 | `narrow-follow` | WP-65 | a noisy flow: the follow nudge's «Включить» opens the sheet directly on the step |
+| 14 | 40 | `narrow-follow-asis` | WP-65 | then «Включить как есть»: the create with `entry: prompt` |
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -749,6 +778,8 @@ mark is `homi-stale-reload` (*added by the intake of `index-BWBs2Kjq.js`*).
       are ticked inside Telegram in WP-57 (DEC-51).
 - [ ] The 28 scenarios of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` are ticked; rows 16 – 22 on a local stack with
       the cabinet on, rows 23 – 25 with radars on, rows 1 – 6 on stubs (*added by the intake of `index-BWBs2Kjq.js`*).
+- [ ] The 14 scenarios of `index-BUU2_cHg.js` are ticked on stubs with radars on locally and inside Telegram in WP-57
+      (*added by the intake of `index-BUU2_cHg.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.

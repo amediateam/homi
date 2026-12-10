@@ -162,6 +162,15 @@
     "flowDay": "📡 Radar: kuniga ≈{n}",
     "flowWeek": "📡 Radar: haftasiga {n} ta",
     "flowNone": "📡 Bir haftada bunday eʼlon boʻlmadi — radar kam ishlaydi",
+    "narrowTitle": "Radarni aniqlashtiramiz",
+    "narrowSub": "{n, plural, one {Kuniga ≈{n} ta eʼlon — koʻp. Byudjet va xonalarni tanlashni maslahat beramiz, lekin shart emas} other {Kuniga ≈{n} ta eʼlon — koʻp. Byudjet va xonalarni tanlashni maslahat beramiz, lekin shart emas}}",
+    "narrowPrice": {
+      "rent_long": "Oylik byudjet",
+      "rent_daily": "Kunlik byudjet",
+      "sale": "Byudjet"
+    },
+    "narrowRooms": "Xonalar",
+    "narrowAsIs": "Shundayligicha yoqish",
     "save": "Saqlash",
     "subscribe": "Radarni yoqish",
     "show": "Koʻrsatish",

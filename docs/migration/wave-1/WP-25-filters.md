@@ -409,6 +409,11 @@ nothing.
   `index-YX9bFVws.js` the number of «Показать {n}», of «Сейчас подходит: {n}» and of the flow line rolls, and
   «Включить радар» shows a spinner, then a tick for 900 ms before the sheet closes (`03` BR-APP-113, BR-APP-114;
   *added by the intake of `index-YX9bFVws.js`*; rows 47 and 48, WP-39).
+- Since legacy release `index-BUU2_cHg.js` the `radar-new` footer differs: the button spans the width and carries
+  «≈{n} в день» (`alert.day`, rolled) under its label at one a day or more, and the flow line is then hidden; the count
+  stands as a line above the button and is hidden on the step «Уточним радар», whose budget chips reuse the price
+  presets of the price section without its fields. `radar-edit` is unchanged (`03` BR-APP-130, BR-APP-131; *added by
+  the intake of `index-BUU2_cHg.js`*; rows 66 and 67, WP-65).
 - Flow wording comes from WP-22 (BR-APP-044): `formatFlow(flowRate(flow), 'sheet', t, { oneVocabulary })` with
   `oneVocabulary = devFlags.dev021OneFlowVocabulary`. Off: the three sheet texts above. On: the shared vocabulary
   of DEV-021 (LB-APP-033), which on the sheet surface is the same three texts.

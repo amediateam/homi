@@ -162,6 +162,15 @@
     "flowDay": "📡 Radar: ≈{n} a day",
     "flowWeek": "📡 Radar: {n} a week",
     "flowNone": "📡 None in the past week — radar will rarely go off",
+    "narrowTitle": "Let’s narrow your radar",
+    "narrowSub": "{n, plural, one {≈{n} listing a day — that’s a lot. We suggest picking a budget and rooms, but it’s optional} other {≈{n} listings a day — that’s a lot. We suggest picking a budget and rooms, but it’s optional}}",
+    "narrowPrice": {
+      "rent_long": "Monthly budget",
+      "rent_daily": "Daily budget",
+      "sale": "Budget"
+    },
+    "narrowRooms": "Rooms",
+    "narrowAsIs": "Turn on as is",
     "save": "Save",
     "subscribe": "Turn on radar",
     "show": "Show",
