@@ -66,6 +66,9 @@ use Tests\Support\Telegram\UpdateFactory;
  * flow every draft gets, how many stub listings match, their previews from the same items, and the relax options of
  * every flow answer — `{code, label, rate, count, filters}`, the filters normalised for a radar; the review offers an
  * option only while its filters differ from the draft); the three deal branches run from `/new` to the tip's answer.
+ *
+ * WP-55 part A adds `subs`, `radar-card`, `found-poll` and `radar-edit` over the application's handlers
+ * (`setup.radars`); the input `press_on` presses a button of an earlier message of the bot (the card under a poll).
  */
 
 final class TranscriptHello implements CommandHandler
@@ -155,7 +158,7 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the transcripts of WP-51 … WP-54 in the format of the specification', function (): void {
+it('has the transcripts of WP-51 … WP-55 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
     expect($names)->toEqualCanonicalizing([
@@ -164,6 +167,7 @@ it('has the transcripts of WP-51 … WP-54 in the format of the specification', 
         'out-of-scope', 'fav', 'card', 'card-phone', 'card-map-photos', 'card-favourite-rented', 'card-realtor',
         'card-hide-similar', 'wizard-area', 'wizard-rent-long', 'wizard-rent-daily', 'wizard-sale',
         'wizard-amount', 'wizard-review', 'wizard-save', 'starter-tip',
+        'subs', 'radar-card', 'found-poll', 'radar-edit',
     ]);
 
     foreach (botTranscripts() as [$path]) {

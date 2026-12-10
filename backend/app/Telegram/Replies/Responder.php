@@ -28,14 +28,16 @@ use LogicException;
  * - a callback is answered at most once (`Toast`, `Alert`, `SilentAnswer`): a second answer, or an answer to an update
  *   that is not a callback, throws under tests and is skipped with the warning `bot.reply.answer_skipped` otherwise;
  *   an answer that came too late (`QueryTooOld`) counts as given;
- * - "message is not modified" is success; an edit of a message that is gone or cannot be edited is skipped (`info`);
+ * - "message is not modified" is success; an edit of a message that is gone or cannot be edited is skipped (`info`),
+ *   or sent as a new message when the edit says `orSend` (WP-55);
  * - a chat that blocked the bot or is gone raises `App\Events\Telegram\ChatUnreachable` with the internal user id and
  *   ends the list;
  * - a `QueueJob` is dispatched in its place, after the replies before it (WP-54);
  * - a sticker without an asset is skipped without a call; a refused sticker is skipped with one warning per sticker and
  *   day, and its cached `file_id` is dropped; the next reply still goes;
  * - a `SendMessage::forConversation()` writes the sent message's id into the conversation it starts, while that
- *   conversation is still the current one;
+ *   conversation is still the current one; a `SendMessage::whenSent()` callback gets the sent message's id, only when
+ *   the message was sent in this run;
  * - any other failure is thrown, so the job retries. The replies done are counted per ledger row
  *   (`bot:replies:<row id>`, one hour, like the limit verdict), together with the id of each message sent, so a retry
  *   sends only those after the failed one; an answer skipped this way still counts as given, and a skipped
@@ -87,6 +89,10 @@ final readonly class Responder
                 return;
             }
 
+            if ($reply instanceof SendMessage && $reply->sent !== null && $messageId !== null) {
+                ($reply->sent)($messageId);
+            }
+
             if ($counter !== null) {
                 if ($messageId !== null) {
                     $sent[$index] = $messageId;
@@ -123,14 +129,23 @@ final readonly class Responder
             return $this->message($ctx, $reply);
         }
 
-        match (true) {
-            $reply instanceof EditMessage => $this->edit($ctx, fn () => $ctx->bot->editMessageText(self::filled([
+        if ($reply instanceof EditMessage) {
+            $edited = $this->edit($ctx, fn () => $ctx->bot->editMessageText(self::filled([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $reply->messageId ?? $ctx->messageId,
                 'text' => self::html($reply->text, Html::TEXT_LIMIT),
                 'parse_mode' => 'HTML',
                 'reply_markup' => $reply->keyboard?->toArray(),
-            ]))),
+            ])));
+
+            if (! $edited && $reply->orSend) {
+                $this->message($ctx, new SendMessage($reply->text, $reply->keyboard));
+            }
+
+            return null;
+        }
+
+        match (true) {
             $reply instanceof EditKeyboard => $this->edit($ctx, fn () => $ctx->bot->editMessageReplyMarkup([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $reply->messageId ?? $ctx->messageId,
@@ -209,16 +224,24 @@ final readonly class Responder
         $ctx->conversation()->update($current);
     }
 
-    /** @param  callable(): mixed  $call */
-    private function edit(BotContext $ctx, callable $call): void
+    /**
+     * Runs an edit; false when the message was gone or could no longer be edited (skipped), true otherwise.
+     *
+     * @param  callable(): mixed  $call
+     */
+    private function edit(BotContext $ctx, callable $call): bool
     {
         try {
             $call();
         } catch (MessageNotModified) {
-            return;
+            return true;
         } catch (MessageNotFound|MessageCantBeEdited $skipped) {
             Log::info('bot.reply.edit_skipped', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id, 'exception_class' => $skipped::class]);
+
+            return false;
         }
+
+        return true;
     }
 
     /** @param  array<string, mixed>  $params */

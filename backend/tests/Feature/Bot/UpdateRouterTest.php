@@ -23,14 +23,15 @@ use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
 use App\Telegram\Handlers\FirstRadarTip;
+use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\GroupChatHandler;
 use App\Telegram\Handlers\HelpCommand;
-use App\Telegram\Handlers\InterimHandler;
 use App\Telegram\Handlers\LanguageCallback;
 use App\Telegram\Handlers\NewRadarCommand;
 use App\Telegram\Handlers\NonTextMessageHandler;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\StartCommand;
+use App\Telegram\Handlers\SubsCommand;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\SendMessage;
@@ -298,7 +299,9 @@ it('is the update processor of the application, with the handlers of WP-52 regis
         ->and($registry->callbackFor('nw'))->toBe($radar(NewRadarCommand::class))
         ->and($registry->callbackFor('wz'))->toBe($radar(Wizard::class))
         ->and($registry->callbackFor('tp'))->toBe($radar(FirstRadarTip::class))
-        ->and($registry->callbackFor('sb'))->toBe($plain(InterimHandler::class))
+        ->and($registry->callbackFor('sb'))->toBe($radar(SubsCommand::class))
+        ->and($registry->commandFor('subs'))->toBe($radar(SubsCommand::class))
+        ->and($registry->callbackFor('fp'))->toBe($plain(FoundPoll::class))
         ->and($registry->inputFor(ConversationKind::WizardNew, 'amount'))->toBe($radar(TypedAmountInput::class))
         ->and($registry->inputFor(ConversationKind::WizardEdit, 'amount'))->toBe($radar(TypedAmountInput::class))
         ->and($registry->messageFor(UpdateKind::ChatMember))->toBe($plain(ChatMemberHandler::class))

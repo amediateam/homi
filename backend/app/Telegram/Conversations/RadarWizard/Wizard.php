@@ -4,6 +4,7 @@ namespace App\Telegram\Conversations\RadarWizard;
 
 use App\Enums\Telegram\ConversationKind;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\Radar;
 use App\Services\Identity\SettingsService;
 use App\Services\Search\FilterRejected;
 use App\Services\Search\SearchFiltersNormaliser;
@@ -13,6 +14,7 @@ use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Conversations\Conversation;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\StaleCallbackHandler;
+use App\Telegram\Handlers\SubsCommand;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\WizardFrame;
 use App\Telegram\Rendering\WizardMessage;
@@ -23,6 +25,7 @@ use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 
@@ -50,6 +53,11 @@ use LogicException;
  *   again, any other press a silent answer, so the saved message keeps its keyboard.
  * - A `✏️` edit from the review returns to it: when a transition lands on the step an edit returns to, the snapshot is
  *   dropped and an `edit_step` becomes `create` again; Back from the edited step restores the snapshot first.
+ *
+ * WP-55 adds the edit of a saved radar (`edit_radar`, a `WizardEdit` seeded by `RadarEdit::begin()`): its screen
+ * (`EditScreenStep`, a screen of the graph) is drawn like the end step, without frame and engine buttons; its `sv`
+ * saves through `SaveRadar` (which hands it to `RadarEdit::save()`) only from that screen; its Cancel answers
+ * TXT-BOT-026 as legacy, or with `bot.dev030` on the radar's card in the same message (LB-BOT-020).
  */
 final class Wizard implements CallbackHandler
 {
@@ -145,7 +153,7 @@ final class Wizard implements CallbackHandler
             }
 
             if ($op === 'sv') {
-                return $value === null && $conversation->kind === ConversationKind::WizardNew && $state->mode === 'create'
+                return $value === null && $this->saves($conversation, $state)
                     ? $this->saver->save($run, $conversation, $state)
                     : StaleCallbackHandler::replies($ctx->locale);
             }
@@ -215,8 +223,8 @@ final class Wizard implements CallbackHandler
      */
     public function render(WizardRun $run, WizardState $state): WizardMessage
     {
-        if ($state->step === StepGraph::END) {
-            $end = $this->graph->end() ?? throw new LogicException('The wizard has no end step: the review lands with WP-54 part B.');
+        if ($state->step === StepGraph::END || $this->graph->screen($state->step) !== null) {
+            $end = $this->graph->screen($state->step) ?? $this->graph->end() ?? throw new LogicException('The wizard has no end step: the review lands with WP-54 part B.');
             $view = $end->render($state, $run);
 
             return new WizardMessage(WizardFrame::paragraphs($view->lines), $view->keyboard);
@@ -312,7 +320,7 @@ final class Wizard implements CallbackHandler
     /** Whether the operation belongs to a step the branch shows: a second tap on a button the wizard already left. */
     private function ofShownStep(WizardState $state, string $op): bool
     {
-        foreach ([...$this->graph->shown($state), ...($this->graph->end() === null ? [] : [$this->graph->end()])] as $step) {
+        foreach ([...$this->graph->shown($state), ...($this->graph->end() === null ? [] : [$this->graph->end()]), ...$this->graph->screens()] as $step) {
             if (in_array($op, $step->ops(), true)) {
                 return true;
             }
@@ -354,11 +362,20 @@ final class Wizard implements CallbackHandler
             Cache::put('bot:wz:cx:'.$ctx->ledgerRowId, $sid, self::ROW_SECONDS);
         }
 
-        if ($conversation !== null && hash_equals($conversation->sid, $sid)) {
+        $own = $conversation !== null && hash_equals($conversation->sid, $sid);
+
+        if ($own) {
             $ctx->conversation()->forget();
         }
 
-        $messageId = $conversation !== null && hash_equals($conversation->sid, $sid) ? $conversation->messageId : null;
+        $messageId = $own ? $conversation->messageId : null;
+        $radar = $own && $conversation->kind === ConversationKind::WizardEdit && $conversation->editRadar !== null && Config::get('bot.dev030') === true
+            ? $ctx->user->radars()->find($conversation->editRadar)
+            : null;
+
+        if ($radar instanceof Radar) {
+            return [new SilentAnswer, SubsCommand::card($ctx, $radar, $messageId ?? $ctx->messageId)];
+        }
 
         return [new SilentAnswer, new EditMessage(WizardFrame::text('wizard.cancelled', $ctx->locale), null, $messageId ?? $ctx->messageId)];
     }
@@ -373,6 +390,17 @@ final class Wizard implements CallbackHandler
 
     private function step(WizardState $state): Step
     {
-        return $this->graph->step($state->step) ?? ($state->step === StepGraph::END ? $this->graph->end() : null) ?? throw new LogicException("The wizard has no step {$state->step}.");
+        return $this->graph->step($state->step) ?? ($state->step === StepGraph::END ? $this->graph->end() : null) ?? $this->graph->screen($state->step)
+            ?? throw new LogicException("The wizard has no step {$state->step}.");
+    }
+
+    /**
+     * Whether `sv` saves this conversation: a new radar's review (`WizardNew` in `create`), or the edit screen of a saved
+     * radar (`WizardEdit` in `edit_radar`, WP-55). Anything else is an outdated button, never a new radar.
+     */
+    private function saves(Conversation $conversation, WizardState $state): bool
+    {
+        return ($conversation->kind === ConversationKind::WizardNew && $state->mode === 'create')
+            || ($conversation->kind === ConversationKind::WizardEdit && $state->mode === 'edit_radar' && $state->step === EditScreenStep::KEY);
     }
 }

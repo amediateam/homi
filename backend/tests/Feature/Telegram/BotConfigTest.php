@@ -13,7 +13,7 @@ it('has every DEV flag of the bot as a boolean that is off', function (): void {
     $bot = require config_path('bot.php');
     $flags = array_filter($bot, fn (string $key): bool => preg_match('/^dev\d{3}$/D', $key) === 1, ARRAY_FILTER_USE_KEY);
 
-    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052'])
+    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052', 'dev030', 'dev031', 'dev033'])
         ->and($flags)->each->toBeFalse();
 });
 
@@ -24,9 +24,9 @@ it('has the wizard keys of WP-54: the review thresholds and the bound of a typed
         ->and($bot['amount'])->toBe(['max_usd' => 10_000_000]);
 });
 
-it('lists the interim commands: the four whose packages have not landed, without app, help, ping, fav and new', function (): void {
+it('lists the interim commands: the three whose packages have not landed, without app, help, ping, fav, new and subs', function (): void {
     expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe(['subs', 'settings', 'owner', 'privacy']);
+        ->toBe(['settings', 'owner', 'privacy']);
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {

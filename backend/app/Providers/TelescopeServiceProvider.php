@@ -31,7 +31,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:/';
 
     /**
      * Register any application services.
@@ -136,7 +136,8 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * seeker's request times (`requests:<user id>`) or an owner's response minutes (`requests:response:<id>`, WP-85), or
      * on the bot's conversation of a user (`bot:conv:<bot id>:<user id>`, WP-51), or on a key of the radar wizard
      * (`bot:wz:…`, WP-54: a save's memo with the radar's conditions, the saved and saving marks of a user's review, the
-     * flow cache, the tip's sending stamp). Matched anywhere in the key: the Redis store joins the cache prefix and the
+     * flow cache, the tip's sending stamp), or on a key of the radar screens and the poll (`bot:sb:…`, `bot:fp:…`, WP-55:
+     * a press's memo, the latest row per user and radar, a user's poll marks and open poll). Matched anywhere in the key: the Redis store joins the cache prefix and the
      * key without a separator (`homi-cache-bot:conv:…`).
      */
     private static function isSensitiveCache(IncomingEntry $entry): bool

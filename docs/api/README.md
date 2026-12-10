@@ -188,7 +188,7 @@ the API believes it only from `TRUSTED_PROXIES`.
 | `v1-contact`, `v1-translation`, `v1-share` | 30, 30 and 20 an hour | `POST /listings/{number}/contact`, `/translation`, `/share` |
 | `v1-lists` | 60 a minute | the writes of favourites, hidden listings and authors, blocked authors, `DELETE /history`, the surveys, `DELETE /listings/{number}/reports`, `POST /listings/{number}/contact-request` |
 | `v1-reports` | 30 a day | `POST /listings/{number}/reports` |
-| `v1-radars` | 30 a minute | the radar writes, `DELETE /radars/{id}`, `PATCH /settings`, `POST /settings/card-sample` |
+| `v1-radars` | 30 a minute | the radar writes, `DELETE /radars/{id}`, `PATCH /settings`, `POST /settings/card-sample`; the bot's radar writes share the bucket (`RadarWriteLimit`, WP-55) |
 | `v1-events` | 60 a minute; the excess is answered `204` and dropped: never `429` from its limiter | `POST /events` |
 | `v1-media` | 120 a minute | `GET /media/{media}` |
 | `uploads`, `owner-writes`, `owner-publish`, `owner-place`, `owner-demand` | as before WP-40 | the media writes; the owner cabinet's writes, `GET /owner/place`, `GET /owner/demand` |

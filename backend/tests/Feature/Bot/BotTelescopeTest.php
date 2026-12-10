@@ -94,6 +94,11 @@ it('keeps no cache event and no Redis command on a conversation or request-times
     'wizard cancel' => ['bot:wz:cx:9101'],
     'wizard saving mark' => ['bot:wz:saving:42:a1b2c3'],
     'tip sending stamp' => ['bot:wz:tip:42'],
+    'radar press memo' => ['bot:sb:row:9101'],
+    'radar latest row' => ['bot:sb:latest:42:01JDQZ9M4V6S8K2N3P5R7T9W1X'],
+    'poll marks' => ['bot:fp:marks:42'],
+    'poll open' => ['bot:fp:open:42'],
+    'poll row' => ['bot:fp:row:9101'],
 ]);
 
 it('keeps the conversation key out of the failed-only mode too', function (): void {

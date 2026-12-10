@@ -3,6 +3,7 @@
 namespace App\Telegram\Conversations\RadarWizard;
 
 use App\Enums\Radar\RadarMutationKind;
+use App\Enums\Telegram\ConversationKind;
 use App\Enums\Tenant;
 use App\Exceptions\Radar\RadarLimit;
 use App\Exceptions\Radar\RadarsDisabled;
@@ -12,12 +13,14 @@ use App\Models\Radar;
 use App\Services\Radar\RadarCreateContext;
 use App\Services\Radar\RadarMutation;
 use App\Services\Radar\RadarService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Radar\Starter;
 use App\Services\Radar\StarterSelector;
 use App\Services\Search\FilterRejected;
 use App\Support\Telegram\BotRadarWrite;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Conversations\Conversation;
+use App\Telegram\Handlers\Subs\RadarEdit;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\RadarSavedMessage;
@@ -64,6 +67,15 @@ use Throwable;
  * - `RadarLimit`: the alert with the limit reached (the active limit or the total cap); the review stays. Any other
  *   failure: the toast `common.error`; the review stays. A refusal is kept for its row too, so a retry of the row
  *   answers it again instead of saving.
+ *
+ * WP-55: the save of a `WizardEdit` (the edit screen of a saved radar) runs inside the same lock, row memo and "saved"
+ * mark, but its write is `RadarEdit::save()` (`RadarService::update()`) and its replies `RadarEdit::replies()`, tagged
+ * `edit` in the memo so a retry rebuilds them — no sticker, no tip, no count of a new radar. A refused edit (a twin,
+ * the switch, a failure) keeps the edit screen; an edit of a radar deleted meanwhile ends the conversation like a save.
+ * An edit whose seed lost every code of a list to the reference data (`WizardState::$retired`, M1) is refused with
+ * its notice, before any count. The save of a new radar and the edit save count against the radar-write bucket the bot shares with the API
+ * (`RadarWriteLimit`, SEC-REQ-027): over it the toast `common.slow_down`, kept for its row like any refusal, and
+ * nothing is written.
  */
 final readonly class SaveRadar
 {
@@ -74,7 +86,7 @@ final readonly class SaveRadar
 
     private const int SAVED_SECONDS = 1800;
 
-    public function __construct(private RadarService $radars, private StarterSelector $starters) {}
+    public function __construct(private RadarService $radars, private StarterSelector $starters, private RadarEdit $editor) {}
 
     /** The key of the save lock of one review: per user, since a `sid` is unique only within a user's conversations. */
     public static function lockKey(int $userId, string $sid): string
@@ -107,14 +119,14 @@ final readonly class SaveRadar
 
                 $this->markSaved($ctx, $conversation->sid);
 
-                return self::replies($memo, $run->locale);
+                return self::answer($ctx, $memo);
             }
 
             if (self::savedRow($ctx, $conversation->sid) !== null || ! $ctx->conversation()->matches($conversation->sid)) {
                 return [new SilentAnswer];
             }
 
-            return $this->write($run, $conversation, $state);
+            return $conversation->kind === ConversationKind::WizardEdit ? $this->edited($run, $conversation, $state) : $this->write($run, $conversation, $state);
         } finally {
             $lock->release();
         }
@@ -136,7 +148,57 @@ final readonly class SaveRadar
     {
         $memo = $ctx->ledgerRowId === null ? null : Cache::get(self::rowKey($ctx->ledgerRowId));
 
-        return is_array($memo) && ($memo['sid'] ?? null) === $sid ? self::replies($memo, $ctx->locale) : [new SilentAnswer];
+        return is_array($memo) && ($memo['sid'] ?? null) === $sid ? self::answer($ctx, $memo) : [new SilentAnswer];
+    }
+
+    /**
+     * The save of an edit (WP-55): `RadarEdit::save()` decides, the memo is kept for the row, and a save or a vanished
+     * radar ends the conversation.
+     *
+     * @return list<Reply>
+     *
+     * @throws FilterRejected
+     * @throws SourceUnavailable
+     */
+    private function edited(WizardRun $run, Conversation $conversation, WizardState $state): array
+    {
+        $ctx = $run->ctx;
+
+        if ($state->retired !== []) {
+            return self::refuse($ctx, $conversation->sid, ['alert', 'radar.retired.'.$state->retired[0], ''], $run->locale);
+        }
+
+        if (! RadarWriteLimit::attempt($ctx->user)) {
+            return self::refuse($ctx, $conversation->sid, ['toast', 'common.slow_down', ''], $run->locale);
+        }
+
+        $memo = $this->editor->save($run, $conversation, $state);
+
+        if (is_array($memo['refused'] ?? null)) {
+            /** @var array{0: 'alert'|'toast', 1: string, 2: string} $refused */
+            $refused = $memo['refused'];
+
+            return self::refuse($ctx, $conversation->sid, $refused, $run->locale);
+        }
+
+        if ($ctx->ledgerRowId !== null) {
+            Cache::put(self::rowKey($ctx->ledgerRowId), $memo, self::ROW_SECONDS);
+        }
+
+        $this->markSaved($ctx, $conversation->sid);
+
+        return RadarEdit::replies($ctx, $memo);
+    }
+
+    /**
+     * The replies of a kept memo: an edit's (`RadarEdit::replies()`) or a new radar's.
+     *
+     * @param  array<array-key, mixed>  $memo
+     * @return list<Reply>
+     */
+    private static function answer(BotContext $ctx, array $memo): array
+    {
+        return ($memo['edit'] ?? false) === true ? RadarEdit::replies($ctx, $memo) : self::replies($memo, $ctx->locale);
     }
 
     /**
@@ -148,6 +210,10 @@ final readonly class SaveRadar
     private function write(WizardRun $run, Conversation $conversation, WizardState $state): array
     {
         $ctx = $run->ctx;
+
+        if (! RadarWriteLimit::attempt($ctx->user)) {
+            return self::refuse($ctx, $conversation->sid, ['toast', 'common.slow_down', ''], $run->locale);
+        }
         $tenant = $state->tenant === null ? null : Tenant::tryFrom($state->tenant);
         $rows = RadarSummaryRenderer::rows($state->filters(), $run->locale, $run->reference, $tenant);
         $filters = $run->normalise([...$state->filters()->toArray(), 'tenant' => $state->tenant]);
@@ -269,7 +335,7 @@ final readonly class SaveRadar
     private static function refusal(array $refused, string $locale): Reply
     {
         $key = is_string($refused[1] ?? null) ? $refused[1] : 'common.error';
-        $text = BotText::plain($key, $key === 'common.error' || $key === 'radar.soon' ? [] : ['n' => is_string($refused[2] ?? null) ? $refused[2] : ''], $locale);
+        $text = BotText::plain($key, in_array($key, ['common.error', 'radar.soon', 'common.slow_down'], true) ? [] : ['n' => is_string($refused[2] ?? null) ? $refused[2] : ''], $locale);
 
         return ($refused[0] ?? null) === 'alert' ? new Alert($text) : new Toast($text);
     }

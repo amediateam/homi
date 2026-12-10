@@ -21,7 +21,7 @@
 | WP-52:
 | - `interim_commands` — the commands whose package has not landed: each is answered by `InterimHandler` (a pointer to
 |   the Mini App) instead of silence, so production never shows a dead command. A registered handler always wins over
-|   the list; each package removes its names when it lands (WP-54 `new`), and WP-58 asserts the list is empty.
+|   the list; each package removes its names when it lands (WP-54 `new`, WP-55 `subs`), and WP-58 asserts the list is empty.
 | - `dev027` (a hint for an unknown command), `dev036` (`/ping` out of the command menu), `dev037` (`l_<number>` opens
 |   the listing hand-off): behaviour changes that are built and off.
 | - `welcome` — the two live numbers of the welcome: fresh for `counters_ttl` seconds, the last good value shown for
@@ -49,6 +49,11 @@
 | - `review.too_broad_per_day`, `review.base_scarce_per_week` — the review's two warnings (TXT-BOT-029, TXT-BOT-030).
 | - `amount.max_usd` — the largest typed amount, in whole USD (Q-BOT-024).
 |
+| WP-55 part A (the radar screens), design decisions built behind a flag and off, the legacy behaviour the default:
+| `dev030` (cancelling an edit shows the unchanged radar card, LB-BOT-020), `dev031` (an edit's saved message says
+| «Радар изменён» with the real status line, LB-BOT-021), `dev033` (the hide rules as a list, one rule removed at a
+| time, «Показать всё скрытое» behind a confirmation, LB-BOT-024).
+|
 */
 
 return [
@@ -62,7 +67,7 @@ return [
         'handoff_per_day' => 50,
     ],
 
-    'interim_commands' => ['subs', 'settings', 'owner', 'privacy'],
+    'interim_commands' => ['settings', 'owner', 'privacy'],
 
     'dev027' => false,
     'dev036' => false,
@@ -109,4 +114,8 @@ return [
     'amount' => [
         'max_usd' => 10_000_000,
     ],
+
+    'dev030' => false,
+    'dev031' => false,
+    'dev033' => false,
 ];

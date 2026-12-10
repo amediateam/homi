@@ -7,6 +7,7 @@ use App\Exceptions\Radar\RadarsDisabled;
 use App\Jobs\Telegram\SendStarterList;
 use App\Services\Identity\SettingsService;
 use App\Services\Radar\RadarService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Support\Telegram\BotRadarWrite;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
@@ -23,7 +24,8 @@ use App\Telegram\Updates\BotContext;
  * only); the tip is edited in place — its keyboard removed, its last paragraph replaced by TXT-BOT-037 or
  * `tip.digest_chosen` with the user's digest hours — and the press is answered silently. A radar that is gone or of
  * another user is outdated. A retry of the row writes the same mode again and answers the same. Registered with the
- * radar mark of WP-51: while radars are off the router answers «скоро» before this runs.
+ * radar mark of WP-51: while radars are off the router answers «скоро» before this runs. The choice is a radar write
+ * (`RadarWriteLimit`, SEC-REQ-027, WP-55): over the bucket the toast `common.slow_down`, the mode and the tip unchanged.
  */
 final readonly class FirstRadarTip implements CallbackHandler
 {
@@ -44,6 +46,10 @@ final readonly class FirstRadarTip implements CallbackHandler
 
         if ($radar === null) {
             return StaleCallbackHandler::replies($ctx->locale);
+        }
+
+        if (! RadarWriteLimit::attempt($ctx->user)) {
+            return [new Toast(BotText::plain('common.slow_down', [], $ctx->locale))];
         }
 
         try {

@@ -9,6 +9,7 @@ use App\Models\Radar;
 use App\Models\RadarHideRule;
 use App\Models\User;
 use App\Services\Identity\UserResolver;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\ListingDetails;
 use App\Telegram\Callbacks\CallbackCodec;
@@ -21,6 +22,7 @@ use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\IncomingUpdate;
 use Database\Factories\RadarFactory;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
@@ -134,6 +136,33 @@ it('stores the rule in the user\'s only radar when the copy names none, a paused
 
     expect(hideRules())->toBe([[$radar->id, 'district', 'yunusobod']]);
 })->with(['active' => [true], 'paused' => [false]]);
+
+it('refuses a hide rule as the 31st radar write of a minute: the slow-down toast, no rule, the submenu kept', function (): void {
+    radarOf($this->user);
+    $key = RadarWriteLimit::key($this->user->id);
+    foreach (range(1, 30) as $ignored) {
+        RateLimiter::hit($key, 60);
+    }
+
+    pressHide($this->factory, 'hd');
+
+    expect(hideRules())->toBe([])
+        ->and(array_column($this->api->calls(), 0))->toBe(['answerCallbackQuery'])
+        ->and($this->api->calls()[0][1]['text'])->toBe(BotText::plain('common.slow_down'))
+        ->and(RateLimiter::attempts($key))->toBe(30);
+});
+
+it('counts a stored hide rule, and no submenu press, against the radar-write bucket', function (): void {
+    $radar = radarOf($this->user);
+
+    pressHide($this->factory, 'hs');
+    pressHide($this->factory, 'hx');
+    expect(RateLimiter::attempts(RadarWriteLimit::key($this->user->id)))->toBe(0);
+
+    pressHide($this->factory, 'hd');
+    expect(hideRules())->toBe([[$radar->id, 'district', 'yunusobod']])
+        ->and(RateLimiter::attempts(RadarWriteLimit::key($this->user->id)))->toBe(1);
+});
 
 it('treats a deleted radar of the log as none', function (): void {
     $gone = radarOf($this->user);

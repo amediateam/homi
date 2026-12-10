@@ -368,7 +368,20 @@
         "bot.radar.twin_exists": "draft",
         "bot.radar.open": "draft",
         "bot.starter.row_no_channel": "draft",
-        "bot.tip.digest_chosen": "draft"
+        "bot.tip.digest_chosen": "draft",
+        "bot.subs.resumed_found": "draft",
+        "bot.subs.hidden_rules": "draft",
+        "bot.subs.rule_removed": "draft",
+        "bot.subs.unhide_all_confirm": "draft",
+        "bot.subs.card.hidden_author": "draft",
+        "bot.subs.buttons.hidden_count": "draft",
+        "bot.subs.buttons.unhide_all": "draft",
+        "bot.subs.buttons.remove_rule": "draft",
+        "bot.radar.updated": "draft",
+        "bot.radar.retired.area": "draft",
+        "bot.radar.retired.renovation": "draft",
+        "bot.radar.retired.appliances": "draft",
+        "bot.radar.updated_paused": "draft"
     },
     "en": {
         "bot.profile.name": "draft",
@@ -739,6 +752,19 @@
         "bot.radar.twin_exists": "draft",
         "bot.radar.open": "draft",
         "bot.starter.row_no_channel": "draft",
-        "bot.tip.digest_chosen": "draft"
+        "bot.tip.digest_chosen": "draft",
+        "bot.subs.resumed_found": "draft",
+        "bot.subs.hidden_rules": "draft",
+        "bot.subs.rule_removed": "draft",
+        "bot.subs.unhide_all_confirm": "draft",
+        "bot.subs.card.hidden_author": "draft",
+        "bot.subs.buttons.hidden_count": "draft",
+        "bot.subs.buttons.unhide_all": "draft",
+        "bot.subs.buttons.remove_rule": "draft",
+        "bot.radar.updated": "draft",
+        "bot.radar.retired.area": "draft",
+        "bot.radar.retired.renovation": "draft",
+        "bot.radar.retired.appliances": "draft",
+        "bot.radar.updated_paused": "draft"
     }
 }

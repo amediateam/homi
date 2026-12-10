@@ -24,7 +24,7 @@ it('has counted texts with three Russian, one Uzbek and two English forms', func
     $uz = Catalogue::flat('uz');
     $en = Catalogue::flat('en');
 
-    expect(array_keys($plurals))->toEqualCanonicalizing(['bot.review.flow.per_day', 'bot.review.flow.per_week', 'bot.review.almost_nothing']);
+    expect(array_keys($plurals))->toEqualCanonicalizing(['bot.review.flow.per_day', 'bot.review.flow.per_week', 'bot.review.almost_nothing', 'bot.subs.resumed_found']);
 
     foreach ($plurals as $key => $text) {
         expect(explode('|', $text))->toHaveCount(3)
