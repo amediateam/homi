@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10 (WP-55 part A merged as #198 `cacef0e`; WP-65 in PR #200; intake of legacy `index-BUU2_cHg` #196 `c0e0bbc` with DEC-129 … DEC-134 and WP-65; the developer's two local dependency updates #194 `09f0ab0` and #197 `ca19516` — Laravel 13.46; the local homi_db migrated except PostGIS, KI-76) — before: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-10 (WP-55 part A merged as #198 `cacef0e`; WP-65 merged as #200 `899ab9a`; intake of legacy `index-BUU2_cHg` #196 `c0e0bbc` with DEC-129 … DEC-134 and WP-65; the developer's two local dependency updates #194 `09f0ab0` and #197 `ca19516` — Laravel 13.46; the local homi_db migrated except PostGIS, KI-76) — before: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -331,6 +331,13 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   radar write (`RadarWriteLimit`). Telescope hides `bot:sb:`/`bot:fp:`; erasure forgets the new keys. While radars
   are off `subs`/`sb` answer «скоро». Part B (LLM, free text, voice) not started. **Checks:** `ci` and `e2e` pass on
   `de37e98f`; locally 8 522 tests (8 387 passed, 135 skipped), Pgsql 111 passed, phpstan 0.
+- **WP-65 (#200 `899ab9a`, 2026-12-10; no migration, no env key; not deployed):** the catch-up with legacy
+  `index-BUU2_cHg` — before a radar of 15 or more listings a day (`features/radars/noisy.ts`) the new-radar sheet shows
+  the step «Уточним радар» once per opening (`NarrowStep`, `useNarrowStep`; `step=narrow` in the address, removed in
+  place by `useLayerState.drop()`), from the sheet, the feed radar card, the return banner and the follow nudge
+  (DEC-129 … DEC-134); the footer's «≈N в день»; the events `narrow_step_shown` / `narrow_step_skipped`; the stub
+  scenario `flow_noisy`; `BottomSheet`'s `leading` in the full variant. Nothing of it while radars are off. **Checks:**
+  `ci` and `e2e` pass on `22223e26`.
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
