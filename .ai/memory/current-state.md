@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-10 (WP-55 part A merged as #198 `cacef0e`; WP-65 in PR #200; intake of legacy `index-BUU2_cHg` #196 `c0e0bbc` with DEC-129 … DEC-134 and WP-65; the developer's two local dependency updates #194 `09f0ab0` and #197 `ca19516` — Laravel 13.46; the local homi_db migrated except PostGIS, KI-76) — before: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -322,6 +322,15 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
 - **KI-75 (#184 `b17d183`, 2026-12-06; tests only):** `tests/TestCase.php` uses `WithCachedConfig` and
   `WithCachedRoutes` and empties Telescope's static lists; `OpenApiDocumentTest` empties Scramble's caches. The suite
   passes in one process at 448M on `2e85dae`'s branch (8 381 tests).
+- **WP-55 part A (#198 `cacef0e`, 2026-12-10; no migration, no env key; not deployed):** the bot's radar screens —
+  `/subs` (list, empty state, card; `SubsCommand`, `RadarCardRenderer`, `RadarScreenText`), pause with the «Нашли
+  жильё?» poll (`FoundPoll`; the open poll `bot:fp:open:<user>` = trigger and message id, marks in
+  `bot:fp:marks:<user>`), resume with the unseen list, mode, hidden rules (`dev033` off), delete with confirmation,
+  edit through the wizard (`EditScreenStep`; an edit never widens a radar silently after a retired reference code).
+  SEC-REQ-027: one per-user radar-write bucket of 30 a minute shared by the API's `v1-radars` limiter and every bot
+  radar write (`RadarWriteLimit`). Telescope hides `bot:sb:`/`bot:fp:`; erasure forgets the new keys. While radars
+  are off `subs`/`sb` answer «скоро». Part B (LLM, free text, voice) not started. **Checks:** `ci` and `e2e` pass on
+  `de37e98f`; locally 8 522 tests (8 387 passed, 135 skipped), Pgsql 111 passed, phpstan 0.
 
 ## Frontend (`frontend/`)
 - pnpm 11.24 workspace, Node 26, Next 16.5.0 × 3 apps (since #148, 2026-12-03) on dev ports 3000/3001/3002, TypeScript ^6. `pnpm -r lint` and `pnpm -r typecheck` exit 0 (3 apps + 8 packages; on `fb4a2b2` of WP-23, merged in #68, and on `5fd06c9` of WP-24, merged in #71, where the packages are linted with the app's rules since #70).
@@ -627,6 +636,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
 
 ## Infrastructure
 - Local (ADR-0008 + ADR-0012), **working on the first developer's machine** as of 2026-11-08: six `*.homi.loc` hosts in `/etc/hosts`; mkcert cert (valid to 2029-02-08) trusted by the system keychain; Homebrew nginx vhosts symlinked from `infra/local/nginx/`; nginx started by hand (`sudo nginx`, never `brew services` — KI-13); php-fpm :9000, PostgreSQL :5432, Redis :6379 as brew services; Horizon + Next dev servers via `make dev-start`; media on disk behind `cdn.homi.loc` (no local MinIO). `make dev-check` → 24 PASS / 0 WARN / 0 FAIL; HMR WebSocket (`/_next/hmr`) upgrades through nginx.
+- Local database (2026-12-10): `homi_db` on a LAN host running PostgreSQL 19.0 (`php artisan config:show database.connections.pgsql`; role without superuser). 38 migrations applied on 2026-12-10; the 8 of the PostGIS chain pending (KI-76). Test databases `homi_test` on `127.0.0.1`.
 - Second developer's machine: `make dev-setup` end-to-end on a clean clone done in T0 (PR #7, 2026-11-09; `docs/testing/verification-log.md`). A fresh Homebrew nginx lacks the `sites-available`/`sites-enabled` layout `scripts/dev/nginx.sh` expects — manual step in `docs/handoff/setup.md` B1. On 2026-11-16 the shared nginx lost its `~/Documents` access after a reload (KI-31); `make dev-nginx-restart` from Terminal restored it, and `make dev-check` → `dev:check OK (0 warning(s))`, 24 PASS, on `main` = `59a34ad`.
 - Local tooling since #63/#64: `dev-check` follows redirects on the three Next hosts (the app's `/` → `/ru`, KI-30); `scripts/dev/nginx.sh` has `start`, `stop` (waits, TERM after 10 s), `restart` and `reload` as separate commands, signals only the root master, and reports "Operation not permitted" with the restart hint; `make dev-nginx-restart`.
 - Local tooling since 2026-11-21 (branch `chore/pipeline-speed`): `scripts/dev/e2e-local.sh [playwright arguments]` runs Playwright against an API of its own on stubs, as the CI job does (`php -S`, a temporary SQLite database, the array cache; no nginx, no database of `backend/.env`) — run on this machine while the shared local API answered `500`: `smoke.spec.ts` + `session.spec.ts` → 9 passed in 25 s. `scripts/audit/session_audit.py` splits the wall clock of the Claude Code sessions into model, tools and the kinds of waiting, from the local transcripts (`--gh` adds merged pull requests and CI runs); run on the window 2026-11-19T22:14:56Z … 2026-11-20T22:14:56Z.
