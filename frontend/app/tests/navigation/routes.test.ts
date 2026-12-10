@@ -251,6 +251,11 @@ describe("parentOf", () => {
     ["/listing/10000008/requests", "", "/listing/10000008"],
     ["/listing/10000001/contact", "", "/listing/10000001"],
     ["/listing/10000001/owner", "", "/listing/10000001"],
+    // DEC-131 at depth 0 (WP-65, the lead's decision of 2026-12-10): the step came with the address, so Back closes
+    // the whole sheet; another step parameter still steps back to its page.
+    ["/radars/new", "city=tashkent&entry=feed&step=narrow", "/radars"],
+    ["/radars/new", "city=tashkent&step=narrow&pick=city", "/radars/new?city=tashkent&step=narrow"],
+    ["/listing/100001/actions", "step=narrow", "/listing/100001/actions"],
   ])("%s?%s → %s", (pathname, query, expected) => {
     expect(parentOf(pathname, params(query))).toBe(expected);
   });

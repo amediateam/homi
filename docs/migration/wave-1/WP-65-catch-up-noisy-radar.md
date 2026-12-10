@@ -271,8 +271,17 @@ The package is built as designed, in the eight steps above. Points decided in th
 - **The step's state is a hook.** `features/filters/useNarrowStep.ts` (not in the file list) holds `asked`, `from`
   (`filtersKey` when the step showed), the frozen rate, the waiting check and the two events, so `FiltersForm` only
   wires it (`enabled` in `radar-new` alone; the editor and the search sheet never check). The check is a ticket: an
-  answer that arrives after the sheet was left, or after the address changed, does nothing — no step and no create
-  (legacy would still create; review). The button shows the `busy` phase and ignores a tap while the check runs.
+  answer that arrives after the copy was hidden does nothing; one that arrives after the address changed (the user
+  left, or opened the city picker inside the sheet) puts the button back to rest and does nothing else — no step and
+  no create (legacy would still create; review). The button shows the `busy` phase and ignores a tap while the check
+  runs.
+- **The answer acts on the latest draft** (the lead's decision of 2026-12-10, a deliberate deviation from legacy's
+  stale closure): a chip tapped while the button is busy counts — a quiet answer creates with it, a noisy one opens a
+  step that is untouched for that draft (`useNarrowStep` keeps the latest render's draft, flow and create in a ref).
+- **The tap checks the switch too** (DEC-51): while radars are not known to be on (no reference data, or off) a tap
+  creates as before WP-65 — no read, no step, no event — and meets the API's `403`.
+- **Back at depth 0** (the lead's decision of 2026-12-10, DEC-131): on a reload of `/radars/new?…&step=narrow`,
+  `parentOf` gives `/radars`, since at depth 0 the step can only have come with the address.
 - **The mount event waits for the switch.** A sheet loaded directly with `step=narrow` renders before the reference
   data is there (the server HTML), so `narrow_step_shown` of a sheet opened on the step is sent once
   `useRadarsEnabled()` is `true`, never while radars are off (found by the `@radars-off` run).
@@ -289,12 +298,13 @@ The package is built as designed, in the eight steps above. Points decided in th
 - **`readFlow` swallows everything**, an abort included, and gives `null`; the sheet then decides with the live flow
   of `useLiveStats`, the entry points create as before.
 - **The card and the banner finish after an unmount.** A check started by the feed's card or the return banner goes
-  on when the feed re-renders without them and then navigates or subscribes, as legacy's `enableRadar`.
+  on when the feed re-renders without them and then subscribes, as legacy's `enableRadar`; a noisy answer opens the
+  sheet only while the address is still the one of the tap, never over a screen reached meanwhile.
 - **The follow nudge** decides with the flow it was shown with (DEC-133); its quiet path is unchanged (row 12 of
   WP-33's table stays covered by `e2e/follow-nudge.spec.ts`).
 - **The stub.** `StubListingSource::NOISY_WEEK = 140`; under `flow_noisy` the flow answers 140 / 7 with the options of
   today's rule; `GET /listings/count` and the other methods ignore the scenario.
-- **End-to-end.** `e2e/narrow-step.spec.ts` covers WP-33's rows 1 – 11, 13 and 14 in both session projects (row 12 is
+- **End-to-end.** `e2e/narrow-step.spec.ts` covers WP-33's rows 1 – 11, 13 and 14, and the arrow then Back on a step opened by the card, in both session projects (row 12 is
   the existing follow-nudge test). The cases on a default search answer `/bff/radars` with an empty list (the fixture
   radars cover every Tashkent default search); row 9 loads `/radars/new?deal=sale…` directly, because the stub's sale
   feed is too short for the card. The older specs that asserted the button's exact text now match `^Включить радар`,
@@ -305,6 +315,10 @@ The package is built as designed, in the eight steps above. Points decided in th
   `FollowNudge.test.tsx`); no `asked` check (six `RadarForms` step tests); `narrow_step_skipped` after the create (two
   tests) and without the untouched condition (the chip test); the card ignoring the radars switch (two
   `FeedRadarCard` tests, WP-30's gate); the mount event without `radarsOn` (the `RadarForms` radars-off step test).
+  Fix round: the address check before the button's reset, the tap path without `radarsOn` (two tests), `drop()`
+  without `replaceTop` (two `history` tests), `parentOf` without the step rule, `from` and the create from the tap's
+  draft (one test each), no ticket check, no scroll to the top, and the card's and the banner's push without the
+  address check (one test each).
 - **Run locally** (`scripts/dev/e2e-local.sh`, both session projects): `narrow-step`, `feed-radar`, `follow-nudge`,
   `radar-forms`, `return-nudge`, `radar-subscribe`, `journeys/search-to-radar`, and `radars-soon` with
   `E2E_RADARS_OFF=1` — green. The rest of the suite runs in CI. `journal.spec.ts` «Позвонить» and
@@ -317,5 +331,6 @@ The package is built as designed, in the eight steps above. Points decided in th
    environment key. While radars are off (DEC-51) nothing of it shows.
 2. **WP-57** runs the acceptance checklist inside Telegram once radars are switched on, and ticks WP-33's 14
    scenarios of `index-BUU2_cHg.js`.
-3. **The reviewer:** the answer that arrives after the sheet was left creates nothing (legacy creates); the
-   `BottomSheet` change of `@homi/ui` outside the file list.
+3. **The reviewer:** the answer that arrives after the sheet was left creates nothing (legacy creates), and one that
+   arrives after a chip changed acts on the new draft (legacy's closure keeps the old one); the `BottomSheet` change
+   of `@homi/ui` outside the file list.

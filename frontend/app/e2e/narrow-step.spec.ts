@@ -326,6 +326,27 @@ test.describe("the noisy radar's step «Уточним радар»", { annotati
     expect(seen[3]).toContain('"rooms_max":2');
   });
 
+  test("the arrow on a step opened by the card leaves the full sheet in place; Telegram's Back then closes the sheet to the feed (DEC-131)", { annotation: [{ type: "screen", description: "SCR-047" }] }, async ({ page }) => {
+    await seedNudge(page, QUIET);
+    await setScenario(page, "flow_noisy");
+    await open(page, `/?${CUSTOM}`);
+    const feedAddress = new URL(page.url());
+
+    await tapCard(page);
+    await onStep(page);
+    await backArrow(page).click();
+    await expect(page.getByRole("dialog", { name: "Новый радар" })).toBeVisible();
+    await expect(form(page).locator('[data-section="deal"]')).toBeVisible();
+    expect(searchOf(page)).toMatchObject({ rooms_min: "2", rooms_max: "2", entry: "feed" });
+    expect(searchOf(page).step).toBeUndefined();
+
+    await press(page, "backButtonClicked");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).pathname).toBe(feedAddress.pathname);
+    expect(searchOf(page)).toEqual(Object.fromEntries(feedAddress.searchParams));
+    await expect(cards(page).first()).toBeVisible();
+  });
+
   test("rows 13, 14 narrow-follow, -follow-asis: the follow nudge on a noisy flow opens the sheet on the step; «Включить как есть» creates with entry prompt", { annotation: [{ type: "screen", description: "SCR-040" }] }, async ({ page }) => {
     await setScenario(page, "flow_noisy");
     await open(page);

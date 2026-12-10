@@ -224,6 +224,23 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
       expect(button().hasAttribute("disabled")).toBe(false);
     });
 
+    it("a noisy answer after the user went elsewhere opens no sheet over the other screen", async () => {
+      let answer: (flow: unknown) => void = () => undefined;
+      state.flow = () => new Promise((done) => (answer = done));
+      mount(CUSTOM);
+      const before = window.location.pathname + window.location.search;
+
+      fireEvent.click(button());
+      window.history.replaceState(null, "", "/ru/saved");
+      try {
+        await act(async () => answer(NOISY));
+      } finally {
+        window.history.replaceState(null, "", before);
+      }
+      expect(state.push).not.toHaveBeenCalled();
+      expect(state.subscribe).not.toHaveBeenCalled();
+    });
+
     it.each([
       ["14.9 a day", { week: 104.3, days: 7, options: [] }],
       ["a failed read", null],

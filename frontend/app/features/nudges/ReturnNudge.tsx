@@ -11,6 +11,7 @@ import { readFlow } from "@/features/filters/readFlow";
 import { isNoisyFlow } from "@/features/radars/noisy";
 import { useSubscribe } from "@/features/radars/subscribe";
 import { type DevFlags, devFlags } from "@/lib/flags";
+import { currentAddress } from "@/lib/navigation/address";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
 import { searchRules } from "@/lib/search/rules";
@@ -82,8 +83,13 @@ export function ReturnNudge({ filters, count, onShown, onExpire, onClose, onEnab
       nav.push(routes.radarNew(toSearchParams(filters), "return"));
       return;
     }
+    // The sheet of a noisy answer opens only over the address of the tap, not over a screen reached meanwhile.
+    const at = currentAddress();
     void readFlow(filters, searchRules(flags)).then((flow) => {
       if (isNoisyFlow(flow)) {
+        if (currentAddress() !== at) {
+          return;
+        }
         nav.push(routes.radarNew(toSearchParams(filters), "return", { step: "narrow" }));
       } else {
         void subscribe(filters, "return");

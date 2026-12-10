@@ -336,6 +336,10 @@ export function parentOf(pathname: string, searchParams: URLSearchParams): strin
   const layer = LAYER_PARAMS.find((name) => searchParams.has(name));
   if (layer) {
     const next = new URLSearchParams(searchParams);
+    if (layer === "step" && next.get("step") === "narrow" && match(pathname).route === "radarNew") {
+      // At depth 0 the step «Уточним радар» can only have come with the address: Back closes the sheet (DEC-131).
+      return routes.radars();
+    }
     if (layer === "step" && next.get("step") === "detail") {
       next.set("step", "report");
     } else {

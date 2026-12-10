@@ -958,6 +958,106 @@ describe("RadarForms: the step «Уточним радар» of a noisy radar (W
     expect(impacts()).toEqual([]);
   });
 
+  it("an answer after the address changed under the sheet (pick=city) leaves the button idle: no step, no create, and a new tap checks again", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    expect(action("subscribe").getAttribute("data-phase")).toBe("busy");
+    state.address = "/ru/radars/new?city=tashkent&pick=city";
+    await act(async () => answer(NOISY));
+    state.address = "/ru/radars/new?city=tashkent";
+    expect(layers.calls).toEqual([]);
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(action("subscribe").getAttribute("data-phase")).toBe("idle");
+    expect(action("subscribe").disabled).toBe(false);
+
+    await stepIn(QUIET);
+    expect(state.reads).toHaveLength(2);
+    expect(state.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("a copy hidden while the check runs ignores its answer: no step, no create, no event", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    const view = render(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+
+    fireEvent.click(action("subscribe"));
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), true));
+    await act(async () => answer(NOISY));
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    expect(layers.calls).toEqual([]);
+    expect(names()).toEqual([]);
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(action("subscribe").getAttribute("data-phase")).toBe("idle");
+  });
+
+  it("a chip tapped while the check runs counts: a quiet answer creates with it (the lead's decision of 2026-12-10, not legacy's stale closure)", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    fireEvent.click(within(sheet().querySelector<HTMLElement>('[data-section="rooms"]')!).getByRole("button", { name: "2" }));
+    await act(async () => answer(QUIET));
+    await settle();
+    expect(subscribed().filters.rooms_min).toBe(2);
+  });
+
+  it("a chip tapped while the check runs counts: a noisy answer opens an untouched step whose «Включить как есть» sends narrow_step_skipped", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    fireEvent.click(within(sheet().querySelector<HTMLElement>('[data-section="rooms"]')!).getByRole("button", { name: "2" }));
+    await act(async () => answer(NOISY));
+    expect(narrowBody()).not.toBeNull();
+    expect(label()).toBe("Включить как есть");
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(eventsAtCreate).toEqual([["narrow_step_shown", "narrow_step_skipped"]]);
+    expect(subscribed().filters.rooms_min).toBe(2);
+  });
+
+  it("the step scrolls the sheet's body to the top", async () => {
+    create();
+    const body = sheet().querySelector<HTMLElement>('[data-slot="bottom-sheet-body"]')!;
+    Object.defineProperty(body, "scrollTop", { value: 240, writable: true, configurable: true });
+
+    await stepIn(NOISY);
+    expect(narrowBody()).not.toBeNull();
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it("without the reference data (radars not known to be on, DEC-51) a tap checks nothing and sends no event: it creates as before WP-65", async () => {
+    feedReference({ cities: [TASHKENT], stats: [], reference: null });
+    state.live = { count: 45, flow: NOISY };
+    create();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(state.reads).toEqual([]);
+    expect(layers.calls).toEqual([]);
+    expect(names()).toEqual([]);
+    expect(state.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("without the reference data a tap on a sheet opened on the step sends no narrow_step_skipped", async () => {
+    feedReference({ cities: [TASHKENT], stats: [], reference: null });
+    layers.set("step", "narrow");
+    state.search = "city=tashkent&entry=feed&step=narrow";
+    create();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(names()).toEqual([]);
+    expect(state.reads).toEqual([]);
+    expect(state.subscribe).toHaveBeenCalledTimes(1);
+  });
+
   it("the editor saves without a check", async () => {
     state.live = { count: 45, flow: NOISY };
     await edit();

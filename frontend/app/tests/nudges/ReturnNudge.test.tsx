@@ -210,6 +210,21 @@ describe("ReturnNudge: the card (SCR-046)", () => {
     expect(state.subscribe).not.toHaveBeenCalled();
   });
 
+  it("a noisy answer after the user went elsewhere opens no sheet over the other screen (WP-65)", async () => {
+    show("ru", CUSTOM, 3);
+    const before = window.location.pathname + window.location.search;
+    fireEvent.click(card()!.querySelector('[data-action="enable"]')!);
+
+    window.history.replaceState(null, "", "/ru/saved");
+    try {
+      await answerFlow(NOISY);
+    } finally {
+      window.history.replaceState(null, "", before);
+    }
+    expect(state.push).not.toHaveBeenCalled();
+    expect(state.subscribe).not.toHaveBeenCalled();
+  });
+
   it("«Включить» after a failed read: not noisy, the radar is turned on", async () => {
     show("ru", CUSTOM, 3);
     fireEvent.click(card()!.querySelector('[data-action="enable"]')!);

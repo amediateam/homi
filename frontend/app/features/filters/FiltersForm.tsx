@@ -151,6 +151,7 @@ export function FiltersForm({
   const narrow = useNarrowStep({
     enabled: mode === "radar-new",
     draft,
+    create: () => onSubscribe(draft, relaxed),
     flow,
     rules,
     onShow: () => {
@@ -206,7 +207,7 @@ export function FiltersForm({
           phase={narrow.checking ? "busy" : phase}
           step={narrow.shown ? { untouched: narrow.untouched } : null}
           onApply={() => onApply(draft)}
-          onSubscribe={() => narrow.submit(() => onSubscribe(draft, relaxed))}
+          onSubscribe={narrow.submit}
           onSave={() => onSave(draft, relaxed)}
           onRelax={(option) => {
             replace(option.filters);

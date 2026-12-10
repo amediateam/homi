@@ -14,6 +14,7 @@ import { useRadars } from "@/features/radars/useRadars";
 import { track } from "@/lib/analytics/events";
 import { reportError } from "@/lib/errors/report";
 import { type DevFlags, devFlags } from "@/lib/flags";
+import { currentAddress } from "@/lib/navigation/address";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
 import { useReference } from "@/lib/reference/useReference";
@@ -132,10 +133,15 @@ export function FeedRadarCard({ filters, flags = devFlags }: FeedRadarCardProps)
         savePhase.setPhase("idle");
       }
     };
-    // As legacy's `enableRadar`, the read and what follows go on after the card unmounted; only the phase stops.
+    // As legacy's `enableRadar`, the read and what follows go on after the card unmounted; only the phase stops. The
+    // sheet of a noisy answer opens only over the address of the tap, never over a screen the user went to meanwhile.
+    const at = currentAddress();
     void readFlow(filters, searchRules(flags)).then((flow) => {
       if (isNoisyFlow(flow)) {
         settle();
+        if (currentAddress() !== at) {
+          return;
+        }
         nav.push(routes.radarNew(toSearchParams(filters), "feed", { step: "narrow" }));
         return;
       }
