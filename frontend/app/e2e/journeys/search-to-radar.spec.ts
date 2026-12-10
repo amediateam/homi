@@ -420,7 +420,8 @@ test.describe(
         await expect(roomButton(filters.locator('[data-section="rooms"]'), "2")).toHaveAttribute("aria-pressed", "true");
         await expect(filters.locator(`[data-section="price"] [data-preset="${PRESET}"]`)).toHaveAttribute("aria-pressed", "true");
         // No fixture radar has this search: the footer offers the button, not ✓ «Радар включён».
-        await expect(action(page, "subscribe")).toHaveText("Включить радар");
+        // The label, with «≈N в день» of the forecast under it at one a day or more (WP-65).
+        await expect(action(page, "subscribe")).toHaveText(/^Включить радар/);
         await expect(action(page, "subscribe")).toBeEnabled();
         await expect(radarOn(page)).toHaveCount(0);
 

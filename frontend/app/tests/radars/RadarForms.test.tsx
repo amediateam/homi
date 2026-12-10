@@ -1,5 +1,5 @@
 import { getMessages } from "@homi/i18n";
-import { defaultFilters, normalizeFilters, type SearchFilters } from "@homi/search";
+import { defaultFilters, normalizeFilters, pickRooms, type SearchFilters } from "@homi/search";
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -7,7 +7,7 @@ import { Activity, type ReactNode, Suspense } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LiveStats } from "@/features/filters/useLiveStats";
+import type { LiveFlow, LiveStats } from "@/features/filters/useLiveStats";
 import type { Radar } from "@/features/radars/normalize";
 import type { SubscribeOptions, SubscribeResult } from "@/features/radars/subscribe";
 import type { ToastScope } from "@/lib/ui/toast";
@@ -33,7 +33,45 @@ const state = vi.hoisted(() => ({
   refetch: vi.fn(() => Promise.resolve()),
   list: { radars: undefined, status: "loading", error: null } as Pick<RadarList, "radars" | "status" | "error">,
   listOptions: [] as unknown[],
+  /** The noisy check's `readFlow` (WP-65): its calls and its answer, `null` (no flow) by default. */
+  reads: [] as SearchFilters[],
+  readFlow: (): Promise<LiveFlow | null> => Promise.resolve(null),
 }));
+
+/**
+ * The layers of `useLayerState` by key, as a tiny store: `open`, `close` and `drop` re-render the form as the address
+ * change would, and write the parameter into `window.location`, which the form reads in its handlers.
+ */
+const layers = vi.hoisted(() => {
+  const values = new Map<string, string | null>();
+  const listeners = new Set<() => void>();
+  const set = (key: string, value: string | null) => {
+    values.set(key, value);
+    const search = new URLSearchParams(window.location.search);
+    if (value === null) {
+      search.delete(key);
+    } else {
+      search.set(key, value);
+    }
+    window.history.replaceState(null, "", `${window.location.pathname}${search.size > 0 ? `?${search}` : ""}`);
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  return {
+    get: (key: string) => values.get(key) ?? null,
+    set,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    reset: () => {
+      values.clear();
+      window.history.replaceState(null, "", window.location.pathname);
+    },
+    calls: [] as string[],
+  };
+});
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/ru/radars/new",
@@ -44,7 +82,32 @@ vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname }));
 vi.mock("@/lib/navigation/address", () => ({ currentAddress: () => state.address }));
 vi.mock("@/lib/navigation/useBack", () => ({ useBack: () => ({ canGoBack: true, back: state.back }) }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { replace: (href: string) => state.replace(href) } }));
-vi.mock("@/lib/navigation/useLayerState", () => ({ useLayerState: () => ({ value: null, open: vi.fn(), close: vi.fn() }) }));
+vi.mock("@/lib/navigation/useLayerState", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useLayerState: (key: string) => ({
+      value: useSyncExternalStore(layers.subscribe, () => layers.get(key), () => layers.get(key)),
+      open: (value: string) => {
+        layers.calls.push(`open ${key}=${value}`);
+        layers.set(key, value);
+      },
+      close: () => {
+        layers.calls.push(`close ${key}`);
+        layers.set(key, null);
+      },
+      drop: () => {
+        layers.calls.push(`drop ${key}`);
+        layers.set(key, null);
+      },
+    }),
+  };
+});
+vi.mock("@/features/filters/readFlow", () => ({
+  readFlow: (filters: SearchFilters) => {
+    state.reads.push(filters);
+    return state.readFlow();
+  },
+}));
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ me: null, status: "ready", patchMe: state.patchMe }) }));
 vi.mock("@/lib/actions/settings", () => ({ updateSettings: state.updateSettings }));
 vi.mock("@/features/filters/useLiveStats", async (importOriginal) => ({
@@ -65,6 +128,7 @@ vi.mock("@/features/radars/useRadars", () => ({
 }));
 
 import { RadarCreateSheet } from "@/features/radars/RadarCreateSheet";
+import { clearTracked, recentTracked } from "@/lib/analytics/events";
 import { RadarEditSheet } from "@/features/radars/RadarEditSheet";
 import { resetReference } from "@/lib/reference/useReference";
 import { rememberHref } from "@/lib/ui/shellState";
@@ -163,6 +227,11 @@ beforeEach(() => {
   }
   state.subscribe.mockResolvedValue({ ok: true });
   state.saveEdit.mockResolvedValue({ ok: true });
+  state.reads.length = 0;
+  state.readFlow = () => Promise.resolve(null);
+  layers.reset();
+  layers.calls.length = 0;
+  clearTracked();
   feedReference({ cities: [TASHKENT, SAMARKAND], stats: [], reference: { radars_enabled: true } });
   rememberHref("/", "");
   window.localStorage.clear();
@@ -236,12 +305,15 @@ describe("RadarForms: titles and buttons per mode (SCR-029, SCR-030)", () => {
 describe("RadarForms: the new radar", () => {
   it("starts from the address's search, city included, and subscribes the draft from the `empty` entry", async () => {
     state.search = "city=samarkand&deal=sale&rooms_min=2";
+    const request = pending(state.subscribe);
     create();
 
     fireEvent.click(action("subscribe"));
+    // The noisy check reads the flow first (WP-65), then the create runs.
+    await settle();
     // A failure shows in the sheet while the user is still on it (read when the answer arrives).
     expect(scopeOf(state.subscribe.mock.calls[0][3])).toBe("sheet");
-    await settle();
+    await request.answer({ ok: true });
     const { filters, entry } = subscribed();
     expect(filters).toEqual(normalizeFilters({ ...defaultFilters("sale", "samarkand"), rooms_min: 2 }));
     expect(entry).toBe("empty");
@@ -263,7 +335,7 @@ describe("RadarForms: the new radar", () => {
     ["entry=feed", "feed"],
     ["", "empty"],
     ["entry=filters", "empty"],
-    ["entry=prompt", "empty"],
+    ["entry=prompt", "prompt"],
     ["entry=", "empty"],
   ])("the address «%s» creates with the entry %s (BR-APP-073)", async (query, expected) => {
     state.search = `city=tashkent&${query}`;
@@ -280,6 +352,7 @@ describe("RadarForms: the new radar", () => {
     create();
 
     fireEvent.click(action("subscribe"));
+    await settle();
     expect(impacts()).toEqual(["medium"]);
     expect(action("subscribe").disabled).toBe(true);
     fireEvent.click(action("subscribe"));
@@ -312,6 +385,7 @@ describe("RadarForms: the new radar", () => {
     create();
 
     fireEvent.click(action("subscribe"));
+    await settle();
     expect(scopeOf(state.subscribe.mock.calls[0][3])).toBe("sheet");
     state.address = "/ru";
     expect(scopeOf(state.subscribe.mock.calls[0][3])).toBe("app");
@@ -325,6 +399,7 @@ describe("RadarForms: the new radar", () => {
     const view = render(cached(intl(<RadarCreateSheet presentation="layer" />), false));
 
     fireEvent.click(action("subscribe"));
+    await settle();
     view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), true));
     view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
     expect(action("subscribe").disabled).toBe(false);
@@ -639,5 +714,405 @@ describe("RadarForms: the save phases of the button (WP-39, BR-APP-114)", () => 
     expect(phase("subscribe")).toBe("idle");
     expect(tick("subscribe")).toBeNull();
     expect(action("subscribe").disabled).toBe(false);
+  });
+});
+
+describe("RadarForms: the step «Уточним радар» of a noisy radar (WP-65, BR-APP-130)", () => {
+  const NOISY: LiveFlow = { week: 140, days: 7, options: [] };
+  const QUIET: LiveFlow = { week: 35, days: 7, options: [] };
+  const names = () => recentTracked().map((event) => event.name);
+  const narrowBody = () => sheet().querySelector('[data-slot="narrow-step"]');
+  const subtitle = () => sheet().querySelector('[data-slot="narrow-sub"]')?.textContent ?? null;
+  const backArrow = () => within(sheet()).queryByRole("button", { name: "Назад" });
+  /** The button's label without the rate line under it. */
+  const label = () => action("subscribe").querySelector('[data-slot="save-two"]')?.firstChild?.textContent;
+  const room = (label: string) =>
+    within(sheet().querySelector<HTMLElement>('[data-section="narrow-rooms"]')!).getByRole("button", { name: label });
+  /** The first «Включить радар» with a check answered `flow`. */
+  async function stepIn(flow: LiveFlow | null = NOISY) {
+    state.readFlow = () => Promise.resolve(flow);
+    fireEvent.click(action("subscribe"));
+    await settle();
+  }
+  /** Records the journal events sent before each create. */
+  const eventsAtCreate: string[][] = [];
+  beforeEach(() => {
+    eventsAtCreate.length = 0;
+    state.subscribe.mockImplementation(() => {
+      eventsAtCreate.push(names());
+      return Promise.resolve({ ok: false });
+    });
+  });
+
+  it("the first tap reads the flow afresh with the button busy; noisy: the step, a light impact, narrow_step_shown, nothing created", async () => {
+    let answer: (flow: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    state.search = "city=tashkent&rooms_min=2";
+    create();
+
+    fireEvent.click(action("subscribe"));
+    expect(action("subscribe").getAttribute("data-phase")).toBe("busy");
+    expect(action("subscribe").disabled).toBe(true);
+    fireEvent.click(action("subscribe"));
+    expect(state.reads).toEqual([normalizeFilters({ ...defaultFilters("rent_long", "tashkent"), rooms_min: 2 })]);
+
+    await act(async () => answer(NOISY));
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Уточним радар" })).toBeTruthy();
+    expect(narrowBody()).not.toBeNull();
+    expect(sheet().querySelector('[data-section="deal"]')).toBeNull();
+    expect(sheet().querySelector('[data-action="reset"]')).toBeNull();
+    expect(sheet().querySelector('[data-slot="bottom-sheet-close"]')).toBeNull();
+    expect(backArrow()).not.toBeNull();
+    expect(impacts()).toEqual(["light"]);
+    expect(layers.calls).toEqual(["open step=narrow"]);
+    expect(names()).toEqual(["narrow_step_shown"]);
+    expect(action("subscribe").getAttribute("data-phase")).toBe("idle");
+    expect(label()).toBe("Включить как есть");
+  });
+
+  it("a quiet flow creates at once with the entry: no step, no event, the medium impact", async () => {
+    state.search = "city=tashkent&entry=feed";
+    create();
+
+    await stepIn(QUIET);
+    expect(subscribed().entry).toBe("feed");
+    expect(narrowBody()).toBeNull();
+    expect(names()).toEqual([]);
+    expect(impacts()).toEqual(["medium"]);
+    expect(state.reads).toHaveLength(1);
+  });
+
+  it.each([
+    ["noisy", NOISY, true],
+    ["quiet", QUIET, false],
+  ] as const)("a failed read takes the live flow: %s", async (_name, live, noisy) => {
+    state.live = { count: 45, flow: live };
+    create();
+
+    await stepIn(null);
+    expect(narrowBody() !== null).toBe(noisy);
+    expect(state.subscribe).toHaveBeenCalledTimes(noisy ? 0 : 1);
+  });
+
+  it("«Включить как есть»: narrow_step_skipped before the create, with the step's filters and entry, and no second check", async () => {
+    state.search = "city=tashkent&rooms_min=2&entry=return";
+    create();
+    await stepIn();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(eventsAtCreate).toEqual([["narrow_step_shown", "narrow_step_skipped"]]);
+    const { filters, entry } = subscribed();
+    expect(filters).toEqual(normalizeFilters({ ...defaultFilters("rent_long", "tashkent"), rooms_min: 2 }));
+    expect(entry).toBe("return");
+    expect(state.reads).toHaveLength(1);
+    expect(impacts()).toEqual(["light", "medium"]);
+  });
+
+  it("a chip makes it «Включить радар», taking it back «Включить как есть» again; the subtitle keeps its number; a narrowed create sends no event", async () => {
+    feedReference({
+      cities: [TASHKENT, SAMARKAND],
+      stats: [],
+      reference: { radars_enabled: true, price_presets: { rent_long: [400, 600], rent_daily: [30], sale: [50_000] } },
+    });
+    state.live = { count: 45, flow: NOISY };
+    create();
+    await stepIn();
+    expect(subtitle()).toBe("≈20 объявлений в день — много. Советуем указать бюджет и комнаты, но можно и без этого");
+    expect(within(sheet()).getByRole("heading", { name: "Бюджет в месяц" })).toBeTruthy();
+
+    fireEvent.click(within(sheet()).getByRole("button", { name: "до $600" }));
+    expect(label()).toBe("Включить радар");
+    fireEvent.click(within(sheet()).getByRole("button", { name: "до $600" }));
+    expect(label()).toBe("Включить как есть");
+    fireEvent.click(room("3"));
+    expect(label()).toBe("Включить радар");
+    fireEvent.click(room("Любые"));
+    expect(label()).toBe("Включить как есть");
+
+    fireEvent.click(within(sheet()).getByRole("button", { name: "до $600" }));
+    fireEvent.click(room("2"));
+    state.live = { count: 9, flow: { week: 7, days: 7, options: [] } };
+    fireEvent.click(room("4+"));
+    expect(subtitle()?.startsWith("≈20 ")).toBe(true);
+    expect(label()).toBe("Включить радар");
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(subscribed().filters).toEqual(expect.objectContaining({ rooms_min: 2, rooms_max: null, price_min: null, price_max: 600 }));
+    expect(eventsAtCreate).toEqual([["narrow_step_shown"]]);
+    expect(state.reads).toHaveLength(1);
+  });
+
+  it.each([
+    ["the header arrow", () => fireEvent.click(backArrow()!), ["open step=narrow", "close step"]],
+    ["Telegram's Back (the layer closed)", () => act(() => layers.set("step", null)), ["open step=narrow"]],
+  ] as const)("%s on a tapped step: the full sheet with its draft; the next tap creates at once, no check, no event", async (_name, leave, calls) => {
+    state.search = "city=tashkent&rooms_min=2";
+    create();
+    await stepIn();
+    fireEvent.click(room("3"));
+
+    await leave();
+    expect(screen.getByRole("dialog", { name: "Новый радар" })).toBeTruthy();
+    expect(narrowBody()).toBeNull();
+    expect(layers.calls).toEqual(calls);
+    expect(label()).toBe("Включить радар");
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    const { rooms_min, rooms_max } = pickRooms(normalizeFilters({ ...defaultFilters("rent_long", "tashkent"), rooms_min: 2 }), 3);
+    expect(subscribed().filters).toEqual(expect.objectContaining({ rooms_min, rooms_max }));
+    expect(state.reads).toHaveLength(1);
+    expect(eventsAtCreate).toEqual([["narrow_step_shown"]]);
+  });
+
+  it("a sheet opened on the step: the step at once, narrow_step_shown once per mount, the subtitle once the live flow answers", () => {
+    layers.set("step", "narrow");
+    state.search = "city=tashkent&entry=feed&step=narrow";
+    const view = render(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+
+    expect(screen.getByRole("dialog", { name: "Уточним радар" })).toBeTruthy();
+    expect(names()).toEqual(["narrow_step_shown"]);
+    expect(subtitle()).toBeNull();
+    expect(label()).toBe("Включить как есть");
+    expect(sheet().querySelector('[data-slot="matching-now"]')).toBeNull();
+
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), true));
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    expect(names()).toEqual(["narrow_step_shown"]);
+
+    state.live = { count: 45, flow: NOISY };
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    expect(subtitle()?.startsWith("≈20 ")).toBe(true);
+  });
+
+  it("a sheet opened on the step sends narrow_step_shown only once radars are known to be on: none before the reference data, none while they are off (DEC-51)", () => {
+    layers.set("step", "narrow");
+    state.search = "city=tashkent&entry=feed&step=narrow";
+    feedReference({ cities: [TASHKENT], stats: [], reference: null });
+    const view = render(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    // The server HTML of a direct load: the sheet renders, whether radars are on is not known yet.
+    expect(screen.getByRole("dialog", { name: "Уточним радар" })).toBeTruthy();
+    expect(names()).toEqual([]);
+
+    act(() => feedReference({ cities: [TASHKENT], stats: [], reference: { radars_enabled: true } }));
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    expect(names()).toEqual(["narrow_step_shown"]);
+    cleanup();
+    clearTracked();
+
+    feedReference({ cities: [TASHKENT], stats: [], reference: null });
+    const off = render(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    act(() => feedReference({ cities: [TASHKENT], stats: [], reference: { radars_enabled: false } }));
+    off.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(names()).toEqual([]);
+  });
+
+  it("a sheet opened on the step: the arrow drops the parameter in place (Back still closes the sheet); then «Включить радар» creates without a check", async () => {
+    layers.set("step", "narrow");
+    state.search = "city=tashkent&entry=prompt&step=narrow";
+    create();
+
+    fireEvent.click(backArrow()!);
+    expect(layers.calls).toEqual(["drop step"]);
+    expect(state.back).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Новый радар" })).toBeTruthy();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(subscribed().entry).toBe("prompt");
+    expect(state.reads).toEqual([]);
+    expect(eventsAtCreate).toEqual([["narrow_step_shown"]]);
+  });
+
+  it("a sheet opened on the step: «Включить как есть» sends narrow_step_skipped, then the create with its entry", async () => {
+    layers.set("step", "narrow");
+    state.search = "city=tashkent&rooms_min=2&entry=prompt&step=narrow";
+    create();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(eventsAtCreate).toEqual([["narrow_step_shown", "narrow_step_skipped"]]);
+    expect(subscribed().entry).toBe("prompt");
+    expect(subscribed().filters).toEqual(normalizeFilters({ ...defaultFilters("rent_long", "tashkent"), rooms_min: 2 }));
+    expect(state.reads).toEqual([]);
+  });
+
+  it.each([
+    ["noisy", NOISY],
+    ["quiet", QUIET],
+  ] as const)("a %s answer after the user left the sheet does nothing: no step, no event, no create", async (_name, flow) => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    state.address = "/ru";
+    await act(async () => answer(flow));
+    expect(layers.calls).toEqual([]);
+    expect(names()).toEqual([]);
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(impacts()).toEqual([]);
+  });
+
+  it("an answer after the address changed under the sheet (pick=city) leaves the button idle: no step, no create, and a new tap checks again", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    expect(action("subscribe").getAttribute("data-phase")).toBe("busy");
+    state.address = "/ru/radars/new?city=tashkent&pick=city";
+    await act(async () => answer(NOISY));
+    state.address = "/ru/radars/new?city=tashkent";
+    expect(layers.calls).toEqual([]);
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(action("subscribe").getAttribute("data-phase")).toBe("idle");
+    expect(action("subscribe").disabled).toBe(false);
+
+    await stepIn(QUIET);
+    expect(state.reads).toHaveLength(2);
+    expect(state.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("a copy hidden while the check runs ignores its answer: no step, no create, no event", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    const view = render(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+
+    fireEvent.click(action("subscribe"));
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), true));
+    await act(async () => answer(NOISY));
+    view.rerender(cached(intl(<RadarCreateSheet presentation="layer" />), false));
+    expect(layers.calls).toEqual([]);
+    expect(names()).toEqual([]);
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(action("subscribe").getAttribute("data-phase")).toBe("idle");
+  });
+
+  it("a chip tapped while the check runs counts: a quiet answer creates with it (the lead's decision of 2026-12-10, not legacy's stale closure)", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    fireEvent.click(within(sheet().querySelector<HTMLElement>('[data-section="rooms"]')!).getByRole("button", { name: "2" }));
+    await act(async () => answer(QUIET));
+    await settle();
+    expect(subscribed().filters.rooms_min).toBe(2);
+  });
+
+  it("a chip tapped while the check runs counts: a noisy answer opens an untouched step whose «Включить как есть» sends narrow_step_skipped", async () => {
+    let answer: (value: LiveFlow | null) => void = () => undefined;
+    state.readFlow = () => new Promise((done) => (answer = done));
+    create();
+
+    fireEvent.click(action("subscribe"));
+    fireEvent.click(within(sheet().querySelector<HTMLElement>('[data-section="rooms"]')!).getByRole("button", { name: "2" }));
+    await act(async () => answer(NOISY));
+    expect(narrowBody()).not.toBeNull();
+    expect(label()).toBe("Включить как есть");
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(eventsAtCreate).toEqual([["narrow_step_shown", "narrow_step_skipped"]]);
+    expect(subscribed().filters.rooms_min).toBe(2);
+  });
+
+  it("the step scrolls the sheet's body to the top", async () => {
+    create();
+    const body = sheet().querySelector<HTMLElement>('[data-slot="bottom-sheet-body"]')!;
+    Object.defineProperty(body, "scrollTop", { value: 240, writable: true, configurable: true });
+
+    await stepIn(NOISY);
+    expect(narrowBody()).not.toBeNull();
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it("without the reference data (radars not known to be on, DEC-51) a tap checks nothing and sends no event: it creates as before WP-65", async () => {
+    feedReference({ cities: [TASHKENT], stats: [], reference: null });
+    state.live = { count: 45, flow: NOISY };
+    create();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(state.reads).toEqual([]);
+    expect(layers.calls).toEqual([]);
+    expect(names()).toEqual([]);
+    expect(state.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("without the reference data a tap on a sheet opened on the step sends no narrow_step_skipped", async () => {
+    feedReference({ cities: [TASHKENT], stats: [], reference: null });
+    layers.set("step", "narrow");
+    state.search = "city=tashkent&entry=feed&step=narrow";
+    create();
+
+    fireEvent.click(action("subscribe"));
+    await settle();
+    expect(names()).toEqual([]);
+    expect(state.reads).toEqual([]);
+    expect(state.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("the editor saves without a check", async () => {
+    state.live = { count: 45, flow: NOISY };
+    await edit();
+
+    fireEvent.click(action("save"));
+    await settle();
+    expect(state.saveEdit).toHaveBeenCalledTimes(1);
+    expect(state.reads).toEqual([]);
+    expect(names()).toEqual([]);
+  });
+});
+
+describe("RadarForms: the new radar's footer (WP-65, BR-APP-131)", () => {
+  const flowLine = () => footer().querySelector('[data-slot="flow-line"]');
+  const rate = (name: string) => action(name).querySelector('[data-slot="save-rate"]');
+  const matching = () => footer().querySelector('[data-slot="matching-now"]');
+
+  it("from one a day: no flow line, «≈N в день» under the label of the full-width button, the count line above it", () => {
+    state.live = { count: 45, flow: { week: 140, days: 7, options: [] } };
+    create();
+
+    expect(flowLine()).toBeNull();
+    expect(shownText(rate("subscribe"))).toBe("≈20 в день");
+    expect(shownText(action("subscribe"))).toBe("Включить радар≈20 в день");
+    expect(action("subscribe").className).toContain("w-full");
+    expect(shownText(matching())).toBe("Сейчас подходит: 45");
+    expect(matching()!.compareDocumentPosition(action("subscribe")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("rounds the rate: 45 over 7 days reads ≈6", () => {
+    state.live = { count: 45, flow: { week: 45, days: 7, options: [] } };
+    create();
+
+    expect(shownText(rate("subscribe"))).toBe("≈6 в день");
+  });
+
+  it.each([
+    ["below one a day", { week: 3, days: 7, options: [] }],
+    ["none so far", { week: 0, days: 7, options: [] }],
+    ["no flow", null],
+  ] as const)("%s: the flow line as before and no rate on the button", (_name, flow) => {
+    state.live = { count: 2, flow };
+    create();
+
+    expect(flowLine()).not.toBeNull();
+    expect(rate("subscribe")).toBeNull();
+    expect(action("subscribe").textContent).toBe("Включить радар");
+  });
+
+  it("the editor keeps its flow line and a one-line «Сохранить»", async () => {
+    state.live = { count: 45, flow: { week: 140, days: 7, options: [] } };
+    await edit();
+
+    expect(flowLine()).not.toBeNull();
+    expect(footer().querySelector('[data-slot="save-rate"]')).toBeNull();
+    expect(action("save").textContent).toBe("Сохранить");
   });
 });

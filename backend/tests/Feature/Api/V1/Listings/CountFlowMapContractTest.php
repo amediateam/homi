@@ -35,6 +35,25 @@ it('estimates the flow, with suggestions only for a narrow search', function ():
         ->and(array_keys($narrow->json('data.options.0.filters')))->toBe(FilterArrays::KEYS);
 });
 
+it('answers the noisy flow week 140 over days 7 in the flow_noisy scenario, with the options of the default rule (WP-65)', function (): void {
+    $wide = $this->getJson('/api/v1/listings/flow?city=tashkent&deal=rent_long', ['X-Stub-Scenario' => 'flow_noisy'])->assertOk();
+    $narrow = $this->getJson('/api/v1/listings/flow?city=tashkent&deal=sale', ['X-Stub-Scenario' => 'flow_noisy'])->assertOk();
+    $default = $this->getJson('/api/v1/listings/flow?city=tashkent&deal=sale')->assertOk();
+
+    JsonShape::assertSame(['success' => 'bool', 'data' => ContractShapes::FLOW, 'meta' => ['source' => 'string']], JsonShape::of($narrow->json()));
+    expect($wide->json('data'))->toBe(['week' => 140, 'days' => 7, 'options' => []])
+        ->and($narrow->json('data.week'))->toBe(140)
+        ->and($narrow->json('data.days'))->toBe(7)
+        ->and($narrow->json('data.options'))->toBe($default->json('data.options'))->not->toBeEmpty()
+        ->and($default->json('data.week'))->not->toBe(140);
+});
+
+it('ignores flow_noisy outside the flow: the count and the feed answer as usual', function (): void {
+    $count = $this->getJson('/api/v1/listings/count?city=tashkent&deal=rent_long', ['X-Stub-Scenario' => 'flow_noisy'])->assertOk();
+
+    expect($count->json('data.count'))->toBe(45);
+});
+
 it('puts every pin of the filters on the map, all of them listings of the feed', function (): void {
     $map = $this->getJson('/api/v1/listings/map?city=tashkent&deal=rent_daily&types[]=apartment&types[]=room')->assertOk();
     $feed = $this->getJson('/api/v1/listings?city=tashkent&deal=rent_daily&types[]=apartment&types[]=room&limit=50')->json('data');

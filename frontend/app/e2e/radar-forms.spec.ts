@@ -205,7 +205,8 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(visible(page, '[data-slot="bottom-sheet"] [data-action="apply"]')).toHaveCount(0);
       const count = ((await (await counted).json()) as { data: { count: number } }).data.count;
       await expect.poll(() => shownText(matchingNow(page)), { timeout: 20_000 }).toBe(`Сейчас подходит: ${count}`);
-      await expect(action(page, "subscribe")).toHaveText("Включить радар");
+      // The label, with «≈N в день» of the forecast under it once the flow answers (WP-65).
+      await expect(action(page, "subscribe")).toHaveText(/^Включить радар/);
 
       const actions = recordRequests(page, isServerAction);
       const release = await holdActions(page);

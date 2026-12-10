@@ -84,6 +84,16 @@ const events = () => recentTracked().map((event) => ({ name: event.name, props: 
 const impacts = (fake: FakeTelegram | null) =>
   fake?.calls.filter((entry) => entry.member === "HapticFeedback.impactOccurred").map((entry) => entry.args[0]);
 
+/** Answers the last `GET /listings/flow` of the noisy check (WP-65) with `data`, or a failure without it. */
+async function answerFlow(data: unknown | null) {
+  const request = state.sent.filter((sent) => sent.path === "listings/flow").at(-1)!;
+  request.resolve(data === null ? { ok: false, error: "server", status: 500, method: "GET", path: "listings/flow" } : { ok: true, data, meta: {} });
+  await flush();
+}
+
+const NOISY = { week: 140, days: 7, options: [] };
+const QUIET = { week: 35, days: 7, options: [] };
+
 async function flush() {
   await act(async () => {
     for (let index = 0; index < 5; index += 1) {
@@ -176,11 +186,50 @@ describe("ReturnNudge: the card (SCR-046)", () => {
     expect(card()!.querySelector('[data-action="enable"]')?.textContent).toBe(t("nudge.setup"));
   });
 
-  it("«Включить»: a medium impact, the host told first, then subscribe(filters, «return»)", () => {
+  it("«Включить»: a medium impact, the host told first, the flow read, then subscribe(filters, «return»)", async () => {
     const on = show("ru", CUSTOM, 3);
     fireEvent.click(card()!.querySelector('[data-action="enable"]')!);
     expect(impacts(fake)).toEqual(["medium"]);
     expect(on.onEnable).toHaveBeenCalledTimes(1);
+    const [read] = state.sent.filter((sent) => sent.path === "listings/flow");
+    expect(String(read.query)).toBe(toApiQuery(CUSTOM, { rules: searchRules() }).toString());
+    expect(state.subscribe).not.toHaveBeenCalled();
+
+    await answerFlow(QUIET);
+    expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "return");
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("«Включить» on a noisy flow (WP-65): «Новый радар» directly on its step with entry=return, nothing created", async () => {
+    show("ru", CUSTOM, 3);
+    fireEvent.click(card()!.querySelector('[data-action="enable"]')!);
+
+    await answerFlow(NOISY);
+    expect(state.push).toHaveBeenCalledExactlyOnceWith(routes.radarNew(toSearchParams(CUSTOM), "return", { step: "narrow" }));
+    expect(state.push.mock.calls[0][0]).toBe(`/radars/new?${toSearchParams(CUSTOM).toString()}&entry=return&step=narrow`);
+    expect(state.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("a noisy answer after the user went elsewhere opens no sheet over the other screen (WP-65)", async () => {
+    show("ru", CUSTOM, 3);
+    const before = window.location.pathname + window.location.search;
+    fireEvent.click(card()!.querySelector('[data-action="enable"]')!);
+
+    window.history.replaceState(null, "", "/ru/saved");
+    try {
+      await answerFlow(NOISY);
+    } finally {
+      window.history.replaceState(null, "", before);
+    }
+    expect(state.push).not.toHaveBeenCalled();
+    expect(state.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("«Включить» after a failed read: not noisy, the radar is turned on", async () => {
+    show("ru", CUSTOM, 3);
+    fireEvent.click(card()!.querySelector('[data-action="enable"]')!);
+
+    await answerFlow(null);
     expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "return");
     expect(state.push).not.toHaveBeenCalled();
   });
@@ -193,6 +242,7 @@ describe("ReturnNudge: the card (SCR-046)", () => {
     expect(state.push.mock.calls[0][0]).toBe("/radars/new?city=tashkent&entry=return");
     expect(state.subscribe).not.toHaveBeenCalled();
     expect(impacts(fake)).toEqual(["medium"]);
+    expect(state.sent.filter((sent) => sent.path === "listings/flow")).toHaveLength(0);
   });
 
   it("15 s from its mount: onExpire; marks once on the first render, not on a re-render", () => {
@@ -362,8 +412,9 @@ describe("NudgeHost: the return banner (SCR-046, BR-APP-070, BR-APP-071)", () =>
   it("custom filters: «Включить» turns the radar on with entry «return»", async () => {
     await showFor(CUSTOM);
     fireEvent.click(card()!.querySelector('[data-action="enable"]')!);
-    expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "return");
     expect(card()).toBeNull();
+    await answerFlow(QUIET);
+    expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "return");
     expect(impacts(fake)).toEqual(["medium"]);
   });
 

@@ -50,8 +50,9 @@ use InvalidArgumentException;
  *
  * Reserved numbers: `999404` → 404, `999503` → 503, `100016` answers with `100001` (a merged duplicate). Scenarios:
  * `empty`, `few` and `page2_error` (feed), `new_none` and `new_one` (new-since), `map_cut` (the map answers the first
- * half of its points, as a source that cut the answer by a limit), `contact_unavailable`, `translation_unavailable`,
- * `relay_on` (the gate listing `100024` takes requests).
+ * half of its points, as a source that cut the answer by a limit), `flow_noisy` (the flow answers `week` 140 over
+ * `days` 7, a noisy radar of WP-65, with the options of the usual rule), `contact_unavailable`,
+ * `translation_unavailable`, `relay_on` (the gate listing `100024` takes requests).
  * A cursor the feed did not give ends the list quietly (`StubCursor`). `{media}` and `{api}` in the fixture become
  * `config('media.public_url')` and `config('app.url')`. The `stub` object of an entry (city, synthetic phone) is stub
  * data, never answered.
@@ -67,6 +68,9 @@ final class StubListingSource implements ListingSource
     public const int NOT_FOUND = 999404;
 
     public const int UNAVAILABLE = 999503;
+
+    /** The flow's `week` in the scenario `flow_noisy`: 20 a day over 7 days, legacy's `narrowApi` mock (WP-65). */
+    public const int NOISY_WEEK = 140;
 
     /** The legacy self-placed listing in `gate` mode (WP-80): `contact.mode: hidden`, `request` with `relay_on`. */
     public const int GATE = 100024;
@@ -130,8 +134,9 @@ final class StubListingSource implements ListingSource
         $this->fixtures->failForReserved($context);
         $count = count($this->matching($filters));
         $options = $count < 10 ? $this->fixtures->get('listings/flow.options') : [];
+        $week = $context->scenario === 'flow_noisy' ? self::NOISY_WEEK : $count;
 
-        return new FlowEstimate($count, 7, array_values(array_map(
+        return new FlowEstimate($week, 7, array_values(array_map(
             fn (mixed $option): FlowOption => is_array($option) ? FlowOption::fromArray($option) : throw new InvalidArgumentException('Each flow option must be an object.'),
             $options,
         )));

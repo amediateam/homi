@@ -1,20 +1,22 @@
 "use client";
 
 import { flowRate, formatFlow, type Translate } from "@homi/i18n/format";
-import type { SearchFilters } from "@homi/search";
+import { type SearchFilters, toSearchParams } from "@homi/search";
 import { RadarIcon } from "@homi/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { LiveFlow } from "@/features/filters/flow";
+import { isNoisyFlow } from "@/features/radars/noisy";
 import { useSubscribe } from "@/features/radars/subscribe";
 import { type DevFlags, devFlags } from "@/lib/flags";
+import { nav } from "@/lib/navigation/nav";
+import { routes } from "@/lib/navigation/routes";
 import { tg } from "@/lib/telegram";
 
 import { FOLLOW_SHOW_MS } from "./constants";
 import { NudgeClose, NudgeFrame, NudgeGo } from "./NudgeFrame";
 import { useMarkShownOnRender } from "./shown";
-
 
 export interface FollowNudgeProps {
   /** The applied filters the nudge offers a radar for. */
@@ -40,8 +42,10 @@ export interface FollowNudgeProps {
  *
  * Its 10 s run from each mount, as in legacy: a nudge suspended by a toast or a layer comes back with a fresh timer.
  * The marks run once, on its first render in the slot (`useMarkShownOnRender`, LB-APP-050). «Включить» plays a medium
- * impact, lets the host end the nudge, then turns the radar on through the subscribe flow (`entry: "prompt"`), whose
- * toast says how it went.
+ * impact, lets the host end the nudge, then decides with the flow it was shown with, read at most about 10 s before
+ * and not read again (DEC-133, WP-65): a quiet one turns the radar on through the subscribe flow (`entry: "prompt"`),
+ * whose toast says how it went; a noisy one (`isNoisyFlow`) opens «Новый радар» directly on its step «Уточним радар»
+ * (`entry=prompt&step=narrow`).
  */
 export function FollowNudge({ filters, flow, onShown, onExpire, onClose, onEnable, flags = devFlags }: FollowNudgeProps) {
   const t = useTranslations();
@@ -64,6 +68,10 @@ export function FollowNudge({ filters, flow, onShown, onExpire, onClose, onEnabl
   const enable = () => {
     tg.haptic.impact("medium");
     onEnable();
+    if (isNoisyFlow(flow)) {
+      nav.push(routes.radarNew(toSearchParams(filters), "prompt", { step: "narrow" }));
+      return;
+    }
     void subscribe(filters, "prompt");
   };
 

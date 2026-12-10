@@ -7,10 +7,14 @@ import { RadarIcon } from "@homi/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
+import { readFlow } from "@/features/filters/readFlow";
+import { isNoisyFlow } from "@/features/radars/noisy";
 import { useSubscribe } from "@/features/radars/subscribe";
 import { type DevFlags, devFlags } from "@/lib/flags";
+import { currentAddress } from "@/lib/navigation/address";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
+import { searchRules } from "@/lib/search/rules";
 import { tg } from "@/lib/telegram";
 
 import { RETURN_SHOW_MS } from "./constants";
@@ -47,9 +51,11 @@ export interface ReturnNudgeProps {
  *
  * Its 15 s run from each mount, as in legacy: a banner suspended by a toast or a layer comes back with a fresh timer.
  * The marks run once, on its first render in the slot (`useMarkShownOnRender`, LB-APP-050). The button plays a medium
- * impact and lets the host end the banner; custom filters then turn the radar on through the subscribe flow (`entry:
- * "return"`, BR-APP-073), whose toast says how it went, and default filters open «Новый радар» with this search and
- * `entry=return`, which its create sends.
+ * impact and lets the host end the banner; custom filters then read `GET /listings/flow` (`readFlow`, WP-65,
+ * BR-APP-129) and turn a quiet radar on through the subscribe flow (`entry: "return"`, BR-APP-073), whose toast says how
+ * it went, while a noisy one (`isNoisyFlow`) opens «Новый радар» directly on its step «Уточним радар»
+ * (`entry=return&step=narrow`); default filters open «Новый радар» with this search and `entry=return`, which its
+ * create sends. The read goes on after the banner is gone, as legacy's `enableRadar`.
  */
 export function ReturnNudge({ filters, count, onShown, onExpire, onClose, onEnable, flags = devFlags }: ReturnNudgeProps) {
   const t = useTranslations();
@@ -73,11 +79,22 @@ export function ReturnNudge({ filters, count, onShown, onExpire, onClose, onEnab
   const act = () => {
     tg.haptic.impact("medium");
     onEnable();
-    if (custom) {
-      void subscribe(filters, "return");
-    } else {
+    if (!custom) {
       nav.push(routes.radarNew(toSearchParams(filters), "return"));
+      return;
     }
+    // The sheet of a noisy answer opens only over the address of the tap, not over a screen reached meanwhile.
+    const at = currentAddress();
+    void readFlow(filters, searchRules(flags)).then((flow) => {
+      if (isNoisyFlow(flow)) {
+        if (currentAddress() !== at) {
+          return;
+        }
+        nav.push(routes.radarNew(toSearchParams(filters), "return", { step: "narrow" }));
+      } else {
+        void subscribe(filters, "return");
+      }
+    });
   };
 
   return (

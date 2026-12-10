@@ -35,7 +35,7 @@ describe("devFlags", () => {
 });
 
 describe("track", () => {
-  it("knows the 21 journal events of 03 §3.3 and the owner form's (WP-81)", () => {
+  it("knows the 21 journal events of 03 §3.3, the owner form's (WP-81) and the noisy radar's step (WP-65)", () => {
     expect([...JOURNAL_EVENTS].sort()).toEqual(
       [
         "app_launch",
@@ -68,6 +68,8 @@ describe("track", () => {
         "owner_entry",
         "landlord_share",
         "owner_info_opened",
+        "narrow_step_shown",
+        "narrow_step_skipped",
       ].sort(),
     );
   });

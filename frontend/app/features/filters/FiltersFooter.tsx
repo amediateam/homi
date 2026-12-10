@@ -2,7 +2,7 @@
 
 import { flowParts, flowRate, formatFlow, type Translate } from "@homi/i18n/format";
 import type { SearchFilters, SearchMode } from "@homi/search";
-import { Button, Check, FilterChip, RadarIcon, saveButtonProps, type SavePhase, SaveState } from "@homi/ui";
+import { Button, Check, cn, FilterChip, RadarIcon, saveButtonProps, type SavePhase, SaveState } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
 import { useRadarsEnabled } from "@/features/radars/capability";
@@ -26,6 +26,8 @@ export interface FiltersFooterProps {
   submitting: boolean;
   /** The phase of the subscribe or save button (`useSavePhase` of its owner); `idle` without one. */
   phase?: SavePhase;
+  /** `radar-new` on the step «Уточним радар» (WP-65): no count line; «Включить как есть» while `untouched`. */
+  step?: { untouched: boolean } | null;
   onApply: () => void;
   onSubscribe: () => void;
   onSave: () => void;
@@ -46,8 +48,12 @@ const BUTTON = "h-[48px] min-w-0 flex-1 px-[20px] text-[16px]";
  *   «Ничего нет», which still applies.
  * - Radar modes: «Сейчас подходит: {n}» (empty until the first count) and one button, «Включить радар» for a new
  *   radar, «Сохранить» for an edit, disabled while submitting.
+ * - The new radar (WP-65, BR-APP-131; legacy `SaveActions` `wide`): the button spans the width and, from one a day,
+ *   carries «≈{n} в день» under its label (12 px, weight 500, 75 % opacity; legacy `.save-two` / `.save-rate`), so the
+ *   flow line is not rendered then; below one a day or without a flow it shows as above. On the step «Уточним радар»
+ *   the count line is gone and the label is «Включить как есть» while the draft is untouched.
  * - The numbers roll (WP-39, BR-APP-113): the flow's count, «Показать {n}» between counts above 0 and «Сейчас
- *   подходит: {n}» to and from 0. «Включить радар» and «Сохранить» show their owner's save phase (BR-APP-114): the
+ *   подходит: {n}» to and from 0, and «≈{n} в день» of the new radar's button. «Включить радар» and «Сохранить» show their owner's save phase (BR-APP-114): the
  *   spinner while the request runs, the tick before the sheet closes.
  */
 export function FiltersFooter({
@@ -58,6 +64,7 @@ export function FiltersFooter({
   oneVocabulary,
   submitting,
   phase = "idle",
+  step = null,
   onApply,
   onSubscribe,
   onSave,
@@ -72,12 +79,17 @@ export function FiltersFooter({
   const flowLine = formatFlow(rate, "sheet", translate, { oneVocabulary });
   const flowNumber = flowParts(rate, "sheet", { oneVocabulary });
   const options = flowLine === null ? [] : (flow?.options ?? []);
+  const perDay = flow !== null && flow.days > 0 ? flow.week / flow.days : 0;
+  // The new radar's button carries the rate from one a day: then the line would say it twice.
+  const rateOnButton = mode === "radar-new" && perDay >= 1;
 
   return (
     <div data-slot="filters-footer" className="flex flex-col gap-[10px]">
-      <p data-slot="flow-line" className="min-h-[18px] text-center text-[13px] leading-[18px] text-hint">
-        {flowNumber === null ? flowLine : rollText((n) => t(flowNumber.key, { n }), flowNumber.n)}
-      </p>
+      {rateOnButton ? null : (
+        <p data-slot="flow-line" className="min-h-[18px] text-center text-[13px] leading-[18px] text-hint">
+          {flowNumber === null ? flowLine : rollText((n) => t(flowNumber.key, { n }), flowNumber.n)}
+        </p>
+      )}
       {options.length > 0 ? (
         <div
           data-scroll-x=""
@@ -132,12 +144,29 @@ export function FiltersFooter({
         </div>
       ) : (
         <>
-          <p data-slot="matching-now" className="min-h-[18px] text-center text-[13px] leading-[18px] text-hint">
-            {count === null ? "" : rollText((n) => t("sheet.matchingNow", { n }), count)}
-          </p>
+          {step === null ? (
+            <p data-slot="matching-now" className="min-h-[18px] text-center text-[13px] leading-[18px] text-hint">
+              {count === null ? "" : rollText((n) => t("sheet.matchingNow", { n }), count)}
+            </p>
+          ) : null}
           {mode === "radar-new" ? (
-            <Button data-action="subscribe" disabled={submitting} onClick={onSubscribe} className={BUTTON} {...saveButtonProps(phase)}>
-              <SaveState phase={phase}>{t("sheet.subscribe")}</SaveState>
+            <Button
+              data-action="subscribe"
+              disabled={submitting}
+              onClick={onSubscribe}
+              className={cn(BUTTON, "w-full")}
+              {...saveButtonProps(phase)}
+            >
+              <SaveState phase={phase}>
+                <span data-slot="save-two" className="flex flex-col items-center leading-[1.15]">
+                  {step?.untouched ? t("sheet.narrowAsIs") : t("sheet.subscribe")}
+                  {rateOnButton ? (
+                    <span data-slot="save-rate" className="text-[12px] font-medium opacity-75">
+                      {rollText((n) => t("alert.day", { n }), Math.round(perDay))}
+                    </span>
+                  ) : null}
+                </span>
+              </SaveState>
             </Button>
           ) : (
             <Button data-action="save" disabled={submitting} onClick={onSave} className={BUTTON} {...saveButtonProps(phase)}>

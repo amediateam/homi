@@ -24,12 +24,13 @@ const state = vi.hoisted(() => ({
   radarsAsked: [] as boolean[],
   sent: [] as Sent[],
   subscribe: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock("@/lib/session/bootstrap", () => ({ onForbidden: vi.fn(), reauthenticate: vi.fn() }));
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status, me: null, renewed: false }) }));
-vi.mock("@/lib/navigation/nav", () => ({ nav: { push: vi.fn(), replace: vi.fn(), back: vi.fn(), tab: vi.fn() } }));
+vi.mock("@/lib/navigation/nav", () => ({ nav: { push: (href: string) => state.push(href), replace: vi.fn(), back: vi.fn(), tab: vi.fn() } }));
 vi.mock("@/lib/api/browser", () => ({
   bffFetch: (path: string, options: BffOptions = {}) =>
     new Promise<ApiResult<unknown>>((resolve, reject) => {
@@ -136,6 +137,7 @@ beforeEach(() => {
   state.sent.length = 0;
   state.subscribe.mockReset();
   state.subscribe.mockResolvedValue({ ok: true });
+  state.push.mockReset();
   localStorage.clear();
   resetNudgeMemory();
   resetNudgeSlot();
@@ -263,6 +265,16 @@ describe("NudgeHost: the follow nudge (SCR-040, BR-APP-043, BR-APP-046)", () => 
     await apply(searches[3]);
     await wait(5 * FOLLOW_DELAY_MS);
     expect(flowRequests()).toHaveLength(3);
+  });
+
+  it("«Включить» on a noisy flow read when it was shown: no second read, «Новый радар» on its step with entry=prompt (WP-65)", async () => {
+    await showFor(CUSTOM, { week: 140, days: 7, options: [] });
+    fireEvent.click(document.querySelector('[data-action="enable"]')!);
+    expect(card()).toBeNull();
+    expect(state.subscribe).not.toHaveBeenCalled();
+    expect(state.push).toHaveBeenCalledExactlyOnceWith(`/radars/new?${toSearchParams(CUSTOM).toString()}&entry=prompt&step=narrow`);
+    expect(flowRequests()).toHaveLength(1);
+    expect(events()).toEqual(["follow_prompt_shown"]);
   });
 
   it("«Включить»: a medium impact, the nudge gone, the streak reset, the radar turned on with entry «prompt»", async () => {

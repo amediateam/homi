@@ -25,7 +25,7 @@ export interface BottomSheetProps {
   header?: ReactNode;
   /**
    * The control left of the title in the compact row's 40 px cell (the ‹ of a report step, WP-26); empty without one.
-   * The full variant has no such cell and ignores it.
+   * The full variant shows it in place of the × (the ‹ of the step «Уточним радар», WP-65).
    */
   leading?: ReactNode;
   /** Sticky footer above the bottom inset. */
@@ -313,7 +313,7 @@ function SheetFrame({
               aria-hidden
               className={cn(grab, "absolute top-1.5 left-1/2 -translate-x-1/2")}
             />
-            <div className="justify-self-start">{close}</div>
+            <div className="justify-self-start">{leading ?? close}</div>
             {heading}
             <div className="justify-self-end">{header}</div>
           </>

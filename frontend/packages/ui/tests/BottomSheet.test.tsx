@@ -85,7 +85,7 @@ describe("BottomSheet", () => {
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
   });
 
-  it("compact: `leading` takes the cell left of the title; the full variant ignores it", () => {
+  it("compact: `leading` takes the cell left of the title; full: it takes the ×'s place (WP-65)", () => {
     const onBack = vi.fn();
     const leading = (
       <button type="button" data-testid="leading" aria-label="Back" onClick={onBack}>
@@ -106,7 +106,12 @@ describe("BottomSheet", () => {
     expect(part(dialog, "title").parentElement!.children).toHaveLength(3);
 
     rerender(<Sheet variant="full" leading={leading} closeLabel="Close" />);
+    expect(screen.getByTestId("leading").parentElement?.nextElementSibling).toBe(part(dialog, "title"));
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+
+    rerender(<Sheet variant="full" closeLabel="Close" />);
     expect(screen.queryByTestId("leading")).toBeNull();
+    expect(screen.getByRole("button", { name: "Close" }).parentElement?.nextElementSibling).toBe(part(dialog, "title"));
   });
 
   it("closes on a backdrop tap and on Escape, not on a tap inside", async () => {

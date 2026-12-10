@@ -260,4 +260,55 @@ describe("useLayerState", () => {
     expect(here()).toBe("/ru/map?rooms=2");
     expect(history.depth()).toBe(0);
   });
+
+  it("drop removes a parameter that came with the address in place: no new entry, so Back still leaves the address (WP-65)", async () => {
+    const { useLayerState, history, nav } = await fresh("/ru?rooms=2");
+    nav.push("/radars/new?city=x&entry=feed&step=narrow");
+    function Layer() {
+      const step = useLayerState("step");
+      return (
+        <button type="button" onClick={step.drop}>
+          drop
+        </button>
+      );
+    }
+    render(<Layer />);
+
+    act(() => screen.getByText("drop").click());
+    expect(here()).toBe("/ru/radars/new?city=x&entry=feed");
+    expect(history.depth()).toBe(1);
+    expect(history.stack().at(-1)).toBe("/radars/new?city=x&entry=feed");
+  });
+
+  it("after drop a layer opened and closed by Back lands on the dropped address at the same depth (WP-65)", async () => {
+    const { useLayerState, history, nav } = await fresh("/ru?rooms=2");
+    nav.push("/radars/new?city=x&entry=feed&step=narrow");
+    function Layer() {
+      const step = useLayerState("step");
+      const pick = useLayerState("pick");
+      return (
+        <>
+          <button type="button" onClick={step.drop}>
+            drop
+          </button>
+          <button type="button" onClick={() => pick.open("city")}>
+            open
+          </button>
+        </>
+      );
+    }
+    render(<Layer />);
+
+    act(() => screen.getByText("drop").click());
+    act(() => screen.getByText("open").click());
+    expect(here()).toBe("/ru/radars/new?city=x&entry=feed&pick=city");
+    expect(history.depth()).toBe(2);
+
+    const back = popped();
+    window.history.back();
+    await back;
+    expect(here()).toBe("/ru/radars/new?city=x&entry=feed");
+    expect(history.depth()).toBe(1);
+    expect(history.stack()).toEqual(["/?rooms=2", "/radars/new?city=x&entry=feed"]);
+  });
 });

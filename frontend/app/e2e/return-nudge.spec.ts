@@ -223,7 +223,8 @@ for (const mode of ["cookie", "header"] as const) {
       expect(searchOf(page)).toEqual({ city: "tashkent", entry: "return" });
       await expect(page.getByRole("dialog", { name: "Новый радар" })).toBeVisible({ timeout: API_MS });
       await expect(visible(page, '[data-route="radars/new"]')).toBeVisible();
-      await expect(visible(page, '[data-slot="bottom-sheet"] [data-action="subscribe"]')).toHaveText("Включить радар");
+      // The label, with «≈N в день» of the forecast under it once the flow answers (WP-65).
+      await expect(visible(page, '[data-slot="bottom-sheet"] [data-action="subscribe"]')).toHaveText(/^Включить радар/);
       // The sheet counts the search it was opened with: the default one.
       await expect.poll(() => counts.length, { timeout: API_MS }).toBeGreaterThan(0);
       const asked = new URL(counts[0].url()).searchParams;

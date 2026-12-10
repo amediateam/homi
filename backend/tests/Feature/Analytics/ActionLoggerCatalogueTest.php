@@ -7,14 +7,16 @@ use App\Services\Analytics\ActionLogger;
 use Illuminate\Support\Facades\Http;
 
 /*
- * WP-47: the catalogue of the action log, `config('analytics.events')` — the 21 names of WP-11 a client may send, each
- * with typed keys and caps, and the server's own `contact_disclosed` and `no_access` (WP-90).
+ * WP-47: the catalogue of the action log, `config('analytics.events')` — the 21 names of WP-11 a client may send and the
+ * noisy radar's `narrow_step_shown` and `narrow_step_skipped` (WP-65), each with typed keys and caps, and the server's
+ * own `contact_disclosed` and `no_access` (WP-90).
  */
 
-/** The legacy vocabulary of WP-11 (`03` §3.3), written out here as the test's own oracle. */
+/** The legacy vocabulary of WP-11 and WP-65 (`03` §3.3), written out here as the test's own oracle. */
 const CATALOGUE_CLIENT_NAMES = [
     'app_launch', 'app_opened', 'app_error',
     'follow_prompt_shown', 'follow_prompt_expired', 'follow_prompt_closed',
+    'narrow_step_shown', 'narrow_step_skipped',
     'return_prompt_shown', 'return_prompt_expired', 'return_prompt_closed',
     'feed_radar_shown', 'feed_radar_closed',
     'home_screen_offered', 'home_screen_added', 'home_screen_closed',
@@ -26,11 +28,11 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
 });
 
-it('holds every name of WP-11 and the server-only contact_disclosed and no_access, nothing else', function (): void {
+it('holds every name of WP-11 and WP-65 and the server-only contact_disclosed and no_access, nothing else', function (): void {
     $names = array_keys(config('analytics.events'));
     $client = array_values(array_diff($names, config('analytics.server_only')));
 
-    expect($client)->toHaveCount(21)
+    expect($client)->toHaveCount(23)
         ->and($client)->toEqualCanonicalizing(CATALOGUE_CLIENT_NAMES)
         ->and(config('analytics.server_only'))->toBe(['contact_disclosed', 'no_access'])
         ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']])

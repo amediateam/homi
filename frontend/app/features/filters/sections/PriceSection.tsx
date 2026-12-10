@@ -32,6 +32,55 @@ export function usePriceTitle(filters: Pick<SearchFilters, "deal">): string {
   return t(PRICE_TITLES[filters.deal], { cur: money.unitLabel() });
 }
 
+export interface PricePresetChipsProps extends Pick<SectionProps, "filters" | "update" | "stats"> {
+  /**
+   * `strip` (default): one row that scrolls sideways, under the price fields; `wrap`: rows that wrap, the step «Уточним
+   * радар» (WP-65; legacy's `PricePresetChips` is a plain `.fchips`).
+   */
+  layout?: "strip" | "wrap";
+}
+
+/**
+ * The «до N» presets (BR-APP-014, BR-APP-015) without the price fields: the city's list of `GET /cities` wins over the
+ * reference list (`presetSource`), `useMoney().presets` converts and rounds it for сум; a chip is on only as the
+ * maximum without a minimum, and a tap goes through `applyPreset` (the maximum, no minimum; the chip that is on clears
+ * it). Nothing renders without presets. The strip scrolls sideways (`data-scroll-x`, which the sheet's page lock leaves
+ * alone; a drag starts only on the sheet's header). The price section and the step «Уточним радар» (WP-65) show it.
+ */
+export function PricePresetChips({ filters, update, stats, layout = "strip" }: PricePresetChipsProps) {
+  const t = useTranslations();
+  const money = useMoney();
+  const { reference } = useReference();
+  const source = presetSource(filters.deal, stats, reference.price_presets);
+  const presets = money.presets(filters.deal, source.fromCity ? { city: source.values } : { reference: source.values });
+
+  if (presets.length === 0) {
+    return null;
+  }
+  const chips = presets.map((preset) => (
+    <FilterChip
+      key={preset.usd}
+      data-preset={preset.usd}
+      pressed={isPresetSelected(filters, preset.usd)}
+      onClick={() => update(applyPreset(filters, preset.usd))}
+      className="px-[14px]"
+    >
+      {t("sheet.upto", { amount: preset.label })}
+    </FilterChip>
+  ));
+  return layout === "wrap" ? (
+    <ChipRow data-slot="price-presets">{chips}</ChipRow>
+  ) : (
+    <div
+      data-slot="price-presets"
+      data-scroll-x=""
+      className="-mx-(--gutter) flex gap-[8px] overflow-x-auto overscroll-x-contain px-(--gutter) [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {chips}
+    </div>
+  );
+}
+
 export interface PriceSectionProps extends SectionProps {
   /**
    * The heading is read but not shown: the body of the price quick sheet, whose header already carries
@@ -47,10 +96,7 @@ export interface PriceSectionProps extends SectionProps {
  * (fix of LB-APP-011). Text that does not parse is no bound.
  *
  * Under the inputs, in legacy order:
- * - «до N» presets (BR-APP-014, BR-APP-015): the city's list of `GET /cities` wins over the reference list
- *   (`presetSource`), `useMoney().presets` converts and rounds it for сум; a chip is on only as the maximum without a
- *   minimum, and a tap goes through `applyPreset`. The strip scrolls sideways (`data-scroll-x`, which the sheet's
- *   page lock leaves alone; a drag starts only on the sheet's header);
+ * - the «до N» presets of `PricePresetChips` (BR-APP-014, BR-APP-015) in their sideways strip;
  * - the unit hint for land and houses on sale (`sections.unitPriceHint`, BR-APP-018);
  * - «{city}: половина квартир — до {price}…» (`sections.typicalPrice`, BR-APP-016), absent while the city's
  *   statistics load or failed;
@@ -61,11 +107,8 @@ export interface PriceSectionProps extends SectionProps {
 export function PriceSection({ filters, update, city, stats, sections, titleHidden = false }: PriceSectionProps) {
   const t = useTranslations();
   const money = useMoney();
-  const { reference } = useReference();
   const title = usePriceTitle(filters);
 
-  const source = presetSource(filters.deal, stats, reference.price_presets);
-  const presets = money.presets(filters.deal, source.fromCity ? { city: source.values } : { reference: source.values });
   const inputMode = money.isUzs ? "decimal" : "numeric";
   const typical = sections.typicalPrice;
 
@@ -97,25 +140,7 @@ export function PriceSection({ filters, update, city, stats, sections, titleHidd
           />
         </label>
       </div>
-      {presets.length > 0 ? (
-        <div
-          data-slot="price-presets"
-          data-scroll-x=""
-          className="-mx-(--gutter) flex gap-[8px] overflow-x-auto overscroll-x-contain px-(--gutter) [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {presets.map((preset) => (
-            <FilterChip
-              key={preset.usd}
-              data-preset={preset.usd}
-              pressed={isPresetSelected(filters, preset.usd)}
-              onClick={() => update(applyPreset(filters, preset.usd))}
-              className="px-[14px]"
-            >
-              {t("sheet.upto", { amount: preset.label })}
-            </FilterChip>
-          ))}
-        </div>
-      ) : null}
+      <PricePresetChips filters={filters} update={update} stats={stats} />
       {sections.unitPriceHint ? <SectionHint>{t("sheet.unitPriceHint")}</SectionHint> : null}
       {typical !== null ? (
         <p data-slot="typical-price" className="text-[14px] text-text">

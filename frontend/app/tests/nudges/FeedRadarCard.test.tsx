@@ -22,6 +22,15 @@ const state = vi.hoisted(() => ({
   sent: [] as { path: string }[],
   subscribe: vi.fn(),
   push: vi.fn(),
+  /** The noisy check's `readFlow` (WP-65): the filters it read and its answer, `null` (no flow) by default. */
+  reads: [] as unknown[],
+  flow: (): Promise<unknown> => Promise.resolve(null),
+}));
+vi.mock("@/features/filters/readFlow", () => ({
+  readFlow: (filters: unknown) => {
+    state.reads.push(filters);
+    return state.flow();
+  },
 }));
 vi.mock("@/lib/api/browser", () => ({
   bffFetch: (path: string) => {
@@ -140,6 +149,8 @@ beforeEach(() => {
   state.subscribe.mockReset();
   state.subscribe.mockResolvedValue({ ok: true });
   state.push.mockReset();
+  state.reads.length = 0;
+  state.flow = () => Promise.resolve(null);
   FakeObserver.all = [];
   vi.stubGlobal("IntersectionObserver", FakeObserver);
   localStorage.clear();
@@ -178,7 +189,7 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
     expect(title()).toBe("Выгодные квартиры продают быстро");
   });
 
-  it("«Включить радар» for custom filters: a medium impact, the streak reset, subscribe(filters, «feed»)", () => {
+  it("«Включить радар» for custom filters: a medium impact, the streak reset, the flow read, then subscribe(filters, «feed»)", async () => {
     localStorage.setItem("homi-nudge", JSON.stringify({ ...emptyNudgeState(), closed: 2 }));
     mount(CUSTOM);
     expect(button().textContent).toBe("Включить радар");
@@ -186,8 +197,62 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
     fireEvent.click(button());
     expect(impacts(fake)).toEqual(["medium"]);
     expect(readNudgeState().closed).toBe(0);
+    expect(state.reads).toEqual([CUSTOM]);
+    expect(state.subscribe).not.toHaveBeenCalled();
+    await act(async () => undefined);
     expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "feed", undefined, { confirm: expect.any(Function) });
     expect(state.push).not.toHaveBeenCalled();
+  });
+
+  describe("a noisy radar (WP-65, BR-APP-129)", () => {
+    const NOISY = { week: 140, days: 7, options: [] };
+
+    it("custom filters on a noisy flow: back to idle, the sheet opens on the step with entry=feed, nothing is created", async () => {
+      let answer: (flow: unknown) => void = () => undefined;
+      state.flow = () => new Promise((done) => (answer = done));
+      mount(CUSTOM);
+
+      fireEvent.click(button());
+      expect(button().getAttribute("data-phase")).toBe("busy");
+      fireEvent.click(button());
+      expect(state.reads).toHaveLength(1);
+
+      await act(async () => answer(NOISY));
+      expect(state.push).toHaveBeenCalledExactlyOnceWith(`/radars/new?${toSearchParams(CUSTOM).toString()}&entry=feed&step=narrow`);
+      expect(state.subscribe).not.toHaveBeenCalled();
+      expect(button().getAttribute("data-phase")).toBe("idle");
+      expect(button().hasAttribute("disabled")).toBe(false);
+    });
+
+    it("a noisy answer after the user went elsewhere opens no sheet over the other screen", async () => {
+      let answer: (flow: unknown) => void = () => undefined;
+      state.flow = () => new Promise((done) => (answer = done));
+      mount(CUSTOM);
+      const before = window.location.pathname + window.location.search;
+
+      fireEvent.click(button());
+      window.history.replaceState(null, "", "/ru/saved");
+      try {
+        await act(async () => answer(NOISY));
+      } finally {
+        window.history.replaceState(null, "", before);
+      }
+      expect(state.push).not.toHaveBeenCalled();
+      expect(state.subscribe).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["14.9 a day", { week: 104.3, days: 7, options: [] }],
+      ["a failed read", null],
+    ])("%s is not noisy: the radar is turned on at once", async (_name, flow) => {
+      state.flow = () => Promise.resolve(flow);
+      mount(CUSTOM);
+
+      fireEvent.click(button());
+      await act(async () => undefined);
+      expect(state.subscribe).toHaveBeenCalledTimes(1);
+      expect(state.push).not.toHaveBeenCalled();
+    });
   });
 
   describe("the save phases of «Включить радар» (WP-90, BR-APP-126)", () => {
@@ -215,6 +280,8 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
       expect(phase()).toBe("busy");
       expect(button().hasAttribute("disabled")).toBe(true);
       expect(button().querySelector('[data-slot="save-spinner"]')).not.toBeNull();
+      await act(async () => undefined);
+      expect(phase()).toBe("busy");
 
       let ticked = false;
       act(() => {
@@ -234,6 +301,7 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
       mount(CUSTOM);
       fireEvent.click(button());
       expect(phase()).toBe("busy");
+      await act(async () => undefined);
 
       await act(async () => finish(result));
       expect(phase()).toBe("idle");
@@ -251,9 +319,11 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
       expect(recentErrors().map((entry) => entry.context)).toEqual([{ kind: "error", where: "subscribe" }]);
     });
 
-    it("a double tap sends one subscribe", () => {
+    it("a double tap sends one subscribe", async () => {
       mount(CUSTOM);
       fireEvent.click(button());
+      fireEvent.click(button());
+      await act(async () => undefined);
       fireEvent.click(button());
       expect(state.subscribe).toHaveBeenCalledTimes(1);
       expect(impacts(fake)).toEqual(["medium"]);
@@ -263,6 +333,7 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const view = mount(CUSTOM);
       fireEvent.click(button());
+      await act(async () => undefined);
       view.unmount();
 
       let ticked = false;
@@ -280,6 +351,7 @@ describe("FeedRadarCard (SCR-047, BR-APP-072)", () => {
       fireEvent.click(button());
       fireEvent.click(button());
       expect(state.push).toHaveBeenCalledTimes(2);
+      expect(state.reads).toEqual([]);
       expect(button().hasAttribute("disabled")).toBe(false);
     });
   });
@@ -404,7 +476,8 @@ describe("FeedScreen: the card in the list's inline slot", () => {
     feedReference({ reference: { radars_enabled: false } });
     feed(CUSTOM);
     expect(card()).toBeNull();
-    expect(state.sent.filter((sent) => sent.path === "radars")).toHaveLength(0);
+    expect(state.sent.filter((sent) => sent.path === "radars" || sent.path === "listings/flow")).toHaveLength(0);
+    expect(state.reads).toEqual([]);
     expect(events()).toEqual([]);
   });
 

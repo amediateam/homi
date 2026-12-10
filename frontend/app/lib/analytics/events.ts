@@ -1,6 +1,7 @@
 /**
  * The action log of the Mini App (WP-20): the 21 journal events of `03` §3.3 with their legacy names and properties
- * (16 at the release first audited, five more since `index-DY_DH7h-.js`). `track` hands each one to the journal
+ * (16 at the release first audited, five more since `index-DY_DH7h-.js`), the owner cabinet's (WP-81 … WP-83) and the
+ * noisy radar's two since `index-BUU2_cHg.js` (WP-65). `track` hands each one to the journal
  * (`journal.ts`, WP-32: `POST /bff/events` → `POST /api/v1/events`, queued until the session is ready) and keeps the last
  * 20 calls in memory for tests.
  */
@@ -65,6 +66,10 @@ export type JournalEvents = {
   landlord_share: { src: "homi" | "elsewhere"; to: "page" | "bot" };
   /** «Проверенный хозяин» opened from its chip (WP-83, SCR-062). */
   owner_info_opened: { listing_id: number };
+  /** The step «Уточним радар» of a noisy radar showed, once per opening of the new-radar sheet (WP-65, `03` §3.3). */
+  narrow_step_shown: Empty;
+  /** «Включить как есть» on the step with the draft untouched, before the create (WP-65, DEC-132). */
+  narrow_step_skipped: Empty;
 };
 
 export type JournalEventName = keyof JournalEvents;
@@ -100,6 +105,8 @@ export const JOURNAL_EVENTS = [
   "owner_entry",
   "landlord_share",
   "owner_info_opened",
+  "narrow_step_shown",
+  "narrow_step_skipped",
 ] as const satisfies readonly JournalEventName[];
 
 export type TrackedEvent = { [N in JournalEventName]: { name: N; props: JournalEvents[N] } }[JournalEventName];

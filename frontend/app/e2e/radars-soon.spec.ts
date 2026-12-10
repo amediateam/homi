@@ -21,16 +21,20 @@ import type { Page, Request } from "@playwright/test";
  * answered by `stubMedia`.
  */
 
-/** Requests the switched-off state must never send: radar list reads and Server Actions. */
+/** Requests the switched-off state must never send: radar list reads, Server Actions and the noisy step's events. */
 interface RadarTraffic {
   reads: string[];
   actions: string[];
+  events: string[];
 }
 
 /** A Server Action call: a POST to the page's address carrying the `Next-Action` header. */
 const isServerAction = (request: Request) => request.method() === "POST" && request.headers()["next-action"] !== undefined;
 /** A radar list read through the app server's pass-through, with or without `include=previews`. */
 const isRadarRead = (request: Request) => /^\/bff\/radars(\/|$)/.test(new URL(request.url()).pathname);
+/** A journal event of the step «Уточним радар» (WP-65), which nothing may send while radars are off. */
+const isNarrowEvent = (request: Request) =>
+  new URL(request.url()).pathname === "/bff/events" && request.method() === "POST" && (request.postData() ?? "").includes('"narrow_step_');
 
 const test = base.extend<{ photos: readonly string[]; radarTraffic: RadarTraffic }>({
   /** The stub photos answered so far: every test answers them itself, as CI has no `cdn.homi.loc`. */
@@ -38,7 +42,7 @@ const test = base.extend<{ photos: readonly string[]; radarTraffic: RadarTraffic
   /** Recorded from before the launch; the test fails at its end if any radar read or Server Action was sent. */
   radarTraffic: [
     async ({ page }, use) => {
-      const traffic: RadarTraffic = { reads: [], actions: [] };
+      const traffic: RadarTraffic = { reads: [], actions: [], events: [] };
       page.on("request", (request) => {
         if (isRadarRead(request)) {
           traffic.reads.push(request.url());
@@ -46,8 +50,12 @@ const test = base.extend<{ photos: readonly string[]; radarTraffic: RadarTraffic
         if (isServerAction(request)) {
           traffic.actions.push(`${request.url()} ${request.postData() ?? ""}`);
         }
+        if (isNarrowEvent(request)) {
+          traffic.events.push(request.postData() ?? "");
+        }
       });
       await use(traffic);
+      expect(traffic.events, "a narrow_step_* event while radars are switched off (WP-65)").toEqual([]);
       expect(traffic.reads, "radar list reads while radars are switched off").toEqual([]);
       expect(traffic.actions, "any Server Action while radars are switched off (no flow here sends one but the radar writes)").toEqual([]);
     },
@@ -138,6 +146,7 @@ for (const mode of ["cookie", "header"] as const) {
 
     for (const [name, path] of [
       ["the new-radar sheet", "/radars/new"],
+      ["the new-radar sheet on its step «Уточним радар» (WP-65)", `/radars/new?${CUSTOM}&entry=feed&step=narrow`],
       ["a fixture radar's sheet", `/radars/${FIXTURE_RADAR}`],
     ] as const) {
       test(`a direct load of ${name} (${path}) ends on /radars with no sheet`, { annotation: [{ type: "screen", description: "SCR-026" }] }, async ({ page }) => {
@@ -244,12 +253,16 @@ for (const mode of ["cookie", "header"] as const) {
       await expect.poll(() => searchOf(page)).toEqual({ city: "tashkent", rooms_min: "2", rooms_max: "2" });
       await expect(visible(page, "[data-layer]")).toHaveCount(0);
       await expect(cards(page)).toHaveCount(20);
+      // From the feed with no sheet open (a sheet's own forecast reads the flow whatever radars do): no read of the
+      // card's noisy check (WP-65), which with radars on would precede «Включить радар».
+      const flows = recordRequests(page, (request) => new URL(request.url()).pathname === "/bff/listings/flow");
       await cards(page).nth(9).scrollIntoViewIfNeeded();
       await expect(feedRadar(page)).toHaveCount(0);
       // Past the follow nudge's wait as well: still no card and no nudge.
       await quietFor(page, 2_500);
       await expect(feedRadar(page)).toHaveCount(0);
       await expect(nudges(page)).toHaveCount(0);
+      expect(flows.map((request) => request.url())).toEqual([]);
     });
   });
 }
