@@ -24,8 +24,8 @@ Measured on the first developer's machine on 2026-11-09; the Laravel and package
 
 | Layer | Version | Pinned by |
 |---|---|---|
-| PHP / Laravel | 8.5.12 / 13.45.0 | `composer.json` `php ^8.5` + `config.platform.php 8.5.0`, `composer.lock` |
-| Key backend packages | Sanctum 4.5, Horizon 5.52, Pest 5.3, Larastan 3.15 (level 7), Pint 1.32, Boost 2.11.1, Scramble 0.13.55, Intervention Image 4.4.2, flysystem-aws-s3-v3 3.35, Guzzle 8.6, `laravel/ai` 1.5, `laravel/mcp` 1.3 | `composer.lock`; generated registry `docs/backend/package-registry.md` |
+| PHP / Laravel | 8.5.12 / 13.46.0 | `composer.json` `php ^8.5` + `config.platform.php 8.5.0`, `composer.lock` |
+| Key backend packages | Sanctum 4.5, Horizon 5.52, Pest 5.4, Larastan 3.16 (level 7), Pint 1.32, Boost 2.11.1, Scramble 0.13.55, Intervention Image 4.4.3, flysystem-aws-s3-v3 3.35, Guzzle 8.6, `laravel/ai` 1.6, `laravel/mcp` 1.3 | `composer.lock`; generated registry `docs/backend/package-registry.md` |
 | Node / pnpm | 26.13 / 11.24.0 | `.node-version` (major 26), `frontend/package.json` `packageManager`, `engines` |
 | Next.js / React / TypeScript | 16.5.0 / 19.3.1 / ^6.0.3 (not 7, KI-4) | `frontend/pnpm-lock.yaml` |
 | PostgreSQL / Redis / nginx | 18.6 / 8.10.3 / 1.31.8 (Homebrew) | `dev-check` checks reachability, not versions |
