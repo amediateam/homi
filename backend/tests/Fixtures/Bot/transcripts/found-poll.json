@@ -1,20 +1,9 @@
 {
     "name": "found-poll",
     "covers": {
-        "handlers": [
-            "BOT-069",
-            "BOT-070",
-            "BOT-071"
-        ],
-        "buttons": [
-            "BTN-062",
-            "BTN-065"
-        ],
-        "texts": [
-            "TXT-BOT-068",
-            "TXT-BOT-069",
-            "TXT-BOT-070"
-        ]
+        "handlers": ["BOT-069", "BOT-070", "BOT-071"],
+        "buttons": ["BTN-062", "BTN-065"],
+        "texts": ["TXT-BOT-068", "TXT-BOT-069", "TXT-BOT-070"]
     },
     "oracle": "spec",
     "user": "A",
@@ -59,9 +48,7 @@
                                 }
                             ]
                         ],
-                        [
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.buttons.new_radar"]
                     ]
                 }
             ]
@@ -94,17 +81,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
@@ -131,17 +110,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.resume",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.resume", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 },
                 {
@@ -176,10 +147,7 @@
                 {
                     "call": "editMessageText",
                     "text": {
-                        "parts": [
-                            "bot.found.where",
-                            "bot.found.where_hint"
-                        ]
+                        "parts": ["bot.found.where", "bot.found.where_hint"]
                     },
                     "keyboard": [
                         [
@@ -194,9 +162,7 @@
                             "bot.found.where_options.friends",
                             "bot.found.where_options.street"
                         ],
-                        [
-                            "bot.found.where_options.other"
-                        ]
+                        ["bot.found.where_options.other"]
                     ]
                 }
             ]

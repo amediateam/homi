@@ -1,20 +1,9 @@
 {
     "name": "subs",
     "covers": {
-        "handlers": [
-            "BOT-015",
-            "BOT-063",
-            "BOT-064"
-        ],
-        "buttons": [
-            "BTN-049",
-            "BTN-060"
-        ],
-        "texts": [
-            "TXT-BOT-058",
-            "TXT-BOT-059",
-            "TXT-BOT-060"
-        ]
+        "handlers": ["BOT-015", "BOT-063", "BOT-064"],
+        "buttons": ["BTN-049", "BTN-060"],
+        "texts": ["TXT-BOT-058", "TXT-BOT-059", "TXT-BOT-060"]
     },
     "oracle": "spec",
     "user": "A",
@@ -59,9 +48,7 @@
                                 }
                             ]
                         ],
-                        [
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.buttons.new_radar"]
                     ]
                 }
             ]
@@ -94,17 +81,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
@@ -140,9 +119,7 @@
                                 }
                             ]
                         ],
-                        [
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.buttons.new_radar"]
                     ]
                 }
             ]

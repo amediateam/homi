@@ -1,10 +1,7 @@
 {
     "name": "radar-card",
     "covers": {
-        "handlers": [
-            "BOT-065",
-            "BOT-068"
-        ],
+        "handlers": ["BOT-065", "BOT-068"],
         "buttons": [
             "BTN-050",
             "BTN-051",
@@ -69,9 +66,7 @@
                                 }
                             ]
                         ],
-                        [
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.buttons.new_radar"]
                     ]
                 }
             ]
@@ -104,17 +99,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
@@ -141,17 +128,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.resume",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.resume", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 },
                 {
@@ -177,10 +156,7 @@
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.resume"
-                ]
+                "press_on": [0, "bot.subs.buttons.resume"]
             },
             "out": [
                 {
@@ -200,27 +176,16 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.mode_digest"
-                ]
+                "press_on": [0, "bot.subs.buttons.mode_digest"]
             },
             "out": [
                 {
@@ -240,27 +205,16 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_instant"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_instant"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.mode_instant"
-                ]
+                "press_on": [0, "bot.subs.buttons.mode_instant"]
             },
             "out": [
                 {
@@ -280,27 +234,16 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.delete"
-                ]
+                "press_on": [0, "bot.subs.buttons.delete"]
             },
             "out": [
                 {
@@ -325,10 +268,7 @@
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.delete_cancel"
-                ]
+                "press_on": [0, "bot.subs.buttons.delete_cancel"]
             },
             "out": [
                 {
@@ -347,27 +287,16 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.delete"
-                ]
+                "press_on": [0, "bot.subs.buttons.delete"]
             },
             "out": [
                 {
@@ -386,10 +315,7 @@
         },
         {
             "in": {
-                "press_on": [
-                    0,
-                    "bot.subs.buttons.delete_yes"
-                ]
+                "press_on": [0, "bot.subs.buttons.delete_yes"]
             },
             "out": [
                 {
@@ -399,11 +325,7 @@
                 {
                     "call": "editMessageText",
                     "text": "TXT-BOT-057",
-                    "keyboard": [
-                        [
-                            "bot.buttons.new_radar"
-                        ]
-                    ]
+                    "keyboard": [["bot.buttons.new_radar"]]
                 }
             ]
         }

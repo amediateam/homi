@@ -553,8 +553,9 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
 3. **New class `App\Telegram\Rendering\RadarScreenText`.** It holds the texts of the radar screens and the poll,
    because the arch test allows trusted HTML only in `Rendering`. The builder's first `SubsCommand` and `FoundPoll`
    broke that rule.
-4. **`ReviewStep` and `WizardState` are unchanged in part A.** The free-text title and the notes block belong to part
-   B. `WizardState::seeded()` already existed.
+4. **`ReviewStep` is unchanged in part A; `WizardState` only gains the `retired` field** of the re-review's fix (the
+   lists an edit found emptied of retired codes, cleared when the area step is answered). The free-text title and the
+   notes block belong to part B. `WizardState::seeded()` already existed.
 5. **Edit save.** It runs inside `SaveRadar`'s lock, row memo and "saved" mark, and its memo is tagged `edit`.
    - The saved message of an active radar is TXT-BOT-034 with the count of listings not sent before. When there are
      none, the count paragraph is left out: «пока нет» would be untrue after matches that were already sent.

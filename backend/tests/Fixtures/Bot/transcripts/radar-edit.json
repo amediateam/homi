@@ -1,14 +1,8 @@
 {
     "name": "radar-edit",
     "covers": {
-        "handlers": [
-            "BOT-066",
-            "BOT-067"
-        ],
-        "buttons": [
-            "BTN-055",
-            "BTN-056"
-        ],
+        "handlers": ["BOT-066", "BOT-067"],
+        "buttons": ["BTN-055", "BTN-056"],
         "texts": [
             "TXT-BOT-011",
             "TXT-BOT-026",
@@ -62,9 +56,7 @@
                                 }
                             ]
                         ],
-                        [
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.buttons.new_radar"]
                     ]
                 }
             ]
@@ -97,17 +89,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
@@ -132,26 +116,11 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.review.edit.deal",
-                            "bot.review.edit.object"
-                        ],
-                        [
-                            "bot.review.edit.rooms",
-                            "bot.review.edit.area"
-                        ],
-                        [
-                            "bot.review.edit.budget",
-                            "bot.review.edit.owner"
-                        ],
-                        [
-                            "bot.review.edit.tenant",
-                            "bot.review.edit.pets"
-                        ],
-                        [
-                            "bot.radar.edit_save",
-                            "bot.wizard.cancel"
-                        ]
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.radar.edit_save", "bot.wizard.cancel"]
                     ]
                 }
             ]
@@ -180,21 +149,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "1",
-                            "✅ 2",
-                            "3",
-                            "4+"
-                        ],
-                        [
-                            "1–2",
-                            "2–3",
-                            "bot.wizard.rooms.any"
-                        ],
-                        [
-                            "bot.buttons.back",
-                            "bot.wizard.cancel"
-                        ]
+                        ["1", "✅ 2", "3", "4+"],
+                        ["1–2", "2–3", "bot.wizard.rooms.any"],
+                        ["bot.buttons.back", "bot.wizard.cancel"]
                     ]
                 }
             ]
@@ -219,26 +176,11 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.review.edit.deal",
-                            "bot.review.edit.object"
-                        ],
-                        [
-                            "bot.review.edit.rooms",
-                            "bot.review.edit.area"
-                        ],
-                        [
-                            "bot.review.edit.budget",
-                            "bot.review.edit.owner"
-                        ],
-                        [
-                            "bot.review.edit.tenant",
-                            "bot.review.edit.pets"
-                        ],
-                        [
-                            "bot.radar.edit_save",
-                            "bot.wizard.cancel"
-                        ]
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.radar.edit_save", "bot.wizard.cancel"]
                     ]
                 }
             ]
@@ -264,10 +206,7 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.radar.open_list",
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.radar.open_list", "bot.buttons.new_radar"]
                     ]
                 }
             ]
@@ -303,9 +242,7 @@
                                 }
                             ]
                         ],
-                        [
-                            "bot.buttons.new_radar"
-                        ]
+                        ["bot.buttons.new_radar"]
                     ]
                 }
             ]
@@ -338,17 +275,9 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.subs.buttons.pause",
-                            "bot.subs.buttons.edit"
-                        ],
-                        [
-                            "bot.subs.buttons.mode_digest"
-                        ],
-                        [
-                            "bot.subs.buttons.delete",
-                            "bot.subs.buttons.to_list"
-                        ]
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
                     ]
                 }
             ]
@@ -373,26 +302,11 @@
                         ]
                     },
                     "keyboard": [
-                        [
-                            "bot.review.edit.deal",
-                            "bot.review.edit.object"
-                        ],
-                        [
-                            "bot.review.edit.rooms",
-                            "bot.review.edit.area"
-                        ],
-                        [
-                            "bot.review.edit.budget",
-                            "bot.review.edit.owner"
-                        ],
-                        [
-                            "bot.review.edit.tenant",
-                            "bot.review.edit.pets"
-                        ],
-                        [
-                            "bot.radar.edit_save",
-                            "bot.wizard.cancel"
-                        ]
+                        ["bot.review.edit.deal", "bot.review.edit.object"],
+                        ["bot.review.edit.rooms", "bot.review.edit.area"],
+                        ["bot.review.edit.budget", "bot.review.edit.owner"],
+                        ["bot.review.edit.tenant", "bot.review.edit.pets"],
+                        ["bot.radar.edit_save", "bot.wizard.cancel"]
                     ]
                 }
             ]
