@@ -28,7 +28,8 @@ use LogicException;
  * - a callback is answered at most once (`Toast`, `Alert`, `SilentAnswer`): a second answer, or an answer to an update
  *   that is not a callback, throws under tests and is skipped with the warning `bot.reply.answer_skipped` otherwise;
  *   an answer that came too late (`QueryTooOld`) counts as given;
- * - "message is not modified" is success; an edit of a message that is gone or cannot be edited is skipped (`info`);
+ * - "message is not modified" is success; an edit of a message that is gone or cannot be edited is skipped (`info`),
+ *   or sent as a new message when the edit says `orSend` (WP-55);
  * - a chat that blocked the bot or is gone raises `App\Events\Telegram\ChatUnreachable` with the internal user id and
  *   ends the list;
  * - a `QueueJob` is dispatched in its place, after the replies before it (WP-54);
@@ -123,14 +124,23 @@ final readonly class Responder
             return $this->message($ctx, $reply);
         }
 
-        match (true) {
-            $reply instanceof EditMessage => $this->edit($ctx, fn () => $ctx->bot->editMessageText(self::filled([
+        if ($reply instanceof EditMessage) {
+            $edited = $this->edit($ctx, fn () => $ctx->bot->editMessageText(self::filled([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $reply->messageId ?? $ctx->messageId,
                 'text' => self::html($reply->text, Html::TEXT_LIMIT),
                 'parse_mode' => 'HTML',
                 'reply_markup' => $reply->keyboard?->toArray(),
-            ]))),
+            ])));
+
+            if (! $edited && $reply->orSend) {
+                $this->message($ctx, new SendMessage($reply->text, $reply->keyboard));
+            }
+
+            return null;
+        }
+
+        match (true) {
             $reply instanceof EditKeyboard => $this->edit($ctx, fn () => $ctx->bot->editMessageReplyMarkup([
                 'chat_id' => $ctx->chatId,
                 'message_id' => $reply->messageId ?? $ctx->messageId,
@@ -209,16 +219,24 @@ final readonly class Responder
         $ctx->conversation()->update($current);
     }
 
-    /** @param  callable(): mixed  $call */
-    private function edit(BotContext $ctx, callable $call): void
+    /**
+     * Runs an edit; false when the message was gone or could no longer be edited (skipped), true otherwise.
+     *
+     * @param  callable(): mixed  $call
+     */
+    private function edit(BotContext $ctx, callable $call): bool
     {
         try {
             $call();
         } catch (MessageNotModified) {
-            return;
+            return true;
         } catch (MessageNotFound|MessageCantBeEdited $skipped) {
             Log::info('bot.reply.edit_skipped', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id, 'exception_class' => $skipped::class]);
+
+            return false;
         }
+
+        return true;
     }
 
     /** @param  array<string, mixed>  $params */

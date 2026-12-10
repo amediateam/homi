@@ -4,6 +4,7 @@ namespace App\Telegram\Rendering;
 
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\Radar;
+use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\CityData;
 use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\SourceContext;
@@ -15,9 +16,16 @@ use App\Services\Sources\SourceManager;
  * $800/мес`. A part the filters leave open is left out. City and district names come from the reference data
  * (`source.reference`, read once per call of `many()`), the city through `CityNames`; a source that is down leaves the
  * codes. WP-53 shows it on the radar choice of «Скрыть похожие». Plain text: the keyboard escapes nothing.
+ *
+ * WP-55 names a radar with it on `/subs`, the radar card and the delete confirmation: `for()` titles a filter object
+ * (the same words as a stored radar's), and `button()` cuts a title to 60 characters with `…` for a list button
+ * (BR-BOT-065).
  */
 final class RadarTitle
 {
+    /** The longest title on a button of the radar list (characters). */
+    public const int BUTTON_MAX = 60;
+
     /** The wizard's object label of each property type. */
     private const array OBJECTS = ['apartment' => 'flat', 'house' => 'house', 'room' => 'room', 'commercial' => 'commercial', 'land' => 'land'];
 
@@ -27,6 +35,18 @@ final class RadarTitle
     public static function of(Radar $radar, string $locale): string
     {
         return self::many([$radar], $locale)[$radar->id];
+    }
+
+    /** The title of a filter object (TXT-BOT-059), as `of()` words a radar stored with it. */
+    public static function for(SearchFilters $filters, string $locale): string
+    {
+        return self::title($filters->toArray(), self::reference($locale), $locale);
+    }
+
+    /** A title as a list button shows it: at most `BUTTON_MAX` characters, a longer one cut with `…`. */
+    public static function button(string $title): string
+    {
+        return mb_strlen($title) > self::BUTTON_MAX ? mb_substr($title, 0, self::BUTTON_MAX - 1).'…' : $title;
     }
 
     /**

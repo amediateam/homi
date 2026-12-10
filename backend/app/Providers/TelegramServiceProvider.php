@@ -15,15 +15,16 @@ use App\Telegram\Handlers\ChatMemberHandler;
 use App\Telegram\Handlers\CommandFallback;
 use App\Telegram\Handlers\FavCommand;
 use App\Telegram\Handlers\FirstRadarTip;
+use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\GroupChatHandler;
 use App\Telegram\Handlers\HelpCommand;
-use App\Telegram\Handlers\InterimHandler;
 use App\Telegram\Handlers\LanguageCallback;
 use App\Telegram\Handlers\NewRadarCommand;
 use App\Telegram\Handlers\NonTextMessageHandler;
 use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\StartCommand;
+use App\Telegram\Handlers\SubsCommand;
 use App\Telegram\Handlers\WelcomeLanguageView;
 use App\Telegram\Updates\HandlerRegistry;
 use App\Telegram\Updates\UpdateProcessor;
@@ -43,7 +44,12 @@ use Illuminate\Support\ServiceProvider;
  * WP-54 binds the radar wizard's step graph with the review as its end step and registers its entries with the radar
  * mark of WP-51 (DEC-51: «скоро» while radars are off): `/new` and `nw` (`NewRadarCommand`, taken from the interim
  * list), `wz` (`Wizard`), the awaited `amount` of either wizard kind (`TypedAmountInput`) and the tip's `tp`
- * (`FirstRadarTip`); `sb` (the saved radar's buttons) answers the interim reply until WP-55.
+ * (`FirstRadarTip`).
+ *
+ * WP-55 registers `/subs` and the radar screens' action `sb` (`SubsCommand`, taken from the interim list, replacing
+ * WP-54's interim `sb`) with the radar mark — every `sb` operation, pause and delete included, answers «скоро» while
+ * radars are off — and the poll «Нашли жильё?» (`fp`, `FoundPoll`) without it: a poll exists only after a pause or a
+ * delete. It binds the edit screen of a saved radar into the wizard's step graph (`StepGraph::wizard()`).
  */
 class TelegramServiceProvider extends ServiceProvider
 {
@@ -69,11 +75,13 @@ class TelegramServiceProvider extends ServiceProvider
             ->command('ping', PingCommand::class)
             ->command('fav', FavCommand::class)
             ->command('new', NewRadarCommand::class, radar: true)
+            ->command('subs', SubsCommand::class, radar: true)
             ->commandFallback(CommandFallback::class)
             ->callback('lg', LanguageCallback::class)
             ->callback('nw', NewRadarCommand::class, radar: true)
             ->callback('wz', Wizard::class, radar: true)
-            ->callback('sb', InterimHandler::class)
+            ->callback('sb', SubsCommand::class, radar: true)
+            ->callback('fp', FoundPoll::class)
             ->callback('tp', FirstRadarTip::class, radar: true)
             ->callback('cd', CardCallback::class)
             ->callback('ln', OpenListingByNumber::class)

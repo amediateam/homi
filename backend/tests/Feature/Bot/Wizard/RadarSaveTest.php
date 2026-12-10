@@ -439,13 +439,13 @@ it('answers a save pressed on a review seeded to edit a radar as outdated, and c
     expect(Radar::query()->count())->toBe(0);
 });
 
-it('lets the radar button of the saved message answer the interim reply until WP-55', function (): void {
+it('turns the saved message into the radar list on its radar button (WP-55)', function (): void {
     saveSource(0);
     $chat = saveReview();
     $chat->press('bot.review.save')->expectToast('bot.toasts.saved');
     WizardHarness::skip($chat);
 
-    $chat->pressOn(0, 'bot.radar.open_list')->expectSilent()->expectNew('bot.interim.use_app');
+    $chat->pressOn(0, 'bot.radar.open_list')->expectSilent()->expectEdit(['parts' => [['bot.subs.list_title', ['k' => '1', 'max' => '10']], 'bot.subs.list_hint']]);
     WizardHarness::skip($chat);
 });
 
