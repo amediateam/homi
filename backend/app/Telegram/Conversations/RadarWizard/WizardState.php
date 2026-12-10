@@ -71,6 +71,15 @@ final class WizardState
 
     public ?string $note = null;
 
+    /**
+     * What a seeded edit lost to the reference data (WP-55, M1): `area` (every district or zone of the radar gone, or
+     * the city returned without its districts), `renovation`, `appliances`. The save is refused while it is not empty;
+     * answering the area step again clears `area` (`answer()`), the other two have no step in the bot.
+     *
+     * @var list<string>
+     */
+    public array $retired = [];
+
     private function __construct(public string $mode, public ?string $returnTo = null)
     {
         if (! in_array($mode, self::MODES, true)) {
@@ -121,6 +130,7 @@ final class WizardState
         $state->outcome = is_string($data['out'] ?? null) ? $data['out'] : null;
         $state->promptMessageId = is_int($data['pm'] ?? null) ? $data['pm'] : null;
         $state->note = is_string($data['nt'] ?? null) ? $data['nt'] : null;
+        $state->retired = self::strings($data['rt'] ?? []);
 
         return $state;
     }
@@ -151,6 +161,7 @@ final class WizardState
             'out' => $this->outcome,
             'pm' => $this->promptMessageId,
             'nt' => $this->note,
+            'rt' => $this->retired,
         ], static fn (mixed $value): bool => $value !== null && $value !== []);
     }
 
@@ -224,6 +235,8 @@ final class WizardState
         if (! $this->isAnswered($step)) {
             $this->answered[] = $step;
         }
+
+        $this->retired = array_values(array_diff($this->retired, [$step]));
     }
 
     public function unanswer(string ...$steps): void

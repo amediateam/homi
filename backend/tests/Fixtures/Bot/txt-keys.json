@@ -418,7 +418,20 @@
         "bot.starter.row_no_channel",
         "bot.review.flow_shared.per_day",
         "bot.review.flow_shared.per_week",
-        "bot.review.flow_shared.none"
+        "bot.review.flow_shared.none",
+        "bot.subs.resumed_found",
+        "bot.subs.hidden_rules",
+        "bot.subs.rule_removed",
+        "bot.subs.unhide_all_confirm",
+        "bot.subs.card.hidden_author",
+        "bot.subs.buttons.hidden_count",
+        "bot.subs.buttons.unhide_all",
+        "bot.subs.buttons.remove_rule",
+        "bot.radar.updated",
+        "bot.radar.retired.area",
+        "bot.radar.retired.renovation",
+        "bot.radar.retired.appliances",
+        "bot.radar.updated_paused"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

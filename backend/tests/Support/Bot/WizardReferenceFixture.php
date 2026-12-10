@@ -47,7 +47,7 @@ final class WizardReferenceFixture implements ReferenceSource
     /** @var array<string, string> a city's code as the source spells it, by the fixture's code */
     public array $cityCodes = [];
 
-    /** @var list<string> district codes left out of the reference (a district that left the list) */
+    /** @var list<string> district, zone, renovation and appliance codes left out of the reference (a code that left the list) */
     public array $drop = [];
 
     public static function bind(): self
@@ -90,11 +90,17 @@ final class WizardReferenceFixture implements ReferenceSource
                 [...$city['districts'], ...($this->extra[$code] ?? [])],
                 fn (array $district): bool => ! in_array($district['code'], $this->drop, true),
             ));
+            $city['zones'] = array_values(array_filter($city['zones'] ?? [], fn (array $zone): bool => ! in_array($zone['code'], $this->drop, true)));
             $city['code'] = $this->cityCodes[$code] ?? $code;
             $cities[$code] = $city;
         }
 
         $data['cities'] = array_values($cities);
+        $data['appliances'] = array_values(array_filter($data['appliances'], fn (array $item): bool => ! in_array($item['code'], $this->drop, true)));
+
+        foreach ($data['renovations'] as $deal => $renovations) {
+            $data['renovations'][$deal] = array_values(array_filter($renovations, fn (array $item): bool => ! in_array($item['code'], $this->drop, true)));
+        }
 
         return ReferenceData::fromArray($data);
     }

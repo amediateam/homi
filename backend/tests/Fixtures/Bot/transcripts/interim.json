@@ -20,7 +20,7 @@
     "steps": [
         {
             "in": {
-                "send": "/subs"
+                "send": "/settings"
             },
             "out": [
                 {

@@ -11,6 +11,10 @@ use LogicException;
  * steps of the branch (fix of LB-BOT-015 and LB-BOT-016); before a deal is chosen there is no total. The end step is
  * not numbered. Bound in the container by `TelegramServiceProvider`; part A has no end step (the wizard has no entry
  * yet), and the tests give it one.
+ *
+ * WP-55 adds the screens: unnumbered steps outside the branch that a mode returns to, reached only by `Transition::to()`
+ * — the edit screen of a saved radar (`EditScreenStep`, key `edit_screen`, the `returnTo` of `edit_radar`). `wizard()`
+ * always registers it, so every graph — the tests' too — can run an edit.
  */
 final class StepGraph
 {
@@ -19,8 +23,14 @@ final class StepGraph
     /** @var array<string, Step> */
     private array $steps = [];
 
-    /** @param  list<Step>  $steps */
-    public function __construct(array $steps, private readonly ?Step $end = null)
+    /** @var array<string, Step> */
+    private array $screens = [];
+
+    /**
+     * @param  list<Step>  $steps
+     * @param  list<Step>  $screens  unnumbered steps outside the branch (WP-55: the edit screen)
+     */
+    public function __construct(array $steps, private readonly ?Step $end = null, array $screens = [])
     {
         foreach ($steps as $step) {
             if (isset($this->steps[$step->key()]) || $step->key() === self::END) {
@@ -29,11 +39,31 @@ final class StepGraph
 
             $this->steps[$step->key()] = $step;
         }
+
+        foreach ($screens as $screen) {
+            if (isset($this->steps[$screen->key()]) || isset($this->screens[$screen->key()]) || $screen->key() === self::END) {
+                throw new LogicException("The wizard step {$screen->key()} is registered twice.");
+            }
+
+            $this->screens[$screen->key()] = $screen;
+        }
     }
 
     public static function wizard(?Step $end = null): self
     {
-        return new self([new DealStep, new ObjectStep, new RoomsStep, new AreaStep, new BudgetStep, new OwnerStep, new TenantStep, new PetsStep], $end);
+        return new self([new DealStep, new ObjectStep, new RoomsStep, new AreaStep, new BudgetStep, new OwnerStep, new TenantStep, new PetsStep], $end, [new EditScreenStep]);
+    }
+
+    /** An unnumbered screen by key (WP-55: `edit_screen`); null for a numbered step, the end step and an unknown key. */
+    public function screen(string $key): ?Step
+    {
+        return $this->screens[$key] ?? null;
+    }
+
+    /** @return list<Step> */
+    public function screens(): array
+    {
+        return array_values($this->screens);
     }
 
     /** @return list<Step> */

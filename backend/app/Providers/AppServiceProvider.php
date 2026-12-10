@@ -210,6 +210,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('v1-share', fn (Request $request): Limit => Limit::perHour(RateLimits::value('share.per_hour'))->by($this->actorKey($request)));
         RateLimiter::for('v1-lists', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('lists.per_minute'))->by($this->actorKey($request)));
         RateLimiter::for('v1-reports', fn (Request $request): Limit => Limit::perDay(RateLimits::value('reports.per_day'))->by($this->actorKey($request)));
+        // The bot counts its radar writes into the same bucket (`RadarWriteLimit`, WP-55): keep the name and the key.
         RateLimiter::for('v1-radars', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('radars.per_minute'))->by($this->actorKey($request)));
         RateLimiter::for('v1-media', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('media.per_minute'))->by($this->actorKey($request)));
 

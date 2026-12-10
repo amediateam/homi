@@ -8,8 +8,9 @@ use App\Telegram\Rendering\BotText;
 /**
  * Step 1 — the deal (BOT-037, TXT-BOT-012, BTN-006 … BTN-008): `s1:<rl, rd or sl>`, one button per row, the chosen
  * deal ticked once the user answered. The first choice starts the draft in the default city; a different deal later
- * clears the object, the rooms and the budget (the object list and the presets are the deal's own; BR-BOT-045,
- * BR-APP-002), the normaliser drops what the new deal does not have.
+ * clears the object, the rooms and the budget — both ends: a `price_min` of a radar made in the Mini App is a price of
+ * the old deal too (WP-55) — (the object list and the presets are the deal's own; BR-BOT-045, BR-APP-002), the
+ * normaliser drops what the new deal does not have.
  */
 final class DealStep implements Step
 {
@@ -57,7 +58,7 @@ final class DealStep implements Step
                 && $state->isAnswered('object')
                 && ObjectStep::allows($deal, array_map(static fn ($type): string => $type->value, $state->filters->types));
             $run->change($state, static fn (array $filters): array => [
-                ...$filters, 'deal' => $deal, 'price_max' => null, 'below_median' => false,
+                ...$filters, 'deal' => $deal, 'price_min' => null, 'price_max' => null, 'below_median' => false,
                 ...($keep ? [] : ['types' => [], 'rooms_min' => null, 'rooms_max' => null]),
             ]);
             $state->unanswer('budget', ...($keep ? [] : ['object', 'rooms']));

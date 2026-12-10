@@ -28,7 +28,8 @@
 |   counts only the cache misses, inside `TranslationService` (WP-43), and the route itself is read under `v1-reads`.
 | - `lists`: the writes of the personal lists, the surveys and the seeker's request (`v1-lists`).
 | - `reports`: `POST …/reports`, per day.
-| - `radars`: the radar writes, `PATCH /settings` and `POST /settings/card-sample` (`v1-radars`).
+| - `radars`: the radar writes, `PATCH /settings` and `POST /settings/card-sample` (`v1-radars`); the bot's radar
+|   writes count into the same per-user bucket (`RadarWriteLimit`, WP-55).
 | - `events`: `POST /events`; the excess is answered `204` and dropped (`v1-events`).
 | - `media`: `GET /media/{media}` (`v1-media`).
 |

@@ -1,0 +1,128 @@
+{
+    "name": "subs",
+    "covers": {
+        "handlers": ["BOT-015", "BOT-063", "BOT-064"],
+        "buttons": ["BTN-049", "BTN-060"],
+        "texts": ["TXT-BOT-058", "TXT-BOT-059", "TXT-BOT-060"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "config": {
+            "brand.bot_username": "homi_test_bot"
+        },
+        "radars": [
+            {
+                "price_max": 800
+            }
+        ]
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/subs"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.subs.list_title",
+                                {
+                                    "k": "1",
+                                    "max": "10"
+                                }
+                            ],
+                            "bot.subs.list_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            [
+                                "bot.subs.row_active",
+                                {
+                                    "title": "Аренда · квартира · Ташкент · до $800/мес"
+                                }
+                            ]
+                        ],
+                        ["bot.buttons.new_radar"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    [
+                        "bot.subs.row_active",
+                        {
+                            "title": "Аренда · квартира · Ташкент · до $800/мес"
+                        }
+                    ]
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "Аренда · квартира · Ташкент · до $800/мес",
+                            "bot.subs.card.status_active",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $800/мес",
+                            "👤 все объявления"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.subs.buttons.pause", "bot.subs.buttons.edit"],
+                        ["bot.subs.buttons.mode_digest"],
+                        ["bot.subs.buttons.delete", "bot.subs.buttons.to_list"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.subs.buttons.to_list"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.subs.list_title",
+                                {
+                                    "k": "1",
+                                    "max": "10"
+                                }
+                            ],
+                            "bot.subs.list_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            [
+                                "bot.subs.row_active",
+                                {
+                                    "title": "Аренда · квартира · Ташкент · до $800/мес"
+                                }
+                            ]
+                        ],
+                        ["bot.buttons.new_radar"]
+                    ]
+                }
+            ]
+        }
+    ]
+}

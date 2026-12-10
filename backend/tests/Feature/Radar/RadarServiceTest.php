@@ -650,6 +650,32 @@ describe('unhide', function (): void {
             ->and($radar->fresh()?->hidden_count)->toBe(3)
             ->and(RadarHideRule::query()->count())->toBe(1);
     });
+
+    it('removes one rule under the user\'s lock, and resets hidden_count with the last one (WP-55, DEV-033)', function (): void {
+        $radar = Radar::factory()->for($this->user)->create(['hidden_count' => 3]);
+        $rule = RadarHideRule::factory()->for($radar)->create();
+
+        if (DB::getDriverName() === 'pgsql') {
+            [$statements] = radarStatements(fn () => $this->service->removeHideRule($this->user, $radar, $rule->id));
+
+            expect($statements)->toContain("select pg_advisory_xact_lock(hashtext('radar:' || ?))")
+                ->and($radar->fresh()?->hidden_count)->toBe(0);
+
+            return;
+        }
+
+        $lock = Cache::lock("radar:{$this->user->id}", 30);
+        $lock->get();
+
+        expect(fn () => $this->service->removeHideRule($this->user, $radar, $rule->id))->toThrow(LockTimeoutException::class)
+            ->and(RadarHideRule::query()->count())->toBe(1);
+
+        $lock->release();
+
+        expect($this->service->removeHideRule($this->user, $radar, $rule->id))->toBeTrue()
+            ->and($radar->fresh()?->hidden_count)->toBe(0)
+            ->and($this->service->removeHideRule($this->user, $radar, $rule->id))->toBeFalse();
+    });
 });
 
 describe('events', function (): void {

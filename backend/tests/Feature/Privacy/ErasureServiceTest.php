@@ -24,6 +24,9 @@ use App\Services\Listings\TranslationService;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
 use App\Services\Radar\FoundAskPolicy;
+use App\Services\Radar\RadarWriteLimit;
+use App\Telegram\Handlers\FoundPoll;
+use App\Telegram\Handlers\Subs\RadarRowMemo;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -225,8 +228,9 @@ it('forgets the cache keys and limiter buckets of the user', function (): void {
     $keys = [
         'access:decision:'.ERASED_ID, ContactDisclosure::key($user), ContactDisclosure::key($user, now()->subDay()), FoundAskPolicy::key($user),
         "radar:{$radar->id}:options", 'listing-opens:user:'.ERASED_ID.':'.$viewed,
+        FoundPoll::marksKey(ERASED_ID), FoundPoll::openKey(ERASED_ID), RadarRowMemo::latestKey(ERASED_ID, $radar->id),
     ];
-    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID)];
+    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID), RadarWriteLimit::key(ERASED_ID)];
 
     foreach ($keys as $key) {
         Cache::put($key, 'x', 600);

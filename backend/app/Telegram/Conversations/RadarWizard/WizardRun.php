@@ -28,6 +28,10 @@ use Illuminate\Support\Facades\Log;
  * «Не дороже рынка» is not offered. The tenant answer lives in the state (`WizardState::$tenant`) and is put into every
  * draft before it is normalised, which keeps it for both rents (DEC-128, WP-64) and strips it on a sale; the state
  * keeps the answer so the step can show it ticked again, and a branch without the tenant step drops it.
+ *
+ * A maximum below the draft's `price_min` (which the wizard has no step for: a radar made in the Mini App, edited in
+ * the bot, WP-55) drops that minimum before the normaliser sees the draft — the user's pick wins, and the normaliser
+ * never swaps the range into a budget the user did not choose.
  */
 final class WizardRun
 {
@@ -70,6 +74,10 @@ final class WizardRun
     public function change(WizardState $state, Closure $mutate): void
     {
         $draft = $mutate($state->filters?->toArray() ?? ['city' => $this->defaultCity()]);
+
+        if (is_int($draft['price_max'] ?? null) && is_int($draft['price_min'] ?? null) && $draft['price_min'] > $draft['price_max']) {
+            $draft['price_min'] = null;
+        }
         $filters = $this->normaliser->normalise([...$draft, 'tenant' => $state->tenant], forRadar: true);
         $state->filters = $filters;
 
