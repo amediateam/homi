@@ -87,7 +87,7 @@ const impacts = (fake: FakeTelegram | null) =>
 /** Answers the last `GET /listings/flow` of the noisy check (WP-65) with `data`, or a failure without it. */
 async function answerFlow(data: unknown | null) {
   const request = state.sent.filter((sent) => sent.path === "listings/flow").at(-1)!;
-  request.resolve(data === null ? { ok: false, error: { kind: "server", status: 500 } } : { ok: true, data, meta: {} });
+  request.resolve(data === null ? { ok: false, error: "server", status: 500, method: "GET", path: "listings/flow" } : { ok: true, data, meta: {} });
   await flush();
 }
 
