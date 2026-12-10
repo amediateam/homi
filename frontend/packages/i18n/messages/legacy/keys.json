@@ -1,5 +1,5 @@
 {
-  "release": "index-BWBs2Kjq.js",
+  "release": "index-BUU2_cHg.js",
   "keys": [
     "tab.search",
     "tab.favorites",
@@ -400,6 +400,13 @@
     "sheet.flowDay",
     "sheet.flowWeek",
     "sheet.flowNone",
+    "sheet.narrowTitle",
+    "sheet.narrowSub",
+    "sheet.narrowPrice.rent_long",
+    "sheet.narrowPrice.rent_daily",
+    "sheet.narrowPrice.sale",
+    "sheet.narrowRooms",
+    "sheet.narrowAsIs",
     "sheet.save",
     "sheet.subscribe",
     "sheet.show",

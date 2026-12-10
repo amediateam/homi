@@ -200,7 +200,8 @@ first:
 4. Run the passes inside Telegram that waited for this switch: the radar lines of the Mini App (WP-30 — the
    follow nudge, the return banner and the radar card in the search list among them, rows 26 … 31, 40, 46 and 47
    of WP-33 — with the lines of WP-45 and of WP-48 part D that point here), the wizard (WP-54), the radar screens and free text
-   (WP-55). Then the delivery lines of this package's checklist.
+   (WP-55), and the step «Уточним радар» of WP-65 with its 14 scenarios in WP-33 (*added by the intake of
+   `index-BUU2_cHg.js`*). Then the delivery lines of this package's checklist.
 5. Production: steps 1 – 4 again, after staging passed.
 
 Going back is the same two keys unset and a Horizon restart: writes are refused again, the lists answer empty

@@ -12,14 +12,16 @@ contract is in `08-api-inventory.md` (`API-NNN`, `RES-NNN`).
   of WP-02) and, by the intakes of 2026-11-19, to `index-BnFvC-Ft.js`, to `index-CBlEKxdL.js` (SVN r31) and to
   `index-CIa0Ldj2.js` (source at SVN r33), by the intake of 2026-11-20 to `index-YX9bFVws.js` (source at SVN r38, the
   previous pin) and by the intake of 2026-12-03, which took in four releases at once (`index-D95lzbQ1.js`,
-  `index-K96obfF-.js`, `index-B8IA72mi.js`), to the pinned release `index-BWBs2Kjq.js` (source at SVN r47;
+  `index-K96obfF-.js`, `index-B8IA72mi.js`), to `index-BWBs2Kjq.js` (source at SVN r47;
   `wave-1/baseline.md`). Items changed for a later release name it. "current Doc:" and "at the pin" cite SVN r27; "Doc
   r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, and the client files of §12a are cited at r31 too. "Doc r35:" cites
   `$KVADRO_ROOT/docs/api.md` at r35, the state of release `index-CIa0Ldj2.js`; the client files in text of the intake
   of `index-CIa0Ldj2.js` are cited at r33. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release
   `index-YX9bFVws.js`, and the client files in text of that intake are cited at r38. "Doc r47:" cites
   `$KVADRO_ROOT/docs/api.md` at r47 (its last change), the pinned release's own state, and the client files in text of
-  the intake of 2026-12-03 are cited at r47. Nothing was run (`RUNTIME_VERIFIED` is not used).
+  the intake of 2026-12-03 are cited at r47. The intake of 2026-12-10 brought the audit to the pinned release
+  `index-BUU2_cHg.js` (source at SVN r50); "Doc r50:" cites `$KVADRO_ROOT/docs/api.md` at r50, and the client files in
+  its text are cited at r50. Nothing was run (`RUNTIME_VERIFIED` is not used).
 - **Labels:** `CONFIRMED` — visible in client code or in a contract the code agrees with (for a server rule this means
   the client depends on it or produces it); `DOCUMENTED_ONLY` — stated as fact (✅) in legacy docs, no implementation
   visible; `UNVERIFIED` — 🔶 in legacy docs or our inference, always with a `Q-API` item.
@@ -297,6 +299,15 @@ The mode and owner list are server configuration (About:453). UI texts: «При
 - **BR-API-040** · `CONFIRMED` — `GET /api/feed/flow` returns `week` (new listings in the window) and `days` (window
   length, > 0); the client shows ≈ `week / days` per day; options carry complete replacement filters. *Evidence:*
   Doc:540-556.
+- **BR-API-200** · `CONFIRMED` — Since release `index-BUU2_cHg.js` the creation of a radar from the Mini App depends on
+  `week / days` of `GET /api/feed/flow`: at 15 a day or more (`days > 0`) the client does not send
+  `POST /api/subscriptions` at once but offers the step «Уточним радар» first (`03` BR-APP-129, BR-APP-130); `days: 0`
+  or an error counts as quiet. The flow is read before the create from the feed's radar card and the return banner
+  (custom filters) and on the create-radar sheet's first «Включить радар»; the follow nudge uses its earlier answer. So
+  `week` and `days` must keep meaning listings per day, and the endpoint takes one more read per such create; legacy
+  lists the change as breaking. The threshold is the client's constant, not the server's. *Evidence:* Doc r50:652-667,
+  :989-993, :1474-1475; `src/features/feed/followNudge.js:249,255-257`, `src/app/App.jsx:660-669` (at r50).
+  (Q-API-093; `08` API-006, API-019)
 - **BR-API-041** · `CONFIRMED` — `GET /api/map` returns all matching points in one response (no viewport/zoom
   parameters); `label` is plain text, `tone` ∈ {`good`, `high`, `check`, `suspicious`, null}, `priced: false` =
   negotiable, `usd` orders stacks. *Evidence:* Doc:562-585; `feed.js:119`.
@@ -663,6 +674,12 @@ follow the processing order.
   does not come unforeseen (Doc r47:1689-1691). Legacy asks both itself (Doc r47:1532-1534, open question 21). HOMI
   decides its own price check in DEC-119. *Check:* the operator's answer; double-submit and `PATCH` of a paused twin
   from a test account on the legacy product, with the product owner's approval.
+- **Q-API-093** — Release `index-BUU2_cHg.js` puts the noisy-radar threshold (15 a day, BR-API-200) in the client:
+  should the server serve it (legacy asks about `/api/meta`); does the rate limit of `GET /api/feed/flow` allow the
+  extra read before a create; and does `week / days` match what the bot really sends under quiet hours and the
+  digest? Legacy asks all three itself (Doc r50:1567-1569, open question 22). HOMI keeps the threshold as a constant of
+  the Mini App (DEC-130, WP-65). *Check:* the operator's answer; the flow of a test radar against the messages the
+  bot sent it over a week, with the product owner's approval.
 - **LB-API-013** · `quirk` · `CONFIRMED` — On `409 no_chat` the client asks for write access and repeats the same
   request once; if the server had already created the radar, the repeat creates a duplicate. *Evidence:*
   `src/lib/chatAccess.js:27-47`; Doc:83-85.
@@ -1572,9 +1589,9 @@ the transition (About:437-440).
 | ------ | ----: | ---------- |
 | `API-` | 55 | `08-api-inventory.md` §2 |
 | `RES-` | 22 | `08-api-inventory.md` §3 |
-| `BR-API-` | 199 | this document |
+| `BR-API-` | 200 | this document |
 | `LB-API-` | 57 (19 `bug`/`quirk` in §3–§21, 38 `decision` in §24) | this document |
-| `Q-API-` | 81 | this document |
+| `Q-API-` | 82 | this document |
 
 ### Status distribution
 
@@ -1583,7 +1600,7 @@ the transition (About:437-440).
 | `API-` (contract) | 55 | 0 | 0 | 0 |
 | `API-` (server logic) | 0 | 54 | 1 (API-017) | 0 |
 | `RES-` (primary label) | 13 | 7 | 2 | 0 (RES-016 is flagged as a candidate in `08` §5) |
-| `BR-API-` | 88 | 97 | 14 | 0 |
+| `BR-API-` | 89 | 97 | 14 | 0 |
 | `LB-API-` | 47 (8 bug, 11 quirk, 28 decision) | 5 (decision) | 5 (decision) | 0 |
 
 `Q-API-` items carry no status: each is an open check.

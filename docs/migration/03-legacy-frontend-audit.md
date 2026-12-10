@@ -11,11 +11,14 @@ Nov 2026 22:05:41 GMT, SVN r27), the pin of WP-02, and by the intakes of 2026-11
 `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r36), and by the intake of 2026-11-20 to `index-YX9bFVws.js` (prod
 `Last-Modified` Fri, 20 Nov 2026 01:05:43 GMT by the legacy documents, not checked against production; source at SVN
 r38; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39), the previous pin. The intake of 2026-12-03 took in four
-releases at once and brought the audit to the pinned release `index-BWBs2Kjq.js` (prod `Last-Modified` Tue, 01 Dec
+releases at once and brought the audit to `index-BWBs2Kjq.js` (prod `Last-Modified` Tue, 01 Dec
 2026 21:05:42 GMT by the legacy documents, not checked against production; source at SVN r47;
 `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47; [`wave-1/baseline.md`](wave-1/baseline.md)). The four are
 `index-D95lzbQ1.js` (prod `Last-Modified` Sat, 21 Nov 2026 23:06:19 GMT, SVN r40), `index-K96obfF-.js` (Mon, 23 Nov
-2026 21:05:48 GMT, r41), `index-B8IA72mi.js` (Mon, 30 Nov 2026 21:35:43 GMT, r45) and `index-BWBs2Kjq.js`. Text added
+2026 21:05:48 GMT, r41), `index-B8IA72mi.js` (Mon, 30 Nov 2026 21:35:43 GMT, r45) and `index-BWBs2Kjq.js`, the previous pin. The intake
+of 2026-12-10 brought it to the pinned release `index-BUU2_cHg.js` (prod `Last-Modified` Wed, 09 Dec 2026 21:05:52 GMT
+by the legacy documents, not checked against production; source at SVN r50; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28`
+at r50). Text added
 for a later release names that release. "At the pin" in text
 written before those intakes cites the code at r27. Text of the intake of `index-BnFvC-Ft.js` cites a file at r29 when
 it had not changed since ("at r29"; `svn info` Last Changed Rev), else the release's delta units
@@ -29,7 +32,9 @@ source at r38 ("at r38"), `$KVADRO_ROOT/docs/api.md` at r38 and the changelog an
 at r39, whose source is unchanged since r38 (`svn info` Last Changed Rev). Text of the intake of the four releases of
 2026-12-03 cites the source and `$KVADRO_ROOT/docs/api.md` at r47 ("at r47"), the last revision that changed them, and
 the changelog and the four sync reports as they stand at r47; the checkout is at r46, and r48 changes only parity
-snapshot files. Other line numbers are those of the audited tree. The
+snapshot files. Text of the intake of `index-BUU2_cHg.js` cites the source, `$KVADRO_ROOT/docs/api.md`,
+`$KVADRO_ROOT/demo/app/docs/RECOVERY.md`, the changelog and the sync report at r50 ("at r50"), the release's only
+revision; the working copy holds every file r50 changed at r50. Other line numbers are those of the audited tree. The
 Telegram WebApp integration is in [`05-telegram-miniapp-audit.md`](05-telegram-miniapp-audit.md) (`TMA-NNN`). Endpoints
 are named by `METHOD path`; their `API-NNN` ids are in `08-api-inventory.md`. The machine-readable screen list is
 [`data/screens.json`](data/screens.json).
@@ -50,7 +55,10 @@ the report's, only the four new ones were counted, and its results were not repr
 reproduced here), and by 214 at `index-BWBs2Kjq.js` (158 screens and sheets, 28 of them new in the four releases: 6, 9,
 10 and 3; 36 filter; 20 GL; the sync reports `$KVADRO_ROOT/demo/app/docs/releases/2026-11-22_index-D95lzbQ1/REPORT.md:43,54`,
 `2026-11-24_index-K96obfF-/REPORT.md:60-61`, `2026-12-01_index-B8IA72mi/REPORT.md:60,66` and
-`2026-12-02_index-BWBs2Kjq/REPORT.md:77,84` at r47; legacy's own figures, not reproduced here). Those ran on mocks that
+`2026-12-02_index-BWBs2Kjq/REPORT.md:77,84` at r47; legacy's own figures, not reproduced here), and by 228 at `index-BUU2_cHg.js` (172 screens and sheets, 14 of them
+new for the step «Уточним радар»; 36 filter; 20 GL, of which `gl-card-close` differed in one run against production and
+is recorded by legacy as unstable; `$KVADRO_ROOT/demo/app/docs/releases/2026-12-10_index-BUU2_cHg/REPORT.md:92,103` at
+r50; legacy's own figures). Those ran on mocks that
 the recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
 `$KVADRO_ROOT/CLAUDE.md` "Commands"); the mocks of the owner cabinet and of the contact request are theirs too
 (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:253-301` at r31), and since `index-CIa0Ldj2.js` the mocks take the
@@ -125,6 +133,13 @@ behaviour in §1–§4 stays exact.
    PostHog drops «ResizeObserver loop» (BR-APP-127, BR-APP-128; `index-BWBs2Kjq.js`). By the legacy documents there is
    no dependency, asset, `index.html` or CSP change in any of the four (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89`
    at r47); three texts of the owner dictionary are new (§3.1) and the main dictionaries are untouched.
+10. **Release `index-BUU2_cHg.js` asks before it creates a noisy radar.** A radar whose filters would bring 15 or more
+    listings a day (`week / days` of `GET /api/feed/flow`) is not created at once: the create-radar sheet offers the step
+    «Уточним радар» — a budget «до N», rooms, or «Включить как есть» —, and the feed's radar card, the return banner and
+    the follow nudge open the sheet directly on that step (SCR-030, SCR-040, SCR-046, SCR-047, BR-APP-129 …
+    BR-APP-131). The client reads the flow before a create it used to send at once, which legacy marks as breaking; two
+    journal events, seven texts and seven CSS rules are new; no method or field (`02` BR-API-200, Q-API-093;
+    `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28` at r50).
 
 ## 1. Architecture
 
@@ -1773,7 +1788,38 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   `subscribe` resolves true (BR-APP-114; `App.jsx:999-1015`, `subscriptionActions.js:138-152` at r38). An already
   active identical radar closes at once with «Радар по этому поиску уже включён», without the done phase
   (`subscriptionActions.js:114-118` at r38).
-- **Analytics:** `$pageview radar/new`.
+- **Since release `index-BUU2_cHg.js`** (BR-APP-129 … BR-APP-131; line numbers at r50): `FiltersSheet` takes the props
+  `narrow` (only this sheet) and `askFirst` (`FiltersSheet.jsx:61-79`).
+  - **The check:** the first «Включить радар» of an opening, while the step has not been offered, sets the button
+    `busy`, reads `GET /api/feed/flow` for the sheet's filters afresh (an error falls back to the sheet's last flow),
+    and sets it `idle`; a noisy answer (BR-APP-129) gives a light haptic, scrolls the body to the top, sends
+    `narrow_step_shown` and shows the step instead of saving; otherwise the save of today runs (`:205-225`).
+  - **The step** (BR-APP-130; `sheet/NarrowStep.jsx:17-33`, `FiltersSheet.jsx:87-112,177-185,254-296`): the header has a
+    back arrow (`ChevronLeft`, aria `actions.back`) instead of ×, the title «Уточним радар» (`sheet.narrowTitle`) and an
+    empty slot instead of «Сбросить»; the body holds the subtitle «≈{n} объявлений в день — много. Советуем указать
+    бюджет и комнаты, но можно и без этого» (`sheet.narrowSub`, plural, when the rate at the step's entry is at least
+    one a day), «Бюджет в месяц» / «Бюджет за сутки» / «Бюджет» (`sheet.narrowPrice.<deal>`) over the price chips
+    «до N» alone (`PricePresetChips`: the city's presets of `GET /api/cities`, else `meta.price_presets`;
+    `PriceSection.jsx:27-61`), and «Комнаты» (`sheet.narrowRooms`) over the rooms picker where rooms apply. The
+    footer keeps the relax chips; the count line is hidden; the button reads «Включить как есть» (`sheet.narrowAsIs`)
+    while the filters equal those at the step's entry (JSON), else «Включить радар».
+  - **Leaving the step:** the arrow returns to the full sheet; so does Telegram's Back when a tap opened the step.
+    Opened with `askFirst`, the step's Back handler sits below the sheet's close, so Back closes the whole sheet
+    (LB-APP-092). The step is offered once per opening; the next «Включить радар» saves without a check.
+  - **«Включить как есть»** sends `narrow_step_skipped` and then saves, before the answer (LB-APP-093); a save with a
+    chip or rooms taken sends no event of its own.
+  - **Footer** (BR-APP-131; `sheet/SheetFooter.jsx:32-101`): the button spans the width (`primary wide`) with «≈{n} в
+    день» (`alert.day`, rolled) under its label at one a day or more, and the flow line is then hidden; the count
+    «Сейчас подходит: {n}» stands as a line above the button (`foot-count above`). The label sits in `span.save-two` in
+    every sheet with a save, the radar editor included, with no visible change there.
+  - **Opened on the step** (`askFirst`) from the feed's radar card, the return banner and the follow nudge when their
+    radar would be noisy (SCR-040, SCR-046, SCR-047), with their `entry` (`feed`, `return`, `prompt`); `narrow_step_shown`
+    goes when the sheet mounts. Closing the sheet, «+», the empty radar tab and the Settings button reset `askFirst`
+    (`App.jsx:208,214-217,660-675` at r50; `useTelegramButtons.js:32`).
+  - Parity: `narrow-sheet`, `narrow-setup`, `narrow-setup-asis`, `narrow-setup-chip`, `narrow-setup-chip-save`,
+    `narrow-setup-back`, `narrow-setup-back-save`, `narrow-setup-tgback`, `narrow-setup-sale`, `narrow-custom`,
+    `narrow-custom-tgback` (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:657-678` at r50).
+- **Analytics:** `$pageview radar/new`; since release `index-BUU2_cHg.js` `narrow_step_shown` and `narrow_step_skipped`.
 - **Status:** CONFIRMED.
 
 ### SCR-031 — «Нашли жильё?» survey (`sheet`)
@@ -1988,7 +2034,10 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Opens:** 1.8 s after applying filters, when the BR-APP-043 conditions hold and the search list is free of overlays
   (`$KVADRO_ROOT/demo/app/src/app/useFollowNudge.js:40-80`). It then fetches `GET /api/feed/flow`.
 - **Closes:** after 10 s (`follow_prompt_expired`); × (`follow_prompt_closed`, counts towards the snooze); «Включить»
-  (resets the close counter, then `subscribe(filters, 'prompt')`); or a filter change.
+  (resets the close counter, then `subscribe(filters, 'prompt')`); or a filter change. Since release `index-BUU2_cHg.js`
+  «Включить» decides with the flow read when the nudge was shown, without a new request: a noisy one (BR-APP-129) opens
+  SCR-030 directly on the step with `entry: 'prompt'` instead of the create (`App.jsx:1141-1153` at r50; parity
+  `follow-nudge-enable`, `narrow-follow`, `narrow-follow-asis`).
 - **Layout:** `.nudge` card: radar icon, «Включить радар по этому поиску?», «Новые — сразу в чат», a flow line («≈N в
   день» / «N за неделю» / «Таких пока нет — радар пришлёт, как появятся»), «Включить» and × (`$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:19-60`).
 - **Interplay with the return banner** (since release `index-DY_DH7h-.js`, BR-APP-046): not offered while a banner check
@@ -2133,6 +2182,9 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
 - **APIs:** `GET /api/feed/new`; `GET /api/subscriptions` (the conditions, and a re-read when the app returns from the
   background after ≥ 6 h); from «Включить» the radar flow of BR-APP-041 with `entry: "return"`
   (`GET /api/subscriptions`, then `POST /api/subscriptions` or `PATCH /api/subscriptions/:id`).
+- **Since release `index-BUU2_cHg.js`:** «Включить» with custom filters first reads `GET /api/feed/flow` for the
+  banner's filters (an error counts as not noisy); a noisy radar (BR-APP-129) opens SCR-030 directly on the step with
+  `entry: 'return'` instead of the create (`App.jsx:660-669,1125-1129` at r50).
 - **Storage:** `kv-visits`; `kv-nudge` (`back`, `lastShown`, `asked`, `closed`, `quietUntil`).
 - **Analytics:** `return_prompt_shown {n, custom}`, `return_prompt_expired {custom}`, `return_prompt_closed {custom}`
   (§3.3).
@@ -2191,6 +2243,10 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
     holds that radar and the card shows only where none exists (`inferred`);
   - a `409` with `detail: "duplicate"` shows the same toast, returns `false` and brings the button back to `idle`
     (`subscriptionActions.js:167-177`; `02` BR-API-199).
+- **Since release `index-BUU2_cHg.js`:** with custom filters the button first reads `GET /api/feed/flow` (the button
+  is `busy` meanwhile; an error counts as not noisy); a noisy radar (BR-APP-129) opens SCR-030 directly on the step
+  with `entry: 'feed'`, the call returns nothing and the button goes back to `idle` (`App.jsx:660-669,958` at r50;
+  parity `narrow-custom`, `narrow-custom-tgback`).
 - **Analytics:** `feed_radar_shown {custom}` once 60 % of the card is visible (`IntersectionObserver`, threshold 0.6),
   once per session per filter hash; never where `IntersectionObserver` is missing (`Nudges.jsx:117-136`;
   `App.jsx:304-313`).
@@ -3154,8 +3210,9 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
 
 - **Locales:** `ru`, `uz_Latn`, `en`. Intl locales are `ru-RU`, `uz-Latn-UZ`, `en-GB`. Numbers in `uz_Latn` are
   formatted with `ru-RU` (space thousands separator, decimal comma) (`$KVADRO_ROOT/demo/app/src/i18n/index.js:16-74`).
-- **Keys:** **597 top-level keys in each locale** at the pinned release `index-YX9bFVws.js` (587 at
-  `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`), 597 in the union. No key is missing in any locale (CONFIRMED). A
+- **Keys:** **604 top-level keys in each locale** at the pinned release `index-BUU2_cHg.js` (597 from `index-YX9bFVws.js`
+  to `index-BWBs2Kjq.js`, 587 at
+  `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`), 604 in the union. No key is missing in any locale (CONFIRMED). A
   plural object counts as one key.
   - Per release: 461 at `index-plF_TOcT.js` (the audit), 462 after `index-Dbpp463V.js` (`card.businessPrice`), 473
     after `index-BNLZFfL0.js` (`report.detailTitle` and ten `report.d_*` keys), 482 after `index-DY_DH7h-.js` (nine
@@ -3167,7 +3224,8 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     under `contact`, 13 under `owner`, and `details.historySelf`; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:20` at r31),
     587 after `index-CIa0Ldj2.js` (18 keys, named below; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:25` at r36;
     `$KVADRO_ROOT/demo/app/docs/releases/2026-11-19_index-CIa0Ldj2/REPORT.md:63` at r35), 597 after
-    `index-YX9bFVws.js` (10 keys, named below; counted in the locale files at r38, which the checkout holds).
+    `index-YX9bFVws.js` (10 keys, named below; counted in the locale files at r38, which the checkout holds), 604 after
+    `index-BUU2_cHg.js` (7 keys, named below; counted in the locale files at r50).
   - The 59 keys of `index-CBlEKxdL.js`: `own.group`, `own.title`, `own.free`, `own.limitValue`, `own.limitSheetTitle`,
     `own.limitSheetText`, `own.mine`, `own.pendingShort`, `own.reqTip.tab`, `own.draftShort`; `contact.cta`,
     `contact.sent`, `contact.title`, `contact.lead`, `contact.leadNoTime`, `contact.who` and `contact.who.{one, couple,
@@ -3191,6 +3249,12 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     Their texts are in the table **Texts of release `index-YX9bFVws.js`** below. The HOMI catalogue was re-imported from
     these files in the intake of this release: 591 names per locale, the 597 keys less the six unused keys below that
     the import drops (`frontend/packages/i18n/messages/legacy/keys.json`, `dropped`).
+  - The 7 keys of `index-BUU2_cHg.js`: `sheet.narrowTitle`, `sheet.narrowSub` (plural: four forms in ru, two in uz_Latn
+    and en), `sheet.narrowPrice.rent_long`, `sheet.narrowPrice.rent_daily`, `sheet.narrowPrice.sale`, `sheet.narrowRooms`,
+    `sheet.narrowAsIs` (`ru.js:490-501`, `uz_Latn.js:459-468`, `en.js:460-469` at r50). The changelog and the sync report
+    count six, `sheet.narrowPrice.*` as one (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:14` at r50). No key was removed
+    and no value changed. `sheet.narrowPrice.<deal>` is built at runtime from the filters' deal. The HOMI catalogue was
+    re-imported in the intake of this release: 598 names of the main dictionary and 210 of the owner dictionary.
   - Method: the object literal of each locale file is parsed and its depth-1 keys counted, per SVN revision of the
     locale files (r9, r24, r25, r27). Counting quoted key lines (`^  '`) gives one less, because the plural key
     `listings` is unquoted; the 472 of `25` §1 matches that line count at `index-BNLZFfL0.js`. The locale files of
@@ -3305,6 +3369,20 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   `own.priceSum` names the «сум» button, the currency control of the form; the keys are not in the main dictionaries,
   so the count of 597 does not change (§3.1 **Keys**).
 
+- **Texts of release `index-BUU2_cHg.js`** (the 7 new keys; at r50):
+
+  | Key | ru | uz_Latn | en | Used by |
+  | --- | -- | ------- | -- | ------- |
+  | `sheet.narrowTitle` | «Уточним радар» | «Radarni aniqlashtiramiz» | «Let’s narrow your radar» | SCR-030 |
+  | `sheet.narrowSub` | «≈{n} объявление / объявления / объявлений в день — много. Советуем указать бюджет и комнаты, но можно и без этого» | «Kuniga ≈{n} ta eʼlon — koʻp. Byudjet va xonalarni tanlashni maslahat beramiz, lekin shart emas» | «≈{n} listing / listings a day — that’s a lot. We suggest picking a budget and rooms, but it’s optional» | SCR-030 |
+  | `sheet.narrowPrice.rent_long` | «Бюджет в месяц» | «Oylik byudjet» | «Monthly budget» | SCR-030 |
+  | `sheet.narrowPrice.rent_daily` | «Бюджет за сутки» | «Kunlik byudjet» | «Daily budget» | SCR-030 |
+  | `sheet.narrowPrice.sale` | «Бюджет» | «Byudjet» | «Budget» | SCR-030 |
+  | `sheet.narrowRooms` | «Комнаты» | «Xonalar» | «Rooms» | SCR-030 |
+  | `sheet.narrowAsIs` | «Включить как есть» | «Shundayligicha yoqish» | «Turn on as is» | SCR-030 |
+
+  The button's «≈{n} в день» reuses `alert.day`, and the chips reuse `sheet.upto` «до {amount}».
+
 - **Keys built at runtime** (every value must exist, or `t()` throws; since release `index-CIa0Ldj2.js` `t()` falls back
   instead, see **Quirks**):
 
@@ -3326,6 +3404,7 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   | `contact.err.${detail}` (the request sheet, SCR-061) | **server** (`detail` of `POST /api/listings/:id/contact`), guarded by a list of known codes, since `index-CBlEKxdL.js` | none |
   | `own.status.${status}`, `own.req.${status}`, `own.answered.${action}` (the owner dictionary) | **server** statuses of owner listings and requests, since `index-CBlEKxdL.js` | server-driven (LB-APP-064) |
   | `market.v3.rooms${median_rooms}` | **server**; only 1–3 exist, ≥ 4 maps to `rooms4` | server-driven |
+  | `sheet.narrowPrice.${deal}` (the step «Уточним радар», SCR-030) | filters (`rent_long`, `rent_daily`, `sale`), since `index-BUU2_cHg.js` | local |
 
 - **Quirks:**
   - `t(key)` returns `entry.other` for plural objects. On a missing key it throws `TypeError` (reading `.other` of
@@ -3454,6 +3533,8 @@ to `name` (`$KVADRO_ROOT/demo/app/src/lib/api/events.js:9-35`).
 | `follow_prompt_shown` | — | follow nudge shown | `$KVADRO_ROOT/demo/app/src/app/useFollowNudge.js:66` |
 | `follow_prompt_expired` | — | follow nudge timed out (10 s) | `$KVADRO_ROOT/demo/app/src/app/App.jsx:110` |
 | `follow_prompt_closed` | — | follow nudge × | `App.jsx:624` |
+| `narrow_step_shown` | — | since `index-BUU2_cHg.js`: the step «Уточним радар» shows — on the sheet's first «Включить радар» for a noisy radar, or when the sheet mounts directly on the step (SCR-030, BR-APP-130) | `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:101-105,212-219` (at r50) |
+| `narrow_step_skipped` | — | since `index-BUU2_cHg.js`: «Включить как есть» on the step with the filters untouched, before `POST /api/subscriptions` (LB-APP-093) | `FiltersSheet.jsx:221-223` (at r50) |
 | `return_prompt_shown` | `n` (the `count`), `custom` | return banner shown (since `index-DY_DH7h-.js`, SCR-046) | `$KVADRO_ROOT/demo/app/src/app/useReturnNudge.js:126-129` |
 | `return_prompt_expired` | `custom` | return banner timed out (15 s) | `App.jsx:140-149` at the pin |
 | `return_prompt_closed` | `custom` | return banner × | `App.jsx:742-748` at the pin |
@@ -3486,6 +3567,8 @@ screen (SCR-003) is not on it: since release `index-D95lzbQ1.js` it goes to `POS
 (`$KVADRO_ROOT/docs/api.md:1256-1261,1278-1286` (r35); `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:23` at r36). That
 release adds no other journal event: the fresh pill, the gone state of the listing and the map errors send nothing to
 `/api/events`. Release `index-YX9bFVws.js` adds two, `owner_entry` and `landlord_share`; its animations send nothing.
+Release `index-BUU2_cHg.js` adds two, `narrow_step_shown` and `narrow_step_skipped` (`$KVADRO_ROOT/docs/api.md:1313-1314,1351-1355`
+at r50); a create from the step after a chip or rooms sends none.
 
 **(b) PostHog** (`$KVADRO_ROOT/demo/app/src/lib/analytics.js`). The key and host come from `meta.analytics`.
 
@@ -3528,6 +3611,7 @@ release adds no other journal event: the fresh pill, the gone state of the listi
 | Live count / flow debounce | 250 ms / 500 ms | `$KVADRO_ROOT/demo/app/src/features/filters/useLiveFeedStats.js:20,39` |
 | Filters focus scroll | 350 ms after open | `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:92` |
 | Follow nudge | delay 1.8 s; auto-hide 10 s; cooldown 8 h; snooze 14 days after 3 closes; remembers 40 filter hashes | `useFollowNudge.js:9`; `$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:9`; `followNudge.js:8-13` |
+| Noisy radar | at least 15 listings a day (`NOISY_RADAR_PER_DAY`): `days > 0` and `week / days ≥ 15` of `GET /api/feed/flow` (since `index-BUU2_cHg.js`; BR-APP-129) | `$KVADRO_ROOT/demo/app/src/features/feed/followNudge.js:249,255-257` (at r50) |
 | Return banner | check 1.8 s after a visit; previous visit ≥ 6 h ago; once per filter set per 2 days; auto-hide 15 s; 40 visit hashes kept; shares the follow nudge's 8 h cooldown and 14-day snooze | `useReturnNudge.js:17`; `followNudge.js:100-106`; `Nudges.jsx:63` (at the pin) |
 | In-feed radar card | after 8 cards; × hides it for 7 days; seen at 60 % visibility | `followNudge.js:220-223`; `Nudges.jsx:131` (at the pin) |
 | Home-screen offer | delay 4 s; ≥ 3 distinct visit days (last 10 kept); once; status check timeout 1.5 s | `useHomeScreenOffer.js:15`; `homeScreen.js:8,38,75` |
@@ -3782,6 +3866,13 @@ The source is `$KVADRO_ROOT/demo/app/src/styles/tokens.css` and the related file
     (`owner-shared.css:184-187,484-542`), and in `owner.css` `.own-up-*`, `.own-photo-ok`, `.own-field.area` and
     `.own-limit*`. Changed: `.marker` (`right: 0`, `translate(50%)`), `.listing` (`overflow-x: hidden`) and
     `.owner-chip` (`white-space: nowrap`). Removed: `.scale .marker` (its `left` transition).
+- **CSS of release `index-BUU2_cHg.js`:** seven new rules in one block between `.relax-chip .muted` and `.secondary-btn`,
+  none changed or removed (`$KVADRO_ROOT/demo/app/src/styles/filters.css:314-349` at r50; the CSS diffs `001` to `007` of
+  `$KVADRO_ROOT/demo/app/docs/releases/2026-12-10_index-BUU2_cHg/delta/css/`): `.save-two` (a centred column, line
+  height 1.15), `.save-rate` (12 px, weight 500, opacity 0.75), `.narrow-step` (a column with 28 px gaps, 8 px top
+  padding), `.narrow-step section` (no margin), `.narrow-sub` (15 px, line height 1.35, `text-wrap: pretty`),
+  `.fsheet-foot .foot-count.above` (the full row, centred) and `.fsheet-foot .primary.wide` (`flex: 1 1 100%`, centred)
+  (SCR-030).
 
 ## 4. Business rules visible in the client (BR-APP)
 
@@ -3920,6 +4011,9 @@ BR-APP-127, BR-APP-128) the same way (`decisions/2026-12-03-developer-answers.md
 | BR-APP-126 | **The feed radar card's button and a duplicate** (since release `index-B8IA72mi.js`). «Включить радар» / «Настроить радар» of the in-feed card goes through the save phases of BR-APP-114: a tap gives a medium haptic, sets `busy` and calls `enableRadar(filters, 'feed', confirm)`; the button is `disabled` outside `idle`, and a tap while a call runs does nothing (`enablingRef`). With custom filters the call is `subscribe(…, confirm)` (BR-APP-041), which calls `confirm()` after a created or re-enabled radar (the tick holds 900 ms, 250 ms under reduced motion) and returns `true`; with default filters it opens the create-radar sheet and returns nothing. The phase is left as it is only when the call returned exactly `true`; otherwise it goes back to `idle`, unless the card has unmounted. An already active identical radar returns `true` without `confirm()` and shows «Радар по этому поиску уже включён», so the button stays `busy` until the card goes (`inferred`). A `409` whose `detail` is `duplicate` on `POST /api/subscriptions` or `PATCH {active: true}` shows the same toast and counts as a failure (the call returns `false`); any other `409` without `no_chat` stays the limit toast. | `$KVADRO_ROOT/demo/app/src/features/feed/Nudges.jsx:119-195`; `$KVADRO_ROOT/demo/app/src/app/subscriptionActions.js:98-177`; `App.jsx:652-662,947` (at r47); `$KVADRO_ROOT/docs/api.md:91-97,975-981` (r47); parity `feed-radar-custom-phase`, `feed-radar-duplicate`, `feed-radar-limit` |
 | BR-APP-127 | **Reload after a stale chunk** (since release `index-BWBs2Kjq.js`). When Vite's loader fires `vite:preloadError`, the page reloads, if at least 60 s (`STALE_RELOAD_INTERVAL_MS`) have passed since the time kept in `sessionStorage['kv-stale-reload']`; the time is written before the reload, and the event is cancelled. Without `sessionStorage`, when it throws, or within the minute, the error goes on as before. The handler is installed in `main.jsx` right after the global error handlers and before the graphics mode. The contract asks that `index.html` is not cached for long, or the reload brings back the old build. HOMI reloads on a mismatch of Next's `deploymentId` and, for a failed lazy chunk, at most once a minute. | `$KVADRO_ROOT/demo/app/src/lib/staleChunks.js:7-54`; `src/main.jsx:21-24` (at r47); `$KVADRO_ROOT/docs/api.md:1397-1402,1468-1469` (r47); `CHANGELOG.md:5-21` at r47; parity `stale-chunk-reload`, `stale-chunk-throttled`, `stale-chunk-expired` |
 | BR-APP-128 | **PostHog drops «ResizeObserver loop»** (since release `index-BWBs2Kjq.js`). `before_send` returns `null` for a `$exception` event whose message, `$exception_list[0].value` else `$exception_message`, is a string containing `ResizeObserver loop`: it is not sent. Every other event, and every other exception, goes on to the cleaning of the hash and `tgWebAppData`. | `$KVADRO_ROOT/demo/app/src/lib/analytics.js:53-65,187-194` (at r47); `$KVADRO_ROOT/docs/api.md:1403-1405` (r47); `CHANGELOG.md:5-21` at r47 |
+| BR-APP-129 | **Noisy radar** (since release `index-BUU2_cHg.js`). A radar is noisy when `GET /api/feed/flow` for its filters answers `days > 0` and `week / days ≥ 15` (`NOISY_RADAR_PER_DAY`); `days: 0`, no answer and an error are not noisy. A noisy radar is not created at once: «Включить радар» of the feed's radar card and «Включить» of the return banner, with custom filters, first read the flow and open the create-radar sheet directly on the step «Уточним радар» with their `entry` (`feed`, `return`); «Включить» of the follow nudge uses the flow it was shown with and opens the sheet so with `entry: 'prompt'`; the create-radar sheet itself checks on its first «Включить радар» (BR-APP-130). Default filters, the search sheet's «Включить радар», the few-results note and the radar editor are unchanged. | `$KVADRO_ROOT/demo/app/src/features/feed/followNudge.js:245-257`; `App.jsx:208-217,660-675,1141-1153`; `FiltersSheet.jsx:205-225` (at r50); `$KVADRO_ROOT/docs/api.md:652-667,989-993` (r50); parity `narrow-custom`, `narrow-follow`, `follow-nudge-enable` |
+| BR-APP-130 | **The step «Уточним радар»** (since release `index-BUU2_cHg.js`). In the create-radar sheet only. The first «Включить радар» of an opening re-reads the flow with the button `busy` (an error keeps the sheet's last flow); when noisy it shows the step instead of saving, with a light haptic, the body scrolled to the top and `narrow_step_shown`; the step is offered at most once per opening. On the step: a back arrow, the title «Уточним радар», no «Сбросить»; the subtitle with the rate at the step's entry (rounded, shown from one a day, frozen once the filters change); the budget chips «до N» (city presets, else `meta.price_presets`; a chip sets `price_max` and clears `price_min`, a second tap clears it); rooms where they apply; the relax chips of the flow; no count line. The button reads «Включить как есть» while the filters equal those at the step's entry, else «Включить радар»; «Включить как есть» sends `narrow_step_skipped` before the save. The arrow, and Back on a step opened by a tap, return to the full sheet, whose next «Включить радар» saves without a check; a sheet opened on the step is closed whole by Back (LB-APP-092). | `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:87-112,177-225,254-296`; `sheet/NarrowStep.jsx:17-33`; `PriceSection.jsx:27-61` (at r50); `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:186-189` (r50); parity `narrow-setup*`, `narrow-sheet` |
+| BR-APP-131 | **The create-radar footer** (since release `index-BUU2_cHg.js`). In the create-radar sheet the save button spans the width and carries «≈{n} в день» (`alert.day`, the rate rounded and rolled) under its label at one a day or more; the flow line above is then hidden. The count «Сейчас подходит: {n}» stands as a line above the button and is hidden on the step. The label of every sheet's save button sits in a two-line span, which changes nothing for the radar editor. | `$KVADRO_ROOT/demo/app/src/features/filters/sheet/SheetFooter.jsx:32-101`; `FiltersSheet.jsx:333-344`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:314-349` (at r50); `$KVADRO_ROOT/docs/api.md:664-667` (r50); parity `narrow-sheet` |
 
 ## 5. Known legacy bugs (LB-APP, tag `bug`)
 
@@ -4892,6 +4986,41 @@ are proposals.
   `en.js:508` (at r38).
 - **Proposed fix:** drop the key when the `moved` step is built.
 
+#### LB-APP-092 — Back closes the whole create-radar sheet when it opened on the step (`decision`, CONFIRMED)
+
+- **Since:** release `index-BUU2_cHg.js`.
+- **Symptom:** opened directly on «Уточним радар» (`askFirst`, from the feed's radar card, the return banner or the
+  follow nudge), Telegram's Back closes the whole sheet, while the header arrow returns to the full sheet; on a step
+  opened by a tap both return. The step's Back handler is pushed before the sheet's own close, so the close is on top.
+  Legacy's recovery keeps it on purpose, as production does.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:106-112` (at r50);
+  `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:186-189` (r50); parity `narrow-custom-tgback`, `narrow-setup-tgback`.
+- **Proposed fix:** none needed if Back is read as "back to where I tapped"; otherwise make Back follow the arrow.
+  HOMI keeps legacy's behaviour (DEC-131, WP-65).
+
+#### LB-APP-093 — `narrow_step_skipped` goes before the create, and a narrowed create sends no event (`decision`, CONFIRMED)
+
+- **Since:** release `index-BUU2_cHg.js`.
+- **Symptom:** «Включить как есть» sends `narrow_step_skipped` before `POST /api/subscriptions`, so the event also
+  counts creates that then fail, meet the limit or find the radar already on; a create after a chip or rooms sends
+  nothing, so the step's effect is measured only by joining `narrow_step_shown` with the radars created.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:221-224` (at r50);
+  `$KVADRO_ROOT/docs/api.md:1351-1355` (r50); `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:186-189` (r50).
+- **Proposed fix:** send the event after the outcome, or with the outcome as a property. HOMI keeps legacy's
+  behaviour (DEC-132, WP-65).
+
+#### LB-APP-094 — The noisy check runs before the twin check (`decision`, CONFIRMED)
+
+- **Since:** release `index-BUU2_cHg.js`.
+- **Symptom:** the step is decided from the flow before the subscribe flow looks for a radar with the same filters
+  (BR-APP-041), so a sheet whose filters belong to a radar that is already on can offer «Уточним радар», and «Включить
+  как есть» then only shows «Радар по этому поиску уже включён». The feed's card and the return banner are not shown
+  for such a search, so it concerns the sheet of «+» and of the empty radar tab, and the follow nudge (inferred).
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:205-225`; `App.jsx:660-669` (at r50);
+  `$KVADRO_ROOT/docs/api.md:995-997` (r50).
+- **Proposed fix:** look for the twin first and skip the step for an existing radar. HOMI keeps legacy's
+  behaviour (DEC-134, WP-65).
+
 ## 6. Reconstruction guesses and open questions
 
 ### 6.1 `// TODO: inferred from build` spots (4)
@@ -4943,12 +5072,12 @@ guesses (`$KVADRO_ROOT/demo/app/docs/RECOVERY.md:88-95`).
 | Kind | Count | Status |
 | ---- | ----- | ------ |
 | Screens and states (SCR) | 63: 24 `screen`, 14 `sheet`, 11 `overlay`, 2 `modal`, 12 `state` (SCR-046 and SCR-047 since `index-DY_DH7h-.js`, SCR-048 since `index-BnFvC-Ft.js`, SCR-049 to SCR-062 since `index-CBlEKxdL.js`, SCR-063 since `index-CIa0Ldj2.js`) | 63 CONFIRMED in the client (SCR-011 contains 2 inferred style details; for SCR-048 the bot side is UNVERIFIED; the server and bot sides of SCR-049 to SCR-062 are DOCUMENTED_ONLY or UNVERIFIED) |
-| i18n keys | 597 per locale (ru, uz_Latn, en) at the pinned release `index-YX9bFVws.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 16 plural since `index-CIa0Ldj2.js` (15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints), the 597 of the main dictionaries unchanged since `index-YX9bFVws.js` | CONFIRMED |
+| i18n keys | 604 per locale (ru, uz_Latn, en) at the pinned release `index-BUU2_cHg.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) | CONFIRMED |
 | Client storage keys | 13 `kv-*` in localStorage at the pin (8 mirrored to DeviceStorage, 6 restored; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 3 in sessionStorage (`kv-own-focus`, `kv-start-done`, and `kv-stale-reload` since `index-BWBs2Kjq.js`) + 1 dev-only | CONFIRMED |
-| Analytics | 30 journal events (`POST /api/events`) at the pinned release (`owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
-| Business rules (BR-APP) | 128 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
+| Analytics | 32 journal events (`POST /api/events`) at the pinned release (`narrow_step_shown` and `narrow_step_skipped` since `index-BUU2_cHg.js`; 30 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, with `owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
+| Business rules (BR-APP) | 131 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
 | Legacy bugs (LB-APP, `bug`) | 45 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087; 14 from RECOVERY.md §7, 31 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017; partly: 002, 008, 011, 022, 046 | 33 CONFIRMED; 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 2 CONFIRMED with the effect derived from the code, not seen running (085, 087) |
-| Questionable decisions (LB-APP, `decision`) | 46 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90) | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
+| Questionable decisions (LB-APP, `decision`) | 49 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091, and 092 to 094 since `index-BUU2_cHg.js`); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90), 092 (DEC-131), 093 (DEC-132), 094 (DEC-134), each kept as legacy | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
 | `TODO: inferred from build` | 4 (3 in `src`, 1 in `vite.config.js`); the owner files of `index-CBlEKxdL.js` have none | UNVERIFIED |
 | Open questions (Q-APP) | 27 (Q-APP-001 to 022, 026 to 029 and 031 here; Q-APP-023 to 025 and 030 are in `24`) | open |
 | Telegram integration points (TMA) | 48 in `05-telegram-miniapp-audit.md` (43 used, 5 confirmed absences; TMA-048, `shareText`, since `index-YX9bFVws.js`) | CONFIRMED (2 server-side parts DOCUMENTED_ONLY, and the bot side of TMA-034) |
