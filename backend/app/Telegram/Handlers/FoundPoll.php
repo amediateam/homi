@@ -28,12 +28,14 @@ use Illuminate\Support\Facades\Cache;
  *   `found.stopped`, all without buttons; `el` → «Где нашли?» with the seven places. `k1:fp:w:<place>` fills the place
  *   (`FoundSurveyService::where()`, the latest `elsewhere` row) and ends with TXT-BOT-070. «Больше не ищу» pauses
  *   nothing. An answer the poll takes is answered silently; a poll too old to edit gets its reply as a new message.
- * - An answer needs an open poll: `maybeSend()` writes `bot:fp:open:<user>` (the trigger, `p` or `d`, 31 days), an
- *   answer `p`/`d` is taken only while it holds the press's trigger and clears it. Any other `p`/`d` press — an older
- *   poll once a newer one was sent or any poll answered, the other trigger, a forged `k1:fp:p:…` on another message —
- *   is answered like an outdated button (`StaleCallbackHandler`: the alert, that message's keyboard removed) and
- *   stores nothing. A place (`w`) needs no open poll: when the poll could not be edited, «Где нашли?»
- *   came as a new message that has no mark of its own.
+ * - An answer needs the open poll: once the poll is sent (`SendMessage::whenSent()`), `bot:fp:open:<user>` holds its
+ *   trigger and message id (`p:<id>` or `d:<id>`, 31 days); an answer `p`/`d` is taken only on that message with that
+ *   trigger and clears it. A retry of the ledger row that sends the poll again (`bot:fp:sent:<row>`, one hour)
+ *   reopens it only while the row's earlier poll is still the open one — never after it was answered or superseded.
+ *   Any other `p`/`d` press — an older poll (of either trigger) once a newer one was sent or any poll answered, the
+ *   other trigger, a forged `k1:fp:p:…` on another message — is answered like an outdated button
+ *   (`StaleCallbackHandler`: the alert, that message's keyboard removed) and stores nothing. A place (`w`) needs no
+ *   open poll: when the poll could not be edited, «Где нашли?» came as a new message that has no mark of its own.
  * - One answer per poll: the first press removes the buttons, and the marks of the user's polls — one key per user,
  *   `bot:fp:marks:<user>` (message id → `el` while the place is awaited, then `done`; the latest `MARKS_KEPT`, 31 days)
  *   — turn any later press into a silent answer; a lock per user (`bot:fp:lock:<user>`, 30 s) keeps two presses at once
@@ -73,16 +75,31 @@ final readonly class FoundPoll implements CallbackHandler
      *
      * @return list<Reply>
      */
-    public static function maybeSend(User $user, FoundTrigger $trigger, bool $askFound, string $locale): array
+    public static function maybeSend(BotContext $ctx, FoundTrigger $trigger, bool $askFound): array
     {
         if (! $askFound) {
             return [];
         }
 
-        Cache::put(self::openKey($user->id), $trigger === FoundTrigger::Delete ? 'd' : 'p', self::MARK_SECONDS);
-        $text = RadarScreenText::paragraphs(['found.question', 'found.question_hint'], $locale);
+        $userId = $ctx->user->id;
+        $row = $ctx->ledgerRowId;
+        $kind = $trigger === FoundTrigger::Delete ? 'd' : 'p';
+        $text = RadarScreenText::paragraphs(['found.question', 'found.question_hint'], $ctx->locale);
+        $send = new SendMessage($text, FoundPollKeyboard::ask($trigger, $ctx->locale));
 
-        return [new SendMessage($text, FoundPollKeyboard::ask($trigger, $locale))];
+        return [$send->whenSent(static function (int $messageId) use ($userId, $row, $kind): void {
+            if ($row !== null) {
+                $earlier = Cache::get(self::sentKey($row));
+
+                if (is_string($earlier) && Cache::get(self::openKey($userId)) !== $earlier) {
+                    return;
+                }
+
+                Cache::put(self::sentKey($row), $kind.':'.$messageId, self::ROW_SECONDS);
+            }
+
+            Cache::put(self::openKey($userId), $kind.':'.$messageId, self::MARK_SECONDS);
+        })];
     }
 
     public function accepts(BotContext $ctx, CallbackPayload $payload): bool
@@ -149,7 +166,7 @@ final readonly class FoundPoll implements CallbackHandler
             return null;
         }
 
-        if (Cache::get(self::openKey($userId)) !== $kind) {
+        if (Cache::get(self::openKey($userId)) !== $kind.':'.$messageId) {
             return 'stale';
         }
 
@@ -166,10 +183,16 @@ final readonly class FoundPoll implements CallbackHandler
         return 'bot:fp:marks:'.$userId;
     }
 
-    /** The cache key of the user's open poll (its trigger, `p` or `d`); WP-47's erasure forgets it. */
+    /** The cache key of the user's open poll (`<p or d>:<message id>`); WP-47's erasure forgets it. */
     public static function openKey(int $userId): string
     {
         return 'bot:fp:open:'.$userId;
+    }
+
+    /** The poll a ledger row sent (`<p or d>:<message id>`, one hour): a retry that sends it again reopens it only while it is still the open one. */
+    private static function sentKey(int $row): string
+    {
+        return 'bot:fp:sent:'.$row;
     }
 
     /** @return array<int, string> message id => stage */

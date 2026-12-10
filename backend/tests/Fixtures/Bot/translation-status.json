@@ -378,6 +378,9 @@
         "bot.subs.buttons.unhide_all": "draft",
         "bot.subs.buttons.remove_rule": "draft",
         "bot.radar.updated": "draft",
+        "bot.radar.retired.area": "draft",
+        "bot.radar.retired.renovation": "draft",
+        "bot.radar.retired.appliances": "draft",
         "bot.radar.updated_paused": "draft"
     },
     "en": {
@@ -759,6 +762,9 @@
         "bot.subs.buttons.unhide_all": "draft",
         "bot.subs.buttons.remove_rule": "draft",
         "bot.radar.updated": "draft",
+        "bot.radar.retired.area": "draft",
+        "bot.radar.retired.renovation": "draft",
+        "bot.radar.retired.appliances": "draft",
         "bot.radar.updated_paused": "draft"
     }
 }

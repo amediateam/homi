@@ -124,7 +124,7 @@ final readonly class RadarStateActions
         $card = SubsCommand::card($ctx, $current);
 
         return match ($memo['op']) {
-            'ps' => [new Toast(BotText::plain('subs.paused', [], $locale)), $card, ...FoundPoll::maybeSend($ctx->user, FoundTrigger::Pause, ($memo['ask'] ?? false) === true, $locale)],
+            'ps' => [new Toast(BotText::plain('subs.paused', [], $locale)), $card, ...FoundPoll::maybeSend($ctx, FoundTrigger::Pause, ($memo['ask'] ?? false) === true)],
             'on' => $this->resumed($ctx, $current, $card, $memo),
             'dg' => [new Toast(BotText::plain('subs.mode_digest', [], $locale)), $card],
             default => [new Toast(BotText::plain('subs.mode_instant', [], $locale)), $card],

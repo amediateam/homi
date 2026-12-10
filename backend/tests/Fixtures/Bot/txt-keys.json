@@ -428,6 +428,9 @@
         "bot.subs.buttons.unhide_all",
         "bot.subs.buttons.remove_rule",
         "bot.radar.updated",
+        "bot.radar.retired.area",
+        "bot.radar.retired.renovation",
+        "bot.radar.retired.appliances",
         "bot.radar.updated_paused"
     ],
     "handlers": {

@@ -8,6 +8,7 @@ use App\Services\Radar\RadarWriteLimit;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
 use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Rendering\BotText;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\RadarScreens;
@@ -252,6 +253,64 @@ it('drops a stored district the reference data no longer has when the edit opens
     $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
 
     expect(Radar::query()->sole()->filters)->toMatchArray(['districts' => ['chilonzor'], 'rooms_max' => 3]);
+});
+
+it('refuses to save a radar whose sole district or zone left the reference until the area is chosen again (M1)', function (array $filters, string $code): void {
+    WizardReferenceFixture::bind()->drop = [$code];
+    $chat = editScreen($filters);
+    $before = Radar::query()->sole()->filters;
+    $notice = BotText::plain('radar.retired.area', [], 'ru');
+    expect(WizardHarness::lastText($chat))->toContain($notice);
+
+    $chat->press('bot.radar.edit_save')->expectAlert('bot.radar.retired.area')->expectNothing();
+    WizardHarness::then($chat, 'bot.review.edit.rooms', '2–3');
+    $chat->press('bot.radar.edit_save')->expectAlert('bot.radar.retired.area')->expectNothing();
+
+    expect(Radar::query()->sole()->filters)->toBe($before)
+        ->and(WizardHarness::store()->current())->not->toBeNull()
+        ->and(WizardHarness::lastText($chat))->toContain($notice);
+
+    WizardHarness::then($chat, 'bot.review.edit.area', 'Готово (0)');
+    expect(WizardHarness::lastText($chat))->not->toContain($notice);
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+
+    expect(Radar::query()->sole()->filters)->toMatchArray(['districts' => [], 'zones' => [], 'rooms_max' => 3]);
+})->with([
+    'district' => [['districts' => ['mirobod']], 'mirobod'],
+    'zone' => [['zones' => ['center']], 'center'],
+]);
+
+it('refuses to save while a dropped area is only backed out of with Back (M1)', function (): void {
+    WizardReferenceFixture::bind()->drop = ['mirobod'];
+    $chat = editScreen(['districts' => ['mirobod']]);
+    WizardHarness::then($chat, 'bot.review.edit.area', 'bot.buttons.back');
+
+    $chat->press('bot.radar.edit_save')->expectAlert('bot.radar.retired.area')->expectNothing();
+});
+
+it('refuses to save a radar whose sole renovation or appliance left the reference: the bot has no step for it (M1)', function (string $key, string $code): void {
+    WizardReferenceFixture::bind()->drop = [$code];
+    $chat = editScreen([$key => [$code]]);
+    $before = Radar::query()->sole()->filters;
+    expect(WizardHarness::lastText($chat))->toContain(BotText::plain('radar.retired.'.$key, [], 'ru'));
+
+    WizardHarness::then($chat, 'bot.review.edit.rooms', '2–3');
+    $chat->press('bot.radar.edit_save')->expectAlert('bot.radar.retired.'.$key)->expectNothing();
+
+    expect(Radar::query()->sole()->filters)->toBe($before);
+})->with(['renovation' => ['renovation', 'euro'], 'appliance' => ['appliances', 'washer']]);
+
+it('refuses to save when the source returns the city without districts, until the area is answered again (M1)', function (): void {
+    WizardReferenceFixture::bind()->drop = array_column(collect(json_decode((string) file_get_contents(resource_path('fixtures/v1/reference/default.ru.json')), true)['cities'])->firstWhere('code', 'tashkent')['districts'], 'code');
+    $chat = editScreen(['districts' => ['chilonzor', 'mirobod']]);
+    expect(WizardHarness::lastText($chat))->toContain(BotText::plain('radar.retired.area', [], 'ru'));
+
+    $chat->press('bot.radar.edit_save')->expectAlert('bot.radar.retired.area')->expectNothing();
+    expect(Radar::query()->sole()->filters['districts'])->toBe(['chilonzor', 'mirobod']);
+
+    WizardHarness::then($chat, 'bot.review.edit.area', 'Готово (0)');
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+    expect(Radar::query()->sole()->filters['districts'])->toBe([]);
 });
 
 it('answers the outdated alert and shows the list when the radar was deleted during the edit', function (): void {

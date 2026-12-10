@@ -494,8 +494,10 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
     and nothing written. Erasure clears it with the other `USER_LIMITERS`.
 - **Registry.** `command('subs')` / `callback('sb')` → `SubsCommand` with the radar mark; `callback('fp')` →
   `FoundPoll` without it; `subs` left `bot.interim_commands` (`docs/infrastructure/telegram-webhook.md`).
-- **Poll.** An answer `p`/`d` is taken only while the user's open poll of that trigger exists (`bot:fp:open:<user>`,
-  set by `maybeSend()`, cleared by the answer), so a forged answer on any other message stores nothing; a place (`w`)
+- **Poll.** An answer `p`/`d` is taken only on the user's open poll — its trigger and message id
+  (`bot:fp:open:<user>` = `<p or d>:<message id>`, written through `SendMessage::whenSent()` once the poll is sent,
+  cleared by the answer; L1). A retried row that sends the poll again reopens it only while that row's earlier poll is
+  still the open one (`bot:fp:sent:<row>`, one hour; L2), so a forged answer on any other message stores nothing; a place (`w`)
   needs no open poll, since a «Где нашли?» sent as a new message has no mark. The marks of a user's polls live in one
   key, `bot:fp:marks:<user>` (message id → stage, the newest 20, 31 days), under one lock per user. Any other `p`/`d`
   press — an older poll once a newer one was sent or any poll answered, the other trigger, a forged answer — gets the
@@ -506,8 +508,13 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
 - **Reference drift.** When the edit opens, codes the reference data no longer has (a district or zone of the
   city, a renovation of the deal, an appliance) are left out of the seed
   (`SearchFiltersNormaliser::withoutRetiredCodes()`), so the edit's presses normalise and a save stores the radar
-  without them; the edit screen's summary shows them gone. A city that left the reference data is not handled: every
-  press still answers «Форма устарела».
+  without them; the edit screen's summary shows them gone. An edit never widens a radar silently (M1, decided by the
+  lead, 2026-12-10): when a list loses every code — the sole district or zone, or the source returns the city without
+  districts (`area`), the sole renovation, the sole appliance — the edit screen shows the notice
+  `radar.retired.<area, renovation or appliances>` (new keys, uz/en drafts) and the save is refused with it until the
+  area step is answered again (Back does not count). Renovation and appliances have no step in the bot: such a radar
+  is changed in the Mini App. A list that only got shorter is saved without the retired codes, as before. A city that
+  left the reference data is not handled: every press still answers «Форма устарела».
 - **Privacy.** Telescope hides `bot:sb:` and `bot:fp:` cache keys; erasure (WP-47) forgets `bot:fp:marks:<id>`,
   `bot:fp:open:<id>` and `bot:sb:latest:<id>:<radar>` of each of the user's radars.
 - **Transcripts.** `subs`, `radar-card`, `found-poll`, `radar-edit` (ru).
@@ -577,6 +584,15 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
 10. **Side effects the lead's fixes accept.**
    - One open poll per user: a press on an older unanswered poll, once a newer poll was sent or any poll answered,
      gets the outdated alert and loses its keyboard (the lead, 2026-12-10).
-   - The retired-code drop: when the dropped code was the radar's only district or zone, any edit save widens the
-     radar to the whole city; the edit screen shows it.
+   - The retired-code drop no longer widens a radar (M1): an emptied list blocks the save behind its notice.
 11. **Two mutations survive**, listed as known test gaps in "As built (part A)".
+12. **Recorded after the narrow re-review (the lead, 2026-12-10).**
+   - L3: the `bot:sb:latest:<user>:<radar>` keys of radars deleted before an erasure are not forgotten by it; they
+     expire within an hour.
+   - L4: the bot counts conservatively — a retry of `tp` and of the operations without a row memo counts again, the
+     count is taken before the radar lookup, and a slow-down refusal is not memoised.
+   - I1's remaining race, behind `bot.dev033`: `RadarHideRuleService::addFromListing()` (WP-53's «Скрыть похожие»)
+     takes no user lock, so a rule it adds can interleave with `removeOne()`'s check for the last rule and its
+     `hidden_count` reset (the reset may run with the new rule present, or be skipped).
+   - `removeOne()` and `unhide()` wait at most 3 s for the user's lock outside PostgreSQL; the bot does not catch the
+     `LockTimeoutException`, so the press fails and the ledger job retries it.

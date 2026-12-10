@@ -46,7 +46,11 @@ final class EditScreenStep implements Step
     {
         $locale = $run->locale;
         $tenant = $state->tenant === null ? null : Tenant::tryFrom($state->tenant);
-        $lines = [BotText::get('radar.edit_title', [], $locale), implode("\n", RadarSummaryRenderer::rows($state->filters(), $locale, $run->reference, $tenant))];
+        $lines = [
+            BotText::get('radar.edit_title', [], $locale),
+            implode("\n", RadarSummaryRenderer::rows($state->filters(), $locale, $run->reference, $tenant)),
+            ...array_map(static fn (string $notice) => BotText::get('radar.retired.'.$notice, [], $locale), $state->retired),
+        ];
         $keyboard = InlineKeyboard::make()->maxPerRow(2);
 
         foreach ($run->graph->shown($state) as $step) {

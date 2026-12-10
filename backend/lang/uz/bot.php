@@ -286,6 +286,12 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'twin_exists' => 'Bunday radar allaqachon yoqilgan',
         'open' => '📡 Radarni ochish',
         'edit_save' => '✅ Saqlash',
+        // WP-55 (M1): a code of the radar that left the reference data.
+        'retired' => [
+            'area' => '⚠️ Bu radardagi tuman endi qoʻllab-quvvatlanmaydi — tumanni qaytadan tanlang, keyin saqlang.',
+            'renovation' => '⚠️ Bu radardagi taʼmir endi qoʻllab-quvvatlanmaydi — radarni ilovada oʻzgartiring.',
+            'appliances' => '⚠️ Bu radardagi maishiy texnika endi qoʻllab-quvvatlanmaydi — radarni ilovada oʻzgartiring.',
+        ],
         'updated' => '✅ Radar oʻzgartirildi',
         'updated_paused' => '✅ Oʻzgarishlar saqlandi',
         'title' => [

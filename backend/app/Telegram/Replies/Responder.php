@@ -36,7 +36,8 @@ use LogicException;
  * - a sticker without an asset is skipped without a call; a refused sticker is skipped with one warning per sticker and
  *   day, and its cached `file_id` is dropped; the next reply still goes;
  * - a `SendMessage::forConversation()` writes the sent message's id into the conversation it starts, while that
- *   conversation is still the current one;
+ *   conversation is still the current one; a `SendMessage::whenSent()` callback gets the sent message's id, only when
+ *   the message was sent in this run;
  * - any other failure is thrown, so the job retries. The replies done are counted per ledger row
  *   (`bot:replies:<row id>`, one hour, like the limit verdict), together with the id of each message sent, so a retry
  *   sends only those after the failed one; an answer skipped this way still counts as given, and a skipped
@@ -86,6 +87,10 @@ final readonly class Responder
                 ChatUnreachable::dispatch($ctx->user->id);
 
                 return;
+            }
+
+            if ($reply instanceof SendMessage && $reply->sent !== null && $messageId !== null) {
+                ($reply->sent)($messageId);
             }
 
             if ($counter !== null) {

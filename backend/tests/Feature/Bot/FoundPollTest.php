@@ -3,14 +3,17 @@
 use App\Enums\Personal\FoundAnswerType;
 use App\Enums\Personal\FoundTrigger;
 use App\Models\FoundAnswer;
+use App\Models\TelegramUpdate;
 use App\Services\Radar\FoundAskPolicy;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Handlers\FoundPoll;
+use App\Telegram\Updates\UpdateRouter;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\RadarScreens;
 use Tests\Support\Bot\WizardHarness;
 use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-55 step 4, feature test 5: the poll «Нашли жильё?» (BOT-069 … BOT-071, BR-BOT-067, BR-BOT-070, BR-BOT-071). Its
@@ -191,19 +194,77 @@ it('answers a press on an older poll, once the newer was answered, as outdated: 
     expect(FoundAnswer::query()->sole()->answer)->toBe(FoundAnswerType::Searching);
 });
 
+it('answers the older of two polls with the same trigger as outdated: the alert, its keyboard removed, no row (L1)', function (): void {
+    $chat = pollAfterPause();
+    Cache::forget(FoundAskPolicy::key(RadarScreens::user()));
+    $chat->pressOn(0, 'bot.subs.buttons.resume');
+    WizardHarness::skip($chat);
+    $chat->pressOn(0, 'bot.subs.buttons.pause')->expectToast('bot.subs.paused')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'))
+        ->expectNew(['parts' => ['bot.found.question', 'bot.found.question_hint']], POLL_KEYBOARD);
+
+    $chat->pressOn(1, 'bot.found.answers.stopped')->expectAlert('TXT-BOT-039')->expectKeyboardRemoved()->expectNothing();
+    expect(FoundAnswer::query()->count())->toBe(0);
+
+    $chat->pressOn(2, 'bot.found.answers.searching')->expectSilent()->expectEdit('bot.found.searching', []);
+    expect(FoundAnswer::query()->sole()->answer)->toBe(FoundAnswerType::Searching);
+});
+
+it('does not reopen an answered poll when its pausing row is retried and sends the poll again (L2)', function (): void {
+    $radar = RadarScreens::radar(RadarScreens::user());
+    $api = FakeBotApi::install();
+    $factory = new UpdateFactory;
+    $pause = $factory->callback(CallbackCodec::encode('sb', $radar->id, 'ps'), 5);
+    $row = (new TelegramUpdate)->forceFill(['id' => 900, 'update_id' => $pause['update_id']]);
+    app(UpdateRouter::class)->process($pause, $row);
+    $poll = $api->result(2)['message_id'];
+
+    $answer = $factory->callback(CallbackCodec::encode('fp', 'p', 'se'), $poll);
+    app(UpdateRouter::class)->process($answer, (new TelegramUpdate)->forceFill(['id' => 901, 'update_id' => $answer['update_id']]));
+    expect(FoundAnswer::query()->count())->toBe(1);
+
+    Cache::forget('bot:replies:900');
+    app(UpdateRouter::class)->process($pause, $row);
+    $resent = $api->result(count($api->calls()) - 1)['message_id'];
+    expect($api->calls()[count($api->calls()) - 1][0])->toBe('sendMessage')
+        ->and(Cache::get(FoundPoll::openKey(RadarScreens::user()->id)))->toBeNull();
+
+    $again = $factory->callback(CallbackCodec::encode('fp', 'p', 'st'), $resent);
+    app(UpdateRouter::class)->process($again, (new TelegramUpdate)->forceFill(['id' => 902, 'update_id' => $again['update_id']]));
+
+    expect(FoundAnswer::query()->count())->toBe(1)
+        ->and(collect($api->calls())->last()[0])->toBe('editMessageReplyMarkup');
+});
+
+it('reopens the poll of a retried row that was never answered, on the message sent again', function (): void {
+    $radar = RadarScreens::radar(RadarScreens::user());
+    $api = FakeBotApi::install();
+    $factory = new UpdateFactory;
+    $pause = $factory->callback(CallbackCodec::encode('sb', $radar->id, 'ps'), 5);
+    $row = (new TelegramUpdate)->forceFill(['id' => 900, 'update_id' => $pause['update_id']]);
+    app(UpdateRouter::class)->process($pause, $row);
+    Cache::forget('bot:replies:900');
+    app(UpdateRouter::class)->process($pause, $row);
+    $resent = $api->result(count($api->calls()) - 1)['message_id'];
+
+    $answer = $factory->callback(CallbackCodec::encode('fp', 'p', 'se'), $resent);
+    app(UpdateRouter::class)->process($answer, (new TelegramUpdate)->forceFill(['id' => 901, 'update_id' => $answer['update_id']]));
+
+    expect(FoundAnswer::query()->sole()->answer)->toBe(FoundAnswerType::Searching);
+});
+
 it('takes no answer of the other trigger while a pause poll is open', function (): void {
     $chat = pollAfterPause();
 
     $chat->pressData(CallbackCodec::encode('fp', 'd', 'hm'))->expectAlert('TXT-BOT-039')->expectKeyboardRemoved()->expectNothing();
 
     expect(FoundAnswer::query()->count())->toBe(0)
-        ->and(Cache::get(FoundPoll::openKey(RadarScreens::user()->id)))->toBe('p');
+        ->and(Cache::get(FoundPoll::openKey(RadarScreens::user()->id)))->toStartWith('p:');
 });
 
 it('keeps the poll marks in one key per user, and closes the open poll on the answer', function (): void {
     $chat = pollAfterPause();
     $user = RadarScreens::user()->id;
-    expect(Cache::get(FoundPoll::openKey($user)))->toBe('p');
+    expect(Cache::get(FoundPoll::openKey($user)))->toStartWith('p:');
 
     $chat->press('bot.found.answers.elsewhere')->expectSilent()->expectEdit(['parts' => ['bot.found.where', 'bot.found.where_hint']]);
 

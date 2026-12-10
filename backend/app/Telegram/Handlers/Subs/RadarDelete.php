@@ -80,7 +80,7 @@ final readonly class RadarDelete
         return [
             new Toast(BotText::plain('subs.deleted', [], $ctx->locale)),
             SubsCommand::list($ctx, edit: true),
-            ...FoundPoll::maybeSend($ctx->user, FoundTrigger::Delete, ($memo['ask'] ?? false) === true, $ctx->locale),
+            ...FoundPoll::maybeSend($ctx, FoundTrigger::Delete, ($memo['ask'] ?? false) === true),
         ];
     }
 

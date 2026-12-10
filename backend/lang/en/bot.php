@@ -285,6 +285,12 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'twin_exists' => 'This radar is already on',
         'open' => '📡 Open the radar',
         'edit_save' => '✅ Save',
+        // WP-55 (M1): a code of the radar that left the reference data.
+        'retired' => [
+            'area' => '⚠️ This radar’s district is no longer supported — choose the district again, then save.',
+            'renovation' => '⚠️ This radar’s renovation is no longer supported — change the radar in the app.',
+            'appliances' => '⚠️ This radar’s appliances are no longer supported — change the radar in the app.',
+        ],
         'updated' => '✅ Radar changed',
         'updated_paused' => '✅ Changes saved',
         'title' => [

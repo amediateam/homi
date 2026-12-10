@@ -45,7 +45,10 @@ use Throwable;
  *   branch answered); the pressed card becomes the edit screen (`EditScreenStep`), silently. A retry of the row gets the
  *   same conversation back. Codes the reference data no longer has (a district, zone, renovation or appliance;
  *   `SearchFiltersNormaliser::withoutRetiredCodes()`) are left out of the seed, so the edit's presses normalise and a
- *   save stores the radar without them; the edit screen's summary shows the radar as it will be saved.
+ *   save stores the radar without them; the edit screen's summary shows the radar as it will be saved. An edit never
+ *   widens a radar silently (M1): when a list loses every code (`WizardState::$retired`), the edit screen carries the
+ *   notice `radar.retired.<area, renovation or appliances>` and the save is refused with it until the area step is
+ *   answered again; renovation and appliances have no step in the bot, so such a radar is changed in the Mini App.
  * - `save()`: called by `SaveRadar` inside its lock and its per-row memo for a `WizardEdit`. The radar is found through
  *   the actor's relation again; the draft goes through the normaliser once more with the wizard's tenant (SEC-REQ-017),
  *   the saved message is drawn from those normalised filters — the ones stored — and they replace the radar's filters
@@ -70,17 +73,20 @@ final readonly class RadarEdit
     {
         $wizard = app(Wizard::class);
 
+        $stored = $radar->searchFilters()->toArray();
+
         try {
-            $filters = SearchFilters::fromNormalised($this->normaliser->withoutRetiredCodes($radar->searchFilters()->toArray()));
+            $kept = $this->normaliser->withoutRetiredCodes($stored);
         } catch (SourceUnavailable) {
             return [new Toast(BotText::plain('common.source_unavailable', [], $ctx->locale))];
         }
 
-        $state = WizardState::seeded($filters, 'edit_radar', EditScreenStep::KEY, []);
+        $state = WizardState::seeded(SearchFilters::fromNormalised($kept), 'edit_radar', EditScreenStep::KEY, []);
         $state->answered = array_map(static fn ($step): string => $step->key(), $wizard->graph()->shown($state));
         $state->step = EditScreenStep::KEY;
         $state->row = $ctx->ledgerRowId;
         $state->outcome = 'e';
+        $state->retired = self::retired($stored, $kept);
 
         $conversation = $ctx->conversation()->begin(ConversationKind::WizardEdit, $ctx->messageId, $state->toData(), editRadar: $radar->id);
         $conversation->step ??= EditScreenStep::KEY;
@@ -98,6 +104,27 @@ final readonly class RadarEdit
         $ctx->conversation()->update($conversation);
 
         return [new SilentAnswer, new EditMessage($message->text, $message->keyboard, $conversation->messageId ?? $ctx->messageId)];
+    }
+
+    /**
+     * What the edit lost to the reference data (M1): `area` when every district or every zone of the radar is gone,
+     * `renovation` or `appliances` when all of those are; a list that only got shorter is not listed.
+     *
+     * @param  array<string, mixed>  $stored
+     * @param  array<string, mixed>  $kept
+     * @return list<string>
+     */
+    private static function retired(array $stored, array $kept): array
+    {
+        $retired = [];
+
+        foreach (['districts' => 'area', 'zones' => 'area', 'renovation' => 'renovation', 'appliances' => 'appliances'] as $key => $notice) {
+            if (is_array($stored[$key] ?? null) && $stored[$key] !== [] && ($kept[$key] ?? null) === []) {
+                $retired[] = $notice;
+            }
+        }
+
+        return array_values(array_unique($retired));
     }
 
     /**

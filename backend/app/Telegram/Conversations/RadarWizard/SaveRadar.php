@@ -72,7 +72,8 @@ use Throwable;
  * mark, but its write is `RadarEdit::save()` (`RadarService::update()`) and its replies `RadarEdit::replies()`, tagged
  * `edit` in the memo so a retry rebuilds them — no sticker, no tip, no count of a new radar. A refused edit (a twin,
  * the switch, a failure) keeps the edit screen; an edit of a radar deleted meanwhile ends the conversation like a save.
- * The save of a new radar and the edit save count against the radar-write bucket the bot shares with the API
+ * An edit whose seed lost every code of a list to the reference data (`WizardState::$retired`, M1) is refused with
+ * its notice, before any count. The save of a new radar and the edit save count against the radar-write bucket the bot shares with the API
  * (`RadarWriteLimit`, SEC-REQ-027): over it the toast `common.slow_down`, kept for its row like any refusal, and
  * nothing is written.
  */
@@ -162,6 +163,10 @@ final readonly class SaveRadar
     private function edited(WizardRun $run, Conversation $conversation, WizardState $state): array
     {
         $ctx = $run->ctx;
+
+        if ($state->retired !== []) {
+            return self::refuse($ctx, $conversation->sid, ['alert', 'radar.retired.'.$state->retired[0], ''], $run->locale);
+        }
 
         if (! RadarWriteLimit::attempt($ctx->user)) {
             return self::refuse($ctx, $conversation->sid, ['toast', 'common.slow_down', ''], $run->locale);
