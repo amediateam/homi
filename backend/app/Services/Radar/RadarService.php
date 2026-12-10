@@ -289,6 +289,21 @@ final readonly class RadarService
         });
     }
 
+    /**
+     * Removes one hide rule of the radar (WP-55, DEV-033: the bot's rule list behind `bot.dev033`): the switch and the
+     * owner first, then under the user's lock on the radar as stored (`RadarHideRuleService::removeOne()`, which resets
+     * `hidden_count` with the last rule). False when the rule was gone already or is not this radar's. Never checks the
+     * chat, never limited, announces nothing.
+     */
+    public function removeHideRule(User $user, Radar $radar, int $ruleId): bool
+    {
+        $this->ensureEnabled();
+        $this->ensureOwned($user, $radar);
+
+        /** @var bool */
+        return $this->locked($user, fn (): bool => $this->hideRules->removeOne($user, $this->stored($user, $radar), $ruleId));
+    }
+
     /** Deletes the radar with its hide rules; works while radars are switched off, so nothing is left behind. */
     public function delete(User $user, Radar $radar): void
     {

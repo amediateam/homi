@@ -3,7 +3,10 @@
 use App\Enums\Personal\FoundAnswerType;
 use App\Enums\Personal\FoundTrigger;
 use App\Models\FoundAnswer;
+use App\Services\Radar\FoundAskPolicy;
 use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Handlers\FoundPoll;
+use Illuminate\Support\Facades\Cache;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\RadarScreens;
 use Tests\Support\Bot\WizardHarness;
@@ -154,13 +157,62 @@ it('does not ask twice in a day: the second pause of the day sends no poll', fun
 it('takes a press as the presser\'s own answer: another user does not answer the poll of the first', function (): void {
     $chat = pollAfterPause();
 
-    $chat->as('B')->pressData(CallbackCodec::encode('fp', 'p', 'hm'));
-    WizardHarness::skip($chat);
-    expect(FoundAnswer::query()->sole()->user_id)->toBe(RadarScreens::user('B')->id);
+    $chat->as('B')->pressData(CallbackCodec::encode('fp', 'p', 'hm'))->expectAlert('TXT-BOT-039')->expectKeyboardRemoved()->expectNothing();
+    expect(FoundAnswer::query()->count())->toBe(0);
 
     $chat->as('A')->pressData(CallbackCodec::encode('fp', 'p', 'st'))->expectSilent()->expectEdit('bot.found.stopped', []);
 
-    expect(FoundAnswer::query()->where('user_id', RadarScreens::user()->id)->sole()->answer)->toBe(FoundAnswerType::Stopped);
+    expect(FoundAnswer::query()->sole())->user_id->toBe(RadarScreens::user()->id)->answer->toBe(FoundAnswerType::Stopped);
+});
+
+it('answers a forged answer on a message that is no poll as outdated, removes its keyboard and stores nothing', function (string $data): void {
+    RadarScreens::radar(RadarScreens::user());
+    $chat = conversation();
+    $chat->send('/subs')->expectNew(RadarScreens::list(1));
+
+    $chat->pressData($data)->expectAlert('TXT-BOT-039')->expectKeyboardRemoved()->expectNothing();
+
+    expect(FoundAnswer::query()->count())->toBe(0);
+})->with(['pause trigger' => ['k1:fp:p:hm'], 'delete trigger' => ['k1:fp:d:st'], 'elsewhere' => ['k1:fp:p:el']]);
+
+it('answers a press on an older poll, once the newer was answered, as outdated: the alert, its keyboard removed, no row', function (): void {
+    $chat = pollAfterPause();
+    Cache::forget(FoundAskPolicy::key(RadarScreens::user()));
+    $chat->pressOn(0, 'bot.subs.buttons.resume');
+    WizardHarness::skip($chat);
+    $chat->pressOn(0, 'bot.subs.buttons.pause')->expectToast('bot.subs.paused')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'))
+        ->expectNew(['parts' => ['bot.found.question', 'bot.found.question_hint']], POLL_KEYBOARD);
+
+    $chat->pressOn(2, 'bot.found.answers.searching')->expectSilent()->expectEdit('bot.found.searching', []);
+    expect(FoundAnswer::query()->count())->toBe(1);
+
+    $chat->pressOn(1, 'bot.found.answers.stopped')->expectAlert('TXT-BOT-039')->expectKeyboardRemoved()->expectNothing();
+
+    expect(FoundAnswer::query()->sole()->answer)->toBe(FoundAnswerType::Searching);
+});
+
+it('takes no answer of the other trigger while a pause poll is open', function (): void {
+    $chat = pollAfterPause();
+
+    $chat->pressData(CallbackCodec::encode('fp', 'd', 'hm'))->expectAlert('TXT-BOT-039')->expectKeyboardRemoved()->expectNothing();
+
+    expect(FoundAnswer::query()->count())->toBe(0)
+        ->and(Cache::get(FoundPoll::openKey(RadarScreens::user()->id)))->toBe('p');
+});
+
+it('keeps the poll marks in one key per user, and closes the open poll on the answer', function (): void {
+    $chat = pollAfterPause();
+    $user = RadarScreens::user()->id;
+    expect(Cache::get(FoundPoll::openKey($user)))->toBe('p');
+
+    $chat->press('bot.found.answers.elsewhere')->expectSilent()->expectEdit(['parts' => ['bot.found.where', 'bot.found.where_hint']]);
+
+    expect(Cache::get(FoundPoll::openKey($user)))->toBeNull()
+        ->and(array_values(Cache::get(FoundPoll::marksKey($user))))->toBe(['el']);
+
+    $chat->press('bot.found.where_options.olx')->expectSilent()->expectEdit('TXT-BOT-070', []);
+
+    expect(array_values(Cache::get(FoundPoll::marksKey($user))))->toBe(['done']);
 });
 
 it('sends the reply as a new message when the poll can no longer be edited', function (): void {

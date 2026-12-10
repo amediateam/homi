@@ -472,6 +472,56 @@ free-text lines also need a provider configured by the team (DEC-55).
 - [ ] Tests of this package are green; `make ci-backend` is green; the security review of the gateway is recorded in
       the PR.
 
+## As built (part A)
+
+Steps 1–9, built in two builder rounds, then a security review, a specification review and one fix round.
+
+- **Decided by the lead, 2026-12-10.**
+  - **D1.** After an edit save the message keeps `📡 Радар` · `➕ Новый радар`, as after a create. An active radar
+    with no new matches gets TXT-BOT-034 without the count paragraph. DEV-033's flow: `ra` asks, `ray` clears, the
+    cancel returns to the rule list (`hr`).
+  - **D2.** A budget edit below a stored `price_min` (a Mini App radar; the wizard has no step for it) drops that
+    `price_min` — the user's pick wins, and the normaliser never swaps the range (`WizardRun::change()`). The saved
+    message is drawn from the normalised filters that are stored, not from the draft. A deal change clears
+    `price_min` with the budget (`DealStep`, a gap inherited from WP-54).
+  - **D3.** SEC-REQ-027 is implemented: one per-user radar-write bucket of 30 a minute for the API and the bot
+    (`App\Services\Radar\RadarWriteLimit`, the key of the API's `v1-radars` limiter, `md5('v1-radars'.'user:<id>')`).
+    The bot counts its writes only: pause, resume, mode, clearing the hidden rules (`ra` with `bot.dev033` off,
+    `ray`), removing a rule (`rr`), the delete confirmation (`dly`) and the edit save; never `op`, `dl`, `dln`, `hr`
+    or the list. A retried row (its `RadarRowMemo`) is not counted again. Follow-up decision of the lead, 2026-12-10:
+    the wizard's create save and the first-radar tip's mode choice (`tp`, WP-54) and a stored «Скрыть похожие» rule
+    (WP-53, counted once its radar is named; the submenu presses are not) count too. Over the limit: the toast `common.slow_down`
+    and nothing written. Erasure clears it with the other `USER_LIMITERS`.
+- **Registry.** `command('subs')` / `callback('sb')` → `SubsCommand` with the radar mark; `callback('fp')` →
+  `FoundPoll` without it; `subs` left `bot.interim_commands` (`docs/infrastructure/telegram-webhook.md`).
+- **Poll.** An answer `p`/`d` is taken only while the user's open poll of that trigger exists (`bot:fp:open:<user>`,
+  set by `maybeSend()`, cleared by the answer), so a forged answer on any other message stores nothing; a place (`w`)
+  needs no open poll, since a «Где нашли?» sent as a new message has no mark. The marks of a user's polls live in one
+  key, `bot:fp:marks:<user>` (message id → stage, the newest 20, 31 days), under one lock per user. Any other `p`/`d`
+  press — an older poll once a newer one was sent or any poll answered, the other trigger, a forged answer — gets the
+  outdated alert and loses that message's keyboard, storing nothing (decided by the lead, 2026-12-10).
+- **Hidden rules.** `rr` goes through `RadarService::removeHideRule()`, under the user's lock like `unhide()`;
+  `RadarHideRuleService::removeOne()` resets `hidden_count` to 0 with the last rule. A rule id of another radar or
+  another user deletes nothing.
+- **Reference drift.** When the edit opens, codes the reference data no longer has (a district or zone of the
+  city, a renovation of the deal, an appliance) are left out of the seed
+  (`SearchFiltersNormaliser::withoutRetiredCodes()`), so the edit's presses normalise and a save stores the radar
+  without them; the edit screen's summary shows them gone. A city that left the reference data is not handled: every
+  press still answers «Форма устарела».
+- **Privacy.** Telescope hides `bot:sb:` and `bot:fp:` cache keys; erasure (WP-47) forgets `bot:fp:marks:<id>`,
+  `bot:fp:open:<id>` and `bot:sb:latest:<id>:<radar>` of each of the user's radars.
+- **Transcripts.** `subs`, `radar-card`, `found-poll`, `radar-edit` (ru).
+- **Tests.** Mutations of the fix round, each red: the `price_min` drop, the deal's clear, the bot's limit check,
+  the views counted, the edit save's limit, the shared key, the two erasure lines, the open-poll gate, the
+  `hidden_count` reset, `removeHideRule()` without the lock, the retired-code drop, the Telescope pattern. Drawing
+  the saved rows from the draft instead of the stored filters survives: after the min drop the draft is already
+  normalised, so the two agree in every reachable case.
+- **Known test gaps.**
+  - Drawing the saved rows from the draft instead of the stored filters is not caught by any test (equivalent today:
+    the draft is normalised by every change and carries the tenant).
+  - The handler calling `RadarHideRuleService::removeOne()` directly, outside `RadarService::removeHideRule()` and its
+    lock, is not caught by a bot test; the lock is proven only in `RadarServiceTest`.
+
 ## Handoff
 
 1. **Step 1's names, against "What comes from where"** (part A):
@@ -481,8 +531,9 @@ free-text lines also need a provider configured by the team (DEC-55).
      bot passes the wizard's locale and currency.
    - «Показать скрытое» calls `RadarService::unhide(User, Radar)`, which holds the user's lock and calls
      `RadarHideRuleService::clearAll(User, Radar)`. `clearAll` takes the user too.
-   - `RadarHideRuleService::removeOne(User, Radar, int $ruleId): bool` takes the user, like `clearAll`, and leaves
-     `hidden_count` as it is.
+   - `RadarHideRuleService::removeOne(User, Radar, int $ruleId): bool` takes the user, like `clearAll`, and resets
+     `hidden_count` to 0 with the last rule; the bot calls it through `RadarService::removeHideRule()`, which holds the
+     user's lock.
    - `setMode()` returns the `Radar`, not a `RadarMutation`.
    - `FoundPoll::maybeSend()` also takes the locale.
    - A wizard `Step` takes the `WizardRun` (WP-54).
@@ -500,7 +551,32 @@ free-text lines also need a provider configured by the team (DEC-55).
 5. **Edit save.** It runs inside `SaveRadar`'s lock, row memo and "saved" mark, and its memo is tagged `edit`.
    - The saved message of an active radar is TXT-BOT-034 with the count of listings not sent before. When there are
      none, the count paragraph is left out: «пока нет» would be untrue after matches that were already sent.
-   - Its keyboard is `📡 Радар` · `➕ Новый радар`, as after a create. Legacy's keyboard was not observed.
+   - Its keyboard is `📡 Радар` · `➕ Новый радар`, as after a create (D1, decided by the lead, 2026-12-10). Legacy's
+     keyboard was not observed.
    - A paused radar gets `radar.updated_paused` with the paused status line.
 6. **DEV-030, DEV-031 and DEV-033 are built behind their flags, off.** Their tests are `todo`. `dev028` (free text) is
    left to part B.
+7. **The switch closes the bot's delete.** `sb` carries the radar mark, as the specification registers it, so while
+   `RADAR_CREATION_ENABLED` is off every `sb` press, the delete included, answers «скоро». A radar is then deleted
+   only through `DELETE /api/v1/radars/{id}`, which the switch does not guard (DEC-51).
+8. **The two limits of a press.** Every bot press also counts against the bot's own interactive limit
+   (`bot.limits.interactive_per_minute`, 30 a minute), so in the bot alone a user rarely reaches the radar-write
+   limit; it matters when the Mini App and the bot write in the same minute. The D3 tests raise the interactive
+   limit to see the radar bucket alone.
+   - The create save, the tip's mode choice and «Скрыть похожие» count too (the lead, 2026-12-10).
+   - Accepted by the lead: the check runs before the radar lookup, so a forged or foreign key spends the presser's own
+     bucket (so do a second `dly`, a write the service then refuses, and `rr`/`ray` with `bot.dev033` off); a refused
+     or crashed row is not memoised, so its retry counts again.
+   - Accepted by the lead, unchanged here: `PATCH /settings` and `POST /settings/card-sample` already share the
+     `v1-radars` bucket, so the Mini App's settings writes use the bot's radar-write budget too.
+   - Erasure needed no new line: the key is `v1-radars` of `USER_LIMITERS`; the erasure test pins it.
+9. **Known issue, not fixed: a city that left the reference data.** The retired-code drop covers codes within a
+   city only. A radar whose city is gone answers «Форма устарела» on every edit press. Proposed fix: open the edit
+   with the radar's city replaced by the default city and `districts`/`zones` cleared, and say so on the edit
+   screen; it needs copy and a product decision.
+10. **Side effects the lead's fixes accept.**
+   - One open poll per user: a press on an older unanswered poll, once a newer poll was sent or any poll answered,
+     gets the outdated alert and loses its keyboard (the lead, 2026-12-10).
+   - The retired-code drop: when the dropped code was the radar's only district or zone, any edit save widens the
+     radar to the whole city; the edit screen shows it.
+11. **Two mutations survive**, listed as known test gaps in "As built (part A)".

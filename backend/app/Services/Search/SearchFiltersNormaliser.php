@@ -445,6 +445,34 @@ final class SearchFiltersNormaliser
         return Config::array("filters.limits.{$name}");
     }
 
+    /**
+     * The raw filters without the codes the reference data no longer has — a district or zone of the city, a renovation
+     * of the deal, an appliance — so a radar stored before a code left the reference data normalises again (WP-55: the
+     * bot's edit of a saved radar; every press of the edit normalises the draft). Every other key is left as it is.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    public function withoutRetiredCodes(array $raw): array
+    {
+        $city = is_string($raw['city'] ?? null) ? $this->cityByCode($raw['city']) : null;
+        $deal = is_string($raw['deal'] ?? null) ? $raw['deal'] : null;
+        $known = [
+            'districts' => $city === null ? null : self::codesOf($city->districts),
+            'zones' => $city === null ? null : self::codesOf($city->zones),
+            'renovation' => $deal === null ? null : self::codesOf($this->reference()->renovations[$deal] ?? []),
+            'appliances' => self::codesOf($this->reference()->appliances),
+        ];
+
+        foreach ($known as $key => $codes) {
+            if ($codes !== null && is_array($raw[$key] ?? null)) {
+                $raw[$key] = array_values(array_filter($raw[$key], static fn (mixed $code): bool => in_array($code, $codes, true)));
+            }
+        }
+
+        return $raw;
+    }
+
     private function reference(): ReferenceData
     {
         $context = SourceContext::system();

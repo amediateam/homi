@@ -5,7 +5,6 @@ namespace App\Telegram\Handlers\Subs;
 use App\Exceptions\Radar\RadarsDisabled;
 use App\Models\Radar;
 use App\Models\RadarHideRule;
-use App\Services\Radar\RadarHideRuleService;
 use App\Services\Radar\RadarService;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Handlers\StaleCallbackHandler;
@@ -31,7 +30,7 @@ use Illuminate\Support\Facades\Config;
  *   card again — without the `🙈` line and the button. A second press (an old card) answers the same: nothing is left
  *   to clear.
  * - DEV-033 (`bot.dev033` on, LB-BOT-024): the card's button reads `🙈 Скрытое (N)` and opens the rule list (`hr`,
- *   `HiddenRulesKeyboard`); `✖ <rule>` (`rr:<rule>`) removes that rule (`RadarHideRuleService::removeOne()`, toast
+ *   `HiddenRulesKeyboard`); `✖ <rule>` (`rr:<rule>`) removes that rule (`RadarService::removeHideRule()` under the user's lock, toast
  *   `subs.rule_removed`) and shows the list again, or the card once none is left; `ra` asks first
  *   (`subs.unhide_all_confirm`, `ConfirmKeyboard`), `ray` clears them all, the cancel goes back to the list.
  *
@@ -40,7 +39,7 @@ use Illuminate\Support\Facades\Config;
  */
 final readonly class RadarHiddenRules
 {
-    public function __construct(private RadarService $radars, private RadarHideRuleService $rules) {}
+    public function __construct(private RadarService $radars) {}
 
     /** @return list<Reply> */
     public function handle(BotContext $ctx, Radar $radar, string $op, ?string $rule = null): array
@@ -72,7 +71,7 @@ final readonly class RadarHiddenRules
     /** @return list<Reply> */
     private function removeOne(BotContext $ctx, Radar $radar, int $ruleId): array
     {
-        $this->rules->removeOne($ctx->user, $radar, $ruleId);
+        $this->radars->removeHideRule($ctx->user, $radar, $ruleId);
 
         return [new Toast(BotText::plain('subs.rule_removed', [], $ctx->locale)), $this->list($ctx, $radar)];
     }

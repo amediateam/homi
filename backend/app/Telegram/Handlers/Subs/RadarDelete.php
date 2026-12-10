@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * - `dl`: the card becomes `Удалить радар «<название>»?` with `🗑 Да, удалить` (style `danger`) · `✖️ Отмена`;
  *   silent. `dln`: the card again, the radar intact; silent.
- * - `dly`: `RadarService::delete()` (never refused by the radar switch of DEC-51, never limited), the toast
+ * - `dly`: `RadarService::delete()` (the service itself is never refused by the radar switch of DEC-51), the toast
  *   TXT-BOT-067, the message becomes the list or the empty state, then — only after a delete that happened and when
  *   `FoundAskPolicy::shouldAsk('delete')` says yes — the poll «Нашли жильё?» with the trigger `delete`.
  * - A second confirm (a double tap, an old copy) finds no radar — `SubsCommand` passes null for a key the actor has no
@@ -33,6 +33,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   asked. A radar deleted between the lookup and the write (`ModelNotFoundException`) answers the same.
  * - Decided once per ledger row (`RadarRowMemo`): a retry of the deleting row — the radar already gone — answers the
  *   toast, the list and the poll it decided, and asks the policy nothing.
+ * - The switch: `sb` carries the radar mark of the router (as the specification registers it), so while
+ *   `RADAR_CREATION_ENABLED` is off every `sb` press — the delete included — answers «скоро» and reaches no handler;
+ *   a radar is then deleted only through the API (`DELETE /api/v1/radars/{id}`, which the switch does not guard).
+ * - The confirmation counts against the radar-write bucket shared with the API (`RadarWriteLimit`, SEC-REQ-027);
+ *   `dl` and `dln` are views and are not counted.
  */
 final readonly class RadarDelete
 {

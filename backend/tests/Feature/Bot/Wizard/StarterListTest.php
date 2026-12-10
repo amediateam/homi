@@ -14,6 +14,7 @@ use App\Services\Delivery\DeliveryLedger;
 use App\Services\Listings\ListingPointer;
 use App\Services\Radar\RadarCreateContext;
 use App\Services\Radar\RadarService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Data\FlowEstimate;
@@ -24,6 +25,7 @@ use App\Telegram\Rendering\BotText;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\Bot\CardFixtures;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\WizardHarness;
@@ -181,6 +183,26 @@ it('ends the tip with «Подборкой»: the radar in digest mode and the u
         ->expectEdit(['parts' => ['bot.tip.body', ['bot.tip.digest_chosen', ['times' => '09:00, 19:00']]]], []);
 
     expect(Radar::query()->sole()->mode)->toBe(RadarMode::Digest);
+});
+
+it('refuses the tip\'s mode choice as the 31st radar write of a minute: the slow-down toast, the mode and the tip unchanged', function (): void {
+    starterSource(0);
+    $chat = starterSave();
+    $radar = Radar::query()->sole();
+    $key = RadarWriteLimit::key($radar->user_id);
+    RateLimiter::clear($key);
+    foreach (range(1, 30) as $ignored) {
+        RateLimiter::hit($key, 60);
+    }
+
+    $chat->press('bot.tip.button_digest')->expectToast('bot.common.slow_down')->expectNothing();
+
+    expect($radar->refresh()->mode)->toBe(RadarMode::Instant)
+        ->and(RateLimiter::attempts($key))->toBe(30);
+
+    RateLimiter::clear($key);
+    $chat->press('bot.tip.button_digest')->expectSilent();
+    expect($radar->refresh()->mode)->toBe(RadarMode::Digest);
 });
 
 it('answers a tip of a radar that is gone as outdated', function (): void {

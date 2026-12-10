@@ -6,6 +6,7 @@ use App\Enums\Radar\HideRuleKind;
 use App\Exceptions\Radar\RadarsDisabled;
 use App\Models\Radar;
 use App\Services\Radar\RadarHideRuleService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Keyboards\ListingCardKeyboard;
@@ -39,7 +40,9 @@ use Illuminate\Support\Facades\Log;
  *   `card.hide.which_radar` and the `RadarChoice` keyboard (titles `RadarTitle`); a radar → the rule through
  *   `RadarHideRuleService::addFromListing()` of WP-45, which reads the target from `listing_refs` (never from callback
  *   data, SEC-REQ-011) and is idempotent; stored → TXT-BOT-052; nothing to store (no target filed) → silent. The card
- *   keyboard comes back in each final case. A stored outcome is kept with the ledger row (`CardRowMemo`).
+ *   keyboard comes back in each final case. A stored outcome is kept with the ledger row (`CardRowMemo`). Storing a
+ *   rule is a radar write (`RadarWriteLimit`, SEC-REQ-027, WP-55), counted once its radar is named: over the bucket
+ *   the toast `common.slow_down`, no rule, the submenu kept; the submenu's own presses are not counted.
  *
  * `bot.hide_rules.scope` = `user` (DEV-034) is not built: WP-45 has no user-wide rules.
  */
@@ -92,6 +95,10 @@ final readonly class HideSimilar implements CardOperation
                     new Toast(BotText::plain('card.hide.which_radar', [], $locale)),
                     new EditKeyboard(ListingCardKeyboard::radarChoice($card, self::opOf($kind), RadarTitle::many($target->radars, $locale))),
                 ];
+            }
+
+            if ($target instanceof Radar && ! RadarWriteLimit::attempt($ctx->user)) {
+                return [new Toast(BotText::plain('common.slow_down', [], $locale))];
             }
 
             $outcome = $target instanceof Radar ? $this->store($ctx, $card, $kind, $target) : 'no_radar';

@@ -3,7 +3,6 @@
 namespace App\Telegram\Handlers\Subs;
 
 use App\Enums\Telegram\ConversationKind;
-use App\Enums\Tenant;
 use App\Exceptions\Radar\RadarDuplicate;
 use App\Exceptions\Radar\RadarsDisabled;
 use App\Exceptions\Sources\SourceUnavailable;
@@ -11,6 +10,8 @@ use App\Jobs\Telegram\SendStarterList;
 use App\Models\Radar;
 use App\Services\Radar\RadarService;
 use App\Services\Search\FilterRejected;
+use App\Services\Search\SearchFilters;
+use App\Services\Search\SearchFiltersNormaliser;
 use App\Support\Telegram\BotRadarWrite;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Conversations\Conversation;
@@ -42,11 +43,13 @@ use Throwable;
  *   the buttons of an older edit or wizard are outdated) with the radar as `editRadar`, seeded with all 25 keys of its
  *   filters and its tenant (`WizardState::seeded()`, mode `edit_radar`, `returnTo = edit_screen`, every step of the
  *   branch answered); the pressed card becomes the edit screen (`EditScreenStep`), silently. A retry of the row gets the
- *   same conversation back.
+ *   same conversation back. Codes the reference data no longer has (a district, zone, renovation or appliance;
+ *   `SearchFiltersNormaliser::withoutRetiredCodes()`) are left out of the seed, so the edit's presses normalise and a
+ *   save stores the radar without them; the edit screen's summary shows the radar as it will be saved.
  * - `save()`: called by `SaveRadar` inside its lock and its per-row memo for a `WizardEdit`. The radar is found through
- *   the actor's relation again; the draft goes through the normaliser once more with the wizard's tenant (SEC-REQ-017)
- *   and replaces the radar's filters with `RadarService::update()` inside `BotRadarWrite::run()` (`PUT` keeps `active`).
- *   It answers a memo `SaveRadar` keeps for the row and turns into replies with `replies()`:
+ *   the actor's relation again; the draft goes through the normaliser once more with the wizard's tenant (SEC-REQ-017),
+ *   the saved message is drawn from those normalised filters — the ones stored — and they replace the radar's filters
+ *   with `RadarService::update()` inside `BotRadarWrite::run()` (`PUT` keeps `active`). It answers a memo `SaveRadar` keeps for the row and turns into replies with `replies()`:
  *   - saved: toast TXT-BOT-075; an active radar's message becomes TXT-BOT-034 (`✅ Радар включён`, the summary, the
  *     count of listings not sent before, left out at none) as legacy; a paused radar, which stays paused, gets `radar.updated_paused` with
  *     the paused status line (Q-BOT-030); with `bot.dev031` on every save is titled `radar.updated` with the real status
@@ -60,13 +63,19 @@ use Throwable;
  */
 final readonly class RadarEdit
 {
-    public function __construct(private RadarService $radars) {}
+    public function __construct(private RadarService $radars, private SearchFiltersNormaliser $normaliser) {}
 
     /** @return list<Reply> */
     public function begin(BotContext $ctx, Radar $radar): array
     {
         $wizard = app(Wizard::class);
-        $filters = $radar->searchFilters();
+
+        try {
+            $filters = SearchFilters::fromNormalised($this->normaliser->withoutRetiredCodes($radar->searchFilters()->toArray()));
+        } catch (SourceUnavailable) {
+            return [new Toast(BotText::plain('common.source_unavailable', [], $ctx->locale))];
+        }
+
         $state = WizardState::seeded($filters, 'edit_radar', EditScreenStep::KEY, []);
         $state->answered = array_map(static fn ($step): string => $step->key(), $wizard->graph()->shown($state));
         $state->step = EditScreenStep::KEY;
@@ -110,9 +119,8 @@ final readonly class RadarEdit
             return [...$base, 'gone' => true];
         }
 
-        $tenant = $state->tenant === null ? null : Tenant::tryFrom($state->tenant);
-        $rows = RadarSummaryRenderer::rows($state->filters(), $run->locale, $run->reference, $tenant);
         $filters = $run->normalise([...$state->filters()->toArray(), 'tenant' => $state->tenant]);
+        $rows = RadarSummaryRenderer::rows($filters, $run->locale, $run->reference);
 
         try {
             $mutation = BotRadarWrite::run(fn () => $this->radars->update($ctx->user, $radar, $filters, null, $run->locale, $run->context->currency ?? null));

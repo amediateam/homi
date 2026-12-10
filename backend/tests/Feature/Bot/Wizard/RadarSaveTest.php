@@ -12,6 +12,7 @@ use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Radar\RadarCreateContext;
 use App\Services\Radar\RadarService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Data\FlowEstimate;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\WizardHarness;
@@ -122,6 +124,30 @@ it('says nothing matches yet when the starter is empty, and sends no list', func
         ->expectSticker('radar_saved');
 
     Queue::assertPushed(SendStarterList::class, static fn (SendStarterList $job): bool => $job->numbers === [] && $job->withTip);
+});
+
+function fillRadarWrites(int $userId): void
+{
+    foreach (range(1, 30) as $ignored) {
+        RateLimiter::hit(RadarWriteLimit::key($userId), 60);
+    }
+}
+
+it('refuses the save of a new radar as the 31st radar write of a minute: the slow-down toast, no radar; the next minute saves', function (): void {
+    saveSource(3);
+    $chat = saveReview();
+    fillRadarWrites(WizardHarness::userId());
+
+    $chat->press('bot.review.save')->expectToast('bot.common.slow_down')->expectNothing();
+
+    expect(Radar::query()->count())->toBe(0)
+        ->and(RateLimiter::attempts(RadarWriteLimit::key(WizardHarness::userId())))->toBe(30);
+
+    RateLimiter::clear(RadarWriteLimit::key(WizardHarness::userId()));
+    $chat->press('bot.review.save')->expectToast('bot.toasts.saved');
+
+    expect(Radar::query()->count())->toBe(1)
+        ->and(RateLimiter::attempts(RadarWriteLimit::key(WizardHarness::userId())))->toBe(1);
 });
 
 it('creates one radar and edits once for two presses of save', function (): void {

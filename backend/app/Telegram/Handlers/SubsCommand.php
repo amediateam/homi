@@ -4,6 +4,7 @@ namespace App\Telegram\Handlers;
 
 use App\Models\Radar;
 use App\Services\Identity\SettingsService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Sources\SourceContext;
 use App\Services\Telegram\WizardReference;
 use App\Telegram\Callbacks\CallbackCodec;
@@ -13,9 +14,11 @@ use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Subs\RadarDelete;
 use App\Telegram\Handlers\Subs\RadarEdit;
 use App\Telegram\Handlers\Subs\RadarHiddenRules;
+use App\Telegram\Handlers\Subs\RadarRowMemo;
 use App\Telegram\Handlers\Subs\RadarStateActions;
 use App\Telegram\Keyboards\RadarCardKeyboard;
 use App\Telegram\Keyboards\RadarListKeyboard;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\RadarCardRenderer;
 use App\Telegram\Rendering\RadarScreenText;
 use App\Telegram\Rendering\RadarTitle;
@@ -23,6 +26,7 @@ use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\Reply;
 use App\Telegram\Replies\SendMessage;
 use App\Telegram\Replies\SilentAnswer;
+use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use Illuminate\Support\Facades\Config;
 
@@ -37,6 +41,9 @@ use Illuminate\Support\Facades\Config;
  * the actor's relation: a radar that is gone or of another user is an outdated button (SEC-REQ-014) — except the
  * delete confirmation, whose second press answers like the first (`RadarDelete`). Every view is drawn from the server
  * state at press time; the list is in creation order and counts the active radars against `radar.max`.
+ *
+ * Every write counts against the per-user radar-write bucket it shares with the API (`RadarWriteLimit`, SEC-REQ-027):
+ * over it the press answers the toast `common.slow_down` and writes nothing.
  */
 final readonly class SubsCommand implements CallbackHandler, CommandHandler
 {
@@ -85,6 +92,10 @@ final readonly class SubsCommand implements CallbackHandler, CommandHandler
             return [new SilentAnswer, self::list($ctx, edit: true)];
         }
 
+        if ($this->writes($op) && RadarRowMemo::get($ctx) === null && ! RadarWriteLimit::attempt($ctx->user)) {
+            return [new Toast(BotText::plain('common.slow_down', [], $ctx->locale))];
+        }
+
         $radar = $ctx->user->radars()->find($key);
 
         if ($op === 'dly') {
@@ -102,6 +113,16 @@ final readonly class SubsCommand implements CallbackHandler, CommandHandler
             'dl', 'dln' => app(RadarDelete::class)->handle($ctx, $radar, $op),
             default => app(RadarEdit::class)->begin($ctx, $radar),
         };
+    }
+
+    /**
+     * Whether the operation writes (SEC-REQ-027, `RadarWriteLimit`): pause, resume, mode, clearing the hidden rules (with
+     * `bot.dev033` on `ra` only asks; `ray` clears), removing a rule, the delete confirmation. A retry of a decided row
+     * (its `RadarRowMemo`) is not counted again.
+     */
+    private function writes(string $op): bool
+    {
+        return in_array($op, ['ps', 'on', 'dg', 'in', 'ray', 'rr', 'dly'], true) || ($op === 'ra' && Config::get('bot.dev033') !== true);
     }
 
     /**

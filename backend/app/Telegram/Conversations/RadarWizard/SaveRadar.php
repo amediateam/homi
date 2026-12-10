@@ -13,6 +13,7 @@ use App\Models\Radar;
 use App\Services\Radar\RadarCreateContext;
 use App\Services\Radar\RadarMutation;
 use App\Services\Radar\RadarService;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Radar\Starter;
 use App\Services\Radar\StarterSelector;
 use App\Services\Search\FilterRejected;
@@ -69,8 +70,11 @@ use Throwable;
  *
  * WP-55: the save of a `WizardEdit` (the edit screen of a saved radar) runs inside the same lock, row memo and "saved"
  * mark, but its write is `RadarEdit::save()` (`RadarService::update()`) and its replies `RadarEdit::replies()`, tagged
- * `edit` in the memo so a retry rebuilds them — no sticker, no tip, no count of a new radar. A refused edit (a twin, the
- * switch, a failure) keeps the edit screen; an edit of a radar deleted meanwhile ends the conversation like a save.
+ * `edit` in the memo so a retry rebuilds them — no sticker, no tip, no count of a new radar. A refused edit (a twin,
+ * the switch, a failure) keeps the edit screen; an edit of a radar deleted meanwhile ends the conversation like a save.
+ * The save of a new radar and the edit save count against the radar-write bucket the bot shares with the API
+ * (`RadarWriteLimit`, SEC-REQ-027): over it the toast `common.slow_down`, kept for its row like any refusal, and
+ * nothing is written.
  */
 final readonly class SaveRadar
 {
@@ -158,6 +162,11 @@ final readonly class SaveRadar
     private function edited(WizardRun $run, Conversation $conversation, WizardState $state): array
     {
         $ctx = $run->ctx;
+
+        if (! RadarWriteLimit::attempt($ctx->user)) {
+            return self::refuse($ctx, $conversation->sid, ['toast', 'common.slow_down', ''], $run->locale);
+        }
+
         $memo = $this->editor->save($run, $conversation, $state);
 
         if (is_array($memo['refused'] ?? null)) {
@@ -196,6 +205,10 @@ final readonly class SaveRadar
     private function write(WizardRun $run, Conversation $conversation, WizardState $state): array
     {
         $ctx = $run->ctx;
+
+        if (! RadarWriteLimit::attempt($ctx->user)) {
+            return self::refuse($ctx, $conversation->sid, ['toast', 'common.slow_down', ''], $run->locale);
+        }
         $tenant = $state->tenant === null ? null : Tenant::tryFrom($state->tenant);
         $rows = RadarSummaryRenderer::rows($state->filters(), $run->locale, $run->reference, $tenant);
         $filters = $run->normalise([...$state->filters()->toArray(), 'tenant' => $state->tenant]);
@@ -317,7 +330,7 @@ final readonly class SaveRadar
     private static function refusal(array $refused, string $locale): Reply
     {
         $key = is_string($refused[1] ?? null) ? $refused[1] : 'common.error';
-        $text = BotText::plain($key, $key === 'common.error' || $key === 'radar.soon' ? [] : ['n' => is_string($refused[2] ?? null) ? $refused[2] : ''], $locale);
+        $text = BotText::plain($key, in_array($key, ['common.error', 'radar.soon', 'common.slow_down'], true) ? [] : ['n' => is_string($refused[2] ?? null) ? $refused[2] : ''], $locale);
 
         return ($refused[0] ?? null) === 'alert' ? new Alert($text) : new Toast($text);
     }

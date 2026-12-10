@@ -42,7 +42,7 @@ final class RadarRowMemo
             return false;
         }
 
-        $key = 'bot:sb:latest:'.$ctx->user->id.':'.$radarId;
+        $key = self::latestKey($ctx->user->id, $radarId);
         $latest = Cache::get($key);
 
         if (is_int($latest) && $latest > $ctx->ledgerRowId) {
@@ -52,6 +52,12 @@ final class RadarRowMemo
         Cache::put($key, $ctx->ledgerRowId, self::ROW_SECONDS);
 
         return false;
+    }
+
+    /** The cache key of the latest ledger row that pressed on the user's radar; WP-47's erasure forgets it. */
+    public static function latestKey(int $userId, string $radarId): string
+    {
+        return 'bot:sb:latest:'.$userId.':'.$radarId;
     }
 
     private static function key(BotContext $ctx): string

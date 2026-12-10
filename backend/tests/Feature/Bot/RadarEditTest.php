@@ -4,12 +4,15 @@ use App\Enums\Delivery\DeliveryOrigin;
 use App\Enums\Telegram\ConversationKind;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
+use App\Services\Radar\RadarWriteLimit;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
 use App\Telegram\Callbacks\CallbackCodec;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\RadarScreens;
 use Tests\Support\Bot\WizardHarness;
+use Tests\Support\Bot\WizardReferenceFixture;
 use Tests\Support\FakeListingSource;
 
 /*
@@ -171,6 +174,84 @@ it('keeps the keys the wizard cannot show after a budget edit (a Mini App radar)
     expect($after['price_max'])->not->toBe($before['price_max'])
         ->and(array_diff_key($after, ['price_max' => true]))->toBe(array_diff_key($before, ['price_max' => true]))
         ->and(json_encode($after['polygon']))->toBe(json_encode($before['polygon']));
+});
+
+it('drops a hidden price_min above the new maximum: the pick wins, no swap, and the message shows what is stored (D2)', function (): void {
+    $chat = editScreen(['price_min' => 700, 'price_max' => 800]);
+    WizardHarness::then($chat, 'bot.review.edit.budget', 'bot.wizard.budget.own_amount');
+    $chat->send('300');
+    WizardHarness::skip($chat);
+
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075')
+        ->expectEdit(['parts' => ['bot.radar.saved', '🏠 Аренда · квартира', '📍 Ташкент целиком', '💰 до $300/мес', '👤 все объявления']], [['bot.radar.open_list', 'bot.buttons.new_radar']]);
+
+    $filters = Radar::query()->sole()->filters;
+    expect($filters['price_max'])->toBe(300)
+        ->and($filters['price_min'] ?? null)->toBeNull();
+});
+
+it('keeps every other hidden key byte-equal when the new maximum drops the price_min (D2)', function (): void {
+    $polygon = [[41.30, 69.20], [41.35, 69.25], [41.32, 69.31]];
+    $chat = editScreen(['price_min' => 700, 'renovation' => ['euro'], 'polygon' => $polygon, 'posted_days' => 7, 'furnished' => true, 'area_min' => 40, 'floor_not_first' => true]);
+    $before = Radar::query()->sole()->filters;
+    WizardHarness::then($chat, 'bot.review.edit.budget', 'bot.wizard.budget.own_amount');
+    $chat->send('300');
+    WizardHarness::skip($chat);
+
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+    WizardHarness::skip($chat);
+
+    $after = Radar::query()->sole()->filters;
+    $other = ['price_min' => true, 'price_max' => true];
+    expect($after['price_max'])->toBe(300)
+        ->and($after['price_min'] ?? null)->toBeNull()
+        ->and(json_encode(array_diff_key($after, $other)))->toBe(json_encode(array_diff_key($before, $other)));
+});
+
+it('keeps the tenant in the saved message and the stored filters of an edit that does not touch it', function (): void {
+    $chat = editScreen(['tenant' => 'family', 'rooms_min' => 2, 'rooms_max' => 2]);
+    WizardHarness::then($chat, 'bot.review.edit.rooms', '2–3');
+
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+    $text = WizardHarness::lastText($chat);
+
+    expect($text)->toContain('👥 для семьи')
+        ->and(Radar::query()->sole()->filters)->toMatchArray(['tenant' => 'family', 'rooms_max' => 3]);
+});
+
+it('clears the hidden price_min with the budget when the deal changes (rent → sale)', function (): void {
+    $chat = editScreen(['price_min' => 700]);
+    WizardHarness::then($chat, 'bot.review.edit.deal', 'bot.wizard.deal.sale');
+
+    expect(WizardHarness::filters())->toMatchArray(['deal' => 'sale', 'price_min' => null, 'price_max' => null]);
+});
+
+it('refuses an edit save over the radar-write limit with the slow-down toast, keeps the screen and writes nothing', function (): void {
+    $chat = editScreen(['rooms_min' => 2, 'rooms_max' => 2]);
+    WizardHarness::then($chat, 'bot.review.edit.rooms', '2–3');
+    $key = RadarWriteLimit::key(RadarScreens::user()->id);
+    foreach (range(1, 30) as $ignored) {
+        RateLimiter::hit($key, 60);
+    }
+
+    $chat->press('bot.radar.edit_save')->expectToast('bot.common.slow_down')->expectNothing();
+
+    expect(Radar::query()->sole()->filters['rooms_max'])->toBe(2)
+        ->and(WizardHarness::store()->current())->not->toBeNull();
+
+    RateLimiter::clear($key);
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+    expect(Radar::query()->sole()->filters['rooms_max'])->toBe(3);
+});
+
+it('drops a stored district the reference data no longer has when the edit opens, so a press works and the save stores it dropped', function (): void {
+    WizardReferenceFixture::bind()->drop = ['mirobod'];
+    $chat = editScreen(['districts' => ['chilonzor', 'mirobod'], 'rooms_min' => 2, 'rooms_max' => 2]);
+
+    WizardHarness::then($chat, 'bot.review.edit.rooms', '2–3');
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+
+    expect(Radar::query()->sole()->filters)->toMatchArray(['districts' => ['chilonzor'], 'rooms_max' => 3]);
 });
 
 it('answers the outdated alert and shows the list when the radar was deleted during the edit', function (): void {

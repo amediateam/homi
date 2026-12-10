@@ -199,6 +199,44 @@ it('keeps the number buttons of the deleted radar\'s starter list opening cards'
         ->and(BotListingMessage::query()->sole()->only(['origin', 'listing_number']))->toBe(['origin' => CardOrigin::Starter, 'listing_number' => 100001]);
 });
 
+it('removes one rule at a time with bot.dev033 on in the test, and resets hidden_count with the last rule', function (): void {
+    config(['bot.dev033' => true]);
+    $radar = RadarScreens::radar(RadarScreens::user());
+    RadarScreens::rule($radar, HideRuleKind::Channel, 'kvartiry_tashkent');
+    RadarScreens::rule($radar, HideRuleKind::District, 'yunusobod');
+    $radar->forceFill(['hidden_count' => 7])->save();
+    [$first, $second] = $radar->hideRules()->orderBy('id')->pluck('id')->all();
+    $chat = radarCardOf();
+
+    $chat->pressData(CallbackCodec::encode('sb', $radar->id, 'rr', CallbackCodec::toBase36($first)))->expectToast('bot.subs.rule_removed');
+    WizardHarness::skip($chat);
+    expect($radar->hideRules()->pluck('id')->all())->toBe([$second])
+        ->and($radar->fresh()->hidden_count)->toBe(7);
+
+    $chat->pressData(CallbackCodec::encode('sb', $radar->id, 'rr', CallbackCodec::toBase36($second)))->expectToast('bot.subs.rule_removed')
+        ->expectEdit(RadarScreens::card(), RadarScreens::CARD_KEYBOARD);
+    expect($radar->hideRules()->count())->toBe(0)
+        ->and($radar->fresh()->hidden_count)->toBe(0);
+});
+
+it('removes nothing for a rule id of another radar or another user (bot.dev033 on in the test)', function (): void {
+    config(['bot.dev033' => true]);
+    $radar = RadarScreens::radar(RadarScreens::user());
+    RadarScreens::rule($radar, HideRuleKind::Channel, 'kvartiry_tashkent');
+    $mine = RadarScreens::radar(RadarScreens::user(), ['price_max' => 600], daysAgo: 0);
+    RadarScreens::rule($mine, HideRuleKind::Channel, 'arenda_uz');
+    $foreign = RadarScreens::radar(RadarScreens::user('B'), ['price_max' => 999]);
+    RadarScreens::rule($foreign, HideRuleKind::Channel, 'kvartiry_tashkent');
+    $chat = radarCardOf(active: 2);
+
+    foreach ([$mine, $foreign] as $owner) {
+        $chat->pressData(CallbackCodec::encode('sb', $radar->id, 'rr', CallbackCodec::toBase36((int) $owner->hideRules()->value('id'))));
+        WizardHarness::skip($chat);
+    }
+
+    expect(RadarHideRule::query()->count())->toBe(3);
+});
+
 it('lists the rules with ✖ buttons and removes one at a time (DEV-033)')->todo('DEV-033 is not approved; bot.dev033 stays off');
 
 it('asks before «Показать всё скрытое» and clears every rule on yes (DEV-033)')->todo('DEV-033 is not approved; bot.dev033 stays off');

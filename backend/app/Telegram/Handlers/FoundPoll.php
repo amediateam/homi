@@ -27,12 +27,19 @@ use Illuminate\Support\Facades\Cache;
  *   of WP-13: `homi`, not legacy's `kvadro`) and edits the poll: `hm` → TXT-BOT-070, `se` → `found.searching`, `st` →
  *   `found.stopped`, all without buttons; `el` → «Где нашли?» with the seven places. `k1:fp:w:<place>` fills the place
  *   (`FoundSurveyService::where()`, the latest `elsewhere` row) and ends with TXT-BOT-070. «Больше не ищу» pauses
- *   nothing. Every press is answered silently; a poll too old to edit gets its reply as a new message.
- * - One answer per poll: the first press removes the buttons, and a mark per poll message and actor
- *   (`bot:fp:mark:<user>:<message>`: `el` while the place is awaited, then `done`) turns any later press into a silent
- *   answer; a lock on the same message (`bot:fp:lock:…`, 30 s) keeps two presses at once from both storing. The keys
- *   hold the internal user id (a private chat's id is the user's Telegram id). The actor is always the presser: a press
- *   stores his own answer, never another user's.
+ *   nothing. An answer the poll takes is answered silently; a poll too old to edit gets its reply as a new message.
+ * - An answer needs an open poll: `maybeSend()` writes `bot:fp:open:<user>` (the trigger, `p` or `d`, 31 days), an
+ *   answer `p`/`d` is taken only while it holds the press's trigger and clears it. Any other `p`/`d` press — an older
+ *   poll once a newer one was sent or any poll answered, the other trigger, a forged `k1:fp:p:…` on another message —
+ *   is answered like an outdated button (`StaleCallbackHandler`: the alert, that message's keyboard removed) and
+ *   stores nothing. A place (`w`) needs no open poll: when the poll could not be edited, «Где нашли?»
+ *   came as a new message that has no mark of its own.
+ * - One answer per poll: the first press removes the buttons, and the marks of the user's polls — one key per user,
+ *   `bot:fp:marks:<user>` (message id → `el` while the place is awaited, then `done`; the latest `MARKS_KEPT`, 31 days)
+ *   — turn any later press into a silent answer; a lock per user (`bot:fp:lock:<user>`, 30 s) keeps two presses at once
+ *   from both storing. The keys hold the internal user id (a private chat's id is the user's Telegram id), and the
+ *   erasure of WP-47 forgets them (`marksKey()`, `openKey()`). The actor is always the presser: a press stores his own
+ *   answer, never another user's.
  * - Once per ledger row: the stage a row decided is kept with it (`bot:fp:row:<row>`), so a retry answers the same
  *   replies and stores nothing more.
  *
@@ -46,6 +53,9 @@ final readonly class FoundPoll implements CallbackHandler
     private const int ROW_SECONDS = 3600;
 
     private const int LOCK_SECONDS = 30;
+
+    /** How many poll marks of a user are kept (the newest). */
+    private const int MARKS_KEPT = 20;
 
     /** @var array<string, FoundAnswerType> */
     private const array ANSWERS = ['hm' => FoundAnswerType::Homi, 'el' => FoundAnswerType::Elsewhere, 'se' => FoundAnswerType::Searching, 'st' => FoundAnswerType::Stopped];
@@ -69,6 +79,7 @@ final readonly class FoundPoll implements CallbackHandler
             return [];
         }
 
+        Cache::put(self::openKey($user->id), $trigger === FoundTrigger::Delete ? 'd' : 'p', self::MARK_SECONDS);
         $text = RadarScreenText::paragraphs(['found.question', 'found.question_hint'], $locale);
 
         return [new SendMessage($text, FoundPollKeyboard::ask($trigger, $locale))];
@@ -90,15 +101,14 @@ final readonly class FoundPoll implements CallbackHandler
             return self::replies($decided, $ctx->locale);
         }
 
-        $poll = $ctx->user->id.':'.$ctx->messageId;
-        $lock = Cache::lock('bot:fp:lock:'.$poll, self::LOCK_SECONDS);
+        $lock = Cache::lock('bot:fp:lock:'.$ctx->user->id, self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return [new SilentAnswer];
         }
 
         try {
-            $stage = $this->decide($ctx, $poll, $payload->args[0], $payload->args[1]);
+            $stage = $this->decide($ctx, (int) $ctx->messageId, $payload->args[0], $payload->args[1]);
         } finally {
             $lock->release();
         }
@@ -114,11 +124,15 @@ final readonly class FoundPoll implements CallbackHandler
         return self::replies($stage, $ctx->locale);
     }
 
-    /** Stores the answer of a press the poll still takes; the stage of its reply, or null for a press it no longer takes. */
-    private function decide(BotContext $ctx, string $poll, string $kind, string $code): ?string
+    /**
+     * Stores the answer of a press the poll still takes; the stage of its reply, `stale` for an answer without the open
+     * poll of its trigger, or null for a press on a poll already answered.
+     */
+    private function decide(BotContext $ctx, int $messageId, string $kind, string $code): ?string
     {
-        $markKey = 'bot:fp:mark:'.$poll;
-        $mark = Cache::get($markKey);
+        $userId = $ctx->user->id;
+        $marks = self::marks($userId);
+        $mark = $marks[$messageId] ?? null;
 
         if ($kind === 'w') {
             if ($mark === 'done') {
@@ -126,7 +140,7 @@ final readonly class FoundPoll implements CallbackHandler
             }
 
             $this->survey->where($ctx->user, self::PLACES[$code]);
-            Cache::put($markKey, 'done', self::MARK_SECONDS);
+            self::mark($userId, $marks, $messageId, 'done');
 
             return 'thanks';
         }
@@ -135,15 +149,52 @@ final readonly class FoundPoll implements CallbackHandler
             return null;
         }
 
+        if (Cache::get(self::openKey($userId)) !== $kind) {
+            return 'stale';
+        }
+
         $this->survey->answer($ctx->user, self::ANSWERS[$code], $kind === 'd' ? FoundTrigger::Delete : FoundTrigger::Pause);
-        Cache::put($markKey, $code === 'el' ? 'el' : 'done', self::MARK_SECONDS);
+        Cache::forget(self::openKey($userId));
+        self::mark($userId, $marks, $messageId, $code === 'el' ? 'el' : 'done');
 
         return $code === 'el' ? 'where' : $code;
+    }
+
+    /** The cache key of the user's poll marks (message id → stage); WP-47's erasure forgets it. */
+    public static function marksKey(int $userId): string
+    {
+        return 'bot:fp:marks:'.$userId;
+    }
+
+    /** The cache key of the user's open poll (its trigger, `p` or `d`); WP-47's erasure forgets it. */
+    public static function openKey(int $userId): string
+    {
+        return 'bot:fp:open:'.$userId;
+    }
+
+    /** @return array<int, string> message id => stage */
+    private static function marks(int $userId): array
+    {
+        $marks = Cache::get(self::marksKey($userId));
+
+        return is_array($marks) ? array_filter($marks, static fn (mixed $stage, mixed $id): bool => is_int($id) && is_string($stage), ARRAY_FILTER_USE_BOTH) : [];
+    }
+
+    /** @param  array<int, string>  $marks */
+    private static function mark(int $userId, array $marks, int $messageId, string $stage): void
+    {
+        unset($marks[$messageId]);
+        $marks[$messageId] = $stage;
+        Cache::put(self::marksKey($userId), array_slice($marks, -self::MARKS_KEPT, null, true), self::MARK_SECONDS);
     }
 
     /** @return list<Reply> */
     private static function replies(string $stage, string $locale): array
     {
+        if ($stage === 'stale') {
+            return StaleCallbackHandler::replies($locale);
+        }
+
         if ($stage === 'where') {
             $text = RadarScreenText::paragraphs(['found.where', 'found.where_hint'], $locale);
 
