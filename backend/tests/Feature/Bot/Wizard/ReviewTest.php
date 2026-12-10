@@ -296,3 +296,36 @@ it('re-renders the review silently for a second tap on the last step', function 
     expect(WizardHarness::lastText($chat))->toBe($review)
         ->and(WizardHarness::state()?->step)->toBe('review');
 });
+
+/**
+ * A daily-rent review whose flow offers one relax option built from the draft by `$relax` — as legacy's server may
+ * build it, without the tenant it keeps for a long rent only (BR-API-029, Q-BOT-027).
+ *
+ * @param  Closure(array<string, mixed>): array<string, mixed>  $relax
+ */
+function dailyReviewWithRelax(string $code, string $label, Closure $relax): Conversation
+{
+    $source = reviewFlow(1);
+    $source->flow = static fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(1, 7, [new FlowOption($code, $label, '2 в неделю', 2, SearchFilters::fromNormalised($relax($filters->toArray())))]);
+
+    return WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_daily', 'bot.wizard.object.room', 'Готово (0)', '✅ Не важно', '✅ Все объявления', 'bot.wizard.tenant.women');
+}
+
+it('keeps the tenant of a daily rent when a relax option of the legacy server comes without it (Q-BOT-027)', function (): void {
+    $chat = dailyReviewWithRelax('price', 'Бюджет до $100', static fn (array $draft): array => [...$draft, 'price_max' => 100, 'tenant' => null]);
+
+    $chat->press('✅ Бюджет до $100')->expectSilent();
+
+    expect(WizardHarness::filters())->toMatchArray(['price_max' => 100, 'tenant' => 'women'])
+        ->and(WizardHarness::state()?->tenant)->toBe('women')
+        ->and(WizardHarness::lastText($chat))->toContain('👥 для девушек');
+});
+
+it('drops the tenant of a daily rent when the relax option drops the tenant alone', function (): void {
+    $chat = dailyReviewWithRelax('tenant', 'Любые жильцы', static fn (array $draft): array => [...$draft, 'tenant' => null]);
+
+    $chat->press('✅ Любые жильцы')->expectSilent();
+
+    expect(WizardHarness::filters()['tenant'])->toBeNull()
+        ->and(WizardHarness::state()?->tenant)->toBeNull();
+});

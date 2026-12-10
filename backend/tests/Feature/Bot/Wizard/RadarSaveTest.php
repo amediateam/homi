@@ -17,6 +17,7 @@ use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Data\FlowEstimate;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Conversations\RadarWizard\SaveRadar;
 use App\Telegram\Conversations\RadarWizard\StepGraph;
 use App\Telegram\Conversations\RadarWizard\WizardState;
 use App\Telegram\Rendering\BotText;
@@ -141,7 +142,7 @@ it('answers silently and writes nothing while another press holds the save lock'
     saveSource(3);
     $chat = saveReview();
     $sid = (string) WizardHarness::store()->current()?->sid;
-    $lock = Cache::lock('bot:save:'.$sid, 10);
+    $lock = Cache::lock(SaveRadar::lockKey(WizardHarness::userId(), $sid), 10);
     expect($lock->get())->toBeTrue();
 
     $chat->press('bot.review.save')->expectSilent();
@@ -358,7 +359,7 @@ it('holds the save lock while a save runs past ten seconds, for longer than the 
     $source->before = function (string $method) use (&$free, $sid): void {
         if ($method === 'feed' && $free === null) {
             $this->travel(26)->seconds();
-            $free = Cache::lock('bot:save:'.$sid, 1)->get();
+            $free = Cache::lock(SaveRadar::lockKey(WizardHarness::userId(), $sid), 1)->get();
         }
     };
 

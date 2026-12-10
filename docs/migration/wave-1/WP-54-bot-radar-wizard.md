@@ -666,11 +666,13 @@ in before the PR.
   (`WizardNew` in `create` mode); in a seeded edit it is an outdated button until WP-55.
 - **Review.** Relax buttons carry the option's **position** (`rx:<n>`), not its code (64-byte data, the store's
   encoding); a press reads the flow again and applies the option only while its code is still offered there. A
-  relax option on either rent sets the state's tenant from the option's filters. The review lists districts in the
+  relax option on either rent sets the state's tenant from the option's filters, except that a daily-rent option
+  without a tenant keeps the wizard's answer unless it differs from the draft by the tenant alone: legacy's server
+  keeps the tenant for long rent only (BR-API-029, Q-BOT-027), so its daily options may come without it. The review lists districts in the
   normaliser's (reference) order, not the order the user ticked them: the spec's sample shows the ticked order but
   states no rule, and one canonical order is shared with the Mini App. DEV-021's flow line (the Mini App's rule and
   wording, `review.flow_shared.*`) is built behind `bot.dev021`, off, with a `todo` test.
-- **Save.** `Cache::lock('bot:save:<sid>', 30)` — longer than the update job's 25 s timeout, shorter than the
+- **Save.** `Cache::lock('bot:wz:lock:<user>:<sid>', 30)` (per user: a `sid` is unique within a user's conversations) — longer than the update job's 25 s timeout, shorter than the
   ledger's 60 s processing timeout. Repeats: a retry of the same ledger row answers its first outcome again (a
   refusal included, and a non-refused outcome of the same `sid` too); a later press of a saved review is silent and
   the saved message keeps its keyboard; a press that meets the lock is silent. A "saving" mark
@@ -710,3 +712,11 @@ in before the PR.
    `k1:ln:<b36>:s:<ULID>`; the edited radar comes from `Conversation::editRadar`.
 3. **WP-64** merged as #183: a daily-rent radar made in the bot stores its tenant.
 4. **Production track** — as the "Needs" row says, after part B.
+5. **Before radars are switched on (WP-57)**, two low findings of the re-review of part B:
+   - a starter job killed more than 30 s into its run comes back after Redis `retry_after` (90 s) while its claims
+     are younger than the 60 s takeover, lists nothing and finishes, so those listings stay claimed with no message
+     (only a stalled database gets there; previews are capped at 12 s). Release the job when a refused number is a
+     young starter claim of the same radar, or release such claims when the run ends;
+   - the starter list's limits count characters while Telegram counts UTF-16 units: twenty emoji-heavy titles can
+     pass 4 096, and the cut drops the last rows while the header, the grid and the claims still count them. Budget
+     the rows in UTF-16 units, or count only the rows that fit.
