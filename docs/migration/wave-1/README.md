@@ -22,7 +22,10 @@ changed lines each), because each is cut to be reviewed alone; they did not go t
 sixth, WP-39 (motion and small UX, about 2 100 lines), was added on 2026-11-20 by the intake of `index-YX9bFVws.js`
 (DEC-93). A seventh, WP-90 (the no-access report, the tab refresh and the pull, the owner form's price check, the feed
 radar card, the reload after a stale chunk and the PostHog filter; about 800 lines), was added on 2026-12-03 by the
-intake of the four releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js`, and goes right after it (DEC-120).
+intake of the four releases `index-D95lzbQ1.js` … `index-BWBs2Kjq.js`, and goes right after it (DEC-120). An eighth,
+WP-65 (the noisy radar's step «Уточним радар», its three entry points, the new-radar footer and two journal events;
+about 900 lines), was added on 2026-12-10 by the intake of `index-BUU2_cHg.js`; it goes right after that intake
+(DEC-129), and it did not go through the verification pass.
 
 Ten specifications of the owner cabinet, WP-80 … WP-89, were added on 2026-11-20 by the owner-cabinet plan (DEC-69 …
 DEC-88), about 24 000 changed lines; they did not go through the verification pass. Their numbers follow no stage: a
@@ -189,6 +192,8 @@ its row is its place in the queue.
 | [WP-53](WP-53-bot-cards.md) | Listing cards and card actions | WP-52, WP-42, WP-43, WP-44, WP-45 | WAITING (env key #178, part A #179 merged; part B in #180; production track) |
 | [WP-54](WP-54-bot-radar-wizard.md) | Radar wizard | WP-53, WP-45 | WAITING (part A #182 merged, part B in #185; production track: the spec's "Needs" row) |
 | [WP-64](WP-64-tenant-daily-rent.md) | The tenant filter for daily rent, in the API, the Mini App and the bot (DEC-128) | WP-12, WP-25, WP-54 part A | WAITING (#183 merged; production track: deploy, and the staging check of Handoff 1) |
+| [Intake `index-BUU2_cHg`](baseline.md#intake-log) | Legacy release intake (rule 7): the release of 9 Dec 2026 — the step «Уточним радар» before a radar of 15 or more listings a day, from the new-radar sheet, the feed's radar card, the return banner and the follow nudge; the sheet's button with «≈N в день»; two journal events — audit, specifications, the `legacy` catalogue; the developer's decisions DEC-129 … DEC-134 (the six open points of WP-65, each as recommended), no stub, contract or code change in the intake itself. It defines the catch-up package WP-65 ([`baseline.md`](baseline.md#built-code-behind-the-pin), rows 65 – 69) | intake `index-BWBs2Kjq` | IN_PROGRESS (`docs/intake-index-BUU2_cHg`; docs and the `legacy` catalogue only, nothing for the production track) |
+| [WP-65](WP-65-catch-up-noisy-radar.md) | Catch-up: the noisy radar's narrow step | intake `index-BUU2_cHg`, WP-30, WP-90 | TODO (right after the intake, DEC-129; nothing of it shows while radars are off, DEC-51) |
 | [WP-55](WP-55-bot-radar-screens.md) | Free text and voice, poll, radar list and card, edit | WP-54 | TODO |
 | [WP-56](WP-56-bot-settings-owner-privacy.md) | Settings, owner verification, privacy, erasure | WP-52, WP-47 | TODO |
 | [WP-88](WP-88-bot-owner-phone.md) | Bot: the owner's phone and the way back to the draft | WP-56, WP-84 | TODO |

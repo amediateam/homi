@@ -25,8 +25,10 @@ renumbers nothing. The three releases after it add no method: the registry still
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r31), to `index-CIa0Ldj2.js` (source at SVN r33, the previous pin;
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r36) and, by the intake of 2026-11-20, to the pinned release
   `index-YX9bFVws.js` (source at SVN r38, the previous pin; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39)
-  and, by the intake of 2026-12-03, which took in four releases at once, to the pinned release `index-BWBs2Kjq.js`
-  (source at SVN r47; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47; `wave-1/baseline.md`). Text changed for a
+  and, by the intake of 2026-12-03, which took in four releases at once, to `index-BWBs2Kjq.js`, and by the intake of
+  2026-12-10 to the pinned release `index-BUU2_cHg.js` (source at SVN r50; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28`
+  at r50; no new method or field; `wave-1/baseline.md`); `index-BWBs2Kjq.js` was read at SVN r47
+  (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47). Text changed for a
   later release
   names it; "Doc:" line numbers are those of the audited tree, "current Doc:" and "at the pin" those of SVN r27.
   "Doc r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of
@@ -36,8 +38,9 @@ renumbers nothing. The three releases after it add no method: the registry still
   r35, the state of release `index-CIa0Ldj2.js`. Text of the intake of `index-CIa0Ldj2.js` cites client files "at
   r33", the state that release was read in. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release
   `index-YX9bFVws.js`, and text of that intake cites client files "at r38". "Doc r47:" cites `$KVADRO_ROOT/docs/api.md`
-  at r47, the pinned release's own state, and text of the intake of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` cites
-  client files "at r47".
+  at r47, and text of the intake of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` cites client files "at r47". "Doc r50:"
+  cites `$KVADRO_ROOT/docs/api.md` at r50, the pinned release's own state, and text of the intake of
+  `index-BUU2_cHg.js` cites client files "at r50".
 - **Evidence base:** the legacy backend source and database are not available. The Mini App source is decompiled from
   the production bundle; the landing is a 1:1 production mirror. Nothing was run: `RUNTIME_VERIFIED` is not used.
 - **Status per endpoint** carries two labels: **Contract** (method, path, request construction, the response fields
@@ -626,7 +629,12 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
 - **Auth:** `tma` required.
 - **Roles/access mode:** authenticated.
 - **Input:** query `FilterQuery` (§1.7). Sent 500 ms after filter changes (`useLiveFeedStats.js:34-45`), per radar on
-  the radar tab (`useRadarPreviews.js:59`) and before the follow nudge (`src/app/useFollowNudge.js:63`).
+  the radar tab (`useRadarPreviews.js:59`) and before the follow nudge (`src/app/useFollowNudge.js:63`). Since release
+  `index-BUU2_cHg.js` also before a create: by «Включить радар» of the feed's radar card and «Включить» of the return
+  banner with custom filters (`src/app/App.jsx:660-669` at r50), and on the create-radar sheet's first «Включить
+  радар», with the button busy and without an abort (`src/features/filters/FiltersSheet.jsx:205-211` at r50). From
+  `week / days ≥ 15` (`days > 0`) the client offers the step «Уточним радар» before `POST /api/subscriptions`
+  (`02` BR-API-200; `03` BR-APP-129); an error or `days: 0` is quiet. Doc r50:652-667.
 - **Validation:** as API-004.
 - **Business Logic:** rate of new matching listings (`week` = listings in the observation window, `days` = window
   length, client shows ≈ `week / days` per day) and ready-made relaxation options, each with complete filters. —
@@ -1207,6 +1215,10 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   the in-feed radar card and `return` = the return banner (`03` SCR-047, SCR-046): sent at once for custom filters, or
   from the create-radar sheet for default filters; that sheet now sends the `entry` of the place it was opened from
   and, from «+» and the empty radar screen, still `empty` (`App.jsx:401-415`, `:635`, `:718`, `:752` at the pin).
+  Since release `index-BUU2_cHg.js` a noisy radar (`02` BR-API-200) from the card, the banner or the follow nudge is
+  sent from the create-radar sheet opened on the step «Уточним радар», with the same `entry` (`feed`, `return`,
+  `prompt`) and possibly `relaxed`; in that sheet the first «Включить радар» of a noisy radar leads to the step, not
+  to the `POST` (Doc r50:989-993; `03` BR-APP-130).
   `relaxed` = `code` of a `/api/feed/flow` option, only when the radar is created in a filters sheet (`filters`,
   `empty`, and `feed` / `return` through the create-radar sheet; never from the banner or the card directly); omitted
   from JSON when not chosen. `filters.posted_days` is sent as it is in the feed filters.
@@ -1700,7 +1712,10 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   `GET /api/owner/listings` and also when that request fails, with no guard against a second tap
   (`src/app/App.jsx:169-186` at r38; `03` BR-APP-115, LB-APP-084), and `landlord_share {src: kvadro|elsewhere}`, sent
   on every tap on «Отправить хозяину» before the share (`src/features/radar/FoundSheet.jsx:145-151` at r38; `03`
-  BR-APP-116); Doc r38:1276-1277, :1303-1305.
+  BR-APP-116); Doc r38:1276-1277, :1303-1305. Since release `index-BUU2_cHg.js` two more, without properties:
+  `narrow_step_shown`, when the step «Уточним радар» shows, and `narrow_step_skipped`, on «Включить как есть» with the
+  filters untouched, before `POST /api/subscriptions` (`src/features/filters/FiltersSheet.jsx:101-105,212-223` at
+  r50; Doc r50:1313-1314, :1351-1355; `03` BR-APP-130, LB-APP-093).
 - **Validation:** must accept unknown extra fields without hard failure (Doc:1044). Size limits unknown (Q-API-045).
 - **Business Logic:** writes the action log (180 days, no texts) and forwards product events to PostHog under the
   user's random id (`$KVADRO_ROOT/docs/about.md:268`, `:375-376`, `:431`). — DOCUMENTED_ONLY

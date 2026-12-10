@@ -40,6 +40,8 @@ const PLURALS = [
   "market.v3.city",
   "back.new",
   "app.freshShow",
+  // The radar's narrow step (`index-BUU2_cHg.js`).
+  "sheet.narrowSub",
   // The owner dictionary (WP-81).
   "own.panel.waiting",
   "own.v.newRequests",
@@ -55,7 +57,7 @@ describe("the merged catalogues", () => {
     expect(Object.keys(merged.en).sort()).toEqual(ru);
   });
 
-  it("hold the 19 plural keys as ICU plurals on n with the forms of each locale", () => {
+  it("hold the 20 plural keys as ICU plurals on n with the forms of each locale", () => {
     for (const locale of locales) {
       const plurals = Object.entries(merged[locale])
         .filter(([, value]) => value.startsWith("{n, plural,"))
@@ -182,10 +184,11 @@ describe("the legacy layer", () => {
   const layers = { ru: legacyRu, uz: legacyUz, en: legacyEn } as Record<string, Tree>;
 
   it("matches the key list of the pinned release, which keeps the legacy names", () => {
-    expect(keyList.release).toBe("index-BWBs2Kjq.js");
-    // 591 keys of the main dictionary and the 210 of the owner dictionary (WP-81; the three price hints of
-    // `index-B8IA72mi.js` among them), which keep their legacy names.
-    expect(keyList.keys).toHaveLength(801);
+    expect(keyList.release).toBe("index-BUU2_cHg.js");
+    // 598 keys of the main dictionary (the seven `sheet.narrow*` names of `index-BUU2_cHg.js` among them) and the 210
+    // of the owner dictionary (WP-81; the three price hints of `index-B8IA72mi.js` among them), which keep their
+    // legacy names.
+    expect(keyList.keys).toHaveLength(808);
     expect(keyList.owner?.keys).toHaveLength(210);
     expect(keyList.owner?.keys.every((key) => key.startsWith("own.") && keyList.keys.includes(key))).toBe(true);
     for (const layer of Object.values(layers)) {

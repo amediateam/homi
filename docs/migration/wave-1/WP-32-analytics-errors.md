@@ -318,6 +318,11 @@ come with WP-82: `owner_entry` (`src`: `feed_end`, `empty`, `listing`; once per 
 LB-APP-084) and `landlord_share` (`src`: `homi`, `elsewhere`; `to`: `page`, `bot`); neither is sent while the cabinet
 is off (DEC-89) (*added by the intake of `index-YX9bFVws.js`*).
 
+Since legacy release `index-BUU2_cHg.js` two more, without properties, come with WP-65: `narrow_step_shown` (the step
+«Уточним радар» shows) and `narrow_step_skipped` («Включить как есть» with the filters untouched; sent before the create as
+legacy, DEC-132). Neither is sent while radars are off (DEC-51) (`03` §3.3, BR-APP-130; *added by the
+intake of `index-BUU2_cHg.js`*; row 68, WP-65).
+
 Rules: fire-and-forget; survives the app closing (`keepalive`); never read, never retried; nothing is sent
 without a session (legacy sent an empty credential that the server rejected); the UI never waits for it.
 

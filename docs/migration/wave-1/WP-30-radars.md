@@ -536,6 +536,12 @@ is WP-22's rule):
 - A relax chip replaces the draft with the option's filters and remembers its code as `relaxed`.
 - Closing without saving drops the draft (no confirmation, as legacy).
 - Screen names `radar/new` and `radar/edit` come from `screenNameOf` (WP-20, sent by WP-32).
+- Since legacy release `index-BUU2_cHg.js` the new-radar sheet does not create a noisy radar (15 or more listings a
+  day by `GET /listings/flow`) at once: its first «Включить радар» reads the flow afresh and shows the step «Уточним
+  радар» (budget chips, rooms, «Включить как есть») instead, at most once per opening; the sheet can also open
+  directly on the step, from the three entry points below, with `entry` `feed`, `return` or `prompt`; its footer
+  carries «≈N в день» on a wide button and the count above it. The editor is unchanged (`03` SCR-030, BR-APP-129 …
+  BR-APP-131, LB-APP-092 … LB-APP-094; (*added by the intake of `index-BUU2_cHg.js`*; rows 65 – 67, WP-65)).
 
 ### Survey «Нашли жильё?» (SCR-031, BR-APP-049)
 
@@ -590,7 +596,7 @@ Back does not close it.
 | ------- | ------ |
 | 10 s | hide, `track('follow_prompt_expired')` |
 | × | hide, closes + 1 (3 in a row → `quietUntil = now + 14 days`, counter reset), `track('follow_prompt_closed')` |
-| «Включить» | medium haptic, hide, closes reset to 0, `subscribe(filters, 'prompt')` |
+| «Включить» | medium haptic, hide, closes reset to 0, `subscribe(filters, 'prompt')`; since legacy release `index-BUU2_cHg.js` a noisy flow of the nudge's show opens the new-radar sheet on the step «Уточним радар» with `entry: 'prompt'` instead (`03` SCR-040, BR-APP-129; *added by the intake of `index-BUU2_cHg.js`*; row 65, WP-65) |
 | Filters change, a new apply | hide, no event |
 | A toast, a layer, another address | suspended, no event; back on the feed list with the same filters it renders again with a fresh 10 s |
 | A return banner takes the slot | hide, no event |
@@ -655,7 +661,7 @@ tap outside does not close it.
 | ------- | ------ |
 | 15 s | hide, `track('return_prompt_expired', { custom })` |
 | × | hide, closes + 1 (the streak of the follow nudge: 3 in a row → `quietUntil = now + 14 days`), `track('return_prompt_closed', { custom })` |
-| «Включить» (custom filters) | hide, closes reset to 0, `subscribe(filters, 'return')` (BR-APP-073) |
+| «Включить» (custom filters) | hide, closes reset to 0, `subscribe(filters, 'return')` (BR-APP-073); since legacy release `index-BUU2_cHg.js` the flow is read first and a noisy radar opens the new-radar sheet on the step with `entry: 'return'` instead (`03` SCR-046, BR-APP-129; *added by the intake of `index-BUU2_cHg.js`*; row 65, WP-65) |
 | «Настроить» (default filters) | hide, closes reset to 0, `nav.push(routes.radarNew(toSearchParams(filters), 'return'))` — the banner's filters without `sort` (a radar has none) — the new-radar sheet with these filters, which sends `entry: 'return'` and `relaxed` when a chip was picked |
 | Filters change | hide, no event |
 
@@ -680,7 +686,9 @@ without the few-results note. It is not a nudge: it scrolls with the list and ne
   disabled outside rest, ignores a second tap, and returns to rest unless the radar was switched on; legacy's
   `409 {"detail":"duplicate"}` (the toast «уже включён») needs nothing in HOMI, whose contract already answers
   `kind: existing` or `reactivated` and `409 radar_duplicate` (`03` SCR-047, BR-APP-126; *added by the intake of
-  `index-BWBs2Kjq.js`*; row 60, WP-90).
+  `index-BWBs2Kjq.js`*; row 60, WP-90). Since legacy release `index-BUU2_cHg.js` custom filters read the flow first
+  (the button busy) and a noisy radar opens the new-radar sheet on the step with `entry: 'feed'`, the button back at
+  rest (`03` SCR-047, BR-APP-129; *added by the intake of `index-BUU2_cHg.js`*; row 65, WP-65).
 - × → `feedOff = now + 7 days`, hidden on every search; `track('feed_radar_closed', { custom })`. This close does
   not count towards the streak of the nudges.
 - `track('feed_radar_shown', { custom })` once 60 % of the card is visible (`IntersectionObserver`, threshold 0.6,
