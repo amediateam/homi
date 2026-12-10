@@ -22,17 +22,16 @@ Written for whoever continues the **development track**. The production track's 
 
 ## Done this session
 - #194, #197: the developer's uncommitted lock/package edits carried over in worktrees; backend gate (SQLite 8 383, Pgsql 111) and `make ci-frontend` exit 0 locally; CI green (e2e of #194 needed one re-run, KI-63).
-- Local `homi_db`: 38 of 46 pending migrations applied with `migrate --path=…`; `POST /auth/telegram` → 200 afterwards (was 500 `access_grants`). PostGIS chain pending (KI-76).
+- Local `homi_db`: 38 of 46 pending migrations applied with `migrate --path=…`; `POST /auth/telegram` → 200 afterwards (was 500 `access_grants`). PostGIS created and the remaining 8 migrations run on the developer's request (KI-76 resolved; dump first, on the DB host).
 - #196 intake of `index-BUU2_cHg` (the step «Уточним радар»): executor draft, re-checked by the lead (`collect_ids.py --check` exit 0, `@homi/i18n` 127 passed); CI green after one re-run (KI-77).
 - #200 WP-65 (merged; first CI run failed on a type error macOS hides, KI-78, fixed in `22223e26`): builder → spec review (3 should-fix, 4 nits) → fix round; lead's decisions: Back from a reloaded step → `/radars`, the flow answer uses the latest draft. Lead's checks on the merged head: `pnpm types:check`, `pnpm -r lint|typecheck|build`, `pnpm test` exit 0 (app 4 604), backend touched 233 passed, pint, `npm run check`; mutations `!radarsOn` → 2 red, threshold 14 → 5 red. e2e: builder's local runs only (reported, not re-run).
 - #198 WP-55 part A: builder rounds, security review, spec review, fix round with the lead's D1–D3 (SEC-REQ-027 shared bucket implemented), narrow re-review (M1 retired codes, L1–L4), last fixes. Lead's checks on the merged head: SQLite 8 522 (8 387 passed, 135 skipped), Pgsql 111, phpstan 0, pint, `npm run check`, `openapi:check` exit 0; own mutation of the shared key → 2 red, of the refusal → 6 red.
 
 ## Waiting for the developer (do NOT start on your own)
-1. **PostGIS on the local DB host** (KI-76): `CREATE EXTENSION postgis;` in `homi_db` by a superuser on that host, or ssh access for the agent; then the agent runs `php artisan migrate`.
-2. **Production track:** deploy #194 … #200 (no migrations in #194 … #200; check MinIO media on staging first — `aws/aws-sdk-php` moved); the earlier WAITING rows of the queue as before.
-3. **Product owner:** uz/en drafts of the new bot keys (`translation-status.json`); a city that left the reference data still blocks a radar edit (WP-55 Handoff 9); the owner events missing from `config/analytics.php` (found by the intake).
-4. Earlier points unchanged: one real `initData` check; `config/votes.php` (DEC-112); WP-86 Handoff "Open"; shared-file PRs proposed (OPcache for CI, CLAUDE.md sentences for WP-40 … WP-55, P-N3).
-5. Dependabot #5 (TypeScript 7: typescript-eslint does not support TS 7.0), #191 (markercluster 2.0 needs code changes), #147, #189, #190, #192, #193, #195 and `chore/php-8.6`: only with the first developer.
+1. **Production track:** deploy #194 … #200 (no migrations in #194 … #200; check MinIO media on staging first — `aws/aws-sdk-php` moved); the earlier WAITING rows of the queue as before.
+2. **Product owner:** uz/en drafts of the new bot keys (`translation-status.json`); a city that left the reference data still blocks a radar edit (WP-55 Handoff 9); the owner events missing from `config/analytics.php` (found by the intake).
+3. Earlier points unchanged: one real `initData` check; `config/votes.php` (DEC-112); WP-86 Handoff "Open"; shared-file PRs proposed (OPcache for CI, CLAUDE.md sentences for WP-40 … WP-55, P-N3).
+4. Dependabot #5 (TypeScript 7: typescript-eslint does not support TS 7.0), #191 (markercluster 2.0 needs code changes), #147, #189, #190, #192, #193, #195 and `chore/php-8.6`: only with the first developer.
 
 ## Gotchas learned this session
 - zsh does not split an unquoted `$var` into words: build argument lists with a bash array (`bash -c`) or `${=var}`.
