@@ -24,6 +24,8 @@ const EVENTS_BODIES = [
     'follow_prompt_shown' => [],
     'follow_prompt_expired' => [],
     'follow_prompt_closed' => [],
+    'narrow_step_shown' => [],
+    'narrow_step_skipped' => [],
     'return_prompt_shown' => ['n' => 12, 'custom' => true],
     'return_prompt_expired' => ['custom' => false],
     'return_prompt_closed' => ['custom' => true],

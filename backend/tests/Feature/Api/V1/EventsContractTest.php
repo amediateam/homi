@@ -29,6 +29,7 @@ it('accepts every name of the catalogue with 204 and no body', function (string 
 })->with([
     'app_launch', 'app_opened', 'app_error',
     'follow_prompt_shown', 'follow_prompt_expired', 'follow_prompt_closed',
+    'narrow_step_shown', 'narrow_step_skipped',
     'return_prompt_shown', 'return_prompt_expired', 'return_prompt_closed',
     'feed_radar_shown', 'feed_radar_closed',
     'home_screen_offered', 'home_screen_added', 'home_screen_closed',

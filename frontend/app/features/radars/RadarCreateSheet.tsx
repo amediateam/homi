@@ -64,8 +64,10 @@ function startFilters(address: URLSearchParams, fromAddress: SearchFilters): Sea
  * «Включить радар» plays a medium impact (legacy `FiltersSheet.jsx` `save`) and runs
  * `useSubscribe().subscribe(draft, entry, relaxed, { scope })` while its button is disabled: on `ok` the sheet
  * closes (`back()`) and the toast shows over the page below; otherwise the sheet stays with its draft and the toast
- * shows inside it. `entry` is the address's `entry` when it is `return` (the return banner's «Настроить») or `feed`
- * (the radar card's «Настроить радар», BR-APP-073), else `empty` («+», the empty tab, a direct load). A sheet the user
+ * shows inside it. `entry` is the address's `entry` when it is `return` (the return banner's «Настроить»), `feed`
+ * (the radar card's «Настроить радар», BR-APP-073) or `prompt` (the follow nudge on a noisy search, WP-65), else
+ * `empty` («+», the empty tab, a direct load). The form checks a noisy radar first (the step «Уточним радар» of
+ * `FiltersForm`, WP-65): the create below runs only once the check or the step let it. A sheet the user
  * left while the request ran (Back, ×, a drag) is not closed again — the stale `back()` would step past the page the
  * user went to — and its failure toast shows in the app's host (`useSheetRequest`). Closing without saving drops the
  * draft. While radars are switched off (DEC-51) it renders nothing and gives way to the tab.

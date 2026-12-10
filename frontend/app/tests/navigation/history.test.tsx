@@ -260,4 +260,22 @@ describe("useLayerState", () => {
     expect(here()).toBe("/ru/map?rooms=2");
     expect(history.depth()).toBe(0);
   });
+
+  it("drop removes a parameter that came with the address in place: no new entry, so Back still leaves the address (WP-65)", async () => {
+    const { useLayerState, history, nav } = await fresh("/ru?rooms=2");
+    nav.push("/radars/new?city=x&entry=feed&step=narrow");
+    function Layer() {
+      const step = useLayerState("step");
+      return (
+        <button type="button" onClick={step.drop}>
+          drop
+        </button>
+      );
+    }
+    render(<Layer />);
+
+    act(() => screen.getByText("drop").click());
+    expect(here()).toBe("/ru/radars/new?city=x&entry=feed");
+    expect(history.depth()).toBe(1);
+  });
 });

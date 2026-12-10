@@ -8,7 +8,7 @@ const SENTINEL = "";
  * A translated line with its number rolling (WP-39, BR-APP-113; legacy `rollText`). `format` is called once with a
  * sentinel in place of the number, and the text is split around it; `value` then shows as a `RollNumber` between the
  * parts. Only for a message with a plain `{n}` — no plural, no number format — which holds for `sheet.showN`,
- * `sheet.matchingNow`, `sheet.flowDay` and `sheet.flowWeek`. A message without the placeholder shows as it is.
+ * `sheet.matchingNow`, `sheet.flowDay`, `sheet.flowWeek` and `alert.day`. A message without the placeholder shows as it is.
  */
 export function rollText(format: (n: string) => string, value: number): ReactNode {
   const text = format(SENTINEL);

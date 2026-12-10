@@ -1,5 +1,5 @@
 import { cn } from "@homi/ui";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /**
  * The frame of one section of the filters sheet (WP-25): a heading with an optional muted hint and pill, then the
@@ -44,8 +44,12 @@ export function Section({
 }
 
 /** A wrapping row of `FilterChip`s. */
-export function ChipRow({ className, children }: { className?: string; children?: ReactNode }) {
-  return <div className={cn("flex flex-wrap gap-2", className)}>{children}</div>;
+export function ChipRow({ className, children, ...props }: ComponentProps<"div">) {
+  return (
+    <div {...props} className={cn("flex flex-wrap gap-2", className)}>
+      {children}
+    </div>
+  );
 }
 
 /** A muted line under the controls of a section. */

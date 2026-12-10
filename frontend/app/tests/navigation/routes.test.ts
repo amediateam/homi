@@ -92,6 +92,13 @@ describe("builders", () => {
     expect(routes.radarNew({ entry: "return", city: "x" }, "feed")).toBe("/radars/new?entry=feed&city=x");
     expect(routes.radarNew(params("city=x&entry=feed"))).toBe("/radars/new?city=x&entry=feed");
   });
+
+  it("radarNew opens the step «Уточним радар» with step=narrow after the entry (WP-65, BR-APP-129)", () => {
+    expect(routes.radarNew(params("city=x&rooms_min=2"), "feed", { step: "narrow" })).toBe("/radars/new?city=x&rooms_min=2&entry=feed&step=narrow");
+    expect(routes.radarNew(params("city=x"), "prompt", { step: "narrow" })).toBe("/radars/new?city=x&entry=prompt&step=narrow");
+    expect(routes.radarNew(params("step=narrow&city=x"), "return")).toBe("/radars/new?step=narrow&city=x&entry=return");
+    expect(routes.radarNew(params("city=x"), "return", {})).toBe("/radars/new?city=x&entry=return");
+  });
 });
 
 describe("parameter checks", () => {
@@ -132,8 +139,8 @@ describe("parameter checks", () => {
     );
   });
 
-  it("accepts the two entries of a new radar and the two triggers of the survey", () => {
-    expect(["return", "feed"].every(isRadarNewEntry)).toBe(true);
+  it("accepts the three entries of a new radar and the two triggers of the survey", () => {
+    expect(["return", "feed", "prompt"].every(isRadarNewEntry)).toBe(true);
     expect(["empty", "filters", "Return", "", null, undefined].some(isRadarNewEntry)).toBe(false);
     expect(["pause", "delete"].every(isFoundTrigger)).toBe(true);
     expect(["paused", "Delete", "", null, undefined].some(isFoundTrigger)).toBe(false);

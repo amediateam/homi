@@ -14,11 +14,17 @@ export const SETTINGS_PAGES = ["theme", "graphics", "language", "currency", "qui
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 /**
- * Where a new radar was asked for from a nudge (the return banner, the radar card in the feed; WP-30): the `entry` of
- * the new-radar sheet's address, which its create sends. Without one the sheet creates with `empty`.
+ * Where a new radar was asked for from a nudge (the return banner, the radar card in the feed; WP-30; the follow
+ * nudge on a noisy search, WP-65): the `entry` of the new-radar sheet's address, which its create sends. Without one
+ * the sheet creates with `empty`.
  */
-export const RADAR_NEW_ENTRIES = ["return", "feed"] as const;
+export const RADAR_NEW_ENTRIES = ["return", "feed", "prompt"] as const;
 export type RadarNewEntry = (typeof RADAR_NEW_ENTRIES)[number];
+
+/** The layer the new-radar sheet opens on (WP-65): `narrow` is the step «Уточним радар» of a noisy radar. */
+export interface RadarNewOptions {
+  step?: "narrow";
+}
 
 /** What opened the survey «Нашли жильё?» (SCR-031): a radar paused or deleted with `ask_found`. */
 export const FOUND_TRIGGERS = ["pause", "delete"] as const;
@@ -95,13 +101,17 @@ function withQuery(path: string, query?: Query): string {
 }
 
 /**
- * The new-radar address: `q` (the search state the sheet starts from) with `entry` set last. A copy, never a spread:
- * `{ ...new URLSearchParams() }` is `{}`.
+ * The new-radar address: `q` (the search state the sheet starts from) with `entry`, then the `step` layer, set last
+ * (`/radars/new?<search>&entry=feed&step=narrow`, WP-65). A copy, never a spread: `{ ...new URLSearchParams() }` is
+ * `{}`.
  */
-function radarNewHref(q?: Query, entry?: RadarNewEntry): string {
+function radarNewHref(q?: Query, entry?: RadarNewEntry, options: RadarNewOptions = {}): string {
   const params = paramsOf(q);
   if (entry) {
     params.set("entry", entry);
+  }
+  if (options.step) {
+    params.set("step", options.step);
   }
   return withQuery("/radars/new", params);
 }
@@ -121,7 +131,7 @@ export const routes = {
   saved: () => "/saved",
   history: () => "/saved/history",
   radars: () => "/radars",
-  radarNew: (q?: Query, entry?: RadarNewEntry) => radarNewHref(q, entry),
+  radarNew: (q?: Query, entry?: RadarNewEntry, options?: RadarNewOptions) => radarNewHref(q, entry, options),
   radar: (id: string) => `/radars/${id}`,
   radarEdit: (id: string) => `/radars/${id}/edit`,
   radarFound: (q: { trigger: FoundTrigger }) => withQuery("/radars/found", q),

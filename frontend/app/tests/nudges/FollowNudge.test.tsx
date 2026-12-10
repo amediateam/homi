@@ -1,13 +1,24 @@
 import type { Locale } from "@homi/config";
 import { getMessages } from "@homi/i18n";
-import { defaultFilters, type SearchFilters } from "@homi/search";
+import { defaultFilters, type SearchFilters, toSearchParams } from "@homi/search";
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ subscribe: vi.fn(), order: [] as string[] }));
+const state = vi.hoisted(() => ({ subscribe: vi.fn(), push: vi.fn(), order: [] as string[] }));
+vi.mock("@/lib/navigation/nav", () => ({
+  nav: {
+    push: (href: string) => {
+      state.order.push("push");
+      state.push(href);
+    },
+    replace: vi.fn(),
+    back: vi.fn(),
+    tab: vi.fn(),
+  },
+}));
 /** The flow is `useSubscribe()`'s (tested in `tests/radars/subscribe.test.ts`); the card only calls it. */
 vi.mock("@/features/radars/subscribe", () => ({
   useSubscribe: () => ({
@@ -54,6 +65,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   state.subscribe.mockReset();
   state.subscribe.mockResolvedValue({ ok: true });
+  state.push.mockReset();
   state.order.length = 0;
   resetNudgeSlot();
   fake = fakeTelegram({ version: "8.0" });
@@ -160,6 +172,27 @@ describe("FollowNudge (SCR-040)", () => {
     expect(haptics()).toEqual(["HapticFeedback.impactOccurred(medium)"]);
     expect(state.order).toEqual(["enable", "subscribe"]);
     expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "prompt");
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["14.9 a day", { week: 104.3, days: 7, options: [] }],
+    ["no flow", null],
+  ])("«Включить» with the flow it was shown with, %s: not noisy, turned on at once (DEC-133)", (_name, flow) => {
+    render(wrap(<FollowNudge {...props({ flow })} />));
+    fireEvent.click(document.querySelector('[data-action="enable"]')!);
+    expect(state.subscribe).toHaveBeenCalledWith(CUSTOM, "prompt");
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("«Включить» with a noisy flow (WP-65, DEC-133): no new read, «Новый радар» directly on its step with entry=prompt", () => {
+    const onEnable = vi.fn(() => state.order.push("enable"));
+    render(wrap(<FollowNudge {...props({ onEnable, flow: { week: 105, days: 7, options: [] } })} />));
+    fireEvent.click(document.querySelector('[data-action="enable"]')!);
+    expect(haptics()).toEqual(["HapticFeedback.impactOccurred(medium)"]);
+    expect(state.order).toEqual(["enable", "push"]);
+    expect(state.push).toHaveBeenCalledExactlyOnceWith(`/radars/new?${toSearchParams(CUSTOM).toString()}&entry=prompt&step=narrow`);
+    expect(state.subscribe).not.toHaveBeenCalled();
   });
 
   it("marks itself shown once, on its first render in the slot (LB-APP-050)", () => {

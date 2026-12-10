@@ -1,13 +1,13 @@
 "use client";
 
-import { filtersHash, filtersKey, sameFilters, type SearchFilters, type SearchRules, toApiQuery } from "@homi/search";
+import { filtersHash, filtersKey, sameFilters, type SearchFilters } from "@homi/search";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { onFiltersApplied } from "@/features/filters/applyFilters";
-import { type LiveFlow, normalizeFlow } from "@/features/filters/flow";
+import type { LiveFlow } from "@/features/filters/flow";
+import { readFlow } from "@/features/filters/readFlow";
 import type { Radar } from "@/features/radars/normalize";
 import { track } from "@/lib/analytics/events";
-import { bffFetch } from "@/lib/api/browser";
 import { type DevFlags, devFlags } from "@/lib/flags";
 import { searchRules } from "@/lib/search/rules";
 
@@ -26,7 +26,7 @@ export interface FollowView {
 }
 
 export interface FollowNudgeDeps {
-  /** `GET /listings/flow` of the filters; `null` when the answer is no flow or the read failed; rejects on an abort. */
+  /** `GET /listings/flow` of the filters (`readFlow`); `null` when the answer is no flow, the read failed or was aborted. */
   fetchFlow: (filters: SearchFilters, signal: AbortSignal) => Promise<LiveFlow | null>;
 }
 
@@ -318,12 +318,6 @@ export function createFollowNudge(deps: FollowNudgeDeps): FollowNudge {
   };
 }
 
-/** `GET /listings/flow` through `/bff` (both session modes) with the query of the filters sheet's forecast. */
-async function readFlow(filters: SearchFilters, signal: AbortSignal, rules: SearchRules): Promise<LiveFlow | null> {
-  const result = await bffFetch<unknown>("listings/flow", { query: toApiQuery(filters, { rules }), signal });
-  return result.ok ? normalizeFlow(result.data) : null;
-}
-
 export interface FollowNudgeApi {
   view: FollowView | null;
   markShown: () => void;
@@ -338,7 +332,7 @@ export interface FollowNudgeApi {
  * host's `env` handed over after every render. The flow is read with `searchRules(flags)`.
  */
 export function useFollowNudge(env: NudgeEnv, { flags = devFlags }: { flags?: DevFlags } = {}): FollowNudgeApi {
-  const [follow] = useState(() => createFollowNudge({ fetchFlow: (filters, signal) => readFlow(filters, signal, searchRules(flags)) }));
+  const [follow] = useState(() => createFollowNudge({ fetchFlow: (filters, signal) => readFlow(filters, searchRules(flags), signal) }));
 
   useEffect(() => {
     const disconnect = follow.connect();

@@ -5,7 +5,9 @@ import { Button, RadarIcon, SaveState, saveButtonProps, useSavePhase, X } from "
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
+import { readFlow } from "@/features/filters/readFlow";
 import { useRadarsEnabled } from "@/features/radars/capability";
+import { isNoisyFlow } from "@/features/radars/noisy";
 import { RadarSweep } from "@/features/radars/RadarSweep";
 import { useSubscribe } from "@/features/radars/subscribe";
 import { useRadars } from "@/features/radars/useRadars";
@@ -15,6 +17,7 @@ import { type DevFlags, devFlags } from "@/lib/flags";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
 import { useReference } from "@/lib/reference/useReference";
+import { searchRules } from "@/lib/search/rules";
 import { subscribeStorage } from "@/lib/storage";
 import { tg } from "@/lib/telegram";
 
@@ -56,7 +59,10 @@ export interface FeedRadarCardProps {
  *
  * The button plays a medium impact and starts the close streak of the nudges again; custom filters turn the radar on
  * through the subscribe flow (`entry: "feed"`, BR-APP-073), default ones open «Новый радар» with this search and
- * `entry=feed`. For custom filters the button takes the save phases (WP-90, BR-APP-126; `useSavePhase` of WP-39): busy
+ * `entry=feed`. Custom filters read `GET /listings/flow` first (`readFlow`, WP-65, BR-APP-129): a noisy radar (15 a day
+ * or more, `isNoisyFlow`) is not turned on — the button returns to `idle` and «Новый радар» opens directly on its step
+ * «Уточним радар» (`entry=feed&step=narrow`); a quiet or failed read turns it on as before. For custom filters the
+ * button takes the save phases (WP-90, BR-APP-126; `useSavePhase` of WP-39): busy
  * at the tap, disabled outside `idle`, the tick once a new radar is on (`confirm`, which the flow calls only after a
  * success with the success haptic). Whenever `confirm` did not run — an error, a declined chat access, a radar that was
  * already on («…уже включён», no haptic) — the button returns to `idle`: legacy keeps it busy until the card unmounts
@@ -126,10 +132,18 @@ export function FeedRadarCard({ filters, flags = devFlags }: FeedRadarCardProps)
         savePhase.setPhase("idle");
       }
     };
-    void subscribe(filters, "feed", undefined, { confirm }).then(settle, (error: unknown) => {
-      confirmed = false;
-      settle();
-      reportError(error, { kind: "error", where: "subscribe" });
+    // As legacy's `enableRadar`, the read and what follows go on after the card unmounted; only the phase stops.
+    void readFlow(filters, searchRules(flags)).then((flow) => {
+      if (isNoisyFlow(flow)) {
+        settle();
+        nav.push(routes.radarNew(toSearchParams(filters), "feed", { step: "narrow" }));
+        return;
+      }
+      void subscribe(filters, "feed", undefined, { confirm }).then(settle, (error: unknown) => {
+        confirmed = false;
+        settle();
+        reportError(error, { kind: "error", where: "subscribe" });
+      });
     });
   };
 

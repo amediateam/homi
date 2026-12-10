@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App), with two small backend changes (the action-log catalogue and a stub scenario) |
-| Status | TODO |
+| Status | IN_PROGRESS (`feat/wp-65-noisy-radar`) |
 | Depends on | intake `index-BUU2_cHg` (`baseline.md`, rows 65 – 69); WP-30 (radars, nudges), WP-25 (filters sheet), WP-39 (save phases and rolling numbers), WP-90 (the feed radar card's phases), WP-47 (the action log) — all merged. It goes right after the intake (DEC-129) |
 | Size | about 900 changed lines with tests, M (the integrator's estimate: the noisy check and the three entry points about 150, the step and its address about 300, the footer about 80, the two events front and back about 60, the stub scenario about 40, tests about 270) |
 | Behaviour reference | `03` §2 (SCR-030, SCR-040, SCR-046, SCR-047), §3.1, §3.3, §3.4, §3.6, §4 (BR-APP-129 … BR-APP-131), §5b (LB-APP-092 … LB-APP-094); `02` BR-API-200, Q-API-093; `08` API-006, API-019, API-034; `05` TMA-022, TMA-023; `wave-1/baseline.md`, built code behind the pin, rows 65 – 68; `$KVADRO_ROOT/demo/app/docs/releases/2026-12-10_index-BUU2_cHg/REPORT.md` |
@@ -264,6 +264,58 @@ Run in ru, uz and en, light and dark, inside Telegram on staging, once WP-57 swi
       suites are green; `composer openapi:check` and `pnpm types:check` pass.
 - [ ] Rows 65 – 68 of `baseline.md` (built code behind the pin) are marked closed.
 
+## As built
+
+The package is built as designed, in the eight steps above. Points decided in the code (rule 6):
+
+- **The step's state is a hook.** `features/filters/useNarrowStep.ts` (not in the file list) holds `asked`, `from`
+  (`filtersKey` when the step showed), the frozen rate, the waiting check and the two events, so `FiltersForm` only
+  wires it (`enabled` in `radar-new` alone; the editor and the search sheet never check). The check is a ticket: an
+  answer that arrives after the sheet was left, or after the address changed, does nothing — no step and no create
+  (legacy would still create; review). The button shows the `busy` phase and ignores a tap while the check runs.
+- **The mount event waits for the switch.** A sheet loaded directly with `step=narrow` renders before the reference
+  data is there (the server HTML), so `narrow_step_shown` of a sheet opened on the step is sent once
+  `useRadarsEnabled()` is `true`, never while radars are off (found by the `@radars-off` run).
+- **The arrow on a step that came with the address** is `drop()`, new in `lib/navigation/useLayerState.ts`: the
+  parameter is removed by a shallow `history.replaceState` and the counted stack's top is replaced, so the full sheet
+  shows and Back still closes the whole sheet (DEC-131). On a tapped step the arrow is `close()` (back).
+- **The header.** `BottomSheet` of `@homi/ui` showed `leading` beside ×, not in its place; the full variant now puts
+  `leading` in the left cell instead of × (`packages/ui/src/components/BottomSheet.tsx`, outside the file list; no
+  other caller passes `leading` to the full variant). On the step the right side is empty.
+- **The chips.** `PricePresetChips` has two layouts: `strip` (the price section's horizontal scroll, unchanged) and
+  `wrap` (the step, a wrapping `ChipRow`, legacy's `.narrow-step` chips); `ChipRow` now takes `div` props.
+- **The body's styles** are Tailwind classes on `NarrowStep` (28 px gaps, 8 px top, 15 px / 1.35 pretty subtitle),
+  not a `filters.css` rule.
+- **`readFlow` swallows everything**, an abort included, and gives `null`; the sheet then decides with the live flow
+  of `useLiveStats`, the entry points create as before.
+- **The card and the banner finish after an unmount.** A check started by the feed's card or the return banner goes
+  on when the feed re-renders without them and then navigates or subscribes, as legacy's `enableRadar`.
+- **The follow nudge** decides with the flow it was shown with (DEC-133); its quiet path is unchanged (row 12 of
+  WP-33's table stays covered by `e2e/follow-nudge.spec.ts`).
+- **The stub.** `StubListingSource::NOISY_WEEK = 140`; under `flow_noisy` the flow answers 140 / 7 with the options of
+  today's rule; `GET /listings/count` and the other methods ignore the scenario.
+- **End-to-end.** `e2e/narrow-step.spec.ts` covers WP-33's rows 1 – 11, 13 and 14 in both session projects (row 12 is
+  the existing follow-nudge test). The cases on a default search answer `/bff/radars` with an empty list (the fixture
+  radars cover every Tashkent default search); row 9 loads `/radars/new?deal=sale…` directly, because the stub's sale
+  feed is too short for the card. The older specs that asserted the button's exact text now match `^Включить радар`,
+  as «≈N в день» sits in the same button. `e2e/radars-soon.spec.ts` (`@radars-off`) checks that no `narrow_step_*`
+  event is sent in any of its tests, that the feed sends no `GET /listings/flow` from the card's path, and that a
+  direct load of the new-radar sheet with `step=narrow` ends on «скоро».
+- **Mutations** (each reverted): the threshold `>=` → `>` and 15 → 16 (caught by `noisy.test.ts` and
+  `FollowNudge.test.tsx`); no `asked` check (six `RadarForms` step tests); `narrow_step_skipped` after the create (two
+  tests) and without the untouched condition (the chip test); the card ignoring the radars switch (two
+  `FeedRadarCard` tests, WP-30's gate); the mount event without `radarsOn` (the `RadarForms` radars-off step test).
+- **Run locally** (`scripts/dev/e2e-local.sh`, both session projects): `narrow-step`, `feed-radar`, `follow-nudge`,
+  `radar-forms`, `return-nudge`, `radar-subscribe`, `journeys/search-to-radar`, and `radars-soon` with
+  `E2E_RADARS_OFF=1` — green. The rest of the suite runs in CI. `journal.spec.ts` «Позвонить» and
+  `listing-contact.spec.ts` fail locally only: a worktree has no `backend/.env`, so the stub's `call_url` is on
+  `APP_URL` `http://localhost`, not the `https://api.homi.loc` of `.env.example` that CI copies.
+
 ## Handoff
 
-Empty.
+1. **The production track, with the deploy that carries this package:** nothing to set — no migration, no route, no
+   environment key. While radars are off (DEC-51) nothing of it shows.
+2. **WP-57** runs the acceptance checklist inside Telegram once radars are switched on, and ticks WP-33's 14
+   scenarios of `index-BUU2_cHg.js`.
+3. **The reviewer:** the answer that arrives after the sheet was left creates nothing (legacy creates); the
+   `BottomSheet` change of `@homi/ui` outside the file list.

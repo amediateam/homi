@@ -313,9 +313,10 @@ the translation of a native number is `404 not_found` (the owner's text has no o
 `stub` driver is never merged: its catalogue has its own native entries.
 
 Stub scenarios of the listing methods: `empty`, `few`, `page2_error` (feed); `new_none`, `new_one` (new-since);
-`map_cut` (map: the first half of the points, with `with_point` and `total` unchanged); `daily_limit` (the full
-card: `429 rate_limited`, `reason: "daily"`, `Retry-After: 3600`); `contact_unavailable`; `translation_unavailable`;
-`share_failed`. The stub applies the area filter to every deal. Reserved numbers: `999404` answers `404`, `999503`
+`flow_noisy` (flow: `week` 140 over `days` 7, 20 a day — a noisy radar for the step «Уточним радар» of WP-65 — with
+the options of the usual rule); `map_cut` (map: the first half of the points, with `with_point` and `total`
+unchanged); `daily_limit` (the full card: `429 rate_limited`, `reason: "daily"`, `Retry-After: 3600`);
+`contact_unavailable`; `translation_unavailable`; `share_failed`. The stub applies the area filter to every deal. Reserved numbers: `999404` answers `404`, `999503`
 answers `503`, `100016` answers with `100001`, and `100015` is withdrawn. `100018` … `100021` carry the
 listing-screen variants of WP-26, in the Tashkent region outside the default feed: `100018` a chat link without a
 number (one price event, listed today in one channel, no views, an offer link), `100019` a paid number (three price events, the `near`

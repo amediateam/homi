@@ -2,7 +2,7 @@
 
 import type { MessageKey } from "@homi/i18n";
 import { resetAll, type SearchFilters, type SearchMode, type SearchRules, sectionsFor } from "@homi/search";
-import { Button, type SavePhase } from "@homi/ui";
+import { Button, buttonVariants, ChevronLeft, cn, type SavePhase } from "@homi/ui";
 import { useTranslations } from "next-intl";
 import { type RefObject, useEffect, useRef } from "react";
 
@@ -14,6 +14,7 @@ import { useLayerState } from "@/lib/navigation/useLayerState";
 import { useCityStats, useReference } from "@/lib/reference/useReference";
 
 import { FiltersFooter } from "./FiltersFooter";
+import { NarrowStep } from "./NarrowStep";
 import { AppliancesSection } from "./sections/AppliancesSection";
 import { AreaSection } from "./sections/AreaSection";
 import { CitySection } from "./sections/CitySection";
@@ -34,6 +35,7 @@ import type { SectionProps } from "./sections/types";
 import { WhereSection } from "./sections/WhereSection";
 import { useDraft } from "./useDraft";
 import { useLiveStats } from "./useLiveStats";
+import { useNarrowStep } from "./useNarrowStep";
 
 /** `03` §3.4: the section a launch asks for scrolls into view this long after the sheet opens. */
 export const FOCUS_DELAY_MS = 350;
@@ -112,6 +114,10 @@ function useFocusSection(root: RefObject<HTMLElement | null>, focus: string | nu
  *   its way: Back closes it before the sheet, and a pick changes the draft only (`useCityPick`, BR-APP-009).
  * - The pets tips show in the sheet's own toast host, which takes them along when the sheet closes (SCR-042).
  *
+ * - `radar-new` only: the step «Уточним радар» of a noisy radar (`useNarrowStep`, WP-65) — the first «Включить радар»
+ *   checks the flow first; on the step the header shows ‹ (`actions.back`) instead of ×, «Уточним радар» and no
+ *   «Сбросить», the body is `NarrowStep` (budget chips and rooms) and the footer keeps its relax chips.
+ *
  * The content carries `data-route={route}` (with `data-layer="sheet"` for the copy in `@sheet`) as the child of the
  * sheet, which the end-to-end specs select; the standalone sheet renders in place, so a direct load's server HTML
  * holds it. An unknown city renders the sections that need none.
@@ -142,6 +148,18 @@ export function FiltersForm({
   const pick = useCityPick({ variant: "nested", draft, update, close: picker.close });
   const content = useRef<HTMLDivElement>(null);
   useFocusSection(content, focus);
+  const narrow = useNarrowStep({
+    enabled: mode === "radar-new",
+    draft,
+    flow,
+    rules,
+    onShow: () => {
+      const body = content.current?.closest('[data-slot="bottom-sheet-body"]');
+      if (body) {
+        body.scrollTop = 0;
+      }
+    },
+  });
 
   const section: SectionProps = { filters: draft, update, city, stats, mode, rules, sections };
 
@@ -149,18 +167,33 @@ export function FiltersForm({
     <RouteSheet
       presentation={presentation}
       variant="full"
-      title={t(TITLES[mode])}
+      title={narrow.shown ? t("sheet.narrowTitle") : t(TITLES[mode])}
       closeLabel={t("common.close")}
+      leading={
+        narrow.shown ? (
+          <button
+            type="button"
+            data-sheet-back=""
+            aria-label={t("actions.back")}
+            onClick={narrow.leave}
+            className={cn(buttonVariants({ variant: "secondary", size: "icon" }), "size-9")}
+          >
+            <ChevronLeft className="size-5" strokeWidth={2.25} aria-hidden />
+          </button>
+        ) : undefined
+      }
       header={
-        <Button
-          variant="text"
-          size="md"
-          data-action="reset"
-          onClick={() => replace(resetAll(draft, draft.city, rules))}
-          className="text-[15px] text-accent"
-        >
-          {t("sheet.reset")}
-        </Button>
+        narrow.shown ? null : (
+          <Button
+            variant="text"
+            size="md"
+            data-action="reset"
+            onClick={() => replace(resetAll(draft, draft.city, rules))}
+            className="text-[15px] text-accent"
+          >
+            {t("sheet.reset")}
+          </Button>
+        )
       }
       footer={
         <FiltersFooter
@@ -169,10 +202,11 @@ export function FiltersForm({
           count={count}
           flow={flow}
           oneVocabulary={oneVocabulary}
-          submitting={submitting}
-          phase={phase}
+          submitting={submitting || narrow.checking}
+          phase={narrow.checking ? "busy" : phase}
+          step={narrow.shown ? { untouched: narrow.untouched } : null}
           onApply={() => onApply(draft)}
-          onSubscribe={() => onSubscribe(draft, relaxed)}
+          onSubscribe={() => narrow.submit(() => onSubscribe(draft, relaxed))}
           onSave={() => onSave(draft, relaxed)}
           onRelax={(option) => {
             replace(option.filters);
@@ -182,31 +216,38 @@ export function FiltersForm({
       }
     >
       <div ref={content} data-route={route} data-layer={presentation === "layer" ? "sheet" : undefined}>
-        <DealSection {...section} />
-        <CitySection
-          {...section}
-          onOpenCity={() => {
-            if (picker.value === null && !layerInAddress()) {
-              picker.open("city");
-            }
-          }}
-        />
-        <TypeSection {...section} />
-        {sections.rentTerm ? <RentTermSection {...section} /> : null}
-        {sections.rooms ? <RoomsSection {...section} /> : null}
-        <PriceSection {...section} />
-        <WhereSection {...section} onDraw={onDraw} />
-        <OwnerSection {...section} />
-        {sections.tenant ? <TenantSection {...section} /> : null}
-        {sections.pets ? <PetsSection {...section} /> : null}
-        <FurnitureSection {...section} />
-        <RenovationSection {...section} />
-        <FloorSection {...section} />
-        {sections.area ? <AreaSection {...section} /> : null}
-        {sections.market ? <MarketSection {...section} /> : null}
-        {sections.appliances ? <AppliancesSection {...section} /> : null}
-        {sections.posted ? <PostedSection {...section} /> : null}
+        {narrow.shown ? (
+          <NarrowStep filters={draft} update={update} stats={stats} rooms={sections.rooms} rate={narrow.rate} />
+        ) : (
+          <>
+            <DealSection {...section} />
+            <CitySection
+              {...section}
+              onOpenCity={() => {
+                if (picker.value === null && !layerInAddress()) {
+                  picker.open("city");
+                }
+              }}
+            />
+            <TypeSection {...section} />
+            {sections.rentTerm ? <RentTermSection {...section} /> : null}
+            {sections.rooms ? <RoomsSection {...section} /> : null}
+            <PriceSection {...section} />
+            <WhereSection {...section} onDraw={onDraw} />
+            <OwnerSection {...section} />
+            {sections.tenant ? <TenantSection {...section} /> : null}
+            {sections.pets ? <PetsSection {...section} /> : null}
+            <FurnitureSection {...section} />
+            <RenovationSection {...section} />
+            <FloorSection {...section} />
+            {sections.area ? <AreaSection {...section} /> : null}
+            {sections.market ? <MarketSection {...section} /> : null}
+            {sections.appliances ? <AppliancesSection {...section} /> : null}
+            {sections.posted ? <PostedSection {...section} /> : null}
+          </>
+        )}
       </div>
+
       <ToastHost scope="sheet" />
       {picker.value === "city" ? (
         <CityPickerSheet variant="nested" current={draft.city} onPick={pick} onClose={picker.close} />
