@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10 (WP-55 part A merged as #198; intake of legacy `index-BUU2_cHg` #196 with DEC-129 … DEC-134 and WP-65; dependency updates #194, #197; WP-65 being built)
+updated: 2026-12-10 (WP-55 part A merged as #198; intake of legacy `index-BUU2_cHg` #196 with DEC-129 … DEC-134 and WP-65; dependency updates #194, #197; WP-65 in #200)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -15,7 +15,7 @@ Written for whoever continues the **development track**. The production track's 
 ## State at handoff
 - `main` = `cacef0ed` (#198). Merged this session: #194 `09f0ab0a` (local deps: Laravel 13.45, vite-plus 1.9, next-intl 4.16.3, posthog-js 1.457.5; markercluster 2.0 and TypeScript 7 left to Dependabot #191 / #5), #196 `c0e0bbc0` (intake), #197 `ca195160` (second local `composer update`: Laravel 13.46, `laravel/ai` 1.6, Pest 5.4), #198 `cacef0ed` (WP-55 part A). All CI green (`gh pr checks`).
 - The main checkout is at `cacef0ed`, clean; `composer install --dry-run` → nothing to install; `pnpm install --frozen-lockfile` done.
-- **WIP:** WP-65 is being built by an `executor` subagent in `.worktrees/wp65` (branch `feat/wp-65-noisy-radar` from `c0e0bbc0`, nothing committed). If the session ended before its report: read `git -C .worktrees/wp65 status`, run the checks, finish the missing steps of the spec.
+- **WP-65 in PR #200** (branch `feat/wp-65-noisy-radar`, worktree `.worktrees/wp65`): built, spec-reviewed, fix round done, `main` merged in. Merge after green CI, then remove the worktree; if CI is red, fix on the branch. This memory PR #199 has no CI (memory only).
 - Next after WP-65: WP-55 part B (LLM gateway, free text, voice; shared-file PRs first: `llm` queue in `config/horizon.php`, `AI_*` in `.env.example`).
 - Leftover not created by this session: the directory `.worktrees/wp47review` (not a registered worktree, 2026-11-29).
 - Verify (from a worktree's `backend/`, `npm ci && npm run build` once for `ExampleTest`): `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact`; the Pgsql suite with `DB_CONNECTION=pgsql DB_DATABASE=homi_test DB_HOST=127.0.0.1 DB_USERNAME=$USER DB_PASSWORD= … --testsuite=Pgsql --fail-on-skipped`; `vendor/bin/phpstan analyse --memory-limit=2G`; `vendor/bin/pint --test`; `npm run check`.
@@ -24,6 +24,7 @@ Written for whoever continues the **development track**. The production track's 
 - #194, #197: the developer's uncommitted lock/package edits carried over in worktrees; backend gate (SQLite 8 383, Pgsql 111) and `make ci-frontend` exit 0 locally; CI green (e2e of #194 needed one re-run, KI-63).
 - Local `homi_db`: 38 of 46 pending migrations applied with `migrate --path=…`; `POST /auth/telegram` → 200 afterwards (was 500 `access_grants`). PostGIS chain pending (KI-76).
 - #196 intake of `index-BUU2_cHg` (the step «Уточним радар»): executor draft, re-checked by the lead (`collect_ids.py --check` exit 0, `@homi/i18n` 127 passed); CI green after one re-run (KI-77).
+- #200 WP-65 (open): builder → spec review (3 should-fix, 4 nits) → fix round; lead's decisions: Back from a reloaded step → `/radars`, the flow answer uses the latest draft. Lead's checks on the merged head: `pnpm types:check`, `pnpm -r lint|typecheck|build`, `pnpm test` exit 0 (app 4 604), backend touched 233 passed, pint, `npm run check`; mutations `!radarsOn` → 2 red, threshold 14 → 5 red. e2e: builder's local runs only (reported, not re-run).
 - #198 WP-55 part A: builder rounds, security review, spec review, fix round with the lead's D1–D3 (SEC-REQ-027 shared bucket implemented), narrow re-review (M1 retired codes, L1–L4), last fixes. Lead's checks on the merged head: SQLite 8 522 (8 387 passed, 135 skipped), Pgsql 111, phpstan 0, pint, `npm run check`, `openapi:check` exit 0; own mutation of the shared key → 2 red, of the refusal → 6 red.
 
 ## Waiting for the developer (do NOT start on your own)
@@ -41,4 +42,4 @@ Written for whoever continues the **development track**. The production track's 
 - Next numbers: DEC-135, AM-139, KI-78, ADR-0022, WP-66.
 
 ## Active subagent work at handoff
-- WP-65 builder (`executor`) in `.worktrees/wp65`; no commit by it.
+- None. WP-65's builder and reviewer finished; their work is committed on `feat/wp-65-noisy-radar`.
