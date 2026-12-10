@@ -1,0 +1,220 @@
+{
+    "name": "found-poll",
+    "covers": {
+        "handlers": [
+            "BOT-069",
+            "BOT-070",
+            "BOT-071"
+        ],
+        "buttons": [
+            "BTN-062",
+            "BTN-065"
+        ],
+        "texts": [
+            "TXT-BOT-068",
+            "TXT-BOT-069",
+            "TXT-BOT-070"
+        ]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "config": {
+            "brand.bot_username": "homi_test_bot"
+        },
+        "radars": [
+            {
+                "price_max": 800
+            }
+        ]
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/subs"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.subs.list_title",
+                                {
+                                    "k": "1",
+                                    "max": "10"
+                                }
+                            ],
+                            "bot.subs.list_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            [
+                                "bot.subs.row_active",
+                                {
+                                    "title": "Аренда · квартира · Ташкент · до $800/мес"
+                                }
+                            ]
+                        ],
+                        [
+                            "bot.buttons.new_radar"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    [
+                        "bot.subs.row_active",
+                        {
+                            "title": "Аренда · квартира · Ташкент · до $800/мес"
+                        }
+                    ]
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "Аренда · квартира · Ташкент · до $800/мес",
+                            "bot.subs.card.status_active",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $800/мес",
+                            "👤 все объявления"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            "bot.subs.buttons.pause",
+                            "bot.subs.buttons.edit"
+                        ],
+                        [
+                            "bot.subs.buttons.mode_digest"
+                        ],
+                        [
+                            "bot.subs.buttons.delete",
+                            "bot.subs.buttons.to_list"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.subs.buttons.pause"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "TXT-BOT-062"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "Аренда · квартира · Ташкент · до $800/мес",
+                            "bot.subs.card.status_paused",
+                            "🏠 Аренда · квартира",
+                            "📍 Ташкент целиком",
+                            "💰 до $800/мес",
+                            "👤 все объявления"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            "bot.subs.buttons.resume",
+                            "bot.subs.buttons.edit"
+                        ],
+                        [
+                            "bot.subs.buttons.mode_digest"
+                        ],
+                        [
+                            "bot.subs.buttons.delete",
+                            "bot.subs.buttons.to_list"
+                        ]
+                    ]
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            "bot.found.question",
+                            "bot.found.question_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            "bot.found.answers.here",
+                            "bot.found.answers.elsewhere"
+                        ],
+                        [
+                            "bot.found.answers.searching",
+                            "bot.found.answers.stopped"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.found.answers.elsewhere"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            "bot.found.where",
+                            "bot.found.where_hint"
+                        ]
+                    },
+                    "keyboard": [
+                        [
+                            "bot.found.where_options.telegram",
+                            "bot.found.where_options.olx"
+                        ],
+                        [
+                            "bot.found.where_options.site",
+                            "bot.found.where_options.agent"
+                        ],
+                        [
+                            "bot.found.where_options.friends",
+                            "bot.found.where_options.street"
+                        ],
+                        [
+                            "bot.found.where_options.other"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.found.where_options.olx"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": "TXT-BOT-070",
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

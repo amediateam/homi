@@ -46,7 +46,7 @@ function pollAfterPause(string $user = 'A'): Conversation
 }
 
 /** @return list<array{answer: string|null, where: string|null, trigger: string|null}> */
-function foundRows(): array
+function pollAnswerRows(): array
 {
     return FoundAnswer::query()->orderBy('id')->get()->map(fn (FoundAnswer $row): array => [
         'answer' => $row->answer?->value, 'where' => $row->where?->value, 'trigger' => $row->trigger?->value,
@@ -67,7 +67,7 @@ it('stores each one-step answer with its trigger and ends without buttons', func
 
     $chat->press($label)->expectSilent()->expectEdit($reply, []);
 
-    expect(foundRows())->toBe([['answer' => $code, 'where' => null, 'trigger' => 'pause']]);
+    expect(pollAnswerRows())->toBe([['answer' => $code, 'where' => null, 'trigger' => 'pause']]);
 })->with([
     'through HOMI' => ['bot.found.answers.here', 'homi', 'TXT-BOT-070'],
     'still looking' => ['bot.found.answers.searching', 'searching', 'bot.found.searching'],
@@ -79,11 +79,11 @@ it('asks where after «Да, в другом месте» and stores the place o
 
     $chat->press('bot.found.answers.elsewhere')->expectSilent()
         ->expectEdit(['parts' => ['bot.found.where', 'bot.found.where_hint']], WHERE_KEYBOARD);
-    expect(foundRows())->toBe([['answer' => 'elsewhere', 'where' => null, 'trigger' => 'pause']]);
+    expect(pollAnswerRows())->toBe([['answer' => 'elsewhere', 'where' => null, 'trigger' => 'pause']]);
 
     $chat->press('bot.found.where_options.olx')->expectSilent()->expectEdit('TXT-BOT-070', []);
 
-    expect(foundRows())->toBe([['answer' => 'elsewhere', 'where' => 'olx', 'trigger' => 'pause']]);
+    expect(pollAnswerRows())->toBe([['answer' => 'elsewhere', 'where' => 'olx', 'trigger' => 'pause']]);
 });
 
 it('stores each place code', function (string $op, string $code): void {
@@ -92,7 +92,7 @@ it('stores each place code', function (string $op, string $code): void {
 
     $chat->pressData(CallbackCodec::encode('fp', 'w', $op))->expectSilent()->expectEdit('TXT-BOT-070', []);
 
-    expect(foundRows()[0]['where'])->toBe($code);
+    expect(pollAnswerRows()[0]['where'])->toBe($code);
 })->with([['tg', 'telegram'], ['ol', 'olx'], ['si', 'site'], ['ag', 'agent'], ['fr', 'friends'], ['st', 'street'], ['ot', 'other']]);
 
 it('stores one row for a double tap, the second press answered silently', function (): void {
@@ -102,7 +102,7 @@ it('stores one row for a double tap, the second press answered silently', functi
     $chat->pressData(CallbackCodec::encode('fp', 'p', 'hm'))->expectSilent();
     $chat->pressData(CallbackCodec::encode('fp', 'p', 'st'))->expectSilent();
 
-    expect(foundRows())->toBe([['answer' => 'homi', 'where' => null, 'trigger' => 'pause']]);
+    expect(pollAnswerRows())->toBe([['answer' => 'homi', 'where' => null, 'trigger' => 'pause']]);
 });
 
 it('stores one place for a double tap of a where option', function (): void {
@@ -112,7 +112,7 @@ it('stores one place for a double tap of a where option', function (): void {
     $chat->press('bot.found.where_options.other')->expectSilent()->expectEdit('TXT-BOT-070', []);
     $chat->pressData(CallbackCodec::encode('fp', 'w', 'ol'))->expectSilent();
 
-    expect(foundRows())->toBe([['answer' => 'elsewhere', 'where' => 'other', 'trigger' => 'pause']]);
+    expect(pollAnswerRows())->toBe([['answer' => 'elsewhere', 'where' => 'other', 'trigger' => 'pause']]);
 });
 
 it('stores the delete trigger from a poll that followed a delete', function (): void {
@@ -128,7 +128,7 @@ it('stores the delete trigger from a poll that followed a delete', function (): 
 
     $chat->press('bot.found.answers.searching')->expectSilent()->expectEdit('bot.found.searching', []);
 
-    expect(foundRows())->toBe([['answer' => 'searching', 'where' => null, 'trigger' => FoundTrigger::Delete->value]]);
+    expect(pollAnswerRows())->toBe([['answer' => 'searching', 'where' => null, 'trigger' => FoundTrigger::Delete->value]]);
 });
 
 it('sends no poll when the policy says not to ask: an answer of the last 30 days', function (): void {
@@ -139,14 +139,16 @@ it('sends no poll when the policy says not to ask: an answer of the last 30 days
     $chat->send('/subs')->expectNew(RadarScreens::list(1));
     $chat->press(['bot.subs.row_active', ['title' => RadarScreens::TITLE]])->expectSilent()->expectEdit(RadarScreens::card());
 
-    $chat->press('bot.subs.buttons.pause')->expectToast('bot.subs.paused')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'));
+    $chat->press('bot.subs.buttons.pause')->expectToast('bot.subs.paused')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'))
+        ->expectNothing();
 });
 
 it('does not ask twice in a day: the second pause of the day sends no poll', function (): void {
     $chat = pollAfterPause();
-    $chat->press('bot.subs.buttons.resume')->expectToast('TXT-BOT-063')->expectEdit(RadarScreens::card());
+    $chat->pressOn(0, 'bot.subs.buttons.resume')->expectToast('TXT-BOT-063')->expectEdit(RadarScreens::card());
 
-    $chat->press('bot.subs.buttons.pause')->expectToast('bot.subs.paused')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'));
+    $chat->pressOn(0, 'bot.subs.buttons.pause')->expectToast('bot.subs.paused')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'))
+        ->expectNothing();
 });
 
 it('takes a press as the presser\'s own answer: another user does not answer the poll of the first', function (): void {
@@ -156,7 +158,7 @@ it('takes a press as the presser\'s own answer: another user does not answer the
     WizardHarness::skip($chat);
     expect(FoundAnswer::query()->sole()->user_id)->toBe(RadarScreens::user('B')->id);
 
-    $chat->as('A')->press('bot.found.answers.stopped')->expectSilent()->expectEdit('bot.found.stopped', []);
+    $chat->as('A')->pressData(CallbackCodec::encode('fp', 'p', 'st'))->expectSilent()->expectEdit('bot.found.stopped', []);
 
     expect(FoundAnswer::query()->where('user_id', RadarScreens::user()->id)->sole()->answer)->toBe(FoundAnswerType::Stopped);
 });
@@ -167,7 +169,7 @@ it('sends the reply as a new message when the poll can no longer be edited', fun
 
     $chat->press('bot.found.answers.here')->expectSilent()->expectEdit('TXT-BOT-070', [])->expectNew('TXT-BOT-070');
 
-    expect(foundRows())->toHaveCount(1);
+    expect(pollAnswerRows())->toHaveCount(1);
 });
 
 it('answers a forged poll argument as outdated', function (string $data): void {

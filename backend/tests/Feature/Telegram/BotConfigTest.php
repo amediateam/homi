@@ -13,7 +13,7 @@ it('has every DEV flag of the bot as a boolean that is off', function (): void {
     $bot = require config_path('bot.php');
     $flags = array_filter($bot, fn (string $key): bool => preg_match('/^dev\d{3}$/D', $key) === 1, ARRAY_FILTER_USE_KEY);
 
-    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052'])
+    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052', 'dev030', 'dev031', 'dev033'])
         ->and($flags)->each->toBeFalse();
 });
 

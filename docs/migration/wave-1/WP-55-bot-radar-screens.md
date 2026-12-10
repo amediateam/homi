@@ -474,4 +474,33 @@ free-text lines also need a provider configured by the team (DEC-55).
 
 ## Handoff
 
-Empty — nobody has started this package.
+1. **Step 1's names, against "What comes from where"** (part A):
+   - `RadarLimit`, not `RadarLimitReached`; its message is `radar.limit_reached`, or `radar.limit_total` for the
+     total cap (DEC-113).
+   - `RadarService::update(User, Radar, SearchFilters, ?string $relaxed, ?string $locale, ?string $currency)`; the
+     bot passes the wizard's locale and currency.
+   - «Показать скрытое» calls `RadarService::unhide(User, Radar)`, which holds the user's lock and calls
+     `RadarHideRuleService::clearAll(User, Radar)`. `clearAll` takes the user too.
+   - `RadarHideRuleService::removeOne(User, Radar, int $ruleId): bool` takes the user, like `clearAll`, and leaves
+     `hidden_count` as it is.
+   - `setMode()` returns the `Radar`, not a `RadarMutation`.
+   - `FoundPoll::maybeSend()` also takes the locale.
+   - A wizard `Step` takes the `WizardRun` (WP-54).
+2. **`Wizard.php` changed although the file list omits it.**
+   - The edit screen is drawn like the end step.
+   - `sv` saves a `WizardEdit` from `edit_screen`.
+   - Cancel in edit mode reads `bot.dev030`.
+   - `StepGraph::wizard()` always registers `EditScreenStep` as an unnumbered screen, so the tests' graphs run edits
+     too.
+3. **New class `App\Telegram\Rendering\RadarScreenText`.** It holds the texts of the radar screens and the poll,
+   because the arch test allows trusted HTML only in `Rendering`. The builder's first `SubsCommand` and `FoundPoll`
+   broke that rule.
+4. **`ReviewStep` and `WizardState` are unchanged in part A.** The free-text title and the notes block belong to part
+   B. `WizardState::seeded()` already existed.
+5. **Edit save.** It runs inside `SaveRadar`'s lock, row memo and "saved" mark, and its memo is tagged `edit`.
+   - The saved message of an active radar is TXT-BOT-034 with the count of listings not sent before. When there are
+     none, the count paragraph is left out: «пока нет» would be untrue after matches that were already sent.
+   - Its keyboard is `📡 Радар` · `➕ Новый радар`, as after a create. Legacy's keyboard was not observed.
+   - A paused radar gets `radar.updated_paused` with the paused status line.
+6. **DEV-030, DEV-031 and DEV-033 are built behind their flags, off.** Their tests are `todo`. `dev028` (free text) is
+   left to part B.

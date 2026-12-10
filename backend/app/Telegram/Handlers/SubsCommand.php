@@ -16,9 +16,8 @@ use App\Telegram\Handlers\Subs\RadarHiddenRules;
 use App\Telegram\Handlers\Subs\RadarStateActions;
 use App\Telegram\Keyboards\RadarCardKeyboard;
 use App\Telegram\Keyboards\RadarListKeyboard;
-use App\Telegram\Rendering\BotText;
-use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\RadarCardRenderer;
+use App\Telegram\Rendering\RadarScreenText;
 use App\Telegram\Rendering\RadarTitle;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\Reply;
@@ -112,18 +111,13 @@ final readonly class SubsCommand implements CallbackHandler, CommandHandler
     public static function list(BotContext $ctx, bool $edit, ?int $messageId = null): SendMessage|EditMessage
     {
         $locale = $ctx->locale;
-        $radars = $ctx->user->radars()->orderBy('created_at')->orderBy('id')->get()->all();
+        $radars = array_values($ctx->user->radars()->orderBy('created_at')->orderBy('id')->get()->all());
 
-        if ($radars === []) {
-            $text = BotText::get('subs.empty', [], $locale);
-        } else {
-            $active = count(array_filter($radars, static fn (Radar $radar): bool => $radar->active));
-            $text = BotText::get('subs.list_title', ['k' => (string) $active, 'max' => (string) Config::integer('radar.max')], $locale)."\n\n".BotText::get('subs.list_hint', [], $locale);
-        }
+        $text = RadarScreenText::list(count($radars), count(array_filter($radars, static fn (Radar $radar): bool => $radar->active)), $locale);
 
         $keyboard = RadarListKeyboard::for($radars, $radars === [] ? [] : RadarTitle::many($radars, $locale), $locale);
 
-        return $edit ? new EditMessage(Html::raw($text), $keyboard, $messageId) : new SendMessage(Html::raw($text), $keyboard);
+        return $edit ? new EditMessage($text, $keyboard, $messageId) : new SendMessage($text, $keyboard);
     }
 
     /** The radar card (TXT-BOT-060) in the pressed message (or in `$messageId`), drawn from the radar as stored now. */

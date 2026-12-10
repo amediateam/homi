@@ -40,11 +40,17 @@ final class RadarCardRenderer
     /** The status line (BR-BOT-066), catalogue HTML: paused wins over digest. */
     public static function status(Radar $radar, string $locale): string
     {
-        return BotText::get(match (true) {
+        return BotText::get(self::statusKey($radar), [], $locale);
+    }
+
+    /** The catalogue key of the status line (BR-BOT-066). */
+    public static function statusKey(Radar $radar): string
+    {
+        return match (true) {
             ! $radar->active => 'subs.card.status_paused',
             $radar->mode === RadarMode::Digest => 'subs.card.status_digest',
             default => 'subs.card.status_active',
-        }, [], $locale);
+        };
     }
 
     /**
@@ -67,16 +73,25 @@ final class RadarCardRenderer
         $names = [];
 
         foreach ($rules as $rule) {
-            $names[] = match ($rule->kind) {
-                HideRuleKind::Channel => '@'.$rule->target,
-                HideRuleKind::District => self::district($radar->city, $rule->target, $reference),
-                HideRuleKind::Author => BotText::plain('subs.card.hidden_author', [], $locale),
-            };
+            $names[] = self::ruleName($radar, $rule, $locale, $reference);
         }
 
         $names = array_values(array_unique($names));
 
         return $names === [] ? null : BotText::get('subs.card.hidden', ['rules' => implode(' · ', $names)], $locale);
+    }
+
+    /**
+     * A hide rule as the card and DEV-033's rule list name it, plain text: `@channel`, the district's reference name
+     * (its code while the reference is down or no longer has it), or `subs.card.hidden_author` — never an author key.
+     */
+    public static function ruleName(Radar $radar, RadarHideRule $rule, string $locale, WizardReference $reference): string
+    {
+        return match ($rule->kind) {
+            HideRuleKind::Channel => '@'.$rule->target,
+            HideRuleKind::District => self::district($radar->city, $rule->target, $reference),
+            HideRuleKind::Author => BotText::plain('subs.card.hidden_author', [], $locale),
+        };
     }
 
     private static function district(string $city, string $code, WizardReference $reference): string

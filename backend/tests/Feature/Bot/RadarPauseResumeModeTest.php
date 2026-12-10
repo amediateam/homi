@@ -10,6 +10,7 @@ use App\Services\Radar\FoundAskPolicy;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
 use App\Telegram\Callbacks\CallbackCodec;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Updates\UpdateRouter;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\Bot\Conversation;
@@ -82,7 +83,7 @@ it('resumes with three unseen listings: the toast with three, then their list, r
     $chat = openCard(['active' => false, 'paused_at' => now()]);
 
     $chat->press('bot.subs.buttons.resume')
-        ->expectToast(['bot.subs.resumed_found', ['count' => '3']])
+        ->expectToast(BotText::choice('subs.resumed_found', 3, [], 'ru'))
         ->expectEdit(RadarScreens::card(), RadarScreens::CARD_KEYBOARD);
     $list = $chat->api()->calls()[count($chat->api()->calls()) - 1];
     WizardHarness::skip($chat);
@@ -131,7 +132,8 @@ it('answers a pause on an old card of a paused radar with the toast and the card
     Cache::forget(FoundAskPolicy::key(RadarScreens::user()));
     $radar = Radar::query()->sole();
 
-    $chat->pressData(CallbackCodec::encode('sb', $radar->id, 'ps'))->expectToast('TXT-BOT-062')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'));
+    $chat->pressData(CallbackCodec::encode('sb', $radar->id, 'ps'))->expectToast('TXT-BOT-062')->expectEdit(RadarScreens::card('bot.subs.card.status_paused'))
+        ->expectNothing();
 
     expect($radar->fresh()->paused_at?->equalTo($radar->paused_at))->toBeTrue();
 });

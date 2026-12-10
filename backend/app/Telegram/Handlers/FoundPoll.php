@@ -10,8 +10,7 @@ use App\Services\Personal\FoundSurveyService;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Keyboards\FoundPollKeyboard;
-use App\Telegram\Rendering\BotText;
-use App\Telegram\Rendering\Html;
+use App\Telegram\Rendering\RadarScreenText;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\Reply;
 use App\Telegram\Replies\SendMessage;
@@ -70,7 +69,7 @@ final readonly class FoundPoll implements CallbackHandler
             return [];
         }
 
-        $text = Html::raw(BotText::get('found.question', [], $locale)."\n\n".BotText::get('found.question_hint', [], $locale));
+        $text = RadarScreenText::paragraphs(['found.question', 'found.question_hint'], $locale);
 
         return [new SendMessage($text, FoundPollKeyboard::ask($trigger, $locale))];
     }
@@ -146,7 +145,7 @@ final readonly class FoundPoll implements CallbackHandler
     private static function replies(string $stage, string $locale): array
     {
         if ($stage === 'where') {
-            $text = Html::raw(BotText::get('found.where', [], $locale)."\n\n".BotText::get('found.where_hint', [], $locale));
+            $text = RadarScreenText::paragraphs(['found.where', 'found.where_hint'], $locale);
 
             return [new SilentAnswer, new EditMessage($text, FoundPollKeyboard::where($locale), orSend: true)];
         }
@@ -157,6 +156,6 @@ final readonly class FoundPoll implements CallbackHandler
             default => 'found.thanks',
         };
 
-        return [new SilentAnswer, new EditMessage(Html::raw(BotText::get($key, [], $locale)), null, orSend: true)];
+        return [new SilentAnswer, new EditMessage(RadarScreenText::text($key, $locale), null, orSend: true)];
     }
 }

@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\DB;
  *   radar of the user (Q-BOT-028). `false` when there is no target or no radar to take it.
  * - `clearAll()`: deletes the radar's rules and sets `hidden_count` to 0, for `RadarService::unhide()` (`PATCH
  *   {"unhide": true}`), which holds the user's lock; it checks the switch and the owner itself as well.
+ * - `removeOne()`: deletes one rule of the radar, for the bot's rule list behind `bot.dev033` (WP-55, DEV-033).
  * - `rulesFor()`: one query, the `HideRuleSet` of the starter, the previews and WP-46's matcher.
  *
  * The target of an `author` rule is personal data (an author key): nothing here logs a target.
@@ -88,6 +89,26 @@ final readonly class RadarHideRuleService
 
         $radar->hidden_count = 0;
         $radar->syncOriginalAttribute('hidden_count');
+    }
+
+    /**
+     * Deletes one rule of the radar (WP-55, DEV-033: the bot's rule list behind `bot.dev033`; the API has no such call).
+     * The switch and the owner first, like `clearAll()`; the rule is looked up through the radar's own rules, so a rule
+     * id of another radar (it comes from callback data) deletes nothing. `hidden_count` is left as it is — it counts the
+     * listings hidden so far, not the rules. False when no rule was deleted (already gone): the caller answers the same.
+     *
+     * @throws RadarsDisabled
+     * @throws ModelNotFoundException for a radar of another user
+     */
+    public function removeOne(User $user, Radar $radar, int $ruleId): bool
+    {
+        $this->ensureEnabled();
+
+        if ($radar->user_id !== $user->id) {
+            throw (new ModelNotFoundException)->setModel(Radar::class, [(string) $radar->getKey()]);
+        }
+
+        return $radar->hideRules()->whereKey($ruleId)->delete() > 0;
     }
 
     /** The rules of the user's own radar (found through `RadarService::find()` or his relation; not checked here). */
