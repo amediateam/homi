@@ -201,7 +201,9 @@ return [
     | `telegram` (webhook updates — short jobs, must never starve), `media` (image variants —
     | CPU-bound, long timeout, few processes), `ingest` (collector payload normalisation),
     | `radar` (WP-46: the filter-set polls and the lifecycle listeners — one try each, since a
-    | poll is rescheduled by the next `radar:poll` and a retry would only repeat a source call).
+    | poll is rescheduled by the next `radar:poll` and a retry would only repeat a source call),
+    | `llm` (WP-55: the bot's free-text and voice queries sent to a language model — one try each,
+    | since the user gets the not-understood reply instead of a retry, and a short timeout).
     | Local runs everything in one supervisor; staging mirrors production at a smaller scale.
     */
     'defaults' => [
@@ -270,6 +272,19 @@ return [
             'timeout' => 120,
             'nice' => 0,
         ],
+        'supervisor-llm' => [
+            'connection' => 'redis',
+            'queue' => ['llm'],
+            'balance' => 'simple',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 60,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -279,6 +294,7 @@ return [
             'supervisor-media' => ['minProcesses' => 1, 'maxProcesses' => 3, 'balanceMaxShift' => 1, 'balanceCooldown' => 3],
             'supervisor-ingest' => ['minProcesses' => 1, 'maxProcesses' => 3, 'balanceMaxShift' => 1, 'balanceCooldown' => 3],
             'supervisor-radar' => ['maxProcesses' => 2],
+            'supervisor-llm' => ['maxProcesses' => 2],
         ],
 
         'staging' => [
@@ -287,6 +303,7 @@ return [
             'supervisor-media' => ['minProcesses' => 1, 'maxProcesses' => 2],
             'supervisor-ingest' => ['minProcesses' => 1, 'maxProcesses' => 2],
             'supervisor-radar' => ['maxProcesses' => 1],
+            'supervisor-llm' => ['maxProcesses' => 2],
         ],
 
         'local' => [
@@ -296,6 +313,7 @@ return [
             'supervisor-media' => ['maxProcesses' => 1],
             'supervisor-ingest' => ['maxProcesses' => 1],
             'supervisor-radar' => ['maxProcesses' => 1],
+            'supervisor-llm' => ['maxProcesses' => 1],
         ],
     ],
 
