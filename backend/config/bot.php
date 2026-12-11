@@ -54,6 +54,10 @@
 | «Радар изменён» with the real status line, LB-BOT-021), `dev033` (the hide rules as a list, one rule removed at a
 | time, «Показать всё скрытое» behind a confirmation, LB-BOT-024).
 |
+| WP-55 part B (free text and voice):
+| - `freetext.fallback_city` — the city of a typed or spoken query that names no supported city (BR-BOT-054): the
+|   query parser puts it in, whole city, and lists the named place as not understood.
+|
 */
 
 return [
@@ -118,4 +122,8 @@ return [
     'dev030' => false,
     'dev031' => false,
     'dev033' => false,
+
+    'freetext' => [
+        'fallback_city' => 'tashkent',
+    ],
 ];

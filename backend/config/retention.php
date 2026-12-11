@@ -35,6 +35,8 @@ return [
         // their creation. An unmark clears the mark's time, so such a row then counts from its creation.
         'vote_decisions' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 1095, 'key' => 'id', 'executor' => $own]],
         'author_marks' => ['rule' => ['action' => 'delete', 'column' => ['realtor_marked_at', 'created_at'], 'days' => 1095, 'key' => 'author_key', 'prefix' => ['column' => 'author_key', 'value' => 'phone:'], 'executor' => $own, 'condition' => 'Only phone: keys; legacy: and source: keys are kept.']],
+        // WP-55: the language-model gateway's call log (no text, no user link), 180 days.
+        'llm_calls' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 180, 'key' => 'id', 'executor' => $own]],
 
         // Rules applied by another command.
         'user_action_log' => ['rule' => ['action' => 'drop_partition', 'column' => 'created_at', 'days' => 180, 'executor' => 'partitions:drop-expired', 'condition' => 'A monthly partition goes once wholly older (config/partitions.php).']],

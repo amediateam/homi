@@ -2,6 +2,8 @@
 
 namespace App\Services\Listings;
 
+use Closure;
+
 /**
  * The one masker of phone numbers in listing texts (WP-12, DEC-52): the card never shows an author's number, only its
  * last two digits; `POST /listings/{number}/contact` is the one method that gives the number.
@@ -70,8 +72,11 @@ final class PhoneMasker
     /** A number without `+` never starts right after a digit or a `+`. */
     private const string NOT_AFTER_DIGIT = '(?<![\d+])';
 
-    /** A link, or a link of Telegram or WhatsApp without a scheme, up to the next whitespace or masked number. */
-    private const string LINK = '~(?:https?://|(?:www\.)?(?:t|telegram|wa)\.me/|api\.whatsapp\.com/)(?:(?!\+(?:998 )?\*\* )\S)*~iu';
+    /**
+     * A link, or a link of Telegram or WhatsApp without a scheme, up to the next whitespace or masked number. `PiiMasker`
+     * (WP-55) takes it too.
+     */
+    public const string LINK = '~(?:https?://|(?:www\.)?(?:t|telegram|wa)\.me/|api\.whatsapp\.com/)(?:(?!\+(?:998 )?\*\* )\S)*~iu';
 
     /** The rounds a text may take to settle; real texts take one or two (the second only confirms). */
     private const int MAX_ROUNDS = 16;
@@ -93,9 +98,10 @@ final class PhoneMasker
         }
 
         $patterns = self::patterns($codes);
+        $replace = static fn (string $number, bool $uzbek): string => ($uzbek ? '+998 ** *** ** ' : '+** *** ** ').self::lastTwo($number);
 
         for ($round = 0; $round < self::MAX_ROUNDS; $round++) {
-            $masked = self::maskLinks(self::maskNumbers($text, $patterns));
+            $masked = self::maskLinks(self::replaceWith($text, $patterns, $replace));
 
             if ($masked === null) {
                 return self::everyDigit($text);
@@ -135,24 +141,42 @@ final class PhoneMasker
     }
 
     /**
+     * The phone numbers of a text, each replaced by what `$replace` returns for it, in one pass and in the order of the
+     * masker (with `+998`, `998` or `8`; another country's with `+`; a bare code, never a price ending in `000`);
+     * `null` when a pattern fails. The one list of phone forms of the code base: `mask()` writes the masked form, and
+     * `PiiMasker` (WP-55) a placeholder. `$replace` receives the number as written and whether it is Uzbek (a prefixed
+     * or a bare number) or another country's. The text should have ASCII digits (`asciiDigits()`).
+     *
+     * @param  Closure(string, bool): string  $replace
+     * @param  list<string>  $codes  the codes a number without a prefix may start with; tests add the synthetic `00`
+     */
+    public static function replaceNumbers(#[\SensitiveParameter] string $text, Closure $replace, array $codes = self::CODES): ?string
+    {
+        return self::replaceWith($text, self::patterns($codes), $replace);
+    }
+
+    /**
      * Pass 1: the numbers of the whole text, `null` when a pattern fails.
      *
      * @param  array{prefixed: string, foreign: string, bare: string}  $patterns
+     * @param  Closure(string, bool): string  $replace
      */
-    private static function maskNumbers(#[\SensitiveParameter] string $text, array $patterns): ?string
+    private static function replaceWith(#[\SensitiveParameter] string $text, array $patterns, Closure $replace): ?string
     {
-        $text = preg_replace_callback($patterns['prefixed'], fn (array $match): string => '+998 ** *** ** '.self::lastTwo($match[0]), $text);
-        $text = $text === null ? null : preg_replace_callback($patterns['foreign'], fn (array $match): string => '+** *** ** '.self::lastTwo($match[0]), $text);
+        $text = preg_replace_callback($patterns['prefixed'], fn (array $match): string => $replace($match[0], true), $text);
+        $text = $text === null ? null : preg_replace_callback($patterns['foreign'], fn (array $match): string => $replace($match[0], false), $text);
 
-        return $text === null ? null : self::maskBare($patterns['bare'], $text);
+        return $text === null ? null : self::replaceBare($patterns['bare'], $text, $replace);
     }
 
     /**
      * The bare numbers of a text, `null` when the pattern fails. A match that ends in `000` is a price and stays, and
      * the search goes on from its next character, not from its end: a price must not hide a number that starts inside
      * it (`/00   9990000 45`).
+     *
+     * @param  Closure(string, bool): string  $replace
      */
-    private static function maskBare(string $pattern, #[\SensitiveParameter] string $text): ?string
+    private static function replaceBare(string $pattern, #[\SensitiveParameter] string $text, Closure $replace): ?string
     {
         $masked = '';
         $copied = 0;
@@ -167,7 +191,7 @@ final class PhoneMasker
                 continue;
             }
 
-            $masked .= substr($text, $copied, $at - $copied).'+998 ** *** ** '.self::lastTwo($number);
+            $masked .= substr($text, $copied, $at - $copied).$replace($number, true);
             $copied = $from = $at + strlen($number);
         }
 

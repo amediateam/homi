@@ -110,6 +110,16 @@ final class WizardReference
         return $available && (! Config::boolean('bot.dev052') || $types === [PropertyType::Apartment->value]);
     }
 
+    /**
+     * Sums per US dollar of the reference data (WP-55: the query parser turns a budget in sums into whole USD).
+     *
+     * @throws SourceUnavailable
+     */
+    public function usdUzs(): float
+    {
+        return $this->reference()->usdUzs;
+    }
+
     public function radarLimit(): int
     {
         return Config::integer('radar.max');
