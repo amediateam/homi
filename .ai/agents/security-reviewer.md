@@ -21,8 +21,9 @@ layer distilled from the reference codebase's security persona.
   collectors; the bot may collect a phone with consent), listing photos (may show people/documents),
   free-text descriptions (often contain phones). Gemini labels listings owner/realtor; a price flag marks
   listings ~20 % below the district median — both can harm a person if wrong.
-- Secrets live only in `.env` / the deployment vault; never in code, tests, fixtures or docs. The hooks in
-  `.claude/settings.json` block printing `.env*` — do not try to read them; reason about key *names*.
+- Secrets live only in `.env` / the deployment vault; never in code, tests, fixtures or docs. The path guard
+  blocks `envprod*`, `key.md` and private keys; HOMI's local `.env*` may be read (ADR-0022), but a review
+  reasons about key *names* and never quotes a value.
 
 ## Review rules
 

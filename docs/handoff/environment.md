@@ -70,7 +70,7 @@ Steps:
    In a live Codex session `/mcp` should show `homi-boost` with the nine tools above.
 
 What Codex does **not** get (Claude Code-only today; task T9 in `HANDOFF.md`):
-- the hooks in `.ai/hooks/` — the path guard (reference codebases read-only, `.env*` never printed), the session-start context and format-on-edit. In Codex these are rules in `AGENTS.md` that you and the agent follow by hand: run Pint / eslint after edits, read `.ai/memory/*` at start, never open secret files;
+- the hooks in `.ai/hooks/` — the path guard (reference codebases read-only, `envprod*`, `key.md` and private keys never printed; HOMI's local `.env*` readable, ADR-0022), the session-start context and format-on-edit. In Codex these are rules in `AGENTS.md` that you and the agent follow by hand: run Pint / eslint after edits, read `.ai/memory/*` at start, never open secret files;
 - the permission lists of `.claude/settings.json` (ask/deny) — Codex's own sandbox and approval prompts are the only technical guard.
 
 Verified on 2026-11-09: the Boost server answers `initialize` + `tools/list` (9 tools) when started with the absolute artisan path from another directory; `codex mcp add` writes exactly the entry above (tested with a throw-away `CODEX_HOME`). Not verified: a live Codex session calling the tools.

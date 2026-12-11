@@ -98,9 +98,22 @@ class GuardCase(unittest.TestCase):
 
     # file tools: secrets ------------------------------------------------------
 
-    def test_read_project_env_is_denied_with_a_keys_only_hint(self) -> None:
-        reason = self.decide("Read", {"file_path": str(self.project / "backend" / ".env")})
+    def test_read_project_env_is_allowed(self) -> None:
+        """ADR-0022: HOMI's own local env files hold development values only and are readable."""
+        self.assertIsNone(self.decide("Read", {"file_path": str(self.project / "backend" / ".env")}))
+        self.assertIsNone(self.decide("Read", {"file_path": str(self.project / "frontend" / "app" / ".env.local")}))
+        self.assertIsNone(self.decide("Edit", {"file_path": str(self.project / "backend" / ".env")}))
+
+    def test_env_file_outside_the_project_is_allowed(self) -> None:
+        outside = self.project.parent / "downloads" / "colleague.env"
+        self.assertIsNone(self.decide("Read", {"file_path": str(outside)}))
+        self.assertIsNone(self.bash("cat %s" % outside))
+
+    def test_read_server_env_copy_is_denied_with_a_keys_only_hint(self) -> None:
+        reason = self.decide("Read", {"file_path": str(self.project / "envprod")})
         self.assertDenied(reason, "secret", "grep")
+        self.assertDenied(self.decide("Read", {"file_path": str(self.project / "envprod.staging")}), "secret")
+        self.assertDenied(self.decide("Read", {"file_path": str(self.project / "key.md")}), "secret")
 
     def test_read_env_example_is_allowed(self) -> None:
         self.assertIsNone(self.decide("Read", {"file_path": str(self.project / "backend" / ".env.example")}))
@@ -119,7 +132,8 @@ class GuardCase(unittest.TestCase):
         self.assertIsNone(self.decide("Read", {"file_path": str(certs / "homi.loc.pem")}))
 
     def test_grep_tool_on_secret_file_is_denied(self) -> None:
-        self.assertDenied(self.decide("Grep", {"pattern": "KEY", "path": str(self.project / "backend" / ".env")}))
+        self.assertDenied(self.decide("Grep", {"pattern": "KEY", "path": str(self.project / "envprod")}))
+        self.assertIsNone(self.decide("Grep", {"pattern": "KEY", "path": str(self.project / "backend" / ".env")}))
         self.assertIsNone(self.decide("Grep", {"pattern": "KEY", "path": str(self.project / "backend")}))
 
     def test_other_tools_pass_through(self) -> None:
@@ -128,31 +142,36 @@ class GuardCase(unittest.TestCase):
 
     # bash: secret dumps -------------------------------------------------------
 
-    def test_bash_cat_env_is_denied(self) -> None:
-        self.assertDenied(self.bash("cat backend/.env"), "secret")
-        self.assertDenied(self.bash("cd backend && head -5 .env"), "secret")
-        self.assertDenied(self.bash("sudo cat backend/.env"), "secret")
+    def test_bash_cat_server_env_copy_is_denied(self) -> None:
+        self.assertDenied(self.bash("cat envprod"), "secret")
+        self.assertDenied(self.bash("cd backend && head -5 ../envprod"), "secret")
+        self.assertDenied(self.bash("sudo cat key.md"), "secret")
+
+    def test_bash_cat_project_env_is_allowed(self) -> None:
+        self.assertIsNone(self.bash("cat backend/.env"))
+        self.assertIsNone(self.bash("cd backend && head -5 .env"))
+        self.assertIsNone(self.bash("diff backend/.env backend/.env.example"))
 
     def test_bash_command_substitution_is_inspected(self) -> None:
-        self.assertDenied(self.bash("export $(cat backend/.env | xargs)"), "secret")
-        self.assertDenied(self.bash("echo `cat backend/.env`"), "secret")
+        self.assertDenied(self.bash("export $(cat envprod | xargs)"), "secret")
+        self.assertDenied(self.bash("echo `cat envprod`"), "secret")
 
     def test_bash_keys_only_reads_are_allowed(self) -> None:
-        self.assertIsNone(self.bash("grep -c '^APP_KEY=' backend/.env"))
-        self.assertIsNone(self.bash("grep -o '^[A-Z_]*=' backend/.env | sort"))
-        self.assertIsNone(self.bash("grep -q 'APP_KEY' backend/.env && echo present"))
-        self.assertIsNone(self.bash("sed -n 's/=.*//p' backend/.env"))
-        self.assertIsNone(self.bash("cut -d= -f1 backend/.env"))
-        self.assertIsNone(self.bash("awk -F= '{print $1}' backend/.env"))
-        self.assertIsNone(self.bash("wc -l backend/.env; ls -la backend/.env; test -f backend/.env"))
+        self.assertIsNone(self.bash("grep -c '^APP_KEY=' envprod"))
+        self.assertIsNone(self.bash("grep -o '^[A-Z_]*=' envprod | sort"))
+        self.assertIsNone(self.bash("grep -q 'APP_KEY' envprod && echo present"))
+        self.assertIsNone(self.bash("sed -n 's/=.*//p' envprod"))
+        self.assertIsNone(self.bash("cut -d= -f1 envprod"))
+        self.assertIsNone(self.bash("awk -F= '{print $1}' envprod"))
+        self.assertIsNone(self.bash("wc -l envprod; ls -la envprod; test -f envprod"))
 
     def test_bash_value_exposing_reads_are_denied(self) -> None:
-        self.assertDenied(self.bash("grep APP_KEY backend/.env"))
-        self.assertDenied(self.bash("sed -n '1,5p' backend/.env"))
-        self.assertDenied(self.bash("awk -F= '{print $2}' backend/.env"))
-        self.assertDenied(self.bash("cut -d= -f2 backend/.env"))
-        self.assertDenied(self.bash("diff backend/.env backend/.env.example"))
-        self.assertDenied(self.bash("source backend/.env"))
+        self.assertDenied(self.bash("grep APP_KEY envprod"))
+        self.assertDenied(self.bash("sed -n '1,5p' envprod"))
+        self.assertDenied(self.bash("awk -F= '{print $2}' envprod"))
+        self.assertDenied(self.bash("cut -d= -f2 envprod"))
+        self.assertDenied(self.bash("diff envprod backend/.env.example"))
+        self.assertDenied(self.bash("source envprod"))
 
     def test_bash_env_example_is_not_a_secret(self) -> None:
         self.assertIsNone(self.bash("cat backend/.env.example"))
@@ -160,8 +179,9 @@ class GuardCase(unittest.TestCase):
 
     def test_bash_copying_a_secret_is_denied(self) -> None:
         self.assertDenied(self.bash("cp %s/backend/.env backend/.env" % self.ref), "never")
-        self.assertDenied(self.bash("cp backend/.env /tmp/backup.env"))
+        self.assertDenied(self.bash("cp envprod /tmp/backup"))
         self.assertDenied(self.bash("cat infra/local/certs/homi.loc-key.pem"))
+        self.assertIsNone(self.bash("cp backend/.env /tmp/backup.env"))
 
     # bash: reference codebases are read-only ----------------------------------
 
@@ -305,10 +325,12 @@ class HelperCase(unittest.TestCase):
         self.assertEqual([s.strip() for s in segments if s.strip()], ["a", "b", "c", "d", "e", "f", "g", "h"])
 
     def test_is_secret_name(self) -> None:
-        for name in (".env", ".env.local", ".env.production", "envprod", "envprod.txt", "key.md", "id_rsa", "server.key", "homi.loc-key.pem", ".env.backup"):
+        for name in ("envprod", "envprod.txt", "key.md", "id_rsa", "server.key", "homi.loc-key.pem"):
             self.assertTrue(g.is_secret_name(name), name)
-        for name in (".env.example", ".env.local.example", ".env.dist", "README.md", "homi.loc.pem", "keyboard.md", "environment.php"):
+        for name in (".env", ".env.local", ".env.production", ".env.backup", "colleague.env", ".env.example", ".env.local.example", ".env.dist", "README.md", "homi.loc.pem", "keyboard.md", "environment.php"):
             self.assertFalse(g.is_secret_name(name), name)
+        for name in (".env", ".env.local", ".env.example", "settings.local.json", "dump.sql"):
+            self.assertTrue(g.is_reference_secret_name(name), name)
 
     def test_load_local_env_parses_simple_assignments(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
