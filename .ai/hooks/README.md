@@ -6,7 +6,7 @@ only — the macOS system interpreter is enough), and are tested like code.
 
 | Hook | Event | What it does | On failure |
 |---|---|---|---|
-| `guard_paths.py` | `PreToolUse` on Read, Edit, Write, NotebookEdit, Grep, Bash | **Reference codebases are read-only**: denies Edit/Write under the paths from `.ai/local.env` (`APPUZ_ROOT`, collectors, nginx mirrors, `KVADRO_ROOT` for the legacy kvadro² checkout; fallback: folder names `app.uz`, `telegram.uz`, `datahub.uz`, `geo.uz`, `kvadro.uz`), destructive shell commands there (`rm`, `mv`, redirects, `sed -i`, `find -delete`, `cp`/`rsync` of folders out of it, `git`/`svn` writes, `composer`/`artisan`/`npm`/`pnpm`/`npx`/`make`). Under the legacy tree the reason also says that builds and dev servers there reach production and that its code is never copied (DEC-32). **Secrets never leave the file**: denies reading, printing or copying `.env*` (except `*.example|dist|sample|template`), `envprod*`, `key.md`, private keys — and, inside a reference codebase, every `.env*`, `settings.local.json` and SQL/SQLite dumps. Names-only reads stay allowed: `grep -c/-q/-l/-o`, `sed 's/=.*//'`, `cut -d= -f1`, `awk '{print $1}'`, `ls`, `wc`, `test`. | denies with a reason the model sees; an internal error never blocks (reported as `systemMessage`) |
+| `guard_paths.py` | `PreToolUse` on Read, Edit, Write, NotebookEdit, Grep, Bash | **Reference codebases are read-only**: denies Edit/Write under the paths from `.ai/local.env` (`APPUZ_ROOT`, collectors, nginx mirrors, `KVADRO_ROOT` for the legacy kvadro² checkout; fallback: folder names `app.uz`, `telegram.uz`, `datahub.uz`, `geo.uz`, `kvadro.uz`), destructive shell commands there (`rm`, `mv`, redirects, `sed -i`, `find -delete`, `cp`/`rsync` of folders out of it, `git`/`svn` writes, `composer`/`artisan`/`npm`/`pnpm`/`npx`/`make`). Under the legacy tree the reason also says that builds and dev servers there reach production and that its code is never copied (DEC-32). **Secrets never leave the file**: denies reading, printing or copying `envprod*` (the servers' env copies), `key.md`, private keys — and, inside a reference codebase, every `.env*`, `settings.local.json` and SQL/SQLite dumps. HOMI's own `.env*` files hold development values only and are readable (ADR-0022). Names-only reads of a secret stay allowed: `grep -c/-q/-l/-o`, `sed 's/=.*//'`, `cut -d= -f1`, `awk '{print $1}'`, `ls`, `wc`, `test`. | denies with a reason the model sees; an internal error never blocks (reported as `systemMessage`) |
 | `session_context.py` | `SessionStart` (startup, resume, clear, compact) | Injects `additionalContext`: the mandate rules tooling cannot enforce, git branch/dirty state, the latest phase reports, high-severity known issues, the next `AM-`/`KI-` numbers, environment warnings (missing `.ai/local.env`, `backend/vendor`, `backend/.env`, generated `.claude/skills`) and `.ai/memory/session-handoff.md` verbatim. | prints a `systemMessage`, session continues |
 | `format_on_edit.py` | `PostToolUse` on Edit, Write | Formats the edited file with the project's own tool: `vendor/bin/pint --format agent` for `backend/**/*.php`, `pnpm exec eslint --fix` for the three Next.js apps, `npx vp fmt` for `backend/resources/js`. Silent when nothing changed; tells the model when the file was rewritten (re-read before the next edit) or when the tool failed (syntax error, remaining lint errors). Skips vendor, build output, storage, workspace packages and machines without the toolchain. | reports the tool's first lines; never blocks |
 
@@ -23,7 +23,7 @@ doubles as the specification: every allow/deny rule above has a case. CI runs th
 Manual pipe-test of any hook (what Claude Code does):
 
 ```bash
-echo '{"tool_name":"Read","tool_input":{"file_path":"backend/.env"},"cwd":"'"$PWD"'"}' \
+echo '{"tool_name":"Read","tool_input":{"file_path":"key.md"},"cwd":"'"$PWD"'"}' \
   | CLAUDE_PROJECT_DIR="$PWD" python3 .ai/hooks/guard_paths.py
 echo '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$PWD" python3 .ai/hooks/session_context.py | jq -r '.hookSpecificOutput.additionalContext'
 ```
@@ -36,7 +36,7 @@ echo '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$PWD" python3 .ai/hooks/sessio
 - Segments are split on `| || && ; & $( ) \`` and newlines without a real shell parser; quotes that span an
   operator fall back to whitespace tokenisation.
 - `permissions.deny` rules in `.claude/settings.json` are the second layer for the Read/Edit tools
-  (`Read(**/.env)`, generated files such as `backend/AGENTS.md`, Wayfinder output, `.claude/skills/**`).
+  (`Read(**/envprod*)`, `Read(**/key.md)`, private keys, generated files such as `backend/AGENTS.md`, Wayfinder output, `.claude/skills/**`).
 - To silence the hooks on one machine temporarily, put `"disableAllHooks": true` into
   `.claude/settings.local.json` (gitignored) — never into the committed file.
 

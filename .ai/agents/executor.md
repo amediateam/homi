@@ -30,7 +30,8 @@ The lead sees only your report, not your work.
 
 - Do not commit, push, switch branches or touch other worktrees; the lead commits.
 - No dependency changes, destructive artisan commands, `ssh`, deploys or production data.
-- Never read or print `.env*` files or keys; the path guard denies it — do not work around a denial.
+- Never read or print `envprod*`, `key.md` or private keys; the path guard denies it — do not work around a denial.
+  HOMI's local `.env*` files may be read (ADR-0022), but their values never go into a report or a commit.
 - Do not delegate further and do not start external agent CLIs (`codex`, `agy`, `grok`).
 
 ## Output format

@@ -26,5 +26,6 @@ Format: `NNNN-short-slug.md`, template in `0000-adr-template.md`. Language: Engl
 | [0019](0019-frontend-ui-stack.md) | Frontend UI stack: Tailwind 4 tokens, shadcn/ui with Radix, next-intl | Proposed |
 | [0020](0020-mini-app-csp-nonce-per-request-documents.md) | Mini App CSP: a nonce per request, every document rendered at request time | Proposed |
 | [0021](0021-external-model-dispatcher.md) | External model dispatcher for delegated tasks | Proposed |
+| [0022](0022-agents-read-local-env-files.md) | Agents may read HOMI's own local `.env` files | Accepted |
 
 Decisions 0001–0013 were taken at the Phase 0–2 checkpoints on 2026-11-08 (`docs/ai/reports/phase-0.md` §14). 0015 records the production bring-up decisions of 2026-11-09 (`docs/ai/reports/production-notes.md` §6). 0014 is reserved for the Phase 3 close ("media stack and Scramble", `HANDOFF.md` §4 T4), and the kvadro² plan (PR #9) also refers to it. 0016–0019 record the kvadro² migration decisions of 2026-11-14 (`docs/migration/24-three-wave-strategy.md` §8.1). 0020 records the CSP spike of WP-21 step 1 (2026-11-15).

@@ -8,9 +8,10 @@
    `telegram.uz`, `datahub.uz`, `geo.uz`, `kvadro.uz`. The legacy tree gets its own reason: builds and
    dev servers there reach production, and its code is read, never copied
    (`docs/migration/22-agent-handoff.md` §4, DEC-32).
-2. Secrets are never printed or copied: `.env*` (except `*.example|dist|sample|template`), `envprod*`,
-   `key.md`, private keys. Inside a reference codebase this extends to every `.env*`, `settings.local.json`
-   and database dumps. Key *names* may still be listed (`grep -o '^[A-Z_]*=' backend/.env`).
+2. Secrets are never printed or copied: `envprod*` (the servers' env copies), `key.md`, private keys. Inside a
+   reference codebase this extends to every `.env*`, `settings.local.json` and database dumps. Key *names* may
+   still be listed (`grep -o '^[A-Z_]*=' <file>`). HOMI's own local `.env*` files (development values only) are
+   readable since ADR-0022.
 
 Input: the PreToolUse JSON on stdin. Output: nothing (allow) or a JSON `permissionDecision: deny` with the
 reason. Internal errors never block a tool call; they surface as a `systemMessage`.
@@ -45,10 +46,10 @@ LEGACY_MARKERS = ("kvadro.uz",)
 WRITE_TOOLS = {"Edit", "Write", "NotebookEdit", "MultiEdit"}
 READ_TOOLS = {"Read", "Grep"}
 
-SECRET_EXACT = {".env", "envprod", "key.md", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"}
+SECRET_EXACT = {"envprod", "key.md", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"}
 SECRET_EXEMPT_SUFFIXES = (".example", ".dist", ".sample", ".template", ".pub")
 SECRET_RE = re.compile(
-    r"^(\.env(\..+)?|envprod.*|.*-key\.pem|.*\.key|.*\.p12|.*\.pfx|.*\.keystore|id_rsa.*|id_ed25519.*|id_ecdsa.*)$"
+    r"^(envprod.*|.*-key\.pem|.*\.key|.*\.p12|.*\.pfx|.*\.keystore|id_rsa.*|id_ed25519.*|id_ecdsa.*)$"
 )
 REFERENCE_SECRET_RE = re.compile(r"^(\.env.*|settings\.local\.json|.*\.sql|.*\.sql\.gz|.*\.sqlite3?|.*\.dump)$")
 
@@ -235,8 +236,7 @@ class Guard:
                 shown = str(path)
             return (
                 "HOMI guard: `%s` holds secrets and is never printed, read or copied (master prompt §15). "
-                "To check which keys exist use names only: grep -o '^[A-Z_]*=' %s — or run `make dev-check` "
-                "for the .env/.env.example parity report." % (name, shown)
+                "To check which keys exist use names only: grep -o '^[A-Z_]*=' %s." % (name, shown)
             )
         return None
 
