@@ -22,6 +22,8 @@ ASSUMPTION_MISMATCH AM-38 (T0, 2026-11-09): `HANDOFF.md` §5, `setup.md` F3 and 
 
 Applied 2026-12-12 (developer: «читай тебе можно! У нас все в разработке еще можно все пока», then «Снять запрет для всех»): ADR-0022, PR #205 — the guard hook and `.claude/settings.json` no longer close HOMI's own local `.env*` files to agents; an edit of one asks first; `envprod*`, `key.md`, private keys and the reference codebases' `.env*` stay closed; the external dispatcher keeps `.env*` closed. `make ai-hooks-test` → 58 OK.
 
+Applied 2026-12-12 (developer: «после слияния начинай WP-88 и действуй как опытный оркестратор и дай Codex»): WP-88 is the first package whose build is delegated to Codex through `scripts/ai/run.py exec --role complex --provider codex --write` (ADR-0021); the lead writes the brief and the spec decisions, Claude agents review, the lead runs every gate and commits. No new ADR: the dispatcher's process is unchanged.
+
 Still not applied (waiting for the developer's go; now tracked as `HANDOFF.md` T9–T11): §3 / D5 plugins (user-level), the rest of D6 (`GEMINI.md`, Grok, `boost:install --mcp`, hook adapters for Codex, smoke tests), D8 remaining `coreyhaines31/marketingskills`, `.ai/rules` + `boost:index-rules`, `.ai/tasks`, §7 steps 5–8.
 
 ## 1. What exists today
