@@ -22,6 +22,7 @@ class OwnerVerificationFactory extends Factory
             'user_id' => User::factory(),
             'phone_hmac' => bin2hex(random_bytes(32)),
             'verified_at' => now()->subDay(),
+            'consent_version' => '2026-12-12',
         ];
     }
 }

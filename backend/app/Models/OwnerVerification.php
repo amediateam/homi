@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $user_id
  * @property string $phone_hmac
  * @property CarbonImmutable $verified_at
+ * @property string $consent_version
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -28,7 +29,7 @@ class OwnerVerification extends Model
     use HasFactory;
 
     /** No `user_id`: a row gets its owner only through the service, which names the user explicitly. */
-    protected $fillable = ['phone_hmac', 'verified_at'];
+    protected $fillable = ['phone_hmac', 'verified_at', 'consent_version'];
 
     /**
      * @return array<string, string>

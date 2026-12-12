@@ -35,6 +35,7 @@ use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Handlers\SubsCommand;
 use App\Telegram\Handlers\VoiceQuery;
 use App\Telegram\Keyboards\InlineKeyboard;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\SendMessage;
 use App\Telegram\Replies\Toast;
@@ -393,6 +394,7 @@ it('gives a blocked user nothing but the silent answer of a button, also while a
 });
 
 it('drops the 31st callback of a minute with the slow-down toast and the 32nd with a silent answer (case 7)', function (): void {
+    $this->factory->known();
     $this->freezeTime();
     $this->registry->command('start', RouterStartHandler::class)->callback('nw', RouterRadarButton::class);
     $updates = array_map(fn (): array => $this->factory->callback('k1:nw'), range(1, 32));
@@ -425,6 +427,7 @@ it('drops the 31st command with one slow-down message in the user language, and 
 });
 
 it('sends no call at all for the 100th update of a minute (case 8)', function (): void {
+    $this->factory->known();
     $this->freezeTime();
     $this->registry->command('start', RouterStartHandler::class);
     $updates = array_map(fn (): array => $this->factory->callback('k1:nw'), range(1, 100));
@@ -500,6 +503,7 @@ it('has one visible effect and counts the update once when the handler throws on
 });
 
 it('sends each reply once when a later reply fails and the job retries (case 10, replies)', function (): void {
+    $this->factory->known();
     $this->registry->callback('rt', RouterRetriedButton::class);
     $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
     $update = $this->factory->callback('k1:rt', 501);
@@ -517,6 +521,7 @@ it('sends each reply once when a later reply fails and the job retries (case 10,
 });
 
 it('keeps one conversation and its message across a retry of a handler that begins it (case 10, conversation)', function (): void {
+    $this->factory->known();
     $this->registry->callback('bg', RouterBeginningButton::class);
     $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
     $update = $this->factory->callback('k1:bg', 501);
@@ -537,6 +542,7 @@ it('keeps one conversation and its message across a retry of a handler that begi
 });
 
 it('writes the recorded message into the conversation when a retry skips the send and the conversation has none', function (): void {
+    $this->factory->known();
     $this->registry->callback('bg', RouterBeginningButton::class);
     $this->api->answer('editMessageText', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
     $update = $this->factory->callback('k1:bg', 501);
@@ -554,6 +560,7 @@ it('writes the recorded message into the conversation when a retry skips the sen
 });
 
 it('keeps the count of a row apart from another row', function (): void {
+    $this->factory->known();
     $this->registry->callback('rt', RouterRetriedButton::class);
 
     routeUpdate($this->factory->callback('k1:rt', 501));
@@ -842,6 +849,25 @@ it('makes at most the silent limit of calls for a flood of buttons from a blocke
         ->and(array_filter(answers($this->api), fn (array $call): bool => isset($call[1]['text'])))->toBe([]);
 });
 
+it('makes no user for a button pressed by an unknown Telegram id, and bounds a flood of such presses per chat (WP-56 S13)', function (): void {
+    $this->freezeTime();
+    $this->registry->command('start', RouterStartHandler::class)->callback('nw', RouterRadarButton::class);
+
+    foreach (range(1, 150) as $i) {
+        routeUpdate($this->factory->callback('k1:nw', 501));
+    }
+
+    $methods = $this->api->methods();
+    $alerts = array_filter(answers($this->api), fn (array $call): bool => ($call[1]['show_alert'] ?? false) === true);
+
+    expect(User::query()->count())->toBe(0)
+        ->and(RouterProbe::$calls)->toBe([])
+        ->and(count($methods))->toBe(129)
+        ->and(array_count_values($methods))->toBe(['answerCallbackQuery' => 99, 'editMessageReplyMarkup' => 30])
+        ->and($alerts)->toHaveCount(30)
+        ->and(array_values($alerts)[0][1]['text'])->toBe(BotText::plain('stale.alert', [], 'ru'));
+});
+
 it('ignores an update sent by a bot: no user, no handler (F5)', function (): void {
     $this->registry->command('start', RouterStartHandler::class)->messageFallback(RouterFallbackHandler::class);
     $update = $this->factory->command('/start');
@@ -933,6 +959,7 @@ it('writes the support button label as plain text', function (): void {
 });
 
 it('dispatches a decoded callback to the handler of its action and runs its replies (row 3)', function (): void {
+    $this->factory->known();
     $this->registry->callback('cd', RouterCardHandler::class);
     $update = $this->factory->callback('k1:cd:256s:fv:1', 501);
 
@@ -946,6 +973,7 @@ it('dispatches a decoded callback to the handler of its action and runs its repl
 });
 
 it('answers silently once a callback whose handler returned no answer (case 4)', function (): void {
+    $this->factory->known();
     $this->registry->callback('cd', RouterCardHandler::class);
     $update = $this->factory->callback('k1:cd:0:fv:1');
 
@@ -1032,6 +1060,7 @@ it('opens no conversation for a marked command or button while radars are off (c
 });
 
 it('gives a forged or stale radar button the outdated alert, not radar.soon, while radars are off (row 3 before DEC-51)', function (): void {
+    $this->factory->known();
     config(['radar.creation_enabled' => false]);
     $this->registry->callback('nw', RouterRejectingButton::class, radar: true);
     $update = $this->factory->callback('k1:nw:forged', 501);
@@ -1063,6 +1092,7 @@ it('answers bot.radar.soon to a contact awaited by a marked input while radars a
 });
 
 it('calls a marked button and a marked input with the switch on (case 17, callback half)', function (): void {
+    $this->factory->known();
     config(['radar.creation_enabled' => true]);
     $this->registry->callback('nw', RouterRadarButton::class, radar: true)
         ->input(ConversationKind::WizardNew, 'amount', RouterAmountInput::class, radar: true);
@@ -1078,6 +1108,7 @@ it('calls a marked button and a marked input with the switch on (case 17, callba
 });
 
 it('lets a failed reply fail the update, so the job retries', function (): void {
+    $this->factory->known();
     $this->registry->callback('cd', RouterCardHandler::class);
     $this->api->answer('editMessageText', FakeBotApi::serverError(), FakeBotApi::serverError(), FakeBotApi::serverError());
 

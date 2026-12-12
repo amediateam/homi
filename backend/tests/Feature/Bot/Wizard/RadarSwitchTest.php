@@ -45,7 +45,7 @@ it('answers /new with «скоро» while radars are off, in each language, and
 
 it('answers the radar buttons k1:nw with «скоро» and leaves the pressed message alone', function (string $locale): void {
     config(['radar.creation_enabled' => false]);
-    $chat = conversation('A', $locale);
+    $chat = conversation('A', $locale)->known();
 
     $chat->pressData(CallbackCodec::encode('nw'))->expectSilent()->expectNew('bot.radar.soon')->expectNothing();
 
@@ -68,7 +68,7 @@ it('answers a press on a wizard opened before the switch went off with «ско�
 
 it('answers a press on the first-radar tip with «скоро» and changes no mode', function (string $locale): void {
     config(['radar.creation_enabled' => false]);
-    $chat = conversation('A', $locale);
+    $chat = conversation('A', $locale)->known();
 
     $chat->pressData(CallbackCodec::encode('tp', SWITCH_RADAR, 'dg'))->expectSilent()->expectNew('bot.radar.soon')->expectNothing();
 })->with(['ru', 'uz', 'en']);

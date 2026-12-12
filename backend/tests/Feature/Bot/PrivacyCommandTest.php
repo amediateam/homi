@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\Access\AccessGrantState;
 use App\Features\LlmVoiceQueries;
+use App\Models\AccessGrant;
 use App\Models\User;
 use App\Services\Access\AccessGate;
 use App\Telegram\Rendering\BotText;
@@ -15,9 +17,10 @@ use Tests\Support\Telegram\UpdateFactory;
  * WP-56, "Tests" row 5 (BOT-020, TXT-BOT-083, BTN-076; decisions 7, L1, L3): `/privacy` sends the policy of the user's
  * language with `🗑 Удалить мои данные` (`k1:pv:dl`) under the last message. The `ru` text equals its oracle
  * (`texts.ru.json`, decided Q-SEC-021); a text longer than 4 096 characters is cut between paragraphs into several
- * messages; a placeholder value is escaped; the policy is answered for a user the access gate refuses (the bot's only
- * gate is an operator's block, WP-51) and while radars are off; no language names the legacy product or its vendor;
- * the three texts are listed as pending legal review. The four states of the language-model sentence are row 4 of
+ * messages; a placeholder value is escaped; the policy is answered for a user the access gate refuses — an operator's
+ * block included (security review S2: `/privacy` is `blockFree`) — and while radars are off; no language names the
+ * legacy product or its vendor; the three texts are listed as pending legal review. The tests run with the EU PostHog
+ * host, so the policy names «серверы в ЕС» (S4; the other hosts are row 6 of `PrivacyPromisesTest`). The four states of the language-model sentence are row 4 of
  * `PrivacyPromisesTest`.
  */
 
@@ -27,6 +30,7 @@ beforeEach(function (): void {
         'brand.support_username' => 'homi_support_test',
         'brand.site_url' => 'https://homi.test',
         'brand.privacy_url' => 'https://homi.test/privacy',
+        'analytics.posthog.host' => 'https://eu.i.posthog.com',
     ]);
     $this->api = FakeBotApi::install();
 });
@@ -152,6 +156,39 @@ it('answers a user the access gate refuses — private mode, an invite mode, the
     'paused' => ['open', true],
 ]);
 
+it('answers a user an operator blocked, whose other commands get nothing (S2)', function (): void {
+    $factory = new UpdateFactory;
+    $user = $factory->known();
+    AccessGrant::query()->create(['user_id' => $user->id, 'state' => AccessGrantState::Blocked]);
+
+    $factory->post($factory->command('/help'))->assertOk();
+
+    expect($this->api->calls())->toBe([]);
+
+    $factory->post($factory->command('/privacy'))->assertOk();
+
+    $sent = privacySent($this->api);
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]['text'])->toBe(app(PrivacyText::class)->full('ru'))
+        ->and($sent[0]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:pv:dl');
+});
+
+it('counts /privacy of a blocked user against the limits: past the window it is dropped silently (S2)', function (): void {
+    $this->freezeTime();
+    config(['bot.limits.interactive_per_minute' => 3]);
+    $factory = new UpdateFactory;
+    $user = $factory->known();
+    AccessGrant::query()->create(['user_id' => $user->id, 'state' => AccessGrantState::Blocked]);
+
+    foreach (range(1, 6) as $ignored) {
+        $factory->post($factory->command('/privacy'))->assertOk();
+    }
+
+    $texts = array_column(privacySent($this->api), 'text');
+    expect(array_count_values($texts)[app(PrivacyText::class)->full('ru')] ?? 0)->toBe(3)
+        ->and(count($texts))->toBeLessThanOrEqual(4);
+});
+
 it('answers while radars are switched off: /privacy is no radar entry', function (): void {
     config(['radar.creation_enabled' => false]);
 
@@ -181,7 +218,7 @@ it('lists the policy texts of all three languages as pending legal review', func
     expect(array_keys($review))->toBe(['ru', 'uz', 'en']);
 
     foreach ($review as $locale => $keys) {
-        expect($keys)->toContain('bot.privacy.text', 'bot.privacy.llm', 'bot.privacy.llm_none', 'bot.privacy.llm_voice');
+        expect($keys)->toContain('bot.privacy.text', 'bot.privacy.llm', 'bot.privacy.llm_none', 'bot.privacy.llm_voice', 'bot.privacy.analytics_eu', 'bot.privacy.analytics', 'bot.privacy.analytics_none');
 
         foreach ($keys as $key) {
             expect(BotText::has($key, $locale))->toBeTrue("{$locale} {$key}");

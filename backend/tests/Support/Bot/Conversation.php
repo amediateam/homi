@@ -116,6 +116,14 @@ final class Conversation
         return $this->pressIn($ids[$messageIndex], $label);
     }
 
+    /** Makes the conversation's user known before his first update (a press first makes no user since WP-56, S13). */
+    public function known(): self
+    {
+        $this->factory->known();
+
+        return $this;
+    }
+
     /** Presses a button with these data (forged or outdated) on the bot's last message. */
     public function pressData(string $data): self
     {

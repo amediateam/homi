@@ -95,7 +95,7 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
   `TELEGRAM_UPDATES_RETENTION_DAYS` (blank, zero, negative or anything but whole days = 14).
 - **Erasure.** `TelegramUpdate::forUser($telegramId)` matches `chat_id` or `from_user_id` (group messages, groups the
   user added the bot to, taps on inline messages); `scopeForChat()` stays for the packages that name it. Other users'
-  ids inside a stored update (`reply_to_message.from`, `contact.user_id`) go with the prune.
+  ids inside a stored update (`reply_to_message.from`) go with the prune; a contact keeps no id since WP-56 (`is_own`).
 - **Queries** of the ledger and the job run through `PersonalWrites::run()`: a failed query is reported without its
   bindings (they hold Telegram ids).
 
@@ -103,7 +103,9 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
 
 - **Before the insert** (`UpdateRedactor::beforeStore()`): every user or chat object, at any depth, keeps only `id`,
   `type`, `is_bot`, `language_code`, `is_premium` and `has_username`; forward fields become `is_forwarded: true`; a
-  contact becomes `{user_id, phone_hmac}` (HMAC-SHA-256 of the normalised number with `PHONE_HMAC_PEPPER`); a last pass
+  contact becomes `{is_own, phone_hmac}` — whether its `user_id` was the message's own `from.id` (WP-56, security
+  review S10: no third party's Telegram id is stored) and the HMAC-SHA-256 of the normalised number with
+  `PHONE_HMAC_PEPPER`; a last pass
   drops every name-like key left (`first_name`, `last_name`, `username`, `title`, `vcard`, `phone_number`, …).
 - **Encryption.** The payload is encrypted with its own key, `TELEGRAM_UPDATES_ENCRYPTION_KEY` (`aes-256-cbc`), which
   may not equal `APP_KEY`. Rotating it makes the stored rows unreadable: unprocessed ones end `failed`. Rotate when
@@ -236,9 +238,10 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `command('subs')`, `callback('sb')` | `SubsCommand` | radar mark: the radar list, the card, pause, resume, mode, hidden rules, delete and the edit's entry (WP-55); every `sb` operation answers «скоро» while radars are off |
 | `command('settings')`, `callback('st')`, `callback('nop')` | `SettingsCommand`, `SettingsCallback` | the settings panel as a new message (`SettingsPanelRenderer`: quiet hours, digest, language, currency, service news; section headers `k1:nop` unless `bot.dev035` is on) and its saves (WP-56) |
 | `command('owner')`, `callback('ow')` | `OwnerCommand`, `OwnerRemoveCallback` | a verified user: the status TXT-BOT-079 with `🗑 Убрать номер`; otherwise the intro with the bot's only reply keyboard (`request_contact`, `Отмена`) and the conversation `Owner` awaiting `contact`; the removal (WP-56) |
-| `input(Owner, 'contact')` | `OwnerCancelInput` | while the intro is open: a contact → `ContactMessage`; any text (`Отмена`, a typed phone number, a phrase), a voice or other content → TXT-BOT-077, the reply keyboard removed, the conversation over — never WP-55's query (WP-56, L4) |
-| `message(Contact)` | `ContactMessage` | only the sender's own contact (`contact.user_id` = sender, not forwarded) stores the keyed hash in `owner_verifications` and answers TXT-BOT-078 with the reply keyboard removed; any other contact → `owner.not_own_contact`, nothing stored (WP-56) |
-| `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | the policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
+| `input(Owner, 'contact')` | `OwnerCancelInput` | while the intro is open: a contact → `ContactMessage::verifyIn()`, the only place a contact is stored: the sender's own (`contact.is_own`, not forwarded, not `via_bot`) stores the keyed hash, the date and `consent_version` in `owner_verifications` and answers TXT-BOT-078 with the reply keyboard removed; any other contact → `owner.not_own_contact`, the conversation stays. Any text (`Отмена`, a typed phone number, a phrase), a voice or other content → TXT-BOT-077, the reply keyboard removed, the conversation over — never WP-55's query (WP-56, L4) |
+| `label('owner.cancel')` | `OwnerCancelInput` | `Отмена` (in any language) after the conversation expired: TXT-BOT-077 with the reply keyboard removed (WP-56, R1) |
+| `message(Contact)` | `ContactMessage` | outside the owner conversation nothing is stored (WP-56, S6): the sender's own contact opens `/owner` as the command does (the intro with its keyboard and the conversation, or a verified owner's status); any other contact → `owner.not_own_contact` |
+| `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | both `blockFree` (S2). The policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state and the analytics sentence of `analytics.posthog.host`, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
 | `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (empty since WP-56) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
 | `callback('wz')` | `Wizard` | radar mark: every step of the radar wizard, the review and the save (WP-54); the edit screen and the edit save of a saved radar (WP-55) |
@@ -265,9 +268,10 @@ transaction open and records the two columns conditionally; a record that lost q
 | ---- | ------------ | ---- |
 | 1 | `IncomingUpdate` from the stored payload and its `UpdateKind`: `Command`, `Text`, `Voice`, `Contact`, `Callback`, `ChatMember`, `OtherMessage`, `Ignored` | `Ignored` (no `from`, a bot sender — but a group's or channel's `my_chat_member` from `GroupAnonymousBot` is `ChatMember` —, an unsupported type): nothing |
 | 2 | A chat other than `private` → the non-private handler if one is registered (WP-52); a button of an inline message (no chat) is answered silently. No user is created | — |
+| 2a | A button pressed by a Telegram id no user has (erased, or never seen): the outdated alert in the client's language and the pressed message's keyboard removed; no user is created — only a message or a command creates one (WP-56, security review S13). While no handler is registered: the silent answer only | — |
 | 3 | The actor (`UserResolver::fromBotUpdate()`; a membership update only finds a known user) and `BotContext` | — |
 | 4 | Per-user limits (`UpdateLimits`), counted for a blocked user too | dropped with or without a notice |
-| 5 | Access guard: a blocked user gets the silent answer of a button, nothing else | — |
+| 5 | Access guard: a blocked user gets the silent answer of a button, nothing else — except a command or a callback action registered `blockFree` (`/privacy`, `pv`; WP-56, S2), which runs once the limits pass | — |
 | 6 | Dispatch (table below) | — |
 | 7 | `Responder` runs the replies the handler returned, in order | — |
 | 8 | Callback guarantee: one silent `answerCallbackQuery` when nothing answered; never a second answer; `QueryTooOld` is ignored | — |
@@ -279,13 +283,15 @@ transaction open and records the two columns conditionally; a record that lost q
 | 3 | A callback that `CallbackCodec::decode()` reads, whose action has a handler and whose `accepts()` is true | that handler (or `bot.radar.soon`, below) |
 | 4 | Any other callback | `StaleCallbackHandler` (below) |
 | 5 | `Text`, `Voice`, `Contact` while the current conversation has `awaiting` set and an input handler is registered for its kind and `awaiting` | that input handler |
+| 5a | `Text` equal to a label registered with `label(key, class)` in any of `ru`, `uz`, `en` (`owner.cancel`, WP-56 R1) | that handler — before row 6 and the radar switch |
 | 6 | `Text`, `Voice`, `Contact`, `OtherMessage` with a registered `MessageHandler` for the kind | that handler |
 | 7 | Any other private message | the message fallback, if registered; else nothing |
 | 8 | `ChatMember` | its `MessageHandler`, if registered |
 
-`HandlerRegistry` (one instance per application): `command(name, class)`, `commandFallback(class)`,
-`callback(action, class)`, `message(UpdateKind, class)`, `input(ConversationKind, awaiting, class)`,
-`messageFallback(class)`, `nonPrivate(class)`. A command, an action, a message kind or an input registered twice
+`HandlerRegistry` (one instance per application): `command(name, class, radar, blockFree)`, `commandFallback(class)`,
+`callback(action, class, radar, blockFree)`, `message(UpdateKind, class)`, `input(ConversationKind, awaiting, class)`,
+`label(catalogue key, class)`, `messageFallback(class)`, `nonPrivate(class)`. `blockFree` cannot be combined with
+`radar`. A command, an action, a message kind or an input registered twice
 throws at boot. Contracts in `App\Telegram\Handlers\Contracts`: `CommandHandler::handle(ctx, payload)`,
 `CallbackHandler::accepts(ctx, payload)` (argument validation, no side effect) and `handle(ctx, payload)`,
 `MessageHandler::handle(ctx, update)` (also for inputs), `NonPrivateHandler::handle(update, bot)`. A handler returns a
@@ -378,7 +384,7 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `st` | `k1:st:<q, d, c or n>:<value>` (`SettingsCallback`): `q` and `d` the index of an option of the current `options.quiet_hours` / `options.digest_hours` (`SettingsOptions`; canonical decimal, inside the list), `c` `USD` or `UZS`, `n` `1` or `0` (service news, bot-only). Saves through `SettingsService::patch()` (also the current option), toasts `Сохранил ✅`, re-renders the pressed panel; a value outside the current list is outdated. No radar mark | WP-56 |
 | `nop` | `k1:nop` (the `/settings` section headers, `SettingsCallback`: answered silently, nothing else; LB-BOT-026, left out of the keyboard while `bot.dev035` is on) | WP-56 |
 | `ow` | `k1:ow:<rm, rmy or rmn>` (`OwnerRemoveCallback`, no id: acts on the presser only): `rm` deletes the presser's owner verification at once and edits the message into `owner.removed` without buttons, silently (legacy, LB-BOT-023); with `bot.dev032` on, `rm` asks first and `rmy` / `rmn` confirm or restore — while it is off they are outdated. No radar mark | WP-56 |
-| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id; `dln` there restores the policy's last message with its button; `dly` there resets the chat's menu (`deleteMyCommands`), calls `ErasureService::erase($user, 'bot')` and edits the message into `privacy.deleted` without buttons in the remembered locale. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
+| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there calls `ErasureService::erase($user, 'bot')`, then resets the chat's menu (`deleteMyCommands`; a failure is logged by class and ignored, S14) and edits the message into `privacy.deleted` without buttons in the remembered locale. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
 | `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` | WP-89 |
 | `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` | WP-89 |
 

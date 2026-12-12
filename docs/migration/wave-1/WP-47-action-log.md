@@ -550,8 +550,10 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
 5. **WP-50** schedules `model:prune` for `telegram_updates` and replaces `TelegramUpdatesEraser` with the delete of the
    user's rows (SEC-REQ-037).
 6. **WP-56 and WP-58 (the bot):**
-   - WP-56 calls `ErasureService::erase($user, 'bot')` and resets its chat state on `UserErased`, which carries the
-     subject hash only.
+   - WP-56 calls `ErasureService::erase($user, 'bot')`. The bot's chat state is reset by a step inside
+     `ErasureService` itself (`App\Services\Telegram\BotUserState`: read before the transaction, forgotten after the
+     commit), for every source — not by a listener of `UserErased`, which carries the subject hash only and so cannot
+     name the user's keys (WP-56 Handoff 13, specification review R11).
    - WP-58 adds the bot's event names to the catalogue with the prefix `bot_`, and WP-53 records «Показать номер» with
      the channel `bot`.
 7. **WP-84, WP-85, WP-87 and WP-89** register their user-linked tables in `config/erasure.php` and

@@ -51,6 +51,7 @@ function callsOf(FakeBotApi $api, string $method): array
 }
 
 it('saves the locale, sets the chat menu, answers silently and edits the pressed welcome into the new language', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
     $update = $this->factory->callback('k1:lg:uz', 501);
 
@@ -78,6 +79,7 @@ it('saves the locale, sets the chat menu, answers silently and edits the pressed
 });
 
 it('sets no menu again on a repeated press', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
 
     $this->factory->post($this->factory->callback('k1:lg:uz', 501))->assertOk();
@@ -88,6 +90,7 @@ it('sets no menu again on a repeated press', function (): void {
 });
 
 it('switches the menu back when the first language is pressed again', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
 
     $this->factory->post($this->factory->callback('k1:lg:uz', 501))->assertOk();
@@ -98,6 +101,7 @@ it('switches the menu back when the first language is pressed again', function (
 });
 
 it('sets no menu when the chosen language is the default-scope variant of the client and nothing is stored', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'en');
 
@@ -109,6 +113,7 @@ it('sets no menu when the chosen language is the default-scope variant of the cl
 });
 
 it('marks the chat blocked and keeps the locale when the menu is refused with ChatUnreachable', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
     $this->api->answer('setMyCommands', FakeBotApi::error(403, 'Forbidden: bot was blocked by the user'));
     $seen = [];
@@ -126,6 +131,7 @@ it('marks the chat blocked and keeps the locale when the menu is refused with Ch
 });
 
 it('keeps the columns and the switch when the menu call fails otherwise', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
     $this->api->answer('setMyCommands', FakeBotApi::error(400, 'Bad Request: synthetic refusal'));
 
@@ -138,6 +144,7 @@ it('keeps the columns and the switch when the menu call fails otherwise', functi
 });
 
 it('calls setMyCommands with no database transaction open', function (): void {
+    $this->factory->known();
     Event::fake([SettingsChanged::class]);
     $baseline = DB::transactionLevel();
     $levels = [];
@@ -241,6 +248,7 @@ it('resets the chat menu and clears both columns, ignoring an error', function (
 })->with(['answered' => false, 'refused' => true]);
 
 it('answers an unknown language or an unregistered origin with the outdated alert', function (string $data): void {
+    $this->factory->known();
     $update = $this->factory->callback($data, 501);
 
     $this->factory->post($update)->assertOk();

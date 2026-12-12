@@ -204,7 +204,10 @@
             "bot.privacy.text",
             "bot.privacy.llm",
             "bot.privacy.llm_none",
-            "bot.privacy.llm_voice"
+            "bot.privacy.llm_voice",
+            "bot.privacy.analytics_eu",
+            "bot.privacy.analytics",
+            "bot.privacy.analytics_none"
         ],
         "TXT-BOT-084": ["bot.privacy.delete_confirm", "bot.privacy.deleted"],
         "TXT-BOT-085": ["bot.ping.details"],
@@ -455,6 +458,7 @@
         "TXT-BOT-010",
         "TXT-BOT-078",
         "TXT-BOT-079",
-        "TXT-BOT-083"
+        "TXT-BOT-083",
+        "TXT-BOT-076"
     ]
 }

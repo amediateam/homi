@@ -15,6 +15,21 @@
     "steps": [
         {
             "in": {
+                "send": "/owner"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner.intro",
+                    "reply_keyboard": [
+                        ["bot.owner.share_number"],
+                        ["bot.owner.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
                 "send_contact": null
             },
             "out": [

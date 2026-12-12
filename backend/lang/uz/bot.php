@@ -580,9 +580,9 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
     'owner' => [
         'intro' => '🏠 Oʻz kvartirangizni ijaraga berasizmi yoki sotasizmi?
 
-Raqamni tasdiqlang — va :brand dagi eʼlonlaringiz «Egasi · raqam tasdiqlangan» belgisi bilan chiqadi. Koʻpchilik uy-joyni rieltorlarsiz qidiradi va bu belgi darhol koʻrinadi: lentada, xaritada va kartochkada.
+Raqamni tasdiqlang — :brand uni eʼlonlardagi raqamlar bilan solishtira boshlashi bilan eʼlonlaringiz «Egasi · raqam tasdiqlangan» belgisini oladi. Koʻpchilik uy-joyni rieltorlarsiz qidiradi va bu belgi darhol koʻrinadi: lentada, xaritada va kartochkada.
 
-Bu qanday ishlaydi: pastdagi «📱 Raqamni ulashish»ni bosing — Telegram botga akkauntingiz raqamini beradi. Agar u eʼlondagi raqam bilan mos kelsa, belgi oʻzi qoʻyiladi. Raqamning oʻzini saqlamaymiz — faqat uning xeshini (raqamli izini), eʼlonlardagi raqamlar bilan solishtirish uchun.
+Bu qanday ishlaydi: pastdagi «📱 Raqamni ulashish»ni bosing — Telegram botga akkauntingiz raqamini beradi. :brand hozircha uni eʼlonlardagi raqamlar bilan solishtira olmaydi: solishtirish ishga tushganda belgi paydo boʻladi — raqamni qayta tasdiqlash shart boʻlmaydi. Raqamning oʻzini saqlamaymiz — faqat uning xeshini (raqamli izini), keyinroq eʼlonlardagi raqamlar bilan solishtirish uchun.
 
 Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uchun. Agar raqam 3 va undan koʻp turli kvartiralar haqidagi eʼlonlarda boʻlsa yoki u rieltor raqami deb belgilangan boʻlsa, belgi qoʻyilmaydi.',
         'declined' => 'Yaxshi, raqamni tasdiqlamaymiz. Qaytish — /owner.',
@@ -618,20 +618,23 @@ Eʼlon egasi kabineti: eʼlonni oʻzingiz joylashtirsangiz, telefon raqamini eʼ
 
 Geolokatsiya — faqat xaritada «Geolokatsiya boʻyicha aniqlash» yoki «Men qayerdaman»ni oʻzingiz bossangiz: shahar tanlanadi va nuqta toʻgʻridan-toʻgʻri ilovada chiziladi, koordinatalar botga yuborilmaydi va saqlanmaydi.
 
-Nima uchun: mos eʼlonlarni yuborish, lentani koʻrsatish va xizmatda nima ishlayotganini, nima ishlamayotganini tushunish uchun. Maʼlumotlarni sotmaymiz. Statistika uchun PostHog xizmatidan foydalanamiz (serverlari YeIda): u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.
+Nima uchun: mos eʼlonlarni yuborish, lentani koʻrsatish, bizga qayerdan kelishlarini (havoladagi belgi) bilish va xizmatda nima ishlayotganini, nima ishlamayotganini tushunish uchun. Maʼlumotlarni sotmaymiz. :analytics_text
 
-Bot qayta ishlay olmagan xabarni xatoni topish uchun 14 kungacha shifrlangan holda saqlaymiz, keyin oʻchiramiz. Til modeliga har bir murojaatni 180 kunga yozib qoʻyamiz — sana, model, hajm va narx, matnning oʻzisiz.
+Bot qayta ishlay olmagan xabarni xatoni topish uchun taxminan ikki hafta shifrlangan holda saqlaymiz, keyin oʻchiramiz. Til modeliga har bir murojaatni yozib, taxminan yarim yil saqlaymiz — sana, model, hajm va narx, matnning oʻzisiz.
 
 Qoʻllab-quvvatlash: :support ga yozilgan xabarlarga :brand jamoasi javob beradi — bu Telegramdagi oddiy yozishma, bot uni oʻqimaydi va qayta ishlamaydi.
 
 Eʼlonlar: eʼlon egasi kabinetidagilardan tashqari hammasi ochiq Telegram-kanallardan ularni yigʻadigan boshqa xizmatdan keladi; har birida asl eʼlonga havola bor. Bu eʼlonlar, telefonlar va rasmlarni :brand oʻsha yerdan koʻrsatadi va oʻzida saqlamaydi. Eʼloningiz yoki raqamingiz koʻrsatilishini istamasangiz — post havolasi yoki raqam bilan :support ga yozing: iltimosni eʼlon olingan xizmatga uzatamiz. U eʼlonni olib tashlasa, bot allaqachon yuborilgan kartochkalarni «Eʼlon olib tashlandi» deb tuzatadi. Xarita — © OpenStreetMap contributors.
 
-Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin: bazadan — darhol. Baza zaxira nusxalarida maʼlumotlar 21 kungacha, xotiradagi oʻchirilgan rasmlar 30 kungacha, sayt keshida bir soatgacha qoladi; keyin hammasi oʻzi oʻchadi. Oʻchirilgan maʼlumotlar haqidagi bot xabarlarini oʻchirmaymiz, balki tuzatamiz. Batafsil — :privacy_url',
+Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin: bazadan — darhol. Baza zaxira nusxalarida maʼlumotlar taxminan uch hafta, xotiradagi oʻchirilgan rasmlar 30 kungacha, sayt keshida bir soatgacha qoladi; keyin hammasi oʻzi oʻchadi. Oʻchirilgandan keyin faqat oʻchirish yozuvi qoladi: Telegram ID kalitli izi, bloklash belgilari, xizmat maʼlumotlari — ismsiz, harakatlarsiz: baza nusxadan tiklansa ham oʻchirish bekor boʻlmaydi, bloklash saqlanadi. Oʻchirilgan maʼlumotlar haqidagi bot xabarlarini oʻchirmaymiz, balki tuzatamiz. Batafsil — :privacy_url',
         'llm' => 'Botga nima qidirayotganingizni yozsangiz, matnni :llm til modeli tahlil qiladi; telefon raqamlari, foydalanuvchi nomlari, havolalar va e-mailni yuborishdan oldin yashiramiz, matnning oʻzini bot saqlamaydi.',
         'llm_none' => ':brand hozir til modellaridan foydalanmaydi: botga yozganlaringiz hech qayerga yuborilmaydi.',
+        'analytics_eu' => 'Statistika uchun PostHog xizmatidan foydalanamiz (serverlari YeIda): u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.',
+        'analytics' => 'Statistika uchun PostHog xizmatidan foydalanamiz: u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.',
+        'analytics_none' => 'Statistika xizmati hozir ulanmagan: harakatlar jurnali va ilovadagi bosishlar hech qayerga yuborilmaydi.',
         'llm_voice' => 'Ovozli xabar :llm ga nutqni aniqlash uchun qanday boʻlsa shunday, raqamlar yashirilmasdan ketadi; audioning oʻzini bot saqlamaydi.',
         'delete_button' => '🗑 Maʼlumotlarimni oʻchirish',
-        'delete_confirm' => 'Barcha maʼlumotlaringiz oʻchirilsinmi? Radarlar, saralanganlar, sozlamalar, belgilar, eʼlon egasi raqamining tasdigʻi va olingan kartochkalar tarixi oʻchiriladi, ularni qaytarib boʻlmaydi. Zaxira nusxalarida maʼlumotlar oʻzi yoʻqoladi — uch haftagacha.',
+        'delete_confirm' => 'Barcha maʼlumotlaringiz oʻchirilsinmi? Radarlar, saralanganlar, sozlamalar, belgilar, eʼlon egasi raqamining tasdigʻi va olingan kartochkalar tarixi oʻchiriladi, ularni qaytarib boʻlmaydi. Zaxira nusxalarida ular yana taxminan uch hafta saqlanadi va oʻzi yoʻqoladi.',
         'delete_yes' => '🗑 Ha, hammasini oʻchirish',
         'delete_cancel' => '✖️ Bekor qilish',
         'deleted' => 'Tayyor: maʼlumotlaringiz oʻchirildi. Qaytadan boshlash uchun — /start.',

@@ -140,6 +140,7 @@ it('answers the toast again for the current option, and does not log Telegram\'s
     $panel = settingsPanelOpen($this->factory, $this->api);
     settingsPanelPress($this->factory, 'k1:st:q:2', $panel);
     $before = count($this->api->calls());
+    $this->api->answer('editMessageText', FakeBotApi::notModified());
 
     settingsPanelPress($this->factory, 'k1:st:q:2', $panel);
 

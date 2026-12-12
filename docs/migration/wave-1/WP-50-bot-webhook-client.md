@@ -724,7 +724,8 @@ Steps 10–16 as specified, with these differences:
   1. With `retryUntil()` of ten minutes, a `telegram` queue that stands still longer (Horizon down) fails every
      update queued meanwhile; `telegram:close-abandoned` closes their rows. WP-51 or WP-57 decide whether that is the
      wanted behaviour.
-  2. Ids of other users inside a stored update (`reply_to_message.from`, `contact.user_id`) are reached by a
+  2. Ids of other users inside a stored update (`reply_to_message.from`; `contact.user_id` until WP-56 stored
+     `contact.is_own` in its place, security review S10) are reached by a
      user's erasure only through the row's own `chat_id` or `from_user_id`; the rest go with the 14-day prune,
      encrypted. Processing removes `reply_to_message` and the contact; a `failed` row keeps its stored (redacted)
      payload until the prune, as the design says.

@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | WAITING (built; production track: the "Needs" row) |
 | Depends on | WP-52, WP-47 |
 | Size | about 2 400 changed lines, M |
 | Behaviour reference | `04` §2 (rows BOT-017, BOT-018, BOT-020, BOT-074 … BOT-080), §3.14, §3.15, §3.16, §4.1 (BTN-067 … BTN-076), §4.2, §6.3 item 4, §8 (BR-BOT-073 … BR-BOT-094, BR-BOT-103), §9 (LB-BOT-010, LB-BOT-011, LB-BOT-012, LB-BOT-023, LB-BOT-026, LB-BOT-029); `16` (SEC-REQ-011, SEC-REQ-036 … SEC-REQ-039, SEC-REQ-045, SEC-REQ-047); `24` §8.2 (Q-SEC-021); task files KV-TG-045 … KV-TG-049; rules of KV-BE-045 and KV-BE-050 |
@@ -106,7 +106,7 @@ second service.
 | Option lists | WP-11, WP-40 | the `options.quiet_hours` and `options.digest_hours` lists the settings answer carries (BR-BOT-103) — never a constant in the handler |
 | Language switch | WP-52 | `LanguageSwitcher::switch`, action `lg` with origin `s`, contract `LanguageSwitchView` |
 | Per-chat command menu | WP-52 | `BotCommandList::resetChat(User)` |
-| Contact hash | WP-50 | the stored update holds `contact.user_id` and `contact.phone_hmac`; the handler never sees the number |
+| Contact hash | WP-50 | the stored update holds `contact.is_own` (since the fix round, S10; was `contact.user_id`) and `contact.phone_hmac`; the handler never sees the number or a third party's id |
 | Erasure | WP-47 (rules of KV-BE-050) | `ErasureService::erase(User, string $source): ErasureReceipt`; a registry where a package lists its tables with a user link |
 | Conversation state, reply keyboards, replies | WP-51 | `ConversationStore` kinds `Owner` and `PrivacyDelete`; `ReplyKeyboard::requestContact`, `remove()` |
 | Brand values | WP-51 | `:brand`, `:bot`, `:support`, `:site`, the privacy address |
@@ -422,6 +422,56 @@ Run in ru, uz and en on the staging bot and on the production bot; attach screen
 - [ ] `config('bot.interim_commands')` no longer contains `settings`, `owner`, `privacy`.
 - [ ] Tests of this package are green; `make ci-backend` is green; the security review is recorded in the PR.
 
+## As built
+
+**How it was built.** Three rounds by `telegram-bot-engineer`:
+
+- steps 1–8: settings and owner;
+- steps 9–11: privacy, the promises and the deletion;
+- one fix round after a security review (`security-reviewer`: 0 critical, 1 high, 7 medium, 9 low) and a specification review (`executor`: 12 items).
+
+The external dispatcher was not used for the reviews: Gemini was out of quota, so the Claude agents of its chain ran them. Every deviation is a Handoff item; this section records the lead's decisions.
+
+**Before the build.** L1–L7 under "Decided by the lead before the build".
+
+**After the reviews (the lead, 2026-12-12).**
+- **S1.** The privacy text names the provider each task really routes to. `brand.llm_vendor` names the text provider. The voice sentence uses that name only when the transcription goes to the same provider; otherwise it uses the transcription provider's configuration name.
+- **S2.** This reverses the first decision. `/privacy` and `pv` pass an operator's block (`blockFree` in the registry), and rate limits still apply. A block survives an erasure (DEC-116, `UserResolver`), so self-erasure cannot unblock anyone, and the rights to information and deletion do not depend on a block.
+- **S3.** The text says what an erasure keeps: a record of the erasure — the keyed fingerprint of the Telegram ID, the block marks and the erasure's service data — with no name, contacts or actions. This is promise row 13. The service data is the time, the source, the PostHog status, the analytics ids until PostHog confirms their deletion, and the seeker marks, nulled after 30 days. The ru wording keeps «только запись об удалении». The uz wording was shortened so that the uz policy still fits one message.
+- **S4.** The PostHog sentence follows the configured host:
+  - an EU host → «серверы в ЕС»;
+  - another host → no region;
+  - blank → nothing is sent.
+
+  The production track sets the EU hosts for the backend and the Mini App together (Handoff).
+- **S5.** The `/owner` intro, which is the consent notice, no longer promises automatic matching (Q-API-062).
+- **S6.** A contact is stored only inside the `Owner` conversation. An own contact sent outside it opens `/owner`. A retried update that opened the conversation shows the intro again and stores nothing.
+- **S7.** `owner_verifications.consent_version` holds `bot.owner_consent_version` (`2026-12-12`).
+- **S8.** The erasure runs inline in the webhook job while the owner cabinet is off. Before the cabinet goes on, `dly` must hand the erasure to its own job.
+- **S9–S10.**
+  - The ledger keeps `{is_own, phone_hmac}` of a contact, never a third party's Telegram id.
+  - The contact no-trace test also searches for the forwarded contact's id, snapshots the ledger before processing, and covers a failed update.
+- **S11.** Periods are written as approximations: «около двух недель», «около полугода», «около трёх недель».
+- **S12.** «до часа» for the site cache stays: no user media is public under `originals/` or `derived/`.
+- **S13.** A callback from an unknown Telegram id creates no user and gets the outdated alert. Such presses are capped per chat, keyed by an HMAC of the chat id.
+- **S14.** The deletion erases first, then resets the menu inside a `Throwable` catch. This overrides the order of the Design table, and a test pins it.
+- **S15–S17.**
+  - **S15:** a missed bot-state reset is accepted.
+  - **S16:** the hash normalisation must match the future matcher (Q-API-062).
+  - **S17:** a contact sent via a bot is refused.
+- **R1.** A bare `Отмена` / `Bekor qilish` / `Cancel` with no awaited input gets TXT-BOT-077 and removes the keyboard before `FreeTextQuery`. Accepted side effect: anyone typing that word in any state gets the owner reply.
+- **R7.** `Brand::privacyUrl($locale)` takes the locale; WP-61 gives each language its page.
+- **R11.** WP-47 §6 now describes the reset as a step of `ErasureService`.
+- **Other review fixes.** R2, R3, R5, R6 (the schema test of row 1), R8, R9, R10 and R12, as described in Handoff.
+
+**Checks (lead, final tree).**
+- 8 952 tests: 8 807 passed, 145 skipped.
+- Pgsql: 111 tests.
+- phpstan: 0 errors. pint and `npm run check`: pass.
+- `openapi:check`: exit 0. The contract is unchanged (L7).
+- Lead's own mutation: `blockFree` always false → 2 tests red.
+- The builder's mutations (reported, not re-run): S2 3, S6 6, S13 3, R1 6, S1 1, S10 4, S14 3, S6 retry 1, S13 cap 1.
+
 ## Handoff
 
 **Round 1 (steps 1–8, 2026-12-12): settings, the language view, `dev035`, owner verification, status and removal,
@@ -446,7 +496,7 @@ Run in ru, uz and en on the staging bot and on the production bot; attach screen
    conversation open; a refused contact (forwarded, without `user_id`, another user's) keeps it open. A contact outside
    the conversation is `message(Contact)` → `ContactMessage`, so a user who still has the keyboard of an expired
    conversation is verified too.
-3. **No trace (L5).** `OwnerContactNoTraceTest`. The ledger stores a contact as `{user_id, phone_hmac}` (WP-51), no job
+3. **No trace (L5).** `OwnerContactNoTraceTest`. The ledger stores a contact as `{is_own, phone_hmac}` (WP-50; `user_id` until the fix round, S10), no job
    carries a phone, and Telescope's query watcher now drops queries on `owner_verifications`
    (`TelescopeServiceProvider::isTelegramIdQuery()`), whose bindings hold the hash. The shared `noTraceText()` of
    `UserQueryNoTraceTest` moved to `Tests\Support\NoTrace::text()`.
@@ -466,36 +516,41 @@ Run in ru, uz and en on the staging bot and on the production bot; attach screen
 **Round 2 (steps 9–11, 2026-12-12): `/privacy`, the promises, «Удалить мои данные».** `bot.interim_commands` is empty;
 `InterimHandler` stays for a later package (its tests use the probe command `/later`).
 
-9. **Blocked users (open, not decided).** "Answered whatever the access gate says" is built for every refusal the bot
-   can meet: the bot's only gate is an operator's block (WP-51 "As built": `AccessGate::isBlocked()`), so `paused`,
-   `private`, `invite`, `full` and `join` never stopped a bot handler and `/privacy` answers them (tested with the gate's
-   refusal asserted). A user an operator **blocked** still gets nothing from the bot (WP-51 rows 4 and 6: "a blocked user
-   gets nothing"). Letting a blocked user read the policy and erase himself (the block survives the erasure, DEC-116)
-   would change WP-51's behaviour, so it is left for the lead: say whether `privacy` and `pv` pass the block.
+9. **Blocked users (decided by the lead in the fix round, security review S2).** `paused`, `private`, `invite`, `full`
+   and `join` never stopped a bot handler, and `/privacy` answers them. `/privacy` and `pv` also pass an operator's
+   block: both are registered `blockFree` (`HandlerRegistry`), and the router runs them for a blocked user once the
+   per-user limits pass. The block survives the erasure (DEC-116, `UserResolver`), so self-erasure unblocks no one, and
+   the rights to information and deletion do not depend on a block. Every other update of a blocked user still gets
+   nothing; WP-51's row 6 and its checklist line say so.
 10. **The policy text (L3).** Drafted from TXT-BOT-083: rows 1 (the owner cabinet's exceptions), 7 (one sentence: the
     `:support` team answers, the bot does not process those messages), 8 (a request is passed to the service the
     listing comes from; cards edited when the source withdraws it) and 9 (HOMI's 90 days for owner listings; other
     listings not stored) reworded; the L2 rows 11 and 12 and the owner-cabinet paragraph added; `:email` dropped (no
     brand value exists; authors write to `:support`); `:privacy_url` closes the text (`Brand::privacyUrl()`, WP-61 owns
-    the page; no per-language path yet). The language-model paragraph is `:llm_text`. The backups' "about two weeks" of
-    the legacy text and of BOT-080 row 1 is "up to 21 days" in the policy and "within three weeks" in
-    `privacy.delete_confirm`, following the owner-cabinet addition (14 days + 7 of noncurrent versions,
-    `docs/infrastructure/backup-recovery.md`) — the two lines of this specification disagreed. TXT-BOT-083 is `decided`
-    (Q-SEC-021) in the oracle. Lengths with the test brand values: ru 3 693, uz 4 095, en 3 965 characters without a
-    language model, so uz splits as soon as a provider is named; the split is tested with a forced long text.
+    the page; `Brand::privacyUrl($locale)` takes the language since the fix round, R7, and returns one address for
+    every language until WP-61 changes that one method). The language-model paragraph is `:llm_text`, the analytics
+    sentence `:analytics_text` (S4). Periods are "about" in all three languages (S11): failed ledger rows «около двух
+    недель», `llm_calls` «около полугода», backups «около трёх недель» (the owner-cabinet addition: 14 days + 7 of
+    noncurrent versions, `docs/infrastructure/backup-recovery.md`), also in `privacy.delete_confirm`. The «Зачем»
+    paragraph names attribution — where people come from (R5, WP-52 Handoff 2). TXT-BOT-083 is `decided` (Q-SEC-021)
+    in the oracle. Lengths with the test brand values and no language model: ru 3 634 / 4 001, uz 3 987 / 4 396, en
+    3 908 / 4 267 characters without analytics / with the EU sentence, so uz and en are two messages with the EU host;
+    the split is tested.
 11. **Pending legal review.** `translation-status.json` allows only `captured | draft | proofread` per uz/en key and has
     no ru section, so a top-level `legal_review` block lists the policy keys of ru, uz and en; `PrivacyCommandTest`
     asserts it. The developer and WP-70 own the wording.
 12. **L1 states.** `privacy.llm_none` only while the text task is not configured **and** no audio can leave (the
     `LlmVoiceQueries` switch off, or on without a configured transcription provider); with voice able to leave and no
     text provider the sentence is `privacy.llm_voice` alone, so `:llm` is never empty.
-    `:llm` is `brand.llm_vendor`, else the routed provider's configuration name (`QueryParser::task()->provider ??
-    ai.default` for text, `ai.default_for_transcription` for voice). `configured()`, not `refusal()`: a day's cap or the
-    feature switch of text parsing does not make the text say "none".
+    `brand.llm_vendor` names the text provider (`QueryParser::task()->provider ?? ai.default`); the voice sentence names
+    the transcription provider (`LlmTask::voice()->provider ?? ai.default_for_transcription`) — `brand.llm_vendor` only
+    when both route to the same provider, else the transcription provider's configuration name (S1; tested with two
+    providers). `configured()`, not `refusal()`: a day's cap or the feature switch of text parsing does not make the text
+    say "none".
 13. **Reset of the bot's state on erasure (WP-47's "reset chat state on `UserErased`").** `UserErased` carries the
     subject hash only, so no listener can name the user's keys. The reset is a step of `ErasureService` itself
-    (`BotUserState::collect()` inside the transaction, before the ledger rows go; `forget()` after the commit, its own
-    `bot_state` step), so `privacy:erase` and the API reset the bot too. Keys forgotten: the conversation, the router's
+    (`BotUserState::collect()` before the transaction, while the ledger rows still exist; `forget()` after the commit,
+    its own `bot_state` step), so `privacy:erase` and the API reset the bot too. Keys forgotten: the conversation, the router's
     limiter buckets and `:noticed` marks, the out-of-scope bucket, the radar-soon mark, the hand-off buckets, the tip
     stamp, the poll lock, the query claims `bot:query:<id>:<message>` of the chat's messages of the last hour (message
     ids from the ledger), the card memos and album locks of the cards pressed in that hour (message ids → the delivered
@@ -504,22 +559,102 @@ Run in ru, uz and en on the staging bot and on the production bot; attach screen
     erasure (no row keeps its session id) — internal id only, never reused, 30 minutes. `collect()` runs **before** the
     transaction: a failure there (cache or decryption) is one critical line with the hash prefix and the erasure goes
     on; it is not re-run on a deadlock retry and locks nothing.
-14. **Order in `pv:dly`.** As the Design table; step 4's cache keys are the erasure's after-commit step (13) and the
-    handler forgets the conversation once more. A second `dly` (two callback ids) creates a new user through the
-    router's actor lookup (WP-51) before it gets the outdated alert; nothing of the old user is touched.
+14. **Order in `pv:dly` (security review S14, over steps 2 and 3 of the Design table).** The erasure runs first, then
+    `BotCommandList::resetChat()` inside a `Throwable` catch (logged by class), so the erasure never waits on or fails
+    with Telegram; step 4's cache keys are the erasure's after-commit step (13) and the handler forgets the conversation
+    once more. `PrivacyDeleteTest` pins the order through `UserErased`. A second `dly` (two callback ids), or any old
+    button pressed after the erasure, makes no user (S13): the router answers a press from an unknown Telegram id with
+    the outdated alert and removes the keyboard; only a message or a command creates a user.
 15. **`dl` replaces any open conversation** (a radar wizard or the owner check) with `PrivacyDelete`, as every
     conversation start does (one per user).
 16. **`dln`** restores the policy's last message in the current locale; without the matching confirmation it is the
     outdated alert, which also removes the pressed message's keyboard (`StaleCallbackHandler`).
-17. **Promises.** `PrivacyPromisesTest` has the twelve rows; `todo`: row 2's bot events (WP-58), row 6's production
+17. **Promises.** `PrivacyPromisesTest` has the thirteen rows (row 13, S3: an erasure keeps only the keyed fingerprint
+    of the Telegram id with the block marks, checked against `erasure_requests`' columns and `config/retention.php`);
+    `todo`: row 2's bot events (WP-58), row 6's production
     PostHog hosts (`POSTHOG_HOST`/`POSTHOG_API_HOST`, blank in `.env.example`; WP-70 and the production track), row 8
     (WP-57), row 10's backup retention (WP-70). Row 7 holds until WP-59's support bot: that package rewords it.
 18. **Tests not as named.** Promise row 1: `users.name` still exists (nullable since WP-40; the bot writes none, the
-    test asserts it stays null); the per-table schema test of every user-linked table is not separate — the
-    `ErasureRegistryTest` of WP-47 and the no-trace scans cover it. The TXT-BOT-083 oracle sample was rendered from the
-    catalogue itself, so it guards drift, not the wording (that waits for legal review). The uz transcript of
-    `privacy.json` holds one message only while the uz text stays under 4 096 characters (4 095 now): a longer uz text
-    makes it two messages and the transcript must name both parts.
+    test asserts it stays null). The schema test of row 1 (R6) checks every table of `config('erasure.tables')` against
+    an allow-list of name, phone, username, contact, e-mail and vCard columns, each exception named with its reason
+    (DEC-72 for `owner_listings.phone*` and `contact_mode`, DEC-76 for `contact_requests.seeker_first_name`, the keyed
+    hash, the starter-kit columns of `users`, an action's and a token's `name`). The TXT-BOT-083 oracle sample was
+    rendered from the catalogue itself, so it guards drift, not the wording (that waits for legal review). The
+    transcripts run with a blank PostHog host, so each language is one message there (uz 3 987 characters).
 19. **Harness.** `Conversation::expectCommandMenuReset()` (`deleteMyCommands` in transcripts); `Html::length()` (the
     visible length `truncate()` already counted). `BrandWordsTest` allows «@ники» in `privacy.llm` instead of
     `privacy.text`.
+
+**Fix round (2026-12-12, the lead's decisions on the security review S1–S17 and the specification review R1–R12).**
+
+20. **S4 — analytics sentence by host.** `analytics.posthog.host` decides `:analytics_text`: `eu.posthog.com` or
+    `eu.i.posthog.com` → `privacy.analytics_eu` («серверы в ЕС»), another host → `privacy.analytics` without a region,
+    blank → `privacy.analytics_none` (nothing sent). **Asked of the production track:** set `POSTHOG_HOST` (and
+    `POSTHOG_API_HOST`) to the EU hosts in staging and production, else the policy names no region. **Coupling:** the
+    sentence follows the backend's host only; the Mini App loads PostHog from its own env (WP-32). A blank backend host
+    with a Mini App key set would make "nothing is sent" false — both must be set together, or neither.
+21. **S5 — the `/owner` intro** no longer promises automatic matching: the mark appears once HOMI can compare the
+    number with the numbers in listings (Q-API-062, as `owner.no_listings`); ru oracle TXT-BOT-076 updated and marked
+    `decided`; uz and en drafts.
+22. **S6, S17 — where a contact is stored.** Only `ContactMessage::verifyIn()`, called by the owner conversation's
+    awaited input. Outside the conversation the sender's own contact opens `/owner` as the command does — the intro
+    with its keyboard, or the status of a verified owner — and nothing is stored; another contact gets
+    `owner.not_own_contact`. As every conversation start, the opened owner check replaces a waiting conversation. A
+    contact with `via_bot` is refused like a forwarded one.
+23. **S7 — consent version.** `owner_verifications.consent_version` (string, 32) is in the create migration (not
+    deployed, edited in place); `verify()` writes `bot.owner_consent_version` (`2026-12-12`). A new wording of
+    `bot.owner.intro` gets a new date there.
+24. **S8 — accepted, open before the owner cabinet goes on.** The erasure runs inline in the 25-second webhook job,
+    fine while the cabinet is off. Before `OWNER_CABINET_ENABLED` goes on, `dly` must hand the erasure to a dedicated
+    job (an owner with listings and photos takes longer).
+25. **S9, S10 — the ledger keeps no third party's id.** `UpdateRedactor::beforeStore()` stores a contact as
+    `{is_own, phone_hmac}` (`is_own` = its `user_id` was the message's own `from.id`); `IncomingUpdate::contact()` and
+    `ContactMessage` read `is_own`. WP-50's tests are adapted (`UpdateRedactorTest`, `UpdateLedgerPrivacyTest`): their
+    expectation of `user_id` is the behaviour S10 removes. `OwnerContactNoTraceTest` adds the forwarded contact's id to
+    the needles, reads the ledger decrypted before each job runs, and has a failed-update case: a failed row keeps its
+    redacted payload encrypted until the prune (promise row 11), so the keyed hash stands there as
+    `contact.phone_hmac` and in `owner_verifications`, nowhere else.
+26. **S12 — CDN sentence kept «до часа».** No user medium is public under `originals/` or `derived/`: the originals of
+    owner photos and the media module's private files are on the private disk, users' tokens never carry
+    `media:write`, and an owner listing's public copies live under `owner/<token>/…`, which the CDN caches one hour
+    (`docs/infrastructure/cdn.md`, `PublicPhotoWriter`).
+27. **S13 — no user from a callback.** See 14; WP-51's "As built" has the line. A flood of such presses is bounded per
+    chat as a blocked user's (WP-51 F2): within a minute `bot.limits.interactive_per_minute` presses get the alert, up
+    to `silent_after_per_minute` a silent answer, past it no call (key: an HMAC of the chat id under `app.key`). A press
+    after the erasure is a new update, so its ledger row names the chat (`chat_id`, `from_user_id`) until the 14-day
+    prune; no user exists to erase it — decision 6 holds for what the deletion writes, not for later updates of the
+    person. Tests of WP-51, WP-52 and WP-54 that start with a press now make the user known first
+    (`UpdateFactory::known()`, `Conversation::known()`, and the transcript runner for a transcript whose first step is a
+    press: `UpdateRouterTest`, `LanguageSwitchTest`, `RadarSwitchTest`, the `card*` transcripts) — their subject is
+    the press, not the creation of a user by it.
+28. **S15 — accepted.** A missed bot-state reset (13) leaves internal ids only, which expire.
+29. **S16 — open, linked to Q-API-062.** The hash's normalisation (`PhoneHmac::normalise()`) must equal the future
+    matcher's E.164 normalisation of a listing's number, or no number will ever match; and rotating
+    `PHONE_HMAC_PEPPER` invalidates every verification (the owners must verify again).
+30. **R1 — `Отмена` without the conversation.** A bare «Отмена», «Bekor qilish» or "Cancel" typed by anyone, in any
+    state without an awaited input, now gets the owner check's TXT-BOT-077 and a removed reply keyboard instead of the
+    free-text query: `HandlerRegistry::label('owner.cancel', OwnerCancelInput::class)` routes a text equal to
+    `owner.cancel` in `ru`, `uz` or `en` before `FreeTextQuery` and the radar switch (tested with radars on and off).
+    The reply keyboard is one-time, so a user can still type the label after the conversation expired.
+31. **R3, R2 — tests.** The repeated presses of `SettingsPanelTest` and `OwnerStatusTest` are answered "message is not
+    modified" by the fake, as Telegram does; the multi-needle negation of `PrivacyDeleteTest` is two assertions (no
+    other in this package's tests).
+32. **R8, R9, R11, R12.** `dl` over an earlier `PrivacyDelete` carries its `replaced_sid`; the deletion test seeds the
+    `:noticed` marks and `bot:<id>:radar_soon`; WP-47's Handoff 6 names the step inside `ErasureService`;
+    `SettingsChanged::$keys` is a subset of `KEYS ∪ BOT_KEYS`.
+33. **R7 — open for WP-61.** The privacy page is one address in every language (`Brand::privacyUrl($locale)`).
+34. **S6 — a retried contact.** The update of an own contact outside the conversation opens it; when that run fails
+    before the intro is sent, the retry reaches the awaited input. `ContactMessage::verifyIn()` recognises the
+    conversation its own ledger row began (`Conversation::$ledgerRow`) and answers the intro again, storing nothing; a
+    test runs the job twice with the first intro refused. As every conversation start, the opened owner check replaces
+    a waiting conversation (a radar wizard included); the test that verified a contact outside the conversation is
+    replaced by its opposite.
+35. **S3 — for the lead: does "only" stand?** Besides `subject_hash` (keyed) and the block marks (`blocked_at`,
+    `requests_blocked_at`), an `erasure_requests` row keeps `seeker_marks` (the carried number of owners' marks,
+    DEC-125; nulled after 30 days), `posthog_pending` (the analytics distinct ids whose PostHog deletion is not
+    confirmed, encrypted, nulled when PostHog confirms), the source, the times and the PostHog status. None names a
+    person or an action; the text says «отпечаток … и отметки о блокировке». Row 13 asserts the column list.
+36. **S9 — the limits of the no-trace tests.** The pre-job snapshot leaves out the typed number's forms (its own update
+    keeps the text encrypted until processed); the failed-update case runs the job by hand, so `failed_jobs` and
+    Telescope are not exercised there (the main case covers both on the queue). `bot.owner.intro` is listed in
+    `legal_review` as the consent notice of S7.

@@ -102,17 +102,22 @@ it('answers input while a conversation awaits it as an ordinary message while no
     $current->awaiting = 'no_handler_yet';
     $store->update($current);
 
-    foreach ([$factory->text('800'), $factory->voice(), $factory->contact()] as $update) {
+    foreach ([$factory->text('800'), $factory->voice()] as $update) {
         $factory->post($update)->assertOk();
     }
 
-    // The contact goes to its own handler (WP-56): the owner verification of the sender's own number.
     expect(array_column(array_column($api->calls(), 1), 'text'))->toBe([
         BotText::get('freetext.not_understood', [], 'ru'),
         BotText::get('freetext.not_understood', [], 'ru'),
-        BotText::get('owner.verified', [], 'ru')."\n\n".BotText::get('owner.no_listings', [], 'ru'),
     ])
         ->and($store->current()?->sid)->toBe($current->sid)
-        ->and($store->current()?->awaiting)->toBe('no_handler_yet')
+        ->and($store->current()?->awaiting)->toBe('no_handler_yet');
+
+    // The contact goes to its own handler (WP-56): outside the owner conversation the sender's own contact opens the
+    // owner check (S6), which, as every conversation start, replaces the waiting one; nothing is stored.
+    $factory->post($factory->contact())->assertOk();
+
+    expect(array_column(array_column($api->calls(), 1), 'text')[2] ?? null)->toBe(BotText::get('owner.intro', [], 'ru'))
+        ->and($store->current()?->kind)->toBe(ConversationKind::Owner)
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);
 });

@@ -5,6 +5,7 @@ namespace App\Services\Owner;
 use App\Enums\Owner\OwnerOutcome;
 use App\Models\OwnerVerification;
 use App\Models\User;
+use Illuminate\Support\Facades\Config;
 use InvalidArgumentException;
 
 /**
@@ -12,7 +13,8 @@ use InvalidArgumentException;
  * the keyed hash of his own number and the date — the only writer of that table.
  *
  * `verify()` takes the hash the update ledger already made (`message.contact.phone_hmac`, WP-50), never a number: the
- * same number again refreshes the date, another one replaces the hash. In Wave 1 it answers `VerifiedNoListings`
+ * same number again refreshes the date, another one replaces the hash; each writes the version of the consent notice
+ * the user agreed to (`bot.owner_consent_version`, security review S7). In Wave 1 it answers `VerifiedNoListings`
  * whatever the hash: no listing source can supply a comparable hash yet (Q-API-062), so no matcher runs and no badge is
  * written; the verification is kept so that it takes effect once one can. `remove()` deletes the row; a user without
  * one is no error.
@@ -39,11 +41,12 @@ final class OwnerVerificationService
         }
 
         $now = now();
+        $version = (string) Config::get('bot.owner_consent_version');
 
         OwnerVerification::query()->upsert(
-            [['user_id' => $user->id, 'phone_hmac' => $phoneHmac, 'verified_at' => $now, 'created_at' => $now, 'updated_at' => $now]],
+            [['user_id' => $user->id, 'phone_hmac' => $phoneHmac, 'verified_at' => $now, 'consent_version' => $version, 'created_at' => $now, 'updated_at' => $now]],
             ['user_id'],
-            ['phone_hmac', 'verified_at', 'updated_at'],
+            ['phone_hmac', 'verified_at', 'consent_version', 'updated_at'],
         );
 
         return OwnerOutcome::VerifiedNoListings;

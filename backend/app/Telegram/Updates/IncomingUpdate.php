@@ -144,12 +144,19 @@ final class IncomingUpdate
             || isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
     }
 
+    /** Whether the message was sent through an inline bot (`via_bot`, WP-56 S17). */
+    public function viaBot(): bool
+    {
+        return isset(($this->message() ?? [])['via_bot']);
+    }
+
     /**
-     * The shared contact of a message update as the ledger stored it (WP-50): whose contact it is (`user_id`, null when
-     * Telegram gave none) and the keyed hash of its number (`phone_hmac`, null when it had no digit or is not a hash);
-     * null for any other update. The number itself and the contact's name never reach a handler.
+     * The shared contact of a message update as the ledger stored it (WP-50; WP-56 S10): whether it is the sender's own
+     * (`is_own`: its `user_id` was the sender's id — the id itself is not stored) and the keyed hash of its number
+     * (`phone_hmac`, null when it had no digit or is not a hash); null for any other update. The number itself, the
+     * contact's name and its Telegram id never reach a handler.
      *
-     * @return array{user_id: int|null, phone_hmac: string|null}|null
+     * @return array{is_own: bool, phone_hmac: string|null}|null
      */
     public function contact(): ?array
     {
@@ -162,7 +169,7 @@ final class IncomingUpdate
         $hmac = $contact['phone_hmac'] ?? null;
 
         return [
-            'user_id' => is_int($contact['user_id'] ?? null) ? $contact['user_id'] : null,
+            'is_own' => ($contact['is_own'] ?? false) === true,
             'phone_hmac' => is_string($hmac) && preg_match('/^[0-9a-f]{64}$/D', $hmac) === 1 ? $hmac : null,
         ];
     }

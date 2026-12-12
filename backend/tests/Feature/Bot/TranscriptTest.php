@@ -252,6 +252,11 @@ it('runs the transcript', function (string $path, string $locale): void {
 
     $conversation = conversation($transcript['user'], $locale);
 
+    // A press first makes no user since WP-56 (S13): a transcript that opens with one starts from a known user.
+    if (in_array(array_key_first($transcript['steps'][0]['in'] ?? []), ['press', 'press_data'], true)) {
+        $conversation->known();
+    }
+
     foreach ($transcript['steps'] as $step) {
         foreach (range(1, $step['repeat'] ?? 1) as $ignored) {
             runTranscriptStep($conversation, $step);

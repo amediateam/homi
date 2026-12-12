@@ -3,9 +3,11 @@
 use App\Casts\EncryptedJsonPayload;
 use App\Features\LlmVoiceQueries;
 use App\Jobs\Privacy\RequestPostHogPersonDeletion;
+use App\Models\ErasureRequest;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Privacy\ErasureService;
+use App\Services\Privacy\SubjectKey;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\PrivacyText;
 use Illuminate\Support\Facades\Queue;
@@ -18,9 +20,11 @@ use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-56, "Tests" row 6 and the promise table of "/privacy and the promises" (BR-BOT-085 … BR-BOT-094; decisions L1,
- * L2): one case per promise the policy makes, twelve rows. A row whose mechanism belongs to a later package is a Pest
- * `todo` naming it. Row 4 renders the four states of the language-model sentence; rows 11 and 12 read their values from
- * `config/retention.php`.
+ * L2; security review S3, S4, S11; specification review R6): one case per promise the policy makes, thirteen rows. A
+ * row whose mechanism belongs to a later package is a Pest `todo` naming it. Row 1 checks every erasable table's
+ * columns against an allow-list; row 4 renders the four states of the language-model sentence and the two providers;
+ * row 6 the analytics sentence of each PostHog host; rows 11 and 12 read their values from `config/retention.php`, row
+ * 13 the erasure ledger's columns and retention.
  */
 
 beforeEach(function (): void {
@@ -47,10 +51,41 @@ it('row 1: stores no name or contact of a bot user — no name on the user, none
 
     expect($user->name)->toBeNull()
         ->and($ledger)->not->toContain('first_name')->not->toContain('somebody_handle')
-        ->and(Schema::getColumnListing('owner_verifications'))->toEqualCanonicalizing(['id', 'user_id', 'phone_hmac', 'verified_at', 'created_at', 'updated_at'])
+        ->and(Schema::getColumnListing('owner_verifications'))->toEqualCanonicalizing(['id', 'user_id', 'phone_hmac', 'verified_at', 'consent_version', 'created_at', 'updated_at'])
         ->and(Schema::hasColumn('owner_listings', 'phone'))->toBeTrue()
         ->and(Schema::hasColumn('contact_requests', 'seeker_first_name'))->toBeTrue()
         ->and(config('erasure.tables'))->toHaveKeys(['owner_listings', 'contact_requests', 'owner_verifications']);
+});
+
+it('row 1: keeps no name, phone, username or contact column in an erasable table but the named exceptions (R6)', function (): void {
+    $exceptions = [
+        'users.name' => 'starter-kit column, nullable; never written for a Telegram user (asserted null above)',
+        'users.email' => 'starter-kit column, nullable; never written for a Telegram user',
+        'users.email_verified_at' => 'starter-kit column, nullable; never written for a Telegram user',
+        'users.has_username' => 'a flag of row 3, not the username',
+        'owner_verifications.phone_hmac' => 'the keyed hash of the number (row 1), never the number',
+        'owner_listings.phone' => 'DEC-72: the owner\'s own number with his listing (the owner-cabinet paragraph)',
+        'owner_listings.phone_author_key' => 'DEC-72: the keyed author key of that number',
+        'owner_listings.phone_error' => 'DEC-72: the check result of that number',
+        'owner_listings.phone_window_until' => 'DEC-72: the phone window of that number',
+        'owner_listings.phone_consented_at' => 'DEC-72: the consent to show that number',
+        'owner_listings.phone_consent_version' => 'DEC-72: the version of that consent',
+        'owner_listings.contact_mode' => 'DEC-72: how the owner is contacted, no contact',
+        'contact_requests.seeker_first_name' => 'DEC-76: the seeker\'s first name the owner sees, erased with the request texts',
+        'user_action_log.name' => 'the name of the action, not of a person',
+        'personal_access_tokens.name' => 'the label of an API token',
+    ];
+    $found = [];
+
+    foreach (array_keys(config('erasure.tables')) as $table) {
+        foreach (Schema::getColumnListing($table) as $column) {
+            if (preg_match('/(^|_)(name|phone|username|contact|email|vcard)(_|$)/', $column) === 1) {
+                $found[] = $table.'.'.$column;
+            }
+        }
+    }
+
+    expect($found)->toEqualCanonicalizing(array_keys($exceptions));
 });
 
 it('row 2: keeps the action log 180 days', function (): void {
@@ -101,6 +136,21 @@ it('row 4: never says "none" while voice can leave without a text provider', fun
         ->and($sentence)->toBe(BotText::get('privacy.llm_voice', ['llm' => 'whisperhost']));
 });
 
+it('row 4: names the transcription provider in the voice sentence when it is not the text provider, and the brand name only for the text one (S1)', function (): void {
+    config([
+        'ai.default' => 'openai', 'ai.text_model' => 'model-a', 'ai.providers.openai.key' => 'test-key-a',
+        'ai.default_for_transcription' => 'whisperhost', 'ai.transcription_model' => 'whisper-a', 'ai.providers.whisperhost.key' => 'test-key-w',
+        'brand.llm_vendor' => 'OpenAI GPT',
+    ]);
+    Feature::globally()->activate(LlmVoiceQueries::class);
+
+    foreach (['ru', 'uz', 'en'] as $locale) {
+        expect(app(PrivacyText::class)->llmSentence($locale)->toHtml())->toBe(
+            BotText::get('privacy.llm', ['llm' => 'OpenAI GPT'], $locale).' '.BotText::get('privacy.llm_voice', ['llm' => 'whisperhost'], $locale),
+        );
+    }
+});
+
 it('row 4: says "none" while the voice switch is on but no transcription provider is configured, so no audio can leave', function (): void {
     Feature::globally()->activate(LlmVoiceQueries::class);
 
@@ -119,7 +169,7 @@ it('row 5: drops a location before the ledger stores the update', function (): v
     expect((string) json_encode(TelegramUpdate::query()->sole()->payload))->not->toContain('41.311081')->not->toContain('69.240562')->not->toContain('"location":{');
 });
 
-it('row 6: names PostHog in the EU, and asks for the person\'s deletion on erasure', function (): void {
+it('row 6: asks PostHog for the person\'s deletion on erasure', function (): void {
     Queue::fake();
     Storage::fake('erasure-ledger');
     config(['erasure.subject_key' => ErasureFixtures::KEY, 'erasure.ledger_disk' => 'erasure-ledger']);
@@ -128,9 +178,27 @@ it('row 6: names PostHog in the EU, and asks for the person\'s deletion on erasu
     app(ErasureService::class)->erase($user, 'bot');
 
     Queue::assertPushed(RequestPostHogPersonDeletion::class, 1);
-    expect(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('серверы в ЕС')
-        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'en'))->toContain('servers in the EU');
 });
+
+it('row 6: names the EU only for an EU PostHog host, no region for another host, and no analytics for a blank one (S4)', function (string $host, string $key): void {
+    config(['analytics.posthog.host' => $host]);
+
+    foreach (['ru', 'uz', 'en'] as $locale) {
+        expect(app(PrivacyText::class)->analyticsSentence($locale)->toHtml())->toBe(BotText::get('privacy.'.$key, [], $locale))
+            ->and(app(PrivacyText::class)->full($locale))->toContain(BotText::get('privacy.'.$key, [], $locale))
+            ->and(app(PrivacyText::class)->full($locale))->not->toContain(':analytics_text');
+    }
+
+    $ru = app(PrivacyText::class)->full('ru');
+    expect(str_contains($ru, 'серверы в ЕС'))->toBe($key === 'analytics_eu')
+        ->and(str_contains($ru, 'PostHog'))->toBe($key !== 'analytics_none');
+})->with([
+    'the EU ingestion host' => ['https://eu.i.posthog.com', 'analytics_eu'],
+    'the EU app host without a scheme' => ['eu.posthog.com', 'analytics_eu'],
+    'the US host' => ['https://us.i.posthog.com', 'analytics'],
+    'a self-hosted look-alike' => ['https://eu.posthog.com.example.test', 'analytics'],
+    'blank' => ['', 'analytics_none'],
+]);
 
 it('row 6: the configured PostHog hosts are the EU ones the text names')->todo('the production track sets POSTHOG_HOST and POSTHOG_API_HOST (blank in .env.example) to the EU hosts, WP-70');
 
@@ -162,22 +230,50 @@ it('row 10: deletes at once on «Удалить мои данные»', function
     expect(User::query()->whereKey($user->id)->exists())->toBeFalse();
 });
 
-it('row 10: the backups keep erased data at most 21 days')->todo('WP-70 and the production track confirm the backup retention');
+it('row 10: the backups keep erased data about three weeks')->todo('WP-70 and the production track confirm the backup retention');
 
-it('row 11: keeps a message whose processing failed encrypted for at most 14 days', function (): void {
+it('row 11: keeps a message whose processing failed encrypted for about two weeks (14 days)', function (): void {
     $rule = promiseRetention('telegram_updates')['rule'];
 
     expect($rule['days'])->toBe(14)
         ->and($rule['column'])->toBe('created_at')
         ->and((new TelegramUpdate)->getCasts()['payload'])->toBe(EncryptedJsonPayload::class)
-        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('зашифрованным до 14 дней');
+        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('зашифрованным около двух недель');
 });
 
-it('row 12: logs a language-model call 180 days with its date, model, size and cost, never its text', function (): void {
+it('row 12: logs a language-model call about half a year (180 days) with its date, model, size and cost, never its text', function (): void {
     $rule = promiseRetention('llm_calls')['rule'];
 
     expect($rule['days'])->toBe(180)
         ->and(Schema::getColumnListing('llm_calls'))->toContain('model', 'input_tokens', 'cost_micro_usd', 'created_at', 'masked_input_sha256')
         ->and(array_intersect(Schema::getColumnListing('llm_calls'), ['input', 'text', 'prompt', 'output', 'user_id']))->toBe([])
-        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('на 180 дней — дату, модель, объём и стоимость, без самого текста');
+        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('храним около полугода — дату, модель, объём и стоимость, без самого текста');
+});
+
+it('row 13: keeps after an erasure only the keyed fingerprint of the Telegram id with the block marks — no name, no actions (S3)', function (): void {
+    Queue::fake();
+    Storage::fake('erasure-ledger');
+    config(['erasure.subject_key' => ErasureFixtures::KEY, 'erasure.ledger_disk' => 'erasure-ledger']);
+    $user = User::factory()->telegram()->create();
+    $telegramId = (int) $user->telegram_user_id;
+
+    app(ErasureService::class)->erase($user, 'bot');
+
+    $row = ErasureRequest::query()->sole();
+    $rule = promiseRetention('erasure_requests')['rule'];
+
+    expect(Schema::getColumnListing('erasure_requests'))->toEqualCanonicalizing([
+        'id', 'subject_hash', 'key_id', 'source', 'requested_at', 'db_erased_at', 'blocked_at', 'requests_blocked_at', 'seeker_marks',
+        'posthog_status', 'posthog_pending', 'posthog_first_pass_at', 'posthog_done_at', 'created_at', 'updated_at',
+    ])
+        ->and($row->subject_hash)->toBe(SubjectKey::tryHashTelegramId($telegramId))
+        ->and($row->subject_hash)->not->toContain((string) $telegramId)
+        ->and(config('erasure.tables'))->toHaveKey('user_action_log')
+        ->and($rule['action'])->toBe('null_columns')
+        ->and($rule['columns'])->toBe(['seeker_marks'])
+        ->and($rule['condition'])->toContain('block marks are kept');
+
+    foreach (['ru' => 'отпечаток вашего Telegram ID', 'uz' => 'Telegram ID kalitli izi', 'en' => 'fingerprint of your Telegram ID'] as $locale => $words) {
+        expect(BotText::get('privacy.text', ['llm_text' => '', 'analytics_text' => '', 'privacy_url' => ''], $locale))->toContain($words);
+    }
 });

@@ -2,6 +2,8 @@
 
 namespace Tests\Support\Telegram;
 
+use App\Models\User;
+use App\Services\Identity\UserResolver;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -65,6 +67,16 @@ final class UpdateFactory
         ], fn (mixed $value): bool => $value !== null);
 
         return $this;
+    }
+
+    /**
+     * Makes the current sender a known user, as his first message would (`UserResolver::fromBotUpdate()`): a button
+     * pressed by a Telegram id no user has makes no user since WP-56 (security review S13), so a test that starts with a
+     * press needs the user first.
+     */
+    public function known(): User
+    {
+        return app(UserResolver::class)->fromBotUpdate((int) $this->user['id'], is_string($this->user['language_code'] ?? null) ? $this->user['language_code'] : null, ($this->user['is_premium'] ?? false) === true, isset($this->user['username']));
     }
 
     /** The updates that follow come from a group chat instead of the private chat. */

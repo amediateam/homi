@@ -579,9 +579,9 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
     'owner' => [
         'intro' => '🏠 Renting out or selling your own flat?
 
-Verify your number — and your listings on :brand will carry the mark “Owner · number verified”. Many people look for a home without agents, and this mark is visible right away: in the feed, on the map and on the card.
+Verify your number — and as soon as :brand can compare it with the numbers in listings, your listings will carry the mark “Owner · number verified”. Many people look for a home without agents, and this mark is visible right away: in the feed, on the map and on the card.
 
-How it works: tap “📱 Share my number” below — Telegram will pass your account’s number to the bot. If it matches the number in the listing, the mark appears by itself. We don’t store the number itself — only its hash (a digital fingerprint), to compare it with the numbers in listings.
+How it works: tap “📱 Share my number” below — Telegram will pass your account’s number to the bot. :brand can’t compare it with the numbers in listings yet: the mark will appear once it can — you won’t need to verify the number again. We don’t store the number itself — only its hash (a digital fingerprint), to compare it with the numbers in listings later.
 
 The mark is for owners who rent out or sell 1–2 of their own flats. If the number is in listings of 3 or more different flats, or it was marked as an agent’s number, we don’t set the mark.',
         'declined' => 'OK, we won’t verify the number. To come back — /owner.',
@@ -617,20 +617,23 @@ Owner cabinet: if you post a listing yourself, we store your phone number in pla
 
 Geolocation — only if you tap “Detect by geolocation” or “Where am I” on the map yourself: the city is picked and the point is drawn right in the app, the coordinates are not sent to the bot and not stored.
 
-Why: to send you matching listings, show the feed and understand what works in the service and what doesn’t. We don’t sell data. For statistics we use PostHog (servers in the EU): the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.
+Why: to send you matching listings, show the feed, know where people come from (the tag in the link) and understand what works in the service and what doesn’t. We don’t sell data. :analytics_text
 
-A message the bot could not process in the end is kept encrypted for up to 14 days to find the error, then erased. Each call to a language model is logged for 180 days — the date, model, size and cost, without the text itself.
+A message the bot could not process in the end is kept encrypted for about two weeks to find the error, then erased. Each call to a language model is logged and kept for about half a year — the date, model, size and cost, without the text itself.
 
 Support: the :brand team answers the messages sent to :support — an ordinary Telegram conversation; the bot neither reads nor processes it.
 
 Listings: everything except the listings of the owner cabinet comes from another service that collects them from public Telegram channels; each has a link to the original. :brand shows these listings, phones and photos from there and does not store them. Don’t want your listing or number shown — write to :support with the link to the post or the number: we pass the request to the service the listing comes from. When it takes the listing down, the bot changes the cards already sent to “Listing removed”. Map — © OpenStreetMap contributors.
 
-You can delete everything about yourself with the button below: from the database — at once. Database backups keep the data for up to 21 days, deleted photos stay in the storage for up to 30 days and in the site’s cache for up to an hour; then everything is erased by itself. The bot’s messages about erased data are edited, not deleted. More — :privacy_url',
+You can delete everything about yourself with the button below: from the database — at once. Database backups keep the data for about three weeks, deleted photos stay in the storage for up to 30 days and in the site’s cache for up to an hour; then everything is erased by itself. After the deletion we keep a record of it: a fingerprint of your Telegram ID computed with a secret key, the block marks, when and how the deletion was requested and, until the analytics service confirms its deletion, its service ids — no name, no contacts, no actions — so that the deletion survives a restore of the database from a backup and a block stays. The bot’s messages about erased data are edited, not deleted. More — :privacy_url',
         'llm' => 'When you tell the bot what you are looking for, the text is parsed by the language model :llm; phone numbers, usernames, links and e-mails are hidden before it is sent, and the bot doesn’t store the text itself.',
         'llm_none' => ':brand uses no language model at the moment: what you write to the bot is not sent anywhere.',
+        'analytics_eu' => 'For statistics we use PostHog (servers in the EU): the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.',
+        'analytics' => 'For statistics we use PostHog: the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.',
+        'analytics_none' => 'No analytics service is connected at the moment: the action log and the taps in the app are not sent anywhere.',
         'llm_voice' => 'A voice message goes to speech recognition at :llm as recorded, without hiding numbers; the bot doesn’t store the audio itself.',
         'delete_button' => '🗑 Delete my data',
-        'delete_confirm' => 'Delete all your data? Radars, favorites, settings, marks, the owner number verification and the history of received cards will be erased and can’t be restored. Backups lose the data by themselves — within three weeks.',
+        'delete_confirm' => 'Delete all your data? Radars, favorites, settings, marks, the owner number verification and the history of received cards will be erased and can’t be restored. Backups keep it for about three weeks more, then lose it by themselves.',
         'delete_yes' => '🗑 Yes, delete everything',
         'delete_cancel' => '✖️ Cancel',
         'deleted' => 'Done: your data is deleted. To start again — /start.',

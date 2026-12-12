@@ -13,7 +13,8 @@
         "registry": "app",
         "config": {
             "brand.privacy_url": "https://homi.test/privacy",
-            "brand.site_url": "https://homi.test"
+            "brand.site_url": "https://homi.test",
+            "analytics.posthog.host": ""
         }
     },
     "steps": [
@@ -30,7 +31,10 @@
                             "llm_text": {
                                 "key": "bot.privacy.llm_none"
                             },
-                            "privacy_url": "https://homi.test/privacy"
+                            "privacy_url": "https://homi.test/privacy",
+                            "analytics_text": {
+                                "key": "bot.privacy.analytics_none"
+                            }
                         }
                     ],
                     "keyboard": [["bot.privacy.delete_button"]]
@@ -70,7 +74,10 @@
                             "llm_text": {
                                 "key": "bot.privacy.llm_none"
                             },
-                            "privacy_url": "https://homi.test/privacy"
+                            "privacy_url": "https://homi.test/privacy",
+                            "analytics_text": {
+                                "key": "bot.privacy.analytics_none"
+                            }
                         }
                     ],
                     "keyboard": [["bot.privacy.delete_button"]]

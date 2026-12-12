@@ -39,13 +39,20 @@ function keysDeep(array $value): array
     return $keys;
 }
 
-it('keeps a contact only as the keyed hash of its number, with its user id', function (): void {
-    $stored = redactor()->beforeStore((new UpdateFactory)->contact(phone: '+998000000001'));
+it('keeps a contact only as the keyed hash of its number and whether it is the sender\'s own, never its user id (WP-56 S10)', function (): void {
+    $factory = new UpdateFactory;
+    $stored = redactor()->beforeStore($factory->contact(phone: '+998000000001'));
+    $other = redactor()->beforeStore($factory->contact(UpdateFactory::FIRST_USER_ID + 7, '+998000000001'));
+    $anonymous = $factory->contact(phone: '+998000000001');
+    unset($anonymous['message']['contact']['user_id']);
 
     expect($stored['message']['contact'])->toBe([
-        'user_id' => UpdateFactory::FIRST_USER_ID,
+        'is_own' => true,
         'phone_hmac' => hash_hmac('sha256', '+998000000001', REDACTOR_PEPPER),
     ])
+        ->and($other['message']['contact']['is_own'])->toBeFalse()
+        ->and(redactor()->beforeStore($anonymous)['message']['contact']['is_own'])->toBeFalse()
+        ->and(json_encode($other))->not->toContain((string) (UpdateFactory::FIRST_USER_ID + 7))
         ->and(json_encode($stored))->not->toContain('998000000001')
         ->and(array_intersect(keysDeep($stored), NAME_KEYS))->toBe([]);
 });

@@ -20,9 +20,13 @@ beforeEach(function (): void {
     $this->factory = new UpdateFactory;
 });
 
-/** Verifies the conversation's user through his own contact and answers the id of the status message of `/owner`. */
+/**
+ * Verifies the conversation's user through his own contact under the `/owner` intro (a contact is stored only there,
+ * S6) and answers the id of the status message of `/owner`.
+ */
 function ownerStatusVerifiedPanel(UpdateFactory $factory, FakeBotApi $api): int
 {
+    $factory->post($factory->command('/owner'))->assertOk();
     $factory->post($factory->contact())->assertOk();
     $factory->post($factory->command('/owner'))->assertOk();
 
@@ -62,6 +66,7 @@ it('answers a second press on the old message with TXT-BOT-080 again, without an
     $this->factory->post($this->factory->callback('k1:ow:rm', $message))->assertOk();
     Log::spy();
     $before = count($this->api->calls());
+    $this->api->answer('editMessageText', FakeBotApi::notModified());
 
     $this->factory->post($this->factory->callback('k1:ow:rm', $message))->assertOk();
 
@@ -74,6 +79,7 @@ it('answers a second press on the old message with TXT-BOT-080 again, without an
 
 it('answers a forged k1:ow:rm from a user without a verification for that user only, other rows untouched', function (): void {
     $other = OwnerVerification::factory()->create();
+    $this->factory->known();
 
     $this->factory->post($this->factory->callback('k1:ow:rm', 4242))->assertOk();
 

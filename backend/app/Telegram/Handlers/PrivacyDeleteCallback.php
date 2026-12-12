@@ -14,6 +14,8 @@ use App\Telegram\Rendering\PrivacyText;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Updates\BotContext;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * «Удалить мои данные» (WP-56, BOT-080): action `pv`, closed by specification (Q-BOT-001, SEC-REQ-039).
@@ -21,17 +23,22 @@ use App\Telegram\Updates\BotContext;
  * - `dl` (BTN-076): the pressed message becomes `privacy.delete_confirm` (TXT-BOT-084) with `🗑 Да, удалить всё`
  *   (`k1:pv:dly`, style `danger`) · `✖️ Отмена` (`k1:pv:dln`), silently; the conversation `PrivacyDelete` holds that
  *   message's id (replacing any other conversation of the user; the session id of a replaced radar wizard is kept as
- *   `replaced_sid`, so the erasure can forget that wizard's save keys).
+ *   `replaced_sid`, so the erasure can forget that wizard's save keys — carried on when `dl` replaces an earlier
+ *   `PrivacyDelete`, R8).
  * - `dln` on the message of the open confirmation: the last message of the policy with its button again; nothing deleted.
- * - `dly` on the message of the open confirmation, in this order: remember the chat, the message and the locale (they
- *   are the context's: the user row is about to go); `BotCommandList::resetChat()`; `ErasureService::erase($user,
- *   'bot')` — every registered table, the chat's ledger rows, and after the commit the user's cache keys including the
- *   bot's (`BotUserState`) and the queued PostHog person deletion; the conversation is forgotten; the message becomes
- *   `privacy.deleted` without buttons in the remembered locale.
+ * - `dly` on the message of the open confirmation, in this order (security review S14, over the order of the Design
+ *   table): remember the chat, the message and the locale (they are the context's: the user row is about to go);
+ *   `ErasureService::erase($user, 'bot')` — every registered table, the chat's ledger rows, and after the commit the
+ *   user's cache keys including the bot's (`BotUserState`) and the queued PostHog person deletion; then
+ *   `BotCommandList::resetChat()`, any failure of it logged by class and ignored, so the erasure never waits on or
+ *   fails with Telegram; the conversation is forgotten; the message becomes `privacy.deleted` without buttons in the
+ *   remembered locale. The erasure runs inline in the update's job; before the owner cabinet goes on it moves to a
+ *   dedicated job (S8).
  * - `dly` or `dln` anywhere else — pressed again, on an older policy message, forged — is the outdated alert
  *   (TXT-BOT-039) and deletes nothing.
  *
- * The bot deletes nothing itself except its chat-side state (decision 5). Not a radar entry.
+ * The bot deletes nothing itself except its chat-side state (decision 5). Not a radar entry; registered `blockFree`, so
+ * an operator-blocked user can erase his data (S2) — the block survives the erasure (DEC-116).
  */
 final readonly class PrivacyDeleteCallback implements CallbackHandler
 {
@@ -48,7 +55,12 @@ final readonly class PrivacyDeleteCallback implements CallbackHandler
 
         if ($payload->args[0] === 'dl') {
             $replaced = $store->current();
-            $wizard = $replaced !== null && in_array($replaced->kind, [ConversationKind::WizardNew, ConversationKind::WizardEdit], true) ? $replaced->sid : null;
+            $wizard = match (true) {
+                $replaced === null => null,
+                in_array($replaced->kind, [ConversationKind::WizardNew, ConversationKind::WizardEdit], true) => $replaced->sid,
+                $replaced->kind === ConversationKind::PrivacyDelete && is_string($replaced->data['replaced_sid'] ?? null) => $replaced->data['replaced_sid'],
+                default => null,
+            };
             $store->begin(ConversationKind::PrivacyDelete, $ctx->messageId, $wizard === null ? [] : ['replaced_sid' => $wizard]);
             $keyboard = InlineKeyboard::make()
                 ->callback(BotText::plain('privacy.delete_yes', [], $ctx->locale), CallbackCodec::encode('pv', 'dly'))->danger()
@@ -71,8 +83,14 @@ final readonly class PrivacyDeleteCallback implements CallbackHandler
         }
 
         $locale = $ctx->locale;
-        $this->commands->resetChat($ctx->user);
         $this->erasure->erase($ctx->user, 'bot');
+
+        try {
+            $this->commands->resetChat($ctx->user);
+        } catch (Throwable $e) {
+            Log::info('bot.privacy.menu_not_reset', ['class' => $e::class]);
+        }
+
         $store->forget();
 
         return [new SilentAnswer, new EditMessage(BotText::get('privacy.deleted', [], $locale))];

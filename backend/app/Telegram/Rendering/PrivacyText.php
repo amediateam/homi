@@ -22,9 +22,17 @@ use Laravel\Pennant\Feature;
  *   can leave, and the sentence would name no one;
  * - `privacy.llm_none` when neither applies, so the text never says "none" while text or audio can leave.
  *
- * `:llm` is `brand.llm_vendor`, or, while that is blank, the configuration name of the provider the gateway routes the
- * task to (`ai.default` for the text task, `ai.default_for_transcription` for the voice task). The text is sent as
- * several messages when it is longer than Telegram's 4 096 characters, cut only between paragraphs (`split()`).
+ * `brand.llm_vendor` names the provider of the text task (`QueryParser::task()->provider ?? ai.default`); while it is
+ * blank, `:llm` is that provider's configuration name. The voice sentence names the transcription provider
+ * (`LlmTask::voice()->provider ?? ai.default_for_transcription`): `brand.llm_vendor` when both tasks route to the same
+ * provider, else the transcription provider's configuration name (security review S1).
+ *
+ * `:analytics_text` follows `analytics.posthog.host` (S4): an EU host (`eu.posthog.com`, `eu.i.posthog.com`) gives
+ * `privacy.analytics_eu` («серверы в ЕС»), any other host `privacy.analytics` without a region, a blank host
+ * `privacy.analytics_none` — nothing is sent. The privacy page is `Brand::privacyUrl($locale)`.
+ *
+ * The text is sent as several messages when it is longer than Telegram's 4 096 characters, cut only between
+ * paragraphs (`split()`).
  */
 final readonly class PrivacyText
 {
@@ -41,7 +49,8 @@ final readonly class PrivacyText
     {
         return BotText::get('privacy.text', [
             'llm_text' => $this->llmSentence($locale),
-            'privacy_url' => Brand::privacyUrl() ?? Brand::site(),
+            'analytics_text' => $this->analyticsSentence($locale),
+            'privacy_url' => Brand::privacyUrl($locale) ?? Brand::site(),
         ], $locale);
     }
 
@@ -57,15 +66,34 @@ final readonly class PrivacyText
 
         $sentences = [];
 
+        $textProvider = self::provider(QueryParser::task(), 'ai.default');
+        $voiceProvider = self::provider(LlmTask::voice(), 'ai.default_for_transcription');
+
         if ($text) {
-            $sentences[] = BotText::get('privacy.llm', ['llm' => $this->vendor('ai.default', QueryParser::task())], $locale);
+            $sentences[] = BotText::get('privacy.llm', ['llm' => self::vendor($textProvider)], $locale);
         }
 
         if ($voice) {
-            $sentences[] = BotText::get('privacy.llm_voice', ['llm' => $this->vendor('ai.default_for_transcription', LlmTask::voice())], $locale);
+            $sentences[] = BotText::get('privacy.llm_voice', ['llm' => $voiceProvider === $textProvider ? self::vendor($voiceProvider) : $voiceProvider], $locale);
         }
 
         return Html::raw(implode(' ', $sentences));
+    }
+
+    /** The analytics sentence of security review S4, by the PostHog host. */
+    public function analyticsSentence(string $locale): HtmlString
+    {
+        $host = Config::get('analytics.posthog.host');
+        $host = is_string($host) ? trim($host) : '';
+
+        if ($host === '') {
+            return Html::raw(BotText::get('privacy.analytics_none', [], $locale));
+        }
+
+        $name = parse_url(str_contains($host, '://') ? $host : 'https://'.$host, PHP_URL_HOST);
+        $eu = in_array(is_string($name) ? strtolower($name) : '', ['eu.posthog.com', 'eu.i.posthog.com'], true);
+
+        return Html::raw(BotText::get($eu ? 'privacy.analytics_eu' : 'privacy.analytics', [], $locale));
     }
 
     /**
@@ -100,17 +128,19 @@ final readonly class PrivacyText
         return array_map(fn (string $message): HtmlString => Html::raw($message), $messages);
     }
 
-    /** `brand.llm_vendor`, else the configuration name of the task's provider. */
-    private function vendor(string $default, LlmTask $task): string
+    /** The configuration name of the provider the gateway routes the task to. */
+    private static function provider(LlmTask $task, string $default): string
     {
-        $vendor = Config::get('brand.llm_vendor');
-
-        if (is_string($vendor) && trim($vendor) !== '') {
-            return trim($vendor);
-        }
-
         $provider = $task->provider ?? Config::get($default);
 
         return is_string($provider) ? trim($provider) : '';
+    }
+
+    /** `brand.llm_vendor` (the name of the text task's provider), else the configuration name `$provider`. */
+    private static function vendor(string $provider): string
+    {
+        $vendor = Config::get('brand.llm_vendor');
+
+        return is_string($vendor) && trim($vendor) !== '' ? trim($vendor) : $provider;
     }
 }

@@ -68,7 +68,9 @@
 | WP-56 (settings, owner verification, privacy), design decisions built behind a flag and off, the legacy behaviour
 | the default: `dev032` (DEV-032, LB-BOT-023: `🗑 Убрать номер` asks `owner.remove_confirm` first), `dev035` (DEV-035,
 | LB-BOT-026: the `/settings` keyboard without the header buttons that do nothing). It takes `settings`, `owner` and
-| `privacy` from `interim_commands`, which leaves the list empty.
+| `privacy` from `interim_commands`, which leaves the list empty. `owner_consent_version` names the version of the
+| `/owner` intro (the consent notice) a verification is given under, stored with it (security review S7): a new
+| wording of `bot.owner.intro` gets a new date here.
 |
 */
 
@@ -149,4 +151,5 @@ return [
 
     'dev032' => false,
     'dev035' => false,
+    'owner_consent_version' => '2026-12-12',
 ];
