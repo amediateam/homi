@@ -82,9 +82,9 @@ final readonly class UpdateRedactor
      *
      * @throws \RuntimeException when the phone pepper is not configured
      */
-    public function beforeStore(#[\SensitiveParameter] array $update): array
+    public function beforeStore(#[\SensitiveParameter] array $update, #[\SensitiveParameter] ?string $messageContactE164 = null): array
     {
-        return $this->dropBanned($this->redact($update, $this->phones ?? PhoneHmac::fromConfig()));
+        return $this->dropBanned($this->redact($update, $this->phones ?? PhoneHmac::fromConfig(), messageContactE164: $messageContactE164));
     }
 
     /**
@@ -235,7 +235,7 @@ final readonly class UpdateRedactor
      * @param  array<array-key, mixed>  $node
      * @return array<array-key, mixed>
      */
-    private function redact(array $node, PhoneHmac $phones): array
+    private function redact(#[\SensitiveParameter] array $node, PhoneHmac $phones, #[\SensitiveParameter] ?string $contactE164 = null, #[\SensitiveParameter] ?string $messageContactE164 = null): array
     {
         $out = [];
         $forwarded = false;
@@ -256,8 +256,8 @@ final readonly class UpdateRedactor
             $out[$key] = match (true) {
                 in_array($key, self::PERSON_KEYS, true) => $this->person($value),
                 in_array($key, self::PERSON_LIST_KEYS, true) => array_map(fn (mixed $item): mixed => is_array($item) ? $this->person($item) : null, $value),
-                $key === 'contact' => $this->contact($value, $phones, is_array($node['from'] ?? null) ? ($node['from']['id'] ?? null) : null),
-                default => $this->redact($value, $phones),
+                $key === 'contact' => $this->contact($value, $phones, is_array($node['from'] ?? null) ? ($node['from']['id'] ?? null) : null, $contactE164),
+                default => $this->redact($value, $phones, $key === 'message' ? $messageContactE164 : null),
             };
         }
 
@@ -285,13 +285,13 @@ final readonly class UpdateRedactor
      * @param  array<array-key, mixed>  $contact
      * @return array{is_own: bool, phone_hmac: string|null}
      */
-    private function contact(#[\SensitiveParameter] array $contact, PhoneHmac $phones, mixed $fromId): array
+    private function contact(#[\SensitiveParameter] array $contact, PhoneHmac $phones, mixed $fromId, #[\SensitiveParameter] ?string $e164): array
     {
-        $phone = is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '';
+        $e164 ??= PhoneHmac::normalise(is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '');
 
         return [
             'is_own' => is_int($contact['user_id'] ?? null) && is_int($fromId) && $contact['user_id'] === $fromId,
-            'phone_hmac' => PhoneHmac::normalise($phone) === '' ? null : $phones->hash($phone),
+            'phone_hmac' => $e164 === '' ? null : $phones->hashNormalised($e164),
         ];
     }
 

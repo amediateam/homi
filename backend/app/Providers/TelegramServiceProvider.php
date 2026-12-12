@@ -26,6 +26,7 @@ use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\Owner\ContactMessage;
 use App\Telegram\Handlers\Owner\OwnerCancelInput;
 use App\Telegram\Handlers\Owner\OwnerCommand;
+use App\Telegram\Handlers\Owner\OwnerPhoneCancelInput;
 use App\Telegram\Handlers\Owner\OwnerRemoveCallback;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\PrivacyCommand;
@@ -37,6 +38,8 @@ use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Handlers\SubsCommand;
 use App\Telegram\Handlers\VoiceQuery;
 use App\Telegram\Handlers\WelcomeLanguageView;
+use App\Telegram\Owner\CabinetContactInterceptor;
+use App\Telegram\Updates\Contracts\ContactInterceptor;
 use App\Telegram\Updates\HandlerRegistry;
 use App\Telegram\Updates\UpdateProcessor;
 use App\Telegram\Updates\UpdateRouter;
@@ -84,6 +87,7 @@ class TelegramServiceProvider extends ServiceProvider
         $this->app->singleton(StickerRegistry::class);
         $this->app->bind(StepGraph::class, static fn (): StepGraph => StepGraph::wizard(new ReviewStep));
         $this->app->bind(UpdateProcessor::class, UpdateRouter::class);
+        $this->app->bind(ContactInterceptor::class, CabinetContactInterceptor::class);
         $this->app->when(LanguageCallback::class)->needs('$views')->give(self::LANGUAGE_VIEWS);
     }
 
@@ -118,6 +122,7 @@ class TelegramServiceProvider extends ServiceProvider
             ->input(ConversationKind::WizardNew, 'amount', TypedAmountInput::class, radar: true)
             ->input(ConversationKind::WizardEdit, 'amount', TypedAmountInput::class, radar: true)
             ->input(ConversationKind::Owner, 'contact', OwnerCancelInput::class)
+            ->input(ConversationKind::OwnerPhone, 'contact', OwnerPhoneCancelInput::class)
             ->label('owner.cancel', OwnerCancelInput::class)
             ->message(UpdateKind::Text, FreeTextQuery::class, radar: true)
             ->message(UpdateKind::Voice, VoiceQuery::class, radar: true)

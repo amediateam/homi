@@ -442,4 +442,57 @@ for the product owner's approval; the checks below are about behaviour, not abou
 
 ## Handoff
 
-Empty.
+### Names and inherited contracts
+
+- WP-50 exposes `App\Services\Telegram\PhoneHmac::of()` and `normalise()`, with the ledger in
+  `App\Telegram\Updates`. WP-56 S10 changed the contact to `{is_own, phone_hmac}`, as required by M1;
+  `IncomingUpdate::contact()` still returns those two keys and `cabinetContact()` reads the optional marker.
+- WP-56 implements `App\Telegram\Handlers\Owner\ContactMessage` (the "Files" path omits `Owner/`).
+  Its awaited route is `OwnerCancelInput → ContactMessage::verifyIn()`, and its out-of-conversation route is
+  `ContactMessage::handle()`. It also supplies the existing `owner.share_number` and `owner.cancel` labels.
+- WP-84 implements `App\Services\Owner\PhoneWindow::accept(int $senderTelegramId, int $contactUserId,
+  OwnerPhone $phone): ?OwnerListing`, with a masked `OwnerPhone` in place of the design's string.
+  WP-88 opts into its draft-only path and uses the same open-listing ordering and eligibility via
+  `PhoneWindow::hasOpenDraft()` for the prompt. The acceptor uses `OwnerPhoneError`, `OwnerListingStatus`
+  and `OwnerRejectReason` enums. A missing contact id maps to the non-matching id `0` at the adapter boundary.
+- WP-52's `StartPayloadParser`, `StartPayloadKind`, `StartCommand` and `MiniAppUrl` match the named classes.
+  `MiniAppUrlTest` lives under `tests/Feature/Telegram` because it reads application configuration.
+- WP-51's request-contact keyboard is built with `ReplyKeyboard::make()->requestContact(...)`. Bot links use
+  `Brand::botUsername()` over `brand.bot_username`. The existing WP-50 Telescope provider filters already cover
+  the webhook and the configured Bot API host, including failures. The watcher configuration now excludes the
+  webhook path and the standard Bot API host as well.
+
+### Open for the lead
+
+- **Published listings.** WP-84 as built accepts a replacement for a published listing and keeps the prior number
+  when the new one is refused. WP-88's edge case treats a published listing as ineligible. The webhook adapter
+  requires the newest candidate to be an unlocked, unpublished draft both before deriving its key and after locking
+  the row. The ordinary WP-56 path handles an unmarked contact outside the cabinet prompt. WP-84's default
+  acceptor behaviour remains available to its existing callers.
+- **Nine-digit contacts.** WP-84's `OwnerPhone::fromContact()` infers `998` for a nine-digit local number.
+  WP-88 requires a shared number with the Uzbek country code. The adapter wraps the ledger's normalised value
+  without inferring a country, so a local-only value produces `not_uz`. A forwarded or inline-bot contact whose
+  claimed id equals the sender's is treated as unproven ownership and cannot set a number.
+- **Reply markup.** Telegram defines one markup per message. A final or closed-window result removes the keyboard
+  with the result text, then sends the existing button label and inline button in a second message. Other input
+  closes the cabinet prompt with the cancellation text before normal dispatch. A marked contact bypasses other
+  conversations' awaited input, while `Owner` and `OwnerPhone` take it through their contact routes.
+- **Verification.** The PostgreSQL race suite, full CI, review, PR, deploy and Telegram client checklist belong to the
+  lead. This sandbox has no PostgreSQL, Redis or network access, so the Main Mini App link still needs the
+  documentation and client checks on the lead's side. Russian copy and Uzbek/English drafts are HOMI text awaiting
+  product approval. The no-trace test looks for synthetic contact data and recognizable number variants across
+  captured surfaces. The public country prefix in the specified retry copy is shared by all Uzbek numbers.
+
+### Build verification
+
+- `php artisan test --compact --exclude-filter='uploads a file sticker' tests/Feature/Bot tests/Feature/Telegram
+  tests/Feature/Owner/PhoneWindowTest.php tests/Feature/Owner/TelescopeRedactionTest.php tests/Unit/Telegram
+  tests/Arch/TelegramArchTest.php` on SQLite in memory: 2,621 passed, 34 skipped, 47,616 assertions. This includes
+  WP-50's unchanged ledger/redactor tests and WP-56's unchanged owner verification and no-trace tests. The
+  excluded sticker-upload case needs to write under `backend/storage`, which this sandbox denies.
+- `vendor/bin/phpstan analyse --memory-limit=2G --no-progress --debug`: zero errors. The usual parallel run
+  could not bind its loopback listener in the sandbox.
+- `vendor/bin/pint --format agent <changed PHP files>`, `php -l tests/Pgsql/CabinetContactRaceTest.php` and
+  `node_modules/.bin/vp fmt --check <10 changed JSON fixtures>`: passed. Pint's `--dirty` mode requires Git.
+- `make test-pgsql` and `make ci-backend`: not run. The race tests require PostgreSQL, and the full CI gate
+  and staging checks belong to step 9.

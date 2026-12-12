@@ -576,6 +576,22 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
         'saved' => 'Saved ✅',
     ],
 
+    'owner_phone' => [
+        'set' => '✅ Number confirmed. Return to the listing to choose how people can contact you.',
+        'not_own' => 'This is someone else’s contact. Use the button below to share your own number.',
+        'not_uz' => 'You need an Uzbekistan number with +998. Share it using the button below.',
+        'rejected' => 'We couldn’t confirm this number. Open the listing to see what to do next.',
+        'no_window' => 'The confirmation window expired. Open the listing and tap “Share my number” again.',
+        'prompt' => 'To confirm the number for your listing, tap “📱 Share my number” below.',
+        'cancelled' => 'Okay, we’ll leave the number unconfirmed. You can return to the listing in the app.',
+        'back' => '↩️ Return to listing',
+    ],
+
+    'owner_new' => [
+        'body' => 'Rent out your apartment in the app. Fill out the listing so people looking for a place can find it.',
+        'button' => '🏠 Rent out an apartment',
+    ],
+
     'owner' => [
         'intro' => '🏠 Renting out or selling your own flat?
 

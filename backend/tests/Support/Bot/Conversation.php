@@ -142,9 +142,9 @@ final class Conversation
         return $this->post($this->factory->text($this->render($label, true)));
     }
 
-    public function sendContact(): self
+    public function sendContact(string $phone = UpdateFactory::PHONE): self
     {
-        return $this->post($this->factory->contact());
+        return $this->post($this->factory->contact(phone: $phone));
     }
 
     public function sendForwardedContact(): self

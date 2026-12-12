@@ -33,6 +33,20 @@ final class MiniAppUrl
         return preg_match('/^[0-9A-Za-z]{1,32}$/D', $id) === 1 ? self::with('radar', $id) : null;
     }
 
+    public static function ownerNew(): ?string
+    {
+        return self::with('owner', 'new');
+    }
+
+    public static function startApp(string $param): ?string
+    {
+        $username = Brand::botUsername();
+
+        return $username !== null && preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $param) === 1
+            ? 'https://t.me/'.$username.'?startapp='.$param
+            : null;
+    }
+
     private static function with(string $key, string $value): ?string
     {
         $base = self::base();

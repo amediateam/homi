@@ -350,6 +350,16 @@
         "BTN-076": ["bot.privacy.delete_button"]
     },
     "new": [
+        "bot.owner_phone.set",
+        "bot.owner_phone.not_own",
+        "bot.owner_phone.not_uz",
+        "bot.owner_phone.rejected",
+        "bot.owner_phone.no_window",
+        "bot.owner_phone.prompt",
+        "bot.owner_phone.cancelled",
+        "bot.owner_phone.back",
+        "bot.owner_new.body",
+        "bot.owner_new.button",
         "bot.common.source_unavailable",
         "bot.common.error",
         "bot.common.slow_down",

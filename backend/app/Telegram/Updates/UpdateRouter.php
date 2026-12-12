@@ -22,6 +22,7 @@ use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
 use App\Telegram\Handlers\Contracts\TakesCommands;
+use App\Telegram\Handlers\Owner\OwnerPhoneCancelInput;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\SupportButton;
 use App\Telegram\Rendering\BotLocale;
@@ -287,33 +288,29 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
-        $registration = $this->input($ctx, $kind) ?? $this->labelled($ctx, $kind) ?? $this->registry->messageFor($kind);
+        $input = $this->input($ctx, $kind);
+        $replies = [];
 
-        if ($registration !== null) {
-            if ($this->radarClosed($registration)) {
+        if (($input['class'] ?? null) === OwnerPhoneCancelInput::class && OwnerPhoneCancelInput::continues($ctx->update, $kind)) {
+            $replies = $this->handler($input['class'], MessageHandler::class)->handle($ctx, $ctx->update);
+            $input = null;
+        }
+
+        $registration = $input ?? $this->labelled($ctx, $kind) ?? $this->registry->messageFor($kind);
+
+        $registration ??= $kind === UpdateKind::ChatMember ? null : $this->registry->messageFallbackFor();
+
+        if ($registration === null || $this->radarClosed($registration)) {
+            $this->run($ctx, $replies);
+
+            if ($registration !== null) {
                 $this->radarSoon($ctx, $kind);
-
-                return;
             }
 
-            $this->run($ctx, $this->handler($registration['class'], MessageHandler::class)->handle($ctx, $ctx->update));
-
             return;
         }
 
-        $fallback = $this->registry->messageFallbackFor();
-
-        if ($fallback === null || $kind === UpdateKind::ChatMember) {
-            return;
-        }
-
-        if ($this->radarClosed($fallback)) {
-            $this->radarSoon($ctx, $kind);
-
-            return;
-        }
-
-        $this->run($ctx, $this->handler($fallback['class'], MessageHandler::class)->handle($ctx, $ctx->update));
+        $this->run($ctx, [...$replies, ...$this->handler($registration['class'], MessageHandler::class)->handle($ctx, $ctx->update)]);
     }
 
     /**
@@ -445,6 +442,11 @@ final class UpdateRouter implements UpdateProcessor
         $conversation = $ctx->conversation()->current();
 
         if ($conversation === null || $conversation->awaiting === null) {
+            return null;
+        }
+
+        if ($kind === UpdateKind::Contact && $ctx->update->cabinetContact() !== null
+            && ! in_array($conversation->kind, [ConversationKind::Owner, ConversationKind::OwnerPhone], true)) {
             return null;
         }
 

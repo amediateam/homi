@@ -5,9 +5,8 @@ namespace App\Telegram\Keyboards;
 use InvalidArgumentException;
 
 /**
- * The reply keyboard (WP-51, BR-BOT-005): only `/owner` uses one (WP-56), to ask for the user's own number through
- * `request_contact`; every other button of the bot is inline. `TelegramArchTest` allows it to the `/owner` handlers
- * only. It shows once and is resized; `remove()` takes it away.
+ * The reply keyboard (WP-51, BR-BOT-005): owner verification (WP-56) and the cabinet phone prompt (WP-88) ask for
+ * the user's own number through `request_contact`. `TelegramArchTest` limits it to the owner handlers. It shows once and is resized; `remove()` takes it away.
  */
 final class ReplyKeyboard implements Keyboard
 {

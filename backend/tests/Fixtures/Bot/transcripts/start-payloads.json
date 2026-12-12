@@ -19,6 +19,9 @@
     "locale": "ru",
     "setup": {
         "registry": "app",
+        "config": {
+            "owner.enabled": false
+        },
         "welcome_counts": {
             "active": 18657,
             "new": 1050,
@@ -705,7 +708,7 @@
             "after": {
                 "attributions": 10,
                 "attribution": {
-                    "kind": "unknown",
+                    "kind": "owner_new",
                     "raw_payload": "owner_new",
                     "source": null,
                     "tag": null,
@@ -769,7 +772,7 @@
             "after": {
                 "attributions": 11,
                 "attribution": {
-                    "kind": "unknown",
+                    "kind": "owner_phone",
                     "raw_payload": "owner_phone",
                     "source": null,
                     "tag": null,

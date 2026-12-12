@@ -69,3 +69,25 @@ it('still refuses another host or a path beside the Mini App for a web app butto
     'another port' => ['https://app.homi.test', 'https://app.homi.test:8443?listing=1'],
     'an encoded dot in the query' => ['https://app.homi.test', 'https://app.homi.test?l=%2e%2e'],
 ]);
+
+it('adds the owner form address to the configured Mini App', function (string $base, string $url): void {
+    config(['brand.miniapp_url' => $base]);
+
+    expect(MiniAppUrl::ownerNew())->toBe($url);
+})->with([
+    ['https://app.homi.test/', 'https://app.homi.test/?owner=new'],
+    ['https://app.homi.test/?lang=uz', 'https://app.homi.test/?lang=uz&owner=new'],
+]);
+
+it('builds Main Mini App start links only for a known bot and valid parameter', function (): void {
+    config(['brand.bot_username' => 'homi_test_bot']);
+
+    expect(MiniAppUrl::startApp('o_01JF0000000000000000000003'))->toBe('https://t.me/homi_test_bot?startapp=o_01JF0000000000000000000003')
+        ->and(MiniAppUrl::startApp('c_42'))->toBe('https://t.me/homi_test_bot?startapp=c_42')
+        ->and(MiniAppUrl::startApp('bad param'))->toBeNull()
+        ->and(MiniAppUrl::startApp(str_repeat('a', 65)))->toBeNull()
+        ->and(MiniAppUrl::startApp(''))->toBeNull();
+
+    config(['brand.bot_username' => '']);
+    expect(MiniAppUrl::startApp('o_01JF0000000000000000000003'))->toBeNull();
+});
