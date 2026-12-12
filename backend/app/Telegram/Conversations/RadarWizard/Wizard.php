@@ -98,6 +98,27 @@ final class Wizard implements CallbackHandler
         return [(new SendMessage($message->text, $message->keyboard))->forConversation($conversation)];
     }
 
+    /**
+     * A new wizard in a new message that opens on a prepared state (WP-55: the review of a typed or spoken query, or with
+     * `bot.dev028` its area step): a `WizardNew` conversation replacing any other, so the buttons of an older wizard
+     * message are outdated. Called by the query jobs outside the ledger's order, with a context without a ledger row,
+     * so every call begins a new conversation.
+     *
+     * @return list<Reply>
+     *
+     * @throws SourceUnavailable
+     */
+    public function open(BotContext $ctx, WizardState $state): array
+    {
+        $conversation = $ctx->conversation()->begin(ConversationKind::WizardNew, null, $state->toData());
+        $run = $this->run($ctx, $conversation);
+        $message = $this->render($run, $state);
+        $state->writeTo($conversation);
+        $ctx->conversation()->update($conversation);
+
+        return [(new SendMessage($message->text, $message->keyboard))->forConversation($conversation)];
+    }
+
     public function accepts(BotContext $ctx, CallbackPayload $payload): bool
     {
         $args = $payload->args;
@@ -239,6 +260,7 @@ final class Wizard implements CallbackHandler
 
         $keyboard->callback(BotText::plain('wizard.cancel', [], $run->locale), $run->data('cx'));
         $lines = $state->note === null ? $view->lines : [...$view->lines, BotText::get($state->note, [], $run->locale)];
+        $lines = [...$lines, ...$state->notes];
 
         if (! $view->framed) {
             return new WizardMessage(WizardFrame::paragraphs($lines), $keyboard);

@@ -34,9 +34,9 @@ use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 |   `contact_requests` (WP-85) go by `seeker_id` and by `owner_id`, before `owner_listings`; `owner_seeker_blocks` by
 |   `owner_id` and by `seeker_id`.
 | - `allow`: the stores with a user link that the registry leaves alone, each with its reason and how it ages out
-|   (`horizon` is Redis, not a table). `ErasureRegistryTest` fails when a table with `user_id`, `tokenable_id`,
-|   `owner_id`, `telegram_user_id`, `telegram_id`, `chat_id`, `analytics_distinct_id`, `distinct_id` or a foreign key
-|   to `users` is in neither list.
+|   (`horizon` is Redis, not a table), and the tables without a user link that are exempt by name (`llm_calls`,
+|   WP-55). `ErasureRegistryTest` fails when a table with `user_id`, `tokenable_id`, `owner_id`, `telegram_user_id`,
+|   `telegram_id`, `chat_id`, `analytics_distinct_id`, `distinct_id` or a foreign key to `users` is in neither list.
 | - `transaction_attempts`: how often `erase()` runs its transaction when PostgreSQL aborts it for a deadlock (40P01)
 |   or a serialization failure (40001).
 | - `posthog_retry_days`: how long `RequestPostHogPersonDeletion` asks PostHog again before the status turns
@@ -87,6 +87,7 @@ return [
         'pulse_entries' => 'Pulse\'s user cards (UserRequests, UserJobs) key rows by the internal user id only, which links to nothing once the user is gone; Pulse trims them after pulse.ingest.trim.keep (7 days).',
         'failed_jobs' => 'A failed job\'s payload may hold the internal user id (CapturePostHogEvents, PurgeLateActionRows), never a Telegram or an analytics id; queue:prune-failed deletes it after 7 days (routes/console.php).',
         'telescope_entries' => 'Telescope\'s entries (failed jobs, exceptions, scheduled tasks; everything only in local) may hold the internal user id only; telescope:prune deletes them after 48 hours (routes/console.php), and the later erasure passes delete their Auth:<id> tags.',
+        'llm_calls' => 'Exempt: the language-model gateway\'s call log (WP-55) has no user link and no text — task, provider, model, a hash of the masked input, tokens, cost and outcome; privacy:purge-operational deletes it after 180 days (config/retention.php).',
         'horizon' => 'Not a table: Horizon\'s recent (1 hour) and failed (7 days) job payloads in Redis (config/horizon.php trim) may hold the internal user id only, and age out there.',
     ],
 

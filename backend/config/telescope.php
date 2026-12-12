@@ -182,9 +182,11 @@ return [
             'always' => env('TELESCOPE_DUMP_WATCHER_ALWAYS', false),
         ],
 
+        // The events of laravel/ai (WP-55): they carry the prompt, the transcript and the model's answer, which an event
+        // entry would keep (rule 7, SEC-REQ-047). `LlmGateway` also records nothing while it calls a provider.
         Watchers\EventWatcher::class => [
             'enabled' => env('TELESCOPE_EVENT_WATCHER', true),
-            'ignore' => [],
+            'ignore' => ['Laravel\Ai\Events\*'],
         ],
 
         Watchers\ExceptionWatcher::class => env('TELESCOPE_EXCEPTION_WATCHER', true),

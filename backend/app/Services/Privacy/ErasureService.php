@@ -26,6 +26,7 @@ use App\Services\Requests\ResponseTime;
 use App\Services\Requests\SeekerMarks;
 use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\Subs\RadarRowMemo;
+use App\Telegram\Handlers\UserQueryAnswer;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -478,7 +479,9 @@ final class ErasureService
      * - the locks `radar:deliver:<id>` (`DeliverRadarItems`) and `radar:<id>` (`RadarService`, outside PostgreSQL);
      * - the bot's radar screens (WP-55): the poll marks `bot:fp:marks:<id>` and the open poll `bot:fp:open:<id>`
      *   (`FoundPoll`), and `bot:sb:latest:<id>:<radar id>` of the user's radars (`RadarRowMemo`). The shared radar-write
-     *   bucket of the bot and the API (`RadarWriteLimit`) is the `v1-radars` bucket of `USER_LIMITERS`.
+     *   bucket of the bot and the API (`RadarWriteLimit`) is the `v1-radars` bucket of `USER_LIMITERS`;
+     * - the bot's daily language-model queries (WP-55): the bucket `bot:query:day:<id>` and its notice mark
+     *   (`UserQueryAnswer::dailyKey()`, `dailyNoticeKey()`).
      *
      * @param  list<string>  $radars
      * @param  list<int>  $viewed
@@ -512,7 +515,9 @@ final class ErasureService
             Cache::forget('listing-opens:user:'.$id.':'.$number);
         }
 
-        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user)] as $bucket) {
+        Cache::forget(UserQueryAnswer::dailyNoticeKey($id));
+
+        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user), UserQueryAnswer::dailyKey($id)] as $bucket) {
             RateLimiter::clear($bucket);
         }
 

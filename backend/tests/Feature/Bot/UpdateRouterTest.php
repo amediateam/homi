@@ -24,6 +24,7 @@ use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Handlers\Contracts\NonPrivateHandler;
 use App\Telegram\Handlers\FirstRadarTip;
 use App\Telegram\Handlers\FoundPoll;
+use App\Telegram\Handlers\FreeTextQuery;
 use App\Telegram\Handlers\GroupChatHandler;
 use App\Telegram\Handlers\HelpCommand;
 use App\Telegram\Handlers\LanguageCallback;
@@ -32,6 +33,7 @@ use App\Telegram\Handlers\NonTextMessageHandler;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Handlers\SubsCommand;
+use App\Telegram\Handlers\VoiceQuery;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\SendMessage;
@@ -308,7 +310,8 @@ it('is the update processor of the application, with the handlers of WP-52 regis
         ->and($registry->messageFallbackFor())->toBe($plain(NonTextMessageHandler::class))
         ->and($registry->nonPrivateClass())->toBe(GroupChatHandler::class)
         ->and($registry->commandFor('new'))->toBe($radar(NewRadarCommand::class))
-        ->and($registry->messageFor(UpdateKind::Text))->toBeNull();
+        ->and($registry->messageFor(UpdateKind::Text))->toBe($radar(FreeTextQuery::class))
+        ->and($registry->messageFor(UpdateKind::Voice))->toBe($radar(VoiceQuery::class));
 });
 
 it('makes a user without a name on /start and calls its handler once with the payload (case 1)', function (): void {

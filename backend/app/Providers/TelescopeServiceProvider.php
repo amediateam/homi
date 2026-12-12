@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Http\Controllers\Pages\CallPageController;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\DashboardAccess;
+use App\Jobs\Telegram\ParseUserQuery;
+use App\Jobs\Telegram\TranscribeVoiceQuery;
 use App\Models\User;
 use App\Services\Owner\PersonalWrites;
 use App\Telegram\Client\TelegramClient;
@@ -47,7 +49,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
         // the provider would keep its whole application alive — in the single-process test run, one per test.
         Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isTelegramIdQuery($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isUserQueryJob($entry) || self::isTelegramIdQuery($entry)) {
                 return false;
             }
 
@@ -238,6 +240,17 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && (str_starts_with($command, 'owner:') || str_starts_with($command, 'requests:')),
             default => false,
         };
+    }
+
+    /**
+     * A job of a typed or spoken query of the bot (WP-55, `ParseUserQuery`, `TranscribeVoiceQuery`): never kept, in any
+     * environment. The job watcher records the job's properties when it is queued, before the payload is encrypted, so
+     * the entry would hold the user's text (BR-BOT-055, SEC-REQ-047).
+     */
+    private static function isUserQueryJob(IncomingEntry $entry): bool
+    {
+        return $entry->type === EntryType::JOB && is_string($name = $entry->content['name'] ?? null)
+            && in_array(ltrim($name, '\\'), [ParseUserQuery::class, TranscribeVoiceQuery::class], true);
     }
 
     /**

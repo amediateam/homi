@@ -29,7 +29,11 @@ use InvalidArgumentException;
  *   steps and the relax code applied, in the same encodings;
  * - `row`, `out`, `pm`: the ledger row last applied, how it was answered (`e` an edit, `n` the next step as a new
  *   message, `x` the amount refused) and the prompt it replaced — so a retried row answers what its first run decided;
- * - `nt`: a catalogue line the step shows once (`dev026`).
+ * - `nt`: a catalogue line the step shows once (`dev026`);
+ * - `fq`: the draft came from a typed or spoken query (WP-55, BOT-054): the review is titled TXT-BOT-040.
+ *
+ * `notes` is never stored: the lines the next render shows once — the notes of a free-text review (TXT-BOT-041,
+ * TXT-BOT-042, which names places of the user's own phrase, BR-BOT-055) or the line of the area step with `bot.dev028`.
  *
  * The radar an edit seeds (`seedRadarKey`) is the conversation's own `editRadar`, a checked ULID.
  */
@@ -79,6 +83,15 @@ final class WizardState
      * @var list<string>
      */
     public array $retired = [];
+
+    public bool $freeText = false;
+
+    /**
+     * Rendered catalogue lines the next render shows once; never written to the conversation.
+     *
+     * @var list<string>
+     */
+    public array $notes = [];
 
     private function __construct(public string $mode, public ?string $returnTo = null)
     {
@@ -131,6 +144,7 @@ final class WizardState
         $state->promptMessageId = is_int($data['pm'] ?? null) ? $data['pm'] : null;
         $state->note = is_string($data['nt'] ?? null) ? $data['nt'] : null;
         $state->retired = self::strings($data['rt'] ?? []);
+        $state->freeText = ($data['fq'] ?? false) === true;
 
         return $state;
     }
@@ -162,6 +176,7 @@ final class WizardState
             'pm' => $this->promptMessageId,
             'nt' => $this->note,
             'rt' => $this->retired,
+            'fq' => $this->freeText ? true : null,
         ], static fn (mixed $value): bool => $value !== null && $value !== []);
     }
 

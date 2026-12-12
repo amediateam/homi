@@ -18,9 +18,10 @@ use Tests\Support\Telegram\UpdateFactory;
 /*
  * WP-52, section 7 (BOT-022, BOT-055, BOT-057, BOT-058; BR-BOT-005, BR-BOT-006, BR-BOT-089): an unknown command is
  * silent while `dev027` is off, and so is a command addressed to another bot; a message the bot cannot read (a photo,
- * a sticker, a location, …; a voice or a contact while no handler takes them) gets TXT-BOT-043 with `➕ Новый радар`
- * and `✉️ Написать в поддержку` at most `bot.limits.out_of_scope_per_minute` times a user and minute; a plain or
- * forwarded text gets it every time; a service message gets nothing. Group, supergroup and channel updates get no
+ * a sticker, a location, …; a contact while no handler takes it) gets TXT-BOT-043 with `➕ Новый радар`
+ * and `✉️ Написать в поддержку` at most `bot.limits.out_of_scope_per_minute` times a user and minute; a service message
+ * gets nothing. Since WP-55 a plain or forwarded text and a voice are queries (`FreeTextQuery`, `VoiceQuery`): while no
+ * language model is configured — the test run's case — each gets the same reply every time, through the `llm` jobs. Group, supergroup and channel updates get no
  * reply and make no user; a button there is answered silently, and a `my_chat_member` that adds the bot makes it
  * leave once. No reply keyboard is ever sent; a location is never kept.
  */
@@ -99,7 +100,7 @@ it('answers at most once a minute per user for messages it cannot read, then aga
     $other = (new UpdateFactory(800_000_001))->fromUser(UpdateFactory::FIRST_USER_ID + 1, 'ru');
 
     $this->factory->post($this->factory->photo())->assertOk();
-    $this->factory->post($this->factory->voice())->assertOk();
+    $this->factory->post($this->factory->content(unreadableContents()['video note']))->assertOk();
     $this->factory->post($this->factory->content(unreadableContents()['sticker']))->assertOk();
     $other->post($other->photo())->assertOk();
     $this->travel(61)->seconds();
@@ -146,7 +147,7 @@ it('decides the limit once per ledger row, so a retry gives the same answer and 
         ->and($nextRetry)->toBe([]);
 });
 
-it('answers a plain or forwarded text every time, with no limit of its own', function (): void {
+it('answers a plain or forwarded text every time as a query (WP-55) — the not-understood reply while no language model is configured', function (): void {
     $forwarded = $this->factory->text('двушка в Юнусабаде');
     $forwarded['message']['forward_origin'] = ['type' => 'hidden_user', 'sender_user_name' => 'Synthetic', 'date' => 1_790_000_000];
 

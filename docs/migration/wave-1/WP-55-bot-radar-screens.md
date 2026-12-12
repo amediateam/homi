@@ -3,11 +3,11 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | WAITING (part A #198, part B built; production track: Handoff 13) |
 | Depends on | WP-54 |
 | Size | about 4 000 changed lines, L. Above the 3 000-line guide: two PRs. Part A = steps 1–9 (`/subs`, radar card, pause, mode, hidden rules, delete, poll, edit). Part B = steps 10–17 (LLM gateway, free text, voice). Production works after either part: until part B, free text keeps the reply of WP-52 |
 | Behaviour reference | `04` §2 (rows BOT-015, BOT-054 … BOT-056, BOT-063 … BOT-071), §3.9, §3.11, §3.12, §4.1 (BTN-049 … BTN-065), §4.2, §4.3, §8 (BR-BOT-051 … BR-BOT-055, BR-BOT-063 … BR-BOT-071, BR-BOT-088), §9 (LB-BOT-017, LB-BOT-020, LB-BOT-021, LB-BOT-024); `09` §4.2; `11b` §2.3 row 4; `16` (SEC-REQ-042 … SEC-REQ-044); task files KV-TG-038 … KV-TG-044 and KV-BE-047; rules of KV-BE-044, KV-BE-100, KV-BE-104, KV-BE-106 |
-| Needs from the production track | (1) Approval of one migration: table `llm_calls`. (2) The shared-file PR that adds the queue `llm` with `supervisor-llm` to `backend/config/horizon.php` is reviewed by the production track; after its deploy, a Horizon restart. (3) In the server env of staging and of production, whenever the team chooses or changes a provider (DEC-55; no deploy is needed): `AI_DEFAULT_PROVIDER` and `AI_TEXT_MODEL`; optionally `AI_TRANSCRIPTION_PROVIDER` and `AI_TRANSCRIPTION_MODEL`; the API key of each chosen provider under the name the published `config/ai.php` gives it; `AI_DAILY_SPEND_LIMIT`, `AI_REQUEST_TIMEOUT`; `BRAND_LLM_VENDOR` (the name the privacy text shows, WP-56); then a Horizon restart, because the queue workers read the env only at start. (4) Once a provider is configured and its benchmark was read: `php artisan llm:feature query-parsing on` on staging, then on production. While no provider is configured, or the feature is off, free text and voice get the not-understood reply, which points to the wizard. (5) `RADAR_CREATION_ENABLED` is not set by this package (WP-57, DEC-51): until then `/subs`, free text and voice answer the "soon" text on the servers |
+| Needs from the production track | (1) Approval of one migration: table `llm_calls`. (2) The shared-file PR that adds the queue `llm` with `supervisor-llm` to `backend/config/horizon.php` is reviewed by the production track; after its deploy, a Horizon restart. (3) In the server env of staging and of production, whenever the team chooses or changes a provider (DEC-55; no deploy is needed): `AI_DEFAULT_PROVIDER` and `AI_TEXT_MODEL`; optionally `AI_TRANSCRIPTION_PROVIDER` and `AI_TRANSCRIPTION_MODEL`; the API key of each chosen provider under the name the published `config/ai.php` gives it; `AI_DAILY_SPEND_LIMIT`, `AI_REQUEST_TIMEOUT`; `BRAND_LLM_VENDOR` (the name the privacy text shows, WP-56); then a Horizon restart, because the queue workers read the env only at start. (4) Once a provider is configured and its benchmark was read: `php artisan llm:feature query-parsing on` on staging, then on production. `php artisan llm:feature voice-queries on` only after the product owner's legal decision on sending unmasked audio to the transcription provider (ЗРУ-547; an exception to SEC-REQ-042). While no provider is configured, or a feature is off, free text and voice get the not-understood reply, which points to the wizard. (5) `RADAR_CREATION_ENABLED` is not set by this package (WP-57, DEC-51): until then `/subs`, free text and voice answer the "soon" text on the servers |
 
 ## Goal
 
@@ -122,21 +122,30 @@ Edit of an existing radar:
 
 | Class | Role |
 | ----- | ---- |
-| `PiiMasker` | `mask(string): MaskedText`. Replaces, in this order: `t.me/…` and `telegram.me/…` links, `@handles`, e-mails, Uzbek phones in every common local form, other international numbers, 13–19-digit card-like sequences. The phone forms are those of `PhoneMasker` of WP-12 — one list in the code base, used here with placeholders instead of the masked form. Placeholders `⟦PHONE_1⟧`, `⟦HANDLE_1⟧`, …; the same value gets the same placeholder. Zero-width characters are removed before matching. The map lives in memory only |
-| `LlmGateway` | The only class that calls `laravel/ai` (arch test). `complete(LlmTask, string $untrusted, array $schema): LlmResult` and `transcribe(LlmTask, string $bytes, string $mime): string`. Masks, wraps the text in delimiters with the instruction that it is data, calls the provider and model that `config/ai.php` names for the task — never a name written in code — with the timeout `ai.request_timeout` (default 10 s), validates the JSON output against the schema (enums, ranges, lengths), strips links, phones and handles from free-text output, records tokens and cost |
+| `PiiMasker` | `mask(string): MaskedText`. Normalises first — NFKC, format characters, combining and enclosing marks and U+FE0F removed, every decimal digit written in ASCII, a Latin or Cyrillic `O`/`o` between digits read as `0`, `＠` and `﹫` as `@`; the provider gets the normalised text. Then replaces, in this order: links (`t.me/…`, `telegram.me/…`, `wa.me/…`, any `scheme://…` such as `tg://`, `www.…`), e-mails, bare domains of a TLD list with their path (`instagram.com/…`, `olx.uz/d/…`, `telegram.dog/…`; a spaced dot `t . me/…` with a path), `@handles` (also right after letters or a dot), Uzbek phones in every common local form, other international numbers and the trunk-`8` form of ten-digit national numbers, 13–19-digit card-like sequences, and any other run of 7 or more digits with only separators between them unless a currency follows it or `$` precedes it (over-masking on purpose). The phone forms are those of `PhoneMasker` of WP-12 — one list in the code base (since this package also `8 916 …`, `8 371 …`, `(371) …` and the code `78`), used here with placeholders instead of the masked form. Placeholders `⟦PHONE_1⟧`, `⟦HANDLE_1⟧`, …; the same value gets the same placeholder. The map lives in memory only |
+| `LlmGateway` | With its agent `LlmAgent` (the output cap of 512 tokens), the only code that calls `laravel/ai` (arch test). `complete(LlmTask, string $untrusted, array $schema): LlmResult`, `transcribe(LlmTask, string $bytes, string $mime, ?float $seconds): string` and `refusal(LlmTask, string $operation): ?string` (the reason a call would be refused, without a call). Masks, wraps the text in delimiters with the instruction that it is data (`<` and `>` of the data become `‹` and `›`), calls the provider and model that `config/ai.php` names for the task — never a name written in code — with the timeout `ai.request_timeout` (default 10 s), validates the JSON output against the schema (enums, ranges, lengths), strips links, phones and handles from free-text output, records tokens and cost |
 | `QueryParser` | `parse(string $text, string $locale): ParsedQuery`. Prompt version `query.v1`; output schema = a partial filter object (deal, types, rooms, city, districts, zones, `near_metro`, `price_max`, `below_median`, owner, tenant, pets) plus `unknown_places[]`. The output is passed through `SearchFiltersNormaliser` (WP-12) and the reference codes (`WizardReference` of WP-54); fields that fail are dropped |
 | `ParsedQuery` | `filters` (partial), `dealDefaulted`, `unknownPlaces`, `understood` (true when at least one of deal, object, place, rooms, budget was recognised) |
 | `MaskedText`, `LlmTask`, `LlmResult` | value objects |
 
 - Exceptions `App\Exceptions\Parsing\{LlmUnavailable,LlmInvalidOutput}`. `LlmUnavailable` covers: no provider
   configured (thrown before any call), feature off, cap reached, timeout, provider error.
-- Feature `App\Features\LlmQueryParsing` (Pennant, global scope, default off). `php artisan llm:feature
-  query-parsing on|off|status` writes it with `Feature::globally()`; confirm the calls with `search-docs`.
-- Spend: the cost of every call is added to the cache key `llm:spend:<UTC date>` (`Cache::increment`: Redis on the
-  servers, the `array` store in tests — CI has no Redis service) and to the call log. At
-  `AI_DAILY_SPEND_LIMIT` the gateway throws `LlmUnavailable` until the next UTC day (SEC-REQ-044).
+- Features `App\Features\LlmQueryParsing` (the parse of free text and of a transcript) and
+  `App\Features\LlmVoiceQueries` (the transcription of a voice), both Pennant, global scope, default off.
+  `php artisan llm:feature query-parsing|voice-queries on|off|status` writes them with `Feature::globally()`. Voice
+  has its own switch because the audio reaches the transcription provider unmasked: an exception to SEC-REQ-042 that
+  needs the product owner's legal decision (ЗРУ-547) before `voice-queries` is switched on. While it is off a voice
+  gets TXT-BOT-043 and nothing is downloaded.
+- Spend: before every call the gateway reserves the call's worst case in the cache key `llm:spend:<UTC date>`
+  (`Cache::increment`: Redis on the servers, the `array` store in tests — CI has no Redis service) — for text the
+  input estimated at a token per three characters of instructions, schema and wrapped input plus the 512 output
+  tokens, for audio `bot.voice.max_seconds` or the declared seconds — and refuses (`cap_reached`) when the spend plus
+  the reservation would pass `AI_DAILY_SPEND_LIMIT`, until the next UTC day (SEC-REQ-044). After the call it settles
+  to the real cost (the reservation when the provider reports no usage; a timeout or a provider error keeps it). A
+  day's key missing from the cache is seeded from the day's `llm_calls` rows. The first crossing of 50 % of the cap
+  logs a `warning`, of 100 % an `error`, once each per UTC day.
 - Table `llm_calls`: `id` (ULID), `task` (string 32), `prompt_version` (string 16), `provider`, `model` (string
-  64), `masked_input_sha256` (char 64), `input_tokens`, `output_tokens` (integers), `cost_micro_usd` (bigint),
+  64), `masked_input_sha256` (char 64: an HMAC-SHA256 of the masked input under the application key), `input_tokens`, `output_tokens` (integers), `cost_micro_usd` (bigint),
   `status` (string 16: `ok`, `invalid_output`, `unavailable`), `error_code` (string 32, nullable), `created_at`.
   No text column of any kind. Model `LlmCall` with a factory; an entry in `config/retention.php` of WP-47 deletes
   rows after 180 days. The table has no user link, so the erasure registry lists it as exempt.
@@ -145,12 +154,16 @@ Edit of an existing radar:
   `'default_for_transcription' => 'openai'`. Change both so that the repository chooses no vendor (DEC-55):
   `'default' => env('AI_DEFAULT_PROVIDER')` and `'default_for_transcription' => env('AI_TRANSCRIPTION_PROVIDER',
   env('AI_DEFAULT_PROVIDER'))`, without a fallback name; the other `default_for_…` keys belong to operations HOMI
-  does not use and stay as published. Add `text_model` (`AI_TEXT_MODEL`), `transcription_model`
+  does not use and are `null`. Add `text_model` (`AI_TEXT_MODEL`), `transcription_model`
   (`AI_TRANSCRIPTION_MODEL`), `daily_spend_limit`, `request_timeout`, and `pricing` — micro-USD per thousand input
   and output tokens and per audio minute, keyed by provider and model, with a `default` entry, so that the spend
-  cap keeps working after a switch. The `providers` list stays as published: every provider the package supports
-  can be selected by its name and its key.
-- "Not configured" means: an empty provider name, an empty model, or an empty key of the named provider. The
+  cap keeps working after a switch. The `providers` list stays as published — every provider the package supports
+  can be selected by its name and its key — except: `OPENAI_STORE` and `AZURE_OPENAI_STORE` default to `false`, the
+  Azure deployment names have no default, and Bedrock reads `AWS_BEDROCK_REGION`, `AWS_BEDROCK_ACCESS_KEY_ID`,
+  `AWS_BEDROCK_SECRET_ACCESS_KEY`, `AWS_BEDROCK_SESSION_TOKEN` (never the media disk's `AWS_*` keys) with
+  `AWS_USE_DEFAULT_CREDENTIALS` defaulting to `false`.
+- "Not configured" means: an empty provider name, an empty model, an empty key of the named provider, or a `url`
+  of that provider that is plain `http://` to a host other than the loopback. The
   gateway then throws `LlmUnavailable` with the reason `not_configured`, logs one `info` line and calls nothing. A
   provider that does not offer an operation (transcription, for example) fails like any provider error.
 - The gateway passes provider, model and timeout with each call. The installed package takes them as arguments of
@@ -181,8 +194,13 @@ the router of WP-51 (the `messageFallback` slot WP-52 used for its interim reply
 
 Limits: the two buckets the router of WP-51 already has — `bot.limits.free_text_per_hour` = 30 and
 `bot.limits.voice_per_hour` = 10; no second pair of keys is added. Over the limit → `bot.common.slow_down` once
-per window, no job. Voice:
-`voice.max_seconds` = 60, `voice.max_bytes` = 1 048 576 (Q-BOT-005, closed by specification).
+per window, no job. A third limit counts what reaches the model: `bot.limits.queries_per_day` = 40 queries per user
+(text and voice together) in a window of a day, checked by the jobs after the gateway's own refusals and before any
+download; over it `bot.common.slow_down` once per window; erasure clears it. Voice:
+`voice.max_seconds` = 60, `voice.max_bytes` = 393 216 (384 KiB; Q-BOT-005, closed by specification). A voice without a
+duration counts as too long, `getFile` must give a size, the download stops past `max_bytes`, and the real length is
+read from the Ogg container (granule position / 48 000) before the transcription, which is priced by the longest of
+the declared, the container's and the provider's length. Both jobs do nothing for a chat that is not the user's own.
 
 ### Configuration
 
@@ -371,7 +389,7 @@ has no such state. Everything below describes the bot with radars on.
 | 3 | The phrase names a place outside the supported cities | City Tashkent, whole city, and the note `Не понял, к какому району отнести: <Самарканд>. Районы можно выбрать кнопкой «✏️ Районы».` (TXT-BOT-042, BR-BOT-054; LB-BOT-017). With `bot.dev028` on: no default; the wizard opens at the area step with `freetext.unsupported_city` |
 | 4 | Nothing usable (`привет`) | No reaction; reply `Не понял, что искать. Опишите жильё, например: «двушка в Юнусабаде до 600$ без риелторов» — или настройте радар кнопками.` (TXT-BOT-043) with `➕ Новый радар` (BTN-030) and `✉️ Написать в поддержку` (BTN-034, owned by WP-52) |
 | 5 | No provider configured, feature off, cap reached, timeout, provider error | The same reply as row 4 — the hint that points to the wizard, never an error text; one log line with the reason; no retry |
-| 6 | A voice message up to 60 seconds and 1 MB | Transcribed, then handled as rows 1 … 5; the 👌 goes on the voice message |
+| 6 | A voice message up to 60 seconds and 384 KiB | Transcribed, then handled as rows 1 … 5; the 👌 goes on the voice message |
 | 7 | A longer or larger voice | `voice.too_long`; nothing is downloaded |
 | 8 | Over the hourly limit | `bot.common.slow_down` once per window |
 
@@ -424,7 +442,7 @@ Feature and conversation (Pest):
 | 8 | `FreeTextQueryTest` | «двушка в Юнусабаде до 600$» → 👌 and the review with `🏠 Аренда · квартира · 2 комн.`, `📍 Ташкент · Юнусабад`, `💰 до $600/мес`, the note of TXT-BOT-041; save creates the radar; «купить дом в Самарканде» → `📍 Ташкент целиком` and the note naming the place; «привет» → TXT-BOT-043 with two buttons, no reaction; a phrase with a synthetic phone and handle → masked at the fake; the 31st phrase in an hour → one notice; feature off → TXT-BOT-043, no call; no provider configured → TXT-BOT-043 with its two buttons, no call and no `bot.common.error`; radars switched off → `bot.radar.soon`, no job, no call; a uz phrase → review in uz; `dev028` (`todo`) |
 | 9 | `VoiceQueryTest` | 5 seconds with a fake transcript → `getFile`, download, 👌, review; transcript «привет» → TXT-BOT-043; 90 seconds → `voice.too_long`, no `getFile`; transcription throws → TXT-BOT-043, no retry; the 11th voice in an hour; a phone in the transcript is masked before the parser |
 | 10 | No-trace test | after cases 8 and 9: `telegram_updates`, `llm_calls`, `failed_jobs`, the log file of the test run, the cache and the storage disks contain neither the phrase nor the transcript |
-| 11 | `LlmBoundaryTest` (arch) | only `App\Services\Parsing\LlmGateway` uses the `Laravel\Ai` namespace; no file under `backend/app` holds a provider name of the package's list; `config('ai.default')` and `config('ai.default_for_transcription')` are `null` when the env keys are unset |
+| 11 | `LlmBoundaryTest` (arch) | only `App\Services\Parsing\LlmGateway` and its agent `LlmAgent` use the `Laravel\Ai` namespace; no file under `backend/app` holds a provider name of the package's list; `config('ai.default')` and `config('ai.default_for_transcription')` are `null` when the env keys are unset |
 | 12 | `LlmBenchmarkTest` | against the fake: one line per phrase and the totals, exit 0; `--provider` and `--model` reach the gateway; the rows of `llm_calls` have the task `benchmark` and no text; without a configured provider and without the options → a message naming the env keys, exit 1 |
 
 ## Acceptance checklist
@@ -529,6 +547,60 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
   - The handler calling `RadarHideRuleService::removeOne()` directly, outside `RadarService::removeHideRule()` and its
     lock, is not caught by a bot test; the lock is proven only in `RadarServiceTest`.
 
+## As built (part B)
+
+Steps 10–17, built in two builder rounds. A security review (`security-reviewer`) and a specification review followed, then one fix round. The external dispatcher could not run the specification review: Codex was out of credits and Gemini was out of quota. Per its chain, `executor` ran it instead.
+
+- **Shared files first (step 10).**
+  - #203 adds `supervisor-llm` to Horizon: 1 process locally, 2 on staging and production, `tries` 1, 60 s.
+  - #204 adds the six `AI_*` keys to `.env.example` and `docs/infrastructure/environments.md`, all blank, with no provider key.
+  - Both were merged before this PR.
+- **Decided by the lead, 2026-12-12.**
+  - **B1.** `AI_DAILY_SPEND_LIMIT` is in US dollars per UTC day; blank or invalid means 5. Blank never means "no limit" (SEC-REQ-044). `AI_REQUEST_TIMEOUT` is in seconds; blank means 10.
+  - **B2.** `pricing` holds only a global `default` (commented examples aside). It is deliberately high, so an unpriced model hits the cap early rather than late. The team adds a priced entry for the chosen model in a small PR, or raises the limit. At the default price one parse costs about 0.03–0.04 USD, so the 5 USD cap allows roughly 130–175 parses a day.
+  - **B3.** Bedrock is not supported: in `laravel/ai` a placeholder key replaces the AWS credentials. Its entry reads Bedrock-specific env names, never the media S3 keys.
+  - **B4.** Voice has its own kill switch, `App\Features\LlmVoiceQueries` (`llm:feature voice-queries on|off|status`), off by default. The audio reaches the transcription provider unmasked, an exception to SEC-REQ-042 and BR-BOT-088 that masking cannot remove. Switching voice on needs the owner's decision under ЗРУ-547 (cross-border transfer, a processing agreement with the vendor), or a speech-to-text service hosted in Uzbekistan. While voice is off, a voice message gets TXT-BOT-043 and nothing is downloaded.
+  - **B5.** `bot.voice.max_bytes` is 393 216 (384 KiB), not 1 048 576. 60 s of Opus at 32 kbps is about 240 KB. The duration that counts is the one read from the Ogg container after download; the sender's declared duration does not count, and a missing one counts as too long.
+  - **B6.** Each user may send `bot.limits.queries_per_day` = 40 model-bound queries (text and voice together) a day. The window is fixed from the first counted query, not rolling. The hourly buckets of WP-51 stay. Only queries that reach the model count: the check runs before the download and the count is taken just before the call. Over the limit the user gets `bot.common.slow_down` once per window. Erasure clears the key and its notice flag.
+  - **B7.** The provider's request log `store` defaults to `false` (OpenAI, Azure). The unused `default_for_*` operations are `null`. A provider `url` over plain `http` to a non-loopback host counts as not configured.
+  - **B8.** `masked_input_sha256` holds an HMAC-SHA-256 keyed with the app key, not a bare hash, so short phrases cannot be recovered from a dictionary.
+  - **B9.** Accepted as built:
+    - a refusal writes two lines, the gateway's (`Language model call.`) and the bot's outcome (`bot.query.answered`), and neither holds text;
+    - TXT-BOT-041 and TXT-BOT-042 show on the review's first render only, because the place names are the user's words and are never stored;
+    - the jobs run outside the per-chat order, so a `/new` sent right after a phrase is replaced by the review;
+    - while radars are off, a text starting with `/` that is not a command (`/start@OtherBot`) answers «скоро», because the router checks the radar mark before the handler;
+    - forwarded texts are parsed (BR-BOT-051), not answered with TXT-BOT-043 as in WP-52;
+    - a `telegram_updates` row whose processing finally fails keeps its encrypted payload until the 14-day prune, as WP-50 specifies (WP-50 lines 182, 565, 729; `UpdateLedgerPrivacyTest`), so the failure can be studied. The security review asked for redaction, and the lead kept WP-50's contract. Such a row holds a free text only when routing itself fails, because the model call runs in its own job, whose payload is encrypted and never stored after it runs.
+- **Masking.**
+  - **Shared phone list.** `PhoneMasker`'s list, used by the cards too, gained the trunk-`8` national form, the old Tashkent `(371)` form and the code `78`.
+  - **Normalisation before matching.** `PiiMasker` (the LLM path only) first applies NFKC, removes combining marks and U+FE0F, maps every decimal digit to ASCII and maps `O` between digits to `0`.
+  - **Rules beyond the phone list.** E-mail runs before handle. Handles are caught after letters too. Any `scheme://` link is masked, and so are bare domains of an allowlist of TLDs. Any run of 7 or more digits with separators is masked unless a currency follows it (or `$` precedes it). The corpus holds the review's probes.
+  - **Order.** Links, e-mail, bare domain, handle, phone, card, digit run.
+  - **Delimiters.** `<` and `>` inside the data become `‹` and `›`.
+  - **Effect on prices.** NFKC rewrites `85 м²` as `85 м2` in what the provider sees. `uzs` counts as a currency. A date such as `18.10.2026` is masked by the digit-run rule.
+- **Spend.**
+  - Every text call carries a 512-token output limit, set by the gateway's own agent `LlmAgent`. The `laravel/ai` fakes match it by class, so tests fake `LlmAgent`.
+  - A worst-case cost is reserved before each call and settled after it. A timeout or provider error keeps the reservation, and so does a text reply with no usage. A transcription whose provider reports no length is priced by the longest of the declared length and the container's.
+  - On a cache miss the day's counter is reseeded from `llm_calls`.
+  - A warning line is logged at 50 % of the cap and an error line at 100 %.
+- **No trace.**
+  - Telescope ignores `Laravel\Ai\Events\*`, records nothing around the provider call, and filters the two query jobs. Its job watcher copies a job's properties before the payload is encrypted.
+  - A `telegram_updates` row that finally fails is redacted like a processed one.
+  - `UserQueryNoTraceTest` searches every table, the captured log lines, both cache stores, the faked disks, the queue payloads and Telescope's entries for the phrases, the transcript and the audio.
+- **Registry.** `message(Text)` → `FreeTextQuery` and `message(Voice)` → `VoiceQuery`, both with the radar mark. `messageFallback` keeps every other kind, and WP-52's interim text reply is gone (`docs/infrastructure/telegram-webhook.md`).
+- **Parser.**
+  - A city code outside the reference data becomes an unknown place, so TXT-BOT-042 names it. Such a phrase counts as understood.
+  - With no city named, the fallback city is resolved first, and its own districts and zones stay.
+  - A budget counts toward "understood" only when the normalised result keeps it.
+  - The model's place names pass only as names: letters, marks, apostrophes (`'`, `‘`, `’`, `ʻ`, `ʼ`), spaces and hyphens, up to 40 characters and 3 words, 5 at most.
+- **Voice.** The job checks both tasks before `getFile` and checks that the chat is the user's own. A voice with no `file_size`, or an Ogg file the reader cannot measure, is answered with `voice.too_long`. `OggOpusDuration` reads the length from the last page's granule position.
+- **Known gaps.**
+  - The transcripts `free-text.json` and `voice.json` are not written: the runner has no setup key for the `laravel/ai` fakes. The feature tests cover the same cases.
+  - The `dev028` test is `todo`, like part A's flags. The builder ran it once with the flag on: the area step opens as an edit on the user's own city, with TXT-BOT-041 and the unsupported-city note. With no city named and one district of the fallback city kept, the branch still drops that district.
+  - `OggOpusDuration` has not been run on a real Telegram voice. The streamed byte cap is shown only against `Http::fake`.
+  - If the day's spend key is evicted during a call, the settle can take it below zero until the next reseed.
+  - The uz and en texts of `freetext.unsupported_city` and `voice.too_long` are drafts (`translation-status.json`). Their ru texts are the builder's wording, because the specification gives none.
+
 ## Handoff
 
 1. **Step 1's names, against "What comes from where"** (part A):
@@ -597,3 +669,22 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
      `hidden_count` reset (the reset may run with the new rule present, or be skipped).
    - `removeOne()` and `unhide()` wait at most 3 s for the user's lock outside PostgreSQL; the bot does not catch the
      `LockTimeoutException`, so the press fails and the ledger job retries it.
+13. **Part B: what the production track does** (the lead, 2026-12-12).
+   - Approve and run the migration `llm_calls`.
+   - Restart Horizon after the deploy, so `supervisor-llm` starts (#203).
+   - When a provider is chosen:
+     - set `AI_DEFAULT_PROVIDER`, `AI_TEXT_MODEL` and the provider's key in the server env;
+     - add a priced entry for the model to `config/ai.php` `pricing` in a small PR (B2);
+     - run `php artisan llm:benchmark` and record the result;
+     - then `php artisan llm:feature query-parsing on`.
+   - Leave `voice-queries` off.
+   - Radars stay off on the servers (DEC-51). Until WP-57 the free text and the voice answer «скоро» there, whatever the switches say.
+14. **Part B: what the product owner decides.**
+   - **Voice (B4).** The audio reaches the transcription provider unmasked. Switching `voice-queries` on needs one of:
+     - a legal basis and a processing agreement for the speech-to-text vendor (ЗРУ-547, cross-border transfer);
+     - or a speech-to-text service hosted in Uzbekistan, behind the `openai-compatible` entry.
+   - The uz and en texts of `freetext.unsupported_city` and `voice.too_long`, and the ru wording of both: the specification gave none, so the builder wrote them.
+15. **Part B: left open.** Each item is a small follow-up:
+   - the transcripts `tests/Fixtures/Bot/transcripts/{free-text,voice}.json` need a runner setup key for the `laravel/ai` fakes;
+   - the `dev028` branch drops a kept district of the fallback city when no city is named (flag off);
+   - a real Telegram voice should be measured once by `OggOpusDuration` on staging before voice is switched on.

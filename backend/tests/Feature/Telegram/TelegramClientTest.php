@@ -9,7 +9,10 @@ use App\Telegram\Client\Exceptions\TransportError;
 use App\Telegram\Client\Exceptions\Unauthorized;
 use App\Telegram\Client\TelegramClient;
 use App\Telegram\Client\TelegramException;
+use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\PumpStream;
+use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -282,6 +285,33 @@ it('downloads a file from /file/bot<token>/<path>, and fails without the token i
                 ->and($e->getMessage())->toContain('downloadFile');
         }
     }
+});
+
+it('reads a capped download up to one byte past the cap and closes the transfer there, without buffering the body', function (): void {
+    $pumped = 0;
+    $body = new PumpStream(function (int $length) use (&$pumped): string|false {
+        if ($pumped >= 10_485_760) {
+            return false;
+        }
+
+        $pumped += $length;
+
+        return str_repeat('x', $length);
+    });
+    Http::fake(['api.telegram.org/file/*' => fn () => Create::promiseFor(new Psr7Response(200, [], $body)), 'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+
+    $bytes = app(TelegramClient::class)->downloadFile('voice/file_1.oga', 1000);
+
+    expect(strlen($bytes))->toBe(1001)
+        ->and($pumped)->toBeLessThan(65_536)
+        ->and(Http::recorded()->first()[0]->url())->toBe('https://api.telegram.org/file/bot'.CLIENT_TOKEN.'/voice/file_1.oga');
+});
+
+it('answers a capped download whole when it is not larger than the cap', function (): void {
+    Http::fake(['api.telegram.org/file/*' => Http::sequence()->push('synthetic-voice-bytes')->push('synthetic-voice-bytes')]);
+
+    expect(app(TelegramClient::class)->downloadFile('voice/file_1.oga', 21))->toBe('synthetic-voice-bytes')
+        ->and(app(TelegramClient::class)->downloadFile('voice/file_1.oga', 5))->toBe('synthe');
 });
 
 it('refuses a file path that could leave the file area, before any request', function (string $path): void {

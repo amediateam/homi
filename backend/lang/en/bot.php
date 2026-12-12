@@ -331,6 +331,13 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
         'note_deal_default' => 'You didn’t name the deal type — I set the default, fix it with the buttons below.',
         'note_unknown_place' => 'I couldn’t tell which district this is: :place. You can pick districts with the “✏️ Districts” button.',
         'not_understood' => 'I didn’t understand what to look for. Describe the home, e.g. “2-room flat in Yunusabad up to $600, no agents” — or set up a radar with the buttons.',
+        // spec — DEV-028
+        'unsupported_city' => 'The radar doesn’t know this city yet. Pick a city and districts with the buttons below.',
+    ],
+
+    'voice' => [
+        // spec — Q-BOT-005
+        'too_long' => 'This voice message is too long — I understand up to :seconds seconds. Record a shorter one or describe the home in text.',
     ],
 
     'card' => [

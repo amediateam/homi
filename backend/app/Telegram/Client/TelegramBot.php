@@ -163,10 +163,13 @@ final readonly class TelegramBot
         return $this->object('getFile', $params);
     }
 
-    /** The bytes of a file by the `file_path` of `getFile`. */
-    public function downloadFile(string $filePath): string
+    /**
+     * The bytes of a file by the `file_path` of `getFile`; with `$maxBytes`, at most `$maxBytes + 1` of them, the
+     * transfer closed there (`TelegramClient::downloadFile()`).
+     */
+    public function downloadFile(string $filePath, ?int $maxBytes = null): string
     {
-        return $this->client->downloadFile($filePath);
+        return $this->client->downloadFile($filePath, $maxBytes);
     }
 
     /**

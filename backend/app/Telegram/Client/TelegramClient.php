@@ -143,10 +143,13 @@ final readonly class TelegramClient
     /**
      * Downloads a file by the `file_path` of `getFile` and answers its bytes. Retries as `call()`.
      *
+     * With `$maxBytes` the body is streamed and read up to `$maxBytes + 1` bytes only: a longer body is cut there and
+     * its transfer closed, never buffered whole, so an answer longer than `$maxBytes` means the file is too large.
+     *
      * @throws InvalidArgumentException when the path is not a relative file path of the Bot API
      * @throws TelegramException when the download is not configured, not answered or not `2xx`
      */
-    public function downloadFile(string $filePath): string
+    public function downloadFile(string $filePath, ?int $maxBytes = null): string
     {
         if (preg_match(self::FILE_PATH_FORMAT, $filePath) !== 1) {
             throw new InvalidArgumentException('A Bot API file path is relative and made of letters, digits, _ . - and /.');
@@ -160,7 +163,8 @@ final readonly class TelegramClient
 
         $token = self::configuredToken();
         $path = self::filePath($token, $filePath);
-        $response = $this->send('downloadFile', fn (PendingRequest $request): Response => $request->get($path), rtrim(self::baseUrl(), '/').'/file/bot***/');
+        $redacted = rtrim(self::baseUrl(), '/').'/file/bot***/';
+        $response = $this->send('downloadFile', fn (PendingRequest $request): Response => ($maxBytes === null ? $request : $request->withOptions(['stream' => true]))->get($path), $redacted);
 
         if (! $response->successful()) {
             $status = $response->status();
@@ -174,9 +178,46 @@ final readonly class TelegramClient
             throw $failure;
         }
 
+        if ($maxBytes === null) {
+            $this->count('downloadFile', 'ok');
+
+            return $response->body();
+        }
+
+        try {
+            $bytes = self::readAtMost($response, max(0, $maxBytes) + 1);
+        } catch (Throwable $failure) {
+            $this->count('downloadFile', 'transport');
+
+            throw TelegramException::transport('downloadFile', $failure::class, $redacted);
+        }
+
         $this->count('downloadFile', 'ok');
 
-        return $response->body();
+        return $bytes;
+    }
+
+    /** At most `$limit` bytes of a streamed body, read in chunks; the stream is closed after. */
+    private static function readAtMost(#[\SensitiveParameter] Response $response, int $limit): string
+    {
+        $stream = $response->toPsrResponse()->getBody();
+        $bytes = '';
+
+        try {
+            while (strlen($bytes) < $limit && ! $stream->eof()) {
+                $chunk = $stream->read(min(8192, $limit - strlen($bytes)));
+
+                if ($chunk === '') {
+                    break;
+                }
+
+                $bytes .= $chunk;
+            }
+        } finally {
+            $stream->close();
+        }
+
+        return $bytes;
     }
 
     /**

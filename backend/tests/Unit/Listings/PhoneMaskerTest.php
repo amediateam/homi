@@ -26,6 +26,22 @@ it('masks an Uzbek number in any written form down to its last two digits', func
     '00 000 0067',
 ]);
 
+it('masks the trunk-8 form of a ten-digit national number, Tashkent\'s old area code and the code 78 (WP-55)', function (string $written, string $masked): void {
+    expect(PhoneMasker::mask("Звоните: {$written}, спросить Анну"))->toBe("Звоните: {$masked}, спросить Анну");
+})->with([
+    'trunk 8, grouped' => ['8 916 000 00 67', '+** *** ** 67'],
+    'trunk 8, ungrouped' => ['89160000067', '+** *** ** 67'],
+    'trunk 8, a bracketed code' => ['8 (701) 000-00-67', '+** *** ** 67'],
+    'trunk 8 before Tashkent\'s old code' => ['8 371 000 00 67', '+998 ** *** ** 67'],
+    'Tashkent\'s old code in brackets' => ['(371) 000-00-67', '+998 ** *** ** 67'],
+    'Tashkent\'s old code bare' => ['371 000 00 67', '+998 ** *** ** 67'],
+    'the code 78' => ['78 000 00 67', '+998 ** *** ** 67'],
+]);
+
+it('leaves the prices and areas near the new forms alone', function (string $text): void {
+    expect(PhoneMasker::mask($text))->toBe($text);
+})->with(['371 000 000 сум', '78 000 000 сум', '8 этаж, 916 м²', 'цена 8 500 000 000 сум']);
+
 it('masks the prefixed forms whatever the operator code', function (): void {
     expect(PhoneMasker::mask('тел +998 00 000 00 67 и 998000000068'))->toBe('тел +998 ** *** ** 67 и +998 ** *** ** 68');
 });

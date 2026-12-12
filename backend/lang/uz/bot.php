@@ -332,6 +332,13 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         'note_deal_default' => 'Bitim turini aytmadingiz — standart qiymatni qoʻydim, pastdagi tugmalar bilan tuzating.',
         'note_unknown_place' => 'Qaysi tumanga tegishli ekanini tushunmadim: :place. Tumanlarni «✏️ Tumanlar» tugmasi bilan tanlash mumkin.',
         'not_understood' => 'Nima qidirishni tushunmadim. Uy-joyni tasvirlab bering, masalan: «Yunusobodda 600$ gacha rieltorlarsiz ikki xonali» — yoki radarni tugmalar bilan sozlang.',
+        // spec — DEV-028
+        'unsupported_city' => 'Bu shaharni radar hali bilmaydi. Shahar va tumanlarni pastdagi tugmalar bilan tanlang.',
+    ],
+
+    'voice' => [
+        // spec — Q-BOT-005
+        'too_long' => 'Ovozli xabar juda uzun — :seconds soniyagacha tushunaman. Qisqaroq yozib yuboring yoki uy-joyni matn bilan tasvirlang.',
     ],
 
     'card' => [
