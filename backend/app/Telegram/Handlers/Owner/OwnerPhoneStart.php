@@ -13,7 +13,7 @@ final readonly class OwnerPhoneStart
     /** @return list<SendMessage> */
     public function replies(BotContext $ctx): array
     {
-        return $this->windows->hasOpenDraft($ctx->user)
+        return $this->windows->hasOpenWindow($ctx->user)
             ? [CabinetContactReply::prompt($ctx, 'owner_phone.prompt')]
             : $this->cabinet->windowClosed($ctx);
     }

@@ -9,7 +9,6 @@ use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Telegram\Metrics\BotMetrics;
-use App\Services\Telegram\PhoneHmac;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\Contracts\ContactInterceptor;
 use Illuminate\Support\Facades\Config;
@@ -120,31 +119,27 @@ final readonly class UpdateLedger
      */
     private function acceptContact(array $row, #[\SensitiveParameter] array $update, #[\SensitiveParameter] array $contact, int $sender): int
     {
-        $e164 = PhoneHmac::normalise(is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '');
+        $payload = $this->redactor->beforeStore($update);
+        $incoming = IncomingUpdate::fromArray($payload, null);
+        $contactId = $contact['user_id'] ?? null;
 
-        try {
-            $payload = $this->redactor->beforeStore($update, $e164);
-            $incoming = IncomingUpdate::fromArray($payload, null);
-            $contactId = $contact['user_id'] ?? null;
-            if (! is_int($contactId) || ($contactId === $sender && ($incoming->isForwarded() || $incoming->viaBot()))) {
-                $contactId = null;
-            }
-
-            if ($incoming->kind() !== UpdateKind::Contact) {
-                return $this->insert($row, $payload);
-            }
-
-            [$inserted, $result] = PersonalWrites::run(fn (): array => DB::transaction(
-                fn (): array => $this->insertContact($row, $payload, $sender, $contactId, $e164),
-            ));
-        } finally {
-            unset($e164);
+        if (! is_int($contactId) || ($contactId === $sender && ($incoming->isForwarded() || $incoming->viaBot()))) {
+            $contactId = null;
         }
 
-        if ($inserted === 1) {
-            $this->metrics->increment('cabinet_contact_total', ['result' => $result->result ?? 'no_window']);
+        if ($incoming->kind() !== UpdateKind::Contact) {
+            return $this->insert($row, $payload);
+        }
 
-            if ($result?->seconds !== null) {
+        $raw = is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '';
+        [$inserted, $result] = PersonalWrites::run(fn (): array => DB::transaction(
+            fn (): array => $this->insertContact($row, $payload, $sender, $contactId, $raw),
+        ));
+
+        if ($result !== null) {
+            $this->metrics->increment('cabinet_contact_total', ['result' => $result->result]);
+
+            if ($result->seconds !== null) {
                 $this->metrics->gauge('cabinet_contact_seconds', $result->seconds);
             }
         }
@@ -157,7 +152,7 @@ final readonly class UpdateLedger
      * @param  array<array-key, mixed>  $payload
      * @return array{int, CabinetContactResult|null}
      */
-    private function insertContact(array $row, array $payload, int $sender, #[\SensitiveParameter] ?int $contactId, #[\SensitiveParameter] string $e164): array
+    private function insertContact(array $row, array $payload, int $sender, #[\SensitiveParameter] ?int $contactId, #[\SensitiveParameter] string $raw): array
     {
         $inserted = $this->insert($row, $payload);
 
@@ -165,7 +160,7 @@ final readonly class UpdateLedger
             return [0, null];
         }
 
-        $result = $this->contacts->intercept($sender, $contactId, $e164);
+        $result = $this->contacts->intercept($sender, $contactId, $raw);
 
         if ($result !== null) {
             $payload['message']['contact']['cabinet'] = $result->marker();

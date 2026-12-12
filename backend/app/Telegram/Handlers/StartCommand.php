@@ -3,6 +3,7 @@
 namespace App\Telegram\Handlers;
 
 use App\Enums\Telegram\StartPayloadKind;
+use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Models\UserAttribution;
 use App\Services\Telegram\AttributionRecorder;
 use App\Services\Telegram\BotCommandList;
@@ -52,7 +53,7 @@ final readonly class StartCommand implements CommandHandler
             return $replies;
         }
 
-        if (Config::get('owner.enabled') === true) {
+        if (Config::boolean('owner.enabled') && EnsureOwnerCabinetEnabled::allowed($ctx->user)) {
             $replies = match ($parsed->kind) {
                 StartPayloadKind::OwnerNew => [...$replies, $this->ownerNew->reply($ctx)],
                 StartPayloadKind::OwnerPhone => [...$replies, ...$this->ownerPhone->replies($ctx)],

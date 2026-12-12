@@ -80,8 +80,8 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
 
 - **Cabinet contact (WP-88).** In a private contact update, the winning `insertOrIgnore` calls
   `ContactInterceptor` inside the same database transaction. The interceptor receives the sender, the contact's
-  ownership id and the normalised number in request memory. `PhoneWindow` can confirm an open draft, including
-  a window opened before the cabinet was switched off. The encrypted ledger keeps the usual `is_own` and
+  ownership id and the shared number in request memory. `PhoneWindow` checks strict access and can confirm an
+  eligible draft or published window, including one opened before the cabinet was switched off. The encrypted ledger keeps the usual `is_own` and
   `phone_hmac` plus the outcome marker `cabinet: {listing_id, result, reason}` when the window takes the contact.
   Neither the number nor the contact's name or Telegram id is in the marker or job. A failed transaction rolls back
   both writes. A duplicate never calls the interceptor. Processing removes the whole contact from the ledger row.
@@ -216,8 +216,10 @@ A failed download maps `401` to `Unauthorized`, a `5xx` to `ServerError` and any
 
 ## Metrics
 
-WP-88 records `cabinet_contact_total{result}` for new private contacts and `cabinet_contact_seconds`
-for the latest completed cabinet confirmation, measured from the start of its window.
+The WP-88 ledger records `cabinet_contact_total{result}` for each returned cabinet outcome (`set`, `not_own`,
+`not_uz` or `rejected`). The cabinet prompt counts `no_window` when it replies to a contact after the window closes.
+`cabinet_contact_seconds` is a gauge holding the latency of the latest completed confirmation, measured from the
+start of its window.
 
 `BotMetrics` (`App\Services\Telegram\Metrics`): one Redis hash per metric on the default connection, key
 `<redis prefix>ops:metrics:<metric>`, field = the sorted `label=value` pairs joined by commas (`_` without labels).
@@ -241,7 +243,7 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 
 | Registration | Handler | Behaviour (specification: WP-52) |
 | ------------ | ------- | --------------------------------- |
-| `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()`. With the cabinet enabled, `owner_new` and `owner-new` offer the owner form and `owner_phone` offers the share keyboard for an open draft or the app when the window is closed (WP-88) |
+| `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()`. For a sender allowed to use the enabled cabinet, `owner_new` and `owner-new` offer the owner form and `owner_phone` offers the share keyboard for an open window or the app when the window is closed (WP-88) |
 | `command('app')`, `command('help')`, `command('ping')` | `AppCommand`, `HelpCommand`, `PingCommand` | section 5 and 6; `/ping` details only for `telegram.admin_user_ids` |
 | `command('fav')`, `callback('fl')` | `FavCommand` | the favourites list and its pages (WP-53) |
 | `command('new')`, `callback('nw')` | `NewRadarCommand` | radar mark: starts the radar wizard (WP-54); «скоро» while radars are off (DEC-51) |
@@ -249,9 +251,9 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `command('settings')`, `callback('st')`, `callback('nop')` | `SettingsCommand`, `SettingsCallback` | the settings panel as a new message (`SettingsPanelRenderer`: quiet hours, digest, language, currency, service news; section headers `k1:nop` unless `bot.dev035` is on) and its saves (WP-56) |
 | `command('owner')`, `callback('ow')` | `OwnerCommand`, `OwnerRemoveCallback` | a verified user: the status TXT-BOT-079 with `🗑 Убрать номер`; otherwise the intro with the reply keyboard (`request_contact`, `Отмена`) and the conversation `Owner` awaiting `contact`; the removal (WP-56) |
 | `input(Owner, 'contact')` | `OwnerCancelInput` | while the intro is open: a contact → `ContactMessage::verifyIn()`, the only place a contact is stored: the sender's own (`contact.is_own`, not forwarded, not `via_bot`) stores the keyed hash, the date and `consent_version` in `owner_verifications` and answers TXT-BOT-078 with the reply keyboard removed; any other contact → `owner.not_own_contact`, the conversation stays. Any text (`Отмена`, a typed phone number, a phrase), a voice or other content → TXT-BOT-077, the reply keyboard removed, the conversation over — never WP-55's query (WP-56, L4) |
-| `input(OwnerPhone, 'contact')` | `OwnerPhoneCancelInput` | a marked contact gets the cabinet reply; an unmarked contact gets the window-closed reply and no verification. Cancel removes the keyboard. Other text closes the prompt and goes to its normal handler (WP-88) |
+| `input(OwnerPhone, 'contact')` | `OwnerPhoneCancelInput` | a marked contact gets the cabinet reply; an unmarked contact gets the window-closed reply. Any non-contact message cancels and removes the keyboard without starting query processing. Commands run as usual (WP-88) |
 | `label('owner.cancel')` | `OwnerCancelInput` | `Отмена` (in any language) after the conversation expired: TXT-BOT-077 with the reply keyboard removed (WP-56, R1) |
-| `message(Contact)` | `ContactMessage` | a cabinet marker takes precedence on both contact routes and never writes an owner verification (WP-88); without a marker, outside the owner conversation nothing is stored (WP-56, S6): the sender's own contact opens `/owner` as the command does (the intro with its keyboard and the conversation, or a verified owner's status); any other contact → `owner.not_own_contact` |
+| `message(Contact)` | `ContactMessage` | a cabinet marker takes precedence here and in the `Owner` and `OwnerPhone` awaited inputs and writes no owner verification (WP-88). Outside those conversations, an unmarked own contact opens `/owner`; another person's contact gets `owner.not_own_contact` (WP-56, S6) |
 | `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | both `blockFree` (S2). The policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state and the analytics sentence of `analytics.posthog.host`, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
 | `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (empty since WP-56) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |

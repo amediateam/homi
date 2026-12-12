@@ -7,5 +7,5 @@ use SensitiveParameter;
 
 interface ContactInterceptor
 {
-    public function intercept(int $senderId, #[SensitiveParameter] ?int $contactUserId, #[SensitiveParameter] string $e164): ?CabinetContactResult;
+    public function intercept(int $senderId, #[SensitiveParameter] ?int $contactUserId, #[SensitiveParameter] string $raw): ?CabinetContactResult;
 }

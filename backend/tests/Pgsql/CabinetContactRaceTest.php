@@ -59,7 +59,7 @@ it('accepts a duplicate contact update once and replies to its one ledger row', 
     app()->call([$job, 'handle']);
     app()->call([$job, 'handle']);
 
-    expect($api->methods())->toBe(['sendMessage', 'sendMessage']);
+    expect($api->methods())->toBe(['sendMessage']);
 });
 
 it('sets only one number when two different contacts race for the same window', function (): void {

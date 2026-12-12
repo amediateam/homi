@@ -10,6 +10,7 @@ use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\OwnerText;
 use App\Telegram\Replies\SendMessage;
 use App\Telegram\Updates\BotContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 final class CabinetContactReply
@@ -25,7 +26,14 @@ final class CabinetContactReply
         $store = $ctx->conversation();
         $current = $store->current();
 
-        if (in_array($current?->kind, [ConversationKind::Owner, ConversationKind::OwnerPhone], true)
+        $hadKeyboard = in_array($current?->kind, [ConversationKind::Owner, ConversationKind::OwnerPhone], true);
+
+        // Responder resumes by message index, even after the first attempt has closed the conversation.
+        $removeKeyboard = $ctx->ledgerRowId !== null && in_array($result, ['set', 'rejected'], true)
+            ? Cache::remember('bot:owner_phone:keyboard:'.$ctx->ledgerRowId, 3600, fn (): bool => $hadKeyboard)
+            : $hadKeyboard;
+
+        if ($hadKeyboard
             && ! ($current->kind === ConversationKind::OwnerPhone && $ctx->ledgerRowId !== null && $current->ledgerRow === $ctx->ledgerRowId)) {
             $store->forget();
         }
@@ -36,7 +44,7 @@ final class CabinetContactReply
 
         return match ($result) {
             'not_own', 'not_uz' => [self::prompt($ctx, 'owner_phone.'.$result)],
-            'set', 'rejected' => self::returnToDraft($ctx->locale, $listingId, $result),
+            'set', 'rejected' => self::returnToListing($ctx->locale, $listingId, $result, $removeKeyboard),
             default => [self::remove('stale.alert', $ctx->locale)],
         };
     }
@@ -68,17 +76,21 @@ final class CabinetContactReply
     }
 
     /** @return list<SendMessage> */
-    private static function returnToDraft(string $locale, string $listingId, string $result): array
+    private static function returnToListing(string $locale, string $listingId, string $result, bool $removeKeyboard): array
     {
-        $replies = [self::remove('owner_phone.'.$result, $locale)];
         $url = MiniAppUrl::startApp('o_'.$listingId);
+        $key = 'owner_phone.'.$result;
 
-        if ($url !== null) {
-            $label = BotText::plain('owner_phone.back', [], $locale);
-            $replies[] = new SendMessage($label, InlineKeyboard::make()->url($label, $url));
+        if ($url === null) {
+            return [$removeKeyboard ? self::remove($key, $locale) : new SendMessage(OwnerText::text($key, $locale))];
         }
 
-        return $replies;
+        $label = BotText::plain('owner_phone.back', [], $locale);
+        $keyboard = InlineKeyboard::make()->url($label, $url);
+
+        return $removeKeyboard
+            ? [self::remove($key, $locale), new SendMessage($label, $keyboard)]
+            : [new SendMessage(OwnerText::text($key, $locale), $keyboard)];
     }
 
     private static function remove(string $key, string $locale): SendMessage

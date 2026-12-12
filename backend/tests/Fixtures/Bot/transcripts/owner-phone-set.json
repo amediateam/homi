@@ -22,11 +22,6 @@
                 {
                     "call": "sendMessage",
                     "text": "bot.owner_phone.set",
-                    "reply_keyboard": "remove"
-                },
-                {
-                    "call": "sendMessage",
-                    "text": "bot.owner_phone.back",
                     "keyboard": [["bot.owner_phone.back"]]
                 }
             ]
