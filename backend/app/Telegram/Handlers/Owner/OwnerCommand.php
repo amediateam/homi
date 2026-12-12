@@ -16,7 +16,7 @@ use App\Telegram\Updates\BotContext;
 /**
  * `/owner` (WP-56, BOT-018).
  *
- * - Not verified (BOT-075): the intro (TXT-BOT-076) with the bot's only reply keyboard (BR-BOT-005) —
+ * - Not verified (BOT-075): the intro (TXT-BOT-076) with the owner contact keyboard (BR-BOT-005) —
  *   `📱 Поделиться номером` (`request_contact`, BTN-073) / `Отмена` (BTN-074) — and the conversation `Owner` waiting
  *   for `contact` (replacing any other conversation). While it waits, every message goes to `OwnerCancelInput`, never
  *   to the free-text query of WP-55 (decision L4).
@@ -46,12 +46,15 @@ final readonly class OwnerCommand implements CommandHandler
         $conversation->awaiting = 'contact';
         $store->update($conversation);
 
-        $keyboard = ReplyKeyboard::make()
-            ->requestContact(BotText::plain('owner.share_number', [], $ctx->locale))
-            ->row()
-            ->text(BotText::plain('owner.cancel', [], $ctx->locale));
+        return [new SendMessage(OwnerText::text('owner.intro', $ctx->locale), self::shareKeyboard($ctx->locale))];
+    }
 
-        return [new SendMessage(OwnerText::text('owner.intro', $ctx->locale), $keyboard)];
+    public static function shareKeyboard(string $locale): ReplyKeyboard
+    {
+        return ReplyKeyboard::make()
+            ->requestContact(BotText::plain('owner.share_number', [], $locale))
+            ->row()
+            ->text(BotText::plain('owner.cancel', [], $locale));
     }
 
     /** `🗑 Убрать номер` under the status of a verified owner. */

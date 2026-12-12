@@ -38,10 +38,20 @@ use App\Telegram\Updates\IncomingUpdate;
  */
 final readonly class ContactMessage implements MessageHandler
 {
-    public function __construct(private OwnerVerificationService $owners, private OwnerCommand $command) {}
+    public function __construct(
+        private OwnerVerificationService $owners,
+        private OwnerCommand $command,
+        private CabinetContactReply $cabinet,
+    ) {}
 
     public function handle(BotContext $ctx, IncomingUpdate $update): array
     {
+        $replies = $this->cabinetReply($ctx, $update);
+
+        if ($replies !== null) {
+            return $replies;
+        }
+
         if (self::ownHash($update) === null) {
             return [new SendMessage(OwnerText::text('owner.not_own_contact', $ctx->locale))];
         }
@@ -56,6 +66,12 @@ final readonly class ContactMessage implements MessageHandler
      */
     public function verifyIn(BotContext $ctx, IncomingUpdate $update): array
     {
+        $replies = $this->cabinetReply($ctx, $update);
+
+        if ($replies !== null) {
+            return $replies;
+        }
+
         $current = $ctx->conversation()->current();
 
         // This very update opened the conversation (an own contact outside it, `handle()`), and its run failed before
@@ -79,6 +95,14 @@ final readonly class ContactMessage implements MessageHandler
         }
 
         return [new SendMessage(OwnerText::outcome($outcome, $ctx->locale), ReplyKeyboard::remove())];
+    }
+
+    /** @return list<SendMessage>|null */
+    public function cabinetReply(BotContext $ctx, IncomingUpdate $update): ?array
+    {
+        $marker = $update->cabinetContact();
+
+        return $marker === null ? null : $this->cabinet->for($ctx, $marker);
     }
 
     /** The hash of the sender's own contact, else null. */

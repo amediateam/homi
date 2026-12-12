@@ -6,10 +6,13 @@ use App\Enums\SourceDriver;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\AccessGrant;
 use App\Models\ListingRef;
+use App\Models\OwnerListing;
+use App\Models\OwnerPhoneDenial;
 use App\Models\Radar;
 use App\Models\User;
 use App\Services\Identity\SettingsService;
 use App\Services\Identity\UserResolver;
+use App\Services\Listings\AuthorKey;
 use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Data\FlowEstimate;
@@ -162,7 +165,7 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the transcripts of WP-51 … WP-56 in the format of the specification', function (): void {
+it('has the transcripts of WP-51 … WP-56 and WP-88 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
     expect($names)->toEqualCanonicalizing([
@@ -173,6 +176,8 @@ it('has the transcripts of WP-51 … WP-56 in the format of the specification', 
         'wizard-amount', 'wizard-review', 'wizard-save', 'starter-tip',
         'subs', 'radar-card', 'found-poll', 'radar-edit',
         'settings', 'owner-verify', 'owner-remove', 'privacy', 'privacy-delete',
+        'owner-phone-set', 'owner-phone-not-own', 'owner-phone-not-uz', 'owner-phone-rejected',
+        'owner-phone-old-client', 'owner-phone-closed', 'owner-new',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -248,6 +253,16 @@ it('runs the transcript', function (string $path, string $locale): void {
     if (($transcript['setup']['blocked'] ?? false) === true) {
         $user = app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false);
         AccessGrant::query()->create(['user_id' => $user->id, 'state' => AccessGrantState::Blocked]);
+    }
+
+    if (is_string($window = $transcript['setup']['owner_phone_window'] ?? null)) {
+        config(['contacts.author_key_secret' => str_repeat('w', 32)]);
+        $user = app(UserResolver::class)->fromBotUpdate(UpdateFactory::FIRST_USER_ID + ord($transcript['user']) - ord('A'), $locale, false, false);
+        OwnerListing::factory()->for($user)->create(['phone_window_until' => now()->addMinutes(10)]);
+
+        if ($window === 'denied') {
+            OwnerPhoneDenial::factory()->create(['phone_author_key' => AuthorKey::forPhone('+998000000081')?->key]);
+        }
     }
 
     $conversation = conversation($transcript['user'], $locale);

@@ -1,0 +1,32 @@
+{
+    "name": "owner-phone-not-own",
+    "covers": {
+        "handlers": ["BOT-086"],
+        "buttons": ["BTN-073", "BTN-074"],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "owner_phone_window": "open"
+    },
+    "steps": [
+        {
+            "in": {
+                "send_forwarded_contact": null
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.not_own",
+                    "reply_keyboard": [
+                        ["bot.owner.share_number"],
+                        ["bot.owner.cancel"]
+                    ]
+                }
+            ]
+        }
+    ]
+}

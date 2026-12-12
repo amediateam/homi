@@ -2,11 +2,15 @@
 
 namespace App\Telegram\Handlers;
 
+use App\Enums\Telegram\StartPayloadKind;
+use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Models\UserAttribution;
 use App\Services\Telegram\AttributionRecorder;
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\DeepLinks\StartPayloadParser;
 use App\Telegram\Handlers\Contracts\CommandHandler;
+use App\Telegram\Handlers\Owner\OwnerNewStart;
+use App\Telegram\Handlers\Owner\OwnerPhoneStart;
 use App\Telegram\Rendering\WelcomeRenderer;
 use App\Telegram\Replies\SendSticker;
 use App\Telegram\Updates\BotContext;
@@ -34,6 +38,8 @@ final readonly class StartCommand implements CommandHandler
         private AttributionRecorder $attribution,
         private ListingHandoff $handoff,
         private BotCommandList $commands,
+        private OwnerNewStart $ownerNew,
+        private OwnerPhoneStart $ownerPhone,
     ) {}
 
     public function handle(BotContext $ctx, string $payload): array
@@ -45,6 +51,14 @@ final readonly class StartCommand implements CommandHandler
 
         if ($parsed === null) {
             return $replies;
+        }
+
+        if (Config::boolean('owner.enabled') && EnsureOwnerCabinetEnabled::allowed($ctx->user)) {
+            $replies = match ($parsed->kind) {
+                StartPayloadKind::OwnerNew => [...$replies, $this->ownerNew->reply($ctx)],
+                StartPayloadKind::OwnerPhone => [...$replies, ...$this->ownerPhone->replies($ctx)],
+                default => $replies,
+            };
         }
 
         $number = $parsed->handoffNumber(Config::boolean('bot.dev037', false));

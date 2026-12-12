@@ -56,6 +56,10 @@ it('keeps no query on the delivered-card log nor one that names a chat id, nor s
     'exception on a vote' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "listing_votes" ("author_key") values (\'phone:abc\'))'],
     'owner verification upsert (a phone hash, WP-56)' => [EntryType::QUERY, 'insert into "owner_verifications" ("phone_hmac", "user_id") values (\''.str_repeat('a', 64).'\', 5) on conflict ("user_id") do update set "phone_hmac" = "excluded"."phone_hmac"'],
     'owner verification select' => [EntryType::QUERY, 'select * from "owner_verifications" where "user_id" = 5 limit 1'],
+    'phone denial hit' => [EntryType::QUERY, 'update "owner_phone_denials" set "last_hit_at" = now() where "phone_author_key" = \'phone:abc\''],
+    'phone advisory lock' => [EntryType::QUERY, "select pg_advisory_xact_lock(hashtextextended('owner-phone:phone:abc', 84))"],
+    'native author refresh' => [EntryType::QUERY, 'update "listing_refs" set "author_key" = \'phone:abc\' where "listing_number" = 10000001'],
+    'author query exception' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: update listing_refs set author_key = \'phone:abc\')'],
 ]);
 
 it('still keeps other queries', function (string $sql): void {

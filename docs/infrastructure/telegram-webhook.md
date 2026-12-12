@@ -78,6 +78,13 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
 | `done` | processed; payload reduced to ids, types and dates | pruned after the retention |
 | `failed` | three exceptions, the job's ten-minute window ran out, or closed by `telegram:close-abandoned` (`error` = `abandoned`) | pruned after the retention |
 
+- **Cabinet contact (WP-88).** In a private contact update, the winning `insertOrIgnore` calls
+  `ContactInterceptor` inside the same database transaction. The interceptor receives the sender, the contact's
+  ownership id and the shared number in request memory. `PhoneWindow` checks strict access and can confirm an
+  eligible draft or published window, including one opened before the cabinet was switched off. The encrypted ledger keeps the usual `is_own` and
+  `phone_hmac` plus the outcome marker `cabinet: {listing_id, result, reason}` when the window takes the contact.
+  Neither the number nor the contact's name or Telegram id is in the marker or job. A failed transaction rolls back
+  both writes. A duplicate never calls the interceptor. Processing removes the whole contact from the ledger row.
 - **The job** `ProcessTelegramUpdateJob(botId, updateId)` on the `telegram` queue: unlimited releases within ten
   minutes of its dispatch (`retryUntil`), at most three exceptions, timeout 25 s, back-off 2 s and 10 s. Updates of
   one chat run in `update_id` order: a job waits (release 1 s) while an earlier row of the chat, inserted within the
@@ -209,6 +216,11 @@ A failed download maps `401` to `Unauthorized`, a `5xx` to `ServerError` and any
 
 ## Metrics
 
+The WP-88 ledger records `cabinet_contact_total{result}` for each returned cabinet outcome (`set`, `not_own`,
+`not_uz` or `rejected`). The cabinet prompt counts `no_window` when it replies to a contact after the window closes.
+`cabinet_contact_seconds` is a gauge holding the latency of the latest completed confirmation, measured from the
+start of its window.
+
 `BotMetrics` (`App\Services\Telegram\Metrics`): one Redis hash per metric on the default connection, key
 `<redis prefix>ops:metrics:<metric>`, field = the sorted `label=value` pairs joined by commas (`_` without labels).
 Label names are limited to `method`, `result`, `status`, `type`; a value is at most 64 characters of
@@ -227,20 +239,21 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 The ledger job hands each stored update to `UpdateRouter` (WP-51), bound as the `UpdateProcessor` by
 `TelegramServiceProvider`. Handlers are registered by the package that owns them in that provider's `handlers()`, the
 factory of the registry singleton. While the registry is empty — as at the end of WP-51 — the router sends nothing of
-its own (no notice, no outdated-button alert) and answers every button silently. WP-52, WP-53, WP-54, WP-55 and WP-56 register:
+its own (no notice, no outdated-button alert) and answers every button silently. WP-52, WP-53, WP-54, WP-55, WP-56 and WP-88 register:
 
 | Registration | Handler | Behaviour (specification: WP-52) |
 | ------------ | ------- | --------------------------------- |
-| `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()` |
+| `command('start')` | `StartCommand` | sticker and welcome; payload attribution; listing hand-off; `BotCommandList::syncChat()`. For a sender allowed to use the enabled cabinet, `owner_new` and `owner-new` offer the owner form and `owner_phone` offers the share keyboard for an open window or the app when the window is closed (WP-88) |
 | `command('app')`, `command('help')`, `command('ping')` | `AppCommand`, `HelpCommand`, `PingCommand` | section 5 and 6; `/ping` details only for `telegram.admin_user_ids` |
 | `command('fav')`, `callback('fl')` | `FavCommand` | the favourites list and its pages (WP-53) |
 | `command('new')`, `callback('nw')` | `NewRadarCommand` | radar mark: starts the radar wizard (WP-54); «скоро» while radars are off (DEC-51) |
 | `command('subs')`, `callback('sb')` | `SubsCommand` | radar mark: the radar list, the card, pause, resume, mode, hidden rules, delete and the edit's entry (WP-55); every `sb` operation answers «скоро» while radars are off |
 | `command('settings')`, `callback('st')`, `callback('nop')` | `SettingsCommand`, `SettingsCallback` | the settings panel as a new message (`SettingsPanelRenderer`: quiet hours, digest, language, currency, service news; section headers `k1:nop` unless `bot.dev035` is on) and its saves (WP-56) |
-| `command('owner')`, `callback('ow')` | `OwnerCommand`, `OwnerRemoveCallback` | a verified user: the status TXT-BOT-079 with `🗑 Убрать номер`; otherwise the intro with the bot's only reply keyboard (`request_contact`, `Отмена`) and the conversation `Owner` awaiting `contact`; the removal (WP-56) |
+| `command('owner')`, `callback('ow')` | `OwnerCommand`, `OwnerRemoveCallback` | a verified user: the status TXT-BOT-079 with `🗑 Убрать номер`; otherwise the intro with the reply keyboard (`request_contact`, `Отмена`) and the conversation `Owner` awaiting `contact`; the removal (WP-56) |
 | `input(Owner, 'contact')` | `OwnerCancelInput` | while the intro is open: a contact → `ContactMessage::verifyIn()`, the only place a contact is stored: the sender's own (`contact.is_own`, not forwarded, not `via_bot`) stores the keyed hash, the date and `consent_version` in `owner_verifications` and answers TXT-BOT-078 with the reply keyboard removed; any other contact → `owner.not_own_contact`, the conversation stays. Any text (`Отмена`, a typed phone number, a phrase), a voice or other content → TXT-BOT-077, the reply keyboard removed, the conversation over — never WP-55's query (WP-56, L4) |
+| `input(OwnerPhone, 'contact')` | `OwnerPhoneCancelInput` | a marked contact gets the cabinet reply; an unmarked contact gets the window-closed reply. Any non-contact message cancels and removes the keyboard without starting query processing. Commands run as usual (WP-88) |
 | `label('owner.cancel')` | `OwnerCancelInput` | `Отмена` (in any language) after the conversation expired: TXT-BOT-077 with the reply keyboard removed (WP-56, R1) |
-| `message(Contact)` | `ContactMessage` | outside the owner conversation nothing is stored (WP-56, S6): the sender's own contact opens `/owner` as the command does (the intro with its keyboard and the conversation, or a verified owner's status); any other contact → `owner.not_own_contact` |
+| `message(Contact)` | `ContactMessage` | a cabinet marker takes precedence here and in the `Owner` and `OwnerPhone` awaited inputs and writes no owner verification (WP-88). Outside those conversations, an unmarked own contact opens `/owner`; another person's contact gets `owner.not_own_contact` (WP-56, S6) |
 | `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | both `blockFree` (S2). The policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state and the analytics sentence of `analytics.posthog.host`, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
 | `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (empty since WP-56) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
@@ -341,7 +354,7 @@ given as a string is escaped; an `HtmlString` (from `BotText::get()` or `Html`) 
 | Silent | 14 kinds: wizard step buttons, `✏️`, `◀️ Назад`, `✖️ Отмена`, the welcome language buttons, `✏️ Изменить`, `🗑 Удалить` (first step), `◀️ К списку`, poll answers, number buttons, `📍 На карте`, `📷` (on success), `🗑 Убрать номер`, `/settings` headers | BR-BOT-002 |
 | Selected option | prefix `✅ `; in the district list every ticked item | BR-BOT-003 |
 | Button styles | `primary`: BTN-001, BTN-035, BTN-004, BTN-034, BTN-028, BTN-056; `danger`: BTN-058; all others default | BR-BOT-004 |
-| Reply keyboard | only in `/owner`; every other button is inline | BR-BOT-005 |
+| Reply keyboard | `/owner` and the cabinet phone prompt | BR-BOT-005 |
 | Unchanged re-render | "message is not modified" counts as success and the callback is still answered | BR-BOT-076 |
 | Numbers and time | `ru` `18 657`, `$1 000`; `en` `18,662`; Asia/Tashkent | BR-BOT-008 |
 
@@ -418,18 +431,18 @@ One active conversation per user and bot, on the server, with a TTL. A handler r
 | Store | cache store `telegram.conversation.store`: `redis`; `array` under `APP_ENV=testing` (no env key) |
 | Key | `bot:conv:{bot_id}:{user_id}` — the internal user id, never the Telegram id; a user id that is not positive throws |
 | Payload (JSON) | `{kind, sid, message_id, step, data, awaiting, edit_radar, updated_at}` |
-| `kind` | `App\Enums\Telegram\ConversationKind`: `WizardNew`, `WizardEdit`, `Owner`, `PrivacyDelete` |
+| `kind` | `App\Enums\Telegram\ConversationKind`: `WizardNew`, `WizardEdit`, `Owner`, `OwnerPhone`, `PrivacyDelete` |
 | `sid` | six random characters of `[a-z0-9]`, new for every `begin()`; every button of the conversation carries it |
 | `message_id` | the message the conversation edits (BR-BOT-016); null when `begin()` runs before the message that starts it is sent, until `SendMessage::forConversation()` writes it |
 | `data` | the draft of the owning package: ids and enum values only. Keys and strings are `[A-Za-z0-9_-]{1,32}` without a run of nine digits once `-` and `_` are dropped; numbers, booleans and nulls as they are; a nested array is a list of such values, without keys. A name, a phone or a message text — as a value, a key or nested — throws before anything is written |
 | `edit_radar` | the radar of edit mode: a ULID, else `begin()` throws |
-| `awaiting` | `null`, or the free-form input the conversation waits for (`amount` in the wizard, `contact` in `/owner`), `[a-z_]{1,32}` (`Conversation::AWAITING`, the pattern of `HandlerRegistry::input()` too); the router sends a text, a voice or a contact to the input handler registered for the kind and `awaiting` |
+| `awaiting` | `null`, or the free-form input the conversation waits for (`amount` in the wizard, `contact` in `Owner` and `OwnerPhone`), `[a-z_]{1,32}` (`Conversation::AWAITING`, the pattern of `HandlerRegistry::input()` too); the router sends a text, a voice or a contact to the input handler registered for the kind and `awaiting` |
 | TTL | `telegram.conversation.ttl` from `TELEGRAM_CONVERSATION_TTL`, at most 86 400 s (blank, zero, negative, larger or not whole seconds = 1 800 s); every `update()` refreshes it |
 | API | `ConversationStore::for(userId, botId = null, ledgerRowId = null)` (handlers get it from `BotContext::conversation()`): `begin(kind, messageId or null, data = [], editRadar = null)` (replaces any current one, except one begun by the same ledger row, which it returns unchanged so a retry keeps its `sid`), `current()`, `update(conversation)` (false, and nothing written, when another conversation replaced it), `forget()`, `matches(sid)` |
 
 A wizard message is outdated when the user started another conversation of any kind after it, when the conversation
 was idle longer than the TTL, or when none exists (finished, cancelled, erased, Redis flushed): `matches($sid)` is
-false in each case. Plain commands (`/subs`, `/settings`, `/fav`, `/start`) do not touch the conversation. Two presses
+false in each case. Plain commands (`/subs`, `/settings`, `/fav`, `/start` without a payload) do not touch the conversation. Two presses
 of one user are serialised by the per-chat order of the queue, so no lock is taken. `forget()` is called by the
 erasure of every source (WP-56): `ErasureService` reads the bot's state of the user inside its transaction and
 forgets it after the commit through `App\Services\Telegram\BotUserState` — the conversation, the router's limiter

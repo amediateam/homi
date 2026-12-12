@@ -30,7 +30,7 @@ class EnsureOwnerCabinetEnabled
     }
 
     /** Whether the caller may create and publish: anyone while `owner.allowed_ids` is empty, else the ids listed. */
-    private static function allowed(mixed $user): bool
+    public static function allowed(mixed $user): bool
     {
         $ids = Config::array('owner.allowed_ids');
 

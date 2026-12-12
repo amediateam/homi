@@ -9,10 +9,13 @@ use App\Exceptions\Owner\OwnerListingLocked;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Access\AccessGate;
 use App\Services\Listings\AuthorKey;
 use App\Services\Listings\ListingRefs;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use SensitiveParameter;
 
 /**
  * The owner's number (WP-84 part B, "The phone window and the number").
@@ -36,7 +39,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class PhoneWindow
 {
-    public function __construct(private readonly OwnerChecks $checks, private readonly ListingRefs $refs) {}
+    public function __construct(
+        private readonly OwnerChecks $checks,
+        private readonly ListingRefs $refs,
+        private readonly AccessGate $access,
+    ) {}
 
     public function open(OwnerListing $listing): OwnerListing
     {
@@ -60,53 +67,71 @@ final class PhoneWindow
         }));
     }
 
-    public function accept(int $senderTelegramId, int $contactUserId, OwnerPhone $phone): ?OwnerListing
+    public function hasOpenWindow(User $owner): bool
     {
-        $listing = $this->take($senderTelegramId, $contactUserId, $phone);
+        return $this->openListings($owner)->exists();
+    }
+
+    /** @return Builder<OwnerListing> */
+    private function openListings(User $owner): Builder
+    {
+        return OwnerListing::query()->whereBelongsTo($owner)->where('phone_window_until', '>', now())
+            ->whereNull('held_at')->whereNull('withdrawn_at')
+            ->whereNotIn('status', [...OwnerListing::GONE, OwnerListingStatus::Rejected->value]);
+    }
+
+    public function accept(int $senderTelegramId, #[SensitiveParameter] int $contactUserId, OwnerPhone $phone): ?OwnerListing
+    {
+        return $this->acceptWithOutcome($senderTelegramId, $contactUserId, $phone)->listing;
+    }
+
+    public function acceptWithOutcome(int $senderTelegramId, #[SensitiveParameter] int $contactUserId, OwnerPhone $phone): PhoneWindowOutcome
+    {
+        $outcome = $this->take($senderTelegramId, $contactUserId, $phone);
+        $listing = $outcome->listing;
 
         if ($listing?->number !== null && $listing->phone_author_key !== null && $listing->wasChanged('phone_author_key')) {
             $this->refs->refreshNativeAuthor($listing->number, new AuthorKey($listing->phone_author_key, 'phone'));
         }
 
-        return $listing;
+        return $outcome;
     }
 
-    private function take(int $senderTelegramId, int $contactUserId, OwnerPhone $phone): ?OwnerListing
+    private function take(int $senderTelegramId, #[SensitiveParameter] int $contactUserId, OwnerPhone $phone): PhoneWindowOutcome
     {
-        return PersonalWrites::run(fn (): ?OwnerListing => DB::transaction(function () use ($senderTelegramId, $contactUserId, $phone): ?OwnerListing {
+        return PersonalWrites::run(fn (): PhoneWindowOutcome => DB::transaction(function () use ($senderTelegramId, $contactUserId, $phone): PhoneWindowOutcome {
             $user = User::query()->where('telegram_user_id', $senderTelegramId)->first();
 
-            if ($user === null) {
-                return null;
+            if ($user === null || $this->access->peek($user)->refusal() !== null || ! $this->hasOpenWindow($user)) {
+                return new PhoneWindowOutcome(null);
             }
 
             $own = $contactUserId === $senderTelegramId && $phone->uzbek();
             $key = $own ? (AuthorKey::forPhone($phone->reveal()) ?? throw new SourceUnavailable) : null;
             $this->checks->lockPhone($key?->key);
 
-            $listing = OwnerListing::query()->whereBelongsTo($user)
-                ->where('phone_window_until', '>', now())
-                ->orderByDesc('created_at')->orderByDesc('id')
-                ->lockForUpdate()->first();
+            $listing = OwnerListing::query()->whereBelongsTo($user)->where('phone_window_until', '>', now())
+                ->orderByDesc('created_at')->orderByDesc('id')->lockForUpdate()->first();
 
-            if ($listing === null || $listing->locked()) {
-                return null;
+            if ($listing === null || $listing->locked() || $listing->status === OwnerListingStatus::Rejected
+                || ! $listing->phone_window_until?->isFuture()) {
+                return new PhoneWindowOutcome(null);
             }
 
             if ($contactUserId !== $senderTelegramId) {
                 $listing->forceFill(['phone_error' => OwnerPhoneError::NotOwn])->save();
 
-                return $listing;
+                return new PhoneWindowOutcome($listing);
             }
 
             if (! $phone->uzbek()) {
                 $listing->forceFill(['phone_error' => OwnerPhoneError::NotUz])->save();
 
-                return $listing;
+                return new PhoneWindowOutcome($listing);
             }
 
             if ($key === null) {
-                return $listing;
+                return new PhoneWindowOutcome($listing);
             }
 
             $listing->forceFill([
@@ -137,7 +162,7 @@ final class PhoneWindow
 
             $listing->save();
 
-            return $listing;
+            return new PhoneWindowOutcome($listing, $reason);
         }));
     }
 }

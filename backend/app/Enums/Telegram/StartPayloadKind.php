@@ -14,5 +14,7 @@ enum StartPayloadKind: string
     case Friend = 'friend';
     case Source = 'source';
     case AppListing = 'app_listing';
+    case OwnerNew = 'owner_new';
+    case OwnerPhone = 'owner_phone';
     case Unknown = 'unknown';
 }

@@ -25,6 +25,16 @@ final class StartPayloadParser
             return new StartPayload(StartPayloadKind::Unknown, $raw, false);
         }
 
+        $owner = match (strtolower($raw)) {
+            'owner_new', 'owner-new' => StartPayloadKind::OwnerNew,
+            'owner_phone' => StartPayloadKind::OwnerPhone,
+            default => null,
+        };
+
+        if ($owner !== null) {
+            return new StartPayload($owner, $raw, true);
+        }
+
         $rest = $raw;
         $visit = null;
         $listing = null;

@@ -448,6 +448,11 @@ final class UpdateRouter implements UpdateProcessor
             return null;
         }
 
+        if ($kind === UpdateKind::Contact && $ctx->update->cabinetContact() !== null
+            && ! in_array($conversation->kind, [ConversationKind::Owner, ConversationKind::OwnerPhone], true)) {
+            return null;
+        }
+
         $registration = $this->registry->inputFor($conversation->kind, $conversation->awaiting);
 
         if ($registration !== null && $memo !== null) {

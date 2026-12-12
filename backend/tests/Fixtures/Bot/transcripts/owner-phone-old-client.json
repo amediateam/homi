@@ -1,0 +1,174 @@
+{
+    "name": "owner-phone-old-client",
+    "covers": {
+        "handlers": ["BOT-086"],
+        "buttons": ["BTN-073", "BTN-074"],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "welcome_counts": {
+            "active": 18657,
+            "new": 1050,
+            "driver": "stub"
+        },
+        "sticker": true,
+        "owner_phone_window": "open"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/start owner_phone"
+            },
+            "out": [
+                {
+                    "call": "sendSticker",
+                    "sticker": "welcome"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"],
+                        "@languages"
+                    ]
+                },
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.prompt",
+                    "reply_keyboard": [
+                        ["bot.owner.share_number"],
+                        ["bot.owner.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send_label": "bot.owner.cancel"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.cancelled",
+                    "reply_keyboard": "remove"
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/start owner_phone"
+            },
+            "out": [
+                {
+                    "call": "sendSticker",
+                    "sticker": "welcome"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            [
+                                "bot.welcome.intro",
+                                {
+                                    "cities": {
+                                        "city_names": [
+                                            "tashkent",
+                                            "tashkent_region",
+                                            "andijan"
+                                        ]
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.welcome.counters",
+                                {
+                                    "active": {
+                                        "b": {
+                                            "number": 18657
+                                        }
+                                    },
+                                    "new": {
+                                        "number": 1050
+                                    }
+                                }
+                            ],
+                            {
+                                "b": "bot.welcome.heading"
+                            },
+                            "bot.welcome.body",
+                            "bot.welcome.demo_notice"
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.buttons.open_app"],
+                        ["bot.buttons.radar_on"],
+                        "@languages"
+                    ]
+                },
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.prompt",
+                    "reply_keyboard": [
+                        ["bot.owner.share_number"],
+                        ["bot.owner.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send_contact": "+998000000081"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.set",
+                    "reply_keyboard": "remove"
+                },
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.back",
+                    "keyboard": [["bot.owner_phone.back"]]
+                }
+            ]
+        }
+    ]
+}

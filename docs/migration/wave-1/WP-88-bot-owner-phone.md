@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | WAITING (built; production track: the "Needs" row) |
 | Depends on | WP-56, WP-84 |
 | Size | about 1 300 changed lines with tests, M |
 | Behaviour reference | `04` BOT-086, §3.18, Q-BOT-047, Q-BOT-049; `05` TMA-034, TMA-046; `03` SCR-053, SCR-054, LB-APP-060, LB-APP-065; `02` BR-API-170 … BR-API-172; `16` SEC-036, SEC-REQ-051 |
@@ -11,11 +11,10 @@
 
 ## Goal
 
-The contact an owner shares — from the Mini App with «Поделиться номером» (`requestContact`, Telegram 6.9 and
-later) or, on an older client, in the chat — sets the number of his draft within seconds, or refuses it with the
-reason the Mini App shows. The number is taken once, at the webhook, while the phone window of that draft is open
-(DEC-72); the update ledger keeps only its keyed hash, as for every contact. The chat answers in words and gives the
-owner a button back to the phone step of the same draft. `/start owner_new` opens the owner form.
+An owner can share a contact from the Mini App with «Поделиться номером» (`requestContact`, Telegram 6.9 and later)
+or in chat on an older client. The webhook handles the contact once while the listing's phone window is open (DEC-72).
+The Mini App shows the confirmation or refusal within seconds. The update ledger keeps the keyed hash and the
+cabinet outcome. The chat gives the owner a button back to the same listing. `/start owner_new` opens the owner form.
 
 ## Scope
 
@@ -82,6 +81,94 @@ Out:
   window has closed is refused, not taken by `/owner`; the button back to the draft is a `startapp` link, not a
   `web_app` button; Telescope records neither the webhook request nor the Bot API calls ("Observability").
 
+### Decided by the lead before the build (2026-12-12, after WP-56)
+
+WP-56 (#209) was merged after this specification was written, and its review round changed the contact path. These
+decisions reconcile the two. They win over older lines of this specification.
+
+- **M1. The stored contact is `{is_own, phone_hmac}`** (WP-56 S10). It is never `{user_id, phone_hmac}`: no third
+  party's Telegram id is stored.
+  - The cabinet marker is added beside these keys: `message.contact = {"is_own": true, "phone_hmac": "…", "cabinet":
+    {…}}`.
+  - The interceptor still receives `contact.user_id` from the update in memory, before redaction.
+  - The JSON sample and step 2 of "The seam in the ledger" use this shape.
+- **M2. Without a marker, WP-56 as built decides, not "WP-56 as specified".**
+  - An own contact is verified only while the `Owner` conversation awaits one (`ContactMessage::verifyIn()`, S6).
+  - Outside that conversation, an own contact opens `/owner` (the intro) and stores nothing.
+  - Another person's contact gets `owner.not_own_contact`.
+  - A contact that is forwarded or sent `via_bot` is refused (S17).
+- **M3. The marker wins on every route a contact can take.** A contact reaches `ContactMessage::handle()` from
+  `message(Contact)`, reaches `verifyIn()` through the `Owner` awaited input, or reaches
+  `OwnerPhoneCancelInput` through the `OwnerPhone` awaited input. All three consult `contact.cabinet` first
+  through `ContactMessage::cabinetReply()`:
+  - with a marker → `CabinetContactReply`, with no `owner_verifications` write;
+  - the `Owner` or `OwnerPhone` conversation ends.
+
+  Tests cover all three routes, including an open `Owner` conversation and an open window together.
+- **M4. `Отмена`.**
+  - While `OwnerPhone` awaits input, its own cancel handler answers, because an awaited input wins (WP-51).
+  - With no conversation, WP-56's R1 rule answers: TXT-BOT-077 with `remove_keyboard`. This is accepted, though its
+    text names `/owner`, not the listing.
+- **M5. No new user from a stray press** (WP-56 S13). The `startapp` button back to the draft is a URL button, so no
+  callback is involved. `/start owner_phone` and `/start owner_new` are commands and may create a user, as `/start`
+  does.
+- **M6. The block is not bypassed.** `owner_phone` and `owner_new` are not `blockFree`: a blocked user gets nothing,
+  and only `/privacy` and `pv` pass a block (WP-56 S2).
+- **M7. No trace of the number.** Extend WP-56's no-trace pattern (`tests/Support/NoTrace.php`,
+  `OwnerContactNoTraceTest`) to a cabinet contact.
+  - The number, in every form, may appear only in the owner listing's phone column (WP-84, DEC-72).
+  - It must not appear in the ledger (snapshot before and after processing, including a failed update), in the logs,
+    caches, queue payloads, `failed_jobs`, Telescope entries or any other table.
+  - The contact's names and the third party's Telegram id must not appear anywhere either.
+
+### Decided by the lead after the build (2026-12-12)
+
+- **F1. Open windows include published listings.** Look up the sender, apply F3 and check for an unexpired,
+  unlocked, non-rejected window before deriving the author key or taking its advisory lock. The row lookup
+  rechecks eligibility under lock. The prompt uses the same `hasOpenWindow()` predicate.
+  Tests `CabinetContactEdgeTest` (blank secret and ineligible windows) and `OwnerPhoneStartTest` (draft and published windows).
+- **F2. Published replacements can be refused.** `acceptWithOutcome()` returns the listing and optional refusal.
+  `accept()` still returns the listing. The marker reports `phone_error` first, then a refusal or rejected status,
+  then `set`. A refused replacement keeps the published number. Test `CabinetContactEdgeTest`
+  (published replacement refusal for `denied` and `limit`).
+- **F3. Strict access applies to the contact.** A sender refused by the `access` gate gets no phone write, no
+  error and no marker. `PhoneWindow::take()` asks `AccessGate::peek()`, which admits no seat and writes no cache entry
+  at the webhook. The router is unchanged: a blocked sender gets no reply (WP-51's guard), and another refused sender
+  gets WP-56's ordinary contact reply, never a cabinet reply. Test: `CabinetContactEdgeTest` (blocked and invite-only
+  senders with an open window).
+- **F4. The cabinet prompt consumes non-contact messages.** Text, including cancel and typed numbers, voice and
+  photos cancel with keyboard removal. The query handlers never see them. Commands run as usual and keep the prompt
+  open. Cabinet-marked contacts still bypass unrelated awaited input. Tests `OwnerPhoneStartTest` (cancellation
+  and commands) and `CabinetContactEdgeTest` (unrelated awaited input).
+- **F5. The start payloads use the cabinet allow-list.** With the switch off or the sender outside the allow-list,
+  both payloads give the ordinary welcome alone. Test `OwnerPhoneStartTest` (disabled and excluded senders).
+- **F6. Filter SQL that binds a phone author key.** Telescope drops statements naming `author_key`,
+  `owner_phone_denials` or `pg_advisory_xact_lock`. Existing provider filters cover the webhook and configured Bot
+  API host. Tests `BotTelescopeTest` (author-key SQL) and `CabinetContactNoTraceTest` (watcher entries).
+- **F7. Exercise the full trace path.** Inspect the ledger before and after the job, stored Telescope entries,
+  logs, caches, disks, queue payloads and `failed_jobs` across every result and failure path. A positive watcher
+  check proves the webhook request reached the filter. Phone author keys may live in `owner_listings.phone_author_key`
+  and `listing_refs.author_key`. The contact hash may live in the encrypted ledger payload.
+  Tests `CabinetContactNoTraceTest` (ten webhook outcomes) and `CabinetContactLedgerTest` (mapped SQL failure).
+- **F8. Count cabinet outcomes where they occur.** The ledger counts returned results. The awaited input counts
+  `no_window` when it gives the closed-window reply to a contact. Tests `CabinetContactLedgerTest` (deduplicated
+  result), `CabinetContactNoTraceTest` (each result), `CabinetContactEdgeTest` (ordinary contacts) and
+  `OwnerPhoneStartTest` (closed-window contact and start).
+- **F9. Match replies to the keyboard on screen.** `set` and `rejected` carry the listing button in their text
+  message when no owner conversation was open. With an owner conversation, the first message removes the keyboard
+  and the second has the button. Closed-window replies keep their layout. Tests `CabinetContactReplyTest`
+  (both layouts and a retried second send) and `OwnerPhoneStartTest` (closed window).
+- **F10. WP-84 normalises the cabinet number.** Use `OwnerPhone::fromContact()`. When it cannot parse the value,
+  wrap the ledger's normalised form for the `not_uz` check. The ledger still hashes with `PhoneHmac`.
+  Tests `CabinetContactLedgerTest` (local number and independent hash) and `CabinetContactEdgeTest` (malformed number).
+- **F11. Document the three contact routes and the actual Telescope filters.** `CabinetContactReplyTest` covers
+  dispatch through `handle()`, `verifyIn()` and the cabinet's awaited input. `CabinetContactNoTraceTest` covers
+  the provider's filtering of real entries.
+- **F12. Hand off the secret, gauge and staging sample.** The production track sets `AUTHOR_KEY_SECRET` wherever
+  the cabinet runs, interprets latency as the latest sample, and samples Telescope and logs for author-key prefixes
+  before enabling the cabinet on staging. `CabinetContactLedgerTest` checks a blank secret in an open window and
+  the last-value gauge. The production sample is part of the acceptance checklist.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
@@ -91,7 +178,7 @@ second service.
 
 | Need | Package | Call expected |
 | ---- | ------- | ------------- |
-| Accepting a contact for a draft | WP-84, "The phone window and the number" | the phone window's acceptor: given the sender's Telegram id, the contact's `user_id` and the number in E.164, it finds the sender's draft whose window is open, sets the number or `phone_error`, runs the checks, and answers that owner listing — or nothing when no window is open |
+| Accepting a contact for a listing | WP-84, "The phone window and the number" | the acceptor finds the sender's newest eligible open window, sets the number or `phone_error`, and reports the listing and any refusal |
 | Ledger, redaction, hash | WP-50 | `UpdateLedger::accept()`, `UpdateRedactor::beforeStore()`, `PhoneHmac::of()` (the normalisation: digits only, leading `+`) |
 | The contact handler, `/owner` | WP-56 | `ContactMessage`, `OwnerCommand`, the conversation kind `Owner` |
 | `/start` payloads, Mini App addresses | WP-52 | `StartPayloadParser`, `StartPayloadKind`, `StartCommand`, `MiniAppUrl` |
@@ -116,7 +203,7 @@ The stored update of the contact, as the job reads it (encrypted at rest, WP-50)
 ```json
 {"update_id": 9001, "message": {"message_id": 77, "chat": {"id": 5001, "type": "private"},
  "from": {"id": 5001, "is_bot": false, "language_code": "ru", "has_username": false},
- "contact": {"user_id": 5001, "phone_hmac": "3f9c…", "cabinet": {"listing_id": "01JF0000000000000000000003",
+ "contact": {"is_own": true, "phone_hmac": "3f9c…", "cabinet": {"listing_id": "01JF0000000000000000000003",
              "result": "set", "reason": null}}}}
 ```
 
@@ -125,7 +212,7 @@ The stored update of the contact, as the job reads it (encrypted at rest, WP-50)
 Contract `App\Telegram\Updates\Contracts\ContactInterceptor`:
 
 ```php
-public function intercept(int $senderId, ?int $contactUserId, string $e164): ?CabinetContactResult;
+public function intercept(int $senderId, ?int $contactUserId, string $raw): ?CabinetContactResult;
 ```
 
 `App\Telegram\Updates\CabinetContactResult` (readonly): `listingId` (the owner listing's ULID), `result` (`set`,
@@ -135,37 +222,37 @@ number.
 `UpdateLedger::accept()` (WP-50, "Request path" and "Redaction and encryption") gains one branch for an update whose
 `message.chat.type` is `private` and which carries `message.contact`:
 
-1. The number is normalised once, as `PhoneHmac::of()` does, into a local variable.
-2. `UpdateRedactor::beforeStore()` builds the stored payload as today: `message.contact` becomes `{"user_id": …,
-   "phone_hmac": "…"}`; the raw number, `first_name`, `last_name` and `vcard` are dropped.
+1. The webhook keeps the shared number in memory for the interceptor.
+2. `UpdateRedactor::beforeStore()` builds `message.contact` as `{"is_own": true, "phone_hmac": "…"}` (M1).
+   `PhoneHmac` normalises the number for the ledger hash. The raw number, names and `vcard` are dropped.
 3. One transaction: `insertOrIgnore` of the row. Only when the row was inserted (not a duplicate delivery),
-   `ContactInterceptor::intercept(from.id, contact.user_id, $e164)`; a result is written into the stored payload as
+   `ContactInterceptor::intercept(from.id, contact.user_id, $raw)`; a result is written into the stored payload as
    `message.contact.cabinet = {"listing_id": "<ULID>", "result": "set", "reason": null}` and encrypted with it.
    Commit; the job is dispatched after commit, as before.
-4. The local variable is unset in a `finally`. An exception of the interceptor is not caught: the transaction rolls
+4. An exception of the interceptor propagates: the transaction rolls
    back, the webhook answers `5xx` and Telegram delivers the update again (WP-50: the only non-2xx answer to an
    authentic request). Neither the interceptor nor WP-84's acceptor puts the number into an exception message, a
    log context or a job; a database failure inside the insert is reported by WP-84's exception reporter (the SQL
    with placeholders and the error code, never the message with its bindings), so the number reaches neither the
    Laravel log, nor `failed_jobs`, nor Telescope's exception entries.
 
-So a contact is applied to a draft at most once (a duplicate delivery is ignored before the interceptor runs), and
+So a contact is applied to a listing at most once (a duplicate delivery is ignored before the interceptor runs), and
 the stored update still holds only the HMAC: WP-50's tests 1 and 2 (`UpdateLedgerPrivacyTest`) pass unchanged, and
 `afterProcessing()` removes the whole `contact` object, the marker with it, once the update is processed.
 
 `App\Telegram\Owner\CabinetContactInterceptor implements ContactInterceptor` (bound in `TelegramServiceProvider`)
-calls WP-84's acceptor and maps the listing it answers: `phone_error` `not_own` or `not_uz` → that result; `status:
-rejected` → `rejected` with `reject_reason`; else `set`. No answer → `null`, and the update goes on as an ordinary
-contact. A contact sent in a group never reaches the interceptor (step 1 checks the chat type) and never a handler
+calls WP-84's acceptor. Its marker uses `phone_error` when present and `rejected` with the reason for a refusal
+or rejected status. Other outcomes are `set`. With no listing the marker is absent, so the
+router applies F3 and the ordinary contact routes. A contact sent in a group never reaches the interceptor or a handler
 (WP-51, WP-52).
 
 ### The branch in `ContactMessage` (WP-56)
 
 | Stored update | Conversation | Handler |
 | ------------- | ------------ | ------- |
-| `contact.cabinet` present | any | `App\Telegram\Handlers\Owner\CabinetContactReply`; no `owner_verifications` write; an open `OwnerPhone` or `Owner` conversation ends; the reply keyboard is removed in the same reply |
+| `contact.cabinet` present | any | `App\Telegram\Handlers\Owner\CabinetContactReply`; no `owner_verifications` write; an open `OwnerPhone` or `Owner` conversation ends and its reply keyboard is removed for a final result |
 | no marker | `OwnerPhone` open | `CabinetContactReply::windowClosed()`: the "window closed" reply; nothing is stored, so a contact meant for the cabinet never becomes an `/owner` verification |
-| no marker | none or `Owner` | WP-56 as specified: the sender's own contact → `/owner` verification (hash only); another's → `owner.not_own_contact` |
+| no marker | none or `Owner` | WP-56 as built (M2): an own contact opens `/owner` or verifies in its awaited input; another's gets `owner.not_own_contact` |
 
 ### Replies
 
@@ -175,10 +262,10 @@ drafts:
 
 | Result | Key and text | Keyboard |
 | ------ | ------------ | -------- |
-| `set` | `owner_phone.set` «✅ Номер подтверждён. Вернитесь к объявлению — осталось выбрать, как с вами связываться.» | `remove_keyboard`, then one `url` button `owner_phone.back` «↩️ Вернуться к объявлению» → `MiniAppUrl::startApp('o_<listing ULID>')` |
+| `set` | `owner_phone.set` «✅ Номер подтверждён. Вернитесь к объявлению — осталось выбрать, как с вами связываться.» | One `url` button `owner_phone.back` «↩️ Вернуться к объявлению» → `MiniAppUrl::startApp('o_<listing ULID>')`. When a reply keyboard was open, send `remove_keyboard` with the result and the button separately. |
 | `not_own` | `owner_phone.not_own` «Это чужой контакт. Поделитесь своим номером — кнопкой внизу.» | the reply keyboard `📱 Поделиться номером` (BTN-073) / `Отмена` (BTN-074); the conversation `OwnerPhone` opens |
 | `not_uz` | `owner_phone.not_uz` «Нужен номер Узбекистана, с +998. Поделитесь им — кнопкой внизу.» | as `not_own` |
-| `rejected` | `owner_phone.rejected` «Не получилось подтвердить этот номер. Что дальше — в объявлении.» | `remove_keyboard`, then the button back to the draft |
+| `rejected` | `owner_phone.rejected` «Не получилось подтвердить этот номер. Что дальше — в объявлении.» | Same markup as `set` |
 | window closed | `owner_phone.no_window` «Время подтверждения вышло. Откройте объявление и нажмите «Поделиться номером» ещё раз.» | `remove_keyboard`, then a `web_app` button `📱 Открыть приложение` (BTN-005) → `MiniAppUrl::home()` |
 
 - No reply holds a digit of the number, its display form or a part of it; the owner sees his number in the Mini App
@@ -197,14 +284,13 @@ the owner to the bot (WP-81). The bot side:
   `botStartUrl("owner_phone")` of `frontend/app/lib/deeplinks/build.ts`).
 - `StartPayloadParser` (WP-52, "Payloads and attribution") recognises `owner_phone` as kind `OwnerPhone`. After the
   ordinary welcome, `OwnerPhoneStart` sends a third message:
-  - an open window of the sender (WP-84's acceptor-side read: the sender's draft with `phone_window_until` in the
-    future; WP-84's name) → `owner_phone.prompt` «Чтобы подтвердить номер для объявления, нажмите «📱 Поделиться
+  - an eligible open window of the sender (F1) → `owner_phone.prompt` «Чтобы подтвердить номер для объявления, нажмите «📱 Поделиться
     номером» внизу.» with the reply keyboard `📱 Поделиться номером` / `Отмена`, and the conversation
     `ConversationKind::OwnerPhone` with `awaiting = contact` (a new case of WP-51's enum);
   - no open window → `owner_phone.no_window` with its button.
-- `Отмена` while `OwnerPhone` is open → `OwnerPhoneCancelInput`: `owner_phone.cancelled` «Хорошо, номер не
-  подтверждаем. Вернуться к объявлению можно в приложении.» and `remove_keyboard`; the conversation ends. Any other
-  text ends it and is handled normally (WP-55's free text).
+- `OwnerPhoneCancelInput` answers every non-contact message with `owner_phone.cancelled` «Хорошо, номер не
+  подтверждаем. Вернуться к объявлению можно в приложении.» and `remove_keyboard`, then ends the conversation (F4).
+  Commands run through their usual handlers.
 - The shared contact then goes through the seam as any other; the window of ten minutes (item 6) is the deadline.
 - The reply keyboard is the second reply keyboard of the bot after `/owner` (BR-BOT-005 named one); it is removed on
   every end of the conversation.
@@ -221,7 +307,8 @@ the owner to the bot (WP-81). The bot side:
 - The same link reaches the bot from outside: the survey's landlord block shares `https://t.me/<bot>?start=owner_new`
   with a tenant's message to the landlord (DEC-91, WP-82), so a landlord who has never used HOMI starts here; the
   ordinary welcome comes first, as for any new user (*added by the intake of `index-YX9bFVws.js`*).
-- While `owner.enabled` is false the third message is not sent. Which links of the operator carry this payload is
+- A disabled cabinet or a sender excluded from its allow-list gets the ordinary welcome for either owner payload (F5).
+  Which links of the operator carry this payload is
   open (Q-BOT-049); HOMI's own links are the survey's landlord block (DEC-91), shown only while the cabinet is on
   (DEC-89), and the second link of HOMI's owners' page on the landing, served only then too (DEC-121, WP-61; *added
   by the landing intake of 2026-12-03*), so nothing in Wave 1 depends on the operator's links.
@@ -239,15 +326,13 @@ the owner to the bot (WP-81). The bot side:
 
 ### Observability (the bot side of the leak protections)
 
-WP-84 ships the protections of the owner's number with the code that first stores it (the masking cast, the
-exception reporter, the Telescope filters); this package adds the bot's part in the same configuration
-(`backend/config/telescope.php`, `app/Providers/TelescopeServiceProvider.php`), before any staging run with the
-cabinet on (`25` §5 gate 5):
+WP-84 ships the masking cast, exception reporter and Telescope filters for the stored number. WP-88 extends
+`app/Providers/TelescopeServiceProvider.php` before any staging run with the cabinet on (`25` §5 gate 5).
+`config/telescope.php` needs no change.
 
-- The webhook path `telegram/webhook` joins Telescope's `ignore_paths`: the request watcher would record the raw
-  update, with `contact.phone_number` and the names, before WP-50's redaction runs.
-- The client-request watcher ignores `api.telegram.org`: a Bot API call carries the token in its address
-  (SEC-REQ-013) and the reply texts.
+- The provider already filters webhook requests with `isTelegramWebhook()` and requests to the configured Bot API
+  host with `isBotApiCall()`, including failures. Bot API addresses carry the token (SEC-REQ-013).
+- F6 extends the provider's query and exception filter to cover author-key updates, deny-list hits and advisory locks.
 - The job of a contact update needs no filter: `ProcessTelegramUpdateJob` carries the bot id and the `update_id`
   only (WP-50), and the stored update holds only the HMAC and the marker.
 - Whether Telescope records everything on the servers (`TELESCOPE_RECORD_ALL`) is the production track's choice; the
@@ -258,9 +343,9 @@ cabinet on (`25` §5 gate 5):
 `docs/infrastructure/telegram-webhook.md`: the interceptor in the ledger flow (what it reads, what it stores, that it
 stores no digit); the payloads `owner_phone` and `owner_new`; the conversation kind `OwnerPhone`.
 
-Metrics through `BotMetrics` of WP-50, no user or chat id as a label: `cabinet_contact_total{result}` (`set`,
-`not_own`, `not_uz`, `rejected`, `no_window`), `cabinet_contact_seconds` (the time from the window's opening to the
-accepted contact, for the "within seconds" budget of BR-API-170: the Mini App polls for 90 s).
+The ledger counts `cabinet_contact_total{result}` for `set`, `not_own`, `not_uz` and `rejected`. The awaited input
+counts `no_window` when it refuses a contact after the window closes. `cabinet_contact_seconds` is the latest
+latency from the window's opening to a completed confirmation. Neither metric labels the sender or chat.
 
 ## Files
 
@@ -269,14 +354,15 @@ All paths under `backend/`.
 - `app/Telegram/Updates/Contracts/ContactInterceptor.php`, `app/Telegram/Updates/CabinetContactResult.php`
 - `app/Telegram/Owner/CabinetContactInterceptor.php`
 - `app/Telegram/Handlers/Owner/{CabinetContactReply,OwnerPhoneStart,OwnerNewStart,OwnerPhoneCancelInput}.php`
-- Changed: `app/Telegram/Updates/UpdateLedger.php` (WP-50), `app/Telegram/Handlers/ContactMessage.php` (WP-56),
+- Changed: `app/Services/Owner/PhoneWindow.php` and `app/Services/Owner/PhoneWindowOutcome.php` (WP-84 seam),
+  `app/Telegram/Updates/UpdateLedger.php` (WP-50), `app/Telegram/Handlers/Owner/ContactMessage.php` (WP-56),
   `app/Telegram/Handlers/StartCommand.php`, `app/Telegram/DeepLinks/{StartPayloadParser,MiniAppUrl}.php`,
   `app/Enums/Telegram/StartPayloadKind.php` (WP-52), `app/Enums/Telegram/ConversationKind.php` (WP-51),
   `app/Providers/TelegramServiceProvider.php` (the binding, the input handler of `OwnerPhone`),
-  `config/telescope.php` and `app/Providers/TelescopeServiceProvider.php` (the webhook path, the Bot API host;
-  "Observability")
+  `app/Providers/TelescopeServiceProvider.php` (author-key SQL and existing webhook and Bot API filters).
+  No change to `config/telescope.php`.
 - `lang/{ru,uz,en}/bot.php`; `tests/Fixtures/Bot/translation-status.json`
-- `tests/Feature/Bot/{CabinetContactLedgerTest,CabinetContactReplyTest,CabinetContactEdgeTest,OwnerPhoneStartTest,OwnerNewStartTest}.php`;
+- `tests/Feature/Bot/{CabinetContactLedgerTest,CabinetContactReplyTest,CabinetContactEdgeTest,CabinetContactNoTraceTest,OwnerPhoneStartTest,OwnerNewStartTest}.php`;
   `tests/Pgsql/CabinetContactRaceTest.php`
 - `tests/Unit/Telegram/{MiniAppUrlTest,StartPayloadParserTest}.php` (extended)
 - `tests/Fixtures/Bot/transcripts/{owner-phone-set,owner-phone-not-own,owner-phone-not-uz,owner-phone-rejected,owner-phone-old-client,owner-phone-closed,owner-new}.json`
@@ -333,9 +419,9 @@ Edge cases:
   one.
 - The same number shared again inside a new window replaces nothing visible; another own number replaces the old one
   (WP-84). Neither touches an `/owner` verification the user may also have.
-- The draft was deleted, published or locked (`held`, `withdrawn`) between the window and the contact: WP-84's
-  acceptor answers nothing, and the contact goes to `/owner` (or to the "window closed" reply while the prompt is
-  open).
+- If the listing was deleted, locked or rejected between the window and the contact, the acceptor finds no
+  eligible window and the contact goes to `/owner` or to the closed-window reply while the cabinet prompt is open.
+  An eligible published window still accepts a replacement (F1).
 - The cabinet is switched off while a window is open: the window still accepts its contact (the switch refuses
   opening a window, not a contact: WP-80); nothing new can open.
 - The user blocked the bot right after sharing: the number is set; the failed reply is ignored (WP-51's responder).
@@ -353,25 +439,24 @@ Defects and behaviour changes:
 
 ## Tests
 
-Conversation tests use the runner of WP-51; contacts come from `UpdateFactory::contact(userId, phone)` of WP-50 with
-the synthetic numbers `+998000000081` and `+7000000000`; owner listings from WP-84's factories with the window open
-or closed; the cabinet switch on (`phpunit.xml`, WP-80) unless a case says otherwise. After every case a recursive
-scan of the stored payload, the job payloads, the log records, every Bot API call of `FakeBotApi` and, in test 1,
-`telescope_entries` (Telescope on with the configuration of WP-84 and "Observability") finds no digit run of the
-synthetic number longer than two digits.
+Conversation tests use the runner of WP-51, synthetic contacts from WP-50's `UpdateFactory` and owner listings from
+WP-84's factories. `CabinetContactNoTraceTest` scans recognisable number forms, names, the third party's id, the author
+key and the HMAC across the surfaces in F7. Telescope's request watcher already masks the top-level `message`
+field, so the test also asserts that the real webhook request entry was seen by the watcher and dropped by the filter.
 
 | # | Test | Cases |
 | - | ---- | ----- |
 | 1 | `CabinetContactLedgerTest` | own contact inside the window → one row, `contact.phone_hmac` and `contact.cabinet.result: set`, the listing's number set (WP-84's read path), the window closed; the same `update_id` again → `duplicate`, the interceptor not called twice; no window → no marker, the row as WP-50 stores it; an interceptor that throws → `5xx`, no row, no listing change, no digit in the log; a contact in a group → no interception; after processing the stored payload has no `contact` |
-| 2 | `CabinetContactReplyTest` | `set` → the text, `remove_keyboard` and a `url` button `https://t.me/<bot>?startapp=o_<ULID>`; `not_own`, `not_uz` → the text and the reply keyboard, conversation `OwnerPhone` open; `rejected` with each reason → one text, the button back, no reason in the text; no `owner_verifications` row in any case; a marker with an unknown result → the stale reply of WP-51, nothing stored |
-| 3 | `OwnerPhoneStartTest` | `/start owner_phone` with an open window → welcome, prompt, reply keyboard, conversation; without one → welcome, «Время подтверждения вышло…»; `Отмена` → cancel text, keyboard removed, conversation gone; the prompt open and the window expired, then a contact → «Время подтверждения вышло…», no `owner_verifications` row; another text ends the conversation; the switch off → the welcome only |
+| 2 | `CabinetContactReplyTest` | `set` and `rejected` → text and listing link in one message, or two messages when the reply keyboard is open; `not_own` and `not_uz` reopen the prompt; unknown markers get the stale reply; no `owner_verifications` write |
+| 3 | `OwnerPhoneStartTest` | Open draft or published window → prompt; closed window → app button; contacts after expiry count `no_window`; non-contact messages cancel; commands keep the prompt; switch and allow-list gate both start payloads |
 | 4 | `OwnerNewStartTest` | `/start owner_new` and `/start owner-new` → welcome and the button to the address with `owner=new`; one attribution row `owner_new`; the switch off → welcome only, the attribution row still written |
 | 5 | `MiniAppUrlTest` (extended) | `ownerNew()` with and without a query in the base address; `startApp('o_01J…')` → the `t.me` link; a parameter with a space or over 64 characters → `null`; an empty username → `null` |
 | 6 | `StartPayloadParserTest` (extended) | `owner_new`, `OWNER-NEW`, `owner_phone` → their kinds; `owner_newx` → `Unknown` |
 | 7 | Transcripts | `owner-phone-set`, `owner-phone-not-own`, `owner-phone-not-uz`, `owner-phone-rejected`, `owner-phone-old-client`, `owner-phone-closed`, `owner-new` in ru; `owner-phone-set` and `owner-new` also in uz and en |
 | 8 | WP-56's `OwnerVerifyTest` | still green: a contact outside any window and outside the cabinet prompt verifies as before |
 | 9 | `CabinetContactRaceTest` (`tests/Pgsql`, `make test-pgsql`) | the same contact update posted twice concurrently (`concurrently()` of `tests/Pest.php`) → one row, one acceptance, one reply; two different contacts of one user inside one window concurrently → one number set, the other a no-window contact |
-| 10 | `CabinetContactEdgeTest` | two drafts with open windows → the newest gets the number; a deleted draft → `/owner`; the switch turned off with a window open → the number still set; a contact without `user_id` → `not_own`; inside `/owner`'s conversation with a window open → the cabinet reply, no verification |
+| 10 | `CabinetContactEdgeTest` | Newest window wins; ineligible windows keep `/owner` working with a blank secret; published replacements report denials and limits; strictly refused senders get no number (a blocked one silence, another refused one WP-56's ordinary reply); marker wins over awaited input |
+| 11 | `CabinetContactNoTraceTest` | Ten outcomes, including webhook and SQL failures and a failed queued reply; watcher and persistence checks enforce F6–F8 |
 
 ## Acceptance checklist
 
@@ -398,9 +483,116 @@ for the product owner's approval; the checks below are about behaviour, not abou
 - [ ] The production track confirms: the stored update of a test contact holds no number (a staging row decrypted
       holds `phone_hmac` only), and a scan of `telescope_entries`, the Laravel log and `failed_jobs` on staging after
       the run finds no test number (SEC-REQ-051).
+- [ ] Before the staging cabinet run, the production track samples Telescope and logs for phone author-key prefixes.
 - [ ] Tests of this package and of WP-50 and WP-56 are green; `make ci-backend` is green; the security review is
       recorded in the PR.
 
 ## Handoff
 
-Empty.
+### Names and inherited contracts
+
+- WP-50 exposes `App\Services\Telegram\PhoneHmac::of()` and `normalise()`, with the ledger in
+  `App\Telegram\Updates`. WP-56 S10 changed the contact to `{is_own, phone_hmac}`, as required by M1;
+  `IncomingUpdate::contact()` still returns those two keys and `cabinetContact()` reads the optional marker.
+- WP-56 implements `App\Telegram\Handlers\Owner\ContactMessage` (the "Files" path omits `Owner/`).
+  Its awaited route is `OwnerCancelInput → ContactMessage::verifyIn()`, and its out-of-conversation route is
+  `ContactMessage::handle()`. It also supplies the existing `owner.share_number` and `owner.cancel` labels.
+- WP-84 implements `App\Services\Owner\PhoneWindow::accept(int $senderTelegramId, int $contactUserId,
+  OwnerPhone $phone): ?OwnerListing`, with a masked `OwnerPhone` in place of the design's string.
+  WP-88 added `PhoneWindow::hasOpenWindow()` for the prompt and `acceptWithOutcome()` for the marker.
+  The acceptor uses `OwnerPhoneError`, `OwnerListingStatus`
+  and `OwnerRejectReason` enums. A missing contact id maps to the non-matching id `0` at the adapter boundary.
+- WP-52's `StartPayloadParser`, `StartPayloadKind`, `StartCommand` and `MiniAppUrl` match the named classes.
+  `MiniAppUrlTest` lives under `tests/Feature/Telegram` because it reads application configuration.
+- WP-51's request-contact keyboard is built with `ReplyKeyboard::make()->requestContact(...)`. Bot links use
+  `Brand::botUsername()` over `brand.bot_username`. The existing WP-50 Telescope provider filters already cover
+  the webhook and the configured Bot API host, including failures. WP-88 extends the provider's SQL filter (F6).
+
+### Production track
+
+- Set `AUTHOR_KEY_SECRET` wherever `owner.enabled` is on. A later package may add a boot or `make dev-check` assertion.
+- `cabinet_contact_seconds` is a last-value gauge because `BotMetrics` has no histogram.
+- Before the staging run with the cabinet enabled, sample Telescope and logs for author-key prefixes.
+
+### Open for the lead
+
+- **Published listings.** The earlier draft-only eligibility is superseded by F1. A refused replacement keeps the
+  published number and reports its refusal (F2).
+- **Operator block.** The operator's block action, when it is built, should also close the user's phone windows.
+- **Nine-digit contacts.** The cabinet uses WP-84's rule, which infers `998` for a nine-digit local number (F10).
+  A forwarded or inline-bot contact whose claimed id equals the sender's is treated as unproven ownership.
+- **Reply markup.** F9 keeps the second message for a final result when an owner keyboard was open, and for the
+  closed-window reply. The product owner should approve the text of that second message. The earlier rule
+  “Other input closes the cabinet prompt with the cancellation text before normal dispatch” is superseded by F4.
+  A marked contact still bypasses unrelated awaited input.
+- **Verification.** The PostgreSQL race suite, full CI, review, PR, deploy and Telegram client checklist belong to the
+  lead. This sandbox has no PostgreSQL, Redis or network access, so the Main Mini App link still needs the
+  documentation and client checks on the lead's side. Russian copy and Uzbek/English drafts are HOMI text awaiting
+  product approval. The no-trace test looks for synthetic contact data and recognizable number variants across
+  captured surfaces. The public country prefix in the specified retry copy is shared by all Uzbek numbers.
+
+## As built
+
+**How it was built.** Two rounds by Codex (`gpt-6.2-sol`, `xhigh`), dispatched through `scripts/ai/run.py --role
+complex --write`, at the developer's request: steps 1–8, then a fix round. Before the build the lead wrote decisions
+M1–M7 and the brief.
+
+**Reviews.** Two Claude agents reviewed the build; Codex did not review its own work:
+- `security-reviewer`: no plain-number leak; two medium findings (a blocked sender with an open window, the author key
+  in Telescope queries), one availability finding (the key derived before the window lookup).
+- `executor`, against the specification: six findings.
+
+The lead decided F1–F12 above.
+
+**The lead's own changes on top of Codex:**
+- `config/telescope.php` is as on main. The hard-coded Bot API host was redundant with `isBotApiCall()` and broke
+  `PostHogTelescopeTest`.
+- `UpdateRouter::dispatch()` is as on main, and so is the router's access guard. The fix round had added a silent drop
+  of every contact from a refused sender, which would also have silenced WP-56's `/owner` for users without access.
+  The only router change left is the `input()` rule: a cabinet-marked contact skips an unrelated conversation's
+  awaited input.
+- `PhoneWindow::take()` uses `AccessGate::peek()`, not `decide()`, so the webhook never admits a seat.
+- The locked lookup keeps WP-84's rule: the newest listing with an open window, then the `locked()` and `rejected`
+  checks. The cheap pre-check `hasOpenWindow()` filters only eligible listings.
+- `CabinetContactRaceTest` expects one message (F9). The refused-sender test expects WP-56's ordinary reply.
+
+**Checks (lead, final tree):**
+- `php artisan test --compact`: 9 042 tests, 8 895 passed, 147 skipped.
+- Pgsql: 113 passed, including `CabinetContactRaceTest`.
+- phpstan 0 errors; pint and `npm run check` pass.
+- `openapi:check`: exit 0. The contract is unchanged.
+
+**Lead's mutations** (each restored with `git checkout`). Each one turned tests red:
+
+| Mutation | Red tests |
+|---|---|
+| A duplicate delivery reaches the interceptor | 2 |
+| The marker is ignored on the `handle()` route | 18 |
+| The marker is ignored on the `verifyIn()` route | 1 |
+| The marker is ignored on the `OwnerPhone` route | 1 |
+| The number is written into the ledger marker | 1 |
+| The window pre-check is removed | 4 |
+| The refused-sender check is removed | 4 |
+| A refused replacement is reported as `set` | 2 |
+| The `OwnerPhone` input is unregistered | 11 |
+| The allow-list is ignored | 2 |
+| The author-key query filter is removed | 4 |
+| `isTelegramWebhook` is removed | 10 |
+| `isBotApiCall` is removed | 8 |
+
+**Superseded.** The "Build verification" below is Codex's first-round report: its "excluded sticker case" ran in the
+lead's full suite.
+
+### Build verification
+
+- `php artisan test --compact --exclude-filter='uploads a file sticker' tests/Feature/Bot tests/Feature/Telegram
+  tests/Feature/Owner/PhoneWindowTest.php tests/Feature/Owner/TelescopeRedactionTest.php tests/Unit/Telegram
+  tests/Arch/TelegramArchTest.php` on SQLite in memory: 2,621 passed, 34 skipped, 47,616 assertions. This includes
+  WP-50's unchanged ledger/redactor tests and WP-56's unchanged owner verification and no-trace tests. The
+  excluded sticker-upload case needs to write under `backend/storage`, which this sandbox denies.
+- `vendor/bin/phpstan analyse --memory-limit=2G --no-progress --debug`: zero errors. The usual parallel run
+  could not bind its loopback listener in the sandbox.
+- `vendor/bin/pint --format agent <changed PHP files>`, `php -l tests/Pgsql/CabinetContactRaceTest.php` and
+  `node_modules/.bin/vp fmt --check <10 changed JSON fixtures>`: passed. Pint's `--dirty` mode requires Git.
+- `make test-pgsql` and `make ci-backend`: not run. The race tests require PostgreSQL, and the full CI gate
+  and staging checks belong to step 9.

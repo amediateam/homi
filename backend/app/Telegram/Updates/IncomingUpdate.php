@@ -174,6 +174,18 @@ final class IncomingUpdate
         ];
     }
 
+    /** @return array<array-key, mixed>|null Null only when the ledger stored no cabinet marker. */
+    public function cabinetContact(): ?array
+    {
+        $contact = $this->message()['contact'] ?? null;
+
+        if (! is_array($contact) || ! array_key_exists('cabinet', $contact)) {
+            return null;
+        }
+
+        return is_array($contact['cabinet']) ? $contact['cabinet'] : [];
+    }
+
     /** The text of a message update, or null. */
     public function text(): ?string
     {

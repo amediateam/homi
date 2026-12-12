@@ -27,7 +27,7 @@ final class OwnerPhone implements JsonSerializable, Stringable
         $this->sealed = self::xor($e164);
     }
 
-    /** A stored E.164 value as it comes from the column. */
+    /** An already normalised value from the column or the webhook. Confirmation checks the country and length. */
     public static function stored(#[\SensitiveParameter] string $e164): self
     {
         return new self($e164);

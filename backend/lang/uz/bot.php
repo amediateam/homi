@@ -577,6 +577,22 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         'saved' => 'Saqlab qoʻydim ✅',
     ],
 
+    'owner_phone' => [
+        'set' => '✅ Raqam tasdiqlandi. Eʼlonga qayting va siz bilan qanday bogʻlanishlarini tanlang.',
+        'not_own' => 'Bu boshqa kishining kontakti. Pastdagi tugma orqali oʻz raqamingizni ulashing.',
+        'not_uz' => 'Oʻzbekiston raqami (+998) kerak. Uni pastdagi tugma orqali ulashing.',
+        'rejected' => 'Bu raqamni tasdiqlab boʻlmadi. Keyingi qadam eʼlonda koʻrsatilgan.',
+        'no_window' => 'Tasdiqlash vaqti tugadi. Eʼlonni oching va «Raqamni ulashish» tugmasini yana bosing.',
+        'prompt' => 'Eʼlon uchun raqamni tasdiqlashga pastdagi «📱 Raqamni ulashish» tugmasini bosing.',
+        'cancelled' => 'Mayli, raqamni tasdiqlamaymiz. Ilovada eʼlonga qaytishingiz mumkin.',
+        'back' => '↩️ Eʼlonga qaytish',
+    ],
+
+    'owner_new' => [
+        'body' => 'Kvartirani ilovada ijaraga berishingiz mumkin: eʼlonni toʻldiring, uni uy izlayotganlar koʻradi.',
+        'button' => '🏠 Kvartirani ijaraga berish',
+    ],
+
     'owner' => [
         'intro' => '🏠 Oʻz kvartirangizni ijaraga berasizmi yoki sotasizmi?
 

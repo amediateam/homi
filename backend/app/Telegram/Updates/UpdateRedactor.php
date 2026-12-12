@@ -235,7 +235,7 @@ final readonly class UpdateRedactor
      * @param  array<array-key, mixed>  $node
      * @return array<array-key, mixed>
      */
-    private function redact(array $node, PhoneHmac $phones): array
+    private function redact(#[\SensitiveParameter] array $node, PhoneHmac $phones): array
     {
         $out = [];
         $forwarded = false;
@@ -287,11 +287,11 @@ final readonly class UpdateRedactor
      */
     private function contact(#[\SensitiveParameter] array $contact, PhoneHmac $phones, mixed $fromId): array
     {
-        $phone = is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '';
+        $e164 = PhoneHmac::normalise(is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '');
 
         return [
             'is_own' => is_int($contact['user_id'] ?? null) && is_int($fromId) && $contact['user_id'] === $fromId,
-            'phone_hmac' => PhoneHmac::normalise($phone) === '' ? null : $phones->hash($phone),
+            'phone_hmac' => $e164 === '' ? null : $phones->hashNormalised($e164),
         ];
     }
 

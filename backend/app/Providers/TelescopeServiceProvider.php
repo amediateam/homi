@@ -262,7 +262,8 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * `UpdateProcessingFailed`, which carries a class and a line.) Queries on `radar_hide_rules` and `listing_votes` are
      * dropped too (WP-53 part B, security review F5): their bindings hold author keys (an `author` rule's target, the
      * key of an `agent` vote), which are personal data. So are queries on `owner_verifications` (WP-56, decision L5):
-     * their bindings hold the keyed hash of a user's own number, which is kept in that table only.
+     * their bindings hold the keyed hash of a user's own number, which is kept in that table only. WP-88 also drops
+     * statements for author keys, the phone deny list and advisory locks, which can bind a phone author key.
      */
     private static function isTelegramIdQuery(IncomingEntry $entry): bool
     {
@@ -272,7 +273,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications)(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

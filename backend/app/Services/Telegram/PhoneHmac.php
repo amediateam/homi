@@ -56,6 +56,11 @@ final readonly class PhoneHmac
     /** HMAC-SHA-256 of the normalised number, in lower-case hex. */
     public function hash(#[\SensitiveParameter] string $phone): string
     {
-        return hash_hmac('sha256', self::normalise($phone), $this->pepper);
+        return $this->hashNormalised(self::normalise($phone));
+    }
+
+    public function hashNormalised(#[\SensitiveParameter] string $e164): string
+    {
+        return hash_hmac('sha256', $e164, $this->pepper);
     }
 }

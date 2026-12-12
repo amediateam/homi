@@ -1,0 +1,29 @@
+{
+    "name": "owner-phone-rejected",
+    "covers": {
+        "handlers": ["BOT-086"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app",
+        "owner_phone_window": "denied"
+    },
+    "steps": [
+        {
+            "in": {
+                "send_contact": "+998000000081"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner_phone.rejected",
+                    "keyboard": [["bot.owner_phone.back"]]
+                }
+            ]
+        }
+    ]
+}
