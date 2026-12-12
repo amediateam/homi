@@ -82,6 +82,45 @@ Out:
   window has closed is refused, not taken by `/owner`; the button back to the draft is a `startapp` link, not a
   `web_app` button; Telescope records neither the webhook request nor the Bot API calls ("Observability").
 
+### Decided by the lead before the build (2026-12-12, after WP-56)
+
+WP-56 (#209) was merged after this specification was written, and its review round changed the contact path. These
+decisions reconcile the two. They win over older lines of this specification.
+
+- **M1. The stored contact is `{is_own, phone_hmac}`** (WP-56 S10). It is never `{user_id, phone_hmac}`: no third
+  party's Telegram id is stored.
+  - The cabinet marker is added beside these keys: `message.contact = {"is_own": true, "phone_hmac": "…", "cabinet":
+    {…}}`.
+  - The interceptor still receives `contact.user_id` from the update in memory, before redaction.
+  - The JSON sample above and step 2 of "The seam in the ledger" are read with this shape.
+- **M2. Without a marker, WP-56 as built decides, not "WP-56 as specified".**
+  - An own contact is verified only while the `Owner` conversation awaits one (`ContactMessage::verifyIn()`, S6).
+  - Outside that conversation, an own contact opens `/owner` (the intro) and stores nothing.
+  - Another person's contact gets `owner.not_own_contact`.
+  - A contact that is forwarded or sent `via_bot` is refused (S17).
+- **M3. The marker wins on every route a contact can take.** A contact arrives through `message(Contact)` →
+  `ContactMessage::handle()`. When the `Owner` conversation awaits one, it arrives through that conversation's input
+  handler → `verifyIn()`. Both routes check `contact.cabinet` first, in one shared method:
+  - with a marker → `CabinetContactReply`, with no `owner_verifications` write;
+  - the `Owner` or `OwnerPhone` conversation ends.
+
+  Tests cover both routes, including an open `Owner` conversation and an open window together.
+- **M4. `Отмена`.**
+  - While `OwnerPhone` awaits input, its own cancel handler answers, because an awaited input wins (WP-51).
+  - With no conversation, WP-56's R1 rule answers: TXT-BOT-077 with `remove_keyboard`. This is accepted, though its
+    text names `/owner`, not the listing.
+- **M5. No new user from a stray press** (WP-56 S13). The `startapp` button back to the draft is a URL button, so no
+  callback is involved. `/start owner_phone` and `/start owner_new` are commands and may create a user, as `/start`
+  does.
+- **M6. The block is not bypassed.** `owner_phone` and `owner_new` are not `blockFree`: a blocked user gets nothing,
+  and only `/privacy` and `pv` pass a block (WP-56 S2).
+- **M7. No trace of the number.** Extend WP-56's no-trace pattern (`tests/Support/NoTrace.php`,
+  `OwnerContactNoTraceTest`) to a cabinet contact.
+  - The number, in every form, may appear only in the owner listing's phone column (WP-84, DEC-72).
+  - It must not appear in the ledger (snapshot before and after processing, including a failed update), in the logs,
+    caches, queue payloads, `failed_jobs`, Telescope entries or any other table.
+  - The contact's names and the third party's Telegram id must not appear anywhere either.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
