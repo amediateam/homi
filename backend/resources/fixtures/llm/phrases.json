@@ -6,134 +6,432 @@
             "id": "ru-01",
             "locale": "ru",
             "text": "двушка в Юнусабаде до 600$",
-            "model_output": {"types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": 600, "price_currency": "USD"},
-            "expected": {"filters": {"deal": "rent_long", "types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": 600}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "rooms_min": 2,
+                "rooms_max": 2,
+                "city": "tashkent",
+                "districts": ["yunusobod"],
+                "price_max": 600,
+                "price_currency": "USD"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "rooms_min": 2,
+                    "rooms_max": 2,
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "price_max": 600
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "ru-02",
             "locale": "ru",
             "text": "купить дом в Самарканде",
-            "model_output": {"deal": "sale", "types": ["house"], "unknown_places": ["Самарканд"]},
-            "expected": {"filters": {"deal": "sale", "types": ["house"], "city": "tashkent", "districts": [], "zones": []}, "deal_defaulted": false, "unknown_places": ["Самарканд"], "understood": true}
+            "model_output": {
+                "deal": "sale",
+                "types": ["house"],
+                "unknown_places": ["Самарканд"]
+            },
+            "expected": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["house"],
+                    "city": "tashkent",
+                    "districts": [],
+                    "zones": []
+                },
+                "deal_defaulted": false,
+                "unknown_places": ["Самарканд"],
+                "understood": true
+            }
         },
         {
             "id": "ru-03",
             "locale": "ru",
             "text": "привет",
             "model_output": {},
-            "expected": {"filters": {}, "deal_defaulted": false, "unknown_places": [], "understood": false}
+            "expected": {
+                "filters": {},
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": false
+            }
         },
         {
             "id": "ru-04",
             "locale": "ru",
             "text": "сниму квартиру посуточно в Чиланзаре",
-            "model_output": {"deal": "rent_daily", "types": ["apartment"], "city": "tashkent", "districts": ["chilonzor"]},
-            "expected": {"filters": {"deal": "rent_daily", "types": ["apartment"], "city": "tashkent", "districts": ["chilonzor"]}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "rent_daily",
+                "types": ["apartment"],
+                "city": "tashkent",
+                "districts": ["chilonzor"]
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_daily",
+                    "types": ["apartment"],
+                    "city": "tashkent",
+                    "districts": ["chilonzor"]
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "ru-05",
             "locale": "ru",
             "text": "трёшка в центре Ташкента без риелторов до 900 долларов",
-            "model_output": {"types": ["apartment"], "rooms_min": 3, "rooms_max": 3, "city": "tashkent", "zones": ["center"], "owner": "no_agents", "price_max": 900, "price_currency": "USD"},
-            "expected": {"filters": {"deal": "rent_long", "rooms_min": 3, "rooms_max": 3, "city": "tashkent", "zones": ["center"], "owner": "no_agents", "price_max": 900}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "rooms_min": 3,
+                "rooms_max": 3,
+                "city": "tashkent",
+                "zones": ["center"],
+                "owner": "no_agents",
+                "price_max": 900,
+                "price_currency": "USD"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "rooms_min": 3,
+                    "rooms_max": 3,
+                    "city": "tashkent",
+                    "zones": ["center"],
+                    "owner": "no_agents",
+                    "price_max": 900
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "ru-06",
             "locale": "ru",
             "text": "комната для девушки рядом с метро, можно с котом",
-            "model_output": {"types": ["room"], "tenant": "women", "near_metro": true, "pets": true},
-            "expected": {"filters": {"deal": "rent_long", "types": ["room"], "city": "tashkent", "tenant": "women", "near_metro": true, "pets": true}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["room"],
+                "tenant": "women",
+                "near_metro": true,
+                "pets": true
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["room"],
+                    "city": "tashkent",
+                    "tenant": "women",
+                    "near_metro": true,
+                    "pets": true
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "ru-07",
             "locale": "ru",
             "text": "1-комнатная до 400$ в Сергели для семьи",
-            "model_output": {"types": ["apartment"], "rooms_min": 1, "rooms_max": 1, "city": "tashkent", "districts": ["sergeli"], "price_max": 400, "price_currency": "USD", "tenant": "family"},
-            "expected": {"filters": {"deal": "rent_long", "rooms_min": 1, "rooms_max": 1, "city": "tashkent", "districts": ["sergeli"], "price_max": 400, "tenant": "family"}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "rooms_min": 1,
+                "rooms_max": 1,
+                "city": "tashkent",
+                "districts": ["sergeli"],
+                "price_max": 400,
+                "price_currency": "USD",
+                "tenant": "family"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "rooms_min": 1,
+                    "rooms_max": 1,
+                    "city": "tashkent",
+                    "districts": ["sergeli"],
+                    "price_max": 400,
+                    "tenant": "family"
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "ru-08",
             "locale": "ru",
             "text": "квартира в Юнусабаде дешевле рынка",
-            "model_output": {"types": ["apartment"], "city": "tashkent", "districts": ["yunusobod"], "below_median": true},
-            "expected": {"filters": {"deal": "rent_long", "types": ["apartment"], "city": "tashkent", "districts": ["yunusobod"], "below_median": true}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "city": "tashkent",
+                "districts": ["yunusobod"],
+                "below_median": true
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "below_median": true
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "ru-09",
             "locale": "ru",
             "text": "двушка в Юнусабаде, звоните +998 00 765 43 21 или @homi_test_user",
-            "model_output": {"types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"]},
-            "expected": {"filters": {"deal": "rent_long", "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": null}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "rooms_min": 2,
+                "rooms_max": 2,
+                "city": "tashkent",
+                "districts": ["yunusobod"]
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "rooms_min": 2,
+                    "rooms_max": 2,
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "price_max": null
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "uz-01",
             "locale": "uz",
             "text": "Yunusobodda 2 xonali kvartira ijaraga, 500 dollargacha",
-            "model_output": {"deal": "rent_long", "types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": 500, "price_currency": "USD"},
-            "expected": {"filters": {"deal": "rent_long", "types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": 500}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "rent_long",
+                "types": ["apartment"],
+                "rooms_min": 2,
+                "rooms_max": 2,
+                "city": "tashkent",
+                "districts": ["yunusobod"],
+                "price_max": 500,
+                "price_currency": "USD"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "rooms_min": 2,
+                    "rooms_max": 2,
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "price_max": 500
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "uz-02",
             "locale": "uz",
             "text": "Chilonzordan hovli uy sotib olaman",
-            "model_output": {"deal": "sale", "types": ["house"], "city": "tashkent", "districts": ["chilonzor"]},
-            "expected": {"filters": {"deal": "sale", "types": ["house"], "city": "tashkent", "districts": ["chilonzor"]}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "sale",
+                "types": ["house"],
+                "city": "tashkent",
+                "districts": ["chilonzor"]
+            },
+            "expected": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["house"],
+                    "city": "tashkent",
+                    "districts": ["chilonzor"]
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "uz-03",
             "locale": "uz",
             "text": "Samarqandda kvartira kerak",
-            "model_output": {"types": ["apartment"], "unknown_places": ["Samarqand"]},
-            "expected": {"filters": {"deal": "rent_long", "types": ["apartment"], "city": "tashkent", "districts": []}, "deal_defaulted": true, "unknown_places": ["Samarqand"], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "unknown_places": ["Samarqand"]
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "city": "tashkent",
+                    "districts": []
+                },
+                "deal_defaulted": true,
+                "unknown_places": ["Samarqand"],
+                "understood": true
+            }
         },
         {
             "id": "uz-cyrl-01",
             "locale": "uz",
             "text": "Юнусободда 3 хонали квартира ижарага, риелторсиз",
-            "model_output": {"deal": "rent_long", "types": ["apartment"], "rooms_min": 3, "rooms_max": 3, "city": "tashkent", "districts": ["yunusobod"], "owner": "no_agents"},
-            "expected": {"filters": {"deal": "rent_long", "types": ["apartment"], "rooms_min": 3, "rooms_max": 3, "city": "tashkent", "districts": ["yunusobod"], "owner": "no_agents"}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "rent_long",
+                "types": ["apartment"],
+                "rooms_min": 3,
+                "rooms_max": 3,
+                "city": "tashkent",
+                "districts": ["yunusobod"],
+                "owner": "no_agents"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "rooms_min": 3,
+                    "rooms_max": 3,
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "owner": "no_agents"
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "uz-cyrl-02",
             "locale": "uz",
             "text": "Чирчиқда ҳовли уй сотиб олмоқчиман",
-            "model_output": {"deal": "sale", "types": ["house"], "city": "tashkent_region", "districts": ["chirchiq"]},
-            "expected": {"filters": {"deal": "sale", "types": ["house"], "city": "tashkent_region", "districts": ["chirchiq"]}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "sale",
+                "types": ["house"],
+                "city": "tashkent_region",
+                "districts": ["chirchiq"]
+            },
+            "expected": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["house"],
+                    "city": "tashkent_region",
+                    "districts": ["chirchiq"]
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "uz-cyrl-03",
             "locale": "uz",
             "text": "салом",
             "model_output": {},
-            "expected": {"filters": {}, "deal_defaulted": false, "unknown_places": [], "understood": false}
+            "expected": {
+                "filters": {},
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": false
+            }
         },
         {
             "id": "en-01",
             "locale": "en",
             "text": "2-room flat in Yunusabad under $650",
-            "model_output": {"types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": 650, "price_currency": "USD"},
-            "expected": {"filters": {"deal": "rent_long", "types": ["apartment"], "rooms_min": 2, "rooms_max": 2, "city": "tashkent", "districts": ["yunusobod"], "price_max": 650}, "deal_defaulted": true, "unknown_places": [], "understood": true}
+            "model_output": {
+                "types": ["apartment"],
+                "rooms_min": 2,
+                "rooms_max": 2,
+                "city": "tashkent",
+                "districts": ["yunusobod"],
+                "price_max": 650,
+                "price_currency": "USD"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "rooms_min": 2,
+                    "rooms_max": 2,
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "price_max": 650
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "en-02",
             "locale": "en",
             "text": "house for sale in Andijan, owners only",
-            "model_output": {"deal": "sale", "types": ["house"], "city": "andijan", "owner": "owners"},
-            "expected": {"filters": {"deal": "sale", "types": ["house"], "city": "andijan", "owner": "owners"}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "sale",
+                "types": ["house"],
+                "city": "andijan",
+                "owner": "owners"
+            },
+            "expected": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["house"],
+                    "city": "andijan",
+                    "owner": "owners"
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "en-03",
             "locale": "en",
             "text": "daily rent near the metro in Mirzo Ulugbek",
-            "model_output": {"deal": "rent_daily", "city": "tashkent", "districts": ["mirzo_ulugbek"], "near_metro": true},
-            "expected": {"filters": {"deal": "rent_daily", "city": "tashkent", "districts": ["mirzo_ulugbek"], "near_metro": true}, "deal_defaulted": false, "unknown_places": [], "understood": true}
+            "model_output": {
+                "deal": "rent_daily",
+                "city": "tashkent",
+                "districts": ["mirzo_ulugbek"],
+                "near_metro": true
+            },
+            "expected": {
+                "filters": {
+                    "deal": "rent_daily",
+                    "city": "tashkent",
+                    "districts": ["mirzo_ulugbek"],
+                    "near_metro": true
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
         },
         {
             "id": "en-04",
             "locale": "en",
             "text": "hello there",
             "model_output": {},
-            "expected": {"filters": {}, "deal_defaulted": false, "unknown_places": [], "understood": false}
+            "expected": {
+                "filters": {},
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": false
+            }
         }
     ]
 }
