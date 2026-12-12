@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12 (WP-55 part B merged as #206 `1ff305a` with Horizon `supervisor-llm` #203 `819f92a` and the `AI_*` keys #204 `81eeade`; ADR-0022 agents read HOMI's own local `.env` #205 `8d2746e`; the local database moved to `homi` on 127.0.0.1) — before: 2026-12-10 (WP-55 part A merged as #198 `cacef0e`; WP-65 merged as #200 `899ab9a`; intake of legacy `index-BUU2_cHg` #196 `c0e0bbc` with DEC-129 … DEC-134 and WP-65; the developer's two local dependency updates #194 `09f0ab0` and #197 `ca19516` — Laravel 13.46; the local homi_db migrated except PostGIS, KI-76) — before: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-12 evening (WP-56 merged as #209 `9a3d2cf` with the env key `BRAND_LLM_VENDOR` #208 `932b00d`; WP-88 in progress, not merged) — before: 2026-12-12 (WP-55 part B merged as #206 `1ff305a` with Horizon `supervisor-llm` #203 `819f92a` and the `AI_*` keys #204 `81eeade`; ADR-0022 agents read HOMI's own local `.env` #205 `8d2746e`; the local database moved to `homi` on 127.0.0.1) — before: 2026-12-10 (WP-55 part A merged as #198 `cacef0e`; WP-65 merged as #200 `899ab9a`; intake of legacy `index-BUU2_cHg` #196 `c0e0bbc` with DEC-129 … DEC-134 and WP-65; the developer's two local dependency updates #194 `09f0ab0` and #197 `ca19516` — Laravel 13.46; the local homi_db migrated except PostGIS, KI-76) — before: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -341,6 +341,16 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   `llm:benchmark` over `resources/fixtures/llm/phrases.json`. No provider configured anywhere → TXT-BOT-043; radars
   off → «скоро». `bot.limits.queries_per_day` 40, `bot.voice.max_bytes` 393 216. **Checks:** `ci` and `e2e` pass on
   `ae9494d5`; locally 8 753 tests (8 617 passed, 136 skipped), Pgsql 111, phpstan 0, `openapi:check` exit 0.
+- **WP-56 (#209 `9a3d2cf`, 2026-12-12; migrations `user_settings.service_news` and `owner_verifications`; env key
+  `BRAND_LLM_VENDOR` #208; not deployed):** the bot's `/settings` (one panel, saved on every press, the language view,
+  the bot-only `service_news` — not in `/api/v1/settings`), `/owner` (verification by the sender's own contact only
+  inside the `Owner` conversation; only `PhoneHmac`, `verified_at` and `consent_version` kept; status and removal),
+  `/privacy` (ru/uz/en draft pending WP-70; every promise tied to a mechanism in `PrivacyPromisesTest`, 13 rows; the
+  language-model, analytics and erasure sentences follow the configuration) and «Удалить мои данные» (confirmation,
+  then `ErasureService`, whose new `BotUserState` step resets the bot's own state for every erasure source).
+  `/privacy` and `pv` pass an operator's block (`blockFree`); a block survives an erasure (DEC-116). The stored
+  contact is `{is_own, phone_hmac}`; a press from an unknown Telegram id creates no user. **Checks:** `ci` and `e2e`
+  pass; locally 8 952 tests (8 807 passed, 145 skipped), Pgsql 111, phpstan 0, `openapi:check` exit 0.
 - **WP-65 (#200 `899ab9a`, 2026-12-10; no migration, no env key; not deployed):** the catch-up with legacy
   `index-BUU2_cHg` — before a radar of 15 or more listings a day (`features/radars/noisy.ts`) the new-radar sheet shows
   the step «Уточним радар» once per opening (`NarrowStep`, `useNarrowStep`; `step=narrow` in the address, removed in
