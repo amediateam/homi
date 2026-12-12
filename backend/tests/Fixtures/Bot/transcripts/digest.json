@@ -1,0 +1,64 @@
+{
+    "name": "digest",
+    "covers": {
+        "handlers": ["BOT-082"],
+        "buttons": [],
+        "texts": ["TXT-BOT-087"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "plan_radar_delivery": [
+                    "digest",
+                    [100001],
+                    "18:55:00",
+                    {
+                        "digest_hours": [19]
+                    }
+                ]
+            }
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            }
+        },
+        {
+            "in": {
+                "wait": 5
+            }
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text_contains": [
+                        "bot.card.demo_marker",
+                        [
+                            "bot.digest.header",
+                            {
+                                "n": 1
+                            }
+                        ]
+                    ],
+                    "keyboard": [["1"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            }
+        }
+    ]
+}

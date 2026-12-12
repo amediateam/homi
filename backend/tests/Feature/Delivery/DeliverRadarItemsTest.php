@@ -345,21 +345,15 @@ it('starts no send after 30 s of its run and runs again a second later for the r
     Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 1);
 });
 
-it('puts at most 50 items in one digest; the rest of the slot leave in the next run, a second later', function (): void {
-    $rows = array_map(fn (int $n): RadarOutboxItem => deliveryRow($this->radar, 100000 + $n, CarbonImmutable::parse('2026-11-26 20:00:00')->addSeconds($n)->toDateTimeString(), [
-        'kind' => OutboxKind::QuietHold, 'release_at' => '2026-11-27 04:00:00',
-    ]), range(1, 51));
+it('hands a large slot to the sender whole so overflow cannot produce a second digest', function (): void {
+    $rows = heldRows($this->radar, range(100001, 100051), '2026-11-27 04:00:00');
 
     deliverRadarItems($this->user->id);
-
-    expect($this->sender->sent())->toBe([['digest', $this->user->id, array_slice(rowIds($rows), 0, 50)]])
-        ->and($rows[50]->fresh()?->claimed_at)->toBeNull()
-        ->and($rows[50]->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 04:00:00');
-    Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 1);
-
     deliverRadarItems($this->user->id);
 
-    expect($this->sender->sent()[1] ?? null)->toBe(['digest', $this->user->id, [$rows[50]->id]]);
+    expect($this->sender->sent())->toBe([['digest', $this->user->id, rowIds($rows)]])
+        ->and($rows[50]->fresh()?->sent_at)->not->toBeNull();
+    Queue::assertNothingPushed();
 });
 
 it('reads the send budget of a run from delivery.sends_per_run', function (): void {
@@ -370,17 +364,6 @@ it('reads the send budget of a run from delivery.sends_per_run', function (): vo
 
     expect($this->sender->sent())->toBe([['card', $this->user->id, [$rows[0]->id]], ['card', $this->user->id, [$rows[1]->id]]])
         ->and($rows[2]->fresh()?->claimed_at)->toBeNull();
-    Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 1);
-});
-
-it('reads the most items of one digest from delivery.digest_max_items', function (): void {
-    config(['delivery.digest_max_items' => 3]);
-    $rows = heldRows($this->radar, [100001, 100002, 100003, 100004], '2026-11-27 04:00:00');
-
-    deliverRadarItems($this->user->id);
-
-    expect($this->sender->sent())->toBe([['digest', $this->user->id, array_slice(rowIds($rows), 0, 3)]])
-        ->and($rows[3]->fresh()?->claimed_at)->toBeNull();
     Queue::assertPushed(DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->delay === 1);
 });
 
@@ -442,7 +425,7 @@ it('ends its run without a failed job and runs again 5 s later when a claim wait
         ->and($card->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 04:59:00')
         ->and(RadarDelivery::query()->count())->toBe(0);
     Queue::assertPushedOn('notifications', DeliverRadarItems::class, fn (DeliverRadarItems $job): bool => $job->userId === $this->user->id && $job->delay === 5);
-    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['user' => $this->user->id, 'item' => $rows[1]->id]);
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['count' => 1, 'reason' => 'claim_lock_timeout']);
 });
 
 it('sends nothing and runs again 5 s later while another run of the user holds the user\'s delivery lock', function (): void {

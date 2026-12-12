@@ -1,0 +1,237 @@
+<?php
+
+namespace App\Services\Delivery;
+
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Client\TelegramBotIdentity;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+final readonly class TelegramPacer
+{
+    private const int SECOND_MS = 1000;
+
+    private const int FAILURE_WINDOW_SECONDS = 60;
+
+    private const int LOCK_SECONDS = 5;
+
+    private const int PROBE_SECONDS = 60;
+
+    public function __construct(
+        private TelegramBotIdentity $bot,
+        private DeliveryPause $pause,
+        private BotMetrics $metrics,
+        private RateLimiter $limiter,
+    ) {}
+
+    public function reserve(int $chatId): PaceDecision
+    {
+        $botId = $this->bot->id();
+        $lock = Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS);
+        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $chatId));
+
+        if (! $decision instanceof PaceDecision) {
+            $decision = PaceDecision::defer(1, 'busy');
+        }
+
+        if ($decision->cause !== null) {
+            $this->metrics->increment('telegram_send_deferred_total', ['cause' => $decision->cause]);
+        }
+
+        return $decision;
+    }
+
+    /** Admit against a rolling second so the wall-clock boundary cannot double the rate. */
+    private function reserveLocked(int $botId, int $chatId): PaceDecision
+    {
+        if ($this->pause->isOn()) {
+            return PaceDecision::defer(60, 'paused');
+        }
+
+        $now = now()->getTimestampMs();
+        $until = max(
+            (int) Cache::get("tg:pause_until:{$botId}", 0),
+            (int) Cache::get("tg:pause_until:{$botId}:contention", 0),
+        );
+
+        if ($until > $now) {
+            return PaceDecision::defer(self::secondsUntil($until, $now), 'retry_after');
+        }
+
+        $breaker = $this->breaker($botId);
+        $until = max($breaker['openUntil'], $breaker['probeUntil']);
+
+        if ($until > $now) {
+            return PaceDecision::defer(self::secondsUntil($until, $now), 'breaker');
+        }
+
+        $contended = $this->limiter->attempts("tg:breaker:{$botId}:contended");
+
+        if ($breaker['openUntil'] === 0 && $contended > 0) {
+            $failures = $contended + count($this->recent("tg:breaker:{$botId}:failures", $now - self::FAILURE_WINDOW_SECONDS * self::SECOND_MS));
+
+            if ($failures >= $this->threshold()) {
+                $this->open($botId, $now);
+                $this->logOpening($failures);
+
+                return PaceDecision::defer($this->openSeconds(), 'breaker');
+            }
+        }
+
+        $chat = "tg:pace:chat:{$botId}:{$chatId}";
+
+        if (Config::integer('telegram.pacing.per_chat_per_second') < 1 || (int) Cache::get($chat, 0) > $now) {
+            return PaceDecision::defer(1, 'chat');
+        }
+
+        $global = "tg:pace:global:{$botId}";
+        $recent = $this->recent($global, $now - self::SECOND_MS);
+        $limit = Config::integer('telegram.pacing.global_per_second');
+        $maxDelay = max(1, Config::integer('telegram.pacing.max_release_seconds'));
+
+        if ($limit < 1) {
+            return PaceDecision::defer($maxDelay, 'global');
+        }
+
+        if (count($recent) >= $limit) {
+            $waiting = $this->limiter->hit("tg:pace:waiting:{$botId}", $maxDelay);
+
+            return PaceDecision::defer(min($maxDelay, (int) ceil($waiting / $limit)), 'global');
+        }
+
+        $probe = null;
+
+        if ($breaker['openUntil'] > 0) {
+            $probe = (string) Str::uuid();
+            $breaker['probe'] = $probe;
+            $breaker['probeUntil'] = $now + self::PROBE_SECONDS * self::SECOND_MS;
+            $this->saveBreaker($botId, $breaker);
+        }
+
+        if (! Cache::put($global, [...$recent, $now], 2) || ! Cache::put($chat, $now + self::SECOND_MS, 2)) {
+            return PaceDecision::defer(1, 'busy');
+        }
+
+        return PaceDecision::allow($probe);
+    }
+
+    public function succeeded(PaceDecision $decision): void
+    {
+        if ($decision->probe === null) {
+            return;
+        }
+
+        $botId = $this->bot->id();
+        Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS)->get(function () use ($botId, $decision): void {
+            if ($this->breaker($botId)['probe'] === $decision->probe) {
+                Cache::forget("tg:breaker:{$botId}");
+                Cache::forget("tg:breaker:{$botId}:failures");
+                $this->limiter->clear("tg:breaker:{$botId}:contended");
+            }
+        });
+    }
+
+    public function recordFailure(?int $retryAfter = null, ?PaceDecision $decision = null): void
+    {
+        $botId = $this->bot->id();
+        $lock = Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS);
+        $opened = $lock->get(fn (): int => $this->failureLocked($botId, $retryAfter, $decision));
+
+        if ($opened === false) {
+            if ($retryAfter !== null) {
+                // A contended lock must not lose a 429 or overwrite another worker's longer pause.
+                Cache::put("tg:pause_until:{$botId}:contention", now()->getTimestampMs() + 3600 * self::SECOND_MS, 3601);
+            }
+
+            $this->limiter->hit("tg:breaker:{$botId}:contended", self::FAILURE_WINDOW_SECONDS);
+        }
+
+        if (is_int($opened) && $opened > 0) {
+            $this->logOpening($opened);
+        }
+    }
+
+    private function failureLocked(int $botId, ?int $retryAfter, ?PaceDecision $decision): int
+    {
+        $now = now()->getTimestampMs();
+        $pauseKey = "tg:pause_until:{$botId}";
+
+        if ($retryAfter !== null && $now + $retryAfter * self::SECOND_MS > (int) Cache::get($pauseKey, 0)) {
+            Cache::put($pauseKey, $now + $retryAfter * self::SECOND_MS, $retryAfter + 1);
+        }
+
+        $breaker = $this->breaker($botId);
+        $probeFailed = $decision?->probe !== null && $breaker['probe'] === $decision->probe;
+
+        if ($breaker['openUntil'] > $now || ($breaker['openUntil'] > 0 && ! $probeFailed)) {
+            return 0;
+        }
+
+        $failureKey = "tg:breaker:{$botId}:failures";
+        $failures = [...$this->recent($failureKey, $now - self::FAILURE_WINDOW_SECONDS * self::SECOND_MS), $now];
+        Cache::put($failureKey, $failures, self::FAILURE_WINDOW_SECONDS + 1);
+        $count = count($failures) + $this->limiter->attempts("tg:breaker:{$botId}:contended");
+
+        if (! $probeFailed && $count < $this->threshold()) {
+            return 0;
+        }
+
+        $this->open($botId, $now);
+
+        return $count;
+    }
+
+    private function open(int $botId, int $now): void
+    {
+        $this->saveBreaker($botId, [
+            'openUntil' => $now + $this->openSeconds() * self::SECOND_MS,
+            'probeUntil' => 0,
+            'probe' => null,
+        ]);
+    }
+
+    private function logOpening(int $count): void
+    {
+        Log::warning('telegram.breaker.open', ['reason' => 'failure_threshold', 'count' => $count]);
+        $this->metrics->increment('telegram_breaker_open_total');
+    }
+
+    private function threshold(): int
+    {
+        return max(1, Config::integer('telegram.pacing.breaker_threshold'));
+    }
+
+    /** @return array{openUntil: int, probeUntil: int, probe: string|null} */
+    private function breaker(int $botId): array
+    {
+        return Cache::get("tg:breaker:{$botId}", ['openUntil' => 0, 'probeUntil' => 0, 'probe' => null]);
+    }
+
+    /** @param array{openUntil: int, probeUntil: int, probe: string|null} $breaker */
+    private function saveBreaker(int $botId, array $breaker): void
+    {
+        Cache::put("tg:breaker:{$botId}", $breaker, $this->openSeconds() + self::PROBE_SECONDS + 1);
+    }
+
+    /** @return list<int> */
+    private function recent(string $key, int $after): array
+    {
+        /** @var list<int> $timestamps */
+        $timestamps = Cache::get($key, []);
+
+        return array_values(array_filter($timestamps, static fn (int $time): bool => $time > $after));
+    }
+
+    private function openSeconds(): int
+    {
+        return max(1, Config::integer('telegram.pacing.breaker_open_seconds'));
+    }
+
+    private static function secondsUntil(int $until, int $now): int
+    {
+        return (int) ceil(($until - $now) / self::SECOND_MS);
+    }
+}

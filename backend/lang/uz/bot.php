@@ -662,7 +662,9 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
         // spec — Q-BOT-003
         'header_morning' => '📬 Ertalabki toʻplam: :n — tunda chiqqanlarning hammasi',
         // spec — Q-BOT-003
-        'row' => ':i. :title · :time',
+        'row' => ':i. :title · :channel · :time',
+        // spec — Q-BOT-003
+        'row_no_channel' => ':i. :title · :time',
         // spec — Q-BOT-003
         'more' => 'Yana :n ta — ilovada.',
     ],

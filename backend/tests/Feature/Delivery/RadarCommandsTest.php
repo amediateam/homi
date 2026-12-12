@@ -10,8 +10,10 @@ use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\Contracts\RadarOutbox;
+use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\FilterSetRegistry;
+use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\RadarMatcher;
 use App\Services\Listings\ListingPointer;
@@ -83,6 +85,7 @@ it('compares with the database clock, not the worker\'s', function (string $work
 ]);
 
 it('releases nothing while no sender is bound', function (): void {
+    app()->instance(RadarSender::class, new NullRadarSender);
     releaseRow(User::factory()->create(), ['release_at' => '2020-01-01 00:00:00']);
 
     $this->artisan('radar:release')
@@ -353,6 +356,8 @@ it('prints the counts of the filter sets and the outbox', function (): void {
     $row(100006, ['sending_at' => '2026-11-29 09:40:00', 'failed_at' => '2026-11-29 09:45:00', 'fail_reason' => 'unknown_outcome']);
     $row(100007, ['sending_at' => '2026-11-29 02:00:00', 'failed_at' => '2026-11-29 02:05:00', 'fail_reason' => 'unknown_outcome']);
     $row(100008, ['sending_at' => '2026-11-27 02:00:00', 'failed_at' => '2026-11-27 02:05:00', 'fail_reason' => 'unknown_outcome']);
+
+    app()->instance(RadarSender::class, new NullRadarSender);
 
     $this->artisan('radar:status')
         ->expectsOutputToContain('Radar matching is off')

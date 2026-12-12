@@ -683,7 +683,9 @@ return [
         // spec — Q-BOT-003
         'header_morning' => '📬 Утренняя подборка: :n — всё, что появилось за ночь',
         // spec — Q-BOT-003
-        'row' => ':i. :title · :time',
+        'row' => ':i. :title · :channel · :time',
+        // spec — Q-BOT-003
+        'row_no_channel' => ':i. :title · :time',
         // spec — Q-BOT-003
         'more' => 'И ещё :n — в приложении.',
     ],

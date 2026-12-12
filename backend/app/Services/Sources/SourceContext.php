@@ -27,6 +27,7 @@ final readonly class SourceContext
         public ?User $user = null,
         public ?string $scenario = null,
         public bool $foreground = false,
+        public bool $noWait = false,
     ) {
         if (! in_array($locale, self::LOCALES, true)) {
             throw new InvalidArgumentException("Unsupported locale \"{$locale}\".");
@@ -63,9 +64,9 @@ final readonly class SourceContext
     }
 
     /** Context of a queued job or the bot: no user, no scenario. */
-    public static function system(string $locale = 'ru'): self
+    public static function system(string $locale = 'ru', bool $noWait = false): self
     {
-        return new self($locale, 'USD');
+        return new self($locale, 'USD', noWait: $noWait);
     }
 
     /**

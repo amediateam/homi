@@ -19,13 +19,16 @@
 | - `sends_per_run`: the most sends (one card or one digest each) one run of the delivery job makes; with more due it
 |   dispatches itself again a second later, as it does once a run is 30 s old, so a run stays inside its timeout as a
 |   rule.
-| - `digest_max_items`: the most items of one digest; the rest of its slot stay due and leave with the next run.
+| - `digest_max_rows`: the most rows shown in one message. The job settles the whole release slot.
 | - `claim_lock_timeout_ms`: on PostgreSQL, how long a claim's transaction waits for a lock (`lock_timeout`) — a row, a
 |   radar, the user's key — before it gives up: the claim rolls back, the send's claims are given back and the run ends
 |   and runs again a few seconds later, so a blocked claim never outlives `claim_timeout` (DEC-114).
 */
 
 return [
+    'max_age_hours' => 36,
+    'show_radar_title' => false,
+    'digest_max_rows' => 30,
     'default_digest_hours' => [9],
     'instant_cap_per_radar_per_hour' => null,
     'claim_timeout' => 300,
@@ -33,6 +36,5 @@ return [
     'max_attempts' => 5,
     'outbox_retention_days' => 30,
     'sends_per_run' => 20,
-    'digest_max_items' => 50,
     'claim_lock_timeout_ms' => 10000,
 ];

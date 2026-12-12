@@ -30,8 +30,8 @@ use App\Services\Delivery\DatabaseRadarOutbox;
 use App\Services\Delivery\DeliveryEligibility;
 use App\Services\Delivery\DeliveryLedger;
 use App\Services\Delivery\DeliveryPlanner;
-use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
+use App\Services\Delivery\TelegramRadarSender;
 use App\Services\Listings\ListingPointer;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Legacy\LegacyListingSource;
@@ -144,9 +144,9 @@ function makeIneligible(string $case, User $user, Radar $radar, RadarOutboxItem 
     throw new LogicException("Unknown case {$case}.");
 }
 
-it('is the database outbox, with no sender bound before WP-57', function (): void {
+it('is the database outbox, with the paced sender bound', function (): void {
     expect(app(RadarOutbox::class))->toBeInstanceOf(DatabaseRadarOutbox::class)
-        ->and(app(RadarSender::class))->toBeInstanceOf(NullRadarSender::class);
+        ->and(app(RadarSender::class))->toBeInstanceOf(TelegramRadarSender::class);
 });
 
 it('rebuilds the item the sender sees from its row', function (): void {
@@ -636,7 +636,7 @@ it('counts a card read refused for a reason of its own and fails the item as aut
     if ($logged === 0) {
         Log::shouldNotHaveReceived('error');
     } else {
-        Log::shouldHaveReceived('error')->times($logged)->withArgs(fn (string $message, array $context): bool => array_keys($context) === ['user', 'listing', 'exception'] && $context['user'] === $this->user->id && $context['listing'] === 100001);
+        Log::shouldHaveReceived('error')->times($logged)->withArgs(fn (string $message, array $context): bool => array_keys($context) === ['count', 'reason', 'exception'] && $context['count'] === 1 && $context['reason'] === 'author_read');
     }
 })->with([
     'a contract error, which the legacy client logs' => [fn (): Throwable => LegacyContractError::key('/ads/{id}', 'author'), 0],

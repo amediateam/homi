@@ -1,0 +1,67 @@
+{
+    "name": "digest-morning",
+    "covers": {
+        "handlers": ["BOT-083"],
+        "buttons": [],
+        "texts": ["TXT-BOT-087"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "plan_radar_delivery": [
+                    "instant",
+                    [100001],
+                    "07:55:00",
+                    {
+                        "quiet_hours": {
+                            "from": 23,
+                            "to": 8
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            }
+        },
+        {
+            "in": {
+                "wait": 5
+            }
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text_contains": [
+                        "bot.card.demo_marker",
+                        [
+                            "bot.digest.header_morning",
+                            {
+                                "n": 1
+                            }
+                        ]
+                    ],
+                    "keyboard": [["1"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            }
+        }
+    ]
+}

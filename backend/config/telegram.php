@@ -19,6 +19,8 @@ $maxConnections = is_string($maxConnections)
     ? filter_var($maxConnections, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]])
     : false;
 $maxConnections = is_int($maxConnections) ? $maxConnections : 40;
+$globalSendRate = filter_var(env('TELEGRAM_SEND_RATE_GLOBAL', 25), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+$perChatSendRate = filter_var(env('TELEGRAM_SEND_RATE_PER_CHAT', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
 
 return [
 
@@ -90,6 +92,14 @@ return [
         // request timeout fit, so a call ends within the 25 s of a job. 22 lets a 429 of 5 s be waited out after a
         // first attempt of up to 2 s (2 + 5 + 15).
         'retry_budget' => 22,
+    ],
+
+    'pacing' => [
+        'global_per_second' => $globalSendRate === false ? 25 : $globalSendRate,
+        'per_chat_per_second' => $perChatSendRate === 0 ? 0 : 1,
+        'breaker_threshold' => 20,
+        'breaker_open_seconds' => 60,
+        'max_release_seconds' => 60,
     ],
 
     'queue' => 'telegram',

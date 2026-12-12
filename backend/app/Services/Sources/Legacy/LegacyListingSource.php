@@ -8,6 +8,7 @@ use App\Exceptions\ApiException;
 use App\Exceptions\Listings\ContactUnavailable;
 use App\Exceptions\Listings\DailyLimitReached;
 use App\Exceptions\Listings\TranslationUnavailable;
+use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
@@ -374,6 +375,7 @@ final class LegacyListingSource implements ListingSource
             Config::integer('legacy.cache.card'),
             fn (): array => $this->fetchCard($number, $context, false),
             ListingDetails::fromArray(...),
+            $context->noWait,
         );
     }
 
@@ -1023,6 +1025,10 @@ final class LegacyListingSource implements ListingSource
                     }
                 }
 
+                if ($context->noWait && array_all($failed, static fn (ApiException $failure): bool => $failure instanceof LegacyBusy)) {
+                    throw new LegacyBusy;
+                }
+
                 throw new SourceUnavailable;
             }
         }
@@ -1060,7 +1066,7 @@ final class LegacyListingSource implements ListingSource
      * @param  Closure(array<array-key, mixed>): TData  $build
      * @return TData
      */
-    private function cached(string $key, int $seconds, Closure $fetch, Closure $build): mixed
+    private function cached(string $key, int $seconds, Closure $fetch, Closure $build, bool $noWait = false): mixed
     {
         if ($seconds <= 0) {
             return $build($fetch());
@@ -1089,6 +1095,7 @@ final class LegacyListingSource implements ListingSource
 
                 return $build($value);
             },
+            $noWait,
         );
     }
 
@@ -1104,7 +1111,7 @@ final class LegacyListingSource implements ListingSource
      * @param  Closure(): TValue  $fill  reads legacy and stores the value
      * @return TValue
      */
-    private function singleFlight(string $key, Closure $lookup, Closure $fill): mixed
+    private function singleFlight(string $key, Closure $lookup, Closure $fill, bool $noWait = false): mixed
     {
         $found = $lookup();
 
@@ -1113,9 +1120,13 @@ final class LegacyListingSource implements ListingSource
         }
 
         $lock = $this->lockProvider()->lock("{$key}:fill", self::fillSeconds());
-        $wait = max(0, Config::integer('legacy.cache.fill_wait_ms'));
+        $wait = $noWait ? 0 : max(0, Config::integer('legacy.cache.fill_wait_ms'));
 
         for ($waited = 0; ! $lock->get(); $waited += self::FILL_STEP_MS) {
+            if ($noWait) {
+                throw new LegacyBusy;
+            }
+
             if ($waited >= $wait) {
                 return $fill();
             }
@@ -1224,7 +1235,7 @@ final class LegacyListingSource implements ListingSource
      */
     private function districts(SourceContext $context): DistrictMatcher
     {
-        $own = new SourceContext($context->locale, $context->currency, $context->user, foreground: $context->foreground);
+        $own = new SourceContext($context->locale, $context->currency, $context->user, foreground: $context->foreground, noWait: $context->noWait);
 
         try {
             return DistrictMatcher::fromSource($this->sources->reference('source.reference', $own)->source, $own);
@@ -1345,7 +1356,13 @@ final class LegacyListingSource implements ListingSource
      */
     private function call(SourceContext $context, ?string $currency = null, bool $optional = false): LegacyCall
     {
-        return new LegacyCall($context->locale, $currency ?? $context->currency, $context->user === null && ! $context->foreground, $optional);
+        return new LegacyCall(
+            $context->locale,
+            $currency ?? $context->currency,
+            background: $context->noWait || ($context->user === null && ! $context->foreground),
+            optional: $optional,
+            noWait: $context->noWait,
+        );
     }
 
     /** @param  array<string, scalar|list<scalar>>  $query */

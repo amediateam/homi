@@ -14,7 +14,7 @@ use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DatabaseRadarOutbox;
 use App\Services\Delivery\DeliveryLedger;
-use App\Services\Delivery\NullRadarSender;
+use App\Services\Delivery\TelegramRadarSender;
 use App\Services\Identity\TelegramInitDataVerifier;
 use App\Services\Owner\Contracts\PlaceLookup;
 use App\Services\Owner\PostgisPlaceLookup;
@@ -66,9 +66,9 @@ class AppServiceProvider extends ServiceProvider
         // The starter of WP-45 asks the delivered set of WP-46.
         $this->app->bind(DeliveredSet::class, DeliveryLedger::class);
 
-        // The radar outbox (WP-46); no sender until the bot's sending package (WP-57) binds its own here.
+        // The radar outbox (WP-46) and its paced sender (WP-57).
         $this->app->bind(RadarOutbox::class, DatabaseRadarOutbox::class);
-        $this->app->bind(RadarSender::class, NullRadarSender::class);
+        $this->app->bind(RadarSender::class, TelegramRadarSender::class);
 
         // City and district from HOMI's boundaries in PostGIS (WP-84, DEC-79); the Feature suites bind a fake.
         $this->app->bind(PlaceLookup::class, PostgisPlaceLookup::class);

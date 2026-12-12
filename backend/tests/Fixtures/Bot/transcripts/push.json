@@ -1,0 +1,38 @@
+{
+    "name": "push",
+    "covers": {
+        "handlers": ["BOT-081"],
+        "buttons": [],
+        "texts": ["TXT-BOT-086"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "plan_radar_delivery": ["instant", [100001], "12:00:00", {}]
+            }
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker"
+                }
+            ]
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            }
+        }
+    ]
+}

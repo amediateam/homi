@@ -32,17 +32,7 @@ final class StarterListRenderer
         $rows = [];
 
         foreach ($items as $index => $item) {
-            $parts = [
-                self::cut(self::shortTitle($item->title), 'title'),
-                self::cut($item->districtName, 'district'),
-                self::cut($item->price?->display, 'price'),
-            ];
-            $title = implode(' · ', array_values(array_filter($parts, static fn (?string $part): bool => $part !== null && trim($part) !== '')));
-            $params = ['i' => (string) ($index + 1), 'title' => $title, 'time' => (string) self::cut(self::time($item), 'time')];
-            $channel = self::cut($item->sourceRef?->channel, 'channel');
-            $rows[] = $channel === null || $channel === ''
-                ? BotText::get('starter.row_no_channel', $params, $locale)
-                : BotText::get('starter.row', [...$params, 'channel' => '@'.$channel], $locale);
+            $rows[] = self::row($item, $index + 1, $locale);
         }
 
         return Html::raw(Html::truncate(implode("\n\n", [
@@ -50,6 +40,23 @@ final class StarterListRenderer
             implode("\n", $rows),
             BotText::get('starter.footer', [], $locale),
         ])));
+    }
+
+    /** @param 'starter'|'digest' $section */
+    public static function row(ListingSummary $item, int $index, string $locale, string $section = 'starter'): string
+    {
+        $parts = [
+            self::cut(self::shortTitle($item->title), 'title'),
+            self::cut($item->districtName, 'district'),
+            self::cut($item->price?->display, 'price'),
+        ];
+        $title = implode(' · ', array_values(array_filter($parts, static fn (?string $part): bool => $part !== null && trim($part) !== '')));
+        $params = ['i' => (string) $index, 'title' => $title, 'time' => (string) self::cut(self::time($item), 'time')];
+        $channel = self::cut($item->sourceRef?->channel, 'channel');
+
+        return $channel === null || $channel === ''
+            ? BotText::get($section.'.row_no_channel', $params, $locale)
+            : BotText::get($section.'.row', [...$params, 'channel' => '@'.$channel], $locale);
     }
 
     /** The title up to its first comma (the card's rule, `ListingCardData`); the whole title when that is empty. */
@@ -74,13 +81,20 @@ final class StarterListRenderer
 
     private static function time(ListingSummary $item): string
     {
+        $published = self::publication($item);
+
+        return $published === null ? $item->postedWhen : BotFormat::dateTime($published);
+    }
+
+    public static function publication(ListingSummary $item): ?CarbonImmutable
+    {
         if ($item->postedAt !== null) {
             try {
-                return BotFormat::dateTime(CarbonImmutable::parse($item->postedAt));
+                return CarbonImmutable::parse($item->postedAt);
             } catch (Throwable) {
             }
         }
 
-        return $item->postedWhen;
+        return null;
     }
 }

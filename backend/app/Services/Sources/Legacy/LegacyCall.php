@@ -19,6 +19,7 @@ final readonly class LegacyCall
         public string $currency = 'USD',
         public bool $background = false,
         public bool $optional = false,
+        public bool $noWait = false,
     ) {}
 
     /** A user's call in the language and currency of the request's context. */

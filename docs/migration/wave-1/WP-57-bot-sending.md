@@ -563,4 +563,43 @@ the withdrawn card. Attach screenshots to the PR.
 
 ## Handoff
 
-Empty — nobody has started this package.
+### Part A, step 1
+
+| Assumed in this spec | Name or contract in the working copy |
+| --- | --- |
+| `DatabaseRadarOutbox`, `DeliveryLedger` alongside the job | They are in `App\Services\Delivery`. The job is `App\Jobs\Radar\DeliverRadarItems`. `radar:release` is `App\Console\Commands\Radar\ReleaseRadars`. |
+| `dueUsers`, `dueFor`, `claim`, `markSent`, `markFailed`, `defer(item, seconds)` | The outbox also provides `claimSend()`, `markSending()` and `markUnknownOutcome()`. Its marks and `defer()` take the claim time. Failure and deferral accept a shared `now` for the group. |
+| The send's ledger row is marked sent | `DatabaseRadarOutbox::markSent()` calls `DeliveryLedger::attachMessage()` on `radar_deliveries`. `BotListingMessage` holds the separately logged Telegram copy. |
+| A raw listing number or kind in the item | `OutboxItem::listing` is a `ListingPointer` with `number`, `channel` and `postId`. Its kind is `OutboxKind::Instant`, `QuietHold` or `Digest`. The `RadarSender` and `SentMessage` signatures match. |
+| `SendFailed(reason, permanent)` and `SendDeferred(retryIn)` | Those names match. `SendDeferred` also accepts a reason and inherits `permanent = false`. `ClaimBlocked` is a separate claim-time exception. |
+| `CardSender::send()` yields the sent message | It takes optional `radar`, `replyTo`, `heading` and `locale`, and returns `CardSendResult` with `status`, nullable `messageId` and nullable `card`. Status constants are `SENT`, `BLOCKED`, `NOT_FOUND`, `SOURCE_UNAVAILABLE`. |
+| Card and outbox origin share the same names | `bot_listing_messages` uses `CardOrigin` and `CardMessageState`. `radar_deliveries` uses `DeliveryOrigin`. A blocked card send writes its own `CardMessageState::Failed` copy and dispatches `ChatUnreachable` through WP-53. |
+| Number button `k1:ln:<n>:n` | `NumberGridKeyboard::for(numbers, 'n', null)` encodes the listing number in base 36. `OpenListingByNumber` recognizes origin `n` as `CardOrigin::Number`. |
+| `ListingSource::previews()`, quiet settings and title | `SourceManager::listings('source.listings.card', context)` picks the viewer's driver and the previews are keyed by requested number. `SettingsService::get()` exposes `quietHours`, `digestHours` and `currency`. `QuietWindow::endAfter()` also returns the next end outside the window, so the guard first calls `contains()`. WP-55 exposes `RadarTitle::of()` and `many()`. |
+| Telegram API refusal and pacing metrics | `TooManyRequests::retryAfter()` supplies the bounded duration, with 30 seconds when Telegram omits it. `TelegramClient` already counts `telegram_send_total`. `BotMetrics` supplies counters and gauges, and `MetricLabels` controls allowed labels. |
+
+### Earlier files changed in part A
+
+- `DeliverRadarItems.php` and `config/delivery.php` settle a whole release slot together. They expire old claims individually before sending the fresh rows and emit bounded failure metrics. The existing deferral, queue and claim-stamp paths remain the job's delivery mechanism. `DeliveryEligibility.php` keeps the author check non-waiting. Both files log counts and reasons on delivery errors.
+- `ListingCardDataFactory.php` supplies a delivery-only lookup to the real WP-53 sender. That lookup refuses withdrawn and merged cards before rendering. `StarterListRenderer.php` shares the escaped row format with the digest. `RadarTitle.php` can look up titles without waiting.
+- `SourceContext.php` and `Legacy{Call,Client,ListingSource,ReferenceSource}.php` carry the opt-in non-waiting mode through delivery lookups. An exhausted read rate or busy card cache defers the send. Returned previews are still cached, so a later run can continue preparation.
+- `TelegramClient.php` creates a local client with no retries and runs the pacing check just before the request. An accepted response is recorded before the card copy is written. `AppServiceProvider.php` binds the real `RadarSender`.
+- `ChatReachability.php` records state changes with counts. `MetricLabels.php` permits the new `cause` and `reason` labels. `TelescopeServiceProvider.php` and `config/pulse.php` filter pacing and delivery-lock data from observability. `config/telegram.php` configures limits and `routes/console.php` schedules reconciliation.
+- The bot catalogues, `txt-keys.json` and `translation-status.json` add the channel-free digest row. The transcript runner and conversation harness exercise planned delivery with the real outbox. Existing WP-46 tests explicitly bind the null sender where they test it and assert the full-slot grouping and sanitized log contexts.
+
+### Open for the lead
+
+- **Lead decisions.** The 2026-12-13 A0–A14 section was absent from this working copy. The requirements stated in the delegate brief and the checked-in design were applied. Compare the remaining decisions before merging.
+- **Ambiguous sends.** The older outcome table calls `5xx` and transport errors transient. WP-46's DEC-114 contract preserves their ledger claims as `unknown_outcome`. Failed bookkeeping after an accepted response uses the same path. WP-53 attempts a photo fallback after a `400`; the local paced client ends that send after its first Bot API call. Creating messages through the middleware gets the same fail-closed treatment, while an idempotent edit can be released.
+- **Slot size.** WP-46's `delivery.digest_max_items` split a slot over several sends at 50 items. Part A settles the whole slot and caps the visible rows at 30, cutting further to fit Telegram. A large slot now takes more claim work in one job. Staging should measure this against the job timeout and verify the legacy preview cache under a large fan-out.
+- **Card style and fixtures.** WP-53's renderer ignores `card_style` and the sample endpoint still uses its stub. Pushes use the existing card and digests use the saved currency. WP-46 refuses both the stub feed and `legacy.fake` during matching. The switch test binds a fixture source as the legacy driver with `legacy.fake` off, and keeps the production refusal in place.
+- **Pacing and reconciliation.** Limits use rolling one-second timestamps under a nonblocking shared cache lock. A contended `429` update sets a conservative hour-long barrier so an earlier longer wait cannot be lost. Reconciliation follows the requested ledger predicate. WP-46 also clears message ids from old accepted deliveries at retention, so those records can contribute to the gauge.
+- **Verification and rollout.** The lead owns the PostgreSQL and Redis checks, the shared configuration PRs, PR A, and the staging and production switch-on. The Mini App link reader and steps 8–12 are separate work.
+- **Existing welcome job.** WP-51's `RefreshWelcomeCounters` calls Laravel's `Sleep::for()` and is outside this build. The jobs architecture test checks all jobs for raw sleep calls and checks the radar jobs and pacing middleware for facade sleeps as well.
+
+### Part A verification
+
+- Explicit-file Pint and PHP syntax checks passed for all 53 changed PHP files. Vite+ formatted the five changed JSON fixtures.
+- `vendor/bin/pest --compact tests/Arch tests/Unit/Telegram/PaceDecisionTest.php` passed all 56 tests with 154 assertions.
+- An isolated PHP smoke check with an array cache and fake Bot API passed pacing, breaker contention and catalogue coverage. It made one `sendMessage` per locale with 3,888 characters in ru and 3,892 each in uz and en. A short `429` made one attempt with no sleep.
+- The full Artisan checks, Larastan and backend CI were not run because application bootstrap would load the restricted environment file. PostgreSQL and Redis verification also remain with the lead. Pint's dirty mode was not run because it uses git.

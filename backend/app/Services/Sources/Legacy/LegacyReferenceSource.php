@@ -80,7 +80,7 @@ final class LegacyReferenceSource implements ReferenceSource
      */
     private static function call(SourceContext $context): LegacyCall
     {
-        return new LegacyCall($context->locale);
+        return new LegacyCall($context->locale, background: $context->noWait, noWait: $context->noWait);
     }
 
     /**

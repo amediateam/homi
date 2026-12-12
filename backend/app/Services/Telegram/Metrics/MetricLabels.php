@@ -16,7 +16,7 @@ use InvalidArgumentException;
 final class MetricLabels
 {
     /** The label names any bot metric may use. */
-    public const array NAMES = ['method', 'result', 'status', 'type'];
+    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason'];
 
     /** A metric name: lower-case words joined by `_`. */
     private const string METRIC_FORMAT = '/^[a-z][a-z0-9_]{0,63}$/D';

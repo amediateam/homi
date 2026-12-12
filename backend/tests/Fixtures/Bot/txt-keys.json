@@ -216,6 +216,7 @@
             "bot.digest.header",
             "bot.digest.header_morning",
             "bot.digest.row",
+            "bot.digest.row_no_channel",
             "bot.digest.more"
         ],
         "TXT-BOT-088": ["content:broadcast"]
