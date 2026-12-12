@@ -67,6 +67,86 @@ Out:
 | 10 | DEC-45, DEC-46 | Checked inside Telegram on staging and production |
 | 11 | DEC-61 — the launch link `?radar=<id>` is built with the bot | This package builds both halves: the `web_app` button that carries the link and the Mini App's reading of it. Whether the legacy bot sends such links, and from which message, is open (`04` Q-BOT-050) |
 
+### Decided by the lead before the build (2026-12-13)
+
+WP-46, WP-53, WP-55, WP-56 and WP-88 were merged after this specification was written. A read of the code as built
+(Codex, research role) found the differences below. These decisions reconcile them and win over older lines.
+
+- **A0. Split.**
+  - **Part A** is this PR: steps 1 and 3–7. It covers the pacer, `DeliveryPause`, `PaceTelegramSends`, the sender
+    for cards and digests, `DigestComposer` with the bot half of the launch link (`digest.more` →
+    `MiniAppUrl::radar()` / `home()`), the binding, `delivery:reconcile` and `RadarSwitchOnTest`.
+  - **Part B** is a second PR: steps 8–12, plus `card_style` in rendering, the native `POST /settings/card-sample`
+    and the Mini App's reader of `?radar=<id>`.
+  - Step 2 is the shared-file PRs #213 (`supervisor-delivery`) and #214 (the three env keys).
+  - Pushes and digests of part A render the card as WP-53 does today. `card_style` is not applied anywhere yet, and
+    applying it is part B.
+- **A1. Send at most once** (WP-46, DEC-114, "after a rare crash a card may not arrive, but none arrives twice"). The
+  Goal's "exactly once" means at most once.
+  - An outcome that is not a definite refusal is not a `SendFailed`: it propagates as any other exception, and WP-46
+    records `unknown_outcome`, keeps the ledger row and never re-sends. That covers a timeout, a `5xx`, and a
+    connection dropped after the request was written.
+  - Such an outcome still counts one breaker failure in the pacer before it propagates.
+  - The outcome table's row "`5xx`, transport error → `SendFailed('telegram_unavailable', false)`" is replaced by
+    this rule.
+  - A transport error raised before any byte was written (connection refused) may be `SendFailed('telegram_unavailable',
+    false)`, but only if the client can tell it apart; if it cannot, the error is ambiguous.
+- **A2. One attempt per paced send.**
+  - A paced send calls the Bot API without the client's own retries (`TelegramClient::withoutRetries()` or the
+    equivalent through `CardSender`), so no paced send sleeps.
+  - A `429` goes to the pacer: `tg:pause_until`, then `SendDeferred(retry_after)`.
+  - If `CardSender` (WP-53) turns a `429` into a status or swallows it, change it minimally so the paced path can see
+    the `429`, and say so in Handoff.
+- **A3. `CardSender` returns `CardSendResult`, and the sender adapts it:**
+
+  | `CardSendResult` | Signal |
+  |---|---|
+  | `sent` with a message id | `SentMessage(chatId, messageId)` |
+  | `blocked` | `SendFailed('chat_unreachable', true)`; `CardSender` already logged the copy as failed and raised `ChatUnreachable`, so the sender does not raise it again |
+  | `not_found` | `SendFailed('listing_gone', true)` |
+  | `source_unavailable` | `SendFailed('source_unavailable', false)` |
+- **A4. Digest size.** WP-46 already claims at most `delivery.digest_max_items` (50) items per digest send and sends
+  the rest in the next run; that is unchanged.
+  - `DigestComposer` shows at most `delivery.digest_max_rows` (30) rows that fit within 4 096 characters.
+  - The claimed items it does not show count as delivered: they are in the ledger, and the Mini App's radar feed
+    shows them. A `digest.more` line «ещё N — в приложении» with the `web_app` button says so.
+  - Only the shown rows get a `bot_listing_messages` row.
+  - Test 7 ("45 items → 30 rows, 45 outbox rows sent") stands.
+- **A5. Metrics.** `MetricLabels` allows only `method`, `result`, `status` and `type`.
+  - Add the labels `cause` and `reason` to its allow-list, each with a fixed list of values. No user id, chat id or
+    listing id is ever a label.
+  - `delivery_lag_seconds` and `delivery_release_lag_seconds` are gauges (last value), because `BotMetrics` has no
+    histogram (as WP-88); write this into Handoff.
+- **A6. `RadarSwitchOnTest`.**
+  - `radar:poll` and `PollFilterSet` refuse the stub and `legacy.fake` feeds (WP-46), so the test does not poll. It
+    plans the item through WP-46's planner (`DeliveryPlanner` or the outbox it fills) for a radar created through
+    `POST /radars`, and delivers it through the real `DeliverRadarItems`.
+  - With both switches off it checks the rest of the row: `POST /radars` → `403 radars_disabled`, `radar:poll` and
+    `radar:release` dispatch nothing, nothing is sent, and `GET /reference` reports `radars_enabled`.
+- **A7. Switching off.** "writes are refused again" excludes `DELETE /api/v1/radars/{id}`, which the switch does not
+  guard (WP-55). The text of "Switching radars on" is read with that exception.
+- **A8. Age guard.** WP-46 has no 36-hour guard, so the sender's guard 1 adds it with `delivery.max_age_hours` (36).
+  For a digest the age is the oldest item's.
+- **A9. Quiet hours.** WP-46's claim already turns an instant item that falls inside quiet hours into `quiet_hold`. The
+  sender's guard 3 stays as a defence. It must never defer the morning digest, whose `release_at` is the end of the
+  window.
+- **A10. Names.**
+  - `ChatReachability::markBlocked(User, string $reason)` lives in `App\Services\Radar`.
+  - `ChatUnreachable(int $userId)` already drops the outbox (WP-46's listener).
+  - `ListingSource::previews(array $numbers, SourceContext $context)` returns summaries keyed by number; unknown
+    numbers are absent.
+  - The number buttons of a digest use WP-53's `OpenListingByNumber` callback with the number in base 36, as that
+    handler reads it.
+- **A11. Config.** `config/telegram.php` gains `pacing` (`global_per_second` from `TELEGRAM_SEND_RATE_GLOBAL`, blank =
+  25; `per_chat_per_second` from `TELEGRAM_SEND_RATE_PER_CHAT`, blank = 1; and the breaker and release keys) and
+  `broadcast_enabled` (`TELEGRAM_BROADCAST_ENABLED`, false, read by part B). `config/delivery.php` gains part A's
+  keys: `max_age_hours`, `show_radar_title` and `digest_max_rows`.
+- **A12. Part B decides later:**
+  - the wording of `delivery:withdraw` against WP-56's public promise ("a request is passed to the service the
+    listing comes from");
+  - the owner-listing bridge (`OwnerListingWithdrawn` also fires for a pause);
+  - the digest re-render for withdrawals: `bot_listing_messages` has no row order or content snapshot.
+
 ## Design
 
 ### What WP-46 provides, as written there
