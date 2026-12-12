@@ -381,7 +381,9 @@
         "bot.radar.retired.area": "draft",
         "bot.radar.retired.renovation": "draft",
         "bot.radar.retired.appliances": "draft",
-        "bot.radar.updated_paused": "draft"
+        "bot.radar.updated_paused": "draft",
+        "bot.freetext.unsupported_city": "draft",
+        "bot.voice.too_long": "draft"
     },
     "en": {
         "bot.profile.name": "draft",
@@ -765,6 +767,8 @@
         "bot.radar.retired.area": "draft",
         "bot.radar.retired.renovation": "draft",
         "bot.radar.retired.appliances": "draft",
-        "bot.radar.updated_paused": "draft"
+        "bot.radar.updated_paused": "draft",
+        "bot.freetext.unsupported_city": "draft",
+        "bot.voice.too_long": "draft"
     }
 }

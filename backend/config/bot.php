@@ -57,6 +57,10 @@
 | WP-55 part B (free text and voice):
 | - `freetext.fallback_city` — the city of a typed or spoken query that names no supported city (BR-BOT-054): the
 |   query parser puts it in, whole city, and lists the named place as not understood.
+| - `dev028` — DEV-028 (LB-BOT-017), built and off: a query whose only place is outside the supported cities opens the
+|   wizard at the area step with `freetext.unsupported_city` instead of the review on the fallback city.
+| - `voice.max_seconds`, `voice.max_bytes` — the longest and the largest voice query (Q-BOT-005, closed by
+|   specification); above either the bot answers `voice.too_long` and downloads nothing.
 |
 */
 
@@ -125,5 +129,12 @@ return [
 
     'freetext' => [
         'fallback_city' => 'tashkent',
+    ],
+
+    'dev028' => false,
+
+    'voice' => [
+        'max_seconds' => 60,
+        'max_bytes' => 1_048_576,
     ],
 ];

@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Config;
  * - districts and zones must belong to the city; those of another city (and not of this one) are dropped and their
  *   names listed as unknown places; without a city, the one city whose districts or zones alone were named is taken;
  * - a place outside the supported cities (an unknown place and no city) → the city `bot.freetext.fallback_city`, whole
- *   city (BR-BOT-054, LB-BOT-017; `bot.dev028` is part B's second round);
+ *   city (BR-BOT-054, LB-BOT-017; with `bot.dev028` on, `FreeTextReview` opens the area step instead);
  * - a budget in sums becomes whole USD at the reference rate; above `bot.amount.max_usd` it is dropped;
  * - `below_median` only where the wizard offers it (`WizardReference::belowMedianAvailable()`);
  * - a field the normaliser rejects is dropped, one at a time.

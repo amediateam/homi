@@ -16,6 +16,7 @@ use App\Telegram\Handlers\CommandFallback;
 use App\Telegram\Handlers\FavCommand;
 use App\Telegram\Handlers\FirstRadarTip;
 use App\Telegram\Handlers\FoundPoll;
+use App\Telegram\Handlers\FreeTextQuery;
 use App\Telegram\Handlers\GroupChatHandler;
 use App\Telegram\Handlers\HelpCommand;
 use App\Telegram\Handlers\LanguageCallback;
@@ -25,6 +26,7 @@ use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Handlers\SubsCommand;
+use App\Telegram\Handlers\VoiceQuery;
 use App\Telegram\Handlers\WelcomeLanguageView;
 use App\Telegram\Updates\HandlerRegistry;
 use App\Telegram\Updates\UpdateProcessor;
@@ -49,7 +51,10 @@ use Illuminate\Support\ServiceProvider;
  * WP-55 registers `/subs` and the radar screens' action `sb` (`SubsCommand`, taken from the interim list, replacing
  * WP-54's interim `sb`) with the radar mark — every `sb` operation, pause and delete included, answers «скоро» while
  * radars are off — and the poll «Нашли жильё?» (`fp`, `FoundPoll`) without it: a poll exists only after a pause or a
- * delete. It binds the edit screen of a saved radar into the wizard's step graph (`StepGraph::wizard()`).
+ * delete. It binds the edit screen of a saved radar into the wizard's step graph (`StepGraph::wizard()`). Part B
+ * registers the text handler (`FreeTextQuery`) and the voice handler (`VoiceQuery`) with the radar mark — while radars
+ * are off a phrase or a voice answers «скоро» and reaches no language model — in place of WP-52's interim answer to a
+ * text; the message fallback keeps every other kind.
  */
 class TelegramServiceProvider extends ServiceProvider
 {
@@ -88,6 +93,8 @@ class TelegramServiceProvider extends ServiceProvider
             ->callback('fl', FavCommand::class)
             ->input(ConversationKind::WizardNew, 'amount', TypedAmountInput::class, radar: true)
             ->input(ConversationKind::WizardEdit, 'amount', TypedAmountInput::class, radar: true)
+            ->message(UpdateKind::Text, FreeTextQuery::class, radar: true)
+            ->message(UpdateKind::Voice, VoiceQuery::class, radar: true)
             ->message(UpdateKind::ChatMember, ChatMemberHandler::class)
             ->messageFallback(NonTextMessageHandler::class)
             ->nonPrivate(GroupChatHandler::class);

@@ -148,3 +148,17 @@ it('ignores an update sent by a bot', function (): void {
     expect(incoming($update)->kind())->toBe(UpdateKind::Ignored)
         ->and(incoming($callback)->kind())->toBe(UpdateKind::Ignored);
 });
+
+it('reads a voice with its file id, duration, size and MIME type (WP-55), and none for any other update', function (): void {
+    $factory = new UpdateFactory;
+    $voice = $factory->voice();
+    $voice['message']['voice'] += ['file_size' => 2048];
+    $odd = $factory->voice();
+    $odd['message']['voice']['mime_type'] = 'text/html';
+    $odd['message']['voice']['duration'] = -4;
+
+    expect(incoming($voice)->voice())->toBe(['file_id' => 'synthetic-voice-file', 'duration' => 3, 'file_size' => 2048, 'mime_type' => 'audio/ogg'])
+        ->and(incoming($odd)->voice())->toBe(['file_id' => 'synthetic-voice-file', 'duration' => 0, 'file_size' => null, 'mime_type' => 'audio/ogg'])
+        ->and(incoming($factory->text('двушка'))->voice())->toBeNull()
+        ->and(incoming($factory->editedMessage())->voice())->toBeNull();
+});

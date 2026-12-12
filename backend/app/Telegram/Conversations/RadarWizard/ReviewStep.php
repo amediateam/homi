@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\Config;
  * flow of the current draft and its filters replace the draft through the normaliser; a position that was not offered,
  * or a code the source no longer offers, re-renders silently. The applied code is kept (`relaxed`) for the radar's
  * `relax_code`. `sv` is the engine's (`SaveRadar`).
+ *
+ * WP-55: the review of a typed or spoken query (`WizardState::$freeText`) is titled TXT-BOT-040 instead, and its first
+ * render shows the parse notes (`WizardState::$notes`, TXT-BOT-041 and TXT-BOT-042) as one block after the summary rows.
  */
 final class ReviewStep implements Step
 {
@@ -60,7 +63,12 @@ final class ReviewStep implements Step
         $filters = $state->filters();
         $locale = $run->locale;
         $tenant = $state->tenant === null ? null : Tenant::tryFrom($state->tenant);
-        $lines = [BotText::get('review.title', [], $locale), implode("\n", RadarSummaryRenderer::rows($filters, $locale, $run->reference, $tenant))];
+        $lines = [BotText::get($state->freeText ? 'freetext.review_title' : 'review.title', [], $locale), implode("\n", RadarSummaryRenderer::rows($filters, $locale, $run->reference, $tenant))];
+
+        if ($state->notes !== []) {
+            $lines[] = implode("\n", $state->notes);
+        }
+
         $flow = $run->flow($filters);
         $options = [];
 

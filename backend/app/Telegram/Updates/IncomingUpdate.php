@@ -147,6 +147,31 @@ final class IncomingUpdate
         return is_string($text) ? $text : null;
     }
 
+    /**
+     * The voice of a message update (WP-55, BOT-056): its `file_id`, its duration in seconds, its size in bytes when
+     * Telegram gave one, and its MIME type (`audio/ogg` when none was given); null for any other update or a voice
+     * without a `file_id`.
+     *
+     * @return array{file_id: string, duration: int, file_size: int|null, mime_type: string}|null
+     */
+    public function voice(): ?array
+    {
+        $voice = $this->message()['voice'] ?? null;
+
+        if (! is_array($voice) || ! is_string($voice['file_id'] ?? null) || $voice['file_id'] === '') {
+            return null;
+        }
+
+        $mime = $voice['mime_type'] ?? null;
+
+        return [
+            'file_id' => $voice['file_id'],
+            'duration' => is_int($voice['duration'] ?? null) ? max(0, $voice['duration']) : 0,
+            'file_size' => is_int($voice['file_size'] ?? null) ? $voice['file_size'] : null,
+            'mime_type' => is_string($mime) && preg_match('~^audio/[a-z0-9.+-]{1,40}$~D', $mime) === 1 ? $mime : 'audio/ogg',
+        ];
+    }
+
     /** Whether the message carries something a user wrote or sent (`USER_CONTENT`), not only a service field. */
     public function hasUserContent(): bool
     {

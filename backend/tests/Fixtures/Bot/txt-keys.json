@@ -431,7 +431,9 @@
         "bot.radar.retired.area",
         "bot.radar.retired.renovation",
         "bot.radar.retired.appliances",
-        "bot.radar.updated_paused"
+        "bot.radar.updated_paused",
+        "bot.freetext.unsupported_city",
+        "bot.voice.too_long"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

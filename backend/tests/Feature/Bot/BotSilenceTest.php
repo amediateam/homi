@@ -22,8 +22,9 @@ use Tests\Support\Telegram\UpdateFactory;
  * membership change of the private chat, and the failure of a group or membership update. A button WP-52 does not own — forged, of another version, of an
  * old or the current wizard — gets the outdated alert and its keyboard removed, a button of an inline message the
  * silent answer: no message in any case. While a conversation awaits input and no input handler of WP-54 … WP-56 is
- * registered, the input is an ordinary message: the not-understood reply of section 7. Texts, voices, contacts and
- * photos outside a conversation are covered by `OutOfScopeMessagesTest`.
+ * registered, the input is an ordinary message: a text and a voice are WP-55's queries, which answer the not-understood
+ * reply while no language model is configured, and a contact gets the reply of section 7 within its minute. Texts,
+ * voices, contacts and photos outside a conversation are covered by `OutOfScopeMessagesTest` and WP-55's tests.
  */
 
 beforeEach(function (): void {
@@ -105,7 +106,7 @@ it('answers input while a conversation awaits it as an ordinary message while no
         $factory->post($update)->assertOk();
     }
 
-    expect(array_column(array_column($api->calls(), 1), 'text'))->toBe([BotText::get('freetext.not_understood', [], 'ru'), BotText::get('freetext.not_understood', [], 'ru')])
+    expect(array_column(array_column($api->calls(), 1), 'text'))->toBe(array_fill(0, 3, BotText::get('freetext.not_understood', [], 'ru')))
         ->and($store->current()?->sid)->toBe($current->sid)
         ->and($store->current()?->awaiting)->toBe('no_handler_yet')
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);

@@ -6,14 +6,15 @@ use Tests\Support\EnvOverride;
  * WP-52, step 2: the keys of `config/bot.php` this package adds — the interim list, the three DEV flags (typed `bool`,
  * `false`, no env), the welcome counters, the attribution bound and the out-of-scope limit — and `admin_user_ids` of
  * `config/telegram.php`, parsed from `TELEGRAM_ADMIN_USER_IDS`. WP-54 part A adds seven DEV flags (off) and the
- * wizard's review thresholds and amount bound; its part B takes `new` off the interim list.
+ * wizard's review thresholds and amount bound; its part B takes `new` off the interim list. WP-55 adds `dev030`, `dev031`,
+ * `dev033` (part A) and `dev028` (part B), all off.
  */
 
 it('has every DEV flag of the bot as a boolean that is off', function (): void {
     $bot = require config_path('bot.php');
     $flags = array_filter($bot, fn (string $key): bool => preg_match('/^dev\d{3}$/D', $key) === 1, ARRAY_FILTER_USE_KEY);
 
-    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052', 'dev030', 'dev031', 'dev033'])
+    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052', 'dev030', 'dev031', 'dev033', 'dev028'])
         ->and($flags)->each->toBeFalse();
 });
 
