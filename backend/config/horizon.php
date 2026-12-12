@@ -197,19 +197,22 @@ return [
     */
 
     /*
-    | Queues (ADR-0005): `default` + `notifications` (latency-sensitive, simple balancing),
+    | Queues (ADR-0005): `default` (simple balancing),
     | `telegram` (webhook updates — short jobs, must never starve), `media` (image variants —
     | CPU-bound, long timeout, few processes), `ingest` (collector payload normalisation),
     | `radar` (WP-46: the filter-set polls and the lifecycle listeners — one try each, since a
     | poll is rescheduled by the next `radar:poll` and a retry would only repeat a source call),
     | `llm` (WP-55: the bot's free-text and voice queries sent to a language model — one try each,
-    | since the user gets the not-understood reply instead of a retry, and a short timeout).
+    | since the user gets the not-understood reply instead of a retry, and a short timeout),
+    | `notifications` (latency-sensitive; WP-57: the bot's own sends — radar cards and digests, withdrawn-card edits,
+    | broadcasts — paced by `TelegramPacer`, in their own supervisor so a fan-out never waits behind `default`; one try
+    | at the supervisor, every job on it sets its own `tries` and, when it releases itself, `retryUntil`).
     | Local runs everything in one supervisor; staging mirrors production at a smaller scale.
     */
     'defaults' => [
         'supervisor-default' => [
             'connection' => 'redis',
-            'queue' => ['default', 'notifications'],
+            'queue' => ['default'],
             'balance' => 'simple',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
@@ -285,6 +288,19 @@ return [
             'timeout' => 60,
             'nice' => 0,
         ],
+        'supervisor-delivery' => [
+            'connection' => 'redis',
+            'queue' => ['notifications'],
+            'balance' => 'simple',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 60,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -295,6 +311,7 @@ return [
             'supervisor-ingest' => ['minProcesses' => 1, 'maxProcesses' => 3, 'balanceMaxShift' => 1, 'balanceCooldown' => 3],
             'supervisor-radar' => ['maxProcesses' => 2],
             'supervisor-llm' => ['maxProcesses' => 2],
+            'supervisor-delivery' => ['maxProcesses' => 4],
         ],
 
         'staging' => [
@@ -304,6 +321,7 @@ return [
             'supervisor-ingest' => ['minProcesses' => 1, 'maxProcesses' => 2],
             'supervisor-radar' => ['maxProcesses' => 1],
             'supervisor-llm' => ['maxProcesses' => 2],
+            'supervisor-delivery' => ['maxProcesses' => 2],
         ],
 
         'local' => [
@@ -314,6 +332,7 @@ return [
             'supervisor-ingest' => ['maxProcesses' => 1],
             'supervisor-radar' => ['maxProcesses' => 1],
             'supervisor-llm' => ['maxProcesses' => 1],
+            'supervisor-delivery' => ['maxProcesses' => 2],
         ],
     ],
 
