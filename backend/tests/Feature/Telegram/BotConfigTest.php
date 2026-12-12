@@ -7,8 +7,8 @@ use Tests\Support\EnvOverride;
  * `false`, no env), the welcome counters, the attribution bound and the out-of-scope limit — and `admin_user_ids` of
  * `config/telegram.php`, parsed from `TELEGRAM_ADMIN_USER_IDS`. WP-54 part A adds seven DEV flags (off) and the
  * wizard's review thresholds and amount bound; its part B takes `new` off the interim list. WP-55 adds `dev030`, `dev031`,
- * `dev033` (part A) and `dev028` (part B), all off. WP-56 adds `dev032` and `dev035`, off, and takes `settings` and `owner`
- * off the interim list.
+ * `dev033` (part A) and `dev028` (part B), all off. WP-56 adds `dev032` and `dev035`, off, and takes `settings`, `owner`
+ * and `privacy` off the interim list, which leaves it empty.
  */
 
 it('has every DEV flag of the bot as a boolean that is off', function (): void {
@@ -26,9 +26,9 @@ it('has the wizard keys of WP-54: the review thresholds and the bound of a typed
         ->and($bot['amount'])->toBe(['max_usd' => 10_000_000]);
 });
 
-it('lists the interim commands: the one whose package has not landed, without app, help, ping, fav, new, subs, settings and owner', function (): void {
+it('lists no interim command: every command of the menu has its package, the last three (settings, owner, privacy) WP-56', function (): void {
     expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe(['privacy']);
+        ->toBe([]);
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {

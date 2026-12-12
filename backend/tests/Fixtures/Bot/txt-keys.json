@@ -200,7 +200,12 @@
             "bot.owner.not_own_contact"
         ],
         "TXT-BOT-082": ["bot.help.body"],
-        "TXT-BOT-083": ["bot.privacy.text"],
+        "TXT-BOT-083": [
+            "bot.privacy.text",
+            "bot.privacy.llm",
+            "bot.privacy.llm_none",
+            "bot.privacy.llm_voice"
+        ],
         "TXT-BOT-084": ["bot.privacy.delete_confirm", "bot.privacy.deleted"],
         "TXT-BOT-085": ["bot.ping.details"],
         "TXT-BOT-086": ["bot.card.radar_line"],
@@ -436,7 +441,9 @@
         "bot.voice.too_long",
         "bot.owner.remove_confirm",
         "bot.owner.remove_yes",
-        "bot.owner.remove_cancel"
+        "bot.owner.remove_cancel",
+        "bot.privacy.delete_yes",
+        "bot.privacy.delete_cancel"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]
@@ -447,6 +454,7 @@
         "BTN-016",
         "TXT-BOT-010",
         "TXT-BOT-078",
-        "TXT-BOT-079"
+        "TXT-BOT-079",
+        "TXT-BOT-083"
     ]
 }

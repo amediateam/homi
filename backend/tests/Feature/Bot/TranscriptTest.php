@@ -172,7 +172,7 @@ it('has the transcripts of WP-51 … WP-56 in the format of the specification', 
         'card-hide-similar', 'wizard-area', 'wizard-rent-long', 'wizard-rent-daily', 'wizard-sale',
         'wizard-amount', 'wizard-review', 'wizard-save', 'starter-tip',
         'subs', 'radar-card', 'found-poll', 'radar-edit',
-        'settings', 'owner-verify', 'owner-remove',
+        'settings', 'owner-verify', 'owner-remove', 'privacy', 'privacy-delete',
     ]);
 
     foreach (botTranscripts() as [$path]) {

@@ -418,6 +418,15 @@ final class Conversation
         return $this;
     }
 
+    /** One `deleteMyCommands` for this user's chat: the menu back to the default scopes (WP-56, the erasure). */
+    public function expectCommandMenuReset(): self
+    {
+        $params = $this->next('deleteMyCommands');
+        Assert::assertSame(['scope' => ['type' => 'chat', 'chat_id' => $this->userId]], $params, 'The reset is not for this chat.');
+
+        return $this;
+    }
+
     public function expectReaction(string $emoji): self
     {
         $params = $this->next('setMessageReaction');
@@ -452,7 +461,8 @@ final class Conversation
     /**
      * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `reply_keyboard` (WP-56, see
      * `expectNewWithReplyKeyboard()`), `show_alert`, `sticker`, `emoji`
-     * (`sendPhoto` and `editMessageCaption`: `text` is the caption's first line; both may add `caption_contains` and
+     * (`deleteMyCommands`, WP-56: the chat's menu reset;
+     * `sendPhoto` and `editMessageCaption`: `text` is the caption's first line; both may add `caption_contains` and
      * `caption_excludes`, lists of texts — keys or literals; `editMessageReplyMarkup` with a keyboard is a new keyboard, without one
      * the keyboard removed; `sendMediaGroup` takes `count`).
      *
@@ -479,6 +489,7 @@ final class Conversation
             'sendSticker' => $this->expectSticker((string) $out['sticker']),
             'setMessageReaction' => $this->expectReaction((string) $out['emoji']),
             'setMyCommands' => $this->expectCommandMenu(),
+            'deleteMyCommands' => $this->expectCommandMenuReset(),
             default => Assert::fail('A transcript expects an unknown call: '.json_encode($out)),
         };
     }

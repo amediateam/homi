@@ -462,3 +462,64 @@ Run in ru, uz and en on the staging bot and on the production bot; attach screen
 7. **Erasure and retention.** `owner_verifications` is in `config/erasure.php` (`delete` by `user_id`) and
    `config/retention.php` (`kept`) already, because the registry tests require every user-linked table.
 8. **Limits.** The settings saves rely on the router's per-user limits (SEC-REQ-027); no new limiter.
+
+**Round 2 (steps 9–11, 2026-12-12): `/privacy`, the promises, «Удалить мои данные».** `bot.interim_commands` is empty;
+`InterimHandler` stays for a later package (its tests use the probe command `/later`).
+
+9. **Blocked users (open, not decided).** "Answered whatever the access gate says" is built for every refusal the bot
+   can meet: the bot's only gate is an operator's block (WP-51 "As built": `AccessGate::isBlocked()`), so `paused`,
+   `private`, `invite`, `full` and `join` never stopped a bot handler and `/privacy` answers them (tested with the gate's
+   refusal asserted). A user an operator **blocked** still gets nothing from the bot (WP-51 rows 4 and 6: "a blocked user
+   gets nothing"). Letting a blocked user read the policy and erase himself (the block survives the erasure, DEC-116)
+   would change WP-51's behaviour, so it is left for the lead: say whether `privacy` and `pv` pass the block.
+10. **The policy text (L3).** Drafted from TXT-BOT-083: rows 1 (the owner cabinet's exceptions), 7 (one sentence: the
+    `:support` team answers, the bot does not process those messages), 8 (a request is passed to the service the
+    listing comes from; cards edited when the source withdraws it) and 9 (HOMI's 90 days for owner listings; other
+    listings not stored) reworded; the L2 rows 11 and 12 and the owner-cabinet paragraph added; `:email` dropped (no
+    brand value exists; authors write to `:support`); `:privacy_url` closes the text (`Brand::privacyUrl()`, WP-61 owns
+    the page; no per-language path yet). The language-model paragraph is `:llm_text`. The backups' "about two weeks" of
+    the legacy text and of BOT-080 row 1 is "up to 21 days" in the policy and "within three weeks" in
+    `privacy.delete_confirm`, following the owner-cabinet addition (14 days + 7 of noncurrent versions,
+    `docs/infrastructure/backup-recovery.md`) — the two lines of this specification disagreed. TXT-BOT-083 is `decided`
+    (Q-SEC-021) in the oracle. Lengths with the test brand values: ru 3 693, uz 4 095, en 3 965 characters without a
+    language model, so uz splits as soon as a provider is named; the split is tested with a forced long text.
+11. **Pending legal review.** `translation-status.json` allows only `captured | draft | proofread` per uz/en key and has
+    no ru section, so a top-level `legal_review` block lists the policy keys of ru, uz and en; `PrivacyCommandTest`
+    asserts it. The developer and WP-70 own the wording.
+12. **L1 states.** `privacy.llm_none` only while the text task is not configured **and** no audio can leave (the
+    `LlmVoiceQueries` switch off, or on without a configured transcription provider); with voice able to leave and no
+    text provider the sentence is `privacy.llm_voice` alone, so `:llm` is never empty.
+    `:llm` is `brand.llm_vendor`, else the routed provider's configuration name (`QueryParser::task()->provider ??
+    ai.default` for text, `ai.default_for_transcription` for voice). `configured()`, not `refusal()`: a day's cap or the
+    feature switch of text parsing does not make the text say "none".
+13. **Reset of the bot's state on erasure (WP-47's "reset chat state on `UserErased`").** `UserErased` carries the
+    subject hash only, so no listener can name the user's keys. The reset is a step of `ErasureService` itself
+    (`BotUserState::collect()` inside the transaction, before the ledger rows go; `forget()` after the commit, its own
+    `bot_state` step), so `privacy:erase` and the API reset the bot too. Keys forgotten: the conversation, the router's
+    limiter buckets and `:noticed` marks, the out-of-scope bucket, the radar-soon mark, the hand-off buckets, the tip
+    stamp, the poll lock, the query claims `bot:query:<id>:<message>` of the chat's messages of the last hour (message
+    ids from the ledger), the card memos and album locks of the cards pressed in that hour (message ids → the delivered
+    -card log), and an open wizard's save keys (`dl` keeps the session id of the wizard it replaces as `replaced_sid`
+    in the `PrivacyDelete` conversation). Not forgotten: `bot:wz:saved:<id>:<sid>` of a wizard that closed before the
+    erasure (no row keeps its session id) — internal id only, never reused, 30 minutes. `collect()` runs **before** the
+    transaction: a failure there (cache or decryption) is one critical line with the hash prefix and the erasure goes
+    on; it is not re-run on a deadlock retry and locks nothing.
+14. **Order in `pv:dly`.** As the Design table; step 4's cache keys are the erasure's after-commit step (13) and the
+    handler forgets the conversation once more. A second `dly` (two callback ids) creates a new user through the
+    router's actor lookup (WP-51) before it gets the outdated alert; nothing of the old user is touched.
+15. **`dl` replaces any open conversation** (a radar wizard or the owner check) with `PrivacyDelete`, as every
+    conversation start does (one per user).
+16. **`dln`** restores the policy's last message in the current locale; without the matching confirmation it is the
+    outdated alert, which also removes the pressed message's keyboard (`StaleCallbackHandler`).
+17. **Promises.** `PrivacyPromisesTest` has the twelve rows; `todo`: row 2's bot events (WP-58), row 6's production
+    PostHog hosts (`POSTHOG_HOST`/`POSTHOG_API_HOST`, blank in `.env.example`; WP-70 and the production track), row 8
+    (WP-57), row 10's backup retention (WP-70). Row 7 holds until WP-59's support bot: that package rewords it.
+18. **Tests not as named.** Promise row 1: `users.name` still exists (nullable since WP-40; the bot writes none, the
+    test asserts it stays null); the per-table schema test of every user-linked table is not separate — the
+    `ErasureRegistryTest` of WP-47 and the no-trace scans cover it. The TXT-BOT-083 oracle sample was rendered from the
+    catalogue itself, so it guards drift, not the wording (that waits for legal review). The uz transcript of
+    `privacy.json` holds one message only while the uz text stays under 4 096 characters (4 095 now): a longer uz text
+    makes it two messages and the transcript must name both parts.
+19. **Harness.** `Conversation::expectCommandMenuReset()` (`deleteMyCommands` in transcripts); `Html::length()` (the
+    visible length `truncate()` already counted). `BrandWordsTest` allows «@ники» in `privacy.llm` instead of
+    `privacy.text`.

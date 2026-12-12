@@ -238,7 +238,8 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `command('owner')`, `callback('ow')` | `OwnerCommand`, `OwnerRemoveCallback` | a verified user: the status TXT-BOT-079 with `🗑 Убрать номер`; otherwise the intro with the bot's only reply keyboard (`request_contact`, `Отмена`) and the conversation `Owner` awaiting `contact`; the removal (WP-56) |
 | `input(Owner, 'contact')` | `OwnerCancelInput` | while the intro is open: a contact → `ContactMessage`; any text (`Отмена`, a typed phone number, a phrase), a voice or other content → TXT-BOT-077, the reply keyboard removed, the conversation over — never WP-55's query (WP-56, L4) |
 | `message(Contact)` | `ContactMessage` | only the sender's own contact (`contact.user_id` = sender, not forwarded) stores the keyed hash in `owner_verifications` and answers TXT-BOT-078 with the reply keyboard removed; any other contact → `owner.not_own_contact`, nothing stored (WP-56) |
-| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (`privacy` since WP-56) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
+| `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | the policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
+| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (empty since WP-56) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
 | `callback('wz')` | `Wizard` | radar mark: every step of the radar wizard, the review and the save (WP-54); the edit screen and the edit save of a saved radar (WP-55) |
 | `callback('fp')` | `FoundPoll` | no radar mark: the answers of the poll «Нашли жильё?», which exists only after a pause or a delete (WP-55) |
@@ -377,7 +378,7 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `st` | `k1:st:<q, d, c or n>:<value>` (`SettingsCallback`): `q` and `d` the index of an option of the current `options.quiet_hours` / `options.digest_hours` (`SettingsOptions`; canonical decimal, inside the list), `c` `USD` or `UZS`, `n` `1` or `0` (service news, bot-only). Saves through `SettingsService::patch()` (also the current option), toasts `Сохранил ✅`, re-renders the pressed panel; a value outside the current list is outdated. No radar mark | WP-56 |
 | `nop` | `k1:nop` (the `/settings` section headers, `SettingsCallback`: answered silently, nothing else; LB-BOT-026, left out of the keyboard while `bot.dev035` is on) | WP-56 |
 | `ow` | `k1:ow:<rm, rmy or rmn>` (`OwnerRemoveCallback`, no id: acts on the presser only): `rm` deletes the presser's owner verification at once and edits the message into `owner.removed` without buttons, silently (legacy, LB-BOT-023); with `bot.dev032` on, `rm` asks first and `rmy` / `rmn` confirm or restore — while it is off they are outdated. No radar mark | WP-56 |
-| `pv` | `k1:pv:<dl, dly or dln>` | WP-56 |
+| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id; `dln` there restores the policy's last message with its button; `dly` there resets the chat's menu (`deleteMyCommands`), calls `ErasureService::erase($user, 'bot')` and edits the message into `privacy.deleted` without buttons in the remembered locale. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
 | `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` | WP-89 |
 | `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` | WP-89 |
 
@@ -424,7 +425,10 @@ A wizard message is outdated when the user started another conversation of any k
 was idle longer than the TTL, or when none exists (finished, cancelled, erased, Redis flushed): `matches($sid)` is
 false in each case. Plain commands (`/subs`, `/settings`, `/fav`, `/start`) do not touch the conversation. Two presses
 of one user are serialised by the per-chat order of the queue, so no lock is taken. `forget()` is called by the
-erasure flow of WP-56. Telescope keeps no cache event or Redis command on a `bot:conv:` key (matched anywhere: the Redis store
+erasure of every source (WP-56): `ErasureService` reads the bot's state of the user inside its transaction and
+forgets it after the commit through `App\Services\Telegram\BotUserState` — the conversation, the router's limiter
+buckets, the query claims of the chat's messages of the last hour, the card memos and album locks of the cards pressed
+in that hour, an open wizard's save keys, the tip stamp, the hand-off buckets and the poll lock. Telescope keeps no cache event or Redis command on a `bot:conv:` key (matched anywhere: the Redis store
 writes the cache prefix and the key without a separator), and Pulse records no cache interaction on a `bot:` key.
 
 ## Assets

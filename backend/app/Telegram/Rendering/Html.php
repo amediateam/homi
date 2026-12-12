@@ -74,6 +74,12 @@ final class Html
         return $host !== '' && in_array($host, self::allowedHosts(), true);
     }
 
+    /** The visible length of the HTML as Telegram counts it: UTF-16 code units of the text after the entities are parsed. */
+    public static function length(string $html): int
+    {
+        return array_sum(array_column(self::tokens($html), 1));
+    }
+
     /**
      * Cuts the HTML so that its visible text is at most `$limit` UTF-16 code units, ending with `…`; never inside a tag,
      * an entity or a surrogate pair; open tags are closed in order. A text within the limit is returned unchanged.

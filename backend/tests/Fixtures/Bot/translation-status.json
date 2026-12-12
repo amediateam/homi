@@ -386,7 +386,12 @@
         "bot.radar.retired.appliances": "draft",
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
-        "bot.voice.too_long": "draft"
+        "bot.voice.too_long": "draft",
+        "bot.privacy.llm": "draft",
+        "bot.privacy.llm_none": "draft",
+        "bot.privacy.llm_voice": "draft",
+        "bot.privacy.delete_yes": "draft",
+        "bot.privacy.delete_cancel": "draft"
     },
     "en": {
         "bot.profile.name": "draft",
@@ -775,6 +780,40 @@
         "bot.radar.retired.appliances": "draft",
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
-        "bot.voice.too_long": "draft"
+        "bot.voice.too_long": "draft",
+        "bot.privacy.llm": "draft",
+        "bot.privacy.llm_none": "draft",
+        "bot.privacy.llm_voice": "draft",
+        "bot.privacy.delete_yes": "draft",
+        "bot.privacy.delete_cancel": "draft"
+    },
+    "legal_review": {
+        "note": "WP-56 (L3, Q-SEC-021): adapted from the legacy policy; pending legal review — the developer and WP-70 own the final wording.",
+        "pending": {
+            "ru": [
+                "bot.privacy.text",
+                "bot.privacy.llm",
+                "bot.privacy.llm_none",
+                "bot.privacy.llm_voice",
+                "bot.privacy.delete_confirm",
+                "bot.privacy.deleted"
+            ],
+            "uz": [
+                "bot.privacy.text",
+                "bot.privacy.llm",
+                "bot.privacy.llm_none",
+                "bot.privacy.llm_voice",
+                "bot.privacy.delete_confirm",
+                "bot.privacy.deleted"
+            ],
+            "en": [
+                "bot.privacy.text",
+                "bot.privacy.llm",
+                "bot.privacy.llm_none",
+                "bot.privacy.llm_voice",
+                "bot.privacy.delete_confirm",
+                "bot.privacy.deleted"
+            ]
+        }
     }
 }

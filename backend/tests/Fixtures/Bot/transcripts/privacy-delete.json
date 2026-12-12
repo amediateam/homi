@@ -1,0 +1,77 @@
+{
+    "name": "privacy-delete",
+    "covers": {
+        "handlers": ["BOT-020", "BOT-080"],
+        "buttons": ["BTN-076"],
+        "texts": ["TXT-BOT-083", "TXT-BOT-084"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "config": {
+            "brand.privacy_url": "https://homi.test/privacy",
+            "brand.site_url": "https://homi.test",
+            "erasure.subject_key": "erasure-test-key-0123456789abcdef0123456789"
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/privacy"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": [
+                        "bot.privacy.text",
+                        {
+                            "llm_text": {
+                                "key": "bot.privacy.llm_none"
+                            },
+                            "privacy_url": "https://homi.test/privacy"
+                        }
+                    ],
+                    "keyboard": [["bot.privacy.delete_button"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.privacy.delete_button"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": "bot.privacy.delete_confirm",
+                    "keyboard": [
+                        ["bot.privacy.delete_yes", "bot.privacy.delete_cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.privacy.delete_yes"
+            },
+            "out": [
+                {
+                    "call": "deleteMyCommands"
+                },
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": "bot.privacy.deleted",
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}

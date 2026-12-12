@@ -28,6 +28,8 @@ use App\Telegram\Handlers\Owner\OwnerCancelInput;
 use App\Telegram\Handlers\Owner\OwnerCommand;
 use App\Telegram\Handlers\Owner\OwnerRemoveCallback;
 use App\Telegram\Handlers\PingCommand;
+use App\Telegram\Handlers\PrivacyCommand;
+use App\Telegram\Handlers\PrivacyDeleteCallback;
 use App\Telegram\Handlers\SettingsCallback;
 use App\Telegram\Handlers\SettingsCommand;
 use App\Telegram\Handlers\SettingsLanguageView;
@@ -66,8 +68,9 @@ use Illuminate\Support\ServiceProvider;
  * WP-56 registers `/settings` with its buttons `st` and the headers' `nop` (`SettingsCommand`, `SettingsCallback`) and
  * the panel's language view for origin `s` (`SettingsLanguageView`); `/owner` (`OwnerCommand`), the removal `ow`
  * (`OwnerRemoveCallback`), the contact handler (`ContactMessage`) and the owner conversation's awaited `contact`
- * (`OwnerCancelInput`, which takes a typed text before `FreeTextQuery`, decision L4) — each taken from the interim list
- * and none of them a radar entry.
+ * (`OwnerCancelInput`, which takes a typed text before `FreeTextQuery`, decision L4); `/privacy` (`PrivacyCommand`)
+ * and the deletion `pv` (`PrivacyDeleteCallback`) — each taken from the interim list, which is empty since, and none
+ * of them a radar entry.
  */
 class TelegramServiceProvider extends ServiceProvider
 {
@@ -96,6 +99,7 @@ class TelegramServiceProvider extends ServiceProvider
             ->command('subs', SubsCommand::class, radar: true)
             ->command('settings', SettingsCommand::class)
             ->command('owner', OwnerCommand::class)
+            ->command('privacy', PrivacyCommand::class)
             ->commandFallback(CommandFallback::class)
             ->callback('lg', LanguageCallback::class)
             ->callback('nw', NewRadarCommand::class, radar: true)
@@ -109,6 +113,7 @@ class TelegramServiceProvider extends ServiceProvider
             ->callback('st', SettingsCallback::class)
             ->callback('nop', SettingsCallback::class)
             ->callback('ow', OwnerRemoveCallback::class)
+            ->callback('pv', PrivacyDeleteCallback::class)
             ->input(ConversationKind::WizardNew, 'amount', TypedAmountInput::class, radar: true)
             ->input(ConversationKind::WizardEdit, 'amount', TypedAmountInput::class, radar: true)
             ->input(ConversationKind::Owner, 'contact', OwnerCancelInput::class)

@@ -17,6 +17,10 @@
 | - `miniapp_url` (TELEGRAM_MINIAPP_URL): the Mini App's address for `web_app` buttons (WP-52); blank leaves it unset,
 |   so no button points at a wrong host. `.env.example` names the local value.
 | - `privacy_url` (BRAND_PRIVACY_URL): the privacy page; blank means `<site_url>/privacy` (WP-61 owns the path).
+| - `llm_vendor` (BRAND_LLM_VENDOR, WP-56): the display name of the language-model provider configured for the bot's
+|   queries (WP-55), named by `/privacy`. No default: the repository names no vendor (DEC-55). While a provider is
+|   configured and this is blank, the privacy text names the provider's configuration name; while none is configured,
+|   it says that no language model is used (`App\Telegram\Rendering\PrivacyText`).
 |
 | A blank env value is the default, as if the key were absent.
 */
@@ -36,4 +40,5 @@ return [
     'site_url' => $site,
     'miniapp_url' => $value('TELEGRAM_MINIAPP_URL'),
     'privacy_url' => $value('BRAND_PRIVACY_URL') ?? $site.'/privacy',
+    'llm_vendor' => $value('BRAND_LLM_VENDOR'),
 ];

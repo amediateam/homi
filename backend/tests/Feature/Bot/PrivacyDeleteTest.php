@@ -1,0 +1,452 @@
+<?php
+
+use App\Enums\Telegram\ConversationKind;
+use App\Jobs\Telegram\ParseUserQuery;
+use App\Jobs\Telegram\SendStarterList;
+use App\Models\ErasureRequest;
+use App\Models\LlmCall;
+use App\Models\OwnerVerification;
+use App\Models\Radar;
+use App\Models\TelegramUpdate;
+use App\Models\User;
+use App\Services\Privacy\ErasureService;
+use App\Services\Telegram\PhoneHmac;
+use App\Telegram\Conversations\ConversationStore;
+use App\Telegram\Handlers\UserQueryAnswer;
+use App\Telegram\Rendering\BotText;
+use App\Telegram\Rendering\PrivacyText;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Telescope\Contracts\EntriesRepository;
+use Laravel\Telescope\Storage\EntryModel;
+use Laravel\Telescope\Telescope;
+use Laravel\Telescope\Watchers\CacheWatcher;
+use Laravel\Telescope\Watchers\ClientRequestWatcher;
+use Laravel\Telescope\Watchers\EventWatcher;
+use Laravel\Telescope\Watchers\ExceptionWatcher;
+use Laravel\Telescope\Watchers\JobWatcher;
+use Laravel\Telescope\Watchers\LogWatcher;
+use Laravel\Telescope\Watchers\QueryWatcher;
+use Tests\Support\DatabaseScan;
+use Tests\Support\ErasureFixtures;
+use Tests\Support\FailingCacheStore;
+use Tests\Support\NoTrace;
+use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\UpdateFactory;
+
+/*
+ * WP-56, "Tests" row 7 (BOT-080, TXT-BOT-084; SEC-REQ-039, SEC-REQ-047; decisions 5, 6 and L6): «Удалить мои данные».
+ * `dl` asks with `🗑 Да, удалить всё` (style `danger`) · `✖️ Отмена`; `dln` restores the button; `dly` on the message
+ * of the open confirmation resets the chat's menu (`deleteMyCommands`), erases the user through WP-47's
+ * `ErasureService` and edits the message into `privacy.deleted`. The user is WP-47's user with every relation
+ * (`ErasureFixtures::fullUser()`: a radar, favourites, an owner verification, delivered cards, an outbox row …) plus
+ * WP-55's daily query bucket and its notice, a query claim `bot:query:<id>:<message>`, a card memo and the bot's other
+ * keys. Afterwards no table or JSON column holds the user id or the Telegram id (`DatabaseScan`), no cache key names
+ * the user id, `llm_calls` holds nothing that links to the user, and PostHog got one person deletion request; no log
+ * line and no job payload of the deletion holds the Telegram id. A second confirm, an older message and a forged press
+ * get the outdated alert; a held job sends nothing; `/start` afterwards is a new user; a PostHog failure or a blocked
+ * chat does not stop the erasure.
+ */
+
+const PRIVACY_POSTHOG = 'https://eu.posthog.com/api/projects/4242/persons/bulk_delete';
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    Storage::fake('erasure-ledger');
+    Storage::fake('public');
+    Storage::fake('tmp');
+    config([
+        'brand.bot_username' => 'homi_test_bot',
+        'erasure.subject_key' => ErasureFixtures::KEY,
+        'erasure.ledger_disk' => 'erasure-ledger',
+        'votes.thresholds.rented' => 2.0,
+        'votes.min_voters.rented' => 2,
+        'analytics.posthog.api_host' => 'https://eu.posthog.com',
+        'analytics.posthog.project_id' => '4242',
+        'analytics.posthog.personal_api_key' => 'phx_test_personal_key',
+    ]);
+    $this->api = FakeBotApi::install();
+    Http::fake([PRIVACY_POSTHOG => Http::response(['persons_found' => 1, 'persons_queued_for_deletion' => 1, 'deletion_errors' => []], 202)]);
+    $this->subject = ErasureFixtures::fullUser();
+    $this->factory = (new UpdateFactory)->fromUser(ErasureFixtures::TELEGRAM_ID, 'ru');
+    $this->critical = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged): void {
+        if (in_array($logged->level, ['critical', 'alert', 'emergency', 'error'], true)) {
+            $this->critical[] = $logged->message;
+        }
+    });
+});
+
+/** Sends `/privacy` and answers the id of the message that carries the delete button. */
+function privacyPolicy(UpdateFactory $factory, FakeBotApi $api): int
+{
+    $factory->post($factory->command('/privacy'))->assertOk();
+
+    return (int) $api->result((int) array_key_last($api->calls()))['message_id'];
+}
+
+/** @return list<array{0: string, 1: array<string, mixed>}> the calls after the first `$from` */
+function privacyCallsFrom(FakeBotApi $api, int $from): array
+{
+    return array_slice($api->calls(), $from);
+}
+
+/**
+ * WP-55's and the bot's state of the user outside the database (decision L6): the daily query bucket and its notice,
+ * a query claim of a real message, a card memo and an album lock of a delivered card pressed within the hour, the
+ * limiter buckets of a real text, the tip stamp, the hand-off buckets, the poll lock.
+ *
+ * @return array{message: int}
+ */
+function privacySeedBotState(UpdateFactory $factory): array
+{
+    $id = ErasureFixtures::USER_ID;
+    $text = $factory->text('двушка в Юнусабаде до 600$');
+    $factory->post($text)->assertOk();
+    $factory->post($factory->callback('k1:nop', 7001))->assertOk();
+    $message = (int) $text['message']['message_id'];
+
+    RateLimiter::hit(UserQueryAnswer::dailyKey($id), 86_400);
+    RateLimiter::hit(UserQueryAnswer::dailyKey($id), 86_400);
+    Cache::put(UserQueryAnswer::dailyNoticeKey($id), 1, 600);
+    Cache::add("bot:query:{$id}:{$message}", 1, 3600);
+    Cache::put("bot:cd:latest:{$id}:100001:fv", 42, 3600);
+    Cache::lock("bot:album:{$id}:100001", 30)->get();
+    Cache::add('bot:wz:tip:'.$id, 1, 60);
+    RateLimiter::hit('bot:handoff:minute:'.$id, 60);
+    RateLimiter::hit('bot:handoff:day:'.$id, 86_400);
+    RateLimiter::hit("bot:{$id}:out_of_scope", 60);
+    Cache::lock('bot:fp:lock:'.$id, 30)->get();
+
+    return ['message' => $message];
+}
+
+/** @return list<string> the keys and locks of both cache stores that name the user id as a segment */
+function privacyUserKeys(): array
+{
+    $pattern = '/(^|:)'.ErasureFixtures::USER_ID.'(:|$)/';
+    $found = [];
+
+    foreach ([Cache::store()->getStore(), Cache::store(config('telegram.conversation.store'))->getStore()] as $store) {
+        $keys = [...array_keys(method_exists($store, 'all') ? $store->all(false) : []), ...array_keys(property_exists($store, 'locks') ? $store->locks : [])];
+
+        foreach ($keys as $key) {
+            if (preg_match($pattern, (string) $key) === 1) {
+                $found[] = (string) $key;
+            }
+        }
+    }
+
+    return array_values(array_unique($found));
+}
+
+function privacyPostHogRequests(): int
+{
+    return count(Http::recorded(fn (Request $request): bool => $request->url() === PRIVACY_POSTHOG));
+}
+
+it('asks first: the policy message becomes privacy.delete_confirm with 🗑 Да, удалить всё (danger) · ✖️ Отмена, silently', function (): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+
+    $calls = privacyCallsFrom($this->api, $from);
+    expect(array_column($calls, 0))->toBe(['answerCallbackQuery', 'editMessageText'])
+        ->and(array_keys($calls[0][1]))->toBe(['callback_query_id'])
+        ->and($calls[1][1])->toMatchArray(['message_id' => $policy, 'text' => BotText::get('privacy.delete_confirm')])
+        ->and($calls[1][1]['reply_markup'])->toBe(['inline_keyboard' => [[
+            ['text' => BotText::plain('privacy.delete_yes'), 'callback_data' => 'k1:pv:dly', 'style' => 'danger'],
+            ['text' => BotText::plain('privacy.delete_cancel'), 'callback_data' => 'k1:pv:dln'],
+        ]]])
+        ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current()?->kind)->toBe(ConversationKind::PrivacyDelete)
+        ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current()?->messageId)->toBe($policy);
+    $this->api->assertNoViolations();
+});
+
+it('restores the button on ✖️ Отмена and deletes nothing', function (): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback('k1:pv:dln', $policy))->assertOk();
+
+    $calls = privacyCallsFrom($this->api, $from);
+    $messages = app(PrivacyText::class)->messages('ru');
+    expect(array_column($calls, 0))->toBe(['answerCallbackQuery', 'editMessageText'])
+        ->and($calls[1][1]['text'])->toBe(end($messages)->toHtml())
+        ->and($calls[1][1]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:pv:dl')
+        ->and(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeTrue()
+        ->and(ErasureRequest::query()->count())->toBe(0)
+        ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current())->toBeNull();
+});
+
+it('erases a user with every relation and the bot state of WP-53 … WP-56: nothing left in any table, cache key or llm_calls row, one PostHog request', function (): void {
+    Queue::fake([ParseUserQuery::class]);
+    $seeded = privacySeedBotState($this->factory);
+    LlmCall::factory()->create();
+    $id = ErasureFixtures::USER_ID;
+    $sid = ConversationStore::for($id)->begin(ConversationKind::WizardNew, 1)->sid;
+    Cache::put("bot:wz:saved:{$id}:{$sid}", 1, 1800);
+    Cache::put("bot:wz:saving:{$id}:{$sid}", 1, 3600);
+    Cache::lock("bot:wz:lock:{$id}:{$sid}", 30)->get();
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+
+    expect(privacyUserKeys())->toContain(UserQueryAnswer::dailyKey($id), UserQueryAnswer::dailyNoticeKey($id), "bot:query:{$id}:{$seeded['message']}", "bot:cd:latest:{$id}:100001:fv", "bot:{$id}:free_text", "bot:wz:saved:{$id}:{$sid}", "bot:wz:lock:{$id}:{$sid}")
+        ->and(ConversationStore::for($id)->current()?->data)->toBe(['replaced_sid' => $sid])
+        ->and(OwnerVerification::query()->where('user_id', $id)->count())->toBe(1)
+        ->and(TelegramUpdate::query()->forUser(ErasureFixtures::TELEGRAM_ID)->count())->toBeGreaterThan(2);
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+    $calls = privacyCallsFrom($this->api, $from);
+    expect(array_column($calls, 0))->toBe(['deleteMyCommands', 'answerCallbackQuery', 'editMessageText'])
+        ->and($calls[0][1])->toBe(['scope' => ['type' => 'chat', 'chat_id' => ErasureFixtures::TELEGRAM_ID]])
+        ->and($calls[2][1])->toMatchArray(['message_id' => $policy, 'text' => BotText::get('privacy.deleted')])
+        ->and($calls[2][1])->not->toHaveKey('reply_markup')
+        ->and(DatabaseScan::find(ErasureFixtures::needles($this->subject['user'])))->toBe([])
+        ->and(User::query()->whereKey($id)->exists())->toBeFalse()
+        ->and(OwnerVerification::query()->count())->toBe(0)
+        ->and(Radar::query()->where('user_id', $id)->count())->toBe(0)
+        ->and(ErasureRequest::query()->sole()->source)->toBe('bot')
+        ->and(privacyUserKeys())->toBe([])
+        ->and(RateLimiter::attempts(UserQueryAnswer::dailyKey($id)))->toBe(0)
+        ->and(Cache::has(UserQueryAnswer::dailyNoticeKey($id)))->toBeFalse()
+        ->and(Cache::has("bot:query:{$id}:{$seeded['message']}"))->toBeFalse()
+        ->and(LlmCall::query()->count())->toBe(1)
+        ->and(array_intersect(Schema::getColumnListing('llm_calls'), ['user_id', 'telegram_user_id', 'chat_id', 'input', 'text']))->toBe([])
+        ->and(privacyPostHogRequests())->toBe(1)
+        ->and($this->critical)->toBe([])
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+    $this->api->assertNoViolations();
+});
+
+it('resets the bot state for an erasure of another source too: the conversation and the limiter buckets go', function (string $source): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+
+    expect(privacyUserKeys())->not->toBe([]);
+
+    app(ErasureService::class)->erase($this->subject['user'], $source);
+
+    expect(privacyUserKeys())->toBe([])
+        ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current())->toBeNull();
+})->with(['operator', 'api']);
+
+it('erases once for two confirm presses: the second gets the outdated alert', function (): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+    $calls = privacyCallsFrom($this->api, $from);
+    expect($calls[0][0])->toBe('answerCallbackQuery')
+        ->and($calls[0][1])->toMatchArray(['text' => BotText::plain('stale.alert'), 'show_alert' => true])
+        ->and(array_column($calls, 0))->not->toContain('deleteMyCommands')
+        ->and(ErasureRequest::query()->count())->toBe(1)
+        ->and(privacyPostHogRequests())->toBe(1);
+});
+
+it('refuses a confirm on an older policy message, or forged without a confirmation, and deletes nothing', function (string $case): void {
+    $older = privacyPolicy($this->factory, $this->api);
+    $newer = privacyPolicy($this->factory, $this->api);
+
+    if ($case === 'older message') {
+        $this->factory->post($this->factory->callback('k1:pv:dl', $newer))->assertOk();
+    }
+
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback($case === 'cancel without a confirmation' ? 'k1:pv:dln' : 'k1:pv:dly', $older))->assertOk();
+
+    $calls = privacyCallsFrom($this->api, $from);
+    expect($calls[0][1])->toMatchArray(['text' => BotText::plain('stale.alert'), 'show_alert' => true])
+        ->and(array_column($calls, 0))->not->toContain('deleteMyCommands', 'editMessageText')
+        ->and(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeTrue()
+        ->and(ErasureRequest::query()->count())->toBe(0);
+})->with(['older message', 'forged', 'cancel without a confirmation']);
+
+it('treats other pv arguments as outdated', function (string $data): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback($data, $policy))->assertOk();
+
+    expect(privacyCallsFrom($this->api, $from)[0][1]['show_alert'] ?? false)->toBeTrue()
+        ->and(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeTrue();
+})->with(['k1:pv', 'k1:pv:x', 'k1:pv:dly:1', 'k1:pv:DLY']);
+
+it('lets a held job of the erased user send nothing', function (): void {
+    $radar = Radar::query()->where('user_id', ErasureFixtures::USER_ID)->sole();
+    $held = new SendStarterList(ErasureFixtures::USER_ID, (string) $radar->id, [100001], true);
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+    $from = count($this->api->calls());
+
+    app()->call([$held, 'handle']);
+
+    expect(privacyCallsFrom($this->api, $from))->toBe([])
+        ->and(DatabaseScan::find(ErasureFixtures::needles($this->subject['user'])))->toBe([]);
+});
+
+it('makes a later /start a new user with default settings', function (): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+    $this->factory->post($this->factory->command('/start'))->assertOk();
+
+    $user = User::query()->where('telegram_user_id', ErasureFixtures::TELEGRAM_ID)->sole();
+    expect($user->id)->not->toBe(ErasureFixtures::USER_ID)
+        ->and($user->radars()->count())->toBe(0)
+        ->and(OwnerVerification::query()->where('user_id', $user->id)->exists())->toBeFalse();
+});
+
+it('completes the erasure while PostHog fails, and while the chat blocked the bot before the reply', function (string $case): void {
+    if ($case === 'posthog down') {
+        Http::fake([PRIVACY_POSTHOG => fn () => throw new ConnectionException('down')]);
+    }
+
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+
+    if ($case === 'chat blocked') {
+        $this->api->answer('editMessageText', FakeBotApi::error(403, 'Forbidden: bot was blocked by the user'));
+    }
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+    expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse()
+        ->and(ErasureRequest::query()->count())->toBe(1)
+        ->and(DatabaseScan::find(ErasureFixtures::needles($this->subject['user'])))->toBe([])
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+})->with(['posthog down', 'chat blocked']);
+
+it('writes no Telegram id of the erased user to a log line or a job payload during and after the deletion, the menu reset failing too', function (): void {
+    $logs = [];
+    $payloads = [];
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $this->api->answer('deleteMyCommands', FakeBotApi::error(400, 'Bad Request: chat not found'));
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$logs): void {
+        $logs[] = $logged->message.' '.NoTrace::text($logged->context);
+    });
+    Event::listen(JobProcessing::class, function (JobProcessing $event) use (&$payloads): void {
+        $payloads[] = ['name' => $event->job->resolveName(), 'body' => NoTrace::text($event->job->getRawBody())];
+    });
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+    $needle = (string) ErasureFixtures::TELEGRAM_ID;
+    $names = array_column($payloads, 'name');
+    expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse()
+        ->and($logs)->not->toBeEmpty()
+        ->and($names)->toContain('App\\Jobs\\Telegram\\ProcessTelegramUpdateJob', 'App\\Jobs\\Privacy\\RequestPostHogPersonDeletion')
+        ->and(implode("\n", $logs))->not->toContain($needle)
+        ->and(implode("\n", array_column($payloads, 'body')))->not->toContain($needle)
+        ->and(DatabaseScan::find([ErasureFixtures::TELEGRAM_ID]))->toBe([]);
+});
+
+it('erases while the bot state cannot be read: one critical line with the hash prefix only, the erasure done', function (): void {
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    FailingCacheStore::install('bot:conv:');
+    config(['telegram.conversation.store' => 'failing']);
+    $lines = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$lines): void {
+        if ($logged->level === 'critical') {
+            $lines[] = [$logged->message, $logged->context];
+        }
+    });
+
+    app(ErasureService::class)->erase($this->subject['user'], 'operator');
+
+    expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse()
+        ->and(DatabaseScan::find(ErasureFixtures::needles($this->subject['user'])))->toBe([])
+        ->and(array_column($lines, 0))->toContain('The bot state of an erased subject could not be read; its keys with a suffix expire by themselves.')
+        ->and(array_values(array_diff(array_keys($lines[0][1]), ['request_id'])))->toBe(['subject'])
+        ->and(strlen($lines[0][1]['subject']))->toBe(12);
+});
+
+it('leaves no trace of a shared contact or the Telegram id after the deletion: tables, Telescope, caches, logs, job payloads', function (): void {
+    config(['telegram.phone_hmac_pepper' => str_repeat('d', 32), 'telescope.record_all' => true]);
+    $contact = $this->factory->contact();
+    $contact['message']['contact']['first_name'] = 'Zebulon';
+    $contact['message']['contact']['last_name'] = 'Quixtafar';
+    $contact['message']['contact']['vcard'] = "BEGIN:VCARD\nFN:Zebulon Quixtafar\nTEL:+998 00 000 00 01\nEND:VCARD";
+    $this->factory->post($this->factory->command('/owner'))->assertOk();
+    $this->factory->post($contact)->assertOk();
+    $hash = PhoneHmac::of(UpdateFactory::PHONE);
+
+    expect(OwnerVerification::query()->where('user_id', ErasureFixtures::USER_ID)->value('phone_hmac'))->toBe($hash);
+
+    $logs = [];
+    $payloads = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$logs): void {
+        $logs[] = $logged->message.' '.NoTrace::text($logged->context);
+    });
+    Event::listen(JobProcessing::class, function (JobProcessing $event) use (&$payloads): void {
+        $payloads[] = NoTrace::text($event->job->getRawBody());
+    });
+
+    foreach ([new JobWatcher, new LogWatcher, new CacheWatcher(['hidden' => []]), new EventWatcher(['ignore' => config('telescope.watchers.'.EventWatcher::class.'.ignore')]), new QueryWatcher(['slow' => 0]), new ExceptionWatcher, new ClientRequestWatcher([])] as $watcher) {
+        $watcher->register(app());
+    }
+
+    Telescope::startRecording(loadMonitoredTags: false);
+
+    try {
+        $policy = privacyPolicy($this->factory, $this->api);
+        $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+        $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+        Telescope::store(app(EntriesRepository::class));
+    } finally {
+        Telescope::stopRecording();
+        Telescope::flushEntries();
+    }
+
+    $needles = [
+        (string) ErasureFixtures::TELEGRAM_ID, UpdateFactory::PHONE, ltrim(UpdateFactory::PHONE, '+'), '+998 00 000 00 01', '000000001',
+        'Zebulon', 'Quixtafar', $hash,
+    ];
+    $tables = [];
+
+    foreach (Schema::getTableListing() as $table) {
+        $name = str_contains($table, '.') ? substr($table, strrpos($table, '.') + 1) : $table;
+        $tables[$name] = NoTrace::text(DB::table($name)->get()->map(fn (object $row): array => (array) $row)->all());
+    }
+
+    $caches = [Cache::store()->getStore(), Cache::store(config('telegram.conversation.store'))->getStore()];
+    $cached = NoTrace::text(array_map(fn ($store): array => method_exists($store, 'all') ? $store->all(false) : [], $caches));
+
+    expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse()
+        ->and(EntryModel::query()->count())->toBeGreaterThan(0)
+        ->and($payloads)->not->toBeEmpty()
+        ->and(array_keys($tables))->toContain('telescope_entries', 'owner_verifications', 'telegram_updates');
+
+    foreach ($needles as $needle) {
+        foreach ($tables as $table => $rows) {
+            expect(str_contains($rows, $needle))->toBeFalse("The table {$table} holds «{$needle}».");
+        }
+
+        expect(implode("\n", $logs))->not->toContain($needle)
+            ->and(implode("\n", $payloads))->not->toContain($needle)
+            ->and($cached)->not->toContain($needle);
+    }
+});

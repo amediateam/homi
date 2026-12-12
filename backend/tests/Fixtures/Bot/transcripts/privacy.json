@@ -1,0 +1,96 @@
+{
+    "name": "privacy",
+    "covers": {
+        "handlers": ["BOT-020", "BOT-080"],
+        "buttons": ["BTN-076"],
+        "texts": ["TXT-BOT-083", "TXT-BOT-084"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app",
+        "config": {
+            "brand.privacy_url": "https://homi.test/privacy",
+            "brand.site_url": "https://homi.test"
+        }
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/privacy"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": [
+                        "bot.privacy.text",
+                        {
+                            "llm_text": {
+                                "key": "bot.privacy.llm_none"
+                            },
+                            "privacy_url": "https://homi.test/privacy"
+                        }
+                    ],
+                    "keyboard": [["bot.privacy.delete_button"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.privacy.delete_button"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": "bot.privacy.delete_confirm",
+                    "keyboard": [
+                        ["bot.privacy.delete_yes", "bot.privacy.delete_cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.privacy.delete_cancel"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": [
+                        "bot.privacy.text",
+                        {
+                            "llm_text": {
+                                "key": "bot.privacy.llm_none"
+                            },
+                            "privacy_url": "https://homi.test/privacy"
+                        }
+                    ],
+                    "keyboard": [["bot.privacy.delete_button"]]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press_data": "k1:pv:dly"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.stale.alert",
+                    "show_alert": true
+                },
+                {
+                    "call": "editMessageReplyMarkup"
+                }
+            ]
+        }
+    ]
+}
