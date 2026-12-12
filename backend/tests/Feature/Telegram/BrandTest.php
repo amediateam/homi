@@ -112,5 +112,6 @@ it('holds the per-user limits of SEC-REQ-010', function (): void {
         'out_of_scope_per_minute' => 1,
         'handoff_per_minute' => 5,
         'handoff_per_day' => 50,
+        'queries_per_day' => 40,
     ]);
 });

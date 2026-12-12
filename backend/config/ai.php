@@ -24,7 +24,15 @@
 |   by provider and then by model; a model without an entry takes its provider's `default`, a provider without one the
 |   global `default`. The global default is deliberately high, so the cap still holds after a switch to a model nobody
 |   priced here yet.
-| - The other `default_for_…` keys belong to operations HOMI does not use and stay as published.
+| - The other `default_for_…` keys (images, audio, embeddings, reranking, classification) belong to operations HOMI does
+|   not use: `null`, so none of them reaches a provider by default.
+| - Provider entries are as published except: `store` of `openai` and `azure` (OPENAI_STORE, AZURE_OPENAI_STORE)
+|   defaults to `false`, so the provider keeps no copy of a call; the Azure deployment names have no default; Bedrock
+|   reads its own env names (AWS_BEDROCK_REGION, as published, and AWS_BEDROCK_ACCESS_KEY_ID,
+|   AWS_BEDROCK_SECRET_ACCESS_KEY, AWS_BEDROCK_SESSION_TOKEN), never the media disk's `AWS_*` keys, and
+|   AWS_USE_DEFAULT_CREDENTIALS defaults to `false`.
+| - A provider whose `url` is plain `http://` to a host other than the loopback counts as not configured
+|   (`LlmGateway`).
 */
 
 $blankToNull = static function (mixed $value): ?string {
@@ -52,12 +60,12 @@ return [
     */
 
     'default' => $blankToNull(env('AI_DEFAULT_PROVIDER')),
-    'default_for_images' => 'gemini',
-    'default_for_audio' => 'openai',
+    'default_for_images' => null,
+    'default_for_audio' => null,
     'default_for_transcription' => $blankToNull(env('AI_TRANSCRIPTION_PROVIDER')) ?? $blankToNull(env('AI_DEFAULT_PROVIDER')),
-    'default_for_embeddings' => 'openai',
-    'default_for_reranking' => 'cohere',
-    'default_for_classification' => 'typesafe',
+    'default_for_embeddings' => null,
+    'default_for_reranking' => null,
+    'default_for_classification' => null,
 
     /*
     |--------------------------------------------------------------------------
@@ -124,20 +132,20 @@ return [
             'key' => env('AZURE_OPENAI_API_KEY'),
             'url' => env('AZURE_OPENAI_URL'),
             'api_version' => env('AZURE_OPENAI_API_VERSION', '2025-04-01-preview'),
-            'deployment' => env('AZURE_OPENAI_DEPLOYMENT', 'gpt-6.2-sol'),
-            'embedding_deployment' => env('AZURE_OPENAI_EMBEDDING_DEPLOYMENT', 'text-embedding-3-small'),
-            'image_deployment' => env('AZURE_OPENAI_IMAGE_DEPLOYMENT', 'gpt-image-2.5-flare'),
-            'store' => env('AZURE_OPENAI_STORE', true),
+            'deployment' => env('AZURE_OPENAI_DEPLOYMENT'),
+            'embedding_deployment' => env('AZURE_OPENAI_EMBEDDING_DEPLOYMENT'),
+            'image_deployment' => env('AZURE_OPENAI_IMAGE_DEPLOYMENT'),
+            'store' => env('AZURE_OPENAI_STORE', false),
         ],
 
         'bedrock' => [
             'driver' => 'bedrock',
             'region' => env('AWS_BEDROCK_REGION', 'us-east-1'),
             'key' => env('AWS_BEARER_TOKEN_BEDROCK'),
-            'access_key_id' => env('AWS_ACCESS_KEY_ID'),
-            'secret_access_key' => env('AWS_SECRET_ACCESS_KEY'),
-            'session_token' => env('AWS_SESSION_TOKEN'),
-            'use_default_credential_provider' => env('AWS_USE_DEFAULT_CREDENTIALS', true),
+            'access_key_id' => env('AWS_BEDROCK_ACCESS_KEY_ID'),
+            'secret_access_key' => env('AWS_BEDROCK_SECRET_ACCESS_KEY'),
+            'session_token' => env('AWS_BEDROCK_SESSION_TOKEN'),
+            'use_default_credential_provider' => env('AWS_USE_DEFAULT_CREDENTIALS', false),
             'assume_role' => [
                 'arn' => env('AWS_BEDROCK_ASSUME_ROLE_ARN'),
                 'session_name' => env('AWS_BEDROCK_ASSUME_ROLE_SESSION_NAME'),
@@ -198,7 +206,7 @@ return [
             'driver' => 'openai',
             'key' => env('OPENAI_API_KEY'),
             'url' => env('OPENAI_URL', 'https://api.openai.com/v1'),
-            'store' => env('OPENAI_STORE', true),
+            'store' => env('OPENAI_STORE', false),
         ],
 
         'openai-compatible' => [

@@ -4,8 +4,8 @@ namespace App\Services\Parsing;
 
 /**
  * What a call of `LlmGateway` is for (WP-55): the task's name and prompt version for the call log (`llm_calls.task`,
- * at most 32 characters; `prompt_version`, at most 16), its instructions, whether the kill switch `LlmQueryParsing`
- * gates it, and — for the benchmark only — a provider and a model that replace the configured ones.
+ * at most 32 characters; `prompt_version`, at most 16), its instructions, whether a kill switch gates it
+ * (`LlmQueryParsing` a text call, `LlmVoiceQueries` a transcription), and — for the benchmark only — a provider and a model that replace the configured ones.
  */
 final readonly class LlmTask
 {
@@ -26,7 +26,7 @@ final readonly class LlmTask
         public ?string $model = null,
     ) {}
 
-    /** A voice query's transcription: gated, configured provider and model. */
+    /** A voice query's transcription: gated by `LlmVoiceQueries`, configured provider and model. */
     public static function voice(): self
     {
         return new self(self::VOICE, self::VOICE_PROMPT_VERSION);

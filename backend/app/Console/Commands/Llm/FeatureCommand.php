@@ -3,24 +3,26 @@
 namespace App\Console\Commands\Llm;
 
 use App\Features\LlmQueryParsing;
+use App\Features\LlmVoiceQueries;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Laravel\Pennant\Feature;
 
 /**
- * `llm:feature query-parsing on|off|status` (WP-55, SEC-REQ-044): the kill switch of the free-text and voice queries,
- * without a deploy. It writes Pennant's global scope (`Feature::globally()`), which every process reads on its next
- * check; off, `LlmGateway` refuses every gated call before it reaches a provider.
+ * `llm:feature query-parsing|voice-queries on|off|status` (WP-55, SEC-REQ-044): the kill switches of the language-model
+ * queries, without a deploy — `query-parsing` (`LlmQueryParsing`) the parse of free text and of a transcript,
+ * `voice-queries` (`LlmVoiceQueries`) the transcription of a voice. It writes Pennant's global scope
+ * (`Feature::globally()`), which every process reads on its next check; off, `LlmGateway` refuses every gated call before it reaches a provider.
  */
 #[Signature('llm:feature
-    {feature : query-parsing}
+    {feature : query-parsing or voice-queries}
     {state : on, off or status}')]
-#[Description('Switch the language-model parsing of free text and voice on or off for everyone, or show its state')]
+#[Description('Switch the language-model parsing of free text or the transcription of voice on or off for everyone, or show its state')]
 class FeatureCommand extends Command
 {
     /** @var array<string, class-string> */
-    private const array FEATURES = ['query-parsing' => LlmQueryParsing::class];
+    private const array FEATURES = ['query-parsing' => LlmQueryParsing::class, 'voice-queries' => LlmVoiceQueries::class];
 
     public function handle(): int
     {

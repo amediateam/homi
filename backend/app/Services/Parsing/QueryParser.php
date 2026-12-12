@@ -28,17 +28,23 @@ use Illuminate\Support\Facades\Config;
  * The answer is data (SEC-REQ-043): only what the gateway's schema allows reaches here, and every field then goes
  * through the reference data of the bot's wizard (`WizardReference`) and `SearchFiltersNormaliser`:
  *
- * - a city, district or zone code the reference data does not have is dropped;
+ * - a district or zone code the reference data does not have is dropped; a city code it does not have becomes an
+ *   unknown place (its text as the gateway stripped it), so the review names it (TXT-BOT-042);
+ * - the model's unknown places are kept only when they read as names (`placeNames()`: letters, marks, `'`, spaces and
+ *   hyphens, 2 to 40 characters, at most three words), at most `MAX_PLACES`;
  * - districts and zones must belong to the city; those of another city (and not of this one) are dropped and their
- *   names listed as unknown places; without a city, the one city whose districts or zones alone were named is taken;
- * - a place outside the supported cities (an unknown place and no city) → the city `bot.freetext.fallback_city`, whole
- *   city (BR-BOT-054, LB-BOT-017; with `bot.dev028` on, `FreeTextReview` opens the area step instead);
+ *   names listed as unknown places; without a city, the one city whose districts or zones alone were named is taken,
+ *   else the city `bot.freetext.fallback_city`, which keeps its own districts and zones (the city itself is then not a
+ *   recognised key);
+ * - a place outside the supported cities (an unknown place and no city) → the fallback city, whole city (BR-BOT-054,
+ *   LB-BOT-017; with `bot.dev028` on, `FreeTextReview` opens the area step instead);
  * - a budget in sums becomes whole USD at the reference rate; above `bot.amount.max_usd` it is dropped;
  * - `below_median` only where the wizard offers it (`WizardReference::belowMedianAvailable()`);
  * - a field the normaliser rejects is dropped, one at a time.
  *
  * No deal → `rent_long` and `dealDefaulted` (BR-BOT-053). `understood` and `dealDefaulted` are read from the model's
- * valid answer before any default, so «привет» is not understood although the normaliser would fill in a flat.
+ * valid answer before any default, so «привет» is not understood although the normaliser would fill in a flat; a
+ * budget counts towards `understood` only when the normalised filters keep it.
  * `LlmUnavailable` and `LlmInvalidOutput` reach the caller, which answers with the not-understood reply; so does
  * `SourceUnavailable` of the reference data.
  */
@@ -83,7 +89,7 @@ final class QueryParser
         return $this->interpret($text, $locale, [$provider, $model]);
     }
 
-    /** The task of a query, for `LlmGateway::configured()`; its instructions are left out. */
+    /** The task of a query, for `LlmGateway::configured()` and `refusal()`; its instructions are left out. */
     public static function task(): LlmTask
     {
         return new LlmTask(LlmTask::QUERY, self::PROMPT_VERSION);
@@ -119,17 +125,24 @@ final class QueryParser
     {
         $allDistricts = array_merge([], ...array_map(fn (CityData $city): array => self::codes($city->districts), $cities));
         $allZones = array_merge([], ...array_map(fn (CityData $city): array => self::codes($city->zones), $cities));
-        $places = self::strings($data['unknown_places'] ?? []);
+        $places = self::placeNames(self::strings($data['unknown_places'] ?? []));
         $districts = array_values(array_intersect(self::strings($data['districts'] ?? []), $allDistricts));
         $zones = array_values(array_intersect(self::strings($data['zones'] ?? []), $allZones));
-        $city = is_string($data['city'] ?? null) ? self::cityOf($cities, $data['city']) : null;
+        $cityCode = is_string($data['city'] ?? null) ? $data['city'] : null;
+        $city = $cityCode === null ? null : self::cityOf($cities, $cityCode);
         $price = is_int($data['price_max'] ?? null) ? $data['price_max'] : null;
 
+        if ($cityCode !== null && $city === null) {
+            $places = [...self::placeNames([$cityCode]), ...$places];
+        }
+
         $understood = is_string($data['deal'] ?? null) || self::strings($data['types'] ?? []) !== []
-            || is_int($data['rooms_min'] ?? null) || is_int($data['rooms_max'] ?? null) || $price !== null
+            || is_int($data['rooms_min'] ?? null) || is_int($data['rooms_max'] ?? null)
             || $city !== null || $districts !== [] || $zones !== [] || ($data['near_metro'] ?? false) === true || $places !== [];
 
         $city ??= self::onlyCityOf($cities, $districts, $zones);
+        $fallback = $city === null;
+        $city ??= self::cityOf($cities, Config::string('bot.freetext.fallback_city'));
         $own = $city === null ? [] : [...self::codes($city->districts), ...self::codes($city->zones)];
         $foreign = array_diff([...$districts, ...$zones], $own);
 
@@ -145,7 +158,10 @@ final class QueryParser
         unset($raw['price_max'], $raw['city'], $raw['districts'], $raw['zones']);
 
         if ($city !== null) {
-            $raw['city'] = $city->code;
+            if (! $fallback) {
+                $raw['city'] = $city->code;
+            }
+
             $raw['districts'] = array_values(array_intersect($districts, self::codes($city->districts)));
             $raw['zones'] = array_values(array_intersect($zones, self::codes($city->zones)));
         }
@@ -170,11 +186,13 @@ final class QueryParser
             $filters = $this->normalised($raw, $recognised);
         }
 
+        $understood = $understood || in_array('price_max', $recognised, true);
+
         return new ParsedQuery(
             $filters,
             $recognised,
             $understood && $dealDefaulted,
-            array_values(array_unique($places)),
+            array_slice(array_values(array_unique($places)), 0, self::MAX_PLACES),
             $understood,
         );
     }
@@ -314,6 +332,33 @@ final class QueryParser
         $owners = array_values(array_filter($cities, fn (CityData $city): bool => array_intersect($named, [...self::codes($city->districts), ...self::codes($city->zones)]) !== []));
 
         return count($owners) === 1 ? $owners[0] : null;
+    }
+
+    /**
+     * The model's place names that read as names: a letter, then letters, marks, `'`, spaces and hyphens, 2 to 40
+     * characters, at most three words; the first `MAX_PLACES` of them.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    private static function placeNames(array $names): array
+    {
+        $kept = [];
+
+        foreach ($names as $name) {
+            $name = trim($name);
+            $words = preg_split('/\s+/u', $name);
+
+            if (preg_match("/^[\\p{L}][\\p{L}\\p{M}'‘’ʻʼ` -]{1,39}$/uD", $name) === 1 && is_array($words) && count($words) <= 3) {
+                $kept[] = $name;
+            }
+
+            if (count($kept) === self::MAX_PLACES) {
+                break;
+            }
+        }
+
+        return $kept;
     }
 
     /** @return list<string> */

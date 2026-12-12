@@ -12,13 +12,17 @@ use App\Services\Search\FilterRejected;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Conversations\RadarWizard\FreeTextReview;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Replies\NotUnderstoodReply;
 use App\Telegram\Replies\Reply;
 use App\Telegram\Replies\Responder;
 use App\Telegram\Replies\SendMessage;
 use App\Telegram\Updates\BotContext;
 use App\Telegram\Updates\IncomingUpdate;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
@@ -41,6 +45,12 @@ use Throwable;
 final readonly class UserQueryAnswer
 {
     public const string REACTION = '👌';
+
+    /** The per-user counter of model-bound queries (`bot.limits.queries_per_day`), followed by the internal user id. */
+    public const string DAILY_KEY = 'bot:query:day:';
+
+    /** The window of the daily counter, in seconds. */
+    public const int DAILY_WINDOW = 86_400;
 
     public function __construct(
         private QueryParser $parser,
@@ -70,6 +80,66 @@ final readonly class UserQueryAnswer
             update: $update,
             bot: $this->bot,
         );
+    }
+
+    /**
+     * Whether the user has used up the queries to a language model of the window (`bot.limits.queries_per_day`, text
+     * and voice together, 40; a `RateLimiter` window of a day from the first counted query, keyed by the internal user
+     * id). The jobs ask it before any download or call, and count a query with `countQuery()` only when it goes to the
+     * gateway. Over the limit: the query's log line with `daily_limit`, and `bot.common.slow_down` once per window.
+     *
+     * @param  array<string, int|string>  $log
+     */
+    public function overDailyLimit(BotContext $ctx, string $kind, array $log = []): bool
+    {
+        $key = self::dailyKey($ctx->user->id);
+
+        if (! RateLimiter::tooManyAttempts($key, max(1, Config::integer('bot.limits.queries_per_day', 40)))) {
+            return false;
+        }
+
+        self::log($ctx, $kind, 'dropped', 'daily_limit', $log);
+
+        if (Cache::add(self::dailyNoticeKey($ctx->user->id), 1, max(1, RateLimiter::availableIn($key)))) {
+            $this->send($ctx, [new SendMessage(BotText::get('common.slow_down', [], $ctx->locale))]);
+        }
+
+        return true;
+    }
+
+    /** Counts one query of the user to a language model in the daily window. */
+    public static function countQuery(User $user): void
+    {
+        RateLimiter::hit(self::dailyKey($user->id), self::DAILY_WINDOW);
+    }
+
+    /** The `RateLimiter` key of the user's daily queries; erasure clears it (`ErasureService`). */
+    public static function dailyKey(int $userId): string
+    {
+        return self::DAILY_KEY.$userId;
+    }
+
+    /** The mark of the window's one `slow_down` notice; erasure forgets it. */
+    public static function dailyNoticeKey(int $userId): string
+    {
+        return self::dailyKey($userId).':noticed';
+    }
+
+    /**
+     * Whether the job's chat is the user's own private chat (its id equals the Telegram id); otherwise one line with the
+     * job's class only, and the job does nothing.
+     *
+     * @param  class-string  $job
+     */
+    public static function ownChat(User $user, #[\SensitiveParameter] int $chatId, string $job): bool
+    {
+        if ($user->telegram_user_id !== null && $chatId === (int) $user->telegram_user_id) {
+            return true;
+        }
+
+        Log::warning('bot.query.foreign_chat', ['job' => $job]);
+
+        return false;
     }
 
     /**

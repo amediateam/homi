@@ -59,8 +59,11 @@
 |   query parser puts it in, whole city, and lists the named place as not understood.
 | - `dev028` — DEV-028 (LB-BOT-017), built and off: a query whose only place is outside the supported cities opens the
 |   wizard at the area step with `freetext.unsupported_city` instead of the review on the fallback city.
-| - `voice.max_seconds`, `voice.max_bytes` — the longest and the largest voice query (Q-BOT-005, closed by
-|   specification); above either the bot answers `voice.too_long` and downloads nothing.
+| - `voice.max_seconds`, `voice.max_bytes` — the longest and the largest voice query (60 s, 384 KiB; Q-BOT-005, closed
+|   by specification); above either the bot answers `voice.too_long` and downloads nothing more. A voice without a
+|   duration or a size counts as too long, and so does one whose Ogg container is longer or unreadable.
+| - `limits.queries_per_day` — the queries per user that go to a language model (text and voice together) in a window
+|   of a day; past it the query is dropped with one `bot.common.slow_down` per window. Erasure clears the counter.
 |
 */
 
@@ -73,6 +76,7 @@ return [
         'out_of_scope_per_minute' => 1,
         'handoff_per_minute' => 5,
         'handoff_per_day' => 50,
+        'queries_per_day' => 40,
     ],
 
     'interim_commands' => ['settings', 'owner', 'privacy'],
@@ -135,6 +139,6 @@ return [
 
     'voice' => [
         'max_seconds' => 60,
-        'max_bytes' => 1_048_576,
+        'max_bytes' => 393_216,
     ],
 ];

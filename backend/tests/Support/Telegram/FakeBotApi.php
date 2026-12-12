@@ -179,6 +179,19 @@ final class FakeBotApi
         return ['status' => $status, 'body' => $bytes];
     }
 
+    /**
+     * A synthetic Ogg Opus voice of the given length (WP-55): the `OpusHead` page, then one audio page whose granule
+     * position is the length at 48 kHz and whose packet is `$payload` (at most 255 bytes). No real audio.
+     */
+    public static function oggOpus(float $seconds, string $payload = 'synthetic-file-bytes'): string
+    {
+        $page = static fn (int $type, int $granule, int $sequence, string $packet): string => 'OggS'.chr(0).chr($type)
+            .pack('P', $granule).pack('V', 1).pack('V', $sequence).pack('V', 0).chr(1).chr(strlen($packet)).$packet;
+
+        return $page(2, 0, 0, 'OpusHead'.chr(1).chr(1).pack('v', 312).pack('V', 48_000).pack('v', 0).chr(0))
+            .$page(4, (int) round($seconds * 48_000), 1, $payload);
+    }
+
     /** @return list<array{0: string, 1: array<string, mixed>}> every call as `[method, params]`, in order */
     public function calls(): array
     {
@@ -339,7 +352,7 @@ final class FakeBotApi
         $path = (string) preg_replace('~^.*/file/bot[^/]*/~', '', parse_url($request->url(), PHP_URL_PATH) ?: '');
         $this->calls[] = ['downloadFile', ['file_path' => $path]];
 
-        return $this->respond('downloadFile', $this->next('downloadFile') ?? self::file('synthetic-file-bytes'));
+        return $this->respond('downloadFile', $this->next('downloadFile') ?? self::file(self::oggOpus(5.0)));
     }
 
     /** @return array{status: int, body: array<string, mixed>|string}|string|null */

@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Config;
 /**
  * The voice handler of the router (WP-55, BOT-056; Q-BOT-005): a voice message is a spoken search description.
  *
- * - Longer than `bot.voice.max_seconds` (60), or larger than `bot.voice.max_bytes` (1 MB) by the size Telegram gave:
- *   `voice.too_long`, and nothing is queued or downloaded.
+ * - Without a duration (or 0), longer than `bot.voice.max_seconds` (60), or larger than `bot.voice.max_bytes`
+ *   (384 KiB) by the size Telegram gave: `voice.too_long`, and nothing is queued or downloaded.
  * - Otherwise `TranscribeVoiceQuery` is queued on the `llm` queue (`QueueJob`, once per ledger row); it downloads,
  *   transcribes and answers.
  * - Registered with the radar mark (DEC-51), like the text handler; the per-user limit `bot.limits.voice_per_hour` is
@@ -31,7 +31,7 @@ final class VoiceQuery implements MessageHandler
             return [];
         }
 
-        if ($voice['duration'] > self::maxSeconds() || ($voice['file_size'] !== null && $voice['file_size'] > self::maxBytes())) {
+        if ($voice['duration'] <= 0 || $voice['duration'] > self::maxSeconds() || ($voice['file_size'] !== null && $voice['file_size'] > self::maxBytes())) {
             return [self::tooLong($ctx->locale)];
         }
 
@@ -51,6 +51,6 @@ final class VoiceQuery implements MessageHandler
 
     public static function maxBytes(): int
     {
-        return max(1, Config::integer('bot.voice.max_bytes', 1_048_576));
+        return max(1, Config::integer('bot.voice.max_bytes', 393_216));
     }
 }

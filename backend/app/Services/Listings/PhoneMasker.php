@@ -8,10 +8,12 @@ use Closure;
  * The one masker of phone numbers in listing texts (WP-12, DEC-52): the card never shows an author's number, only its
  * last two digits; `POST /listings/{number}/contact` is the one method that gives the number.
  *
- * - An Uzbek number — `+998`, `998` or `8` in front, or a known operator or city code (`CODES`) alone; its digits
- *   grouped as code, three and two and two (or four), with up to three separators between groups (`SEPARATORS`:
- *   spaces, the no-break and thin spaces, hyphens and dashes, the minus sign, dots, underscores and brackets) —
- *   becomes `+998 ** *** ** NN`.
+ * - An Uzbek number — `+998`, `998` or `8` in front, or a known operator or city code (`CODES`, Tashkent's `78`
+ *   included) or the old area code `371` (`AREA_CODES`) alone; its digits grouped as code, three and two and two (or
+ *   four), with up to three separators between groups (`SEPARATORS`: spaces, the no-break and thin spaces, hyphens and
+ *   dashes, the minus sign, dots, underscores and brackets) — becomes `+998 ** *** ** NN`.
+ * - A ten-digit national number after the trunk `8` (`8 916 123 45 67`, `89161234567`, `8 (701) …`): Tashkent's old
+ *   `8 371 …` becomes `+998 ** *** ** NN`, any other `+** *** ** NN`.
  * - Any other number written with `+` and 10 to 15 digits becomes `+** *** ** NN`.
  * - Prices, areas, floors, dates and post numbers stay: a number without a prefix needs a known code, a grouping of a
  *   phone, and it must not end in `000` (`900 000 000`, `950000000 сум` are prices). A slash and a comma are not
@@ -49,8 +51,11 @@ final class PhoneMasker
     /** Operator codes of the mobile networks and the area codes of the regions of Uzbekistan. */
     public const array CODES = [
         '20', '33', '50', '55', '77', '88', '90', '91', '93', '94', '95', '97', '98', '99',
-        '61', '62', '65', '66', '67', '69', '70', '71', '72', '73', '74', '75', '76', '79',
+        '61', '62', '65', '66', '67', '69', '70', '71', '72', '73', '74', '75', '76', '78', '79',
     ];
+
+    /** The three-digit area codes a bare number may start with: Tashkent's old `371`. */
+    public const array AREA_CODES = ['371'];
 
     /** A masked number as this class writes it. */
     public const string MASKED_PATTERN = '/\+(?:998 )?\*\* \*\*\* \*\* \d{2}/';
@@ -124,17 +129,19 @@ final class PhoneMasker
     }
 
     /**
-     * The three patterns of a number: with `+998`, `998` or `8`; another country's with `+`; a bare code.
+     * The four patterns of a number: with `+998`, `998` or `8`; the trunk `8` of a ten-digit national number; another
+     * country's with `+`; a bare code.
      *
      * @param  list<string>  $codes
-     * @return array{prefixed: string, foreign: string, bare: string}
+     * @return array{prefixed: string, trunk: string, foreign: string, bare: string}
      */
     private static function patterns(array $codes): array
     {
-        $bareCodes = implode('|', array_map(fn (string $code): string => preg_quote($code, '/'), $codes));
+        $bareCodes = implode('|', array_map(fn (string $code): string => preg_quote($code, '/'), [...self::AREA_CODES, ...$codes]));
 
         return [
             'prefixed' => '/(?:\+998|'.self::NOT_AFTER_DIGIT.'(?:998|8))'.self::SEPARATOR.'\d{2}'.self::SEPARATOR.self::SUBSCRIBER.'(?!\d)/u',
+            'trunk' => '/'.self::NOT_AFTER_DIGIT.'8'.self::SEPARATOR.'\(?\d{3}\)?'.self::SEPARATOR.'\d{3}'.self::SEPARATOR.'\d{2}'.self::SEPARATOR.'\d{2}(?!\d)/u',
             'foreign' => '/\+(?!998)\d(?:'.self::SEPARATOR.'\d){9,14}(?!\d)/u',
             'bare' => '/'.self::NOT_AFTER_DIGIT.'\(?(?:'.$bareCodes.')\)?'.self::SEPARATOR.self::SUBSCRIBER.'(?!\d)/u',
         ];
@@ -142,10 +149,10 @@ final class PhoneMasker
 
     /**
      * The phone numbers of a text, each replaced by what `$replace` returns for it, in one pass and in the order of the
-     * masker (with `+998`, `998` or `8`; another country's with `+`; a bare code, never a price ending in `000`);
-     * `null` when a pattern fails. The one list of phone forms of the code base: `mask()` writes the masked form, and
-     * `PiiMasker` (WP-55) a placeholder. `$replace` receives the number as written and whether it is Uzbek (a prefixed
-     * or a bare number) or another country's. The text should have ASCII digits (`asciiDigits()`).
+     * masker (with `+998`, `998` or `8`; after the trunk `8`; another country's with `+`; a bare code, never a price
+     * ending in `000`); `null` when a pattern fails. The one list of phone forms of the code base: `mask()` writes the
+     * masked form, and `PiiMasker` (WP-55) a placeholder. `$replace` receives the number as written and whether it is
+     * Uzbek (a prefixed, a bare or an `8 371` number) or another country's. The text should have ASCII digits (`asciiDigits()`).
      *
      * @param  Closure(string, bool): string  $replace
      * @param  list<string>  $codes  the codes a number without a prefix may start with; tests add the synthetic `00`
@@ -158,12 +165,13 @@ final class PhoneMasker
     /**
      * Pass 1: the numbers of the whole text, `null` when a pattern fails.
      *
-     * @param  array{prefixed: string, foreign: string, bare: string}  $patterns
+     * @param  array{prefixed: string, trunk: string, foreign: string, bare: string}  $patterns
      * @param  Closure(string, bool): string  $replace
      */
     private static function replaceWith(#[\SensitiveParameter] string $text, array $patterns, Closure $replace): ?string
     {
         $text = preg_replace_callback($patterns['prefixed'], fn (array $match): string => $replace($match[0], true), $text);
+        $text = $text === null ? null : preg_replace_callback($patterns['trunk'], fn (array $match): string => $replace($match[0], self::isUzbekTrunk($match[0])), $text);
         $text = $text === null ? null : preg_replace_callback($patterns['foreign'], fn (array $match): string => $replace($match[0], false), $text);
 
         return $text === null ? null : self::replaceBare($patterns['bare'], $text, $replace);
@@ -219,6 +227,12 @@ final class PhoneMasker
     private static function everyDigit(#[\SensitiveParameter] string $text): string
     {
         return (string) preg_replace('/[0-9]/', '*', $text);
+    }
+
+    /** Whether a trunk number is Uzbek: one of the area codes after the `8` (`8 371 …`), else another country's. */
+    private static function isUzbekTrunk(#[\SensitiveParameter] string $number): bool
+    {
+        return in_array(substr(self::digits($number), 1, 3), self::AREA_CODES, true);
     }
 
     private static function lastTwo(#[\SensitiveParameter] string $phone): string

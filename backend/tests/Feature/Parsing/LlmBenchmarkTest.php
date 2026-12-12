@@ -2,6 +2,7 @@
 
 use App\Console\Commands\Llm\BenchmarkCommand;
 use App\Models\LlmCall;
+use App\Services\Parsing\LlmAgent;
 use App\Services\Parsing\PiiMasker;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +11,6 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\StructuredTextResponse;
-use Laravel\Ai\StructuredAnonymousAgent;
 
 /*
  * WP-55, "Tests" feature row 12: `llm:benchmark query-parsing` against the laravel/ai fake, which answers each golden
@@ -29,7 +29,7 @@ beforeEach(function (): void {
     ]);
 
     $phrases = BenchmarkCommand::phrases();
-    StructuredAnonymousAgent::fake(function (string $prompt) use ($phrases): StructuredTextResponse {
+    LlmAgent::fake(function (string $prompt) use ($phrases): StructuredTextResponse {
         foreach ($phrases as $phrase) {
             if (str_contains($prompt, "\n".PiiMasker::mask($phrase['text'])->text."\n")) {
                 return new StructuredTextResponse($phrase['model_output'], '{}', new TextUsage(100, 20), new Meta);
@@ -60,7 +60,7 @@ it('prints one line per phrase and the totals, and exits 0', function (): void {
 });
 
 it('reports a phrase whose result differs from the expected one', function (): void {
-    StructuredAnonymousAgent::fake(fn (): array => ['deal' => 'sale']);
+    LlmAgent::fake(fn (): array => ['deal' => 'sale']);
 
     Artisan::call('llm:benchmark', ['task' => 'query-parsing']);
 
@@ -70,8 +70,8 @@ it('reports a phrase whose result differs from the expected one', function (): v
 it('sends the phrases to the provider and model of the options', function (): void {
     Artisan::call('llm:benchmark', ['task' => 'query-parsing', '--provider' => 'groq', '--model' => 'model-b']);
 
-    StructuredAnonymousAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->provider->name() === 'groq' && $prompt->model === 'model-b');
-    StructuredAnonymousAgent::assertNotPrompted(fn (AgentPrompt $prompt): bool => $prompt->provider->name() === 'openai');
+    LlmAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->provider->name() === 'groq' && $prompt->model === 'model-b');
+    LlmAgent::assertNotPrompted(fn (AgentPrompt $prompt): bool => $prompt->provider->name() === 'openai');
     expect(LlmCall::query()->distinct()->pluck('provider')->all())->toBe(['groq']);
 });
 
@@ -96,7 +96,7 @@ it('names the env keys and exits 1 without a configured provider', function (arr
     expect($exit)->toBe(1)
         ->and($output)->toContain('AI_DEFAULT_PROVIDER')
         ->and($output)->toContain('AI_TEXT_MODEL');
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
     expect(LlmCall::query()->count())->toBe(0);
 })->with([
     'nothing configured' => [['ai.default' => null, 'ai.text_model' => null], []],

@@ -5,6 +5,7 @@ namespace App\Services\Parsing;
 use App\Exceptions\Parsing\LlmInvalidOutput;
 use App\Exceptions\Parsing\LlmUnavailable;
 use App\Features\LlmQueryParsing;
+use App\Features\LlmVoiceQueries;
 use App\Models\LlmCall;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -17,7 +18,6 @@ use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Responses\TranscriptionResponse;
-use Laravel\Ai\StructuredAnonymousAgent;
 use Laravel\Ai\Transcription;
 use Laravel\Pennant\Feature;
 use Laravel\Telescope\Telescope;
@@ -25,25 +25,40 @@ use Throwable;
 use UnexpectedValueException;
 
 /**
- * The one door to a language model (WP-55, DEC-55; the only class that uses `Laravel\Ai`, `LlmBoundaryTest`). The
- * provider and the model of every call are the configured ones (`config/ai.php`: `default` and `text_model`,
- * `default_for_transcription` and `transcription_model`), passed with the call with the timeout `ai.request_timeout` —
- * never a name written in code; only the benchmark task names its own.
+ * The one door to a language model (WP-55, DEC-55; with its agent `LlmAgent` the only code that uses `Laravel\Ai`,
+ * `LlmBoundaryTest`). The provider and the model of every call are the configured ones (`config/ai.php`: `default` and
+ * `text_model`, `default_for_transcription` and `transcription_model`), passed with the call with the timeout
+ * `ai.request_timeout` — never a name written in code; only the benchmark task names its own.
  *
  * Before any call it refuses with `LlmUnavailable`, logging one line: `not_configured` (an empty provider name, an
- * empty model, or no `key` in the provider's entry of `ai.providers`; a server whose key is optional takes any
- * placeholder, and cloud credentials without a key are not supported), `feature_off` (a gated task while `LlmQueryParsing` is off) or `cap_reached` (the spend of the UTC day,
- * `llm:spend:<Y-m-d>` on the default cache store, has reached `ai.daily_spend_limit`).
+ * empty model, no `key` in the provider's entry of `ai.providers`, or a `url` there that is plain `http://` to a host
+ * other than the loopback; a server whose key is optional takes any placeholder, and cloud credentials without a key are
+ * not supported), `feature_off` (a gated text task while `LlmQueryParsing` is off, a gated transcription while
+ * `LlmVoiceQueries` is off) or `cap_reached`. `refusal()` gives the same reason without a call and without a log line.
+ *
+ * The daily cap (`ai.daily_spend_limit`, micro-USD in `llm:spend:<Y-m-d>` of the UTC day on the default cache store):
+ *
+ * - Every call first reserves its worst case with `Cache::increment()`: for text, the input estimated at one token per
+ *   three characters of the instructions, the schema's JSON and the wrapped input, plus `MAX_OUTPUT_TOKENS` (the
+ *   answer's cap, `LlmAgent`); for audio, `bot.voice.max_seconds` or the declared seconds when longer. A reservation
+ *   that would take the day above the cap (or a day already at it) is taken back and refused (`cap_reached`).
+ * - A day's key missing from the cache (an eviction, a flush) is seeded first with the sum of `cost_micro_usd` of the
+ *   day's `llm_calls` rows, through `Cache::add()`.
+ * - After an answer the reservation is settled to the real cost; an answer without usage (no tokens, no audio length)
+ *   costs the reservation. A timeout or a provider error keeps the reservation as spent, and its row records it.
+ * - The day's spend logs a `warning` when it first reaches half the cap and an `error` when it first reaches the cap
+ *   (or a call is first refused at it), once each per UTC day; neither line carries a text.
  *
  * `complete()` masks the untrusted text (`PiiMasker`: the provider never sees a phone, a handle, a link or an e-mail),
- * wraps it in delimiters with the instruction that it is data, asks for the task's JSON schema and validates the answer
- * against it: unknown keys are dropped, a value outside its type, enum, range, length or list size throws
- * `LlmInvalidOutput`, and every free-text string (a string without an enum) loses its links, phones, handles and
- * placeholders. The answer is data, never an instruction (SEC-REQ-043). `transcribe()` follows the same rules for
- * audio; its transcript is untrusted text for `complete()`.
+ * wraps it in delimiters with the instruction that it is data (every `<` and `>` of the data becomes `‹` and `›`, so no
+ * delimiter can be written inside it), asks for the task's JSON schema and validates the answer against it: unknown keys
+ * are dropped, a value outside its type, enum, range, length or list size throws `LlmInvalidOutput`, and every
+ * free-text string (a string without an enum) loses its links, phones, handles and placeholders. The answer is data,
+ * never an instruction (SEC-REQ-043). `transcribe()` follows the same rules for audio; its transcript is untrusted
+ * text for `complete()`.
  *
- * Every call that reached a provider adds its cost (`ai.pricing`, micro-USD) to the day's spend and writes one
- * `llm_calls` row: hash of the masked input, tokens, cost, outcome — never a text. A failure is `timeout` (a connection
+ * Every call that reached a provider writes one `llm_calls` row: an HMAC of the masked input (the audio's bytes for a
+ * transcription) under the application key, tokens, cost, outcome — never a text. A failure is `timeout` (a connection
  * failure or timeout) or `provider_error` (anything else, an operation the provider does not offer included), with no
  * retry and without the provider's exception, whose message may hold a request or response body. Log lines carry the
  * reason, the task, the provider, the model and the duration only. Telescope records nothing during a call: the
@@ -53,11 +68,17 @@ final class LlmGateway
 {
     public const string SPEND_KEY = 'llm:spend:';
 
+    /** The flags of the day's spend alerts, followed by the percentage and the day. */
+    public const string ALERT_KEY = 'llm:spend-alert:';
+
     /** The longest untrusted text sent, in characters (a Telegram message holds 4 096). */
     public const int MAX_INPUT = 2000;
 
     /** The longest transcript kept, in characters. */
     public const int MAX_TRANSCRIPT = 2000;
+
+    /** The most output tokens a text call may answer with (`LlmAgent`), reserved in full before the call. */
+    public const int MAX_OUTPUT_TOKENS = 512;
 
     private const string OPEN = '<user_text>';
 
@@ -76,32 +97,37 @@ final class LlmGateway
     public function complete(LlmTask $task, #[\SensitiveParameter] string $untrusted, array $schema): LlmResult
     {
         [$provider, $model] = $this->route($task, 'text');
-        $this->guard($task, $provider, $model);
 
         $masked = mb_substr(PiiMasker::mask($untrusted)->text, 0, self::MAX_INPUT);
-        $hash = hash('sha256', $masked);
+        $wrapped = self::wrap($masked);
         $instructions = trim($task->instructions."\n\n".self::DATA_RULE);
+        $objectSchema = (new ObjectType($schema))->toArray();
+        $characters = mb_strlen($instructions) + mb_strlen((string) json_encode($objectSchema, JSON_UNESCAPED_UNICODE)) + mb_strlen($wrapped);
+        $reservation = self::cost($provider, $model, intdiv($characters + 2, 3), self::MAX_OUTPUT_TOKENS, 0.0);
+        $key = $this->reserve($task, 'text', $provider, $model, $reservation);
+
+        $hash = self::fingerprint($masked);
         $started = hrtime(true);
 
         try {
-            $agent = new StructuredAnonymousAgent($instructions, [], [], static fn (JsonSchemaTypeFactory $factory): array => $schema);
-            $response = Telescope::withoutRecording(fn () => $agent->prompt(self::wrap($masked), provider: $provider, model: $model, timeout: self::timeout()));
+            $agent = new LlmAgent($instructions, [], [], static fn (JsonSchemaTypeFactory $factory): array => $schema);
+            $response = Telescope::withoutRecording(fn () => $agent->prompt($wrapped, provider: $provider, model: $model, timeout: self::timeout()));
 
             if (! $response instanceof StructuredAgentResponse) {
                 throw new UnexpectedValueException('No structured response.');
             }
         } catch (Throwable $exception) {
-            throw $this->failed($task, $provider, $model, $hash, self::reasonOf($exception), $started);
+            throw $this->failed($task, $provider, $model, $hash, self::reasonOf($exception), $started, $reservation);
         }
 
         $durationMs = self::since($started);
         $inputTokens = max(0, $response->usage->inputTokens);
         $outputTokens = max(0, $response->usage->outputTokens);
-        $cost = self::cost($provider, $model, $inputTokens, $outputTokens, 0.0);
-        $this->spend($cost);
+        $cost = $inputTokens + $outputTokens > 0 ? self::cost($provider, $model, $inputTokens, $outputTokens, 0.0) : $reservation;
+        $this->settle($key, $reservation, $cost);
 
         try {
-            $data = self::validObject($response->structured, (new ObjectType($schema))->toArray());
+            $data = self::validObject($response->structured, $objectSchema);
         } catch (LlmInvalidOutput $invalid) {
             $this->record($task, $provider, $model, $hash, $inputTokens, $outputTokens, $cost, LlmCall::STATUS_INVALID_OUTPUT, LlmInvalidOutput::REASON);
             self::log('warning', LlmInvalidOutput::REASON, $task, $provider, $model, $durationMs);
@@ -117,16 +143,19 @@ final class LlmGateway
 
     /**
      * The transcript of a voice message, untrusted text for `complete()`, cut to `MAX_TRANSCRIPT` characters. The bytes
-     * stay in memory; `$seconds` (the message's duration) prices the call when the provider reports no audio length.
+     * stay in memory. `$seconds` is the longest duration the caller knows (the message's, the container's); the call
+     * reserves `bot.voice.max_seconds` or `$seconds` when longer, and is priced by the longer of the provider's audio
+     * length and `$seconds`.
      *
      * @throws LlmUnavailable
      */
     public function transcribe(LlmTask $task, #[\SensitiveParameter] string $bytes, string $mime, ?float $seconds = null): string
     {
         [$provider, $model] = $this->route($task, 'transcription');
-        $this->guard($task, $provider, $model);
+        $reservation = self::cost($provider, $model, 0, 0, max((float) self::maxVoiceSeconds(), $seconds ?? 0.0));
+        $key = $this->reserve($task, 'transcription', $provider, $model, $reservation);
 
-        $hash = hash('sha256', $bytes);
+        $hash = self::fingerprint($bytes);
         $started = hrtime(true);
 
         try {
@@ -137,14 +166,16 @@ final class LlmGateway
                 throw new UnexpectedValueException('No transcription response.');
             }
         } catch (Throwable $exception) {
-            throw $this->failed($task, $provider, $model, $hash, self::reasonOf($exception), $started);
+            throw $this->failed($task, $provider, $model, $hash, self::reasonOf($exception), $started, $reservation);
         }
 
         $durationMs = self::since($started);
         $inputTokens = max(0, $response->usage->inputTokens);
         $outputTokens = max(0, $response->usage->outputTokens);
-        $cost = self::cost($provider, $model, $inputTokens, $outputTokens, $response->usage->audioSeconds ?? $seconds ?? 0.0);
-        $this->spend($cost);
+        $reported = $response->usage->audioSeconds;
+        $known = $inputTokens + $outputTokens > 0 || $reported !== null || $seconds !== null;
+        $cost = $known ? self::cost($provider, $model, $inputTokens, $outputTokens, max($reported ?? 0.0, $seconds ?? 0.0)) : $reservation;
+        $this->settle($key, $reservation, $cost);
         $this->record($task, $provider, $model, $hash, $inputTokens, $outputTokens, $cost, LlmCall::STATUS_OK, null);
         self::log('info', 'ok', $task, $provider, $model, $durationMs);
 
@@ -162,6 +193,31 @@ final class LlmGateway
         return self::isConfigured($provider, $model);
     }
 
+    /**
+     * Why a call of the task would be refused now (`not_configured`, `feature_off`, `cap_reached`), or `null`: without
+     * a call, a reservation, a log line or an exception. The cap is read against the smallest reservation of the
+     * operation (the answer's tokens of a text, `bot.voice.max_seconds` of audio). A caller asks it before work that
+     * only a call would use (the download of a voice).
+     */
+    public function refusal(LlmTask $task, string $operation = 'text'): ?string
+    {
+        [$provider, $model] = $this->route($task, $operation);
+        $reason = self::standing($task, $operation, $provider, $model);
+
+        if ($reason !== null) {
+            return $reason;
+        }
+
+        $key = self::spendKey();
+        self::seed($key);
+        $spent = self::spentToday();
+        $least = $operation === 'transcription'
+            ? self::cost($provider, $model, 0, 0, (float) self::maxVoiceSeconds())
+            : self::cost($provider, $model, 0, self::MAX_OUTPUT_TOKENS, 0.0);
+
+        return $spent >= self::cap() || $spent + $least > self::cap() ? LlmUnavailable::CAP_REACHED : null;
+    }
+
     /** The spend of the current UTC day, in micro-USD. */
     public static function spentToday(): int
     {
@@ -172,7 +228,12 @@ final class LlmGateway
 
     public static function spendKey(): string
     {
-        return self::SPEND_KEY.CarbonImmutable::now()->utc()->format('Y-m-d');
+        return self::SPEND_KEY.self::day();
+    }
+
+    private static function day(): string
+    {
+        return CarbonImmutable::now()->utc()->format('Y-m-d');
     }
 
     /** @return array{0: string, 1: string} provider and model, each empty when unset */
@@ -189,30 +250,126 @@ final class LlmGateway
     {
         $entry = $provider === '' ? null : (Config::array('ai.providers')[$provider] ?? null);
         $key = is_array($entry) ? ($entry['key'] ?? null) : null;
+        $url = is_array($entry) ? ($entry['url'] ?? null) : null;
 
-        return $model !== '' && is_string($key) && trim($key) !== '';
+        return $model !== '' && is_string($key) && trim($key) !== '' && (! is_string($url) || trim($url) === '' || self::safeUrl(trim($url)));
     }
 
-    /** @throws LlmUnavailable */
-    private function guard(LlmTask $task, string $provider, string $model): void
+    /** Whether a provider's address is `https`, or plain `http` to the loopback only (a local server). */
+    private static function safeUrl(string $url): bool
     {
-        $reason = match (true) {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
+
+        return match ($scheme) {
+            'https' => true,
+            'http' => $host === 'localhost' || $host === '::1' || preg_match('/^127(?:\.\d{1,3}){3}$/', $host) === 1,
+            default => false,
+        };
+    }
+
+    /** The refusal that does not depend on the spend: `not_configured` or `feature_off`. */
+    private static function standing(LlmTask $task, string $operation, string $provider, string $model): ?string
+    {
+        $feature = $operation === 'transcription' ? LlmVoiceQueries::class : LlmQueryParsing::class;
+
+        return match (true) {
             ! self::isConfigured($provider, $model) => LlmUnavailable::NOT_CONFIGURED,
-            $task->gated && ! Feature::globally()->active(LlmQueryParsing::class) => LlmUnavailable::FEATURE_OFF,
-            self::spentToday() >= self::cap() => LlmUnavailable::CAP_REACHED,
+            $task->gated && ! Feature::globally()->active($feature) => LlmUnavailable::FEATURE_OFF,
             default => null,
         };
+    }
+
+    /**
+     * Refuses the call, or reserves `$reservation` micro-USD of the day's spend for it and answers the day's key.
+     *
+     * @throws LlmUnavailable
+     */
+    private function reserve(LlmTask $task, string $operation, string $provider, string $model, int $reservation): string
+    {
+        $reason = self::standing($task, $operation, $provider, $model);
+        $key = self::spendKey();
+
+        if ($reason === null) {
+            self::seed($key);
+            $spent = $reservation > 0 ? self::numeric(Cache::increment($key, $reservation)) : self::spentToday();
+            $before = $spent - $reservation;
+
+            if ($before >= self::cap() || $spent > self::cap()) {
+                if ($reservation > 0) {
+                    Cache::decrement($key, $reservation);
+                }
+
+                $reason = LlmUnavailable::CAP_REACHED;
+                self::alert($before, true);
+            } else {
+                self::alert($spent, false);
+            }
+        }
 
         if ($reason !== null) {
             self::log($reason === LlmUnavailable::CAP_REACHED ? 'warning' : 'info', $reason, $task, $provider, $model, 0);
 
             throw new LlmUnavailable($reason);
         }
+
+        return $key;
     }
 
-    private function failed(LlmTask $task, string $provider, string $model, string $hash, string $reason, int|float $started): LlmUnavailable
+    /** A reservation settled to the real cost of the call. */
+    private function settle(string $key, int $reservation, int $cost): void
     {
-        $this->record($task, $provider, $model, $hash, 0, 0, 0, LlmCall::STATUS_UNAVAILABLE, $reason);
+        $delta = $cost - $reservation;
+
+        if ($delta === 0) {
+            return;
+        }
+
+        $spent = self::numeric($delta > 0 ? Cache::increment($key, $delta) : Cache::decrement($key, -$delta));
+
+        self::alert($spent, false);
+    }
+
+    /** The day's key seeded from the call log when the cache lost it. */
+    private static function seed(string $key): void
+    {
+        if (Cache::get($key) !== null) {
+            return;
+        }
+
+        $start = CarbonImmutable::now()->utc()->startOfDay()->setTimezone(Config::string('app.timezone', 'UTC'));
+        $spent = (int) LlmCall::query()
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $start->addDay())
+            ->sum('cost_micro_usd');
+
+        Cache::add($key, $spent, CarbonImmutable::now()->addDays(2));
+    }
+
+    /** The spend alerts of the day: half the cap (a warning) and the cap (an error), each logged once per UTC day. */
+    private static function alert(int $spent, bool $refused): void
+    {
+        $cap = self::cap();
+        $day = self::day();
+        $until = CarbonImmutable::now()->addDays(2);
+
+        if ($spent * 2 >= $cap && Cache::add(self::ALERT_KEY.'50:'.$day, 1, $until)) {
+            Log::warning('Language model spend alert.', ['threshold_percent' => 50, 'spent_micro_usd' => $spent, 'cap_micro_usd' => $cap]);
+        }
+
+        if (($refused || $spent >= $cap) && Cache::add(self::ALERT_KEY.'100:'.$day, 1, $until)) {
+            Log::error('Language model spend alert.', ['threshold_percent' => 100, 'spent_micro_usd' => $spent, 'cap_micro_usd' => $cap]);
+        }
+    }
+
+    private static function numeric(mixed $value): int
+    {
+        return is_numeric($value) ? (int) $value : self::spentToday();
+    }
+
+    private function failed(LlmTask $task, string $provider, string $model, string $hash, string $reason, int|float $started, int $reservation): LlmUnavailable
+    {
+        $this->record($task, $provider, $model, $hash, 0, 0, $reservation, LlmCall::STATUS_UNAVAILABLE, $reason);
         self::log('warning', $reason, $task, $provider, $model, self::since($started));
 
         return new LlmUnavailable($reason);
@@ -225,17 +382,34 @@ final class LlmGateway
             : LlmUnavailable::PROVIDER_ERROR;
     }
 
-    /** The masked text between the delimiters, with any delimiter it holds itself removed. */
+    /** The masked text between the delimiters; its own `<` and `>` become `‹` and `›`, so it cannot write a delimiter. */
     private static function wrap(#[\SensitiveParameter] string $masked): string
     {
-        $clean = (string) preg_replace('~<\s*/?\s*user_text\s*>~iu', '', $masked);
+        return self::OPEN."\n".str_replace(['<', '>'], ['‹', '›'], $masked)."\n".self::CLOSE;
+    }
 
-        return self::OPEN."\n".$clean."\n".self::CLOSE;
+    /** The HMAC-SHA256 of a call's input under the application key (its bytes when the key is `base64:`). */
+    public static function fingerprint(#[\SensitiveParameter] string $input): string
+    {
+        $key = Config::get('app.key');
+        $key = is_string($key) ? $key : '';
+
+        if (str_starts_with($key, 'base64:')) {
+            $decoded = base64_decode(substr($key, 7), true);
+            $key = $decoded === false ? $key : $decoded;
+        }
+
+        return hash_hmac('sha256', $input, $key);
     }
 
     private static function timeout(): int
     {
         return max(1, Config::integer('ai.request_timeout', 10));
+    }
+
+    private static function maxVoiceSeconds(): int
+    {
+        return max(1, Config::integer('bot.voice.max_seconds', 60));
     }
 
     /** The daily cap in micro-USD. */
@@ -258,17 +432,6 @@ final class LlmGateway
         $audio = (int) ceil(max(0.0, $audioSeconds) * $price('audio_per_minute') / 60);
 
         return intdiv($tokens + 999, 1000) + $audio;
-    }
-
-    private function spend(int $cost): void
-    {
-        if ($cost <= 0) {
-            return;
-        }
-
-        $key = self::spendKey();
-        Cache::add($key, 0, CarbonImmutable::now()->addDays(2));
-        Cache::increment($key, $cost);
     }
 
     private function record(LlmTask $task, string $provider, string $model, string $hash, int $inputTokens, int $outputTokens, int $cost, string $status, ?string $errorCode): void

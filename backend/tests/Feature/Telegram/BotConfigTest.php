@@ -57,3 +57,10 @@ it('parses the admin ids of /ping from TELEGRAM_ADMIN_USER_IDS', function (?stri
     'repeats once' => ['42,42', [42]],
     'not an id' => ['abc,-5,0,12.5,1e3,99', [99]],
 ]);
+
+it('caps a voice query at 60 seconds and 384 KiB, and a user at 40 language-model queries a day (WP-55)', function (): void {
+    $bot = require config_path('bot.php');
+
+    expect($bot['voice'])->toBe(['max_seconds' => 60, 'max_bytes' => 393_216])
+        ->and($bot['limits']['queries_per_day'])->toBe(40);
+});

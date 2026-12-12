@@ -7,16 +7,15 @@ use App\Models\LlmCall;
 use App\Models\Radar;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Services\Parsing\LlmAgent;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
-use App\Telegram\Handlers\UserQueryAnswer;
 use App\Telegram\Rendering\BotText;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Laravel\Ai\StructuredAnonymousAgent;
 use Laravel\Pennant\Feature;
 use Tests\Support\Bot\WizardHarness;
 use Tests\Support\FakeListingSource;
@@ -81,7 +80,7 @@ beforeEach(function (): void {
 });
 
 it('answers «двушка в Юнусабаде до 600$» with 👌 and the review titled TXT-BOT-040, with the deal note and the review\'s keyboard', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $chat = conversation();
 
     $chat->send('двушка в Юнусабаде до 600$')
@@ -101,7 +100,7 @@ it('answers «двушка в Юнусабаде до 600$» with 👌 and the r
 });
 
 it('puts the reaction on the user\'s own message', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $chat = conversation();
     $chat->send('двушка в Юнусабаде до 600$');
 
@@ -114,7 +113,7 @@ it('puts the reaction on the user\'s own message', function (): void {
 });
 
 it('saves the free-text review as a radar through the review\'s save', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $chat = conversation();
     $chat->send('двушка в Юнусабаде до 600$');
     WizardHarness::skip($chat);
@@ -129,7 +128,7 @@ it('saves the free-text review as a radar through the review\'s save', function 
 });
 
 it('answers «купить дом в Самарканде» with the whole fallback city and the note naming the place (legacy, dev028 off)', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-02')]);
+    LlmAgent::fake([freeTextOutput('ru-02')]);
 
     conversation()->send('купить дом в Самарканде')
         ->expectReaction('👌')
@@ -142,7 +141,7 @@ it('answers «купить дом в Самарканде» with the whole fallb
 });
 
 it('answers «привет» with TXT-BOT-043 and its two buttons, without a reaction and without a wizard', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-03')]);
+    LlmAgent::fake([freeTextOutput('ru-03')]);
 
     conversation()->send('привет')->expectNew('TXT-BOT-043', FREE_TEXT_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
 
@@ -152,7 +151,7 @@ it('answers «привет» with TXT-BOT-043 and its two buttons, without a rea
 
 it('sends the provider the phrase with its phone and handle masked', function (): void {
     $prompts = [];
-    StructuredAnonymousAgent::fake(function (string $prompt) use (&$prompts): array {
+    LlmAgent::fake(function (string $prompt) use (&$prompts): array {
         $prompts[] = $prompt;
 
         return freeTextOutput('ru-09');
@@ -166,7 +165,7 @@ it('sends the provider the phrase with its phone and handle masked', function ()
 });
 
 it('answers the 31st phrase of an hour with one notice, and queues no job for it', function (): void {
-    StructuredAnonymousAgent::fake(array_fill(0, 30, []));
+    LlmAgent::fake(array_fill(0, 30, []));
     $chat = conversation();
 
     foreach (range(1, 30) as $ignored) {
@@ -176,28 +175,28 @@ it('answers the 31st phrase of an hour with one notice, and queues no job for it
     $chat->send('привет')->expectNew('bot.common.slow_down')->expectNothing();
     $chat->send('привет')->expectNothing();
 
-    StructuredAnonymousAgent::assertPromptedTimes(30);
+    LlmAgent::assertPromptedTimes(30);
     expect(LlmCall::query()->count())->toBe(30);
 });
 
 it('answers TXT-BOT-043 without calling the provider while the feature is off', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     Feature::globally()->deactivate(LlmQueryParsing::class);
 
     conversation()->send('двушка в Юнусабаде до 600$')->expectNew('TXT-BOT-043', FREE_TEXT_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
 
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
     expect(freeTextOutcomes())->toBe([['kind' => 'text', 'outcome' => 'not_understood', 'reason' => 'feature_off', 'user_id' => WizardHarness::userId()]]);
 });
 
 it('answers TXT-BOT-043 with its two buttons, no call and no bot.common.error while no provider is configured', function (array $config): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     config($config);
     $chat = conversation();
 
     $chat->send('двушка в Юнусабаде до 600$')->expectNew('TXT-BOT-043', FREE_TEXT_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
 
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
     expect(array_column(array_column($chat->api()->calls(), 1), 'text'))->not->toContain(BotText::get('common.error', [], 'ru'))
         ->and(LlmCall::query()->count())->toBe(0)
         ->and(freeTextOutcomes()[0]['reason'] ?? null)->toBe('not_configured');
@@ -208,11 +207,11 @@ it('answers TXT-BOT-043 with its two buttons, no call and no bot.common.error wh
 ]);
 
 it('answers TXT-BOT-043 once, without a retry, when the provider fails or answers outside the schema', function (Closure|array $answer, string $reason): void {
-    StructuredAnonymousAgent::fake($answer instanceof Closure ? $answer : [$answer]);
+    LlmAgent::fake($answer instanceof Closure ? $answer : [$answer]);
 
     conversation()->send('двушка в Юнусабаде до 600$')->expectNew('TXT-BOT-043', FREE_TEXT_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
 
-    StructuredAnonymousAgent::assertPromptedTimes(1);
+    LlmAgent::assertPromptedTimes(1);
     expect(freeTextOutcomes()[0]['reason'] ?? null)->toBe($reason);
 })->with([
     'provider error' => [fn (): Closure => static fn (): array => throw new RuntimeException('synthetic provider failure'), 'provider_error'],
@@ -220,18 +219,18 @@ it('answers TXT-BOT-043 once, without a retry, when the provider fails or answer
 ]);
 
 it('answers bot.radar.soon while radars are off, and queues nothing and calls no model', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     config(['radar.creation_enabled' => false]);
     Queue::fake([ParseUserQuery::class]);
 
     conversation()->send('двушка в Юнусабаде до 600$')->expectNew('bot.radar.soon')->expectNothing();
 
     Queue::assertNotPushed(ParseUserQuery::class);
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
 });
 
 it('answers a uz phrase with the review in uz', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('uz-01')]);
+    LlmAgent::fake([freeTextOutput('uz-01')]);
 
     conversation('A', 'uz')->send('Yunusobodda 2 xonali kvartira ijaraga, 500 dollargacha')
         ->expectReaction('👌')
@@ -239,7 +238,7 @@ it('answers a uz phrase with the review in uz', function (): void {
 });
 
 it('starts a new review for a phrase sent while a wizard is open, and the older wizard message is outdated', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $chat = conversation();
     $chat->send('/new');
     WizardHarness::skip($chat);
@@ -252,13 +251,13 @@ it('starts a new review for a phrase sent while a wizard is open, and the older 
 });
 
 it('parses a number typed while nothing is awaited as a phrase', function (): void {
-    StructuredAnonymousAgent::fake([['price_max' => 650, 'price_currency' => 'USD']]);
+    LlmAgent::fake([['price_max' => 650, 'price_currency' => 'USD']]);
 
     conversation()->send('650')->expectReaction('👌')->expectNew(['parts' => ['TXT-BOT-040', '🏠 Аренда · квартира', '📍 Ташкент целиком', '💰 до $650/мес', 'bot.summary.owner.any', 'TXT-BOT-041', FREE_TEXT_FLOW, 'bot.review.closing']]);
 });
 
 it('still sends the review when the reaction is refused', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $chat = conversation();
     $chat->api()->answer('setMessageReaction', FakeBotApi::error(400, 'Bad Request: REACTION_INVALID'));
 
@@ -266,40 +265,40 @@ it('still sends the review when the reaction is refused', function (): void {
 });
 
 it('says nothing for a text that starts with a slash, which is no query', function (string $text): void {
-    StructuredAnonymousAgent::fake([]);
+    LlmAgent::fake([]);
 
     conversation()->send($text)->expectNothing();
 
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
 })->with(['/start@OtherBot', '/start2', '/Start']);
 
 it('does not parse an edited message again', function (): void {
-    StructuredAnonymousAgent::fake([]);
+    LlmAgent::fake([]);
     $api = FakeBotApi::install();
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'ru');
 
     $factory->post($factory->editedMessage('двушка в Юнусабаде до 600$'))->assertOk();
 
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
     expect($api->calls())->toBe([]);
 });
 
 it('does nothing on a second dispatch of the same message', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $chat = conversation();
     $chat->send('двушка в Юнусабаде до 600$');
     $calls = count($chat->api()->calls());
     $user = User::query()->sole();
     $messageId = collect($chat->api()->calls())->firstWhere(0, 'setMessageReaction')[1]['message_id'];
 
-    (new ParseUserQuery($user, (int) $user->telegram_user_id, $messageId, 'ru', 'двушка в Юнусабаде до 600$'))->handle(app(UserQueryAnswer::class));
+    app()->call([new ParseUserQuery($user, (int) $user->telegram_user_id, $messageId, 'ru', 'двушка в Юнусабаде до 600$'), 'handle']);
 
-    StructuredAnonymousAgent::assertPromptedTimes(1);
+    LlmAgent::assertPromptedTimes(1);
     expect(count($chat->api()->calls()))->toBe($calls);
 });
 
 it('answers TXT-BOT-043 when the reference data is down or the fallback city is not in it', function (string $case, string $reason): void {
-    StructuredAnonymousAgent::fake([['price_max' => 650, 'price_currency' => 'USD']]);
+    LlmAgent::fake([['price_max' => 650, 'price_currency' => 'USD']]);
 
     if ($case === 'down') {
         $this->reference->down = true;
@@ -319,16 +318,16 @@ it('answers TXT-BOT-043 when the reference data is down or the fallback city is 
 ]);
 
 it('answers bot.radar.soon to a text that starts with a slash while radars are off: the switch comes before the handler (WP-52 sent nothing)', function (): void {
-    StructuredAnonymousAgent::fake([]);
+    LlmAgent::fake([]);
     config(['radar.creation_enabled' => false]);
 
     conversation()->send('/start@OtherBot')->expectNew('bot.radar.soon')->expectNothing();
 
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
 });
 
 it('sends nothing more, and raises ChatUnreachable, when the chat refuses the reaction', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     Event::fake([ChatUnreachable::class]);
     $chat = conversation();
     $chat->api()->answer('setMessageReaction', FakeBotApi::blocked());
@@ -339,15 +338,31 @@ it('sends nothing more, and raises ChatUnreachable, when the chat refuses the re
 });
 
 it('does nothing for a job queued before radars were switched off', function (): void {
-    StructuredAnonymousAgent::fake([freeTextOutput('ru-01')]);
+    LlmAgent::fake([freeTextOutput('ru-01')]);
     $api = FakeBotApi::install();
     $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
     config(['radar.creation_enabled' => false]);
 
-    (new ParseUserQuery($user, UpdateFactory::FIRST_USER_ID, 7, 'ru', 'двушка в Юнусабаде до 600$'))->handle(app(UserQueryAnswer::class));
+    app()->call([new ParseUserQuery($user, UpdateFactory::FIRST_USER_ID, 7, 'ru', 'двушка в Юнусабаде до 600$'), 'handle']);
 
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
     expect($api->calls())->toBe([]);
 });
 
 it('opens the wizard at the area step with freetext.unsupported_city for an unsupported city while dev028 is on (DEV-028)')->todo('DEV-028 is not approved; bot.dev028 stays off');
+
+it('does nothing but one line when the job\'s chat is not the user\'s own', function (): void {
+    LlmAgent::fake([freeTextOutput('ru-01')]);
+    $api = FakeBotApi::install();
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $lines = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$lines): void {
+        $lines[] = [$logged->message, $logged->context];
+    });
+
+    app()->call([new ParseUserQuery($user, UpdateFactory::FIRST_USER_ID + 1, 7, 'ru', 'двушка в Юнусабаде до 600$'), 'handle']);
+
+    LlmAgent::assertNeverPrompted();
+    expect($api->calls())->toBe([])
+        ->and($lines)->toBe([['bot.query.foreign_chat', ['job' => ParseUserQuery::class]]]);
+});

@@ -3,6 +3,8 @@
 namespace App\Jobs\Telegram;
 
 use App\Models\User;
+use App\Services\Parsing\LlmGateway;
+use App\Services\Parsing\QueryParser;
 use App\Telegram\Handlers\UserQueryAnswer;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,6 +24,11 @@ use Throwable;
  * - It bears a second dispatch of the same message (`QueueJob`): the first run takes the mark
  *   `bot:query:<user>:<message>` for an hour, a later one does nothing.
  * - While `radar.creation_enabled` is off (DEC-51) a job queued before the switch sends nothing and calls no model.
+ * - A chat that is not the user's own private chat (its id is not the user's Telegram id): one line with this class's
+ *   name, nothing else.
+ * - A refusal of the gateway known before the call (`LlmGateway::refusal()`: not configured, the feature off, the cap)
+ *   answers the not-understood reply without counting; otherwise the query counts towards the user's
+ *   `bot.limits.queries_per_day` (`UserQueryAnswer::overDailyLimit()`), and over it the bot says `slow_down` once.
  * - `failed()` logs the exception's class only: nothing was written that it would have to remove.
  */
 final class ParseUserQuery implements ShouldBeEncrypted, ShouldQueue
@@ -46,13 +53,27 @@ final class ParseUserQuery implements ShouldBeEncrypted, ShouldQueue
         $this->onQueue(self::QUEUE);
     }
 
-    public function handle(UserQueryAnswer $answer): void
+    public function handle(UserQueryAnswer $answer, LlmGateway $gateway): void
     {
-        if (! self::firstRun($this->user, $this->messageId) || Config::get('radar.creation_enabled') !== true) {
+        if (! self::firstRun($this->user, $this->messageId) || Config::get('radar.creation_enabled') !== true || ! UserQueryAnswer::ownChat($this->user, $this->chatId, self::class)) {
             return;
         }
 
-        $answer->answer($answer->context($this->user, $this->chatId, $this->messageId, $this->locale), $this->text, 'text');
+        $ctx = $answer->context($this->user, $this->chatId, $this->messageId, $this->locale);
+        $refusal = $gateway->refusal(QueryParser::task());
+
+        if ($refusal !== null) {
+            $answer->notUnderstood($ctx, 'text', $refusal);
+
+            return;
+        }
+
+        if ($answer->overDailyLimit($ctx, 'text')) {
+            return;
+        }
+
+        UserQueryAnswer::countQuery($this->user);
+        $answer->answer($ctx, $this->text, 'text');
     }
 
     public function failed(?Throwable $exception): void

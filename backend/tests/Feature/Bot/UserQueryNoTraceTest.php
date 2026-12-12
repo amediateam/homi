@@ -1,7 +1,9 @@
 <?php
 
 use App\Features\LlmQueryParsing;
+use App\Features\LlmVoiceQueries;
 use App\Models\TelegramUpdate;
+use App\Services\Parsing\LlmAgent;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
 use Illuminate\Log\Events\MessageLogged;
@@ -17,7 +19,6 @@ use Laravel\Ai\Prompts\TranscriptionPrompt;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TranscriptionUsage;
 use Laravel\Ai\Responses\TranscriptionResponse;
-use Laravel\Ai\StructuredAnonymousAgent;
 use Laravel\Ai\Transcription;
 use Laravel\Pennant\Feature;
 use Laravel\Telescope\Contracts\EntriesRepository;
@@ -55,6 +56,7 @@ beforeEach(function (): void {
         'telescope.record_all' => true,
     ]);
     Feature::globally()->activate(LlmQueryParsing::class);
+    Feature::globally()->activate(LlmVoiceQueries::class);
     $source = FakeListingSource::bind();
     $source->flow = static fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(21, 7, []);
 });
@@ -101,7 +103,7 @@ it('leaves no trace of a phrase, a transcript, a place or the audio anywhere', f
         $payloads[] = noTraceText($event->job->getRawBody());
     });
 
-    StructuredAnonymousAgent::fake([
+    LlmAgent::fake([
         ['types' => ['apartment'], 'rooms_min' => 2, 'rooms_max' => 2, 'city' => 'tashkent', 'districts' => ['yunusobod'], 'price_max' => 600, 'price_currency' => 'USD'],
         ['deal' => 'sale', 'types' => ['house'], 'unknown_places' => ['Самарканд']],
         [],

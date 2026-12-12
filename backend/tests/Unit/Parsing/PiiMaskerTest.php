@@ -10,10 +10,10 @@ use App\Services\Parsing\PiiMasker;
  * numbering, the same value twice, the format characters and a text that is only a phone.
  */
 
-/** @return array{positive: list<array{locale: string, text: string, masked: string}>, negative: list<array{locale: string, text: string}>} */
+/** @return array{positive: list<array{locale: string, text: string, masked: string}>, negative: list<array{locale: string, text: string, masked?: string}>} */
 function piiCorpus(): array
 {
-    /** @var array{positive: list<array{locale: string, text: string, masked: string}>, negative: list<array{locale: string, text: string}>} */
+    /** @var array{positive: list<array{locale: string, text: string, masked: string}>, negative: list<array{locale: string, text: string, masked?: string}>} */
     return json_decode((string) file_get_contents(dirname(__DIR__, 2).'/Fixtures/Pii/masking-corpus.json'), true, flags: JSON_THROW_ON_ERROR);
 }
 
@@ -29,7 +29,8 @@ it('holds at least 50 cases in every language of the bot', function (): void {
 
     expect(count($cases))->toBeGreaterThanOrEqual(50)
         ->and(array_values(array_unique(array_column($cases, 'locale'))))->toContain('ru', 'uz', 'uz-Cyrl', 'en')
-        ->and(array_column($corpus['negative'], 'text'))->toContain('двушка в Юнусабаде до 650$', 'квартира 85 м², 3/9 этаж', 'бюджет 1 200 000 сум в месяц');
+        ->and(array_column($corpus['negative'], 'text'))->toContain('двушка в Юнусабаде до 650$', 'квартира 85 м², 3/9 этаж', 'бюджет 1 200 000 сум в месяц', '650$', '85 м²', '1 200 000 сум', "5 000 000 so'm", '$1 200 000', 'до 600$', '2-3 комнаты', '4 этаж')
+        ->and(array_column($corpus['positive'], 'text'))->toContain('звоните 90 123 40 00', '8 916 123 45 67', '(371) 233-45-67', '78 150 12 34', 'тг@ivan_realtor', 't . me/ivan_realtor', 'tg://user?id=123456789', 'ivan-@mail.ru', '9O 123 45 67', '＠ivan_realtor', '8600  1234  5678  9012');
 });
 
 it('masks every positive case of the corpus', function (): void {
@@ -38,11 +39,11 @@ it('masks every positive case of the corpus', function (): void {
     }
 });
 
-it('leaves every negative case of the corpus unchanged', function (): void {
+it('leaves every negative case of the corpus unmasked, changed at most by the normalisation', function (): void {
     foreach (piiCorpus()['negative'] as $case) {
         $masked = piiMask($case['text']);
 
-        expect($masked->text)->toBe($case['text'])
+        expect($masked->text)->toBe($case['masked'] ?? $case['text'], $case['text'])
             ->and($masked->masked())->toBeFalse();
     }
 });
@@ -51,7 +52,7 @@ it('numbers the placeholders per kind in order of appearance', function (): void
     $masked = piiMask('@homi_test_one, +998 00 765 43 21, @homi_test_two, +7 000 000 00 67, a@example.test');
 
     expect($masked->text)->toBe('⟦HANDLE_1⟧, ⟦PHONE_1⟧, ⟦HANDLE_2⟧, ⟦PHONE_2⟧, ⟦EMAIL_1⟧')
-        ->and($masked->placeholders)->toBe(['⟦HANDLE_1⟧', '⟦HANDLE_2⟧', '⟦EMAIL_1⟧', '⟦PHONE_1⟧', '⟦PHONE_2⟧']);
+        ->and($masked->placeholders)->toBe(['⟦EMAIL_1⟧', '⟦HANDLE_1⟧', '⟦HANDLE_2⟧', '⟦PHONE_1⟧', '⟦PHONE_2⟧']);
 });
 
 it('gives the same phone the same placeholder whatever its written form', function (): void {
@@ -81,10 +82,58 @@ it('does not read an e-mail as a handle', function (): void {
         ->and(piiMask('user@example.test')->placeholders)->toBe(['⟦EMAIL_1⟧']);
 });
 
-it('masks every form of the real operator codes without the synthetic one', function (): void {
+it('masks every form of the real operator codes, and a number of an unknown code by the digit-run rule', function (): void {
     expect(PiiMasker::mask('+998 00 765 43 21')->text)->toBe('⟦PHONE_1⟧')
-        ->and(PiiMasker::mask('(00) 765 43 21')->text)->toBe('(00) 765 43 21');
+        ->and(PiiMasker::mask('(00) 765 43 21')->text)->toBe('(⟦PHONE_1⟧');
 });
+
+it('masks any run of seven or more digits with only separators between them, unless a currency follows or $ precedes it', function (string $text, string $masked): void {
+    expect(PiiMasker::mask($text)->text)->toBe($masked);
+})->with([
+    'spaced digits' => ['номер 1 2 3 4 5 6 7 8', 'номер ⟦PHONE_1⟧'],
+    'slashes and commas' => ['00/765/43/21 или 00,765,43,21', '⟦PHONE_1⟧ или ⟦PHONE_1⟧'],
+    'a line break' => ["00\n765 43 21", '⟦PHONE_1⟧'],
+    'ideographic and en spaces' => ["00\u{3000}765\u{2002}43\u{00A0}21", '⟦PHONE_1⟧'],
+    'six digits stay' => ['код 123 456', 'код 123 456'],
+    'an amount in sums' => ['до 12 000 000 сум', 'до 12 000 000 сум'],
+    'an amount in so\'m' => ["5 000 000 so\u{2019}m", "5 000 000 so\u{2019}m"],
+    'an amount in dollars' => ['$1 200 000 000', '$1 200 000 000'],
+    'a dollar sign after' => ['1 200 000$', '1 200 000$'],
+    'an amount in UZS' => ['1 200 000 UZS', '1 200 000 UZS'],
+    'a currency code outside the list' => ['1 200 000 RUB', '⟦PHONE_1⟧ RUB'],
+    'a currency further away' => ['1 234 567 в месяц, сум', '⟦PHONE_1⟧ в месяц, сум'],
+]);
+
+it('normalises lookalike digits, marks and @ before matching', function (string $text): void {
+    expect(PiiMasker::mask($text)->text)->toBe('тел ⟦PHONE_1⟧');
+})->with([
+    'keycaps' => ["тел 1\u{FE0F}\u{20E3}2\u{FE0F}\u{20E3}3\u{FE0F}\u{20E3}4\u{FE0F}\u{20E3}5\u{FE0F}\u{20E3}6\u{FE0F}\u{20E3}7\u{FE0F}\u{20E3}"],
+    'Arabic-Indic digits' => ["тел \u{0661}\u{0662}\u{0663}\u{0664}\u{0665}\u{0666}\u{0667}"],
+    'Devanagari digits' => ["тел \u{0967}\u{0968}\u{0969}\u{096A}\u{096B}\u{096C}\u{096D}"],
+    'mathematical bold digits' => ['тел 𝟏𝟐𝟑𝟒𝟓𝟔𝟕'],
+    'circled digits' => ['тел ①②③④⑤⑥⑦'],
+    'a Latin O between digits' => ['тел 1O2 345 67'],
+    'a Cyrillic о between digits' => ['тел 1о2 345 67'],
+    'combining marks on digits' => ["тел 1\u{0301}2\u{0301}3\u{0301}4567"],
+]);
+
+it('reads a handle right after letters or a dot, and never inside an e-mail', function (): void {
+    expect(piiMask('тг@homi_test_user и тг.@homi_test_two, почта homi.test-@example.test')->text)->toBe('тг⟦HANDLE_1⟧ и тг.⟦HANDLE_2⟧, почта ⟦EMAIL_1⟧')
+        ->and(piiMask('＠homi_test_user ﹫homi_test_user')->text)->toBe('⟦HANDLE_1⟧ ⟦HANDLE_1⟧');
+});
+
+it('masks every scheme and the bare domains of the TLD list, a spaced dot only with a path', function (string $text, string $masked): void {
+    expect(piiMask($text)->text)->toBe($masked);
+})->with([
+    'tg scheme' => ['tg://resolve?domain=homi_test', '⟦LINK_1⟧'],
+    'an upper-case scheme' => ['HTTPS://example.test/x', '⟦LINK_1⟧'],
+    'a bare domain with a path' => ['смотри instagram.com/homi.test', 'смотри ⟦LINK_1⟧'],
+    'a bare domain' => ['сайт homi-test.uz', 'сайт ⟦LINK_1⟧'],
+    'a Cyrillic TLD' => ['сайт хоми.рф', 'сайт ⟦LINK_1⟧'],
+    'a spaced dot with a path' => ['t . me/homi_test', '⟦LINK_1⟧'],
+    'a spaced dot without a path is a sentence' => ['Kerak. Uz tilida', 'Kerak. Uz tilida'],
+    'an unknown TLD' => ['файл report.pdf', 'файл report.pdf'],
+]);
 
 it('strips every value and placeholder from a free text', function (): void {
     expect(PiiMasker::strip('Самарканд @homi_test_user ⟦PHONE_1⟧ t.me/homi_test x@example.test'))->toBe('Самарканд')

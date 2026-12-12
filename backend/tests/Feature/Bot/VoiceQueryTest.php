@@ -1,18 +1,26 @@
 <?php
 
 use App\Features\LlmQueryParsing;
+use App\Features\LlmVoiceQueries;
 use App\Jobs\Telegram\TranscribeVoiceQuery;
 use App\Models\LlmCall;
 use App\Models\User;
+use App\Services\Parsing\LlmAgent;
+use App\Services\Parsing\LlmGateway;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
+use App\Telegram\Handlers\UserQueryAnswer;
+use GuzzleHttp\Psr7\PumpStream;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Ai\Prompts\TranscriptionPrompt;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TranscriptionUsage;
 use Laravel\Ai\Responses\TranscriptionResponse;
-use Laravel\Ai\StructuredAnonymousAgent;
 use Laravel\Ai\Transcription;
 use Laravel\Pennant\Feature;
 use Tests\Support\Bot\WizardHarness;
@@ -40,6 +48,7 @@ beforeEach(function (): void {
         'ai.providers.openai.key' => 'test-key-a',
     ]);
     Feature::globally()->activate(LlmQueryParsing::class);
+    Feature::globally()->activate(LlmVoiceQueries::class);
     $source = FakeListingSource::bind();
     $source->flow = static fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(21, 7, []);
 });
@@ -58,13 +67,14 @@ const VOICE_NOT_UNDERSTOOD_KEYBOARD = [['bot.buttons.new_radar'], ['bot.buttons.
 
 it('transcribes a 5-second voice and answers it like the text: getFile, the download, 👌 on the voice and the review', function (): void {
     voiceTranscript('двушка в Юнусабаде до 600$');
-    StructuredAnonymousAgent::fake([VOICE_RU_01]);
+    LlmAgent::fake([VOICE_RU_01]);
     $chat = conversation();
 
     $chat->sendVoice(5)->expectReaction('👌')->expectNew(VOICE_REVIEW)->expectNothing();
 
     expect($chat->api()->methods())->toBe(['getFile', 'downloadFile', 'setMessageReaction', 'sendMessage'])
         ->and($chat->api()->calls()[0][1])->toBe(['file_id' => 'synthetic-voice-file'])
+        ->and(config('bot.voice.max_bytes'))->toBe(393_216)
         ->and(WizardHarness::state()?->step)->toBe('review');
     Transcription::assertGenerated(fn (TranscriptionPrompt $prompt): bool => $prompt->provider->name() === 'openai' && $prompt->model === 'stt-a');
     expect(LlmCall::query()->orderBy('created_at')->pluck('task')->all())->toEqualCanonicalizing(['voice', 'query']);
@@ -72,14 +82,14 @@ it('transcribes a 5-second voice and answers it like the text: getFile, the down
 
 it('answers TXT-BOT-043 without a reaction when the transcript is «привет»', function (): void {
     voiceTranscript('привет');
-    StructuredAnonymousAgent::fake([[]]);
+    LlmAgent::fake([[]]);
 
     conversation()->sendVoice(4)->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
 });
 
 it('answers a 90-second voice with voice.too_long and calls no getFile', function (): void {
     voiceTranscript('двушка');
-    StructuredAnonymousAgent::fake([]);
+    LlmAgent::fake([]);
     $chat = conversation();
 
     $chat->sendVoice(90)->expectNew(['bot.voice.too_long', ['seconds' => '60']], [])->expectNothing();
@@ -91,7 +101,7 @@ it('answers a 90-second voice with voice.too_long and calls no getFile', functio
 it('answers a voice larger than voice.max_bytes with voice.too_long and downloads nothing', function (bool $inUpdate): void {
     voiceTranscript('двушка');
     $chat = conversation();
-    $size = 1_048_577;
+    $size = 393_217;
 
     if ($inUpdate) {
         $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'ru');
@@ -110,12 +120,12 @@ it('answers a voice larger than voice.max_bytes with voice.too_long and download
 
 it('answers TXT-BOT-043 once, without a retry, when the transcription fails', function (): void {
     Transcription::fake(static fn (): never => throw new RuntimeException('synthetic transcription failure'));
-    StructuredAnonymousAgent::fake([]);
+    LlmAgent::fake([]);
 
     conversation()->sendVoice(5)->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
 
     expect(LlmCall::query()->sole()->only(['task', 'status', 'error_code']))->toBe(['task' => 'voice', 'status' => 'unavailable', 'error_code' => 'provider_error']);
-    StructuredAnonymousAgent::assertNeverPrompted();
+    LlmAgent::assertNeverPrompted();
 });
 
 it('answers TXT-BOT-043 and downloads nothing while no transcription provider is configured', function (): void {
@@ -142,7 +152,7 @@ it('answers TXT-BOT-043 when the download fails', function (): void {
 it('answers voice.too_long when the downloaded bytes are larger than voice.max_bytes, and transcribes nothing', function (): void {
     voiceTranscript('двушка');
     $chat = conversation();
-    $chat->api()->answer('downloadFile', FakeBotApi::file(str_repeat('x', 1_048_577)));
+    $chat->api()->answer('downloadFile', FakeBotApi::file(str_repeat('x', 393_217)));
 
     $chat->sendVoice(5)->expectNew(['bot.voice.too_long', ['seconds' => '60']], [])->expectNothing();
 
@@ -163,7 +173,7 @@ it('does nothing for a voice job queued before radars were switched off', functi
 
 it('answers the 11th voice of an hour with one notice and queues no job for it', function (): void {
     voiceTranscript(...array_fill(0, 10, 'привет'));
-    StructuredAnonymousAgent::fake(array_fill(0, 10, []));
+    LlmAgent::fake(array_fill(0, 10, []));
     $chat = conversation();
 
     foreach (range(1, 10) as $ignored) {
@@ -179,7 +189,7 @@ it('answers the 11th voice of an hour with one notice and queues no job for it',
 it('masks a phone in the transcript before the parser\'s provider sees it', function (): void {
     voiceTranscript('двушка в Юнусабаде, звоните +998 00 765 43 21');
     $prompts = [];
-    StructuredAnonymousAgent::fake(function (string $prompt) use (&$prompts): array {
+    LlmAgent::fake(function (string $prompt) use (&$prompts): array {
         $prompts[] = $prompt;
 
         return VOICE_RU_01;
@@ -201,5 +211,153 @@ it('answers bot.radar.soon while radars are off, and queues nothing', function (
 
     Queue::assertNotPushed(TranscribeVoiceQuery::class);
     expect($chat->api()->methods())->toBe(['sendMessage']);
+    Transcription::assertNothingGenerated();
+});
+
+it('sets the 👌 on the voice message itself', function (): void {
+    voiceTranscript('двушка в Юнусабаде до 600$');
+    LlmAgent::fake([VOICE_RU_01]);
+    $chat = conversation();
+    $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'ru');
+    $update = $factory->voice();
+    $update['message']['voice']['duration'] = 5;
+
+    $factory->post($update)->assertOk();
+
+    $reaction = collect($chat->api()->calls())->firstWhere(0, 'setMessageReaction');
+    expect($reaction[1]['message_id'])->toBe($update['message']['message_id'])
+        ->and($reaction[1]['reaction'])->toBe([['type' => 'emoji', 'emoji' => '👌']]);
+});
+
+it('answers a voice without a duration as too long, and calls no getFile', function (): void {
+    voiceTranscript('двушка');
+    $chat = conversation();
+
+    $chat->sendVoice(0)->expectNew(['bot.voice.too_long', ['seconds' => '60']], [])->expectNothing();
+
+    expect($chat->api()->methods())->toBe(['sendMessage']);
+    Transcription::assertNothingGenerated();
+});
+
+it('answers TXT-BOT-043 and downloads nothing while a feature is off or the cap is reached', function (Closure $refuse): void {
+    voiceTranscript('двушка');
+    LlmAgent::fake([]);
+    $refuse();
+    $chat = conversation();
+
+    $chat->sendVoice(5)->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD)->expectNothing();
+
+    expect($chat->api()->methods())->toBe(['sendMessage']);
+    Transcription::assertNothingGenerated();
+    LlmAgent::assertNeverPrompted();
+})->with([
+    'the voice feature off' => [fn () => Feature::globally()->deactivate(LlmVoiceQueries::class)],
+    'the text feature off' => [fn () => Feature::globally()->deactivate(LlmQueryParsing::class)],
+    'the cap reached' => [fn () => Cache::put(LlmGateway::spendKey(), 5_000_000, 3600)],
+]);
+
+it('answers voice.too_long when getFile gives no size, and downloads nothing', function (): void {
+    voiceTranscript('двушка');
+    $chat = conversation();
+    $chat->api()->answer('getFile', FakeBotApi::ok(['file_id' => 'synthetic-voice-file', 'file_unique_id' => 'v1', 'file_path' => 'voice/file_1.oga']));
+
+    $chat->sendVoice(5)->expectNew(['bot.voice.too_long', ['seconds' => '60']], [])->expectNothing();
+
+    expect($chat->api()->methods())->toBe(['getFile', 'sendMessage']);
+    Transcription::assertNothingGenerated();
+});
+
+it('answers voice.too_long when the Ogg container is longer than the limit or unreadable, and transcribes nothing', function (string $bytes): void {
+    voiceTranscript('двушка');
+    $chat = conversation();
+    $chat->api()->answer('downloadFile', FakeBotApi::file($bytes));
+
+    $chat->sendVoice(5)->expectNew(['bot.voice.too_long', ['seconds' => '60']], [])->expectNothing();
+
+    expect($chat->api()->methods())->toBe(['getFile', 'downloadFile', 'sendMessage']);
+    Transcription::assertNothingGenerated();
+    expect(LlmCall::query()->count())->toBe(0);
+})->with([
+    'a 90-second container' => [FakeBotApi::oggOpus(90.0)],
+    'not an Ogg file' => ['synthetic-file-bytes'],
+    'a cut Ogg file' => [substr(FakeBotApi::oggOpus(5.0), 0, -3)],
+]);
+
+it('prices a transcription by the longest of the declared, the container\'s and the provider\'s length', function (int $declared, float $container, ?float $reported, int $cost): void {
+    config(['ai.pricing.openai.stt-a' => ['input_per_1k' => 0, 'output_per_1k' => 0, 'audio_per_minute' => 6_000]]);
+    Transcription::fake([static fn (TranscriptionPrompt $prompt): TranscriptionResponse => new TranscriptionResponse('привет', collect(), new TranscriptionUsage(audioSeconds: $reported), new Meta($prompt->provider->name(), $prompt->model))]);
+    LlmAgent::fake([[]]);
+    $chat = conversation();
+    $chat->api()->answer('downloadFile', FakeBotApi::file(FakeBotApi::oggOpus($container)));
+
+    $chat->sendVoice($declared)->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD);
+
+    expect(LlmCall::query()->where('task', 'voice')->sole()->cost_micro_usd)->toBe($cost);
+})->with([
+    'the container longest' => [5, 20.0, null, 2_000],
+    'the declared longest' => [30, 10.0, null, 3_000],
+    'the provider longest' => [5, 10.0, 40.0, 4_000],
+]);
+
+it('does nothing but one line when the job\'s chat is not the user\'s own', function (): void {
+    voiceTranscript('двушка');
+    $api = FakeBotApi::install();
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $lines = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$lines): void {
+        $lines[] = [$logged->message, $logged->context];
+    });
+
+    app()->call([new TranscribeVoiceQuery($user, UpdateFactory::FIRST_USER_ID + 1, 7, 'ru', 'synthetic-voice-file', 5, 'audio/ogg'), 'handle']);
+
+    Transcription::assertNothingGenerated();
+    expect($api->calls())->toBe([])
+        ->and($lines)->toBe([['bot.query.foreign_chat', ['job' => TranscribeVoiceQuery::class]]]);
+});
+
+it('counts text and voice queries that reach the gateway against one daily limit, with one slow_down per window', function (): void {
+    config(['bot.limits.queries_per_day' => 2]);
+    voiceTranscript('привет');
+    LlmAgent::fake([[], []]);
+    $chat = conversation();
+    $user = fn (): User => User::query()->sole();
+
+    Feature::globally()->deactivate(LlmQueryParsing::class);
+    $chat->send('двушка')->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD);
+    expect(RateLimiter::attempts(UserQueryAnswer::dailyKey($user()->id)))->toBe(0);
+
+    Feature::globally()->activate(LlmQueryParsing::class);
+    $chat->send('двушка')->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD);
+    $chat->sendVoice(4)->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD);
+    $chat->send('трёшка')->expectNew('bot.common.slow_down')->expectNothing();
+    $chat->sendVoice(4)->expectNothing();
+
+    expect(RateLimiter::attempts(UserQueryAnswer::dailyKey($user()->id)))->toBe(2)
+        ->and(LlmCall::query()->orderBy('id')->pluck('task')->all())->toBe(['query', 'voice', 'query']);
+    LlmAgent::assertPromptedTimes(2);
+
+    $this->travel(UserQueryAnswer::DAILY_WINDOW + 1)->seconds();
+    LlmAgent::fake([[]]);
+    $chat->send('двушка')->expectNew('TXT-BOT-043', VOICE_NOT_UNDERSTOOD_KEYBOARD);
+});
+
+it('stops reading a download one byte past voice.max_bytes, so an endless body is never buffered', function (): void {
+    voiceTranscript('двушка');
+    $pumped = 0;
+    $body = new PumpStream(function (int $length) use (&$pumped): string|false {
+        if ($pumped >= 10_485_760) {
+            return false;
+        }
+
+        $pumped += $length;
+
+        return str_repeat('x', $length);
+    });
+    $chat = conversation();
+    $chat->api()->answer('downloadFile', ['status' => 200, 'body' => $body]);
+
+    $chat->sendVoice(5)->expectNew(['bot.voice.too_long', ['seconds' => '60']], [])->expectNothing();
+
+    expect($pumped)->toBeLessThan(393_216 + 65_536);
     Transcription::assertNothingGenerated();
 });

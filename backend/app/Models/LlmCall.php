@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  * One call of the language-model gateway (WP-55): written by `LlmGateway` only, never with a text of the call.
  * `status` is `ok`, `invalid_output` (the answer failed the schema) or `unavailable` (`error_code`: `timeout` or
  * `provider_error`); a refusal before any call (`not_configured`, `feature_off`, `cap_reached`) writes no row.
+ * `masked_input_sha256` is the HMAC-SHA256 of the masked input (of the audio for a transcription) under the
+ * application key (`LlmGateway::fingerprint()`), so a guessed text cannot be confirmed without the key.
  *
  * @property string $id
  * @property string $task

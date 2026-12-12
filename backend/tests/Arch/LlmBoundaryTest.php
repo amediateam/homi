@@ -3,9 +3,9 @@
 use Tests\Support\EnvOverride;
 
 /*
- * WP-55, "Tests" feature row 11 (DEC-55): only `App\Services\Parsing\LlmGateway` uses the `Laravel\Ai` namespace; no
- * file under `backend/app` names a provider of the published `config/ai.php` (the provider is configuration, never
- * code); and the committed configuration chooses no provider — `default` and `default_for_transcription` are `null`
+ * WP-55, "Tests" feature row 11 (DEC-55): only `App\Services\Parsing\LlmGateway` and its agent `LlmAgent` (the
+ * output-token cap) use the `Laravel\Ai` namespace; no file under `backend/app` names a provider of the published
+ * `config/ai.php` (the provider is configuration, never code); and the committed configuration chooses no provider — `default` and `default_for_transcription` are `null`
  * when their env keys are unset or blank, and so are both models. File scans over PHP tokens, as in
  * `TelegramArchTest`: a comment or a text naming the namespace is not a use; a class string is.
  */
@@ -67,7 +67,7 @@ function llmArchConfig(array $env): array
     return $read();
 }
 
-it('uses Laravel\Ai only in LlmGateway', function (): void {
+it('uses Laravel\Ai only in LlmGateway and its agent', function (): void {
     $root = llmArchRoot().'/app';
     $found = [];
 
@@ -77,7 +77,7 @@ it('uses Laravel\Ai only in LlmGateway', function (): void {
         }
     }
 
-    expect($found)->toBe(['Services/Parsing/LlmGateway.php']);
+    expect($found)->toBe(['Services/Parsing/LlmAgent.php', 'Services/Parsing/LlmGateway.php']);
 });
 
 it('finds a use, a qualified name and a class string, and no comment', function (string $code, bool $uses): void {
@@ -148,4 +148,28 @@ it('prices every unpriced provider and model by a global default', function (): 
 
     expect($pricing['default'])->toHaveKeys(['input_per_1k', 'output_per_1k', 'audio_per_minute'])
         ->and(array_keys($pricing))->toBe(['default']);
+});
+
+it('keeps no copy at the provider, routes no unused operation and reads Bedrock from its own env names', function (): void {
+    $config = llmArchConfig([
+        'OPENAI_STORE' => null,
+        'AZURE_OPENAI_STORE' => null,
+        'AZURE_OPENAI_DEPLOYMENT' => null,
+        'AZURE_OPENAI_EMBEDDING_DEPLOYMENT' => null,
+        'AZURE_OPENAI_IMAGE_DEPLOYMENT' => null,
+        'AWS_USE_DEFAULT_CREDENTIALS' => null,
+        'AWS_BEDROCK_REGION' => null,
+        'AWS_BEDROCK_ACCESS_KEY_ID' => null,
+        'AWS_ACCESS_KEY_ID' => 'media-key-id',
+        'AWS_SECRET_ACCESS_KEY' => 'media-secret',
+        'AWS_SESSION_TOKEN' => 'media-session',
+        'AWS_DEFAULT_REGION' => 'media-region',
+    ]);
+    $bedrock = llmArchConfig(['AWS_BEDROCK_ACCESS_KEY_ID' => 'bedrock-key-id', 'AWS_BEDROCK_SECRET_ACCESS_KEY' => 'bedrock-secret', 'AWS_BEDROCK_SESSION_TOKEN' => 'bedrock-session', 'AWS_BEDROCK_REGION' => 'bedrock-region'])['providers']['bedrock'];
+
+    expect([$config['providers']['openai']['store'], $config['providers']['azure']['store']])->toBe([false, false])
+        ->and([$config['default_for_images'], $config['default_for_audio'], $config['default_for_embeddings'], $config['default_for_reranking'], $config['default_for_classification']])->toBe([null, null, null, null, null])
+        ->and([$config['providers']['azure']['deployment'], $config['providers']['azure']['embedding_deployment'], $config['providers']['azure']['image_deployment']])->toBe([null, null, null])
+        ->and($config['providers']['bedrock'])->toMatchArray(['region' => 'us-east-1', 'access_key_id' => null, 'secret_access_key' => null, 'session_token' => null, 'use_default_credential_provider' => false])
+        ->and($bedrock)->toMatchArray(['region' => 'bedrock-region', 'access_key_id' => 'bedrock-key-id', 'secret_access_key' => 'bedrock-secret', 'session_token' => 'bedrock-session']);
 });
