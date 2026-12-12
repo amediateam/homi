@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | WAITING (built; production track: the "Needs" row) |
 | Depends on | WP-56, WP-84 |
 | Size | about 1 300 changed lines with tests, M |
 | Behaviour reference | `04` BOT-086, §3.18, Q-BOT-047, Q-BOT-049; `05` TMA-034, TMA-046; `03` SCR-053, SCR-054, LB-APP-060, LB-APP-065; `02` BR-API-170 … BR-API-172; `16` SEC-036, SEC-REQ-051 |
@@ -131,8 +131,11 @@ decisions reconcile the two. They win over older lines of this specification.
   `accept()` still returns the listing. The marker reports `phone_error` first, then a refusal or rejected status,
   then `set`. A refused replacement keeps the published number. Test `CabinetContactEdgeTest`
   (published replacement refusal for `denied` and `limit`).
-- **F3. Strict access applies to the contact.** A sender refused by the `access` gate gets no phone write,
-  error, marker or reply. Test `CabinetContactEdgeTest` (blocked and invite-only senders with an open window).
+- **F3. Strict access applies to the contact.** A sender refused by the `access` gate gets no phone write, no
+  error and no marker. `PhoneWindow::take()` asks `AccessGate::peek()`, which admits no seat and writes no cache entry
+  at the webhook. The router is unchanged: a blocked sender gets no reply (WP-51's guard), and another refused sender
+  gets WP-56's ordinary contact reply, never a cabinet reply. Test: `CabinetContactEdgeTest` (blocked and invite-only
+  senders with an open window).
 - **F4. The cabinet prompt consumes non-contact messages.** Text, including cancel and typed numbers, voice and
   photos cancel with keyboard removal. The query handlers never see them. Commands run as usual and keep the prompt
   open. Cabinet-marked contacts still bypass unrelated awaited input. Tests `OwnerPhoneStartTest` (cancellation
@@ -452,7 +455,7 @@ field, so the test also asserts that the real webhook request entry was seen by 
 | 7 | Transcripts | `owner-phone-set`, `owner-phone-not-own`, `owner-phone-not-uz`, `owner-phone-rejected`, `owner-phone-old-client`, `owner-phone-closed`, `owner-new` in ru; `owner-phone-set` and `owner-new` also in uz and en |
 | 8 | WP-56's `OwnerVerifyTest` | still green: a contact outside any window and outside the cabinet prompt verifies as before |
 | 9 | `CabinetContactRaceTest` (`tests/Pgsql`, `make test-pgsql`) | the same contact update posted twice concurrently (`concurrently()` of `tests/Pest.php`) → one row, one acceptance, one reply; two different contacts of one user inside one window concurrently → one number set, the other a no-window contact |
-| 10 | `CabinetContactEdgeTest` | Newest window wins; ineligible windows keep `/owner` working with a blank secret; published replacements report denials and limits; strictly refused senders get silence; marker wins over awaited input |
+| 10 | `CabinetContactEdgeTest` | Newest window wins; ineligible windows keep `/owner` working with a blank secret; published replacements report denials and limits; strictly refused senders get no number (a blocked one silence, another refused one WP-56's ordinary reply); marker wins over awaited input |
 | 11 | `CabinetContactNoTraceTest` | Ten outcomes, including webhook and SQL failures and a failed queued reply; watcher and persistence checks enforce F6–F8 |
 
 ## Acceptance checklist
@@ -527,6 +530,58 @@ for the product owner's approval; the checks below are about behaviour, not abou
   documentation and client checks on the lead's side. Russian copy and Uzbek/English drafts are HOMI text awaiting
   product approval. The no-trace test looks for synthetic contact data and recognizable number variants across
   captured surfaces. The public country prefix in the specified retry copy is shared by all Uzbek numbers.
+
+## As built
+
+**How it was built.** Two rounds by Codex (`gpt-6.2-sol`, `xhigh`), dispatched through `scripts/ai/run.py --role
+complex --write`, at the developer's request: steps 1–8, then a fix round. Before the build the lead wrote decisions
+M1–M7 and the brief.
+
+**Reviews.** Two Claude agents reviewed the build; Codex did not review its own work:
+- `security-reviewer`: no plain-number leak; two medium findings (a blocked sender with an open window, the author key
+  in Telescope queries), one availability finding (the key derived before the window lookup).
+- `executor`, against the specification: six findings.
+
+The lead decided F1–F12 above.
+
+**The lead's own changes on top of Codex:**
+- `config/telescope.php` is as on main. The hard-coded Bot API host was redundant with `isBotApiCall()` and broke
+  `PostHogTelescopeTest`.
+- `UpdateRouter::dispatch()` is as on main, and so is the router's access guard. The fix round had added a silent drop
+  of every contact from a refused sender, which would also have silenced WP-56's `/owner` for users without access.
+  The only router change left is the `input()` rule: a cabinet-marked contact skips an unrelated conversation's
+  awaited input.
+- `PhoneWindow::take()` uses `AccessGate::peek()`, not `decide()`, so the webhook never admits a seat.
+- The locked lookup keeps WP-84's rule: the newest listing with an open window, then the `locked()` and `rejected`
+  checks. The cheap pre-check `hasOpenWindow()` filters only eligible listings.
+- `CabinetContactRaceTest` expects one message (F9). The refused-sender test expects WP-56's ordinary reply.
+
+**Checks (lead, final tree):**
+- `php artisan test --compact`: 9 042 tests, 8 895 passed, 147 skipped.
+- Pgsql: 113 passed, including `CabinetContactRaceTest`.
+- phpstan 0 errors; pint and `npm run check` pass.
+- `openapi:check`: exit 0. The contract is unchanged.
+
+**Lead's mutations** (each restored with `git checkout`). Each one turned tests red:
+
+| Mutation | Red tests |
+|---|---|
+| A duplicate delivery reaches the interceptor | 2 |
+| The marker is ignored on the `handle()` route | 18 |
+| The marker is ignored on the `verifyIn()` route | 1 |
+| The marker is ignored on the `OwnerPhone` route | 1 |
+| The number is written into the ledger marker | 1 |
+| The window pre-check is removed | 4 |
+| The refused-sender check is removed | 4 |
+| A refused replacement is reported as `set` | 2 |
+| The `OwnerPhone` input is unregistered | 11 |
+| The allow-list is ignored | 2 |
+| The author-key query filter is removed | 4 |
+| `isTelegramWebhook` is removed | 10 |
+| `isBotApiCall` is removed | 8 |
+
+**Superseded.** The "Build verification" below is Codex's first-round report: its "excluded sticker case" ran in the
+lead's full suite.
 
 ### Build verification
 
