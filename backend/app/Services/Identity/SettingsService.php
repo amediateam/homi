@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Config;
  * `patch()` writes only the sent keys, in one `UPDATE` of their columns, so two concurrent patches of different keys
  * both survive (LB-API-049); a sent `locale` or `city` also records that the user chose it, even when it equals the
  * stored value (the first-launch picker choosing `ru`). An empty change writes nothing and announces nothing.
+ *
+ * WP-56 adds the bot-only key `service_news` (`UserSettingsData::BOT_KEYS`, a boolean): the bot's `/settings` writes it
+ * here; `UpdateSettingsRequest` has no rule for it, so its validated body never carries it.
  */
 final class SettingsService
 {
@@ -33,12 +36,13 @@ final class SettingsService
     /**
      * Stores the sent keys and dispatches `SettingsChanged` with them, after the commit of any open transaction.
      *
-     * @param  array<string, mixed>  $changes  the validated body of `PATCH /settings` (`UpdateSettingsRequest`): a
-     *                                         subset of `UserSettingsData::KEYS`; other keys are ignored
+     * @param  array<string, mixed>  $changes  the validated body of `PATCH /settings` (`UpdateSettingsRequest`), or
+     *                                         the bot's change: a subset of `UserSettingsData::KEYS` and
+     *                                         `UserSettingsData::BOT_KEYS`; other keys are ignored
      */
     public function patch(User $user, array $changes): UserSettingsData
     {
-        $keys = array_values(array_filter(UserSettingsData::KEYS, fn (string $key): bool => array_key_exists($key, $changes)));
+        $keys = array_values(array_filter([...UserSettingsData::KEYS, ...UserSettingsData::BOT_KEYS], fn (string $key): bool => array_key_exists($key, $changes)));
 
         if ($keys === []) {
             return $this->get($user);
@@ -103,7 +107,7 @@ final class SettingsService
      * The columns of the sent keys, as raw values: a query-builder `UPDATE` applies no casts.
      *
      * @param  array<string, mixed>  $changes
-     * @return array<string, string|null>
+     * @return array<string, string|bool|null>
      */
     private function columns(array $changes, string $now): array
     {
@@ -140,6 +144,10 @@ final class SettingsService
 
         if (array_key_exists('card_style', $changes)) {
             $columns['card_style'] = CardStyle::from(Fields::string($changes, 'card_style'))->value;
+        }
+
+        if (array_key_exists('service_news', $changes)) {
+            $columns['service_news'] = Fields::bool($changes, 'service_news');
         }
 
         return $columns;

@@ -132,11 +132,39 @@ final class IncomingUpdate
         return ($from['has_username'] ?? false) === true || (is_string($from['username'] ?? null) && $from['username'] !== '');
     }
 
+    /**
+     * Whether the message was forwarded: its forward fields, or — in the update as the ledger stored it, where
+     * `UpdateRedactor` replaced them (WP-50) — `is_forwarded`.
+     */
     public function isForwarded(): bool
     {
         $message = $this->message() ?? [];
 
-        return isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
+        return ($message['is_forwarded'] ?? false) === true
+            || isset($message['forward_origin']) || isset($message['forward_from']) || isset($message['forward_from_chat']) || isset($message['forward_date']);
+    }
+
+    /**
+     * The shared contact of a message update as the ledger stored it (WP-50): whose contact it is (`user_id`, null when
+     * Telegram gave none) and the keyed hash of its number (`phone_hmac`, null when it had no digit or is not a hash);
+     * null for any other update. The number itself and the contact's name never reach a handler.
+     *
+     * @return array{user_id: int|null, phone_hmac: string|null}|null
+     */
+    public function contact(): ?array
+    {
+        $contact = $this->message()['contact'] ?? null;
+
+        if (! is_array($contact)) {
+            return null;
+        }
+
+        $hmac = $contact['phone_hmac'] ?? null;
+
+        return [
+            'user_id' => is_int($contact['user_id'] ?? null) ? $contact['user_id'] : null,
+            'phone_hmac' => is_string($hmac) && preg_match('/^[0-9a-f]{64}$/D', $hmac) === 1 ? $hmac : null,
+        ];
     }
 
     /** The text of a message update, or null. */

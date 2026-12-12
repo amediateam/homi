@@ -1,0 +1,105 @@
+{
+    "name": "owner-verify",
+    "covers": {
+        "handlers": ["BOT-018", "BOT-075", "BOT-076", "BOT-077", "BOT-078"],
+        "buttons": ["BTN-073", "BTN-074", "BTN-075"],
+        "texts": [
+            "TXT-BOT-076",
+            "TXT-BOT-077",
+            "TXT-BOT-078",
+            "TXT-BOT-079",
+            "TXT-BOT-081"
+        ]
+    },
+    "oracle": "audit",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/owner"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner.intro",
+                    "reply_keyboard": [
+                        ["bot.owner.share_number"],
+                        ["bot.owner.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send_label": "bot.owner.cancel"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner.declined",
+                    "reply_keyboard": "remove"
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/owner"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner.intro",
+                    "reply_keyboard": [
+                        ["bot.owner.share_number"],
+                        ["bot.owner.cancel"]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "send_forwarded_contact": null
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": "bot.owner.not_own_contact",
+                    "keyboard": []
+                }
+            ]
+        },
+        {
+            "in": {
+                "send_contact": null
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": ["bot.owner.verified", "bot.owner.no_listings"]
+                    },
+                    "reply_keyboard": "remove"
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/owner"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": ["bot.owner.status", "bot.owner.no_listings"]
+                    },
+                    "keyboard": [["bot.owner.remove"]]
+                }
+            ]
+        }
+    ]
+}

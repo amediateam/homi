@@ -587,7 +587,7 @@ Bu qanday ishlaydi: pastdagi «📱 Raqamni ulashish»ni bosing — Telegram bot
 Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uchun. Agar raqam 3 va undan koʻp turli kvartiralar haqidagi eʼlonlarda boʻlsa yoki u rieltor raqami deb belgilangan boʻlsa, belgi qoʻyilmaydi.',
         'declined' => 'Yaxshi, raqamni tasdiqlamaymiz. Qaytish — /owner.',
         'verified' => '✅ Raqam tasdiqlandi',
-        'no_listings' => 'Bu raqam bilan hali eʼlonlar yoʻq. U :brand oʻqiydigan kanallardan birida paydo boʻlganda, belgi oʻzi qoʻyiladi — odatda bir necha daqiqada.',
+        'no_listings' => ':brand eʼlonlardagi raqamlarni u bilan solishtira olishi bilan eʼlonlaringizda «Egasi · raqam tasdiqlangan» belgisi paydo boʻladi — raqamni qayta tasdiqlash shart emas.',
         'status' => '✅ Raqamingiz tasdiqlangan',
         'removed' => 'Raqam olib tashlandi, «raqam tasdiqlangan» belgisi olindi. Qayta tasdiqlash — /owner.',
         // spec — Q-BOT-008
@@ -601,6 +601,9 @@ Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uc
         'share_number' => '📱 Raqamni ulashish',
         'cancel' => 'Bekor qilish',
         'remove' => '🗑 Raqamni olib tashlash',
+        'remove_confirm' => 'Tasdiqlangan raqam olib tashlansinmi? «Raqam tasdiqlangan» belgisi olinadi. Istalgan vaqtda qayta tasdiqlash mumkin — /owner.',
+        'remove_yes' => '🗑 Ha, olib tashlash',
+        'remove_cancel' => '✖️ Bekor qilish',
     ],
 
     'privacy' => [

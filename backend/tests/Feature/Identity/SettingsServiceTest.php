@@ -98,7 +98,7 @@ it('writes nothing and announces nothing for an empty change', function (): void
     $user = settingsUser();
     Event::fake([SettingsChanged::class]);
 
-    $writes = settingsWrites(fn () => app(SettingsService::class)->patch($user, ['service_news' => false]));
+    $writes = settingsWrites(fn () => app(SettingsService::class)->patch($user, ['nickname' => 'unknown']));
 
     expect($writes)->toBe([]);
     Event::assertNotDispatched(SettingsChanged::class);
@@ -153,7 +153,7 @@ it('announces the sent keys in the order of the contract, with the internal user
     $user = settingsUser();
     Event::fake([SettingsChanged::class]);
 
-    app(SettingsService::class)->patch($user, ['card_style' => 'rich', 'currency' => 'UZS', 'locale' => 'uz', 'service_news' => false]);
+    app(SettingsService::class)->patch($user, ['card_style' => 'rich', 'currency' => 'UZS', 'locale' => 'uz', 'nickname' => 'unknown']);
 
     Event::assertDispatchedTimes(SettingsChanged::class, 1);
     Event::assertDispatched(SettingsChanged::class, fn (SettingsChanged $event): bool => $event->userId === $user->id
@@ -208,4 +208,23 @@ it('goes with its user', function (): void {
     $user->delete();
 
     expect(UserSetting::query()->count())->toBe(0);
+});
+
+it('stores and announces the bot-only service news, which the contract object leaves out (WP-56)', function (): void {
+    $user = settingsUser();
+    Event::fake([SettingsChanged::class]);
+
+    $data = app(SettingsService::class)->patch($user, ['service_news' => false]);
+
+    expect(UserSetting::query()->sole()->service_news)->toBeFalse()
+        ->and($data->serviceNews)->toBeFalse()
+        ->and($data->toArray())->not->toHaveKey('service_news');
+    Event::assertDispatched(SettingsChanged::class, fn (SettingsChanged $event): bool => $event->keys === ['service_news']);
+});
+
+it('gives a new row service news on (WP-56, BR-BOT-075)', function (): void {
+    $user = User::factory()->create();
+
+    expect(app(SettingsService::class)->get($user)->serviceNews)->toBeTrue()
+        ->and(UserSetting::query()->sole()->service_news)->toBeTrue();
 });

@@ -9,6 +9,7 @@ use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Rendering\BotFormat;
 use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
@@ -123,6 +124,16 @@ final class Conversation
         return $this->postCallback($data, $last ?? 1);
     }
 
+    /**
+     * Sends a button label as text, rendered in the conversation's locale: a reply keyboard's button (WP-56, `Отмена`).
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $label
+     */
+    public function sendLabel(string|array $label): self
+    {
+        return $this->post($this->factory->text($this->render($label, true)));
+    }
+
     public function sendContact(): self
     {
         return $this->post($this->factory->contact());
@@ -226,6 +237,41 @@ final class Conversation
         $params = $this->next('sendMessage');
         $this->assertText($text, $params['text'] ?? null, false);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
+
+        return $this;
+    }
+
+    /**
+     * A new message with a reply keyboard (WP-56, `/owner`): its rows of labels (keys or literals, the button
+     * `request_contact` marked by the label's own key — `bot.owner.share_number` — checked to request the contact), or
+     * `remove` for `remove_keyboard`.
+     *
+     * @param  string|array{0: string, 1: array<string, mixed>}  $text
+     * @param  list<list<string>>|'remove'  $reply
+     */
+    public function expectNewWithReplyKeyboard(string|array $text, array|string $reply): self
+    {
+        $params = $this->next('sendMessage');
+        $this->assertText($text, $params['text'] ?? null, false);
+        $markup = $params['reply_markup'] ?? null;
+
+        if ($reply === 'remove') {
+            Assert::assertSame(['remove_keyboard' => true], $markup, 'The reply keyboard was not removed.');
+
+            return $this;
+        }
+
+        Assert::assertIsArray($markup);
+        Assert::assertIsArray($markup['keyboard'] ?? null, 'The message has no reply keyboard.');
+        $labels = array_map(fn (array $row): array => array_map(fn (array $button): string => self::normalise((string) ($button['text'] ?? '')), $row), $markup['keyboard']);
+        $wanted = array_map(fn (array $row): array => array_map(fn (string $label): string => $this->render($label, true), $row), $reply);
+        Assert::assertSame($wanted, $labels, 'The reply keyboard differs.');
+
+        foreach ($markup['keyboard'] as $r => $row) {
+            foreach ($row as $b => $button) {
+                Assert::assertSame($reply[$r][$b] === 'bot.owner.share_number', ($button['request_contact'] ?? false) === true, 'The button that requests the contact differs.');
+            }
+        }
 
         return $this;
     }
@@ -404,7 +450,8 @@ final class Conversation
     }
 
     /**
-     * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `show_alert`, `sticker`, `emoji`
+     * One expected call of a transcript: `call` and, by method, `text`, `keyboard`, `reply_keyboard` (WP-56, see
+     * `expectNewWithReplyKeyboard()`), `show_alert`, `sticker`, `emoji`
      * (`sendPhoto` and `editMessageCaption`: `text` is the caption's first line; both may add `caption_contains` and
      * `caption_excludes`, lists of texts — keys or literals; `editMessageReplyMarkup` with a keyboard is a new keyboard, without one
      * the keyboard removed; `sendMediaGroup` takes `count`).
@@ -417,7 +464,7 @@ final class Conversation
         $keyboard = array_key_exists('keyboard', $out) ? $out['keyboard'] : null;
 
         return match ($out['call'] ?? null) {
-            'sendMessage' => $this->expectNew($text, $keyboard),
+            'sendMessage' => array_key_exists('reply_keyboard', $out) ? $this->expectNewWithReplyKeyboard($text, $out['reply_keyboard']) : $this->expectNew($text, $keyboard),
             'sendPhoto' => $this->expectPhoto($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageText' => $this->expectEdit($text, $keyboard),
             'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
@@ -569,16 +616,22 @@ final class Conversation
     }
 
     /**
-     * A row of an expected keyboard: its labels (each a key or literal, or `[key, params]`), or `@languages` — the
-     * language buttons other than the conversation's locale, in the fixed order ru, uz, en (the welcome's third row).
+     * A row of an expected keyboard: its labels (each a key or literal, `[key, params]` or `{selected: label}` — the
+     * label with `✅ `), `@languages` — the language buttons other than the conversation's locale, in the fixed order
+     * ru, uz, en (the welcome's third row) — or `@languages_selected`: all three, the conversation's locale with `✅ `
+     * (the `/settings` panel, WP-56).
      *
      * @param  list<string|array{0: string, 1: array<string, mixed>}>|string  $row
-     * @return list<string|array{0: string, 1: array<string, mixed>}>
+     * @return list<string|array<array-key, mixed>>
      */
     private function row(array|string $row): array
     {
         if ($row === '@languages') {
             return array_values(array_map(fn (string $code): string => 'bot.buttons.lang_'.$code, array_diff(['ru', 'uz', 'en'], [$this->locale])));
+        }
+
+        if ($row === '@languages_selected') {
+            return array_map(fn (string $code): string|array => $code === $this->locale ? ['selected' => 'bot.buttons.lang_'.$code] : 'bot.buttons.lang_'.$code, ['ru', 'uz', 'en']);
         }
 
         Assert::assertIsArray($row, 'A keyboard row is a list of labels or "@languages".');
@@ -602,8 +655,10 @@ final class Conversation
 
     /**
      * A text of an expectation: a key or literal, `[key, params]`, `{by_locale: {ru, uz, en}}` (a literal per locale: a
-     * text the spec words outside the catalogue, such as a radar title), or `{parts: [...]}` — parts joined by line breaks, each
-     * one of those or `{b: part}` (bold). A parameter is a literal or `{b: value}`, `{number: n}` (`BotFormat::number()`
+     * text the spec words outside the catalogue, such as a radar title), `{selected: text}` (`✅ ` and the text), or
+     * `{parts: [...]}` — parts joined by line breaks, each one of those, `{b: part}` (bold) or `{i: part}` (italic). A
+     * parameter is a literal or `{b: value}`, `{language: true}` (the label of the conversation's language, WP-56),
+     * `{number: n}` (`BotFormat::number()`
      * in the conversation's locale), `{city_names: [codes]}` (the catalogue names, comma-separated) or `{key: text}` (a
      * key rendered in the conversation's locale).
      *
@@ -615,6 +670,10 @@ final class Conversation
             $literal = $text['by_locale'][$this->locale] ?? Assert::fail("The text has no wording in {$this->locale}.");
 
             return self::normalise((string) $literal);
+        }
+
+        if (is_array($text) && array_key_exists('selected', $text)) {
+            return self::normalise(InlineKeyboard::SELECTED.$this->render($text['selected'], $plain));
         }
 
         if (is_array($text) && is_array($text['parts'] ?? null)) {
@@ -642,6 +701,10 @@ final class Conversation
             return '<b>'.$this->part($part['b'], $plain).'</b>';
         }
 
+        if (is_array($part) && array_key_exists('i', $part)) {
+            return '<i>'.$this->part($part['i'], $plain).'</i>';
+        }
+
         Assert::assertTrue(is_string($part) || is_array($part), 'A part of a text is a key, a literal or [key, params].');
 
         return $this->render($part, $plain);
@@ -652,6 +715,7 @@ final class Conversation
         return match (true) {
             is_array($value) && array_key_exists('b', $value) => Html::bold((string) $this->param($value['b'])),
             is_array($value) && is_string($value['key'] ?? null) => $this->render($value['key'], true),
+            is_array($value) && ($value['language'] ?? null) === true => BotText::plain('buttons.lang_'.$this->locale, [], $this->locale),
             is_array($value) && is_int($value['number'] ?? null) => BotFormat::number($value['number'], $this->locale),
             is_array($value) && is_array($value['city_names'] ?? null) => implode(', ', array_map(fn (string $code): string => CityNames::name($code, $code, $this->locale), $value['city_names'])),
             default => $value,

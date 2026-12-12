@@ -65,6 +65,11 @@
 | - `limits.queries_per_day` — the queries per user that go to a language model (text and voice together) in a window
 |   of a day; past it the query is dropped with one `bot.common.slow_down` per window. Erasure clears the counter.
 |
+| WP-56 (settings, owner verification), design decisions built behind a flag and off, the legacy behaviour the
+| default: `dev032` (DEV-032, LB-BOT-023: `🗑 Убрать номер` asks `owner.remove_confirm` first), `dev035` (DEV-035,
+| LB-BOT-026: the `/settings` keyboard without the header buttons that do nothing). It takes `settings` and `owner`
+| from `interim_commands`.
+|
 */
 
 return [
@@ -79,7 +84,7 @@ return [
         'queries_per_day' => 40,
     ],
 
-    'interim_commands' => ['settings', 'owner', 'privacy'],
+    'interim_commands' => ['privacy'],
 
     'dev027' => false,
     'dev036' => false,
@@ -141,4 +146,7 @@ return [
         'max_seconds' => 60,
         'max_bytes' => 393_216,
     ],
+
+    'dev032' => false,
+    'dev035' => false,
 ];

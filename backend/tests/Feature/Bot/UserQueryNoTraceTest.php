@@ -33,6 +33,7 @@ use Laravel\Telescope\Watchers\LogWatcher;
 use Laravel\Telescope\Watchers\QueryWatcher;
 use Tests\Support\Bot\WizardHarness;
 use Tests\Support\FakeListingSource;
+use Tests\Support\NoTrace;
 
 /*
  * WP-55 part B, "Tests" feature row 10 (BR-BOT-055, SEC-REQ-047, decision row 7): after the typed queries of row 8
@@ -61,30 +62,6 @@ beforeEach(function (): void {
     $source->flow = static fn (SearchFilters $filters): FlowEstimate => new FlowEstimate(21, 7, []);
 });
 
-/**
- * Every key and string in the value, each string also decoded from JSON and from PHP serialisation where it is one, so a text stored
- * with escaped Unicode (Telescope's content, a JSON column) or serialised (a cache value) is found as written.
- */
-function noTraceText(mixed $value): string
-{
-    if (is_array($value) || is_object($value)) {
-        $array = (array) $value;
-
-        return implode("\n", array_map(static fn (int|string $key, mixed $item): string => $key."\n".noTraceText($item), array_keys($array), $array));
-    }
-
-    if (! is_string($value)) {
-        return (string) json_encode($value);
-    }
-
-    $decoded = json_decode($value, true);
-    $unserialised = str_contains($value, ':{') || str_starts_with($value, 's:') ? @unserialize($value, ['allowed_classes' => false]) : false;
-
-    return $value
-        .(is_array($decoded) || is_string($decoded) ? "\n".noTraceText($decoded) : '')
-        .($unserialised !== false ? "\n".noTraceText($unserialised) : '');
-}
-
 it('leaves no trace of a phrase, a transcript, a place or the audio anywhere', function (): void {
     $phrases = ['двушка в Юнусабаде до 600$', 'купить дом в Самарканде', 'привет, ищу что-нибудь'];
     $transcript = 'трёшка в центре Ташкента без риелторов до 900 долларов';
@@ -96,11 +73,11 @@ it('leaves no trace of a phrase, a transcript, a place or the audio anywhere', f
 
     $logs = [];
     Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$logs): void {
-        $logs[] = $logged->message.' '.noTraceText($logged->context);
+        $logs[] = $logged->message.' '.NoTrace::text($logged->context);
     });
     $payloads = [];
     Event::listen(JobProcessing::class, function (JobProcessing $event) use (&$payloads): void {
-        $payloads[] = noTraceText($event->job->getRawBody());
+        $payloads[] = NoTrace::text($event->job->getRawBody());
     });
 
     LlmAgent::fake([
@@ -146,12 +123,12 @@ it('leaves no trace of a phrase, a transcript, a place or the audio anywhere', f
 
     foreach (Schema::getTableListing() as $table) {
         $name = str_contains($table, '.') ? substr($table, strrpos($table, '.') + 1) : $table;
-        $tables[$name] = noTraceText(DB::table($name)->get()->map(fn (object $row): array => (array) $row)->all());
+        $tables[$name] = NoTrace::text(DB::table($name)->get()->map(fn (object $row): array => (array) $row)->all());
     }
 
-    $ledger = noTraceText(TelegramUpdate::query()->get()->map(fn (TelegramUpdate $row): mixed => $row->payload)->all());
+    $ledger = NoTrace::text(TelegramUpdate::query()->get()->map(fn (TelegramUpdate $row): mixed => $row->payload)->all());
     $caches = [Cache::store()->getStore(), Cache::store(config('telegram.conversation.store'))->getStore()];
-    $cached = noTraceText(array_map(fn ($store): array => method_exists($store, 'all') ? $store->all(false) : [], $caches));
+    $cached = NoTrace::text(array_map(fn ($store): array => method_exists($store, 'all') ? $store->all(false) : [], $caches));
     $files = collect(['local', 'public', 'tmp'])->flatMap(fn (string $disk): array => array_map(fn (string $path): string => $path.' '.Storage::disk($disk)->get($path), Storage::disk($disk)->allFiles()))->implode("\n");
 
     expect(array_keys($tables))->toContain('telegram_updates', 'llm_calls', 'failed_jobs', 'telescope_entries')

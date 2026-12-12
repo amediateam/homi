@@ -20,7 +20,7 @@
     "steps": [
         {
             "in": {
-                "send": "/settings"
+                "send": "/privacy"
             },
             "out": [
                 {

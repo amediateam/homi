@@ -35,6 +35,7 @@ class UserSettingFactory extends Factory
             'quiet_end' => '08:00:00',
             'digest_hours' => [9],
             'card_style' => CardStyle::Classic,
+            'service_news' => true,
         ];
     }
 

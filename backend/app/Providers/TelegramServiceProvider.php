@@ -23,7 +23,14 @@ use App\Telegram\Handlers\LanguageCallback;
 use App\Telegram\Handlers\NewRadarCommand;
 use App\Telegram\Handlers\NonTextMessageHandler;
 use App\Telegram\Handlers\OpenListingByNumber;
+use App\Telegram\Handlers\Owner\ContactMessage;
+use App\Telegram\Handlers\Owner\OwnerCancelInput;
+use App\Telegram\Handlers\Owner\OwnerCommand;
+use App\Telegram\Handlers\Owner\OwnerRemoveCallback;
 use App\Telegram\Handlers\PingCommand;
+use App\Telegram\Handlers\SettingsCallback;
+use App\Telegram\Handlers\SettingsCommand;
+use App\Telegram\Handlers\SettingsLanguageView;
 use App\Telegram\Handlers\StartCommand;
 use App\Telegram\Handlers\SubsCommand;
 use App\Telegram\Handlers\VoiceQuery;
@@ -55,11 +62,17 @@ use Illuminate\Support\ServiceProvider;
  * registers the text handler (`FreeTextQuery`) and the voice handler (`VoiceQuery`) with the radar mark — while radars
  * are off a phrase or a voice answers «скоро» and reaches no language model — in place of WP-52's interim answer to a
  * text; the message fallback keeps every other kind.
+ *
+ * WP-56 registers `/settings` with its buttons `st` and the headers' `nop` (`SettingsCommand`, `SettingsCallback`) and
+ * the panel's language view for origin `s` (`SettingsLanguageView`); `/owner` (`OwnerCommand`), the removal `ow`
+ * (`OwnerRemoveCallback`), the contact handler (`ContactMessage`) and the owner conversation's awaited `contact`
+ * (`OwnerCancelInput`, which takes a typed text before `FreeTextQuery`, decision L4) — each taken from the interim list
+ * and none of them a radar entry.
  */
 class TelegramServiceProvider extends ServiceProvider
 {
-    /** The views of a language button by its origin argument (`''` = none, the welcome); WP-56 adds `s`. */
-    public const array LANGUAGE_VIEWS = ['' => WelcomeLanguageView::class];
+    /** The views of a language button by its origin argument (`''` = none, the welcome; `s` = the `/settings` panel, WP-56). */
+    public const array LANGUAGE_VIEWS = ['' => WelcomeLanguageView::class, 's' => SettingsLanguageView::class];
 
     public function register(): void
     {
@@ -81,6 +94,8 @@ class TelegramServiceProvider extends ServiceProvider
             ->command('fav', FavCommand::class)
             ->command('new', NewRadarCommand::class, radar: true)
             ->command('subs', SubsCommand::class, radar: true)
+            ->command('settings', SettingsCommand::class)
+            ->command('owner', OwnerCommand::class)
             ->commandFallback(CommandFallback::class)
             ->callback('lg', LanguageCallback::class)
             ->callback('nw', NewRadarCommand::class, radar: true)
@@ -91,10 +106,15 @@ class TelegramServiceProvider extends ServiceProvider
             ->callback('cd', CardCallback::class)
             ->callback('ln', OpenListingByNumber::class)
             ->callback('fl', FavCommand::class)
+            ->callback('st', SettingsCallback::class)
+            ->callback('nop', SettingsCallback::class)
+            ->callback('ow', OwnerRemoveCallback::class)
             ->input(ConversationKind::WizardNew, 'amount', TypedAmountInput::class, radar: true)
             ->input(ConversationKind::WizardEdit, 'amount', TypedAmountInput::class, radar: true)
+            ->input(ConversationKind::Owner, 'contact', OwnerCancelInput::class)
             ->message(UpdateKind::Text, FreeTextQuery::class, radar: true)
             ->message(UpdateKind::Voice, VoiceQuery::class, radar: true)
+            ->message(UpdateKind::Contact, ContactMessage::class)
             ->message(UpdateKind::ChatMember, ChatMemberHandler::class)
             ->messageFallback(NonTextMessageHandler::class)
             ->nonPrivate(GroupChatHandler::class);

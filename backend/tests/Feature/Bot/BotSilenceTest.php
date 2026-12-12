@@ -106,7 +106,12 @@ it('answers input while a conversation awaits it as an ordinary message while no
         $factory->post($update)->assertOk();
     }
 
-    expect(array_column(array_column($api->calls(), 1), 'text'))->toBe(array_fill(0, 3, BotText::get('freetext.not_understood', [], 'ru')))
+    // The contact goes to its own handler (WP-56): the owner verification of the sender's own number.
+    expect(array_column(array_column($api->calls(), 1), 'text'))->toBe([
+        BotText::get('freetext.not_understood', [], 'ru'),
+        BotText::get('freetext.not_understood', [], 'ru'),
+        BotText::get('owner.verified', [], 'ru')."\n\n".BotText::get('owner.no_listings', [], 'ru'),
+    ])
         ->and($store->current()?->sid)->toBe($current->sid)
         ->and($store->current()?->awaiting)->toBe('no_handler_yet')
         ->and(TelegramUpdate::query()->where('status', '!=', TelegramUpdateStatus::Done->value)->count())->toBe(0);

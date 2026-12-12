@@ -586,7 +586,7 @@ How it works: tap “📱 Share my number” below — Telegram will pass your a
 The mark is for owners who rent out or sell 1–2 of their own flats. If the number is in listings of 3 or more different flats, or it was marked as an agent’s number, we don’t set the mark.',
         'declined' => 'OK, we won’t verify the number. To come back — /owner.',
         'verified' => '✅ Number verified',
-        'no_listings' => 'There are no listings with this number yet. When one appears in one of the channels :brand reads, the mark will appear by itself — usually within a few minutes.',
+        'no_listings' => 'The mark “Owner · number verified” will appear on your listings as soon as :brand can compare the numbers in listings with it — there is no need to verify the number again.',
         'status' => '✅ Your number is verified',
         'removed' => 'Number removed, the “number verified” mark is gone. Verify again — /owner.',
         // spec — Q-BOT-008
@@ -600,6 +600,9 @@ The mark is for owners who rent out or sell 1–2 of their own flats. If the num
         'share_number' => '📱 Share my number',
         'cancel' => 'Cancel',
         'remove' => '🗑 Remove the number',
+        'remove_confirm' => 'Remove the verified number? The “number verified” mark will be taken off. You can verify again at any time — /owner.',
+        'remove_yes' => '🗑 Yes, remove',
+        'remove_cancel' => '✖️ Cancel',
     ],
 
     'privacy' => [

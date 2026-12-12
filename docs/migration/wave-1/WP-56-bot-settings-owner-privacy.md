@@ -424,4 +424,41 @@ Run in ru, uz and en on the staging bot and on the production bot; attach screen
 
 ## Handoff
 
-Empty — nobody has started this package.
+**Round 1 (steps 1–8, 2026-12-12): settings, the language view, `dev035`, owner verification, status and removal,
+`dev032`.** Steps 9–12 (privacy, promises, deletion) are the next round; `privacy` stays in `bot.interim_commands`.
+
+1. **Names reconciled with WP-40, WP-47, WP-50 and WP-52 (step 1).** Every name of "What comes from where" exists as
+   written. The differences, none of them a change of behaviour:
+   - the owner handlers live in `App\Telegram\Handlers\Owner\` (`OwnerCommand`, `ContactMessage`,
+     `OwnerCancelInput`, `OwnerRemoveCallback`): `TelegramArchTest` allows `ReplyKeyboard` only there;
+   - `SettingsPanelRenderer::render(UserSettingsData $settings, string $locale): PanelMessage` takes the locale, not a
+     `BotLocale` (a static helper, `BotLocale::for()`); `PanelMessage` is the text plus the inline keyboard;
+   - the option lists are WP-40's `SettingsOptions::quietHours()` / `digestHours()`, so a button carries an index of
+     those lists;
+   - `ReplyKeyboard::make()->requestContact(label)` is an instance method (`->row()->text(label)` for `Отмена`);
+   - WP-51's Handoff says the contact input "records consent": the consent record is `owner_verifications.verified_at`
+     (decision 6); no separate column was added;
+   - WP-47's "reset chat state on `UserErased`" is round 2 (step 11).
+2. **Owner input (L4).** `input(Owner, 'contact')` → `OwnerCancelInput`. A contact goes on to `ContactMessage`; every
+   other text (`Отмена`, a typed phone number, a phrase), a voice or other content ends the conversation with TXT-BOT-077
+   and the reply keyboard removed; L4 replaces the older line "handled normally (free text of WP-55)" of "Behaviour to
+   reproduce", and the reply to such an input is this round's choice (L4 fixes the route). A command runs as usual and leaves the
+   conversation open; a refused contact (forwarded, without `user_id`, another user's) keeps it open. A contact outside
+   the conversation is `message(Contact)` → `ContactMessage`, so a user who still has the keyboard of an expired
+   conversation is verified too.
+3. **No trace (L5).** `OwnerContactNoTraceTest`. The ledger stores a contact as `{user_id, phone_hmac}` (WP-51), no job
+   carries a phone, and Telescope's query watcher now drops queries on `owner_verifications`
+   (`TelescopeServiceProvider::isTelegramIdQuery()`), whose bindings hold the hash. The shared `noTraceText()` of
+   `UserQueryNoTraceTest` moved to `Tests\Support\NoTrace::text()`.
+4. **`service_news` (L7).** `UserSettingsData::BOT_KEYS` and `$serviceNews` (last constructor argument, default `true`);
+   `toArray()` — the contract — is unchanged, `SettingsService::patch()` accepts `BOT_KEYS` for the bot only, and
+   `UpdateSettingsRequest` ignores the key (unknown keys are ignored by the contract), so "PATCH rejects" is a `200` that
+   leaves the record unchanged and does not show the key. `openapi:check` unchanged.
+5. **`owner.no_listings` (TXT-BOT-078, TXT-BOT-079, Q-API-062)** is reworded so the bot no longer promises a badge it
+   cannot place yet; the wording waits for the product owner, the uz and en copies are drafts.
+6. **Flags.** `bot.dev035` only drops the section header rows (`k1:nop`); the panel text names every setting either way.
+   `bot.dev032` builds the confirmation (`owner.remove_confirm`, `remove_yes`, `remove_cancel`; `k1:ow:rmy|rmn`), off;
+   its tests are `todo`.
+7. **Erasure and retention.** `owner_verifications` is in `config/erasure.php` (`delete` by `user_id`) and
+   `config/retention.php` (`kept`) already, because the registry tests require every user-linked table.
+8. **Limits.** The settings saves rely on the router's per-user limits (SEC-REQ-027); no new limiter.

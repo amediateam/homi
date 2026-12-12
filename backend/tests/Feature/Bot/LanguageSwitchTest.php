@@ -248,4 +248,4 @@ it('answers an unknown language or an unregistered origin with the outdated aler
     expect($this->api->calls()[0])->toBe(['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'], 'text' => BotText::plain('stale.alert', [], 'ru'), 'show_alert' => true]])
         ->and(callsOf($this->api, 'setMyCommands'))->toBe([])
         ->and(User::query()->sole()->settings?->locale_chosen_at)->toBeNull();
-})->with(['k1:lg:uz:s', 'k1:lg:de', 'k1:lg', 'k1:lg:uz:x:y']);
+})->with(['k1:lg:uz:q', 'k1:lg:de', 'k1:lg', 'k1:lg:uz:x:y']);
