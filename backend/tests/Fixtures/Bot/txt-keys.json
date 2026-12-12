@@ -200,7 +200,15 @@
             "bot.owner.not_own_contact"
         ],
         "TXT-BOT-082": ["bot.help.body"],
-        "TXT-BOT-083": ["bot.privacy.text"],
+        "TXT-BOT-083": [
+            "bot.privacy.text",
+            "bot.privacy.llm",
+            "bot.privacy.llm_none",
+            "bot.privacy.llm_voice",
+            "bot.privacy.analytics_eu",
+            "bot.privacy.analytics",
+            "bot.privacy.analytics_none"
+        ],
         "TXT-BOT-084": ["bot.privacy.delete_confirm", "bot.privacy.deleted"],
         "TXT-BOT-085": ["bot.ping.details"],
         "TXT-BOT-086": ["bot.card.radar_line"],
@@ -433,10 +441,24 @@
         "bot.radar.retired.appliances",
         "bot.radar.updated_paused",
         "bot.freetext.unsupported_city",
-        "bot.voice.too_long"
+        "bot.voice.too_long",
+        "bot.owner.remove_confirm",
+        "bot.owner.remove_yes",
+        "bot.owner.remove_cancel",
+        "bot.privacy.delete_yes",
+        "bot.privacy.delete_cancel"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]
     },
-    "decided": ["TXT-BOT-016", "TXT-BOT-017", "BTN-016", "TXT-BOT-010"]
+    "decided": [
+        "TXT-BOT-016",
+        "TXT-BOT-017",
+        "BTN-016",
+        "TXT-BOT-010",
+        "TXT-BOT-078",
+        "TXT-BOT-079",
+        "TXT-BOT-083",
+        "TXT-BOT-076"
+    ]
 }

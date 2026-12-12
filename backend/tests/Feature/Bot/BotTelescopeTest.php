@@ -54,6 +54,8 @@ it('keeps no query on the delivered-card log nor one that names a chat id, nor s
     'blocked author select' => [EntryType::QUERY, 'select * from "blocked_authors" where "author_key" = \'phone:abc\''],
     'vote insert (an author key)' => [EntryType::QUERY, 'insert into "listing_votes" ("user_id", "author_key") values (5, \'phone:abc\')'],
     'exception on a vote' => [EntryType::EXCEPTION, 'SQLSTATE[23505]: (SQL: insert into "listing_votes" ("author_key") values (\'phone:abc\'))'],
+    'owner verification upsert (a phone hash, WP-56)' => [EntryType::QUERY, 'insert into "owner_verifications" ("phone_hmac", "user_id") values (\''.str_repeat('a', 64).'\', 5) on conflict ("user_id") do update set "phone_hmac" = "excluded"."phone_hmac"'],
+    'owner verification select' => [EntryType::QUERY, 'select * from "owner_verifications" where "user_id" = 5 limit 1'],
 ]);
 
 it('still keeps other queries', function (string $sql): void {

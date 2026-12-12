@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Updates;
 
+use App\Enums\Locale;
 use App\Enums\Telegram\ConversationKind;
 use App\Enums\Telegram\LimitVerdict;
 use App\Enums\Telegram\UpdateKind;
@@ -30,24 +31,30 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
  * The bot's update processor (WP-51), bound by `TelegramServiceProvider` in place of WP-50's null processor. For one
  * stored update: its kind (`Ignored` stops here); a chat other than a private one goes to the non-private handler, if
- * any, and no user is made (a button of an inline message, which has no chat, is answered silently); the actor
+ * any, and no user is made (a button of an inline message, which has no chat, is answered silently); a button pressed
+ * by a Telegram id no user has (erased, or never seen) makes no user either: it gets the outdated alert and its
+ * keyboard is removed — only a message or a command creates a user (WP-56, security review S13); the actor
  * (`UserResolver::fromBotUpdate()`; a membership update only finds a known user, and goes to its handler at once —
  * before the limits and the access guard, so the chat state of an access-blocked user follows their kicks and returns
  * too; it sends nothing); the per-user limits
  * (`UpdateLimits`), counted for a blocked user too; the access guard (a blocked user gets nothing but the silent answer
- * of a callback, and none from the 100th update of a minute); the chat marked `active` for any private message or
+ * of a callback, and none from the 100th update of a minute — except a command or callback action registered
+ * `blockFree`, `/privacy` and `pv` (WP-56, S2), which runs when the limits pass); the chat marked `active` for any private message or
  * button (`ChatReachability::markActive()`, WP-52; a membership update sets the state in its own handler); the dispatch
  * to the registered handler, with the radar switch of DEC-51; and the callback guarantee
  * (one silent answer when nothing answered, never a second one).
  *
  * A callback is decoded by `CallbackCodec` and goes to the handler of its action when `accepts()` is true; anything
  * else gets `StaleCallbackHandler`'s alert. A text, a voice, a contact or another message goes to the input handler of
- * the current conversation's `awaiting` before the handler of its kind (a retried row to the input its first run took). The replies a handler returns are run by `Responder`. No
+ * the current conversation's `awaiting` before the handler of its kind (a retried row to the input its first run took);
+ * a text equal to a registered label (`HandlerRegistry::label()`) in any locale goes to its handler next, before the
+ * message handler and the radar switch. The replies a handler returns are run by `Responder`. No
  * handler is registered in production yet: while the registry is empty the router sends no message of its own — no
  * notice, no outdated-button alert — and answers every callback silently.
  *
@@ -96,6 +103,12 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
+        if ($kind === UpdateKind::Callback && ! User::query()->where('telegram_user_id', $fromId)->exists()) {
+            $this->strangerCallback($incoming);
+
+            return;
+        }
+
         $chatId = $incoming->chatId();
         $user = $kind === UpdateKind::ChatMember
             ? User::query()->where('telegram_user_id', $fromId)->first()
@@ -126,6 +139,13 @@ final class UpdateRouter implements UpdateProcessor
         $verdict = $this->limits->check($user, $kind, $row->id);
 
         if ($this->gate->isBlocked($user)) {
+            if ($verdict === LimitVerdict::Pass && $this->blockFree($incoming, $kind)) {
+                $this->dispatchBlockFree($ctx, $kind);
+                $this->answerSilently($ctx);
+
+                return;
+            }
+
             if ($verdict !== LimitVerdict::Silent) {
                 $this->answerSilently($ctx);
             }
@@ -267,7 +287,7 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
-        $registration = $this->input($ctx, $kind) ?? $this->registry->messageFor($kind);
+        $registration = $this->input($ctx, $kind) ?? $this->labelled($ctx, $kind) ?? $this->registry->messageFor($kind);
 
         if ($registration !== null) {
             if ($this->radarClosed($registration)) {
@@ -331,6 +351,71 @@ final class UpdateRouter implements UpdateProcessor
         }
 
         $this->run($ctx, $handler->handle($ctx, $payload));
+    }
+
+    /**
+     * WP-56 (S2): what an operator-blocked user may still reach — a command or a callback action registered `blockFree`.
+     * The awaited input of a conversation is not consulted: the registered handler runs.
+     */
+    private function blockFree(IncomingUpdate $incoming, UpdateKind $kind): bool
+    {
+        if ($kind === UpdateKind::Command) {
+            return $this->registry->commandIsBlockFree($incoming->command()['name'] ?? '');
+        }
+
+        if ($kind === UpdateKind::Callback) {
+            $payload = CallbackCodec::decode($incoming->callbackData() ?? '');
+
+            return $payload !== null && $this->registry->callbackIsBlockFree($payload->action);
+        }
+
+        return false;
+    }
+
+    private function dispatchBlockFree(BotContext $ctx, UpdateKind $kind): void
+    {
+        if ($kind === UpdateKind::Callback) {
+            $this->callback($ctx);
+
+            return;
+        }
+
+        $command = $ctx->update->command() ?? ['name' => '', 'payload' => ''];
+        $registration = $this->registry->commandFor($command['name']);
+
+        if ($registration !== null) {
+            $this->run($ctx, $this->handler($registration['class'], CommandHandler::class)->handle($ctx, $command['payload']));
+        }
+    }
+
+    /**
+     * WP-56 (R1): a text equal to a registered label (`HandlerRegistry::label()`) in any bot locale, when no awaited
+     * input took it — `Отмена` of the `/owner` keyboard after its conversation expired goes to its handler, never to the
+     * free-text query or «скоро».
+     *
+     * @return array{class: class-string, radar: bool}|null
+     */
+    private function labelled(BotContext $ctx, UpdateKind $kind): ?array
+    {
+        if ($kind !== UpdateKind::Text) {
+            return null;
+        }
+
+        $text = trim((string) $ctx->update->text());
+
+        if ($text === '') {
+            return null;
+        }
+
+        foreach ($this->registry->labels() as $key => $class) {
+            foreach (Locale::cases() as $locale) {
+                if (BotText::plain($key, [], $locale->value) === $text) {
+                    return ['class' => $class, 'radar' => false];
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -463,6 +548,55 @@ final class UpdateRouter implements UpdateProcessor
             ChatUnreachable::dispatch($ctx->user->id);
         } catch (Throwable $failure) {
             Log::warning('bot.notice.not_sent', ['update_id' => $ctx->updateId, 'user_id' => $ctx->user->id, 'exception_class' => $failure::class]);
+        }
+    }
+
+    /**
+     * A button pressed by a Telegram id no user has (S13): no user is made and no handler runs. The press gets the
+     * outdated alert in the language of the client and the message loses its keyboard, as `StaleCallbackHandler`
+     * answers; while no handler is registered, the silent answer only. Failures are logged by class, never fatal.
+     */
+    private function strangerCallback(IncomingUpdate $incoming): void
+    {
+        // A flood of presses from ids no user has is bounded per chat like a blocked user's (WP-51 F2): within a
+        // minute the interactive limit gets the alert, up to the silent limit a silent answer, past it no call at all.
+        // The key is an HMAC of the chat id under `app.key`, as the failure notice's, so no Telegram id is in a key.
+        $chatId = $incoming->chatId();
+        $hits = $chatId === null ? 1 : RateLimiter::hit('bot:stranger:chat:'.hash_hmac('sha256', (string) $chatId, (string) Config::get('app.key')), 60);
+
+        if ($hits >= (int) Config::get('bot.limits.silent_after_per_minute', 100)) {
+            return;
+        }
+
+        if ($this->registry->isEmpty() || $hits > (int) Config::get('bot.limits.interactive_per_minute', 30)) {
+            $this->answerQuery($incoming);
+
+            return;
+        }
+
+        $queryId = $incoming->callbackQueryId();
+        $locale = BotLocale::fromLanguageCode($incoming->languageCode());
+
+        if ($queryId !== null) {
+            try {
+                $this->bot->answerCallbackQuery(['callback_query_id' => $queryId, 'text' => BotText::plain('stale.alert', [], $locale), 'show_alert' => true]);
+            } catch (QueryTooOld) {
+                // Too old to answer: the keyboard still goes.
+            } catch (Throwable $failure) {
+                Log::warning('bot.answer.not_sent', ['update_id' => $incoming->updateId(), 'exception_class' => $failure::class]);
+            }
+        }
+
+        $messageId = $incoming->messageId();
+
+        if ($chatId === null || $messageId === null) {
+            return;
+        }
+
+        try {
+            $this->bot->editMessageReplyMarkup(['chat_id' => $chatId, 'message_id' => $messageId, 'reply_markup' => ['inline_keyboard' => []]]);
+        } catch (Throwable $failure) {
+            Log::info('bot.stale.keyboard_kept', ['update_id' => $incoming->updateId(), 'exception_class' => $failure::class]);
         }
     }
 

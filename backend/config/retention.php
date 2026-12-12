@@ -63,6 +63,7 @@ return [
         'found_answers' => ['kept' => $whileUser],
         'radars' => ['kept' => $whileUser],
         'user_attributions' => ['kept' => 'The user\'s own record of where they came to the bot from; the erasure (config/erasure.php) removes it.'],
+        'owner_verifications' => ['kept' => 'The user\'s own record (WP-56): the keyed hash of his confirmed number and its date, removed by erasure (config/erasure.php) or by «🗑 Убрать номер».'],
         'radar_hide_rules' => ['kept' => 'Kept with its radar: deleted with it (foreign key, cascade).'],
 
         // Audit and aggregates without a user link.

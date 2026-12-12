@@ -76,7 +76,11 @@ final class Brand
         return self::https(Config::get('brand.miniapp_url'));
     }
 
-    public static function privacyUrl(): ?string
+    /**
+     * The privacy page for a language (`brand.privacy_url`, WP-56 R7). One address serves every language today; WP-61
+     * owns the page and changes only this method when it gets a path per language.
+     */
+    public static function privacyUrl(?string $locale = null): ?string
     {
         return self::https(Config::get('brand.privacy_url'));
     }

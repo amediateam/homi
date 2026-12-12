@@ -12,11 +12,18 @@ use UnexpectedValueException;
 /**
  * A user's settings as `SettingsService` reads them (WP-40). `localeChosen` and `cityChosen` are derived from the
  * stored choice times, never sent by the client (legacy rule of API-025, fix of LB-API-018).
+ *
+ * `serviceNews` is the bot-only setting of WP-56 (BR-BOT-080): `SettingsService::patch()` takes it under
+ * `BOT_KEYS`, but it is neither in `KEYS` (the body of `PATCH /settings`) nor in `toArray()` (the object of
+ * `GET|PATCH /settings`), so the Mini App contract does not change (decision L7 of WP-56).
  */
 final readonly class UserSettingsData
 {
     /** The writable keys of `PATCH /settings`, in the order of the contract. */
     public const array KEYS = ['locale', 'currency', 'theme', 'city', 'quiet_hours', 'digest_hours', 'card_style'];
+
+    /** The keys only the bot writes (WP-56): never accepted by `PATCH /settings`, never in its answer. */
+    public const array BOT_KEYS = ['service_news'];
 
     public function __construct(
         public Locale $locale,
@@ -28,6 +35,7 @@ final readonly class UserSettingsData
         public QuietWindow $quietHours,
         public DigestSchedule $digestHours,
         public CardStyle $cardStyle,
+        public bool $serviceNews = true,
     ) {}
 
     public static function fromModel(UserSetting $settings): self
@@ -42,6 +50,7 @@ final readonly class UserSettingsData
             quietHours: self::quietOf(self::hourOf($settings->quiet_start), self::hourOf($settings->quiet_end)),
             digestHours: DigestSchedule::fromHours($settings->digest_hours),
             cardStyle: $settings->card_style,
+            serviceNews: $settings->service_news,
         );
     }
 

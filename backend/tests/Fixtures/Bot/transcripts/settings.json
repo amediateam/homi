@@ -1,0 +1,922 @@
+{
+    "name": "settings",
+    "covers": {
+        "handlers": ["BOT-017", "BOT-074"],
+        "buttons": [
+            "BTN-067",
+            "BTN-068",
+            "BTN-069",
+            "BTN-070",
+            "BTN-071",
+            "BTN-072"
+        ],
+        "texts": ["TXT-BOT-074", "TXT-BOT-075"]
+    },
+    "oracle": "audit",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "send": "/settings"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": "23:00–08:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "09:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.usd"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.on"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            "bot.settings.quiet.off",
+                            "22:00–08:00",
+                            {
+                                "selected": "23:00–08:00"
+                            }
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            {
+                                "selected": "09:00"
+                            },
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "12:00",
+                                    "second": "20:00"
+                                }
+                            ],
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            {
+                                "selected": "bot.settings.currency.usd"
+                            },
+                            "bot.settings.currency.uzs"
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            {
+                                "selected": "bot.settings.news.on"
+                            },
+                            "bot.settings.news.off"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "22:00–08:00"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": "22:00–08:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "09:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.usd"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.on"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            "bot.settings.quiet.off",
+                            {
+                                "selected": "22:00–08:00"
+                            },
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            {
+                                "selected": "09:00"
+                            },
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "12:00",
+                                    "second": "20:00"
+                                }
+                            ],
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            {
+                                "selected": "bot.settings.currency.usd"
+                            },
+                            "bot.settings.currency.uzs"
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            {
+                                "selected": "bot.settings.news.on"
+                            },
+                            "bot.settings.news.off"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    [
+                        "bot.settings.digest.and",
+                        {
+                            "first": "12:00",
+                            "second": "20:00"
+                        }
+                    ]
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": "22:00–08:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "12:00, 20:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.usd"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.on"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            "bot.settings.quiet.off",
+                            {
+                                "selected": "22:00–08:00"
+                            },
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            "09:00",
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            {
+                                "selected": [
+                                    "bot.settings.digest.and",
+                                    {
+                                        "first": "12:00",
+                                        "second": "20:00"
+                                    }
+                                ]
+                            },
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            {
+                                "selected": "bot.settings.currency.usd"
+                            },
+                            "bot.settings.currency.uzs"
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            {
+                                "selected": "bot.settings.news.on"
+                            },
+                            "bot.settings.news.off"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.settings.currency.uzs"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": "22:00–08:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "12:00, 20:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.uzs"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.on"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            "bot.settings.quiet.off",
+                            {
+                                "selected": "22:00–08:00"
+                            },
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            "09:00",
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            {
+                                "selected": [
+                                    "bot.settings.digest.and",
+                                    {
+                                        "first": "12:00",
+                                        "second": "20:00"
+                                    }
+                                ]
+                            },
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            "bot.settings.currency.usd",
+                            {
+                                "selected": "bot.settings.currency.uzs"
+                            }
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            {
+                                "selected": "bot.settings.news.on"
+                            },
+                            "bot.settings.news.off"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.settings.news.off"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": "22:00–08:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "12:00, 20:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.uzs"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.off"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            "bot.settings.quiet.off",
+                            {
+                                "selected": "22:00–08:00"
+                            },
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            "09:00",
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            {
+                                "selected": [
+                                    "bot.settings.digest.and",
+                                    {
+                                        "first": "12:00",
+                                        "second": "20:00"
+                                    }
+                                ]
+                            },
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            "bot.settings.currency.usd",
+                            {
+                                "selected": "bot.settings.currency.uzs"
+                            }
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            "bot.settings.news.on",
+                            {
+                                "selected": "bot.settings.news.off"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": [
+                    {
+                        "selected": "bot.settings.news.off"
+                    }
+                ]
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": "22:00–08:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "12:00, 20:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.uzs"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.off"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            "bot.settings.quiet.off",
+                            {
+                                "selected": "22:00–08:00"
+                            },
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            "09:00",
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            {
+                                "selected": [
+                                    "bot.settings.digest.and",
+                                    {
+                                        "first": "12:00",
+                                        "second": "20:00"
+                                    }
+                                ]
+                            },
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            "bot.settings.currency.usd",
+                            {
+                                "selected": "bot.settings.currency.uzs"
+                            }
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            "bot.settings.news.on",
+                            {
+                                "selected": "bot.settings.news.off"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.settings.quiet.off"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.toasts.saved"
+                },
+                {
+                    "call": "editMessageText",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.panel.quiet_off"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "12:00, 20:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.uzs"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.off"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            {
+                                "selected": "bot.settings.quiet.off"
+                            },
+                            "22:00–08:00",
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            "09:00",
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            {
+                                "selected": [
+                                    "bot.settings.digest.and",
+                                    {
+                                        "first": "12:00",
+                                        "second": "20:00"
+                                    }
+                                ]
+                            },
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            "bot.settings.currency.usd",
+                            {
+                                "selected": "bot.settings.currency.uzs"
+                            }
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            "bot.settings.news.on",
+                            {
+                                "selected": "bot.settings.news.off"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.settings.headers.quiet"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "send": "/settings"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "text": {
+                        "parts": [
+                            {
+                                "b": "bot.settings.panel.title"
+                            },
+                            [
+                                "bot.settings.panel.quiet",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.panel.quiet_off"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.digest",
+                                {
+                                    "value": "12:00, 20:00"
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.language",
+                                {
+                                    "value": {
+                                        "language": true
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.currency",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.currency.uzs"
+                                    }
+                                }
+                            ],
+                            [
+                                "bot.settings.panel.news",
+                                {
+                                    "value": {
+                                        "key": "bot.settings.news.off"
+                                    }
+                                }
+                            ],
+                            {
+                                "i": "bot.settings.panel.timezone"
+                            }
+                        ]
+                    },
+                    "keyboard": [
+                        ["bot.settings.headers.quiet"],
+                        [
+                            {
+                                "selected": "bot.settings.quiet.off"
+                            },
+                            "22:00–08:00",
+                            "23:00–08:00"
+                        ],
+                        ["00:00–09:00", "23:00–07:00"],
+                        ["bot.settings.headers.digest"],
+                        [
+                            "09:00",
+                            [
+                                "bot.settings.digest.and",
+                                {
+                                    "first": "09:00",
+                                    "second": "19:00"
+                                }
+                            ]
+                        ],
+                        [
+                            {
+                                "selected": [
+                                    "bot.settings.digest.and",
+                                    {
+                                        "first": "12:00",
+                                        "second": "20:00"
+                                    }
+                                ]
+                            },
+                            "19:00"
+                        ],
+                        ["bot.settings.headers.language"],
+                        "@languages_selected",
+                        ["bot.settings.headers.currency"],
+                        [
+                            "bot.settings.currency.usd",
+                            {
+                                "selected": "bot.settings.currency.uzs"
+                            }
+                        ],
+                        ["bot.settings.headers.news"],
+                        [
+                            "bot.settings.news.on",
+                            {
+                                "selected": "bot.settings.news.off"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        }
+    ]
+}

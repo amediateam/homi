@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A user's settings (WP-40): one row per user, keyed by the user. `App\Services\Identity\SettingsService` is the only
  * writer; read them through it as `UserSettingsData`. The quiet hours are two Asia/Tashkent wall-clock times
- * (`HH:MM:SS`, both null when off), `digest_hours` the sorted whole hours of the digest.
+ * (`HH:MM:SS`, both null when off), `digest_hours` the sorted whole hours of the digest. `service_news` is the bot-only
+ * setting of WP-56 (BR-BOT-080), not part of the API contract.
  *
  * @property int $user_id
  * @property Locale $locale
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $quiet_end
  * @property list<int> $digest_hours
  * @property CardStyle $card_style
+ * @property bool $service_news
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User $user
@@ -43,7 +45,7 @@ class UserSetting extends Model
 
     protected $fillable = [
         'user_id', 'locale', 'locale_chosen_at', 'currency', 'theme', 'city', 'city_chosen_at',
-        'quiet_start', 'quiet_end', 'digest_hours', 'card_style',
+        'quiet_start', 'quiet_end', 'digest_hours', 'card_style', 'service_news',
     ];
 
     /**
@@ -53,6 +55,7 @@ class UserSetting extends Model
      */
     protected $attributes = [
         'card_style' => CardStyle::Classic->value,
+        'service_news' => true,
     ];
 
     /**
@@ -69,6 +72,7 @@ class UserSetting extends Model
             'city_chosen_at' => 'datetime',
             'digest_hours' => 'array',
             'card_style' => CardStyle::class,
+            'service_news' => 'boolean',
         ];
     }
 

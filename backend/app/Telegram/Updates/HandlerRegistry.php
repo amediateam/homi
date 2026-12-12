@@ -20,6 +20,12 @@ use LogicException;
  * `awaiting`, for example `amount` of the wizard): a text, a voice, a contact or another message (WP-54) goes there
  * before the message handler of its kind.
  *
+ * `blockFree: true` on a command or a callback action lets an operator-blocked user reach it (WP-56, security review
+ * S2: the policy and the self-erasure — the rights to information and deletion do not depend on a block, and the block
+ * survives the erasure, DEC-116); the per-user limits still apply. `label()` routes a text equal to a catalogue label
+ * in any bot locale to a handler when no conversation input takes it, before the message handler of `Text` and before
+ * the radar switch (WP-56 R1: `Отмена` of the `/owner` reply keyboard after the conversation expired).
+ *
  * @phpstan-type Registration array{class: class-string, radar: bool}
  */
 final class HandlerRegistry
@@ -45,12 +51,23 @@ final class HandlerRegistry
     /** @var class-string<NonPrivateHandler>|null */
     private ?string $nonPrivate = null;
 
+    /** @var array<string, true> by `command:<name>` and `callback:<action>` */
+    private array $blockFree = [];
+
+    /** @var array<string, class-string> by catalogue key */
+    private array $labels = [];
+
     /** @param  class-string<CommandHandler>  $class */
-    public function command(string $name, string $class, bool $radar = false): self
+    public function command(string $name, string $class, bool $radar = false, bool $blockFree = false): self
     {
         $this->guard(preg_match('/^[a-z_]{1,32}$/D', $name) === 1, "The command name {$name} is not [a-z_]{1,32}.");
         $this->guard(! isset($this->commands[$name]), "The command {$name} is registered twice.");
+        $this->guard(! ($radar && $blockFree), "The command {$name} cannot be a radar entry and free of the block.");
         $this->commands[$name] = ['class' => $class, 'radar' => $radar];
+
+        if ($blockFree) {
+            $this->blockFree['command:'.$name] = true;
+        }
 
         return $this;
     }
@@ -65,11 +82,16 @@ final class HandlerRegistry
     }
 
     /** @param  class-string<CallbackHandler>  $class */
-    public function callback(string $action, string $class, bool $radar = false): self
+    public function callback(string $action, string $class, bool $radar = false, bool $blockFree = false): self
     {
         $this->guard(preg_match('/^[a-z]{2,4}$/D', $action) === 1, "The callback action {$action} is not [a-z]{2,4}.");
         $this->guard(! isset($this->callbacks[$action]), "The callback action {$action} is registered twice.");
+        $this->guard(! ($radar && $blockFree), "The callback action {$action} cannot be a radar entry and free of the block.");
         $this->callbacks[$action] = ['class' => $class, 'radar' => $radar];
+
+        if ($blockFree) {
+            $this->blockFree['callback:'.$action] = true;
+        }
 
         return $this;
     }
@@ -99,6 +121,19 @@ final class HandlerRegistry
     {
         $this->guard($this->messageFallback === null, 'The message fallback is registered twice.');
         $this->messageFallback = ['class' => $class, 'radar' => $radar];
+
+        return $this;
+    }
+
+    /**
+     * A text equal to the label `bot.<key>` in any bot locale goes to `$class` when no conversation input takes it.
+     *
+     * @param  class-string<MessageHandler>  $class
+     */
+    public function label(string $key, string $class): self
+    {
+        $this->guard(! isset($this->labels[$key]), "The label {$key} is registered twice.");
+        $this->labels[$key] = $class;
 
         return $this;
     }
@@ -148,6 +183,24 @@ final class HandlerRegistry
         return $this->messageFallback;
     }
 
+    /** Whether an operator-blocked user reaches the command (`blockFree`). */
+    public function commandIsBlockFree(string $name): bool
+    {
+        return isset($this->blockFree['command:'.$name]);
+    }
+
+    /** Whether an operator-blocked user reaches the callback action (`blockFree`). */
+    public function callbackIsBlockFree(string $action): bool
+    {
+        return isset($this->blockFree['callback:'.$action]);
+    }
+
+    /** @return array<string, class-string> the label routes by catalogue key */
+    public function labels(): array
+    {
+        return $this->labels;
+    }
+
     /** @return class-string<NonPrivateHandler>|null */
     public function nonPrivateClass(): ?string
     {
@@ -162,7 +215,8 @@ final class HandlerRegistry
     public function isEmpty(): bool
     {
         return $this->commands === [] && $this->callbacks === [] && $this->messages === [] && $this->inputs === []
-            && $this->commandFallback === null && $this->messageFallback === null && $this->nonPrivate === null;
+            && $this->commandFallback === null && $this->messageFallback === null && $this->nonPrivate === null
+            && $this->labels === [];
     }
 
     private function guard(bool $condition, string $message): void

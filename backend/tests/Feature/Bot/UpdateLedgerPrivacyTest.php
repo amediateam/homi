@@ -68,7 +68,7 @@ it('stores a contact as the hash of its number, without the number or a name', f
     $this->factory->post($this->factory->contact(UpdateFactory::FIRST_USER_ID, '+998000000001'))->assertOk();
 
     $payload = TelegramUpdate::query()->sole()->payload;
-    expect($payload['message']['contact'])->toBe(['user_id' => UpdateFactory::FIRST_USER_ID, 'phone_hmac' => hash_hmac('sha256', '+998000000001', (string) config('telegram.phone_hmac_pepper'))])
+    expect($payload['message']['contact'])->toBe(['is_own' => true, 'phone_hmac' => hash_hmac('sha256', '+998000000001', (string) config('telegram.phone_hmac_pepper'))])
         ->and(array_intersect(ledgerKeysDeep($payload), LEDGER_NAME_KEYS))->toBe([]);
 });
 

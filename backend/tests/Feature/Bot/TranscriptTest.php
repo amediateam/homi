@@ -69,6 +69,10 @@ use Tests\Support\Telegram\UpdateFactory;
  *
  * WP-55 part A adds `subs`, `radar-card`, `found-poll` and `radar-edit` over the application's handlers
  * (`setup.radars`); the input `press_on` presses a button of an earlier message of the bot (the card under a poll).
+ *
+ * WP-56 adds `settings`, `owner-verify` and `owner-remove` over the application's handlers; a `sendMessage` may expect a
+ * reply keyboard (`reply_keyboard`: rows of labels, or `remove`), a label may be `{selected: label}`, a keyboard row
+ * `@languages_selected` (the panel's language row), a text part `{i: part}` and a parameter `{language: true}`.
  */
 
 final class TranscriptHello implements CommandHandler
@@ -158,7 +162,7 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the transcripts of WP-51 … WP-55 in the format of the specification', function (): void {
+it('has the transcripts of WP-51 … WP-56 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
     expect($names)->toEqualCanonicalizing([
@@ -168,6 +172,7 @@ it('has the transcripts of WP-51 … WP-55 in the format of the specification', 
         'card-hide-similar', 'wizard-area', 'wizard-rent-long', 'wizard-rent-daily', 'wizard-sale',
         'wizard-amount', 'wizard-review', 'wizard-save', 'starter-tip',
         'subs', 'radar-card', 'found-poll', 'radar-edit',
+        'settings', 'owner-verify', 'owner-remove', 'privacy', 'privacy-delete',
     ]);
 
     foreach (botTranscripts() as [$path]) {
@@ -246,6 +251,11 @@ it('runs the transcript', function (string $path, string $locale): void {
     }
 
     $conversation = conversation($transcript['user'], $locale);
+
+    // A press first makes no user since WP-56 (S13): a transcript that opens with one starts from a known user.
+    if (in_array(array_key_first($transcript['steps'][0]['in'] ?? []), ['press', 'press_data'], true)) {
+        $conversation->known();
+    }
 
     foreach ($transcript['steps'] as $step) {
         foreach (range(1, $step['repeat'] ?? 1) as $ignored) {

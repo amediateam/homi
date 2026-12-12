@@ -580,14 +580,14 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
     'owner' => [
         'intro' => '🏠 Oʻz kvartirangizni ijaraga berasizmi yoki sotasizmi?
 
-Raqamni tasdiqlang — va :brand dagi eʼlonlaringiz «Egasi · raqam tasdiqlangan» belgisi bilan chiqadi. Koʻpchilik uy-joyni rieltorlarsiz qidiradi va bu belgi darhol koʻrinadi: lentada, xaritada va kartochkada.
+Raqamni tasdiqlang — :brand uni eʼlonlardagi raqamlar bilan solishtira boshlashi bilan eʼlonlaringiz «Egasi · raqam tasdiqlangan» belgisini oladi. Koʻpchilik uy-joyni rieltorlarsiz qidiradi va bu belgi darhol koʻrinadi: lentada, xaritada va kartochkada.
 
-Bu qanday ishlaydi: pastdagi «📱 Raqamni ulashish»ni bosing — Telegram botga akkauntingiz raqamini beradi. Agar u eʼlondagi raqam bilan mos kelsa, belgi oʻzi qoʻyiladi. Raqamning oʻzini saqlamaymiz — faqat uning xeshini (raqamli izini), eʼlonlardagi raqamlar bilan solishtirish uchun.
+Bu qanday ishlaydi: pastdagi «📱 Raqamni ulashish»ni bosing — Telegram botga akkauntingiz raqamini beradi. :brand hozircha uni eʼlonlardagi raqamlar bilan solishtira olmaydi: solishtirish ishga tushganda belgi paydo boʻladi — raqamni qayta tasdiqlash shart boʻlmaydi. Raqamning oʻzini saqlamaymiz — faqat uning xeshini (raqamli izini), keyinroq eʼlonlardagi raqamlar bilan solishtirish uchun.
 
 Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uchun. Agar raqam 3 va undan koʻp turli kvartiralar haqidagi eʼlonlarda boʻlsa yoki u rieltor raqami deb belgilangan boʻlsa, belgi qoʻyilmaydi.',
         'declined' => 'Yaxshi, raqamni tasdiqlamaymiz. Qaytish — /owner.',
         'verified' => '✅ Raqam tasdiqlandi',
-        'no_listings' => 'Bu raqam bilan hali eʼlonlar yoʻq. U :brand oʻqiydigan kanallardan birida paydo boʻlganda, belgi oʻzi qoʻyiladi — odatda bir necha daqiqada.',
+        'no_listings' => ':brand eʼlonlardagi raqamlarni u bilan solishtira olishi bilan eʼlonlaringizda «Egasi · raqam tasdiqlangan» belgisi paydo boʻladi — raqamni qayta tasdiqlash shart emas.',
         'status' => '✅ Raqamingiz tasdiqlangan',
         'removed' => 'Raqam olib tashlandi, «raqam tasdiqlangan» belgisi olindi. Qayta tasdiqlash — /owner.',
         // spec — Q-BOT-008
@@ -601,28 +601,42 @@ Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uc
         'share_number' => '📱 Raqamni ulashish',
         'cancel' => 'Bekor qilish',
         'remove' => '🗑 Raqamni olib tashlash',
+        'remove_confirm' => 'Tasdiqlangan raqam olib tashlansinmi? «Raqam tasdiqlangan» belgisi olinadi. Istalgan vaqtda qayta tasdiqlash mumkin — /owner.',
+        'remove_yes' => '🗑 Ha, olib tashlash',
+        'remove_cancel' => '✖️ Bekor qilish',
     ],
 
     'privacy' => [
+        // WP-56 (L3, Q-SEC-021): adapted from TXT-BOT-083 — pending legal review (WP-70)
         'text' => '🔒 Maxfiylik
 
-Bot siz haqingizda nimani saqlaydi: Telegram ID, til va sozlamalar, radarlar (saqlangan qidiruv shartlari), saralanganlar, kartochkalar ostidagi belgilar, ilovada qaysi eʼlonlarni ochganingiz va qaysi kartochkalarni olganingiz, shuningdek qayerdan kelganingiz (botga havoladagi belgi va, saytdan kelgan boʻlsangiz, tashrif raqami) va harakatlar jurnali — botda va ilovada nimani qachon bosganingiz, matnlarsiz (180 kun saqlanadi). Bot ism va kontaktlarni saqlamaydi. Telefon — faqat uni eʼlon egasi sifatida oʻzingiz tasdiqlasangiz (/owner): unda raqamning oʻzini emas, uning xeshi va tasdiqlash sanasini saqlaymiz, eʼlonlaringizga «Egasi · raqam tasdiqlangan» belgisini qoʻyish uchun. Olib tashlash — oʻsha yerda «Raqamni olib tashlash» tugmasi bilan yoki barcha maʼlumotlarni oʻchirib. «Allaqachon ijaraga berilgan», «Bu rieltor» ovozlari va shikoyatlarni suiisteʼmoldan himoya qilish uchun Telegram profilidan uchta belgini saqlaymiz — Premium, foydalanuvchi nomi va profil rasmi bor-yoʻqligi (ism va rasmning oʻzi emas), Telegram ID boʻyicha esa akkauntning taxminiy yoshini baholaymiz.
+:brand siz haqingizda nimani saqlaydi: Telegram ID, til va sozlamalar, radarlar (saqlangan qidiruv shartlari), saralanganlar, kartochkalar ostidagi belgilar, ilovada qaysi eʼlonlarni ochganingiz va qaysi kartochkalarni olganingiz, qayerdan kelganingiz (botga havoladagi belgi va, saytdan kelgan boʻlsangiz, tashrif raqami) va harakatlar jurnali — botda va ilovada nimani qachon bosganingiz, matnlarsiz (180 kun saqlanadi). Bot ism va kontaktlarni saqlamaydi — quyidagi eʼlon egasi kabineti haqidagi xatboshidagi holatlardan tashqari. Egasi belgisi uchun telefon — faqat uni oʻzingiz tasdiqlasangiz (/owner): unda raqamning oʻzini emas, maxfiy kalit bilan olingan xeshini va tasdiqlash sanasini saqlaymiz. Olib tashlash — oʻsha yerda «Raqamni olib tashlash» tugmasi bilan yoki barcha maʼlumotlarni oʻchirib. «Allaqachon ijaraga berilgan», «Bu rieltor» ovozlari va shikoyatlarni suiisteʼmoldan himoya qilish uchun Telegram profilidan uchta belgini saqlaymiz — Premium, foydalanuvchi nomi va profil rasmi bor-yoʻqligi (ism va rasmning oʻzi emas), Telegram ID boʻyicha esa akkauntning taxminiy yoshini baholaymiz.
 
-Google Gemini neyrotarmogʻi soʻrovlaringizni ibora va ovoz bilan tahlil qiladi (xabarlar va ovozning oʻzini bot saqlamaydi), shuningdek eʼlon matnlarini ham: ulardan narx, tuman va boshqa maydonlarni ajratadi va boshqa tillarga tarjima qiladi. Gemini ga yuborishdan oldin telefon raqamlari va foydalanuvchi nomlarini yashiramiz.
+Eʼlon egasi kabineti: eʼlonni oʻzingiz joylashtirsangiz, telefon raqamini eʼlon bilan birga ochiq matnda saqlaymiz — siz ruxsat bergan kishilarga koʻrsatish uchun; rasmlarni — eʼlon koʻrsatilayotgan yoki pauzada turgan paytda; eʼlonni — uni oʻchirmaguningizcha, qoralamani esa oxirgi oʻzgarishdan keyin 180 kungacha. Kontakt soʻrovi Telegramdagi ismingiz bilan saqlanadi — uni eʼlon egasi koʻradi; soʻrov matnlarini soʻrov yopilganidan 90 kun oʻtib oʻchiramiz. Boshqa xizmatdagi eʼlonga soʻrovni uning operatoriga uzatamiz — faqat ism va shakldagi javoblar. Eʼlon lentadan ketganidan 90 kun oʻtib raqam, matnlar va rasmlarni oʻchiramiz — statistika uchun narx, tuman va maydon qoladi.
+
+:llm_text
 
 Geolokatsiya — faqat xaritada «Geolokatsiya boʻyicha aniqlash» yoki «Men qayerdaman»ni oʻzingiz bossangiz: shahar tanlanadi va nuqta toʻgʻridan-toʻgʻri ilovada chiziladi, koordinatalar botga yuborilmaydi va saqlanmaydi.
 
-Nima uchun: mos eʼlonlarni yuborish, lentani koʻrsatish va xizmatda nima ishlayotganini, nima ishlamayotganini tushunish uchun. Maʼlumotlarni sotmaymiz. Statistika uchun PostHog xizmatidan foydalanamiz (serverlari YeIda): u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.
+Nima uchun: mos eʼlonlarni yuborish, lentani koʻrsatish, bizga qayerdan kelishlarini (havoladagi belgi) bilish va xizmatda nima ishlayotganini, nima ishlamayotganini tushunish uchun. Maʼlumotlarni sotmaymiz. :analytics_text
 
-Qoʻllab-quvvatlash: qoʻllab-quvvatlash botiga yozganlaringizni :brand jamoasi koʻradi — bu Telegramdagi oddiy yozishma, unda Telegramdagi ismingiz koʻrinadi. Javob sizga yetib borishi uchun bot qaysi xabar kimdan kelganini (90 kun) saqlaydi, telefon va foydalanuvchi nomlarisiz suhbat matnlarini esa — faqat suhbat tugaguncha. Ovozli xabarlarni Gemini matnga oʻgiradi (audioni bot saqlamaydi), agar rus tilida yozmasangiz yoki gapirmasangiz, xabarlaringizni jamoaga, javoblarni esa sizga tarjima qiladi. Suhbat tugagach, Gemini ism va telefonsiz qisqa xulosa tuzadi (savol nima haqida edi va nima javob berildi): uni statistika va koʻp beriladigan savollar roʻyxati uchun bir yil saqlaymiz, matnlarni esa oʻchiramiz.
+Bot qayta ishlay olmagan xabarni xatoni topish uchun taxminan ikki hafta shifrlangan holda saqlaymiz, keyin oʻchiramiz. Til modeliga har bir murojaatni yozib, taxminan yarim yil saqlaymiz — sana, model, hajm va narx, matnning oʻzisiz.
 
-Eʼlon mualliflariga: eʼlonlarni — matn, rasm va telefonni — ochiq Telegram-kanallardan olamiz, har birida asl eʼlonga havola bor. Eʼloningiz yoki raqamingiz bizda koʻrsatilishini istamasangiz — post havolasini yoki raqamni :support ga yoki :email ga yuboring: eʼlonni lentadan, xaritadan, saytdan va yuborishlardan olib tashlaymiz, allaqachon yuborilgan kartochkalarni esa bot «Eʼlon olib tashlandi» deb tuzatadi. Olib tashlangan eʼlonlarni (ijaraga berilgan, sotilgan, oʻchirilgan) 90 kun saqlaymiz, keyin telefon, matn va rasmlarni oʻchiramiz — statistika uchun narx, tuman va maydon qoladi. Xarita — © OpenStreetMap contributors.
+Qoʻllab-quvvatlash: :support ga yozilgan xabarlarga :brand jamoasi javob beradi — bu Telegramdagi oddiy yozishma, bot uni oʻqimaydi va qayta ishlamaydi.
 
-Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin: bot bazasidan — darhol; baza zaxira nusxalarida (serverda va kompyuterimizda) maʼlumotlar yana taxminan ikki hafta qoladi, keyin nusxalar oʻzi oʻchadi.',
+Eʼlonlar: eʼlon egasi kabinetidagilardan tashqari hammasi ochiq Telegram-kanallardan ularni yigʻadigan boshqa xizmatdan keladi; har birida asl eʼlonga havola bor. Bu eʼlonlar, telefonlar va rasmlarni :brand oʻsha yerdan koʻrsatadi va oʻzida saqlamaydi. Eʼloningiz yoki raqamingiz koʻrsatilishini istamasangiz — post havolasi yoki raqam bilan :support ga yozing: iltimosni eʼlon olingan xizmatga uzatamiz. U eʼlonni olib tashlasa, bot allaqachon yuborilgan kartochkalarni «Eʼlon olib tashlandi» deb tuzatadi. Xarita — © OpenStreetMap contributors.
+
+Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin: bazadan — darhol. Baza zaxira nusxalarida maʼlumotlar taxminan uch hafta, xotiradagi oʻchirilgan rasmlar 30 kungacha, sayt keshida bir soatgacha qoladi; keyin hammasi oʻzi oʻchadi. Oʻchirilgandan keyin faqat oʻchirish yozuvi qoladi: Telegram ID kalitli izi, bloklash belgilari, xizmat maʼlumotlari — ismsiz, harakatlarsiz: baza nusxadan tiklansa ham oʻchirish bekor boʻlmaydi, bloklash saqlanadi. Oʻchirilgan maʼlumotlar haqidagi bot xabarlarini oʻchirmaymiz, balki tuzatamiz. Batafsil — :privacy_url',
+        'llm' => 'Botga nima qidirayotganingizni yozsangiz, matnni :llm til modeli tahlil qiladi; telefon raqamlari, foydalanuvchi nomlari, havolalar va e-mailni yuborishdan oldin yashiramiz, matnning oʻzini bot saqlamaydi.',
+        'llm_none' => ':brand hozir til modellaridan foydalanmaydi: botga yozganlaringiz hech qayerga yuborilmaydi.',
+        'analytics_eu' => 'Statistika uchun PostHog xizmatidan foydalanamiz (serverlari YeIda): u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.',
+        'analytics' => 'Statistika uchun PostHog xizmatidan foydalanamiz: u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran hamda qanday varaqlashingiz va bosishingiz yozuvi; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar va yozuvlar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.',
+        'analytics_none' => 'Statistika xizmati hozir ulanmagan: harakatlar jurnali va ilovadagi bosishlar hech qayerga yuborilmaydi.',
+        'llm_voice' => 'Ovozli xabar :llm ga nutqni aniqlash uchun qanday boʻlsa shunday, raqamlar yashirilmasdan ketadi; audioning oʻzini bot saqlamaydi.',
         'delete_button' => '🗑 Maʼlumotlarimni oʻchirish',
-        // spec — Q-BOT-001
-        'delete_confirm' => 'Barcha maʼlumotlaringiz oʻchirilsinmi? Radarlar, saralanganlar, sozlamalar va belgilar oʻchiriladi, ularni qaytarib boʻlmaydi.',
-        // spec — Q-BOT-001
+        'delete_confirm' => 'Barcha maʼlumotlaringiz oʻchirilsinmi? Radarlar, saralanganlar, sozlamalar, belgilar, eʼlon egasi raqamining tasdigʻi va olingan kartochkalar tarixi oʻchiriladi, ularni qaytarib boʻlmaydi. Zaxira nusxalarida ular yana taxminan uch hafta saqlanadi va oʻzi yoʻqoladi.',
+        'delete_yes' => '🗑 Ha, hammasini oʻchirish',
+        'delete_cancel' => '✖️ Bekor qilish',
         'deleted' => 'Tayyor: maʼlumotlaringiz oʻchirildi. Qaytadan boshlash uchun — /start.',
     ],
 

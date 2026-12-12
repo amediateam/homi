@@ -765,7 +765,7 @@ only by the classes of an allow-list in the test (the `/owner` handlers of WP-56
 | 3 | a command with no handler and no fallback | nothing sent; one log record |
 | 4 | a callback whose handler returns no answer | one silent `answerCallbackQuery` |
 | 5 | a group message | no user row, nothing sent |
-| 6 | a blocked user presses a button | a silent answer only; no edit, no message |
+| 6 | a blocked user presses a button | a silent answer only; no edit, no message — except an action registered `blockFree` (`pv`, WP-56 S2) |
 | 7 | 31 callbacks in a minute (frozen clock) | the 31st gets the `slow_down` toast and no handler; the 32nd a silent answer |
 | 8 | 100 updates in a minute | the 100th: no call at all |
 | 9 | `from` with `is_premium` | the flag stored; no username column or value anywhere |
@@ -808,7 +808,9 @@ time in WP-52 and WP-54, whose checklists repeat it; here it is proven by the co
       built outside the `/owner` handlers.
 - [ ] `SendSticker` works per bot from a set or a file and is skipped without an error when the asset is missing
       (BOT-010); the avatar entry exists for WP-58 (BOT-009).
-- [ ] The 31st interactive update of a minute gets the slow-down notice once; a blocked user gets nothing.
+- [ ] The 31st interactive update of a minute gets the slow-down notice once; a blocked user gets nothing (since WP-56
+  except `/privacy` and `pv`, registered `blockFree`: the rights to information and deletion do not depend on a block,
+  which survives the erasure, DEC-116; the limits still apply).
 - [ ] With `radar.creation_enabled` off a registration marked as a radar entry is answered with `bot.radar.soon`
       and its handler is not called; with it on the mark changes nothing.
 - [ ] The whole-city label reads `:city целиком` in `ru`; its `uz` and `en` wordings are drafts on the
@@ -853,6 +855,10 @@ Steps 2–10, with these differences and readings:
 - **Order of steps 4 and 5.** The limits are counted before the block check, so a blocked user's flood is limited
   too: a blocked user's button gets a silent answer, and from the 100th update of a minute nothing at all (limit
   table rows 3 and 4).
+- **A press by an unknown Telegram id (since WP-56, security review S13).** A callback whose sender no user has —
+  erased, or never seen — makes no user: it gets the outdated alert in the client's language and its message loses the
+  keyboard. Only a message or a command creates a user, so a stray button after an erasure cannot bring an erased
+  user back.
 - **Telescope** keeps no query and no exception that names `telegram_user_id`
   (`TelescopeServiceProvider::isTelegramIdQuery()`).
 - **Escaping.** `Html` writes `ENT_HTML401` entities (`'` → `&#039;`), the only named ones Telegram's HTML mode
@@ -958,7 +964,7 @@ nothing else until WP-52 registers handlers.
        same outdated reply.
      - Enum arguments are checked against an allow-list, and a null from `fromBase36()` is outdated.
      - `update()`'s result is checked.
-     - A `contact` input requires `contact.user_id === from.id` and records consent (WP-56); no phone or free text goes
+     - A `contact` input requires the sender's own contact (`contact.user_id === from.id`, stored as `contact.is_own` since WP-56) and records consent (WP-56); no phone or free text goes
        into the draft.
   6. WP-47 (erasure): a conversation is keyed by the user id and expires within its TTL (at most a day); erasure may
      call `forget()` but holds no personal data there.

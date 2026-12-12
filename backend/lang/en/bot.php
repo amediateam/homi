@@ -579,14 +579,14 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
     'owner' => [
         'intro' => '🏠 Renting out or selling your own flat?
 
-Verify your number — and your listings on :brand will carry the mark “Owner · number verified”. Many people look for a home without agents, and this mark is visible right away: in the feed, on the map and on the card.
+Verify your number — and as soon as :brand can compare it with the numbers in listings, your listings will carry the mark “Owner · number verified”. Many people look for a home without agents, and this mark is visible right away: in the feed, on the map and on the card.
 
-How it works: tap “📱 Share my number” below — Telegram will pass your account’s number to the bot. If it matches the number in the listing, the mark appears by itself. We don’t store the number itself — only its hash (a digital fingerprint), to compare it with the numbers in listings.
+How it works: tap “📱 Share my number” below — Telegram will pass your account’s number to the bot. :brand can’t compare it with the numbers in listings yet: the mark will appear once it can — you won’t need to verify the number again. We don’t store the number itself — only its hash (a digital fingerprint), to compare it with the numbers in listings later.
 
 The mark is for owners who rent out or sell 1–2 of their own flats. If the number is in listings of 3 or more different flats, or it was marked as an agent’s number, we don’t set the mark.',
         'declined' => 'OK, we won’t verify the number. To come back — /owner.',
         'verified' => '✅ Number verified',
-        'no_listings' => 'There are no listings with this number yet. When one appears in one of the channels :brand reads, the mark will appear by itself — usually within a few minutes.',
+        'no_listings' => 'The mark “Owner · number verified” will appear on your listings as soon as :brand can compare the numbers in listings with it — there is no need to verify the number again.',
         'status' => '✅ Your number is verified',
         'removed' => 'Number removed, the “number verified” mark is gone. Verify again — /owner.',
         // spec — Q-BOT-008
@@ -600,28 +600,42 @@ The mark is for owners who rent out or sell 1–2 of their own flats. If the num
         'share_number' => '📱 Share my number',
         'cancel' => 'Cancel',
         'remove' => '🗑 Remove the number',
+        'remove_confirm' => 'Remove the verified number? The “number verified” mark will be taken off. You can verify again at any time — /owner.',
+        'remove_yes' => '🗑 Yes, remove',
+        'remove_cancel' => '✖️ Cancel',
     ],
 
     'privacy' => [
+        // WP-56 (L3, Q-SEC-021): adapted from TXT-BOT-083 — pending legal review (WP-70)
         'text' => '🔒 Privacy
 
-What the bot stores about you: your Telegram ID, language and settings, radars (saved search conditions), favorites, the marks under cards, which listings you opened in the app and which cards you already received, where you came from (the tag in the link to the bot and, if you came from the site, the visit number) and an action log — what you tapped in the bot and the app and when, without texts (kept for 180 days). The bot doesn’t store your name or contacts. A phone — only if you verify it yourself as the owner of a listing (/owner): then we store not the number itself but its hash and the date of verification, to put the mark “Owner · number verified” on your listings. Remove it — there, with the “Remove the number” button, or by deleting all your data. To protect the “Already rented” and “Agent” votes and the reports from abuse we store three marks of your Telegram profile — whether you have Premium, a username and a profile photo (not the name or photo themselves), and estimate the age of the account from the Telegram ID.
+What :brand stores about you: your Telegram ID, language and settings, radars (saved search conditions), favorites, the marks under cards, which listings you opened in the app and which cards you already received, where you came from (the tag in the link to the bot and, if you came from the site, the visit number) and an action log — what you tapped in the bot and the app and when, without texts (kept for 180 days). The bot doesn’t store your name or contacts — except in the cases of the paragraph on the owner cabinet below. A phone for the owner mark — only if you verify it yourself (/owner): then we store not the number itself but its hash under a secret key and the date of verification. Remove it — there, with the “Remove the number” button, or by deleting all your data. To protect the “Already rented” and “Agent” votes and the reports from abuse we store three marks of your Telegram profile — whether you have Premium, a username and a profile photo (not the name or photo themselves), and estimate the age of the account from the Telegram ID.
 
-The Google Gemini neural network parses your requests as phrases and voice (the bot doesn’t keep the messages or the voice), and also the texts of listings: it extracts the price, district and other fields and translates them into other languages. We hide phone numbers and usernames before sending anything to Gemini.
+Owner cabinet: if you post a listing yourself, we store your phone number in plain text with the listing — to show it to the people you open it to; the photos — while the listing is shown or paused; the listing — until you delete it, and a draft — up to 180 days after its last change. A contact request is stored with your Telegram first name — the owner sees it; the texts of requests are erased 90 days after the request was closed. A request for a listing of another service is passed to its operator — only the first name and the answers of the form. 90 days after a listing left the feed we erase the number, the texts and the photos — the price, district and area stay for statistics.
 
-Location — only if you tap “Detect by location” or “Where am I” on the map yourself: the city is chosen and the point is drawn right in the app, the coordinates are neither sent to the bot nor stored.
+:llm_text
 
-Why: to send matching listings, show the feed and understand what works in the service and what doesn’t. We don’t sell data. For statistics we use PostHog (servers in the EU): the action log goes there under a random number — without your Telegram ID, name or phone — and from the app every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, this number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.
+Geolocation — only if you tap “Detect by geolocation” or “Where am I” on the map yourself: the city is picked and the point is drawn right in the app, the coordinates are not sent to the bot and not stored.
 
-Support: what you write to the support bot is seen by the :brand team — it is an ordinary Telegram conversation, and your Telegram name is visible in it. The bot keeps which message came from whom (90 days) so that the answer reaches you, and the conversation texts without phones and usernames — only until it ends. Gemini transcribes voice messages (the bot doesn’t keep the audio), and if you write or speak in a language other than Russian, it translates your messages for the team and the answers for you. When the conversation ends, Gemini writes a short summary without the name or phone (what the question was and what was answered): we keep it for a year for statistics and the list of frequent questions, and erase the texts.
+Why: to send you matching listings, show the feed, know where people come from (the tag in the link) and understand what works in the service and what doesn’t. We don’t sell data. :analytics_text
 
-To authors of listings: listings — text, photos and phone — are taken from open Telegram channels, and each has a link to the original. If you don’t want your listing or number shown here, send the link to the post or the number to :support or to :email: we’ll remove the listing from the feed, the map, the site and the alerts, and the bot will change cards it already sent to “Listing withdrawn”. Withdrawn listings (rented, sold, deleted) are kept for 90 days, then we erase the phone, text and photos — the price, district and area stay for statistics. Map — © OpenStreetMap contributors.
+A message the bot could not process in the end is kept encrypted for about two weeks to find the error, then erased. Each call to a language model is logged and kept for about half a year — the date, model, size and cost, without the text itself.
 
-You can delete everything about you with the button below: from the bot’s database — at once; in the database backups (on the server and on our computer) the data stays for about two more weeks, then the copies erase themselves.',
+Support: the :brand team answers the messages sent to :support — an ordinary Telegram conversation; the bot neither reads nor processes it.
+
+Listings: everything except the listings of the owner cabinet comes from another service that collects them from public Telegram channels; each has a link to the original. :brand shows these listings, phones and photos from there and does not store them. Don’t want your listing or number shown — write to :support with the link to the post or the number: we pass the request to the service the listing comes from. When it takes the listing down, the bot changes the cards already sent to “Listing removed”. Map — © OpenStreetMap contributors.
+
+You can delete everything about yourself with the button below: from the database — at once. Database backups keep the data for about three weeks, deleted photos stay in the storage for up to 30 days and in the site’s cache for up to an hour; then everything is erased by itself. After the deletion we keep a record of it: a fingerprint of your Telegram ID computed with a secret key, the block marks, when and how the deletion was requested and, until the analytics service confirms its deletion, its service ids — no name, no contacts, no actions — so that the deletion survives a restore of the database from a backup and a block stays. The bot’s messages about erased data are edited, not deleted. More — :privacy_url',
+        'llm' => 'When you tell the bot what you are looking for, the text is parsed by the language model :llm; phone numbers, usernames, links and e-mails are hidden before it is sent, and the bot doesn’t store the text itself.',
+        'llm_none' => ':brand uses no language model at the moment: what you write to the bot is not sent anywhere.',
+        'analytics_eu' => 'For statistics we use PostHog (servers in the EU): the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.',
+        'analytics' => 'For statistics we use PostHog: the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen and a recording of how you scroll and tap; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events and recordings — this happens there in the background, not at once.',
+        'analytics_none' => 'No analytics service is connected at the moment: the action log and the taps in the app are not sent anywhere.',
+        'llm_voice' => 'A voice message goes to speech recognition at :llm as recorded, without hiding numbers; the bot doesn’t store the audio itself.',
         'delete_button' => '🗑 Delete my data',
-        // spec — Q-BOT-001
-        'delete_confirm' => 'Delete all your data? Radars, favorites, settings and marks will be erased and cannot be restored.',
-        // spec — Q-BOT-001
+        'delete_confirm' => 'Delete all your data? Radars, favorites, settings, marks, the owner number verification and the history of received cards will be erased and can’t be restored. Backups keep it for about three weeks more, then lose it by themselves.',
+        'delete_yes' => '🗑 Yes, delete everything',
+        'delete_cancel' => '✖️ Cancel',
         'deleted' => 'Done: your data is deleted. To start again — /start.',
     ],
 

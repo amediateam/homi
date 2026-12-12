@@ -13,8 +13,10 @@ use Tests\Support\Telegram\UpdateFactory;
  * WP-52, section 9 and feature row 8: a command of `bot.interim_commands` — whose package has not landed — gets one new
  * message `bot.interim.use_app` with `📱 Открыть приложение` (a `web_app` button to the Mini App) instead of silence;
  * `/new` and `k1:nw` left the list with WP-54 (the wizard), `/subs` and the saved radar's buttons (`k1:sb:…`, which WP-54
- * had registered here) with WP-55 (the radar screens). None of these registrations is a radar entry (section 9): the
- * radar switch of DEC-51 does not change them. A registered command always wins over the list; a command outside it is unknown (silent while `dev027` is off).
+ * had registered here) with WP-55 (the radar screens), `/settings`, `/owner` and `/privacy` with WP-56, which leaves the
+ * list empty. The mechanism stays for a later package: these cases put the unregistered probe command `/later` on the
+ * list. None of these registrations is a radar entry (section 9): the radar switch of DEC-51 does not change them. A
+ * registered command always wins over the list; a command outside it is unknown (silent while `dev027` is off).
  */
 
 final class InterimProbeFav implements CommandHandler
@@ -26,7 +28,7 @@ final class InterimProbeFav implements CommandHandler
 }
 
 beforeEach(function (): void {
-    config(['brand.bot_username' => 'homi_test_bot']);
+    config(['brand.bot_username' => 'homi_test_bot', 'bot.interim_commands' => ['later']]);
     $this->api = FakeBotApi::install();
     $this->factory = new UpdateFactory;
 });
@@ -54,12 +56,12 @@ it('answers each interim command with the pointer to the Mini App, whatever the 
 
     expect($this->api->calls())->toBe([interimMessage('ru')]);
     $this->api->assertNoViolations();
-})->with(['settings', 'owner', 'privacy'])->with(['radars on' => [true], 'radars off' => [false]]);
+})->with(['later'])->with(['radars on' => [true], 'radars off' => [false]]);
 
 it('answers in the language of the user', function (): void {
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'en');
 
-    $factory->post($factory->command('/settings'))->assertOk();
+    $factory->post($factory->command('/later'))->assertOk();
 
     expect($this->api->calls())->toBe([interimMessage('en')]);
 });
@@ -93,15 +95,15 @@ it('no longer answers /new and k1:nw: the radar wizard of WP-54 took them over',
 it('sends the text without the button while the Mini App address is unset', function (): void {
     config(['brand.miniapp_url' => null]);
 
-    $this->factory->post($this->factory->command('/settings'))->assertOk();
+    $this->factory->post($this->factory->command('/later'))->assertOk();
 
     expect($this->api->calls())->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('interim.use_app', [], 'ru'), 'parse_mode' => 'HTML']]]);
 });
 
 it('lets a registered command win over the interim list', function (): void {
-    app()->instance(HandlerRegistry::class, TelegramServiceProvider::handlers(new HandlerRegistry)->command('settings', InterimProbeFav::class));
+    app()->instance(HandlerRegistry::class, TelegramServiceProvider::handlers(new HandlerRegistry)->command('later', InterimProbeFav::class));
 
-    $this->factory->post($this->factory->command('/settings'))->assertOk();
+    $this->factory->post($this->factory->command('/later'))->assertOk();
 
     expect(interimMessages($this->api))->toBe([['sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => 'own fav', 'parse_mode' => 'HTML']]]);
 });
@@ -109,7 +111,7 @@ it('lets a registered command win over the interim list', function (): void {
 it('treats a command outside the list as unknown: nothing while dev027 is off', function (): void {
     config(['bot.interim_commands' => []]);
 
-    $this->factory->post($this->factory->command('/settings'))->assertOk();
+    $this->factory->post($this->factory->command('/later'))->assertOk();
     $this->factory->post($this->factory->command('/nosuch'))->assertOk();
     $this->factory->post($this->factory->text('/start@OtherBot'))->assertOk();
 

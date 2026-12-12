@@ -20,6 +20,7 @@ use App\Models\OwnerListing;
 use App\Models\OwnerListingOpen;
 use App\Models\OwnerListingPhoto;
 use App\Models\OwnerSeekerBlock;
+use App\Models\OwnerVerification;
 use App\Models\OwnerWaitlistEntry;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
@@ -46,7 +47,7 @@ final class ErasureFixtures
     public const int VOTED = 4_200_001;
 
     /**
-     * A user with every relation of Wave 1: settings, grant, token, favourite, view, hidden listing, blocked author, a
+     * A user with every relation of Wave 1: settings, an owner verification (WP-56), grant, token, favourite, view, hidden listing, blocked author, a
      * vote that a rented mark depends on, a survey answer, a radar with a hide rule, a delivery to his chat, an outbox
      * row, two action log rows and two media references (one file his alone, one shared with another user).
      *
@@ -57,6 +58,7 @@ final class ErasureFixtures
         $user = User::factory()->telegram()->create(['id' => self::USER_ID, 'telegram_user_id' => self::TELEGRAM_ID]);
         $other = User::factory()->telegram()->create();
         UserSetting::factory()->for($user)->create();
+        OwnerVerification::factory()->for($user)->create();
         AccessGrant::factory()->for($user)->create();
         $user->createToken('miniapp', ['app:read']);
         Favorite::factory()->for($user)->create();

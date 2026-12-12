@@ -15,12 +15,15 @@
             "active": 18657,
             "new": 1050,
             "driver": "stub"
+        },
+        "config": {
+            "bot.interim_commands": ["later"]
         }
     },
     "steps": [
         {
             "in": {
-                "send": "/settings"
+                "send": "/later"
             },
             "out": [
                 {

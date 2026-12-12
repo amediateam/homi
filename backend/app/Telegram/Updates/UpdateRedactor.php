@@ -14,7 +14,9 @@ use App\Services\Telegram\PhoneHmac;
  *   `is_premium` — plus `has_username`;
  * - the forward fields (`forward_origin`, `forward_from`, `forward_from_chat`, `forward_sender_name`, …) become
  *   `is_forwarded: true`;
- * - a `contact` becomes `{user_id, phone_hmac}`: the number only as its keyed hash, no name, no vCard;
+ * - a `contact` becomes `{is_own, phone_hmac}`: whether its `user_id` is the id of the message's own `from` (WP-56,
+ *   security review S10: no third party's Telegram id is stored) and the number only as its keyed hash — no id, no
+ *   name, no vCard;
  * - a last pass drops every name-like key left anywhere (`first_name`, `last_name`, `username`, `title`, `vcard`,
  *   `phone_number`, `new_chat_title`, signatures), so a field this list does not know cannot carry a name into the
  *   ledger.
@@ -254,7 +256,7 @@ final readonly class UpdateRedactor
             $out[$key] = match (true) {
                 in_array($key, self::PERSON_KEYS, true) => $this->person($value),
                 in_array($key, self::PERSON_LIST_KEYS, true) => array_map(fn (mixed $item): mixed => is_array($item) ? $this->person($item) : null, $value),
-                $key === 'contact' => $this->contact($value, $phones),
+                $key === 'contact' => $this->contact($value, $phones, is_array($node['from'] ?? null) ? ($node['from']['id'] ?? null) : null),
                 default => $this->redact($value, $phones),
             };
         }
@@ -281,14 +283,14 @@ final readonly class UpdateRedactor
 
     /**
      * @param  array<array-key, mixed>  $contact
-     * @return array{user_id: int|null, phone_hmac: string|null}
+     * @return array{is_own: bool, phone_hmac: string|null}
      */
-    private function contact(#[\SensitiveParameter] array $contact, PhoneHmac $phones): array
+    private function contact(#[\SensitiveParameter] array $contact, PhoneHmac $phones, mixed $fromId): array
     {
         $phone = is_string($contact['phone_number'] ?? null) ? $contact['phone_number'] : '';
 
         return [
-            'user_id' => is_int($contact['user_id'] ?? null) ? $contact['user_id'] : null,
+            'is_own' => is_int($contact['user_id'] ?? null) && is_int($fromId) && $contact['user_id'] === $fromId,
             'phone_hmac' => PhoneHmac::normalise($phone) === '' ? null : $phones->hash($phone),
         ];
     }

@@ -62,6 +62,7 @@ return [
         'user_attributions' => ['strategy' => 'delete', 'column' => 'user_id'],
         'bot_listing_messages' => ['strategy' => 'delete', 'column' => 'user_id'],
         'user_settings' => ['strategy' => 'delete', 'column' => 'user_id'],
+        'owner_verifications' => ['strategy' => 'delete', 'column' => 'user_id'],
         'access_grants' => ['strategy' => 'delete', 'column' => 'user_id'],
         'favorites' => ['strategy' => 'delete', 'column' => 'user_id'],
         'listing_views' => ['strategy' => 'delete', 'column' => 'user_id'],

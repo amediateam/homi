@@ -7,14 +7,15 @@ use Tests\Support\EnvOverride;
  * `false`, no env), the welcome counters, the attribution bound and the out-of-scope limit — and `admin_user_ids` of
  * `config/telegram.php`, parsed from `TELEGRAM_ADMIN_USER_IDS`. WP-54 part A adds seven DEV flags (off) and the
  * wizard's review thresholds and amount bound; its part B takes `new` off the interim list. WP-55 adds `dev030`, `dev031`,
- * `dev033` (part A) and `dev028` (part B), all off.
+ * `dev033` (part A) and `dev028` (part B), all off. WP-56 adds `dev032` and `dev035`, off, and takes `settings`, `owner`
+ * and `privacy` off the interim list, which leaves it empty.
  */
 
 it('has every DEV flag of the bot as a boolean that is off', function (): void {
     $bot = require config_path('bot.php');
     $flags = array_filter($bot, fn (string $key): bool => preg_match('/^dev\d{3}$/D', $key) === 1, ARRAY_FILTER_USE_KEY);
 
-    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052', 'dev030', 'dev031', 'dev033', 'dev028'])
+    expect(array_keys($flags))->toBe(['dev027', 'dev036', 'dev037', 'dev010', 'dev006', 'dev017', 'dev021', 'dev026', 'dev029', 'dev046', 'dev052', 'dev030', 'dev031', 'dev033', 'dev028', 'dev032', 'dev035'])
         ->and($flags)->each->toBeFalse();
 });
 
@@ -25,9 +26,9 @@ it('has the wizard keys of WP-54: the review thresholds and the bound of a typed
         ->and($bot['amount'])->toBe(['max_usd' => 10_000_000]);
 });
 
-it('lists the interim commands: the three whose packages have not landed, without app, help, ping, fav, new and subs', function (): void {
+it('lists no interim command: every command of the menu has its package, the last three (settings, owner, privacy) WP-56', function (): void {
     expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe(['settings', 'owner', 'privacy']);
+        ->toBe([]);
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {

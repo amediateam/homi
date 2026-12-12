@@ -327,6 +327,9 @@
         "bot.owner.share_number": "draft",
         "bot.owner.cancel": "draft",
         "bot.owner.remove": "draft",
+        "bot.owner.remove_confirm": "draft",
+        "bot.owner.remove_yes": "draft",
+        "bot.owner.remove_cancel": "draft",
         "bot.privacy.text": "draft",
         "bot.privacy.delete_button": "draft",
         "bot.privacy.delete_confirm": "draft",
@@ -383,7 +386,15 @@
         "bot.radar.retired.appliances": "draft",
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
-        "bot.voice.too_long": "draft"
+        "bot.voice.too_long": "draft",
+        "bot.privacy.llm": "draft",
+        "bot.privacy.llm_none": "draft",
+        "bot.privacy.analytics_eu": "draft",
+        "bot.privacy.analytics": "draft",
+        "bot.privacy.analytics_none": "draft",
+        "bot.privacy.llm_voice": "draft",
+        "bot.privacy.delete_yes": "draft",
+        "bot.privacy.delete_cancel": "draft"
     },
     "en": {
         "bot.profile.name": "draft",
@@ -713,6 +724,9 @@
         "bot.owner.share_number": "draft",
         "bot.owner.cancel": "draft",
         "bot.owner.remove": "draft",
+        "bot.owner.remove_confirm": "draft",
+        "bot.owner.remove_yes": "draft",
+        "bot.owner.remove_cancel": "draft",
         "bot.privacy.text": "draft",
         "bot.privacy.delete_button": "draft",
         "bot.privacy.delete_confirm": "draft",
@@ -769,6 +783,55 @@
         "bot.radar.retired.appliances": "draft",
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
-        "bot.voice.too_long": "draft"
+        "bot.voice.too_long": "draft",
+        "bot.privacy.llm": "draft",
+        "bot.privacy.llm_none": "draft",
+        "bot.privacy.analytics_eu": "draft",
+        "bot.privacy.analytics": "draft",
+        "bot.privacy.analytics_none": "draft",
+        "bot.privacy.llm_voice": "draft",
+        "bot.privacy.delete_yes": "draft",
+        "bot.privacy.delete_cancel": "draft"
+    },
+    "legal_review": {
+        "note": "WP-56 (L3, Q-SEC-021): adapted from the legacy policy; pending legal review — the developer and WP-70 own the final wording. bot.owner.intro is the consent notice of the owner verification (S7, bot.owner_consent_version).",
+        "pending": {
+            "ru": [
+                "bot.privacy.text",
+                "bot.privacy.llm",
+                "bot.privacy.llm_none",
+                "bot.privacy.llm_voice",
+                "bot.privacy.analytics_none",
+                "bot.privacy.analytics",
+                "bot.privacy.analytics_eu",
+                "bot.privacy.delete_confirm",
+                "bot.privacy.deleted",
+                "bot.owner.intro"
+            ],
+            "uz": [
+                "bot.privacy.text",
+                "bot.privacy.llm",
+                "bot.privacy.llm_none",
+                "bot.privacy.llm_voice",
+                "bot.privacy.analytics_none",
+                "bot.privacy.analytics",
+                "bot.privacy.analytics_eu",
+                "bot.privacy.delete_confirm",
+                "bot.privacy.deleted",
+                "bot.owner.intro"
+            ],
+            "en": [
+                "bot.privacy.text",
+                "bot.privacy.llm",
+                "bot.privacy.llm_none",
+                "bot.privacy.llm_voice",
+                "bot.privacy.analytics_none",
+                "bot.privacy.analytics",
+                "bot.privacy.analytics_eu",
+                "bot.privacy.delete_confirm",
+                "bot.privacy.deleted",
+                "bot.owner.intro"
+            ]
+        }
     }
 }

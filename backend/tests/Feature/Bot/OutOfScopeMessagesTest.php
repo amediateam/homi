@@ -18,7 +18,7 @@ use Tests\Support\Telegram\UpdateFactory;
 /*
  * WP-52, section 7 (BOT-022, BOT-055, BOT-057, BOT-058; BR-BOT-005, BR-BOT-006, BR-BOT-089): an unknown command is
  * silent while `dev027` is off, and so is a command addressed to another bot; a message the bot cannot read (a photo,
- * a sticker, a location, …; a contact while no handler takes it) gets TXT-BOT-043 with `➕ Новый радар`
+ * a sticker, a location, …; until WP-56 a contact too) gets TXT-BOT-043 with `➕ Новый радар`
  * and `✉️ Написать в поддержку` at most `bot.limits.out_of_scope_per_minute` times a user and minute; a service message
  * gets nothing. Since WP-55 a plain or forwarded text and a voice are queries (`FreeTextQuery`, `VoiceQuery`): while no
  * language model is configured — the test run's case — each gets the same reply every time, through the `llm` jobs. Group, supergroup and channel updates get no
@@ -85,15 +85,15 @@ it('answers a message it cannot read with the not-understood reply', function (a
     expect($this->api->calls())->toBe([notUnderstood()]);
 })->with(fn (): array => array_map(fn (array $content): array => [$content], unreadableContents()));
 
-it('answers a photo, a voice and a contact the same way, in the user\'s language', function (string $locale): void {
+it('answers a photo and a voice the same way, in the user\'s language (a contact is the owner check\'s since WP-56)', function (string $locale): void {
     $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, $locale);
 
-    foreach ([$factory->photo('caption'), $factory->voice(), $factory->contact()] as $update) {
+    foreach ([$factory->photo('caption'), $factory->voice()] as $update) {
         $factory->post($update)->assertOk();
         $this->travel(61)->seconds();
     }
 
-    expect($this->api->calls())->toBe([notUnderstood($locale), notUnderstood($locale), notUnderstood($locale)]);
+    expect($this->api->calls())->toBe([notUnderstood($locale), notUnderstood($locale)]);
 })->with(['ru', 'uz', 'en']);
 
 it('answers at most once a minute per user for messages it cannot read, then again', function (): void {

@@ -24,6 +24,7 @@ use App\Services\Radar\FoundAskPolicy;
 use App\Services\Requests\RequestLimiter;
 use App\Services\Requests\ResponseTime;
 use App\Services\Requests\SeekerMarks;
+use App\Services\Telegram\BotUserState;
 use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\Subs\RadarRowMemo;
 use App\Telegram\Handlers\UserQueryAnswer;
@@ -76,7 +77,9 @@ use Throwable;
  *    (also by a repeated erasure that finds the user gone and the ledger row still `pending`, a job that was never
  *    queued), `PurgeLateActionRows` is queued `erasure.second_pass_seconds` (60) later for the tables without a foreign
  *    key to `users` and once more `media.presign_minutes` + 1 minutes later for a presigned upload still in flight,
- *    `UserErased` is dispatched with the hash, and one log line carries the hash prefix, never an id.
+ *    `UserErased` is dispatched with the hash, and one log line carries the hash prefix, never an id. The bot's
+ *    chat-side state (`BotUserState`, WP-56) is read before the transaction, while the ledger rows still exist, and
+ *    forgotten in its own step after `cache`, so an erasure of any source resets the bot for the user.
  *
  * A returning Telegram user is a new user with nothing, except that a block survives the erasure (DEC-116), and so do
  * the block of his contact requests and the number of the owners' marks of the warning's window (DEC-125; neither for
@@ -234,11 +237,12 @@ final class ErasureService
         $userId = (int) $user->getKey();
         $distinctId = $user->analytics_distinct_id !== '' ? $user->analytics_distinct_id : null;
         $now = CarbonImmutable::now();
+        $bot = $this->botState($user, substr($hash, 0, 12));
 
         /** @var array{tables: array<string, int>, existed: bool, blocked: bool, requests_blocked: bool, marks: int, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>} $result */
         $result = $this->transaction(fn (): array => $this->eraseRows($user, $hash, $source, $distinctId, $now, $blockedOverride, $requestsBlockedOverride, $marksOverride));
 
-        DB::afterCommit(fn () => $this->afterCommit($user, $userId, $hash, $source, $result));
+        DB::afterCommit(fn () => $this->afterCommit($user, $userId, $hash, $source, $result, $bot));
 
         return new ErasureReceipt($hash, $now, $result['tables']);
     }
@@ -425,14 +429,16 @@ final class ErasureService
     /**
      * Step 3 of the class.
      *
+     * @param  array{messages: list<int>, numbers: list<int>, sids: list<string>}  $bot  what `botState()` read before the transaction
      * @param  array{tables: array<string, int>, existed: bool, blocked: bool, requests_blocked: bool, marks: int, posthog_pending: bool, radars: list<string>, viewed: list<int>, files: list<MediaFile>}  $result
      */
-    private function afterCommit(User $user, int $userId, string $hash, string $source, array $result): void
+    private function afterCommit(User $user, int $userId, string $hash, string $source, array $result, array $bot): void
     {
         $prefix = substr($hash, 0, 12);
         $step = fn (string $name, Closure $run) => $this->afterCommitStep($prefix, $name, $run);
 
         $step('cache', fn () => $this->forgetCache($user, $result['radars'], $result['viewed']));
+        $step('bot_state', fn () => BotUserState::forget($userId, $bot));
 
         if ($source !== 'replay' && $result['existed']) {
             $step('ledger_copy', fn () => $this->ledger->record(ErasureLedger::KIND_USER, $hash, ErasureLedger::MODE_DELETE, $result['blocked'], requestsBlocked: $result['requests_blocked'], marks: $result['marks']));
@@ -463,6 +469,25 @@ final class ErasureService
     }
 
     /**
+     * The bot's state of the user that only the rows tell (`BotUserState::collect()`), read before the transaction —
+     * never inside it, where a cache or decryption failure would abort the erasure (on PostgreSQL a failed statement
+     * poisons the transaction) and a deadlock retry would read it again. A failure is one critical line with the hash
+     * prefix, and the erasure goes on: the keys that need a suffix then expire by themselves within the hour.
+     *
+     * @return array{messages: list<int>, numbers: list<int>, sids: list<string>}
+     */
+    private function botState(User $user, string $prefix): array
+    {
+        try {
+            return BotUserState::collect($user);
+        } catch (Throwable) {
+            Log::critical('The bot state of an erased subject could not be read; its keys with a suffix expire by themselves.', ['subject' => $prefix]);
+
+            return ['messages' => [], 'numbers' => [], 'sids' => []];
+        }
+    }
+
+    /**
      * The user's cache keys whose full name can be built (`share:<id>:…` cannot: they expire with their prepared
      * message, under an id never reused):
      *
@@ -482,6 +507,9 @@ final class ErasureService
      *   bucket of the bot and the API (`RadarWriteLimit`) is the `v1-radars` bucket of `USER_LIMITERS`;
      * - the bot's daily language-model queries (WP-55): the bucket `bot:query:day:<id>` and its notice mark
      *   (`UserQueryAnswer::dailyKey()`, `dailyNoticeKey()`).
+     *
+     * The rest of the bot's chat-side state — the conversation, the router's limiter buckets, the query claims, the card
+     * memos and the wizard's save keys — is `BotUserState::forget()`, a step of its own after this one (WP-56).
      *
      * @param  list<string>  $radars
      * @param  list<int>  $viewed
