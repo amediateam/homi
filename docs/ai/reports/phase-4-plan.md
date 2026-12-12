@@ -20,6 +20,8 @@ ASSUMPTION_MISMATCH AM-37 (T0, second machine, 2026-11-09): `docs/handoff/setup.
 
 ASSUMPTION_MISMATCH AM-38 (T0, 2026-11-09): `HANDOFF.md` §5, `setup.md` F3 and `docs/handoff/parallel-work.md` §2 assume the second developer has their own GitHub login (added as collaborator and next to `@amediateam` in `.github/CODEOWNERS`, reviewing and being reviewed through GitHub). The second developer works under the `amediateam` account itself (`gh api user` → `amediateam`; the only collaborator). Consequences: `CODEOWNERS` stays unchanged (F3 not applicable); both tracks' PRs have the same author, so GitHub cannot record an approval by "the other developer" — review is a human read plus a PR comment, and commit authorship does not show which track made a change. Resolution: recorded; how reviews are signed off is the first developer's call (open question in the T0 PR).
 
+Applied 2026-12-12 (developer: «читай тебе можно! У нас все в разработке еще можно все пока», then «Снять запрет для всех»): ADR-0022, PR #205 — the guard hook and `.claude/settings.json` no longer close HOMI's own local `.env*` files to agents; an edit of one asks first; `envprod*`, `key.md`, private keys and the reference codebases' `.env*` stay closed; the external dispatcher keeps `.env*` closed. `make ai-hooks-test` → 58 OK.
+
 Still not applied (waiting for the developer's go; now tracked as `HANDOFF.md` T9–T11): §3 / D5 plugins (user-level), the rest of D6 (`GEMINI.md`, Grok, `boost:install --mcp`, hook adapters for Codex, smoke tests), D8 remaining `coreyhaines31/marketingskills`, `.ai/rules` + `boost:index-rules`, `.ai/tasks`, §7 steps 5–8.
 
 ## 1. What exists today
