@@ -50,6 +50,49 @@ Out:
 | 7 | Q-SEC-021, DEC-13 (open) | The privacy text ships as the legacy text adapted to what HOMI really does and is marked for the lawyer's review; WP-70 delivers the final wording. The package does not wait for it |
 | 8 | DEC-45, DEC-46, `25` §9 | One PR; the checklist is run in ru, uz and en on staging and production |
 
+### Decided by the lead before the build (2026-12-12, after WP-55 part B)
+
+WP-55 part B (#206) was merged after this specification was written. These decisions reconcile the two; the builder
+follows them and "As built" records how.
+
+- **L1. The language-model sentence (promise row 4) follows the gateway, not the env name alone.**
+  - The text uses `privacy.llm_none` while `LlmGateway` reports the text task of `QueryParser` as not configured.
+  - Otherwise it uses `privacy.llm`, which says phones, handles, links and e-mails are masked before a text goes to
+    `:llm`. `:llm` is `brand.llm_vendor`, or, when that is blank while a provider is configured, the provider's
+    configuration name (`config('ai.default')`), so the text never says "none" while text can leave.
+  - While `App\Features\LlmVoiceQueries` is active, a further sentence `privacy.llm_voice` says that a voice message
+    goes to speech recognition as recorded, without masking (WP-55 B4). Voice is off until the owner's ЗРУ-547
+    decision, so this sentence is normally absent.
+  - `PrivacyPromisesTest` renders all four states: not configured; configured with a name; configured without one;
+    voice on.
+- **L2. Two promises are added to the table and the text, because WP-55 and WP-50 keep data the legacy text does not
+  mention.**
+  - Row 11: a message whose processing finally failed is kept encrypted for up to 14 days for troubleshooting, then
+    erased (WP-50; `config/retention.php` `telegram_updates`; WP-55 B9).
+  - Row 12: each language-model call is logged for 180 days with its date, model, size and cost, and without its text
+    (`llm_calls`; the input is kept only as a keyed hash).
+  - Both are asserted from `config/retention.php` in `PrivacyPromisesTest`.
+- **L3. The draft text.** The builder drafts the ru text from the legacy text (TXT-BOT-083), with rows 1, 7, 8, 9 and
+  the additions above reworded as this specification says. uz and en follow. All three are marked "pending legal
+  review" (WP-51's translation status file); the developer and WP-70 own the final wording.
+- **L4. Free text versus owner input.** `message(Text)` belongs to `FreeTextQuery` since WP-55. While the owner
+  conversation awaits input, a typed text, a typed phone number included, reaches the owner's input handler. It does
+  not dispatch `ParseUserQuery` and does not answer «скоро». This holds with radars on and off, and it is tested both
+  ways.
+- **L5. No trace of a contact.** A test modelled on WP-55's `UserQueryNoTraceTest` sends a contact through `/owner`. It
+  checks that neither the phone number nor the contact's name appears in any table, the captured logs, the caches,
+  the queue payloads or Telescope's entries. The only exception is the keyed hash in `owner_verifications` (decision
+  6).
+- **L6. Erasure covers part B's state.** `PrivacyDeleteTest`'s user with every relation also has:
+  - WP-55's `queries_per_day` limiter and its notice flag;
+  - a `bot:query:` key;
+  - an `owner_verifications` row.
+
+  After the deletion each of these is gone. `llm_calls` holds nothing that links to the user, and the test asserts it.
+- **L7. The contract does not change.** `service_news` is a bot-only setting. `GET` and `PATCH /api/v1/settings`
+  neither show nor accept it, and `composer openapi:check` stays clean. If that proves impossible, the builder stops
+  and reports.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
