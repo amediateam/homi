@@ -89,22 +89,31 @@ WP-46, WP-53, WP-55, WP-56 and WP-88 were merged after this specification was wr
   - Such an outcome still counts one breaker failure in the pacer before it propagates.
   - The outcome table's row "`5xx`, transport error → `SendFailed('telegram_unavailable', false)`" is replaced by
     this rule.
-  - A transport error raised before any byte was written (connection refused) may be `SendFailed('telegram_unavailable',
-    false)`, but only if the client can tell it apart; if it cannot, the error is ambiguous.
-- **A2. One attempt per paced send.**
-  - A paced send calls the Bot API without the client's own retries (`TelegramClient::withoutRetries()` or the
-    equivalent through `CardSender`), so no paced send sleeps.
+  - The client's `ServerError` and `TransportError` do not say whether the request reached Telegram, so both are
+    ambiguous. No transport failure is turned into a `SendFailed`.
+- **A2. One attempt per paced send; `CardSender` is not changed.**
+  - A paced send calls the Bot API without the client's own retries, so no paced send sleeps.
+  - `TelegramRadarSender` builds its own `CardSender` over `new TelegramBot($client->withoutRetries())`, using the
+    seam of WP-50 that `ShareService` already uses. Its digest goes through the same bot. `CardSender.php` and the
+    container binding of `TelegramBot` stay as they are.
+  - `CardSender::send()` catches only `ChatUnreachable`: a `TooManyRequests`, a `ServerError` and a `TransportError`
+    reach the sender.
   - A `429` goes to the pacer: `tg:pause_until`, then `SendDeferred(retry_after)`.
-  - If `CardSender` (WP-53) turns a `429` into a status or swallows it, change it minimally so the paced path can see
-    the `429`, and say so in Handoff.
+  - `CardSender`'s own second calls are taken as they are: a `file_id` refused with `400` sent again from the address,
+    and a cover refused with `400` sent as text. Each follows a definite refusal, so nothing is delivered twice. A
+    refused call delivers no message, so the per-chat rule still holds.
 - **A3. `CardSender` returns `CardSendResult`, and the sender adapts it:**
 
   | `CardSendResult` | Signal |
   |---|---|
   | `sent` with a message id | `SentMessage(chatId, messageId)` |
+  | `sent` without a message id | an exception that is not a `SendFailed` (A1: the outcome is unknown) |
   | `blocked` | `SendFailed('chat_unreachable', true)`; `CardSender` already logged the copy as failed and raised `ChatUnreachable`, so the sender does not raise it again |
   | `not_found` | `SendFailed('listing_gone', true)` |
   | `source_unavailable` | `SendFailed('source_unavailable', false)` |
+
+  `source_unavailable` and `not_found` come only from the card lookup, before any Bot API call, so retrying them never
+  sends twice.
 - **A4. Digest size.** WP-46 already claims at most `delivery.digest_max_items` (50) items per digest send and sends
   the rest in the next run; that is unchanged.
   - `DigestComposer` shows at most `delivery.digest_max_rows` (30) rows that fit within 4 096 characters.
@@ -141,6 +150,15 @@ WP-46, WP-53, WP-55, WP-56 and WP-88 were merged after this specification was wr
   25; `per_chat_per_second` from `TELEGRAM_SEND_RATE_PER_CHAT`, blank = 1; and the breaker and release keys) and
   `broadcast_enabled` (`TELEGRAM_BROADCAST_ENABLED`, false, read by part B). `config/delivery.php` gains part A's
   keys: `max_age_hours`, `show_radar_title` and `digest_max_rows`.
+- **A13. The digest's copies.**
+  - `sendDigest` sends one `sendMessage` and never a second part. `DigestComposer` measures the text in all three
+    locales the way `Html::TEXT_LIMIT` (4 096) is measured, and stops adding rows before it.
+  - The sender writes one `bot_listing_messages` row per shown row: origin `digest`, the digest's `message_id`,
+    `is_photo` false. `CardSender` writes the rows of cards only.
+- **A14. Pacer keys stay out of Telescope.**
+  - The pacer's keys (`tg:pace:*`, `tg:pause_until`, the breaker's keys) carry a chat id, so they join the
+    `SENSITIVE_KEYS` of `TelescopeServiceProvider` for the cache and Redis watchers, with a test.
+  - No log line, metric label or job tag carries a chat id or user id.
 - **A12. Part B decides later:**
   - the wording of `delivery:withdraw` against WP-56's public promise ("a request is passed to the service the
     listing comes from");
