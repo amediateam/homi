@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13 (WP-57 part A merged as #215 `7f99673` with Horizon `supervisor-delivery` #213 `4172e4a`, the env keys #214 `61b6ac9` and their as-built text #216 `b8cc4ff`) — before: 2026-12-12 night (WP-88 merged as #211 `ce1df55`; WP-56 merged as #209 `9a3d2cf` with the env key `BRAND_LLM_VENDOR` #208 `932b00d`) — before: 2026-12-12 (WP-55 part B merged as #206 `1ff305a` with Horizon `supervisor-llm` #203 `819f92a` and the `AI_*` keys #204 `81eeade`; ADR-0022 agents read HOMI's own local `.env` #205 `8d2746e`; the local database moved to `homi` on 127.0.0.1) — before: 2026-12-10 (WP-55 part A merged as #198 `cacef0e`; WP-65 merged as #200 `899ab9a`; intake of legacy `index-BUU2_cHg` #196 `c0e0bbc` with DEC-129 … DEC-134 and WP-65; the developer's two local dependency updates #194 `09f0ab0` and #197 `ca19516` — Laravel 13.46; the local homi_db migrated except PostGIS, KI-76) — before: 2026-12-06 (WP-54 radar wizard merged as #182 `8297102` and #185 `2e85dae`; WP-64 tenant on daily rent #183 `112cbd7`; KI-75 test memory #184 `b17d183`; WP-53 bot cards merged as #179 `21c436d` and #180 `7184285` with env #178; WP-52 start and commands #176 `234ad3e`, #177 `8a85b4d` with env #175; WP-51 bot core merged as #172 `88a7e59` and #173 `fcc1462`; WP-50 #169 `f216572`, #170 `ebf97f5`; WP-48 part A #167 `1361eb0`; WP-86 #164 `cd1ec15`; WP-85 #161 `62380ea`, #162 `0bbef76`; WP-84 #156 `22c13ad`, #158 `3b4e4df`; WP-90 #153 `2bb4d44`; WP-47 #149 `ec38878`)
+updated: 2026-12-13 (WP-57 part B merged as #219 `81e6d37` with the switch text #218 `d1a003c`) — before: 2026-12-13 (WP-57 part A merged as #215 `7f99673` with Horizon `supervisor-delivery` #213 `4172e4a`, the env keys #214 `61b6ac9` and their as-built text #216 `b8cc4ff`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -350,8 +350,15 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   An ambiguous outcome is `unknown_outcome` (never twice, DEC-114); a pre-request failure goes back to the outbox;
   only `ChatUnreachable` marks a chat blocked. WP-46's `digest_max_items` 50 unchanged. Horizon `supervisor-delivery`
   on `notifications` (#213); env `TELEGRAM_SEND_RATE_GLOBAL`, `TELEGRAM_SEND_RATE_PER_CHAT` (fixed 1),
-  `TELEGRAM_BROADCAST_ENABLED` (#214, #216). Nothing is sent until `RADAR_MATCHING_ENABLED` is on. Part B (withdrawn
-  cards, broadcasts, the Mini App's `?radar=` reader, `card_style`, the native card sample) is next.
+  `TELEGRAM_BROADCAST_ENABLED` (#214, #216). Nothing is sent until `RADAR_MATCHING_ENABLED` is on.
+- **WP-57 part B (#219 `81e6d37`, 2026-12-13; four additive migrations, no API change; not deployed):**
+  `ListingWithdrawn` (source or takedown) fans out `EditCardWithdrawn` / `EditDigestWithdrawn` («🚫 Объявление
+  снято», a takedown also reaches the phone reply and the album); `RecheckDeliveredListings` with a daily cap, the
+  pause, the breaker and the anomaly stop (`delivery:recheck-delivered --accept-anomaly --by= --reason=`, G26);
+  `delivery:withdraw {number} --by= --reason= [--restore]` with the append-only `operator_actions` audit (PostgreSQL
+  trigger); broadcasts (`telegram:broadcast`, `broadcasts` + `broadcast_recipients`, the switch
+  `TELEGRAM_BROADCAST_ENABLED` stops a running one, recipients pruned after 90 days); `bot_digest_snapshots` for the
+  digest re-render; `card_style` and the native `POST /settings/card-sample`; the Mini App reads `?radar=<id>`.
 - **WP-88 (#211 `ce1df55`, 2026-12-12; no migration, no env key, no API change; not deployed):** a private contact is
   taken at the webhook: `UpdateLedger`'s winning insert calls `ContactInterceptor` (`CabinetContactInterceptor` →
   WP-84's `PhoneWindow::acceptWithOutcome()`; `AccessGate::peek()` refuses a refused sender; a cheap `hasOpenWindow()`
