@@ -603,22 +603,28 @@ notice", the `owner_*` rows of the notice table, `mo` in the handler registry) b
   counted (`notice_moderator_unreachable_total`) and logged once per dispatch as a count only (N2), never by id or
   position. An empty list sends nothing and logs nothing.
 - **S2. Occasions, as the Design says.** No new event field.
-  - `owner_published` (`first` or `released`) and `owner_held`: the Tashkent hour `YmdH` of the event, so one listing
-    gets at most one of each kind per hour.
+  - `owner_published` `first` and `owner_held`: the Tashkent hour `YmdH` of the event.
+  - `owner_published` `released`: `r` and that hour. A release always sends a fresh notice with a live «Снять»,
+    including after an operator's `hdy` removed the last button in the same hour. This departs from the Design's "a
+    `first` and a `released` within one clock hour give one notice": releases are rare and deliberate.
   - `owner_edited`: the hourly rule with the delayed next-hour notice, through `RequestBurst`'s hour helper.
     `resumed` with non-empty `fields` dispatches `owner_edited`, never `owner_published`.
   - `owner_hold_reminder`: the hold's `held_at` in UTC as `YmdHis`.
 - **S3. Rendering at send time.** A `ModerationNoticeRenderer` serves the four `owner_*` kinds of `SendBotNotice`.
   The subject of an `owner_*` row is the owner listing's ULID.
-  - It reads the listing when the job runs. A notice whose listing no longer fits it is not sent and ends `failed`
-    with the failure `stale`:
+  - It reads the listing when the job runs. A notice whose listing no longer fits it is not sent, and its claim row
+    is deleted, so a later event of the same occasion can claim the key. `SendBotNotice` claims with `insertOrIgnore`
+    on `(kind, subject, occasion, user_id)`, so a kept `failed` row would swallow that later notice. It is counted
+    `bot_notice_total{kind, result="stale"}`. A notice is stale when:
     - the listing is missing, erased, purged or withdrawn;
     - for `owner_published` and `owner_edited`, the listing is not `active`;
     - for `owner_held`, it is not held;
     - for `owner_hold_reminder`, it is not held with that `held_at`.
   - `owner_edited` names the changed groups. Each `OwnerListingEdited`, and each `resumed`, adds `photos` or
-    `description` to a cache set `notices:edited:<listing ULID>:<occasion>` (three hours). The renderer reads it and
-    without it says only «изменено».
+    `description` to a cache set `notices:edited:<listing ULID>:<occasion>` (three hours), where `<occasion>` is the
+    hour of the notice the change dispatches. A change that finds the hour's notice claimed schedules the next hour's
+    notice and writes the next hour's set. The renderer reads its own occasion's set and without it says only
+    «изменено».
   - `owner_held` shows the listing's latest `owner_check_results` row: signals and counts only.
   - Every notice uses the masked description (`PhoneMasker`) and the caption limit of `CaptionLimiter::fit(…, 1024)`.
     It never carries the owner's number, Telegram id or name, nor the point.
@@ -629,19 +635,29 @@ notice", the `owner_*` rows of the notice table, `mo` in the handler registry) b
   - **Upload.** `sendPhoto` multipart (`TelegramBot::sendPhoto($params, $files)`).
   - **No photo.** A listing without a cover, and `owner_hold_reminder`, send text.
   - **Refused photo.** A `400` that refuses the photo itself is definite: use CardSender's list of photo-refusal
-    descriptions. The job then records that the row goes as text and releases itself once, so the text is a new
-    paced send. The pacer allows one creation call per attempt.
+    descriptions. The pacer allows one creation call per attempt, so the text goes in a new attempt:
+    - the job writes `failure = 'photo_refused'` on the row, which stays `claimed`, and releases itself once;
+    - an attempt that finds its row `claimed` with that failure sends text once and clears the failure;
+    - any other `claimed` row found by a retry keeps the at-most-once rule and ends `unknown`.
   - **Uncertain outcomes.** Every other outcome follows `SendBotNotice`'s at-most-once rules: an unclear outcome ends
     `unknown` and is never sent again.
   - **Migration.** A new additive migration adds `bot_notices.is_photo` (boolean, default false), set when the photo
     was sent.
   - **Test.** The uploaded bytes carry no EXIF or GPS and measure at most 1280 px.
 - **S5. Redaction of operators' copies.**
-  - **Tombstones in the same transaction.** In the transactions of `OwnerModeration::withdraw()`,
-    `OwnerListingEraser::erase()` and `OwnerRetention::purge()`, next to `TakedownMarks::mark()`, every `sent` or
-    `unknown` `owner_*` row of the listing becomes an `erasing` tombstone. The cause is `Erased`, or `Pruned` for a
-    purge. `bot_notices` is the last lock, as in B1's order. `EraseBotNotice` is dispatched after commit;
-    `notices:sweep-erasing` retries a lost one.
+  - **Tombstones in the same transaction, after `contact_requests`.** Every `sent` or `unknown` `owner_*` row of the
+    listing becomes an `erasing` tombstone. The cause is `Erased`, or `Pruned` for a purge. B1's lock order holds:
+    owner_listings → listing_marks → contact_requests → bot_notices. Never next to `TakedownMarks::mark()`, which runs
+    before `contact_requests`.
+    - **Purge and withdrawal:** a new `OwnerNoticeRedactor::forListing($listingId, $cause)`, called right after the
+      listing's `forRequests()` in `OwnerRetention::purge()`, and at the end of `OwnerModeration::withdraw()`'s
+      transaction, after any request work.
+    - **The erasure:** the `bot_notices` step (`BotNoticeEraser`). It selects the `owner_*` rows by subject, the ULIDs
+      of the erased owner's listings, and never in `OwnerListingEraser`, which runs before the `contact_requests`
+      step.
+    - **After commit:** `EraseBotNotice` is dispatched; `notices:sweep-erasing` retries a lost one.
+    - **Tests:** the registry-order test checks the new step's place, and `ErasureLockOrderRaceTest` gets a case: an
+      operator who has a request on the listing is erased while the listing is purged.
   - **The edit.** `EraseBotNotice` edits an `owner_*` copy to `moderation.erased` without buttons:
     - **Photo copy:** `editMessageMedia` with `PhotoRegistry`'s `withdrawn` placeholder, as `CardEditor` does (the
       cached `file_id`, then the upload). A caption-only edit is not success: the row stays `erasing` for the sweep.
@@ -677,6 +693,10 @@ notice", the `owner_*` rows of the notice table, `mo` in the handler registry) b
 - **S10. Texts.** `moderation.*` and the button texts are drafts in ru, uz and en, and are entered in
   `translation-status.json` (N16).
 - **S11. Tests (step 11).**
+  - Required sequences:
+    - `first`, then a hold by the checks before the send, then `released` in the same hour: the operators get the
+      release notice with «Снять»;
+    - `hdy` by the only operator, then `owner:release` in the same hour: a new notice with «Снять».
   - `ModerationNoticeTest` and `ModerationCallbackTest`.
   - Three moderation transcripts.
   - A leak test: no owner number, Telegram id, name or point in the text, caption, logs or job payloads of any `owner_*`
