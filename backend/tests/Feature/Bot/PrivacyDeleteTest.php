@@ -3,6 +3,7 @@
 use App\Enums\Access\AccessGrantState;
 use App\Enums\Telegram\ConversationKind;
 use App\Events\Privacy\UserErased;
+use App\Jobs\Privacy\EraseUserFromBot;
 use App\Jobs\Telegram\ParseUserQuery;
 use App\Jobs\Telegram\SendStarterList;
 use App\Models\AccessGrant;
@@ -13,6 +14,7 @@ use App\Models\Radar;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Privacy\ErasureService;
+use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\PhoneHmac;
 use App\Telegram\Conversations\ConversationStore;
 use App\Telegram\Handlers\UserQueryAnswer;
@@ -50,8 +52,8 @@ use Tests\Support\Telegram\UpdateFactory;
 /*
  * WP-56, "Tests" row 7 (BOT-080, TXT-BOT-084; SEC-REQ-039, SEC-REQ-047; decisions 5, 6 and L6): «Удалить мои данные».
  * `dl` asks with `🗑 Да, удалить всё` (style `danger`) · `✖️ Отмена`; `dln` restores the button; `dly` on the message
- * of the open confirmation resets the chat's menu (`deleteMyCommands`), erases the user through WP-47's
- * `ErasureService` and edits the message into `privacy.deleted`. The user is WP-47's user with every relation
+ * of the open confirmation queues WP-89’s bot erasure and shows `privacy.deleting`. The job erases through
+ * WP-47’s `ErasureService`, resets the chat’s menu and edits the message into `privacy.deleted`. The user is WP-47's user with every relation
  * (`ErasureFixtures::fullUser()`: a radar, favourites, an owner verification, delivered cards, an outbox row …) plus
  * WP-55's daily query bucket and its notice, a query claim `bot:query:<id>:<message>`, a card memo and the bot's other
  * keys. Afterwards no table or JSON column holds the user id or the Telegram id (`DatabaseScan`), no cache key names
@@ -223,10 +225,10 @@ it('erases a user with every relation and the bot state of WP-53 … WP-56: noth
     $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
 
     $calls = privacyCallsFrom($this->api, $from);
-    expect(array_column($calls, 0))->toBe(['deleteMyCommands', 'answerCallbackQuery', 'editMessageText'])
-        ->and($calls[0][1])->toBe(['scope' => ['type' => 'chat', 'chat_id' => ErasureFixtures::TELEGRAM_ID]])
-        ->and($calls[2][1])->toMatchArray(['message_id' => $policy, 'text' => BotText::get('privacy.deleted')])
-        ->and($calls[2][1])->not->toHaveKey('reply_markup')
+    expect(array_column($calls, 0))->toBe(['answerCallbackQuery', 'editMessageText', 'deleteMyCommands', 'editMessageText'])
+        ->and($calls[1][1])->toMatchArray(['message_id' => $policy, 'text' => BotText::get('privacy.deleting')])
+        ->and($calls[2][1])->toBe(['scope' => ['type' => 'chat', 'chat_id' => ErasureFixtures::TELEGRAM_ID]])
+        ->and($calls[3][1])->toMatchArray(['message_id' => $policy, 'text' => BotText::get('privacy.deleted'), 'reply_markup' => ['inline_keyboard' => []]])
         ->and(DatabaseScan::find(ErasureFixtures::needles($this->subject['user'])))->toBe([])
         ->and(User::query()->whereKey($id)->exists())->toBeFalse()
         ->and(OwnerVerification::query()->count())->toBe(0)
@@ -273,7 +275,7 @@ it('erases before it resets the menu, and finishes when the reset throws (S14)',
     $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
 
     $reset = array_search('deleteMyCommands', array_column($this->api->calls(), 0), true);
-    expect($erasedAt)->toBe($from)
+    expect($erasedAt)->toBe($from + 2)
         ->and($reset)->toBeGreaterThanOrEqual($erasedAt)
         ->and(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse()
         ->and($this->api->calls()[array_key_last($this->api->calls())])->toMatchArray([0 => 'editMessageText'])
@@ -526,6 +528,7 @@ it('leaves no trace of a shared contact or the Telegram id after the deletion: t
 
     expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse()
         ->and(EntryModel::query()->count())->toBeGreaterThan(0)
+        ->and(EntryModel::query()->where('type', 'job')->get()->pluck('content.name')->all())->not->toContain(EraseUserFromBot::class)
         ->and($payloads)->not->toBeEmpty()
         ->and(array_keys($tables))->toContain('telescope_entries', 'owner_verifications', 'telegram_updates');
 
@@ -538,4 +541,64 @@ it('leaves no trace of a shared contact or the Telegram id after the deletion: t
             ->and(implode("\n", $payloads))->not->toContain($needle)
             ->and($cached)->not->toContain($needle);
     }
+});
+
+it('queues one erasure from a confirmation and leaves the user active while it waits', function (): void {
+    Queue::fake([EraseUserFromBot::class]);
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+    Queue::assertPushedOn('default', EraseUserFromBot::class, fn (EraseUserFromBot $job): bool => $job->userId === ErasureFixtures::USER_ID && $job->afterCommit === true);
+    $calls = privacyCallsFrom($this->api, $from);
+    expect(array_column($calls, 0))->toBe(['answerCallbackQuery', 'editMessageText'])
+        ->and($calls[1][1])->toMatchArray(['text' => BotText::get('privacy.deleting'), 'message_id' => $policy])
+        ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current())->toBeNull()
+        ->and(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeTrue()
+        ->and(ErasureRequest::query()->count())->toBe(0);
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+    $this->api->assertSent('answerCallbackQuery', ['text' => BotText::plain('stale.alert'), 'show_alert' => true]);
+    Queue::assertPushedTimes(EraseUserFromBot::class, 1);
+
+    $from = count($this->api->calls());
+    $this->factory->post($this->factory->command('/start'))->assertOk();
+    expect(array_column(privacyCallsFrom($this->api, $from), 0))->toContain('sendMessage');
+});
+
+it('reports a terminal erasure failure in the captured locale and keeps the data', function (): void {
+    config(['erasure.tables.contact_requests.strategy' => 'invalid-test-strategy']);
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $message) use (&$logged): void {
+        if ($message->message === 'bot.privacy.erase_failed') {
+            $logged[] = $message->context;
+        }
+    });
+    $job = new EraseUserFromBot(ErasureFixtures::USER_ID, ErasureFixtures::TELEGRAM_ID, 7001, 'uz');
+
+    try {
+        app()->call([$job, 'handle']);
+        test()->fail('The erasure should roll back.');
+    } catch (LogicException $failure) {
+        $job->failed($failure);
+    }
+
+    expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeTrue()
+        ->and(Radar::query()->where('user_id', ErasureFixtures::USER_ID)->exists())->toBeTrue()
+        ->and(ErasureRequest::query()->count())->toBe(0)
+        ->and($logged)->toBe([['class' => LogicException::class]])
+        ->and(app(BotMetrics::class)->read('privacy_bot_erase_failed_total'))->toBe(['_' => 1]);
+    $this->api->assertSent('editMessageText', ['text' => BotText::get('privacy.delete_failed', [], 'uz'), 'message_id' => 7001, 'reply_markup' => ['inline_keyboard' => []]]);
+});
+
+it('finishes a retry whose prior attempt already erased the user', function (): void {
+    app(ErasureService::class)->erase($this->subject['user'], 'bot');
+    $job = new EraseUserFromBot(ErasureFixtures::USER_ID, ErasureFixtures::TELEGRAM_ID, 7001, 'en');
+
+    app()->call([$job, 'handle']);
+
+    expect(ErasureRequest::query()->count())->toBe(1);
+    $this->api->assertSent('editMessageText', ['text' => BotText::get('privacy.deleted', [], 'en'), 'message_id' => 7001, 'reply_markup' => ['inline_keyboard' => []]]);
 });

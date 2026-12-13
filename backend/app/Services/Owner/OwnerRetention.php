@@ -11,6 +11,7 @@ use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
 use App\Services\Listings\ListingRefs;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\SubjectKey;
@@ -112,6 +113,7 @@ final class OwnerRetention
             ])->save();
 
             if ($listing->number !== null) {
+                TakedownMarks::mark([$listing->number]);
                 $this->refs->forgetNative($listing->number);
             }
 
@@ -147,6 +149,10 @@ final class OwnerRetention
 
             $this->photos->forget($listing);
             $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
+            if ($listing->number !== null) {
+                TakedownMarks::mark([$listing->number]);
+            }
+
             $listing->delete();
 
             if (! $replay) {

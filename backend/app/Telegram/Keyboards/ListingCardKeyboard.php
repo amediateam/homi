@@ -2,6 +2,9 @@
 
 namespace App\Telegram\Keyboards;
 
+use App\Enums\ContactMode;
+use App\Enums\ContactRequestStatus;
+use App\Enums\ListingOrigin;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\DeepLinks\MiniAppUrl;
 use App\Telegram\Rendering\BotText;
@@ -78,6 +81,10 @@ final class ListingCardKeyboard
 
         if ($card->hasPhone) {
             $keyboard->callback(BotText::plain('card.show_phone', [], $locale), self::data($card->number, 'ct'));
+        } elseif ($variant === CardVariant::Default && ! $card->withdrawn && $card->origin === ListingOrigin::Native
+            && $card->contactMode === ContactMode::Request && in_array($card->requestStatus, [null, ContactRequestStatus::Expired], true)
+            && ($url = MiniAppUrl::startApp('c_'.$card->number)) !== null) {
+            $keyboard->url(BotText::plain('card.contact_owner', [], $locale), $url);
         }
 
         return $keyboard->isEmpty() ? null : $keyboard;
@@ -85,12 +92,11 @@ final class ListingCardKeyboard
 
     /**
      * Whether `Это риелтор` stands on the card while `bot.dev010` is on (DEV-010): hidden where `isOwner` is `false` or
-     * `ownerVerified` is `true`. The exception for a HOMI owner listing's card (`origin: native`, which keeps it, DEC-86)
-     * is WP-89's, which builds those cards.
+     * `ownerVerified` is `true` on a legacy card. Native owners keep the button under DEC-86.
      */
     public static function agentShown(ListingCardData $card): bool
     {
-        return $card->isOwner !== false && ! $card->ownerVerified;
+        return $card->isOwner !== false && ($card->origin === ListingOrigin::Native || ! $card->ownerVerified);
     }
 
     public static function hideSubmenu(ListingCardData $card, bool $realtor): InlineKeyboard

@@ -1,5 +1,8 @@
 {
     "uz": {
+        "bot.card.contact_owner": "draft",
+        "bot.privacy.deleting": "draft",
+        "bot.privacy.delete_failed": "draft",
         "bot.requests.listing": "draft",
         "bot.requests.answer_closed": "draft",
         "bot.requests.open_requests": "draft",
@@ -452,6 +455,9 @@
         "bot.privacy.delete_cancel": "draft"
     },
     "en": {
+        "bot.card.contact_owner": "draft",
+        "bot.privacy.deleting": "draft",
+        "bot.privacy.delete_failed": "draft",
         "bot.requests.listing": "draft",
         "bot.requests.answer_closed": "draft",
         "bot.requests.open_requests": "draft",
@@ -904,6 +910,9 @@
         "bot.privacy.delete_cancel": "draft"
     },
     "ru": {
+        "bot.card.contact_owner": "draft",
+        "bot.privacy.deleting": "draft",
+        "bot.privacy.delete_failed": "draft",
         "bot.requests.listing": "draft",
         "bot.requests.answer_closed": "draft",
         "bot.requests.open_requests": "draft",

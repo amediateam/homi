@@ -8,6 +8,7 @@ use App\Models\ListingMark;
 use App\Models\ListingRef;
 use App\Services\Audit\OperatorAudit;
 use App\Services\Listings\ListingNumber;
+use App\Services\Listings\TakedownMarks;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -57,12 +58,7 @@ final class WithdrawListing extends Command
 
                 ListingMark::query()->whereKey($numbers)->update(['taken_down_at' => null]);
             } else {
-                $now = now();
-                ListingMark::query()->upsert(
-                    array_map(static fn (int $entry): array => ['listing_number' => $entry, 'taken_down_at' => $now, 'created_at' => $now], $numbers),
-                    ['listing_number'],
-                    ['taken_down_at'],
-                );
+                TakedownMarks::mark($numbers);
             }
 
             $audit->record($restore ? 'delivery.restore' : 'delivery.withdraw', (string) $number, (string) $operator, (string) $reason);

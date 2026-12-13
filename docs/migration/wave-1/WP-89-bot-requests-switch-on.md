@@ -1019,6 +1019,10 @@ One additive migration, `2026_12_13_120000_create_bot_notices_table`. The produc
    - WP-56's queued `pv:dly` erasure;
    - the switch-on.
 
+## As built (part B1, 2026-12-13)
+
+See [the build run](#part-b1-build-run-codex) for the first guard findings, implementation decisions and checks.
+
 ## Handoff
 
 ### Part A, build run (Codex)
@@ -1367,3 +1371,98 @@ Run from `backend/`.
 - `docs/migration/wave-1/WP-85-contact-requests.md:549` still says `requests:prune-texts` runs at 05:10 after
   `owner:purge`; it is another package's specification, left for the lead.
 - The `texts_pruned` translations remain drafts for product approval.
+
+### Part B1, build run (Codex)
+
+#### Files added
+
+- `backend/app/Listeners/Notices/WithdrawNativeCards.php`, `backend/app/Services/Listings/TakedownMarks.php` — native lifecycle fan-out and the shared mark.
+- `backend/app/Jobs/Privacy/EraseUserFromBot.php` — encrypted erasure delivery and the terminal chat edit.
+- `backend/tests/Feature/Bot/Card/{NativeCardKeyboardTest,NativeCardVoteTest}.php`, `backend/tests/Fixtures/Bot/transcripts/native-card.json` — native card behaviour.
+- `backend/tests/Feature/Delivery/WithdrawNativeCardsTest.php` — lifecycle edits, marks and delayed fan-out.
+- `backend/tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php` and `backend/tests/Support/ErasureLockRace.php` — races using `concurrently()` and bounded rendezvous at the previous order's lock acquisitions.
+
+#### Files changed
+
+- `backend/app/Telegram/Rendering/ListingCardData.php`, `backend/app/Telegram/Keyboards/ListingCardKeyboard.php`, `backend/tests/Support/Bot/CardFixtures.php`, `backend/tests/Feature/Bot/Card/ListingCardKeyboardTest.php` and `backend/tests/Feature/Bot/TranscriptTest.php` — native data, buttons, and transcript registry.
+- `backend/app/Console/Commands/Delivery/WithdrawListing.php`, `backend/app/Services/Owner/{OwnerModeration,OwnerRetention}.php`, and `backend/app/Services/Privacy/Erasers/OwnerListingEraser.php` — shared transactional mark writes.
+- `backend/app/Telegram/Handlers/PrivacyDeleteCallback.php`, `backend/app/Services/Telegram/BotUserState.php`, `backend/app/Providers/TelescopeServiceProvider.php`, `backend/tests/Feature/Bot/PrivacyDeleteTest.php`, and `backend/tests/Fixtures/Bot/transcripts/privacy-delete.json` — async confirmation and erasure verification.
+- `backend/app/Services/Privacy/ErasureService.php`, `backend/app/Services/Privacy/Erasers/{BotNoticeEraser,ContactRequestEraser}.php`, `backend/app/Services/Notices/OwnerNoticeRedactor.php`, `backend/config/erasure.php`, and `backend/tests/Arch/RequestDeleteRedactionTest.php` — ordered ledger/request writes, retry telemetry and the guard.
+- Removed `backend/app/Services/Notices/SeekerNoticeEraser.php`. Its work runs in the same request and notice pass as the owner's side.
+- `backend/lang/{ru,uz,en}/bot.php`, the bot translation-status and text-key fixtures, and `docs/infrastructure/telegram-webhook.md` — draft texts and callback documentation.
+
+#### R10 first run
+
+The widened scanner was run before changes outside the guard. It found these paths on the starting application code.
+
+| Path under `backend/app/` | Redaction before delete |
+| --- | --- |
+| `Services/Owner/OwnerListingService.php` — `destroy` | Yes, directly |
+| `Services/Owner/OwnerRetention.php` — request delete in `purge`, listing delete in `deleteStale` | Yes, directly for each |
+| `Services/Privacy/Erasers/ContactRequestEraser.php` | Yes, via `SeekerNoticeEraser`, with the owner side already redacted |
+| `Services/Privacy/Erasers/OwnerListingEraser.php` | Yes, directly |
+| `Services/Privacy/ErasureService.php` — registry `delete` and `last` | The generic `delete` branch handles other registry entries. The `users` branch follows the registered notice, request and listing erasers. Both are allow-listed with their reasons. |
+
+The first Pest run reported 12/14 passing and included false positives in `PartitionManager`, `DeliveryLedger`,
+`OwnerPhotoService`, `OwnerVerificationService`, `BlockedAuthorService`, `FavoriteService`, `HiddenService`,
+`HistoryService`, `VoteService`, and `ErasureService`, and duplicated one synthetic relationship match. The tightened
+matcher passes. The configured analytics partitions in `PartitionManager` have an explicit allow-list entry. R11
+moved both sides of redaction into `BotNoticeEraser`, so the request delete now has an allow-list entry tied to the
+registry transaction. No additional application delete of these tables was identified by the scanner.
+
+#### Implementation decisions
+
+- `deleteStale()` ordinarily deletes unnumbered drafts and rejections. A replay can delete a numbered row restored
+  from an earlier state, so it writes the mark in that case. Replay keeps its existing no-event behaviour.
+- `dly` sends the progress edit before dispatch so a fast worker cannot overwrite its result with progress.
+  Dispatch still runs if the Telegram reply fails. The handler clears the replaced wizard's save keys before
+  forgetting the conversation. The unique lock expires after ten minutes so a lost job can be requested again.
+- A native withdrawal dispatch failure is logged independently of the repeat dispatch. This preserves the rest of
+  erasure's post-commit work when the queue is unavailable, as required by the existing erasure hardening test.
+- The guard scans application PHP source and recognizes the deletion forms in its datasets. Dynamic table deletion
+  sites found in the tree are recorded explicitly.
+- The PostgreSQL tests count actual starts of the erasure transaction as well as checking its retry metric. This
+  makes them usable against the previous order, which had no retry counter.
+
+#### Mutations
+
+`php artisan test --compact tests/Feature/Delivery/WithdrawNativeCardsTest.php` with disposable Laravel storage
+failed with `Expecting null not to be null .` on the corresponding `withdrawn`, `erased`, and `purged` dataset
+when each mark write was removed independently. Each run had 7 tests, 6 passed, and 1 failed. All three writes were restored.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` exited 2. The reporter
+  began with `"tests":9504,"passed":6979,"assertions":45245,"duration_ms":131989,"failed":139` and reported
+  `"skipped":150`. The default repository storage path is denied. See the disposable-storage rerun below.
+- `vendor/bin/phpstan analyse --memory-limit=2G` exited 1 with
+  `Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)`.
+  `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress` exited 0 with
+  `{"tool":"phpstan","result":"passed","errors":0}`.
+- `vendor/bin/pint --test` exited 0 with `{"tool":"pint","result":"passed"}`.
+  The required `vendor/bin/pint --dirty --format agent` reported
+  `The [--dirty] option is only available when using Git.` Pint was run against the edited paths after each batch.
+- `vendor/bin/pest --compact tests/Arch/RequestDeleteRedactionTest.php` exited 0 with
+  `{"tool":"pest","result":"passed","tests":16,"passed":16,"assertions":40,"duration_ms":175}`.
+- Focused SQLite run with disposable Laravel storage, including `WithdrawnCardEditTest`, the bot transcripts,
+  `NoticeRedactionTest`, owner retention, and `ErasureHardeningTest`:
+  `{"tool":"pest","result":"passed","tests":263,"passed":263,"assertions":13277,"duration_ms":8569}`.
+- `make ci-backend`: not run. Its npm phase needs project configuration closed by the sandbox, and the OpenAPI drift
+  check needs accessible Git metadata.
+- `git status --short --branch` and `git log -1 --oneline` each exited 128 with
+  `fatal: gitfile does not point to a valid repository` followed by the checkout path.
+- Final full rerun of the same Pest command with `LARAVEL_STORAGE_PATH` set to a fresh temporary directory with
+  `framework/views` and `framework/cache`: exit 2. The reporter's summary was
+  `"tests":9507,"passed":9353,"assertions":89432,"duration_ms":131799,"errors":4` and `"skipped":150`.
+  Three `PrivateMediaAccessTest` cases reached the protected repository storage path and returned
+  `mkdir(): Operation not permitted`. One `StickerRegistryTest` case returned
+  `file_put_contents(): Failed to open stream: Operation not permitted`.
+  The earlier disposable-storage run also exposed a post-commit queue-failure regression in `ErasureHardeningTest`.
+  The listener now logs each failed dispatch independently, and that regression passed in the final rerun.
+
+#### Open
+
+- PostgreSQL race tests and their pre-fix failure runs: not run. This sandbox has no permitted PostgreSQL test
+  database. Both cases are ready for the lead's before-and-after validation.
+- The branch and starting commit could not be independently verified because this checkout's Git metadata is
+  inaccessible from the sandbox.

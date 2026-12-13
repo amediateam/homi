@@ -3,6 +3,7 @@
 namespace Tests\Support\Bot;
 
 use App\Enums\Deal;
+use App\Enums\ListingOrigin;
 use App\Enums\SourceDriver;
 use App\Enums\Telegram\DepositState;
 use App\Services\Sources\Data\ListingSourceLink;
@@ -84,6 +85,9 @@ final class CardFixtures
             sourceChannel: 'kanal_test',
             sourcePostId: 4001,
             metaSource: SourceDriver::Legacy,
+            origin: ListingOrigin::Legacy,
+            contactMode: null,
+            requestStatus: null,
             withdrawn: false,
             title: '2-комн. квартира',
             deal: Deal::RentLong,

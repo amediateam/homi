@@ -398,12 +398,23 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `st` | `k1:st:<q, d, c or n>:<value>` (`SettingsCallback`): `q` and `d` the index of an option of the current `options.quiet_hours` / `options.digest_hours` (`SettingsOptions`; canonical decimal, inside the list), `c` `USD` or `UZS`, `n` `1` or `0` (service news, bot-only). Saves through `SettingsService::patch()` (also the current option), toasts `Сохранил ✅`, re-renders the pressed panel; a value outside the current list is outdated. No radar mark | WP-56 |
 | `nop` | `k1:nop` (the `/settings` section headers, `SettingsCallback`: answered silently, nothing else; LB-BOT-026, left out of the keyboard while `bot.dev035` is on) | WP-56 |
 | `ow` | `k1:ow:<rm, rmy or rmn>` (`OwnerRemoveCallback`, no id: acts on the presser only): `rm` deletes the presser's owner verification at once and edits the message into `owner.removed` without buttons, silently (legacy, LB-BOT-023); with `bot.dev032` on, `rm` asks first and `rmy` / `rmn` confirm or restore — while it is off they are outdated. No radar mark | WP-56 |
-| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there calls `ErasureService::erase($user, 'bot')`, then resets the chat's menu (`deleteMyCommands`; a failure is logged by class and ignored, S14) and edits the message into `privacy.deleted` without buttons in the remembered locale. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
+| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there closes the confirmation, answers silently, edits the message to `privacy.deleting` without buttons and queues `EraseUserFromBot` after commit. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
 | `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` (`RequestAnswerCallback`). Scoped to the owner's listings through `RequestAnswers`, including while the cabinet is off. A closed window alerts and refreshes the sent notice. | WP-89 part A |
 | `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` | WP-89 |
 
 Each package adds its rows here when it registers them; the specification of the registering package is
 authoritative for its operations.
+
+A native request-mode card without phone access adds the final URL row `card.contact_owner` («✉️ Связаться с хозяином»)
+when the viewer has no request or its status is `expired`. The URL uses `startapp=c_<number>` to open the request sheet.
+The row requires a Mini App link and a default card. An eligible viewer whose request is `given` sees the phone row.
+A native owner card keeps «Это риелтор» under `bot.dev010` (DEC-86).
+
+`EraseUserFromBot` runs on `default` with an encrypted payload and one pending job per user. The job has three attempts,
+backoffs of 10 and 60 seconds, and a 55-second timeout. It erases through `ErasureService`, resets the chat’s commands,
+and edits the confirmation to `privacy.deleted` in its original locale. An exhausted failure counts
+`privacy_bot_erase_failed_total`, logs the exception class and edits to `privacy.delete_failed`. Telescope excludes the
+job. A user can use the bot while erasure waits and can open `/privacy` again if the queued request is lost.
 
 **Outdated buttons.** `StaleCallbackHandler::replies(locale, removeKeyboard = true)` is the alert `bot.stale.alert`
 («Форма устарела — начните заново: /new», `show_alert`) and the removal of the pressed message's keyboard; it writes
@@ -534,8 +545,9 @@ the cache and verify it with `delivery:pause status`.
 Scheduled every 15 minutes (`withoutOverlapping`, `onOneServer`); WP-57 part B, B2 and G7. It asks the card source
 again about the listings whose cards were sent in the last `delivery.recheck_days` (14) and raises
 `ListingWithdrawn(<n>, 'source')` only on a positive signal: a preview with a status text, or a number the legacy source
-answered `404` for (`listing_refs.gone_at`). A merged number, a batch that fails, an open legacy breaker, stubs and
-native owner listings raise nothing. Safety stops: no run while `delivery:pause` is on; at most
+answered `404` for (`listing_refs.gone_at`). The recheck skips merged numbers, failed batches, an open legacy breaker,
+stubs and native numbers. Native listing events dispatch their card edits. While `delivery:pause` is on, the recheck
+waits. The caps are
 `recheck_max_withdrawals` (200) a run and `recheck_max_withdrawals_per_day` (1 000) a Tashkent day; a batch of ten or
 more with more than half withdrawn stops the run with the warning `delivery.recheck_anomaly`; the batch is read first
 again by the next run, so the recheck stays stopped until an operator acts. Check a few of the logged batch's numbers

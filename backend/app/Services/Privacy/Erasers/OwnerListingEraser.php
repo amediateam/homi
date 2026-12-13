@@ -7,6 +7,7 @@ use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingWithdrawn;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Owner\OwnerPhotoService;
 use App\Services\Owner\OwnerRetention;
@@ -39,6 +40,7 @@ final class OwnerListingEraser implements CustomEraser
             }
         }
 
+        TakedownMarks::mark(array_column($events, 1));
         $deleted = OwnerListing::query()->whereBelongsTo($user)->delete();
 
         DB::afterCommit(function () use ($events): void {

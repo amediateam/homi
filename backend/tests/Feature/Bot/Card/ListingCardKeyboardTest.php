@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ListingOrigin;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Keyboards\ListingCardKeyboard;
@@ -140,4 +141,11 @@ it('labels the buttons in the viewer\'s language', function (): void {
         ->and(cardLabels(ListingCardKeyboard::card(CardFixtures::data(['locale' => 'uz']), CardVariant::Default, photos: true))[1][1])->toBe('📷 Yana 4 ta rasm');
 });
 
-it('keeps Это риелтор on a HOMI owner listing\'s card while bot.dev010 is on (DEC-86, metaSource native)')->todo();
+it('keeps Это риелтор on an owner-verified native card while bot.dev010 is on', function (): void {
+    config(['bot.dev010' => true]);
+    $card = CardFixtures::data(['origin' => ListingOrigin::Native, 'ownerVerified' => true]);
+
+    expect(cardLabels(ListingCardKeyboard::card($card, CardVariant::Default, photos: true))[2])
+        ->toBe(['⭐ В избранное', 'Это риелтор'])
+        ->and(ListingCardKeyboard::agentShown($card->with(['isOwner' => false])))->toBeFalse();
+});

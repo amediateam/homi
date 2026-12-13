@@ -128,10 +128,15 @@ final class BotUserState
         }
 
         foreach ($collected['sids'] as $sid) {
-            Cache::lock(SaveRadar::lockKey($userId, $sid))->forceRelease();
-            Cache::forget("bot:wz:saved:{$userId}:{$sid}");
-            Cache::forget("bot:wz:saving:{$userId}:{$sid}");
+            self::forgetWizard($userId, $sid);
         }
+    }
+
+    public static function forgetWizard(int $userId, string $sid): void
+    {
+        Cache::lock(SaveRadar::lockKey($userId, $sid))->forceRelease();
+        Cache::forget("bot:wz:saved:{$userId}:{$sid}");
+        Cache::forget("bot:wz:saving:{$userId}:{$sid}");
     }
 
     /** The user's conversation store of the configured bot, or null while no bot is configured. */

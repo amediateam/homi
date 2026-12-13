@@ -6,6 +6,7 @@ use App\Http\Controllers\Pages\CallPageController;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\DashboardAccess;
 use App\Jobs\Delivery\EditDigestWithdrawn;
+use App\Jobs\Privacy\EraseUserFromBot;
 use App\Jobs\Telegram\ParseUserQuery;
 use App\Jobs\Telegram\TranscribeVoiceQuery;
 use App\Models\User;
@@ -34,7 +35,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice):/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):/';
 
     /**
      * Register any application services.
@@ -245,12 +246,12 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     }
 
     /**
-     * Query jobs and digest edits carry the user's text or the digest's chat id. Keep neither in the job watcher.
+     * Query jobs, digest edits and bot erasure carry user text or chat ids.
      */
     private static function isSensitiveTelegramJob(IncomingEntry $entry): bool
     {
         return $entry->type === EntryType::JOB && is_string($name = $entry->content['name'] ?? null)
-            && in_array(ltrim($name, '\\'), [ParseUserQuery::class, TranscribeVoiceQuery::class, EditDigestWithdrawn::class], true);
+            && in_array(ltrim($name, '\\'), [ParseUserQuery::class, TranscribeVoiceQuery::class, EditDigestWithdrawn::class, EraseUserFromBot::class], true);
     }
 
     /** The console watcher records options, including broadcast copy and the plaintext confirmation token. */

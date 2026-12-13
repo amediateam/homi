@@ -65,10 +65,15 @@
             },
             "out": [
                 {
-                    "call": "deleteMyCommands"
+                    "call": "answerCallbackQuery"
                 },
                 {
-                    "call": "answerCallbackQuery"
+                    "call": "editMessageText",
+                    "text": "bot.privacy.deleting",
+                    "keyboard": []
+                },
+                {
+                    "call": "deleteMyCommands"
                 },
                 {
                     "call": "editMessageText",

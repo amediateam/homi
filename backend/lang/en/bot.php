@@ -404,6 +404,7 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
             'required' => '🔐 deposit',
             'not_required' => '🔐 no deposit',
         ],
+        'contact_owner' => '✉️ Contact the owner',
         'show_phone' => '📞 Show number',
         'phone' => '📞 :phone',
         'call_link' => 'You can call through the link:',
@@ -653,6 +654,8 @@ You can delete everything about yourself with the button below: from the databas
         'delete_confirm' => 'Delete all your data? Radars, favorites, settings, marks, the owner number verification and the history of received cards will be erased and can’t be restored. Backups keep it for about three weeks more, then lose it by themselves.',
         'delete_yes' => '🗑 Yes, delete everything',
         'delete_cancel' => '✖️ Cancel',
+        'deleting' => 'Deleting your data…',
+        'delete_failed' => 'Couldn’t delete your data. Send /privacy and try again.',
         'deleted' => 'Done: your data is deleted. To start again — /start.',
     ],
 
