@@ -1,7 +1,7 @@
 {
     "name": "app",
     "covers": {
-        "handlers": ["BOT-011", "BOT-013"],
+        "handlers": ["BOT-013"],
         "buttons": ["BTN-005"],
         "texts": ["TXT-BOT-009"]
     },

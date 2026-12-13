@@ -3,5 +3,10 @@
     "ampersand": "a&b",
     "closing quote tag": "a</blockquote>b",
     "unclosed tag": "a<i>b",
-    "Telegram link": "<a href=\"tg://x\">x</a>"
+    "Telegram link": "<a href=\"tg://x\">x</a>",
+    "slash": "a/b",
+    "query": "x?y",
+    "fragment": "x#y",
+    "invite plus": "+x",
+    "long trailing ampersand": "a&b_xxxxxxxxxxxxxxxxxxxx&xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&"
 }

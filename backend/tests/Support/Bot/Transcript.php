@@ -40,7 +40,33 @@ use LogicException;
 use Tests\Support\FakeListingSource;
 use Tests\Support\Telegram\UpdateFactory;
 
-/** The fixture runner for both strict transcripts and the sweeps that replay their inputs. */
+/**
+ * The JSON transcript runner of WP-51 … WP-56 (and WP-57, WP-88, WP-89), shared by strict transcript replay
+ * (`TranscriptTest`) and the sweeps (`BotLocaleSweepTest`, `RadarSwitchSweepTest`).
+ *
+ * Transcript format (`tests/Fixtures/Bot/transcripts/*.json`):
+ * - `name`: transcript name; `covers`: `{handlers, buttons, texts}` audit ids exercised by the transcript's assertions
+ *   (checked by `BotCoverageTest`); `oracle`: `audit` (observed legacy behaviour) or `spec` (closed by specification);
+ *   `user`: starting actor (`A`, `B`, …); `locale`: default locale; `locales`: optional list of locales to replay
+ *   (defaults to `[locale]`).
+ * - `setup`: optional fixture configuration applied before step 1 — `config` (config overrides), `registry` (`app`,
+ *   `wizard`, or `review`; omitted uses the minimal WP-51 test registry), `listings` (WP-54 flow estimate and starter
+ *   items), `welcome_counts`, `sticker`, `postgis`, `user_state` (WP-52), `media`, `listing_refs` (WP-53), `radars`
+ *   (WP-55), `blocked` (WP-56), and `owner_phone_window` (`open` or `denied`, WP-88).
+ * - `steps`: ordered list of exchanges:
+ *   - `in`: single-key `{<snake_case method>: <arg|args|null>}` dispatched onto `Conversation` (a transcript whose
+ *     first step opens with `press` or `press_data` starts from a known user, WP-56 S13);
+ *   - `repeat`: optional repeat count; `locale`: optional expected locale change after the input;
+ *   - `sweep`: optional `{<locale>: {in?, locale?, ...}}` step overrides applied only by `BotLocaleSweepTest` when an
+ *     input (such as a language button) differs in another locale;
+ *   - `out`: ordered list of expected Bot API calls consumed by `Conversation::expectCall()` (`call`, `text`,
+ *     `text_contains`, `caption_contains`, `caption_excludes`, `keyboard`, `reply_keyboard`, `show_alert`, `sticker`,
+ *     `emoji`, `count`). Text matchers accept a catalogue key (`bot.*`), audit id (`TXT-BOT-*`), literal,
+ *     `[key, params]`, `{selected: label}`, `{by_locale: {ru, uz, en}}` (a literal per locale for copy composed
+ *     outside a single catalogue key, such as a radar title), or `{parts: [...]}` with `{b}`, `{i}`, `{language}`,
+ *     `{number}`, `{city_names}`, `{key}`;
+ *   - `after`: optional post-step state assertions (`chat_state`, `locale`, `menu`, `attributions`, `attribution`).
+ */
 final class Transcript
 {
     /** @return list<string> */

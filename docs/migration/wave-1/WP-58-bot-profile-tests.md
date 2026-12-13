@@ -7,7 +7,7 @@
 | Depends on | WP-52 … WP-57, WP-88, WP-89 (*added by the owner-cabinet plan*) |
 | Size | about 2 200 changed lines, M; half of it is transcripts and fixtures |
 | Behaviour reference | `04` §1 (identity table), §2 (rows BOT-001 … BOT-008), §4.2 (TXT-BOT-001 … TXT-BOT-005), §8 (BR-BOT-085, BR-BOT-086, BR-BOT-090); `11b` §2.1 (exit criteria of the bot milestone), §6.3; `25` §9 (rows "Bot" and "In Telegram"); task files KV-TG-056, KV-TG-061, KV-QA-009, KV-QA-003, KV-QA-022; the catalogue rule of WP-47 |
-| Needs from the production track | (1) Set `TELEGRAM_SUPPORT_USERNAME` before the first run on staging and production (U8). After deploy, on staging and then production, set `TELEGRAM_PROFILE_SYNC_ALLOWED=true` for the run. Run `php artisan telegram:profile diff`, then `php artisan telegram:profile sync --approved --by=<operator>`, then `diff` again (must exit 0). (2) In @BotFather, set the avatar, description picture, Main Mini App address (`https://app.staging.homi.uz/`, `https://app.homi.uz/`) and privacy policy address (the landing privacy page of WP-61). The two image files come from the product owner through the development track. (3) The developer who runs the pass needs the staging bot and the production bot to be reachable from four Telegram clients with their own accounts. |
+| Needs from the production track | (1) Set `TELEGRAM_SUPPORT_USERNAME` before the first run on staging and production (U8). After deploy, on staging and then production, set `TELEGRAM_PROFILE_SYNC_ALLOWED=true` for the run. Run `php artisan telegram:profile diff`, then `php artisan telegram:profile sync --approved --by=<operator>`, then `diff` again (must exit 0). (2) In @BotFather, set the avatar, description picture, Main Mini App address (`https://app.staging.homi.uz/`, `https://app.homi.uz/`) and privacy policy address (the landing privacy page of WP-61). The two image files come from the product owner through the development track. (3) The developer who runs the pass needs the staging bot and the production bot to be reachable from four Telegram clients with their own accounts. (4) Proposed alerts (V20): an alert on `bot_callback` `outcome=stale` per user per hour above a threshold; a check for `contact_disclosed` rows that have no `Given` request for that seeker. |
 
 ## Goal
 
@@ -1173,3 +1173,68 @@ Checks (run from `backend/` in the sandbox; `backend/storage` is denied by the s
 - `vendor/bin/pint --test`: exited 0:
   `{"tool":"pint","result":"passed"}`
 - `Pgsql` suite, `PrivateMediaAccessTest`, `StickerRegistryTest` file-upload case, and unrestricted full-suite run: **not run** in this sandbox (no PostgreSQL; `backend/storage` denied). Lead to run the unrestricted full suite and `Pgsql` gate.
+
+### Part B fix round
+
+Applied decisions V1–V20 on branch `feat/wp-58-bot-coverage`. Paths below are relative to `backend/` unless starting with `docs/`.
+
+Status by decision
+
+| Decision | Status and location |
+| -------- | ------------------- |
+| V1 | Done with noted departures below: dropped `BOT-011` from `transcripts/app.json` and `coverage.json`; dropped `TXT-BOT-007` from ru-only `handoff.json`, `owner-phone-closed.json`, `owner-phone-old-client.json`, `start-payloads.json`, and `coverage.json`; restored `BTN-073` and `BTN-074` to all four `owner-phone-*` transcripts asserting that reply keyboard (`owner-phone-closed.json`, `owner-phone-not-own.json`, `owner-phone-not-uz.json`, `owner-phone-old-client.json`) and `coverage.json`; added `caption_contains` on `bot.card.body.title` in `push.json` (see departure/defect below for `bot.card.radar_line`). |
+| V2 | Done in `tests/Fixtures/Bot/coverage.json`: `BTN-054` `spec` now points at `tests/Feature/Bot/RadarHiddenRulesDeleteTest.php` (`clears every hide rule at once with the toast, and the card loses the 🙈 line and the button`). |
+| V3 | Done in `tests/Feature/Bot/BotCoverageTest.php` (`spec` ids may not also be claimed by transcripts, with a negative test) and `transcripts/{language,settings,out-of-scope}.json`: dropped `BOT-025` from `language.json` and `settings.json`; confirmed `out-of-scope.json` does not send an out-of-flow contact and dropped `BOT-057` from it (`BOT-057` stays `spec`). |
+| V4 | Done in `tests/Feature/Bot/BotCoverageTest.php`: restricted `owner` to the 10 packages in the WP-58 tables (`WP-51`…`WP-58`, `WP-88`, `WP-89`), updated `botCoverageSpecNames()` to walk each test's call chain and exclude `skip`/`todo`, computed the totals line from the validated sets, and added tests for unknown owner and `skip`/`todo` exclusion. |
+| V5 | Done in `tests/Support/Bot/Transcript.php`: moved the WP-51…WP-56 transcript format doc comment onto `Transcript`, documenting `sweep` and `by_locale`. |
+| V6 | Accepted as built (no changes beyond V2 for `BTN-054`). |
+| V7 | Done in `tests/Feature/Bot/BotForgeryTest.php`: added `(action, op)` pairs for all `sb` verbs (`OPS`, `DEV033`, `rr`), all `CardCallback::OPERATIONS`, all `rq` verbs (`RequestMessageRenderer::ACTIONS`), `mo` (`hd`, `hdy`, `hdn`), `pv` (`dly`, `dln`), `wz` (`s1`, `bk`, `cx`, `ed`, `sv`), `tp` (`in`, `dg`) and `ln` (`f`, `s`, `n`), plus a constant-completeness test against `CardCallback::OPERATIONS`, `RequestMessageRenderer::ACTIONS` and `SubsCommand` ops. |
+| V8 | Done in `tests/Feature/Bot/BotForgeryTest.php`: every foreign `(action, op)` case (and V10) runs a positive control with the actor's own id first and asserts it does not get `stale.alert`. |
+| V9 | Done in `tests/Feature/Bot/BotForgeryTest.php`: malformed presses (`65 bytes` = valid payload padded to 65 bytes, `k2:` prefix, outside options) across all 15 callback actions allow only `answerCallbackQuery` (`stale.alert`) and at most one empty `editMessageReplyMarkup`, with both actor and victim rows and drafts snapshotted. |
+| V10 | Done in `tests/Feature/Bot/BotForgeryTest.php`: seeded a `Given` request for the victim on stub listing `100001`; pressing `cd:<n>:ct:<victimRequestId>` answers `stale.alert`, leaks no stub phone digits in any call, writes no `contact_disclosed` row for the actor, and changes no table. |
+| V11 | Done in `tests/Feature/Bot/BotForgeryTest.php`: `forgerySchemaSnapshot()` snapshots every table from `Schema::getTableListing(schemaQualified: false)` minus `telegram_updates`, `cache`, `cache_locks`, `jobs`, `failed_jobs`, monthly partitions folded into parent, and the actor's `user_action_log` rows. |
+| V12 | Done in `app/Telegram/Rendering/ListingCardData.php` (`postUrl()` validates `^[A-Za-z][A-Za-z0-9_]{3,31}$` and `$sourcePostId >= 1`) and `tests/Unit/Telegram/ListingCardDataTest.php` (19 cases covering `+invite`, `share/url?url=…`, `a/b`, `x?y`, `x#y`, 33-char handle, boundaries, non-positive post ids, and valid handles). |
+| V13 | Done in `tests/Fixtures/Bot/injection-corpus.json` (added `/`, `?`, `#`, `+x`, and a 120-char value ending in `&`) and `tests/Feature/Bot/BotInjectionTest.php` (keyboard `url` & `web_app.url` invariants, raw button labels on `hideSubmenu`/`radarChoice`/`RadarListKeyboard`, photo caption & withdrawn card renders, truncated starter/digest/button checks, valid-handle control, and an end-to-end `conversation()` case). |
+| V14 | Done in `tests/Feature/Bot/BotLocaleSweepTest.php`: `BOT_LOCALE_PLACEHOLDER_PATTERN` catches glued placeholders (`до:price`, `to:price`, `~:median:unit`) while skipping URLs, times, and the three Artisan `owner:*` command names in moderation notices; added a pattern test and confirmed the full `uz`/`en` sweep passes. |
+| V15 | Done in `tests/Feature/Bot/RadarSwitchSweepTest.php`: ten-registration dataset comes from `radarMarked()`, added a test asserting every `transcripts/*.json` is in exactly one of radar (12), non-radar (40) or named exclusions with reasons (12), and compared full `radars` DB rows before/after. |
+| V16 | Done in `tests/Feature/Bot/InterimListTest.php`: added `->toHaveCount(2)` before `->each->toHaveKey(...)` on `/new` and `k1:nw`. |
+| V17 | Done in `docs/testing/bot-pass.md`: restricted production `📞 Показать номер` to a native listing owned by a test owner account, required phone/name redaction on every screenshot before upload, and specified storage in the run's private team-drive folder with 90-day post-sign-off deletion. |
+| V18 | Done in `docs/testing/bot-pass.md`: updated profile sync to vault toggle `true` → `sync` → `false` with both changes recorded, and broadcast to staging only, sent only to test accounts. |
+| V19 | Done: removed `interim.use_app` from `lang/{ru,uz,en}/bot.php`, `tests/Fixtures/Bot/txt-keys.json` and `tests/Fixtures/Bot/translation-status.json`; removed `and that is not interim` from `app/Telegram/Handlers/UnknownCommandHandler.php`'s doc comment; replaced `998901234567` with `998000000001` in `tests/Fixtures/Bot/transcripts/start-payloads.json`. |
+| V20 | Done in this spec's `Needs from the production track` row (item 4: proposed alerts on `bot_callback` `outcome=stale` per user per hour and on `contact_disclosed` rows without a `Given` request for that seeker). |
+
+Files changed (relative to `backend/` unless starting with `docs/`)
+
+- Production (V12, V19 only): `app/Telegram/Rendering/ListingCardData.php`, `app/Telegram/Handlers/UnknownCommandHandler.php`, `lang/{ru,uz,en}/bot.php`.
+- Tests and support: `tests/Unit/Telegram/ListingCardDataTest.php` (new), `tests/Feature/Bot/{BotCoverageTest,BotForgeryTest,BotInjectionTest,BotLocaleSweepTest,InterimListTest,RadarSwitchSweepTest}.php`, `tests/Support/Bot/Transcript.php`.
+- Fixtures: `tests/Fixtures/Bot/{coverage,injection-corpus,txt-keys,translation-status}.json`, `tests/Fixtures/Bot/transcripts/{app,handoff,language,out-of-scope,owner-phone-closed,owner-phone-not-own,owner-phone-not-uz,owner-phone-old-client,push,settings,start-payloads}.json`.
+- Docs: `docs/testing/bot-pass.md`, `docs/migration/wave-1/WP-58-bot-profile-tests.md`.
+
+Mutation checks (all 4 caught and restored)
+
+- **V12** (removed `CHANNEL_HANDLE` check in `ListingCardData::postUrl()`): `ListingCardDataTest.php` exited 1 (`"tests":19,"passed":8,"assertions":19,"failed":11` — all 11 malformed handles failed); restored → 19/19 passed.
+- **V10** (removed `->where('seeker_id', $ctx->user->id)` in `CardCallback::handle()` `ct` path): `BotForgeryTest.php` exited 1 (`"tests":63,"passed":61,"assertions":1983,"failed":2` — `cd:ct` and V10 test failed); restored → 63/63 passed.
+- **V9** (changed `CallbackCodec::GRAMMAR` from `^k1:` to `^k[12]:`): `BotForgeryTest.php` exited 1 (`"tests":63,"passed":49,"assertions":1673,"failed":14` — 14 actions failed on `unknown version`); restored → 63/63 passed.
+- **V3** (re-added `BOT-025` to `transcripts/settings.json`): `BotCoverageTest.php` exited 1 (`"tests":5,"passed":4,"assertions":4199,"failed":1` — `BOT-025 is a spec entry and must not be claimed by a transcript.`); restored → 5/5 passed.
+
+Departures and defects found
+
+- **V1 `push.json` / `bot.card.radar_line` (departure + production defect/mismatch reported, not fixed):** `config/delivery.php:39` sets `show_radar_title => false` (WP-57 Q-BOT-002: instant push sends the card without a radar title by default), and even when `delivery.show_radar_title` is `true`, `app/Services/Delivery/TelegramRadarSender.php:65` passes raw `RadarTitle::of($radar, $locale, noWait: true)` as `$heading` to `CardSender::send()` without wrapping it in `BotText::get('card.radar_line', ['title' => ...], $locale)`. Consequently `bot.card.radar_line` (`📡 Радар: :title`) is never emitted anywhere in `app/`. Because production edits outside V12/V19 are forbidden, `TelegramRadarSender.php` was not changed; `push.json` instead adds `caption_contains` on `bot.card.body.title` so the push caption body itself is asserted (matching WP-57's `TXT-BOT-086 = the card`), and this mismatch is escalated to the lead.
+- **V1 `owner-phone-*` count (4 vs 3):** all four transcripts `owner-phone-closed.json`, `owner-phone-not-own.json`, `owner-phone-not-uz.json` and `owner-phone-old-client.json` assert the `reply_keyboard` (`bot.owner.share_number` / `bot.owner.cancel`), so `BTN-073` and `BTN-074` were added to all four and `coverage.json`.
+- **V1 `start-payloads.json`:** `start-payloads.json` is also ru-only (no `locales` array), so `TXT-BOT-007` was dropped from it alongside `handoff.json`, `owner-phone-closed.json` and `owner-phone-old-client.json`.
+- **V14 Artisan commands in moderation notices:** `moderation-held-review` renders literal Artisan command names `owner:release`, `owner:withdraw`, `owner:deny-phone`, so `BOT_LOCALE_PLACEHOLDER_PATTERN` skips `\bowner:(?:release|withdraw|deny-phone)\b` alongside URLs (`https?|tg|mailto|tel`) while still catching glued placeholders like `до:price` and `to:price`.
+
+Checks (run from `backend/`; disposable `/tmp/homi-test-storage` used because sandbox denies `backend/storage` and loopback TCP sockets)
+
+- `LARAVEL_STORAGE_PATH=/tmp/homi-test-storage VIEW_COMPILED_PATH=/tmp/homi-test-storage/framework/views APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')" php artisan test --compact --exclude-testsuite=Pgsql`: exited 2 — 0 failures, 9 846 passed, 32 skipped, 4 known sandbox errors on hard-coded `backend/storage` paths (`PrivateMediaAccessTest` ×3, `StickerRegistryTest` ×1):
+  `{"tool":"pest","result":"failed","tests":9882,"passed":9846,"assertions":135069,"duration_ms":265665,"errors":4,...,"skipped":32,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 — The avatar is set in BotFather and checked during the Telegram pass.","BOT-035 — The payload belongs to the separate support bot.","BOT-091 — The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 — The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 — The team supplies the content for each service-news broadcast."]}`
+- Focused run (`ListingCardDataTest`, `BotCoverageTest`, `BotForgeryTest`, `BotInjectionTest`, `BotLocaleSweepTest`, `InterimListTest`, `RadarSwitchSweepTest`, `TranscriptTest`, `RuCatalogueTest`, `UzEnCatalogueTest`, `BrandWordsTest`): exited 0:
+  `{"tool":"pest","result":"passed","tests":459,"passed":459,"assertions":46338,"duration_ms":25471,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 — The avatar is set in BotFather and checked during the Telegram pass.","BOT-035 — The payload belongs to the separate support bot.","BOT-091 — The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 — The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 — The team supplies the content for each service-news broadcast."]}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-test-storage VIEW_COMPILED_PATH=/tmp/homi-test-storage/framework/views LOG_CHANNEL=null vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress --error-format=table`: exited 0:
+  `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test`: exited 0:
+  `{"tool":"pint","result":"passed"}`
+- `npm run check`: exited 0:
+  `pass: All 167 files are correctly formatted (328ms, 10 threads)`
+  `pass: Found no warnings or lint errors in 8 files (617ms, 10 threads)`
+- Not run in sandbox: `Pgsql` suite (no PostgreSQL), unrestricted `php artisan test` on `backend/storage` (`PrivateMediaAccessTest` ×3, `StickerRegistryTest` ×1), parallel PHPStan (loopback TCP `EPERM`), `vendor/bin/pint --dirty` (worktree `.git` target outside sandbox).

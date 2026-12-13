@@ -1,7 +1,7 @@
 {
     "name": "settings",
     "covers": {
-        "handlers": ["BOT-017", "BOT-025", "BOT-074"],
+        "handlers": ["BOT-017", "BOT-074"],
         "buttons": [
             "BTN-003",
             "BTN-067",

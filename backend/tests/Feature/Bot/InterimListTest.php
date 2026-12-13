@@ -58,7 +58,7 @@ it('answers /new and k1:nw through the radar switch', function (): void {
     $this->factory->post($this->factory->command('/new'))->assertOk();
     $this->factory->post($this->factory->callback('k1:nw', 777))->assertOk();
 
-    expect(array_column(interimMessages($this->api), 1))->each->toHaveKey('text', BotText::get('radar.soon', [], 'ru'));
+    expect(array_column(interimMessages($this->api), 1))->toHaveCount(2)->each->toHaveKey('text', BotText::get('radar.soon', [], 'ru'));
 });
 
 it('routes a registered command to its handler', function (): void {

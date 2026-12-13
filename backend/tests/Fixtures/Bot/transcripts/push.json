@@ -25,7 +25,18 @@
             "out": [
                 {
                     "call": "sendPhoto",
-                    "text": "bot.card.demo_marker"
+                    "text": "bot.card.demo_marker",
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": { "b": "2-комн. квартира" },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ]
+                    ]
                 }
             ]
         },

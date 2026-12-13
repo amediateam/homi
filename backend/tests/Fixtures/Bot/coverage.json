@@ -76,7 +76,7 @@
     },
     "BOT-011": {
         "owner": "WP-52",
-        "transcripts": ["app.json", "help.json", "out-of-scope.json"]
+        "transcripts": ["help.json", "out-of-scope.json"]
     },
     "BOT-012": {
         "owner": "WP-52",
@@ -971,8 +971,8 @@
     "BTN-054": {
         "owner": "WP-55",
         "spec": {
-            "file": "tests/Feature/Bot/SubsCommandTest.php",
-            "test": "shows the hide rules of a radar on the 🙈 line, with «Показать скрытое»"
+            "file": "tests/Feature/Bot/RadarHiddenRulesDeleteTest.php",
+            "test": "clears every hide rule at once with the toast, and the card loses the 🙈 line and the button"
         }
     },
     "BTN-055": {
@@ -1031,11 +1031,25 @@
     "BTN-072": { "owner": "WP-56", "transcripts": ["settings.json"] },
     "BTN-073": {
         "owner": "WP-56",
-        "transcripts": ["owner-remove.json", "owner-verify.json"]
+        "transcripts": [
+            "owner-phone-closed.json",
+            "owner-phone-not-own.json",
+            "owner-phone-not-uz.json",
+            "owner-phone-old-client.json",
+            "owner-remove.json",
+            "owner-verify.json"
+        ]
     },
     "BTN-074": {
         "owner": "WP-56",
-        "transcripts": ["owner-remove.json", "owner-verify.json"]
+        "transcripts": [
+            "owner-phone-closed.json",
+            "owner-phone-not-own.json",
+            "owner-phone-not-uz.json",
+            "owner-phone-old-client.json",
+            "owner-remove.json",
+            "owner-verify.json"
+        ]
     },
     "BTN-075": {
         "owner": "WP-56",
@@ -1094,14 +1108,10 @@
     "TXT-BOT-007": {
         "owner": "WP-52",
         "transcripts": [
-            "handoff.json",
             "interim.json",
             "language.json",
             "owner-new.json",
-            "owner-phone-closed.json",
-            "owner-phone-old-client.json",
             "reachability.json",
-            "start-payloads.json",
             "start.json"
         ]
     },
