@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS: part A (steps 1, 3–7) in its PR; part B (steps 8–12, the Mini App link reader, `card_style`, the native card sample) next |
 | Depends on | WP-53, WP-46 |
 | Size | about 3 000 changed lines, L, plus about 150 for the launch link `?radar=<id>` in the Mini App (DEC-61, added by the intake of `index-CIa0Ldj2.js`). If it grows: two PRs. Part A = steps 1–7 (pacer, the sender for cards and digests, the changes in the outbox job). Part B = steps 8–12 (withdrawn edits, recheck, broadcasts). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-062, BOT-081 … BOT-084), §5, §4.2 (TXT-BOT-047, TXT-BOT-086 … TXT-BOT-088), §8 (BR-BOT-007, BR-BOT-073 … BR-BOT-080, BR-BOT-092, BR-BOT-100, BR-BOT-101); `11b` §2.3 row 9; `16` (SEC-REQ-029, SEC-REQ-040, SEC-REQ-046, SEC-REQ-047); `25` §5 row "Matching and delivery planning", §14 item 5; task files KV-TG-050 … KV-TG-055; the specification of WP-46 ("Outbox — the seam for the bot") |
@@ -633,6 +633,78 @@ twice. These decisions bind the fix round and win over the build where they diff
     - newest first in the morning digest;
     - three cards for one chat paced at one per second;
     - the 4 096 cut forced in the `DigestComposer` unit test.
+
+## As built (part A, 2026-12-13)
+
+**How it was built.**
+1. The lead wrote decisions A0–A14 into this file before the build.
+2. Codex (`gpt-6.2-sol`, through `scripts/ai/run.py`) built part A. Two incidents during that run:
+   - It was started with the main checkout's dispatcher, so it wrote into the main checkout and worked from a copy
+     of this file without A0–A14. The lead moved its changes into the branch unchanged as one patch (`2462abc8`)
+     and restored the main checkout.
+   - An unquoted `>` in one of its shell commands emptied `config/radar.php`. The lead restored it in `2ac0795d`.
+3. Two Claude reviews followed: a security review and a spec review. Neither found a path that sends twice.
+4. The lead wrote decisions F1–F17 (`f4c2029c`). Codex built the fix round from the branch's own dispatcher
+   (`c0e3ec44`).
+
+**The lead's changes on top of Codex:**
+- `StickerRegistryTest` reverted to `main`: Codex had moved its scratch file into `tests/Fixtures` to suit its
+  sandbox.
+- `tests/Pgsql/DeliveryRaceTest.php` reverted to `main`: it expects WP-46's `ClaimBlocked` warning again (F10).
+  Codex cannot run PostgreSQL.
+
+**Changes to earlier packages, accepted:**
+- **WP-50 `TelegramClient`:** `forPacedSend()`, a hook before each call, after acceptance and after a definite `400`.
+  `TelegramException::notConfigured()` now carries `configurationMissing`.
+- **WP-42 legacy client:** `noWait`, opt-in and default off: `LegacyCall`, `SourceContext`, `LegacyClient`,
+  `LegacyListingSource`, `LegacyReferenceSource` and `RadarTitle`.
+- **WP-53:** `ListingCardDataFactory`'s `deliverableOnly`; `StarterListRenderer::row()` / `publication()`, shared
+  with `DigestComposer`.
+- **WP-46:**
+  - `RadarOutbox::markFailed()` and `markUnknownOutcome()` answer whether they changed the row;
+    `OutboxItem::$claimedAt`;
+  - `DeliveryEligibility::fileAuthor()` reads with `noWait`;
+  - `DeliverRadarItems` adds the per-item age check, `delivery_failed_total` and the `QueryException` rewrap with
+    its SQLSTATE;
+  - `MetricLabels` allows `cause` and `reason` from fixed lists.
+
+**Checks of the lead on the final tree** (worktree, `backend/`):
+- `APP_KEY=… php artisan test --compact` → `{"result":"passed","tests":9163,"passed":9016,"skipped":147}`.
+- PostgreSQL suite: `DB_CONNECTION=pgsql DB_DATABASE=homi_test … php artisan test --compact --testsuite=Pgsql
+  --fail-on-skipped` → `{"result":"passed","tests":113,"passed":113}`.
+- `vendor/bin/phpstan analyse --memory-limit=2G` → `{"result":"passed","errors":0}`.
+- `vendor/bin/pint --test` → passed. `npm run check` → no warnings or lint errors.
+
+**The lead's mutations.** Each was applied alone and the named tests run; all nine are caught.
+
+| # | Mutation | Result |
+|---|---|---|
+| M1 | follow-up calls take the per-chat slot (F2) | 2 failed |
+| M2 | any `403` marks the chat blocked (F5) | 1 failed |
+| M3 | a failure before the request is treated as one after it (F4) | 3 errors |
+| M4 | an accepted send whose copy log fails is not treated as unknown (A1) | 1 failed |
+| M5 | the digest slot is uncapped (F1) | 5 failed |
+| M6 | reconcile without its window (F7) | 1 failed |
+| M7 | the pacer keys leave Telescope's filter (A14) | 8 failed |
+| M8 | the per-chat slot is ignored | 2 failed |
+| M9 | a digest item without a preview is kept (F13) | 2 failed |
+
+**Waiting for the production track** (part A changes nothing on the servers until the switches are on):
+1. Deploy with #213 and #214. Restart Horizon for `supervisor-delivery`. Set the three keys; blank or `false` is
+   right.
+2. Follow "Switching radars on" on staging, then on production. Turn on `RADAR_CREATION_ENABLED` and
+   `RADAR_MATCHING_ENABLED` together, after `radar:status` and with the real feed. Then do the delivery checks of
+   step 7.
+3. Alerts as in the security review:
+   - `delivery_failed_total{reason=unknown_outcome}` above its baseline;
+   - the rate of `bot.chat.state` lines with `reason=send_403`;
+   - how long `tg:pause_until:*` stays set;
+   - `delivery_unlogged_claims` above 0.
+
+**For the product owner:**
+- The `digest.*` texts are drafts in ru, uz and en: the header «📬 Подборка: N», the morning header and «И ещё N — в
+  приложении».
+- A slot with more than 50 items leaves as more than one digest (F1).
 
 ## Handoff
 
