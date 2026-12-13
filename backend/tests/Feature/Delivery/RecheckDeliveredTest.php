@@ -7,6 +7,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Jobs\Delivery\EditDigestWithdrawn;
 use App\Models\BotListingMessage;
 use App\Models\ListingRef;
+use App\Models\OperatorAction;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Delivery\DeliveryPause;
@@ -182,6 +183,59 @@ it('stops the run on a batch of ten or more with more than half withdrawn, and r
     'six of ten' => [6, 0],
     'five of ten' => [5, 5],
 ]);
+
+it('lets an operator accept an anomaly for one run, audited, with the caps still holding', function (): void {
+    Log::spy();
+    config(['delivery.recheck_max_withdrawals' => 4]);
+    $numbers = range(100001, 100010);
+    foreach ($numbers as $number) {
+        BotListingMessage::factory()->create(['listing_number' => $number]);
+    }
+    $this->source->withItems(array_fill_keys(array_slice($numbers, 0, 6), ['status_text' => 'Withdrawn']) + array_fill_keys($numbers, []));
+
+    $this->artisan('delivery:recheck-delivered', ['--accept-anomaly' => true, '--by' => 'operator', '--reason' => 'backlog after a pause'])
+        ->assertSuccessful();
+
+    Event::assertDispatchedTimes(ListingWithdrawn::class, 4);
+    Log::shouldHaveReceived('warning')->with('delivery.recheck.anomaly_accepted', ['batch' => 10, 'withdrawn' => 6])->once();
+    Log::shouldNotHaveReceived('warning', ['delivery.recheck_anomaly', Mockery::any()]);
+    $action = OperatorAction::query()->sole();
+    expect($action->action)->toBe('delivery.recheck_accept_anomaly')
+        ->and($action->subject)->toBe('recheck')
+        ->and($action->operator)->toBe('operator')
+        ->and($action->reason)->toBe('backlog after a pause');
+});
+
+it('refuses to accept an anomaly without an operator and a reason, and runs nothing', function (array $options): void {
+    $numbers = range(100001, 100010);
+    foreach ($numbers as $number) {
+        BotListingMessage::factory()->create(['listing_number' => $number]);
+    }
+    $this->source->withItems(array_fill_keys($numbers, ['status_text' => 'Withdrawn']));
+
+    $this->artisan('delivery:recheck-delivered', ['--accept-anomaly' => true, ...$options])->assertExitCode(2);
+
+    Event::assertNotDispatched(ListingWithdrawn::class);
+    expect(OperatorAction::query()->count())->toBe(0);
+})->with([
+    'no operator' => [['--reason' => 'backlog']],
+    'no reason' => [['--by' => 'operator']],
+    'blank operator' => [['--by' => '  ', '--reason' => 'backlog']],
+]);
+
+it('keeps the pause in force for an accepted anomaly', function (): void {
+    $numbers = range(100001, 100010);
+    foreach ($numbers as $number) {
+        BotListingMessage::factory()->create(['listing_number' => $number]);
+    }
+    $this->source->withItems(array_fill_keys($numbers, ['status_text' => 'Withdrawn']));
+    app(DeliveryPause::class)->on();
+
+    $this->artisan('delivery:recheck-delivered', ['--accept-anomaly' => true, '--by' => 'operator', '--reason' => 'backlog'])
+        ->assertSuccessful();
+
+    Event::assertNotDispatched(ListingWithdrawn::class);
+});
 
 it('judges a batch under ten numbers by its signals alone', function (): void {
     foreach (range(100001, 100009) as $number) {

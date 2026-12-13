@@ -34,7 +34,9 @@ use Throwable;
  * - then, only on the legacy driver with its breaker closed, the numbers of `sent` card and digest rows (not a phone
  *   reply or an album photo) are read in batches of 50;
  * - a batch of ten numbers or more with more than half of them withdrawn is an anomaly: the run stops with the warning
- *   `delivery.recheck_anomaly` and raises nothing from that batch;
+ *   `delivery.recheck_anomaly` and raises nothing from that batch, unless an operator accepted the anomaly for this run
+ *   (`delivery:recheck-delivered --accept-anomaly`, G26): then the batch is judged by its signals and logged as
+ *   `delivery.recheck.anomaly_accepted`;
  * - a run raises at most `delivery.recheck_max_withdrawals` events and a Tashkent day at most
  *   `delivery.recheck_max_withdrawals_per_day`, each compared with `>=` before an event (0 raises none); at a cap the
  *   run stops with a warning carrying the count, and the numbers left unchecked are read by a later run.
@@ -50,6 +52,8 @@ final class RecheckDeliveredListings
 
     /** Minutes a digest row may stay `withdraw_pending` before its re-render is dispatched again. */
     private const int PENDING_MINUTES = 10;
+
+    public function __construct(private bool $acceptAnomaly = false) {}
 
     public function handle(SourceManager $sources, LegacyBreaker $breaker, DeliveryPause $pause): void
     {
@@ -177,9 +181,13 @@ final class RecheckDeliveredListings
         }
 
         if (count($numbers) >= self::ANOMALY_MIN_BATCH && count($withdrawn) * 2 > count($numbers)) {
-            Log::warning('delivery.recheck_anomaly', ['batch' => count($numbers), 'withdrawn' => count($withdrawn)]);
+            if (! $this->acceptAnomaly) {
+                Log::warning('delivery.recheck_anomaly', ['batch' => count($numbers), 'withdrawn' => count($withdrawn)]);
 
-            return null;
+                return null;
+            }
+
+            Log::warning('delivery.recheck.anomaly_accepted', ['batch' => count($numbers), 'withdrawn' => count($withdrawn)]);
         }
 
         $ttl = now()->addHours(Config::integer('delivery.recheck_interval_hours'));

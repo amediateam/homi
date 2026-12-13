@@ -909,6 +909,18 @@ The Mini App:
   same launch, as if `radar` were absent. A found radar wins over them.
 - **G25. A test proves that the radar path waits for the first-launch pickers.**
 
+The recheck, added by the lead after the gate on the merged tree:
+
+- **G26. An operator can accept a recheck anomaly.** G7's anomaly guard stops the run at a batch and leaves that
+  batch uncached, so the next run reads the same batch first. A real backlog would stop every later run for good: the
+  oldest `sent` copies are mostly withdrawn after a long `delivery:pause`, or when part A sends for days before part B
+  is deployed. `delivery:recheck-delivered --accept-anomaly --by= --reason=` runs one recheck with the anomaly guard
+  off. The run cap and the daily cap still hold, and the pause and the breaker still stop it. The command refuses the
+  flag without a valid `--by` and `--reason`, and writes one `operator_actions` row (`delivery.recheck_accept_anomaly`)
+  before the run. An accepted anomalous batch logs `delivery.recheck.anomaly_accepted` with its counts. The operator
+  checks a few of the batch's numbers at the source first (runbook). The scheduled run is unchanged. The
+  production track alerts on `delivery.recheck_anomaly`.
+
 Tests of earlier packages changed by the specification (allowed; each named in the PR):
 
 - `SourceHonestyTest`: the sample is native.
@@ -933,9 +945,12 @@ after the fix round.
 - **Fix round.** Codex's quota ran out at 07:47. By then it had finished the Mini App part (G24, G25). Two `executor`
   agents built the backend part in parallel: G1–G12 with the operator audit, and G13–G23.
 - **Lead additions:** the append-only trigger on `operator_actions` with its Pgsql test, the transcript fixture's
-  formatting, and the documentation for step 12.
-- **Mutation tests.** The lead ran 19 mutations. Six survived; a `mechanic` agent added a test for each, and the lead
-  re-ran all six: each is now caught.
+  formatting, the documentation for step 12, and G26 (`delivery:recheck-delivered --accept-anomaly`, with three tests),
+  added after the gate showed that a backlog would stop every recheck.
+- **Mutation tests.** The lead ran 29 mutations. Six of the first 19 survived; a `mechanic` agent added a test for
+  each, and the lead re-ran all six: each is now caught. The other ten target G26 and the fixes of the High findings;
+  three of them are caught by a test error rather than a failed assertion (rows 21, 27 and the first form of row 28,
+  which broke the syntax and was replaced).
 
 ### Mutations (all caught)
 
@@ -959,6 +974,16 @@ after the fix round.
 | 16 | The sample may make a second Bot API call | `CardSampleTest` |
 | 17 | Erasure keeps the sample limiter's buckets | `ErasureServiceTest` |
 | 18 | The sample limiter is keyed for everyone | `CardSampleTest` |
+| 19 | An accepted anomaly is still refused (G26) | `RecheckDeliveredTest` |
+| 20 | `--accept-anomaly` without `--by` and `--reason` runs (G26) | `RecheckDeliveredTest` |
+| 21 | A takedown skips the phone reply and the album (G1) | `TakedownReachTest` (error) |
+| 22 | The card edit job trusts the event's cause, not the mark (G4) | `WithdrawnCardEditTest` |
+| 23 | The card edit job edits after a restore (G4) | `WithdrawnCardEditTest` |
+| 24 | The digest's takedown set ignores the mark (G4) | `DigestWithdrawnTest` |
+| 25 | The daily cap is off (G7) | `RecheckDeliveredTest` |
+| 26 | The recheck ignores `delivery:pause` (G7) | `RecheckDeliveredTest` (2) |
+| 27 | `delivery:withdraw` runs without `--by` (G6) | `TakedownTest` (error: the audit refuses the row and the transaction rolls back) |
+| 28 | No repeat fan-out after five minutes (G4) | `TakedownTest`, `TakedownReachTest` |
 
 ### Checks on the final tree
 
@@ -1010,6 +1035,8 @@ All four are additive. The production track approves them at deploy:
      `telegram:broadcast draft … --by=<you>`, `dry-run`, `confirm --i-understand`, `status`, and set the switch off
      again.
    - A takedown rehearsal on staging, `delivery:withdraw <n> --by= --reason=`, on a listing sent to a developer's chat.
+   - An alert on the warning `delivery.recheck_anomaly`; the runbook's answer is `delivery:recheck-delivered
+     --accept-anomaly --by= --reason=` after checking a few of the batch's numbers at the source (G26).
 2. **Product owner.**
    - Texts `card.withdrawn_toast` and `digest.row_withdrawn`: drafts in ru, uz and en.
    - The uz and en drafts of `card.withdrawn`.

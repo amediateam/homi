@@ -537,14 +537,19 @@ again about the listings whose cards were sent in the last `delivery.recheck_day
 answered `404` for (`listing_refs.gone_at`). A merged number, a batch that fails, an open legacy breaker, stubs and
 native owner listings raise nothing. Safety stops: no run while `delivery:pause` is on; at most
 `recheck_max_withdrawals` (200) a run and `recheck_max_withdrawals_per_day` (1 000) a Tashkent day; a batch of ten or
-more with more than half withdrawn stops the run with the warning `delivery.recheck_anomaly`. Each event edits the
-delivered cards into «🚫 Объявление снято» (paced, on `notifications`) and digests are re-rendered from their snapshot.
+more with more than half withdrawn stops the run with the warning `delivery.recheck_anomaly`; the batch is read first
+again by the next run, so the recheck stays stopped until an operator acts. Check a few of the logged batch's numbers
+at the source (the oldest `sent` copies come first). If they really are gone (a backlog after a long pause, say), run
+`php artisan delivery:recheck-delivered --accept-anomaly --by=<you> --reason=<why>`, once per 200 withdrawals; it
+writes an `operator_actions` row and keeps the pause, the breaker and both caps. If they are live, the source is wrong:
+leave the recheck stopped and raise it with the source. Each event edits the delivered cards into «🚫 Объявление снято»
+(paced, on `notifications`) and digests are re-rendered from their snapshot.
 
 ### `delivery:withdraw {number} --by= --reason= [--restore]`
 
 The operator's takedown for an author's request made to HOMI (WP-57 part B, B8 and G1–G6). It marks the number, the
 listing it is merged into and every number merged into that one (`listing_marks.taken_down_at`), writes one
-`operator_actions` row each (append-only), and raises `ListingWithdrawn(<n>, 'takedown')` now and once more five
+`operator_actions` row for the command (append-only, the number as given), and raises `ListingWithdrawn(<n>, 'takedown')` now and once more five
 minutes later. From then on no API method, bot card or personal list serves the listing, and every delivered message
 about it is edited: cards and album photos to a neutral placeholder photo, captions and texts to the notice, the phone
 reply to the notice, digest rows to «🚫 снято». `--restore` lifts the mark (edited messages stay edited) and fails for a
@@ -558,7 +563,7 @@ counts (`/listings/count`, `new`, `flow`) may count the number until the source 
 ### `telegram:broadcast {action} {id?} --by=`
 
 Service-news broadcasts (WP-57 part B, B9–B11 and G13–G19). Actions: `draft --audience=service_news --ru= --uz= --en=`
-(Telegram HTML allow-list, each text at most 4 096 characters), `dry-run {id}` (prints the audience count and a
+(Telegram HTML allow-list, each text at most 4 096 UTF-16 code units), `dry-run {id}` (prints the audience count and a
 one-time token, valid 30 minutes), `confirm {id} --i-understand [--token=]` (asks for the token with a hidden prompt
 when it is not given; starts the broadcast), `status {id}`, `pause {id}`, `resume {id}`. `--by` names the operator on
 every action that changes state, each written to `operator_actions`. `TELEGRAM_BROADCAST_ENABLED` is the switch: while
