@@ -274,6 +274,12 @@ final readonly class TelegramBot
         return $this->flag('setMyShortDescription', $params);
     }
 
+    /** @param  array<string, mixed>  $params */
+    public function setMySettings(#[\SensitiveParameter] array $params): bool
+    {
+        return $this->flag('setMySettings', $params);
+    }
+
     /** @param  array<string, mixed>  $params  `url`, `secret_token`, `allowed_updates`, … */
     public function setWebhook(#[\SensitiveParameter] array $params): bool
     {

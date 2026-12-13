@@ -10,6 +10,7 @@ use App\Services\Personal\ListingResolver;
 use App\Services\Personal\ReportQuota;
 use App\Services\Personal\VoteService;
 use App\Services\Sources\SourceContext;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\ListingCardKeyboard;
@@ -67,6 +68,10 @@ final readonly class VoteRealtor implements CardOperation
             if (in_array($outcome, ['voted', 'withdrawn'], true)) {
                 $card = $card->with(['agentVotedByViewer' => $outcome === 'voted']);
             }
+
+            if ($outcome === 'withdrawn') {
+                app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'agent_undo']);
+            }
         }
 
         if ($dev010 && in_array($outcome, ['voted', 'withdrawn', 'none'], true)) {
@@ -92,15 +97,9 @@ final readonly class VoteRealtor implements CardOperation
 
         if (! $vote) {
             $votes = $ctx->user->listingVotes()->where('reason', ReportReason::Agent->value);
-            $numbers = $this->resolver->numbersOf($card->number, $pointer, (clone $votes)->toBase());
+            $numbers = $this->resolver->numbersOf($card->number, $pointer, $votes->toBase());
 
-            if (! $votes->whereIn('listing_number', $numbers)->whereNull('withdrawn_at')->exists()) {
-                return 'none';
-            }
-
-            $this->votes->withdraw($ctx->user, $pointer, ReportReason::Agent, $numbers);
-
-            return 'withdrawn';
+            return $this->votes->withdraw($ctx->user, $pointer, ReportReason::Agent, $numbers) ? 'withdrawn' : 'none';
         }
 
         if ($card->agentVotedByViewer || ($dev010 && ! ListingCardKeyboard::agentShown($card))) {
@@ -113,7 +112,10 @@ final readonly class VoteRealtor implements CardOperation
 
         $this->resolver->fileAuthor($pointer, new SourceContext($card->locale, $card->currency, $ctx->user));
         $this->quota->count($ctx->user);
-        $this->votes->report($ctx->user, $pointer, ReportReason::Agent);
+
+        if ($this->votes->report($ctx->user, $pointer, ReportReason::Agent)->changed) {
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'agent']);
+        }
 
         return 'voted';
     }

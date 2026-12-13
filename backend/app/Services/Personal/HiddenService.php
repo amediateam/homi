@@ -35,16 +35,16 @@ final readonly class HiddenService
      * The hidden row alone, for a caller inside a transaction (`VoteService::report()`): the back-fill of an unfiled
      * pointer is the caller's to queue once the transaction commits, since a queued job may run before the commit.
      */
-    public function record(User $user, ListingPointer $pointer, HiddenReason $reason): void
+    public function record(User $user, ListingPointer $pointer, HiddenReason $reason): bool
     {
-        HiddenListing::query()->insertOrIgnore([
+        return HiddenListing::query()->insertOrIgnore([
             'user_id' => $user->id,
             'listing_number' => $pointer->number,
             'source_channel' => $pointer->channel,
             'source_post_id' => $pointer->postId,
             'reason' => $reason->value,
             'created_at' => now(),
-        ]);
+        ]) > 0;
     }
 
     /**
@@ -66,9 +66,9 @@ final readonly class HiddenService
      * «Скрытое» shows them under the survivor — without asking the source; a listing that was not hidden changes
      * nothing.
      */
-    public function unhide(User $user, int $number): void
+    public function unhide(User $user, int $number): bool
     {
-        $user->hiddenListings()->whereIn('listing_number', $this->resolver->numbersOf($number, null, $user->hiddenListings()->toBase()))->delete();
+        return $user->hiddenListings()->whereIn('listing_number', $this->resolver->numbersOf($number, null, $user->hiddenListings()->toBase()))->delete() > 0;
     }
 
     /**

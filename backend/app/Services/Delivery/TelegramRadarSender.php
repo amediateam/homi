@@ -22,6 +22,7 @@ use App\Services\Radar\ChatReachability;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
 use App\Telegram\Client\Exceptions\TooManyRequests;
@@ -58,7 +59,7 @@ final readonly class TelegramRadarSender implements RadarSender
 
     public function sendCard(#[SensitiveParameter] User $user, #[SensitiveParameter] OutboxItem $item): SentMessage
     {
-        return $this->send($user, [$item], function (User $recipient, int $chatId, TelegramBot $bot) use ($item): SentMessage {
+        return $this->send($user, [$item], 'instant', function (User $recipient, int $chatId, TelegramBot $bot) use ($item): SentMessage {
             $radar = $item->radarId === null ? null : $recipient->radars()->find($item->radarId);
             $locale = BotLocale::for($recipient, null);
             $heading = $radar instanceof Radar && Config::boolean('delivery.show_radar_title') ? RadarTitle::of($radar, $locale, noWait: true) : null;
@@ -82,7 +83,7 @@ final readonly class TelegramRadarSender implements RadarSender
 
     public function sendDigest(#[SensitiveParameter] User $user, #[SensitiveParameter] array $items): SentMessage
     {
-        return $this->send($user, $items, function (User $recipient, int $chatId, TelegramBot $bot) use ($items): SentMessage {
+        return $this->send($user, $items, 'digest', function (User $recipient, int $chatId, TelegramBot $bot) use ($items): SentMessage {
             $locale = BotLocale::for($recipient, null);
             $context = new SourceContext($locale, $this->settings->get($recipient)->currency->value, $recipient, noWait: true);
             $numbers = array_map(static fn (OutboxItem $item): int => $item->listing->number, $items);
@@ -193,7 +194,7 @@ final readonly class TelegramRadarSender implements RadarSender
      * @param  list<OutboxItem>  $items
      * @param  Closure(User, int, TelegramBot): SentMessage  $send
      */
-    private function send(#[SensitiveParameter] User $user, #[SensitiveParameter] array $items, Closure $send): SentMessage
+    private function send(#[SensitiveParameter] User $user, #[SensitiveParameter] array $items, string $kind, Closure $send): SentMessage
     {
         $attempt = new class
         {
@@ -207,6 +208,8 @@ final readonly class TelegramRadarSender implements RadarSender
 
             public bool $hasMessageId = false;
         };
+
+        $event = null;
 
         try {
             if ($items === []) {
@@ -262,6 +265,7 @@ final readonly class TelegramRadarSender implements RadarSender
             }
 
             $this->metrics->gauge('delivery_release_lag_seconds', max(0, CarbonImmutable::now()->getTimestamp() - $items[0]->releaseAt->getTimestamp()));
+            $event = 'bot_alert_sent';
 
             return $message;
         } catch (Throwable $failure) {
@@ -283,7 +287,16 @@ final readonly class TelegramRadarSender implements RadarSender
                 throw new SendFailed('bad_request', true);
             }
 
+            if ($attempt->decision !== null && ($failure instanceof ChatUnreachableException
+                || ($failure instanceof SendFailed && $failure->reason === 'chat_unreachable'))) {
+                $event = 'bot_alert_blocked';
+            }
+
             $this->fail($user, $failure, $attempt->refusal === null ? $attempt->decision : null);
+        } finally {
+            if ($event !== null) {
+                app(BotEvents::class)->add($user, $event, ['kind' => $kind]);
+            }
         }
     }
 

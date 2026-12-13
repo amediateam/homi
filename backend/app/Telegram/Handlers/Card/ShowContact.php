@@ -10,6 +10,7 @@ use App\Services\Delivery\CardSender;
 use App\Services\Listings\ContactService;
 use App\Services\Sources\Data\ListingContact;
 use App\Services\Sources\SourceContext;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
@@ -94,6 +95,7 @@ final readonly class ShowContact implements CardOperation
     {
         $logged = static function (int $messageId) use ($ctx, $card): void {
             CardSender::logCompanion($ctx->user, $ctx->chatId, $messageId, $card, CardOrigin::Phone);
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'phone']);
         };
 
         if ($contact->phoneDisplay !== null && trim($contact->phoneDisplay) !== '') {

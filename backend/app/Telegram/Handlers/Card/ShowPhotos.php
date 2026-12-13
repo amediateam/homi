@@ -4,6 +4,7 @@ namespace App\Telegram\Handlers\Card;
 
 use App\Services\Delivery\CardPhotoSource;
 use App\Services\Delivery\CardSender;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Rendering\ListingCardRenderer;
@@ -49,6 +50,10 @@ final readonly class ShowPhotos implements CardOperation
             CardPhotoSource::markPhotosGone($card->number);
 
             return $this->gone($ctx, $card);
+        }
+
+        if (($album['delivered'] ?? 0) > 0) {
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'photos']);
         }
 
         return [new SilentAnswer];

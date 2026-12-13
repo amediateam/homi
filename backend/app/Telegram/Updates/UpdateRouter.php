@@ -12,7 +12,9 @@ use App\Models\User;
 use App\Services\Access\AccessGate;
 use App\Services\Identity\UserResolver;
 use App\Services\Radar\ChatReachability;
+use App\Services\Telegram\BotCommandList;
 use App\Support\Brand;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
 use App\Telegram\Client\Exceptions\QueryTooOld;
@@ -79,6 +81,7 @@ final class UpdateRouter implements UpdateProcessor
         private readonly Container $container,
         private readonly Responder $responder,
         private readonly ChatReachability $reachability,
+        private readonly BotEvents $events,
     ) {}
 
     public function process(array $update, TelegramUpdate $row): void
@@ -130,16 +133,22 @@ final class UpdateRouter implements UpdateProcessor
             ledgerRowId: $row->id,
         );
 
+        $this->events->scope($user, fn () => $this->processUser($ctx, $kind, $row));
+    }
+
+    private function processUser(BotContext $ctx, UpdateKind $kind, TelegramUpdate $row): void
+    {
         if ($kind === UpdateKind::ChatMember) {
             $this->dispatch($ctx, $kind);
 
             return;
         }
 
+        $user = $ctx->user;
         $verdict = $this->limits->check($user, $kind, $row->id);
 
         if ($this->gate->isBlocked($user)) {
-            if ($verdict === LimitVerdict::Pass && $this->blockFree($incoming, $kind)) {
+            if ($verdict === LimitVerdict::Pass && $this->blockFree($ctx->update, $kind)) {
                 $this->dispatchBlockFree($ctx, $kind);
                 $this->answerSilently($ctx);
 
@@ -248,6 +257,10 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
+        if ($kind === UpdateKind::Command) {
+            $this->recordCommand($ctx);
+        }
+
         if ($kind === UpdateKind::Command && $this->commandToInput($ctx)) {
             return;
         }
@@ -331,6 +344,7 @@ final class UpdateRouter implements UpdateProcessor
         $registration = $payload === null ? null : $this->registry->callbackFor($payload->action);
 
         if ($payload === null || $registration === null) {
+            $this->events->add($ctx->user, 'bot_callback', ['outcome' => 'stale']);
             $this->run($ctx, StaleCallbackHandler::replies($ctx->locale));
 
             return;
@@ -339,10 +353,13 @@ final class UpdateRouter implements UpdateProcessor
         $handler = $this->handler($registration['class'], CallbackHandler::class);
 
         if (! $handler->accepts($ctx, $payload)) {
+            $this->events->add($ctx->user, 'bot_callback', ['action' => $payload->action, 'outcome' => 'stale']);
             $this->run($ctx, StaleCallbackHandler::replies($ctx->locale));
 
             return;
         }
+
+        $this->events->add($ctx->user, 'bot_callback', ['action' => $payload->action, 'outcome' => 'ok']);
 
         if ($this->radarClosed($registration)) {
             $this->radarSoon($ctx, UpdateKind::Callback);
@@ -351,6 +368,14 @@ final class UpdateRouter implements UpdateProcessor
         }
 
         $this->run($ctx, $handler->handle($ctx, $payload));
+    }
+
+    private function recordCommand(BotContext $ctx): void
+    {
+        $name = $ctx->update->command()['name'] ?? '';
+        $this->events->add($ctx->user, 'bot_command', [
+            'command' => in_array($name, BotCommandList::COMMANDS, true) ? $name : 'unknown',
+        ]);
     }
 
     /**
@@ -379,6 +404,8 @@ final class UpdateRouter implements UpdateProcessor
 
             return;
         }
+
+        $this->recordCommand($ctx);
 
         $command = $ctx->update->command() ?? ['name' => '', 'payload' => ''];
         $registration = $this->registry->commandFor($command['name']);

@@ -12,6 +12,7 @@ use App\Models\Radar;
 use App\Services\Radar\FoundAskPolicy;
 use App\Services\Radar\RadarService;
 use App\Support\Telegram\BotRadarWrite;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Handlers\SubsCommand;
@@ -86,21 +87,25 @@ final readonly class RadarStateActions
     {
         $user = $ctx->user;
 
-        if ($op === 'ps') {
-            $mutation = BotRadarWrite::run(fn () => $this->radars->setActive($user, $radar, false));
-
-            return ['ask' => $mutation->changed && $this->policy->shouldAsk($user, FoundTrigger::Pause->value)];
+        if ($op === 'ps' || $op === 'on') {
+            $active = $op === 'on';
+            $mutation = BotRadarWrite::run(fn () => $this->radars->setActive($user, $radar, $active));
+            $event = $mutation->changed ? ($active ? 'bot_radar_resumed' : 'bot_radar_paused') : null;
+            $saved = $mutation->radar;
+            $memo = $active
+                ? ['numbers' => $mutation->changed ? $mutation->starter->numbers : []]
+                : ['ask' => $mutation->changed && $this->policy->shouldAsk($user, FoundTrigger::Pause->value)];
+        } else {
+            $saved = BotRadarWrite::run(fn () => $this->radars->setMode($user, $radar, $op === 'dg' ? RadarMode::Digest : RadarMode::Instant));
+            $event = $saved->wasChanged('mode') ? 'bot_radar_updated' : null;
+            $memo = [];
         }
 
-        if ($op === 'on') {
-            $mutation = BotRadarWrite::run(fn () => $this->radars->setActive($user, $radar, true));
-
-            return ['numbers' => $mutation->changed ? $mutation->starter->numbers : []];
+        if ($event !== null) {
+            app(BotEvents::class)->radar($user, $event, $saved, 'subs');
         }
 
-        BotRadarWrite::run(fn () => $this->radars->setMode($user, $radar, $op === 'dg' ? RadarMode::Digest : RadarMode::Instant));
-
-        return [];
+        return $memo;
     }
 
     /**

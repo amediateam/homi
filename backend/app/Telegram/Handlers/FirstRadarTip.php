@@ -9,6 +9,7 @@ use App\Services\Identity\SettingsService;
 use App\Services\Radar\RadarService;
 use App\Services\Radar\RadarWriteLimit;
 use App\Support\Telegram\BotRadarWrite;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Rendering\BotText;
@@ -53,9 +54,13 @@ final readonly class FirstRadarTip implements CallbackHandler
         }
 
         try {
-            BotRadarWrite::run(fn () => $this->radars->setMode($ctx->user, $radar, $answer === 'dg' ? RadarMode::Digest : RadarMode::Instant));
+            $saved = BotRadarWrite::run(fn () => $this->radars->setMode($ctx->user, $radar, $answer === 'dg' ? RadarMode::Digest : RadarMode::Instant));
         } catch (RadarsDisabled) {
             return [new Toast(BotText::plain('radar.soon', [], $ctx->locale))];
+        }
+
+        if ($saved->wasChanged('mode')) {
+            app(BotEvents::class)->radar($ctx->user, 'bot_radar_updated', $saved, 'tip');
         }
 
         $times = FirstRadarTipMessage::times(SendStarterList::digestHours($ctx->user, $this->settings));

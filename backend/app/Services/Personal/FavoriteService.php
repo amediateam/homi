@@ -22,7 +22,15 @@ final readonly class FavoriteService
     /** Saves the listing; a repeat changes nothing. Answers the state, `true`. */
     public function set(User $user, ListingPointer $pointer): bool
     {
-        Favorite::query()->insertOrIgnore([
+        $this->add($user, $pointer);
+
+        return true;
+    }
+
+    /** Saves the listing and reports whether a favourite was inserted. */
+    public function add(User $user, ListingPointer $pointer): bool
+    {
+        $inserted = Favorite::query()->insertOrIgnore([
             'user_id' => $user->id,
             'listing_number' => $pointer->number,
             'source_channel' => $pointer->channel,
@@ -31,7 +39,7 @@ final readonly class FavoriteService
         ]);
         $this->resolver->backfill($pointer);
 
-        return true;
+        return $inserted > 0;
     }
 
     /**
@@ -42,9 +50,15 @@ final readonly class FavoriteService
      */
     public function unset(User $user, int $number): bool
     {
-        $user->favorites()->whereIn('listing_number', $this->resolver->numbersOf($number, null, $user->favorites()->toBase()))->delete();
+        $this->remove($user, $number);
 
         return false;
+    }
+
+    /** Removes the listing and reports whether a favourite was deleted. */
+    public function remove(User $user, int $number): bool
+    {
+        return $user->favorites()->whereIn('listing_number', $this->resolver->numbersOf($number, null, $user->favorites()->toBase()))->delete() > 0;
     }
 
     /**

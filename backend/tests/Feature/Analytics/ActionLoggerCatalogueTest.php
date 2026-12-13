@@ -28,13 +28,20 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
 });
 
-it('holds every name of WP-11 and WP-65 and the server-only contact_disclosed and no_access, nothing else', function (): void {
+it('holds every client and server-only name in the action log catalogue', function (): void {
     $names = array_keys(config('analytics.events'));
     $client = array_values(array_diff($names, config('analytics.server_only')));
 
     expect($client)->toHaveCount(23)
         ->and($client)->toEqualCanonicalizing(CATALOGUE_CLIENT_NAMES)
-        ->and(config('analytics.server_only'))->toBe(['contact_disclosed', 'no_access'])
+        ->and(config('analytics.server_only'))->toBe([
+            'contact_disclosed', 'no_access',
+            'bot_started', 'bot_command', 'bot_callback', 'bot_radar_created', 'bot_radar_updated',
+            'bot_radar_deleted', 'bot_radar_paused', 'bot_radar_resumed', 'bot_card_opened',
+            'bot_card_action', 'bot_alert_sent', 'bot_alert_blocked', 'bot_language_switched',
+            'bot_owner_verified', 'bot_owner_removed', 'bot_found_answered', 'bot_text_parsed',
+            'bot_request_answered',
+        ])
         ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']])
         ->and(config('analytics.events.no_access'))->toBe([
             'action' => ['type' => 'enum', 'values' => ['shown', 'to_bot', 'back', 'post', 'support']],
