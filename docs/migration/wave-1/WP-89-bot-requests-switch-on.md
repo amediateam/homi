@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1–8) in its PR; part B next. Production track: approve `bot_notices` at deploy |
+| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B next. Production track: approve `bot_notices` at deploy |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
