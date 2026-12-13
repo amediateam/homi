@@ -46,7 +46,7 @@ final class BotUserState
     /** The classes of `UpdateLimits` counted per user. */
     public const array LIMIT_CLASSES = ['all', 'free_text', 'voice', 'interactive'];
 
-    /** Covers the queued erasure's three attempts and their backoffs. */
+    /** Expiry of a running erasure claim. */
     public const int ERASURE_SECONDS = 300;
 
     /** How far back the chat's ledger is read: the longest life of a key that needs a message id (one hour). */
@@ -116,7 +116,7 @@ final class BotUserState
         RateLimiter::clear('bot:handoff:minute:'.$userId);
         RateLimiter::clear('bot:handoff:day:'.$userId);
         Cache::forget('bot:wz:tip:'.$userId);
-        Cache::forget(self::erasureKey($userId));
+        Cache::lock(self::erasureKey($userId))->forceRelease();
         Cache::lock('bot:fp:lock:'.$userId)->forceRelease();
 
         foreach ($collected['messages'] as $message) {
@@ -143,9 +143,16 @@ final class BotUserState
         Cache::forget("bot:wz:saving:{$userId}:{$sid}");
     }
 
-    public static function startErasure(int $userId): bool
+    public static function startErasure(int $userId): ?string
     {
-        return Cache::add(self::erasureKey($userId), true, self::ERASURE_SECONDS);
+        $lock = Cache::lock(self::erasureKey($userId), self::ERASURE_SECONDS);
+
+        return $lock->get() ? $lock->owner() : null;
+    }
+
+    public static function releaseErasure(int $userId, string $token): void
+    {
+        Cache::restoreLock(self::erasureKey($userId), $token)->release();
     }
 
     private static function erasureKey(int $userId): string

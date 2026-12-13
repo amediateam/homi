@@ -17,10 +17,9 @@ final class TakedownMarks
         sort($numbers);
         $now = now();
 
-        ListingMark::query()->upsert(
+        ListingMark::query()->insertOrIgnore(
             array_map(static fn (int $number): array => ['listing_number' => $number, 'taken_down_at' => $now, 'created_at' => $now], $numbers),
-            ['listing_number'],
-            ['taken_down_at'],
         );
+        ListingMark::query()->whereKey($numbers)->whereNull('taken_down_at')->update(['taken_down_at' => $now]);
     }
 }

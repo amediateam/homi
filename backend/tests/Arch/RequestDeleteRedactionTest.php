@@ -2,6 +2,42 @@
 
 use Symfony\Component\Finder\Finder;
 
+/** @return list<string> function scopes, with nested functions represented by placeholders in their parent */
+function requestDeleteScopes(string $source): array
+{
+    $scopes = [];
+    $parents = [];
+    $body = '';
+    $depth = 0;
+    $functionDepth = null;
+
+    foreach (PhpToken::tokenize($source) as $token) {
+        if ($token->is(T_FUNCTION)) {
+            $parents[] = [$body.' closure ', $functionDepth];
+            $body = '';
+            $functionDepth = $depth;
+
+            continue;
+        }
+
+        $body .= $token->text;
+        if ($token->is(['{', T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES])) {
+            $depth++;
+        } elseif ($token->is('}')) {
+            $depth--;
+        }
+
+        if ($depth === $functionDepth && $token->is(['}', ';'])) {
+            $scopes[] = $body;
+            [$body, $functionDepth] = array_pop($parents);
+        }
+    }
+
+    $scopes[] = $body;
+
+    return $scopes;
+}
+
 /** @return list<array{site: string, guarded: bool}> */
 function requestDeleteSites(string $source): array
 {
@@ -9,18 +45,20 @@ function requestDeleteSites(string $source): array
     $models = '(?:ContactRequest|OwnerListing|User)';
     $tables = '(?:contact_requests|owner_listings|users)';
     $tableName = $tables.'(?:\s+as\s+\w+)?';
-    $terminal = '(?:delete|deleteQuietly|deleteOrFail|forceDelete|truncate)';
+    $tableArgument = '(?:[\'"]'.$tableName.'[\'"]|\(\s*new\s+'.$models.'\s*(?:\(\s*\))?\s*\)\s*->\s*getTable\(\s*\))';
+    $terminal = '(?:delete|deleteQuietly|deleteOrFail|forceDelete|forceDeleteQuietly|truncate)';
     $relations = '(?:ownerListings|ownerListing|contactRequests|users|user|owner|seeker|listing)';
     $direct = [
         '/\b'.$models.'\s*::\s*(?:destroy|forceDestroy|'.$terminal.')\s*\(/i',
         '/\b'.$models.'\s*::[^;{}]*?->'.$terminal.'\s*\(/is',
-        '/(?:->|::)table\(\s*[\'"]'.$tableName.'[\'"]\s*\)[^;{}]*?->'.$terminal.'\s*\(/is',
+        '/(?:->|::)table\(\s*'.$tableArgument.'\s*\)[^;{}]*?->'.$terminal.'\s*\(/is',
         '/->'.$relations.'(?:\([^)]*\)[^;{}]*?)?->(?:each->)?'.$terminal.'\s*\(/is',
         '/(?:->|::)(?:delete|statement|unprepared|affectingStatement)\(\s*[\'"].*?\b'.$tables.'\b[^;]*?[\'"]/is',
+        '/(?:->|::)select\(\s*[\'"]\s*delete\s+from\s+"?'.$tables.'\b/is',
         '/DB::table\(\$table\)[^;{}]*?->'.$terminal.'\s*\(/is',
     ];
 
-    foreach (preg_split('/\bfunction\b/', $source) ?: [] as $body) {
+    foreach (requestDeleteScopes($source) as $body) {
         $offsets = [];
         foreach ($direct as $pattern) {
             preg_match_all($pattern, $body, $found, PREG_OFFSET_CAPTURE);
@@ -29,7 +67,7 @@ function requestDeleteSites(string $source): array
             }
         }
 
-        preg_match_all('/\$(\w+)\s*=\s*(?:(?:new\s+)?'.$models.'\b|DB::table\(\s*[\'"]'.$tableName.'[\'"]\s*\))|\b'.$models.'\s+\$(\w+)|foreach\s*\([^{}]*?\b'.$models.'::[^{}]*?\bas\s+\$(\w+)/is', $body, $matches);
+        preg_match_all('/\$(\w+)\s*=\s*(?:(?:new\s+)?'.$models.'\b|DB::table\(\s*'.$tableArgument.'\s*\))|\b'.$models.'\s+\$(\w+)|foreach\s*\([^{}]*?\b'.$models.'::[^{}]*?\bas\s+\$(\w+)/is', $body, $matches);
         $tracked = array_unique(array_filter([...$matches[1], ...$matches[2], ...$matches[3]]));
         foreach ($tracked as $variable) {
             preg_match_all('/foreach\s*\(\s*\$'.$variable.'\s+as\s+\$(\w+)/i', $body, $aliases);
@@ -37,7 +75,7 @@ function requestDeleteSites(string $source): array
         }
         foreach (array_unique($tracked) as $variable) {
             $receiver = '(?:\(clone\s+\$'.$variable.'\s*\)|\$'.$variable.')';
-            preg_match_all('/'.$receiver.'(?:->(?:newQuery|toBase|where\w*|orderBy\w*|get)\([^;{}]*?\))*(?:->each)?->'.$terminal.'\(\s*\)/is', $body, $found, PREG_OFFSET_CAPTURE);
+            preg_match_all('/'.$receiver.'(?:->(?:newQuery|toBase|where\w*|orderBy\w*|get|limit)\([^;{}]*?\))*(?:->each)?->'.$terminal.'\s*\(/is', $body, $found, PREG_OFFSET_CAPTURE);
             foreach ($found[0] as [$site, $offset]) {
                 $offsets[$offset] = $site;
             }
@@ -84,6 +122,13 @@ it('finds direct, model, builder, relationship and raw SQL deletes', function (s
     'DB::affectingStatement("DELETE FROM contact_requests WHERE id = ?", [$id])',
     'DB::table("contact_requests as r")->where("r.id", $id)->delete()',
     '$q = DB::table("contact_requests AS r"); $q->delete()',
+    '$q = ContactRequest::query(); $q->delete($id)',
+    '$q = ContactRequest::query(); $q->limit(1)->delete()',
+    '$q = ContactRequest::query(); $q->where(function ($builder) use ($id) { $builder->whereKey($id); })->delete()',
+    '$user->forceDeleteQuietly()',
+    'DB::select("DELETE FROM contact_requests WHERE id = ?", [$id])',
+    'DB::table((new ContactRequest)->getTable())->delete()',
+    '$q = DB::table((new ContactRequest)->getTable()); $q->delete()',
 ]);
 
 it('calls the owner notice redactor before deletes of contact requests, owner listings and users', function (): void {

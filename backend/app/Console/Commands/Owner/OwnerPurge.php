@@ -33,6 +33,12 @@ class OwnerPurge extends Command
         $counts = $retention->run();
         $this->components->info(sprintf('%d owner listings purged, %d stale drafts deleted, %d deny-list entries deleted.', $counts['purged'], $counts['drafts'], $counts['denials']));
 
+        if ($counts['failed'] > 0) {
+            $this->components->error(trans_choice('{1} :count listing failed retention.|[2,*] :count listings failed retention.', $counts['failed']));
+
+            return self::FAILURE;
+        }
+
         return self::SUCCESS;
     }
 }

@@ -13,8 +13,10 @@ use App\Models\User;
 use App\Services\Owner\OwnerListingService;
 use App\Services\Owner\OwnerRetention;
 use App\Services\Privacy\ErasureService;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -263,6 +265,35 @@ function simulatedSqlFailure(string $state): PDOException
 
     return $failure;
 }
+
+it('returns a failure from owner:purge after retrying one listing and purging the rest', function (): void {
+    [$broken, $healthy] = collect([retentionGoneListing(), retentionGoneListing()])->sortBy('id')->values()->all();
+    $stale = OwnerListing::factory()->create(['updated_at' => now()->subYear()]);
+    $this->travel(91)->days();
+    Log::spy();
+
+    $attempts = 0;
+    DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use ($broken, &$attempts): void {
+        if (str_starts_with($sql, 'select * from "owner_listings"') && $bindings === [$broken->id]) {
+            $attempts++;
+            throw simulatedSqlFailure('40P01');
+        }
+    });
+    // Simulate the command owning its write transactions while RefreshDatabase keeps fixtures in a test transaction.
+    $database = Mockery::mock(DB::getFacadeRoot());
+    $database->shouldReceive('transactionLevel')->andReturn(0);
+    DB::swap($database);
+
+    $this->artisan('owner:purge')->expectsOutputToContain('1 listing failed')->assertFailed();
+
+    expect($attempts)->toBe(3)
+        ->and(OwnerListing::query()->whereKey($broken->id)->whereNull('purged_at')->exists())->toBeTrue()
+        ->and($healthy->refresh()->purged_at)->not->toBeNull()
+        ->and(OwnerListing::query()->whereKey($stale->id)->exists())->toBeFalse()
+        ->and(app(BotMetrics::class)->read('owner_retention_retries_total'))->toBe(['_' => 2]);
+    Log::shouldHaveReceived('warning')->twice()->with('owner.retention_transaction_retry', ['sqlstate' => '40P01']);
+    Log::shouldHaveReceived('error')->once()->with('owner.retention_listing_failed', ['subject_hash' => OwnerRetention::hashOf($broken->id), 'sqlstate' => '40P01']);
+});
 
 it('runs a purge or stale-draft transaction again after a deadlock or a serialization failure, at most three times', function (string $state): void {
     $attempts = 0;

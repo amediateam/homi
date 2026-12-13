@@ -410,17 +410,21 @@ when the viewer has no request or its status is `expired`. The URL uses `startap
 The row requires a Mini App link and a default card. An eligible viewer whose request is `given` sees the phone row.
 A native owner card keeps «Это риелтор» under `bot.dev010` (DEC-86).
 
-`EraseUserFromBot` runs on `default` with an encrypted payload and a five-minute uniqueness window per user. The first
-confirmation sets a five-minute claim and edits the message to `privacy.deleting`. A second confirmation during the
-claim answers `privacy.delete_running` («Удаление уже идёт») and leaves that message as it was. The user can keep using
-the bot and submit a new request after the claim expires if the queued request was lost.
+`EraseUserFromBot` runs on `default` with an encrypted payload and up to 290 seconds of uniqueness per user. The first
+confirmation acquires a 300-second cache lock, passes its owner token to the job and edits the message to
+`privacy.deleting`. If the edit delays dispatch, the uniqueness window can shorten so it expires before the claim.
+A second confirmation during the claim answers `privacy.delete_running` («Удаление уже идёт») and leaves that message
+as it was. The user can submit a new request when the claim expires if the job was lost.
 
 The job has three attempts, backoffs of 10 and 60 seconds, and a 55-second timeout. It erases through `ErasureService`,
 resets the chat’s commands and edits the confirmation to `privacy.deleted` in its original locale. A Telegram 429 on
-that edit releases the job for `retry_after` seconds. At terminal failure, a surviving user row counts
-`privacy_bot_erase_failed_total` and gets `privacy.delete_failed`. For an erased user the job still uses
-`privacy.deleted`. If Telegram ultimately refuses that edit, it counts `privacy_bot_notify_failed_total`.
-The logs carry the exception class only. Telescope excludes the job.
+that edit releases the job for `retry_after` seconds, capped at 120. Successful erasure clears the claim with the
+user's other bot state. At terminal failure, if the user still exists, the job releases the claim using its owner
+token so the user can retry immediately. A surviving user row or an unreadable database triggers
+`bot.privacy.erase_failed`, increments `privacy_bot_erase_failed_total` and shows `privacy.delete_failed`. With an
+unreadable database the claim expires on its own. For an erased user, the job still shows `privacy.deleted` and
+counts `privacy_bot_notify_failed_total` if Telegram ultimately refuses that edit. Failure logs carry exception
+classes only. Telescope excludes the job.
 
 **Outdated buttons.** `StaleCallbackHandler::replies(locale, removeKeyboard = true)` is the alert `bot.stale.alert`
 («Форма устарела — начните заново: /new», `show_alert`) and the removal of the pressed message's keyboard; it writes
@@ -567,9 +571,14 @@ leave the recheck stopped and raise it with the source. Each event edits the del
 
 Scheduled hourly with `onOneServer`. The sweep queues paced `EditCardWithdrawn` takedown edits for native rows in
 `sent`, `edited_withdrawn` or `edit_failed` whose takedown mark is between ten minutes and seven days old.
-Digest rows are excluded. The sweep recovers missed native fan-outs and retries incomplete edits such as a failed
-photo replacement. The `delivery.native_takedown_sweep` log records the number dispatched, and the
-`native_takedown_unedited` gauge counts eligible rows whose mark is more than an hour old at the start of the run.
+Digest rows are excluded. Each copy gets up to three sweep dispatches, tracked for eight days in
+`delivery:native-sweep:<copy id>`. Later purges, erasures and replays preserve the original takedown time. During a
+delivery pause the sweep logs `delivery.native_takedown_sweep_skipped` and exits before measuring or dispatching.
+
+The `delivery.native_takedown_sweep` log records the number dispatched. At the start of an active run,
+`native_takedown_unedited` counts eligible `sent` and `edited_withdrawn` copies whose takedown mark is more than an
+hour old. The informational `native_takedown_edit_failed` gauge counts eligible `edit_failed` copies across the
+full sweep window.
 
 ### `delivery:withdraw {number} --by= --reason= [--restore]`
 

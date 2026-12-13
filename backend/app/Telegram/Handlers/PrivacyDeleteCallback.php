@@ -77,7 +77,9 @@ final readonly class PrivacyDeleteCallback implements CallbackHandler
             return [new SilentAnswer, new EditMessage(end($messages), PrivacyCommand::deleteKeyboard($ctx->locale))];
         }
 
-        if (! BotUserState::startErasure($ctx->user->id)) {
+        $claimExpiresAt = now()->getTimestamp() + BotUserState::ERASURE_SECONDS;
+        $token = BotUserState::startErasure($ctx->user->id);
+        if ($token === null) {
             return [new Alert(BotText::plain('privacy.delete_running', [], $ctx->locale))];
         }
 
@@ -90,7 +92,7 @@ final readonly class PrivacyDeleteCallback implements CallbackHandler
         try {
             $this->responder->send($ctx, [new SilentAnswer, new EditMessage(BotText::get('privacy.deleting', [], $ctx->locale), InlineKeyboard::make())]);
         } finally {
-            EraseUserFromBot::dispatch($ctx->user->id, $ctx->chatId, $ctx->messageId, $ctx->locale);
+            EraseUserFromBot::dispatch($ctx->user->id, $ctx->chatId, $ctx->messageId, $ctx->locale, $token, $claimExpiresAt);
         }
 
         return [];

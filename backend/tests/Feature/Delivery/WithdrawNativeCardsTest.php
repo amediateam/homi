@@ -6,20 +6,25 @@ use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
 use App\Events\Listings\ListingWithdrawn;
 use App\Events\Personal\VoteThresholdCrossed;
+use App\Jobs\Delivery\EditCardWithdrawn;
 use App\Jobs\Delivery\RepeatTakedownFanOut;
 use App\Jobs\Owner\WritePublicPhotos;
 use App\Models\BotListingMessage;
 use App\Models\ListingMark;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Delivery\DeliveryPause;
 use App\Services\Listings\ListingNumber;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Owner\OwnerModeration;
 use App\Services\Owner\OwnerRetention;
 use App\Services\Owner\OwnerStatuses;
 use App\Services\Privacy\ErasureService;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Assets\PhotoRegistry;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\Telegram\FakeBotApi;
@@ -127,6 +132,7 @@ it('sweeps lost native takedowns and retries unfinished card edits within the ma
     $digest = BotListingMessage::factory()->create(['listing_number' => $number, 'origin' => CardOrigin::Digest]);
     ListingMark::factory()->create(['listing_number' => $number + 3, 'taken_down_at' => now()->subMinutes(30)]);
     $recent = BotListingMessage::factory()->for(User::factory()->telegram())->create(['listing_number' => $number + 3]);
+    $recentFailed = BotListingMessage::factory()->for(User::factory()->telegram())->create(['listing_number' => $number + 3, 'state' => CardMessageState::EditFailed]);
     $outsideWindow = [];
     foreach ([
         ListingNumber::floor() - 1 => now()->subHours(2),
@@ -137,9 +143,9 @@ it('sweeps lost native takedowns and retries unfinished card edits within the ma
         $outsideWindow[] = BotListingMessage::factory()->create(['listing_number' => $skippedNumber]);
     }
 
-    $this->artisan('delivery:sweep-native-takedowns')->expectsOutput('4')->assertSuccessful();
+    $this->artisan('delivery:sweep-native-takedowns')->expectsOutput('5')->assertSuccessful();
 
-    foreach ([$copy, $failed, $sourceEdit, $recent] as $card) {
+    foreach ([$copy, $failed, $sourceEdit, $recent, $recentFailed] as $card) {
         expect($card->refresh()->state)->toBe(CardMessageState::EditedTakedown);
         $this->api->assertSent('editMessageMedia', fn (array $params): bool => $params['message_id'] === $card->message_id
             && $params['media']['media'] === 'native-test-placeholder');
@@ -147,5 +153,52 @@ it('sweeps lost native takedowns and retries unfinished card edits within the ma
     foreach ([$digest, ...$outsideWindow] as $skipped) {
         expect($skipped->refresh()->state)->toBe(CardMessageState::Sent);
     }
-    expect(app(BotMetrics::class)->read('native_takedown_unedited'))->toBe(['_' => 3]);
+    expect(app(BotMetrics::class)->read('native_takedown_unedited'))->toBe(['_' => 2])
+        ->and(app(BotMetrics::class)->read('native_takedown_edit_failed'))->toBe(['_' => 2]);
+});
+
+it('skips the native sweep while delivery is paused and limits each copy to three dispatches', function (): void {
+    Queue::fake([EditCardWithdrawn::class]);
+    Log::spy();
+    $number = ListingNumber::floor();
+    ListingMark::factory()->create(['listing_number' => $number, 'taken_down_at' => now()->subHours(2)]);
+    $first = BotListingMessage::factory()->create(['listing_number' => $number]);
+    $pause = app(DeliveryPause::class);
+    $pause->on();
+
+    $this->artisan('delivery:sweep-native-takedowns')->assertSuccessful();
+
+    Queue::assertNothingPushed();
+    Log::shouldHaveReceived('info')->once()->with('delivery.native_takedown_sweep_skipped', ['reason' => 'paused']);
+    expect(Cache::has('delivery:native-sweep:'.$first->id))->toBeFalse()
+        ->and(app(BotMetrics::class)->read('native_takedown_unedited'))->toBe([]);
+    $pause->off();
+
+    for ($run = 1; $run <= 3; $run++) {
+        $this->artisan('delivery:sweep-native-takedowns')->expectsOutput('1')->assertSuccessful();
+        Queue::assertPushedTimes(EditCardWithdrawn::class, $run);
+        $this->travel(1)->hour();
+    }
+
+    $second = BotListingMessage::factory()->create(['listing_number' => $number]);
+    $this->artisan('delivery:sweep-native-takedowns')->expectsOutput('1')->assertSuccessful();
+
+    expect(Queue::pushed(EditCardWithdrawn::class)->pluck('copyId')->all())->toBe([$first->id, $first->id, $first->id, $second->id]);
+    $this->travel(8)->days();
+    expect(Cache::has('delivery:native-sweep:'.$first->id))->toBeFalse();
+});
+
+it('keeps the original takedown time and preserves an existing rented mark', function (): void {
+    $number = ListingNumber::floor();
+    $rentedAt = now()->subDay()->startOfSecond();
+    ListingMark::factory()->create(['listing_number' => $number, 'taken_down_at' => null, 'rented_at' => $rentedAt]);
+    $first = now()->startOfSecond();
+
+    TakedownMarks::mark([$number, $number + 1]);
+    $this->travel(8)->days();
+    TakedownMarks::mark([$number, $number + 1]);
+
+    expect(ListingMark::query()->findOrFail($number)->rented_at?->equalTo($rentedAt))->toBeTrue()
+        ->and(ListingMark::query()->findOrFail($number)->taken_down_at?->equalTo($first))->toBeTrue()
+        ->and(ListingMark::query()->findOrFail($number + 1)->taken_down_at?->equalTo($first))->toBeTrue();
 });

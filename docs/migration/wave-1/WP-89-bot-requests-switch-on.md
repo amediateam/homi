@@ -1215,6 +1215,7 @@ Each applied alone, the named tests run, the file restored.
 2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
    `privacy.delete_running` in ru, uz and en.
 3. Part B2 (steps 11 and 12), decided before its build.
+4. R30 F8: decide the operator's native-takedown restore path with WP-70's contest channel.
 
 ## Handoff
 
@@ -1730,3 +1731,77 @@ The Laravel checks used an isolated configuration built from `phpunit.xml` and t
 - `make test-pgsql`: not run. PostgreSQL is unavailable in the sandbox.
 - `make ci-backend`: not run. Its npm configuration and the Git metadata required for the OpenAPI drift check
   are inaccessible in the sandbox.
+
+### Part B1, second fix round (Codex)
+
+Implemented R23–R29 and added the regression tests before changing the implementation. R30's restore path is in
+“Waiting” for WP-70, and F10 remains accepted.
+
+#### Changed
+
+- `backend/app/Services/Telegram/BotUserState.php`, `backend/app/Telegram/Handlers/PrivacyDeleteCallback.php` and
+  `backend/app/Jobs/Privacy/EraseUserFromBot.php` carry the cache lock's owner through the encrypted job, release it
+  on a confirmed failure and report failure when the database verdict is unavailable. Final-edit waits are capped.
+- `backend/app/Console/Commands/Delivery/SweepNativeTakedowns.php` respects the delivery pause, caps dispatches per
+  copy and adds the informational gauge. `backend/app/Services/Listings/TakedownMarks.php` preserves the first mark.
+- `backend/app/Services/Owner/OwnerRetention.php` and `backend/app/Console/Commands/Owner/OwnerPurge.php` count and
+  log retries, continue past a listing failure and return a non-zero command status when a listing failed.
+- `backend/tests/Feature/Bot/PrivacyDeleteTest.php`, `backend/tests/Unit/EraseUserFromBotTest.php`,
+  `backend/tests/Feature/Delivery/WithdrawNativeCardsTest.php` and `backend/tests/Feature/Owner/RetentionTest.php`
+  cover the erasure, timing, sweep, mark and retention changes. `backend/tests/Arch/RequestDeleteRedactionTest.php`
+  adds the R29 probes and preserves function boundaries when inspecting a query with a closure argument.
+- `docs/infrastructure/telegram-webhook.md` documents the erasure job, sweep and gauges. This handoff records
+  the implementation and checks.
+
+#### Implementation details
+
+- R25 uses 290 seconds as the maximum uniqueness window. If the Telegram acknowledgement consumes the ten-second
+  margin, the job shortens its window to keep the unique lock from outliving the running mark.
+- R26 reserves a sweep attempt in the cache before dispatch, so overlapping sweeps share the same budget.
+  `native_takedown_edit_failed` covers the full eligible window, while the actionable gauge uses the one-hour cutoff.
+- The other R23–R29 behaviors follow the decisions as written. Git metadata was inaccessible, so the branch and
+  starting commit could not be verified locally.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` — not run as
+  written. The checkout configuration can load the protected dotenv file, and two test suites write directly to
+  protected checkout storage. With an isolated SQLite configuration from `phpunit.xml`, temporary Laravel storage
+  and `--exclude-group=pgsql --exclude-filter='PrivateMediaAccessTest|StickerRegistryTest'`, it exited 0:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9414,"passed":9382,"assertions":89639,"duration_ms":126458,"skipped":32}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` — not run as written. The parallel runner needs a loopback
+  listener, which the sandbox blocks. With the isolated configuration and `--debug --no-progress`, it exited 0:
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --test` exited 0:
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- `vendor/bin/pest --compact tests/Unit/EraseUserFromBotTest.php tests/Arch/RequestDeleteRedactionTest.php tests/Feature/Bot/PrivacyDeleteTest.php tests/Feature/Delivery/WithdrawNativeCardsTest.php tests/Feature/Owner/RetentionTest.php`
+  with the isolated configuration exited 0:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":97,"passed":97,"assertions":1219,"duration_ms":3808}
+  ```
+
+- Before implementation, `vendor/bin/pest --compact tests/Unit/EraseUserFromBotTest.php tests/Arch/RequestDeleteRedactionTest.php`
+  exited 1 with 26 passed and 8 expected failures. The added slow-acknowledgement unit case also failed before its
+  fix, with `Failed asserting that 290 is identical to 284.`
+- The initial isolated Pest and serial PHPStan runs were red because the temporary configuration omitted the
+  application service providers. Pest exited 2 with 36 passed, 6 failures and 54 errors, including unresolved
+  `BotMetrics`. PHPStan exited 1 with one `RadarPreviews::shared()` argument type error. Both passed after the
+  isolated configuration included the normal providers.
+- Pint passed on each edited PHP batch. `vendor/bin/pint --dirty --format agent` exited 1 with
+  `The [--dirty] option is only available when using Git.` `git status --short` exited 128 because the worktree's
+  Git metadata is inaccessible.
+- `make test-pgsql` — not run. PostgreSQL is unavailable in the sandbox.
+- `make ci-backend` — not run. The npm configuration and Git metadata it needs are inaccessible.

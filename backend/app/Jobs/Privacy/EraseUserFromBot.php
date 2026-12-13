@@ -19,6 +19,7 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -33,15 +34,21 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
 
     public int $timeout = 55;
 
-    /** Lets another confirmation queue an erasure after a lost job. */
-    public int $uniqueFor = BotUserState::ERASURE_SECONDS;
+    /** Expires before the running mark. */
+    public int $uniqueFor = 290;
 
     public function __construct(
         public readonly int $userId,
         #[\SensitiveParameter] private readonly int $chatId,
         private readonly int $messageId,
         private readonly string $locale,
+        #[\SensitiveParameter] private readonly ?string $erasureToken = null,
+        ?int $claimExpiresAt = null,
     ) {
+        if ($claimExpiresAt !== null) {
+            $this->uniqueFor = min($this->uniqueFor, max(1, $claimExpiresAt - Carbon::now()->getTimestamp() - 1));
+        }
+
         $this->onQueue('default')->afterCommit();
     }
 
@@ -67,7 +74,7 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
         try {
             $this->edit(new TelegramBot($bot->client()->withoutRetries()), 'privacy.deleted');
         } catch (TooManyRequests $failure) {
-            $this->release($failure->retryAfter());
+            $this->release(min(120, $failure->retryAfter()));
         } catch (MessageCantBeEdited|MessageNotFound|ChatUnreachable $failure) {
             $this->notificationFailed($failure);
         }
@@ -75,8 +82,17 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
 
     public function failed(?Throwable $failure): void
     {
-        $erased = ! User::query()->whereKey($this->userId)->exists();
+        try {
+            $exists = User::query()->whereKey($this->userId)->exists();
+        } catch (Throwable) {
+            $exists = null;
+        }
 
+        if ($exists === true && isset($this->erasureToken)) {
+            BotUserState::releaseErasure($this->userId, $this->erasureToken);
+        }
+
+        $erased = $exists === false;
         if (! $erased) {
             Log::warning('bot.privacy.erase_failed', ['class' => $failure === null ? null : $failure::class]);
             app(BotMetrics::class)->increment('privacy_bot_erase_failed_total');

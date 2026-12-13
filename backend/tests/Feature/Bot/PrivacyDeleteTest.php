@@ -14,6 +14,7 @@ use App\Models\Radar;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Privacy\ErasureService;
+use App\Services\Telegram\BotUserState;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\PhoneHmac;
 use App\Telegram\Client\TelegramException;
@@ -24,11 +25,13 @@ use App\Telegram\Rendering\PrivacyText;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Queue\CallQueuedHandler;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
@@ -615,6 +618,69 @@ it('leaves a second confirmed request at its original message while the first wa
         ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current()?->messageId)->toBe($second);
 });
 
+it('queues another privacy erasure immediately after a terminal failure', function (): void {
+    Queue::fake([EraseUserFromBot::class]);
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+    $job = Queue::pushed(EraseUserFromBot::class)->sole();
+    app(CallQueuedHandler::class)->failed(['command' => serialize($job)], new RuntimeException('Simulated erasure failure'), 'privacy-test');
+
+    $second = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $second))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $second))->assertOk();
+
+    Queue::assertPushedTimes(EraseUserFromBot::class, 2);
+    $this->api->assertSent('editMessageText', ['text' => BotText::get('privacy.deleting'), 'message_id' => $second]);
+});
+
+it('keeps the newer running mark when an older job fails late', function (): void {
+    Queue::fake([EraseUserFromBot::class]);
+    $request = function (): int {
+        $policy = privacyPolicy($this->factory, $this->api);
+        $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+        $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+
+        return $policy;
+    };
+    $request();
+    $old = Queue::pushed(EraseUserFromBot::class)->sole();
+    $this->travel(301)->seconds();
+    $request();
+    Queue::assertPushedTimes(EraseUserFromBot::class, 2);
+
+    $old->failed(new RuntimeException('Simulated late erasure failure'));
+    $request();
+
+    Queue::assertPushedTimes(EraseUserFromBot::class, 2);
+    [$last] = array_slice($this->api->calls(), -1);
+    expect($last[0])->toBe('answerCallbackQuery')
+        ->and($last[1])->toMatchArray(['text' => BotText::plain('privacy.delete_running'), 'show_alert' => true]);
+});
+
+it('reports an unconfirmed erasure when reading the user row throws', function (): void {
+    Queue::fake([EraseUserFromBot::class]);
+    $policy = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $policy))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $policy))->assertOk();
+    $job = Queue::pushed(EraseUserFromBot::class)->sole();
+    Log::spy();
+    DB::connection()->beforeExecuting(static function (string $sql): void {
+        if (str_contains($sql, 'select exists') && str_contains($sql, '"users"')) {
+            throw new RuntimeException('Simulated unreadable database');
+        }
+    });
+
+    $from = count($this->api->calls());
+    $job->failed(new LogicException('Simulated erasure failure'));
+
+    Log::shouldHaveReceived('warning')->once()->with('bot.privacy.erase_failed', ['class' => LogicException::class]);
+    expect(app(BotMetrics::class)->read('privacy_bot_erase_failed_total'))->toBe(['_' => 1])
+        ->and(BotUserState::startErasure(ErasureFixtures::USER_ID))->toBeNull();
+    $this->api->assertSent('editMessageText', ['text' => BotText::get('privacy.delete_failed'), 'message_id' => $policy]);
+    expect(array_column(privacyCallsFrom($this->api, $from), 0))->toBe(['editMessageText']);
+});
+
 it('keeps the successful erasure verdict when every Telegram edit fails', function (array|string $answer, ?int $delay): void {
     config(['telegram.http.retries' => 0]);
     Queue::fake();
@@ -644,6 +710,7 @@ it('keeps the successful erasure verdict when every Telegram edit fails', functi
         ->and(app(BotMetrics::class)->read('privacy_bot_notify_failed_total'))->toBe(['_' => 1]);
 })->with([
     'rate limited' => [FakeBotApi::tooManyRequests(45), 45],
+    'rate limited above the cap' => [FakeBotApi::tooManyRequests(900), 120],
     'server error' => [FakeBotApi::serverError(), null],
     'transport error' => [FakeBotApi::connectionFailure(), null],
 ]);
