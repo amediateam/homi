@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1, 3–7) in its PR; part B (steps 8–12, the Mini App link reader, `card_style`, the native card sample) next |
+| Status | IN PROGRESS: part A merged (#215); part B (steps 8–12, the native card sample, the Mini App link reader; `rich` moved to WP-66 by B1) in its branch |
 | Depends on | WP-53, WP-46 |
 | Size | about 3 000 changed lines, L, plus about 150 for the launch link `?radar=<id>` in the Mini App (DEC-61, added by the intake of `index-CIa0Ldj2.js`). If it grows: two PRs. Part A = steps 1–7 (pacer, the sender for cards and digests, the changes in the outbox job). Part B = steps 8–12 (withdrawn edits, recheck, broadcasts). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-062, BOT-081 … BOT-084), §5, §4.2 (TXT-BOT-047, TXT-BOT-086 … TXT-BOT-088), §8 (BR-BOT-007, BR-BOT-073 … BR-BOT-080, BR-BOT-092, BR-BOT-100, BR-BOT-101); `11b` §2.3 row 9; `16` (SEC-REQ-029, SEC-REQ-040, SEC-REQ-046, SEC-REQ-047); `25` §5 row "Matching and delivery planning", §14 item 5; task files KV-TG-050 … KV-TG-055; the specification of WP-46 ("Outbox — the seam for the bot") |
@@ -725,6 +725,95 @@ as a tunable rate. F9 fixes it at 1 and clamps the global rate to 1–28.
 - The `digest.*` texts are drafts in ru, uz and en: the header «📬 Подборка: N», the morning header and «И ещё N — в
   приложении».
 - A slot with more than 50 items leaves as more than one digest (F1).
+
+## Part B: decided by the lead before the build (2026-12-13)
+
+A Codex research run read the code as built (part A merged as #215). The decisions below bind part B and replace any
+earlier line of this specification that says otherwise; they close A12.
+
+- **B0. Shape.** Part B is one branch and one PR, built in four runs with a commit after each: (1) withdrawn
+  listings, the digest snapshot and the takedown (steps 8–10); (2) broadcasts (step 11); (3) the native card sample;
+  (4) the Mini App's reader of `?radar=`. Step 12's documentation goes with run 4. Migrations, all additive:
+  `listing_marks.taken_down_at`, `bot_digest_snapshots`, `broadcasts`, `broadcast_recipients`.
+- **B1. `rich` moves to WP-66.** The Bot API has no message that carries swipeable photos and an inline keyboard
+  except `sendPaidMedia` (paid), and `sendRichMessage` (Bot API 10.3, 2026-08-24) is new enough that Q-BOT-046
+  (version floor, what an older client receives) cannot be answered from here. A guessed layout would change the
+  one-message-per-copy log that every edit of this package relies on. So part B does not touch `card_style`: every
+  card stays `classic`, including the sample. WP-66 «Rich card style» (new, Wave 1, after WP-57) builds `rich` once
+  Q-BOT-046 is answered; DEC-57 (both styles in Wave 1) stands.
+- **B2. A withdrawal needs a positive signal.** `RecheckDeliveredListings` raises `ListingWithdrawn($n, 'source')`
+  only when, in a batch that `ListingSource::previews()` answered without an exception:
+  - the number's preview is present and its `statusText` is not null; or
+  - the number is absent and `listing_refs.gone_at` is set for it (the legacy driver's confirmed 404).
+  Nothing else is a withdrawal: an absent number without `gone_at`, a merged number (`merged_into` set — the listing
+  lives on under another number), a batch that throws, an open legacy breaker (the run ends), stubs forbidden.
+  Native numbers (`ListingNumber::isNative()`) are never rechecked: their status changes reach this package only
+  through WP-89's bridge, which skips a pause. A run raises at most `delivery.recheck_max_withdrawals` (200) events;
+  at the cap it stops, logs a warning with the count, and the next run continues.
+- **B3. Card states.** `CardMessageState` gains `edited_withdrawn`, `edited_takedown`, `edit_failed` and
+  `withdraw_pending` (a digest row waiting for its re-render). Every reader of the state stays correct: `radar:prune`
+  deletes old `failed` rows only, as before. `card.withdrawn` becomes «🚫 Объявление снято» in ru (and the
+  catalogue's uz/en with the same emoji); new keys `card.withdrawn_toast` and `digest.row_withdrawn` in ru/uz/en.
+- **B4. Fan-out and card edits.** `FanOutWithdrawnEdits` takes the number's copy rows in chunks of 500 and dispatches
+  one `EditCardWithdrawn` (a `PacedTelegramJob`, internal user id from the row) per card row; for cause `source` it
+  takes `sent` rows; for cause `takedown` it takes `sent` and `edited_withdrawn` rows, so a caption already edited for
+  the source is upgraded to the placeholder. It deletes the number's unsent outbox rows of WP-46. Outcomes:
+  `MessageNotModified` → done; `MessageCantBeEdited` / `MessageNotFound` → `edit_failed`, no retry;
+  `ChatUnreachable` → the WP-52 event; an ambiguous outcome is retried by the middleware (an edit is repeatable).
+- **B5. Takedown photo.** A neutral placeholder JPEG (plain, no text) is committed as a Telegram photo asset
+  (`config('telegram.assets')`, kind `photo`); its `file_id` is cached per bot and name as the sticker registry does,
+  uploaded on a miss, re-uploaded once when Telegram refuses a cached id. `editMessageMedia` puts it in place with
+  the withdrawn caption and no keyboard: the original text, photo and any phone are gone (BR-BOT-092).
+- **B6. Digest snapshot.** New table `bot_digest_snapshots` (`id`; `user_id` FK cascade; `chat_id`; `message_id`;
+  `locale`; `body` json: header, rows `[{number, html}]` in shown order, footer, keyboard with each number button
+  tagged by its listing number; timestamps; unique `chat_id` + `message_id`). Part A's `sendDigest` writes it in the
+  same transaction as the copy rows. A digest withdrawal sets the row `withdraw_pending` and dispatches
+  `EditDigestWithdrawn(chatId, messageId)`, `ShouldBeUniqueUntilProcessing` on that pair, delayed 60 s; the job
+  re-renders the whole message from the snapshot and the current row states (`withdraw_pending`, `edited_withdrawn`
+  and `edited_takedown` rows become `<n>. digest.row_withdrawn`, their number buttons are removed), edits once, and
+  then moves its `withdraw_pending` rows to `edited_withdrawn` (or `edit_failed`). Racing withdrawals cannot lose a
+  row. A digest without a snapshot (sent before part B) gets no Telegram call: its rows become `edit_failed`.
+  Registries: erasure `delete` by `user_id`; retention the same rule and window as `bot_listing_messages`.
+- **B7. The press on a dead copy.** `CardCallback` looks up the pressed message's copy row before the source lookup:
+  `edit_failed`, `edited_withdrawn` or `edited_takedown` → toast `card.withdrawn_toast`, the keyboard removed
+  (`editMessageReplyMarkup`), nothing else runs. WP-53's other behaviour stays.
+- **B8. Takedown reach.** `delivery:withdraw {number} --cause=takedown --by=<operator>` sets
+  `listing_marks.taken_down_at` and raises the event; `--restore` clears the mark (edited cards stay edited). One
+  choke point: a `ListingSource` decorator in `SourceManager`, around `OwnerListingMerge`, that omits taken-down
+  numbers from `previews()` and answers not found for `details()`, `preview()`, the contact and the translation. The
+  overlay's `rentedByVotes()` returns taken-down numbers whatever the detector, for the lists, the map and matching.
+  One test per surface: feed, map, `GET /listings/{number}`, contact, translation, share, favourites and history,
+  radar matching, the bot's card by number and by deep link. Counts (`/listings/count`, `new`, `flow`) may still
+  count it until the source drops it: recorded, not fixed. WP-56's privacy text stays: support still forwards the
+  author's request to the source; the takedown is HOMI's own, faster part. `PrivacyPromisesTest` row 8 becomes a
+  real test.
+- **B9. Broadcasts are at most once.** `broadcast_recipients.status`: `pending`, `sending` (claimed), `sent`,
+  `blocked`, `failed`, `skipped`, `unknown`. One paced job per recipient (`SendBroadcastMessage`); it claims
+  `pending` → `sending` atomically, re-checks opt-out, reachability and the access gate (`skipped`), sends, records.
+  An ambiguous outcome is `unknown`, never re-sent; a row left in `sending` is never re-sent; `resume` touches
+  `pending` rows only. `SendBroadcastBatch` only dispatches: at most 100 recipient jobs, then itself again, delayed
+  by `ceil(100 / delivery.broadcast_rate)` seconds, while the broadcast is `running`.
+- **B10. Broadcasts leave room for radars.** Besides the global and per-chat slots, a broadcast send takes a slot of
+  its own share `delivery.broadcast_rate` (10 a second, clamped 1–20; config only, no env key), so radar cards keep
+  at least 15 a second of the global 25, and the queue holds at most about 100 broadcast jobs. No Horizon change.
+- **B11. Broadcast safety.** Texts pass a Telegram-HTML allow-list (`b`, `strong`, `i`, `em`, `u`, `s`, `code`,
+  `pre`, `blockquote`, `tg-spoiler`, `a` with an `href` that `Html::allowed()` accepts); anything else refuses the
+  draft with the reason (no silent stripping); each language at most 4 096 characters as Telegram counts.
+  `dry-run` prints the count and a one-time token (32 random bytes; only its hash stored; valid 30 minutes, one use);
+  `confirm` needs `--token`, `--i-understand`, and on `APP_ENV=production` `TELEGRAM_BROADCAST_ENABLED`; `start`
+  counts the audience again and prints both numbers. `--by=` names the operator (`created_by`). No log line or
+  metric carries a text. Registries: `broadcast_recipients` erasure `delete`; both tables retention `kept`.
+- **B12. Card sample.** `POST /settings/card-sample` becomes native; `NativeStubs` keeps its stub body, including the
+  scenario `card_sample_unsent`, so the stub runs and `CardSampleContractTest` stay as they are. The listing: page one
+  of the user's feed in the saved city with default filters, through the card source; the first of the first 20
+  with a photo, else the first; none → `sent: false`. The card is sent synchronously through `CardSender` on the paced
+  client with one reservation; a refusal of the pacer, a pause, an unreachable chat or an ambiguous outcome answer
+  `sent: false` at once (no waiting, no retry). The copy row has origin `sample` (new `CardOrigin` case). Limit
+  (Q-API-067 has no number): one per 30 seconds and 10 a day per user, `429` as other limits; recorded in Handoff.
+- **B13. Mini App.** `radarFeedHref` gains an option to leave `from=radar` out. The launch keeps `radar` from the
+  start through the gates; after the session and the gate are ready, and only when the launch names no listing and
+  radars are on, `fetchRadarList()` is read once; a hit replaces the address by the radar's feed, a miss or an error
+  changes nothing. Unit tests for parse, precedence, hit, miss, error, radars off; one Playwright spec on stubs.
 
 ## Handoff
 
