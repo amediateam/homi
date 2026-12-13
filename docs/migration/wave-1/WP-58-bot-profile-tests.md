@@ -795,7 +795,14 @@ from.
 ## As built (part A, 2026-12-13)
 
 Part A is steps 1–4 (L1), built by Codex: build `6fcbf12e`, fix round `b7f90595`. The lead fixed tests at the gate
-(`70309a7e`, `503ea6d6`).
+(`70309a7e`, `503ea6d6`). After a second security pass on the fix round (no High or Medium), the lead also changed
+these in `47bd33bb`:
+- `VoteRealtor` keeps its earlier reply to a vote; only the event is change-only.
+- A Pgsql case pins `FOR KEY SHARE`.
+- `PrivacyDeleteTest` sees the real flush.
+- `--by` is a short handle (`^[A-Za-z0-9._@-]{1,64}$`).
+- A sync that fails on its first write logs `telegram.profile.sync_failed` with the failed setting's name.
+- The string scan of the architecture test is case-insensitive and covers all four analytics names.
 
 **Profile**
 - `config/telegram_profile.php`; `App\Telegram\Profile\{BotProfile,BotProfileSync,ProfileChange}`.
@@ -830,9 +837,9 @@ Part A is steps 1–4 (L1), built by Codex: build `6fcbf12e`, fix round `b7f9059
 - `ActionLogTestDatabase::ignoreTestTransaction()` lets a test see the flush through `RefreshDatabase`'s
   transaction.
 
-**Lead's gate on `503ea6d6`**
-- Full suite: 9 705 tests, 9 550 passed, 155 skipped, 0 failed.
-- Pgsql alone: 123 of 123.
+**Lead's gate on `47bd33bb`**
+- Full suite: 9 712 tests, 9 556 passed, 156 skipped, 0 failed.
+- Pgsql alone: 124 of 124.
 - phpstan 0; Pint; `npm run check`.
 - Mutations M1–M15, each caught:
   - the erased-user guard;
@@ -849,6 +856,12 @@ Part A is steps 1–4 (L1), built by Codex: build `6fcbf12e`, fix round `b7f9059
   - the action set;
   - an extra stale row;
   - the owner-removal no-op.
+- After the re-review, three more:
+  - `FOR SHARE` in place of `FOR KEY SHARE`, caught by the new Pgsql case;
+  - the `sync_failed` line, caught;
+  - the `--by` pattern, caught.
+- One mutation survived: an unconditional `agent` emit in `VoteRealtor`. In practice it is equivalent, because a
+  vote that changes nothing is reached only when the card's own vote flag is stale, which a test cannot set up.
 
 **Production track**
 - Nothing at deploy: no migration, no queue, no cron.
