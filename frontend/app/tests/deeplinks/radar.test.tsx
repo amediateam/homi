@@ -2,19 +2,24 @@ import { fakeTelegram, syntheticInitData, type FakeTelegram } from "@homi/testin
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { GateUser } from "@/features/gates/resolveGate";
 import { parseLaunch } from "@/lib/deeplinks/parse";
 import { routes } from "@/lib/navigation/routes";
 import { EMPTY_REFERENCE } from "@/lib/reference/empty";
+import type { City } from "@/lib/reference/types";
+
+import { cityOf } from "../helpers/reference";
 
 const RADAR_ID = "01JD0000000000000000000001";
 const FILTERS = { city: "tashkent", rooms_min: 2 };
 const state = vi.hoisted(() => ({
   status: "ready",
+  me: null as GateUser | null,
   push: vi.fn(),
   replace: vi.fn((href: string) => window.history.replaceState(null, "", href)),
 }));
 
-vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status }) }));
+vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status, me: state.me }) }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace } }));
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
@@ -33,6 +38,7 @@ afterEach(() => {
   telegram?.uninstall();
   fetchMock.mockReset();
   state.status = "ready";
+  state.me = null;
   state.push.mockClear();
   state.replace.mockClear();
   window.history.replaceState(null, "", routes.feed());
@@ -44,14 +50,17 @@ async function mount({
   startParam,
   radarsEnabled = true,
   gateOpen = true,
-}: { address?: string; startParam?: string; radarsEnabled?: boolean | null; gateOpen?: boolean } = {}) {
+  cities = [],
+  ownerEnabled = false,
+}: { address?: string; startParam?: string; radarsEnabled?: boolean | null; gateOpen?: boolean; cities?: City[]; ownerEnabled?: boolean } = {}) {
   window.history.replaceState(null, "", address);
   telegram = fakeTelegram({ initData: syntheticInitData({}, { startParam }) });
   vi.resetModules();
   const launch = await import("@/lib/deeplinks/launch");
+  const { gateState } = await import("@/features/gates/gateState");
   const { setReference } = await import("@/lib/reference/useReference");
   const feedReference = (enabled: boolean | null) => setReference({
-    reference: enabled === null ? { loaded: false, data: EMPTY_REFERENCE } : { loaded: true, data: { ...EMPTY_REFERENCE, radars_enabled: enabled } },
+    reference: enabled === null ? { loaded: false, data: EMPTY_REFERENCE } : { loaded: true, data: { ...EMPTY_REFERENCE, radars_enabled: enabled, owner_enabled: ownerEnabled, cities } },
     cities: { loaded: false, data: [] },
   });
   if (radarsEnabled !== null) {
@@ -62,6 +71,7 @@ async function mount({
   const view = render(<LaunchRedirector />);
   return {
     feedReference,
+    gateState,
     openGate: () => act(() => { launch.setLaunchGate(() => true); }),
     rerender: () => view.rerender(<LaunchRedirector />),
   };
@@ -123,6 +133,57 @@ describe("radar launch links (WP-57, DEC-61)", () => {
     await mount();
 
     await waitFor(() => expect(state.replace.mock.calls).toEqual([[routes.feed(FILTERS)]]));
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("waits for the first-launch city choice even when the session, reference and launch gate are ready", async () => {
+    state.me = { locale: "ru", locale_chosen: true, city_chosen: false };
+    fetchMock.mockResolvedValue(radarList(RADAR_ID));
+    const { gateState, openGate } = await mount({ cities: [cityOf(), cityOf({ code: "samarkand" })] });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(state.push).not.toHaveBeenCalled();
+
+    gateState.cityPicked = true;
+    openGate();
+
+    await waitFor(() => expect(state.replace.mock.calls).toEqual([[routes.feed(FILTERS)]]));
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/bff/radars", expect.anything());
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { outcome: "a miss", respond: () => Promise.resolve(radarList()) },
+    { outcome: "an error", respond: () => Promise.reject(new TypeError("offline")) },
+  ])("opens the news target after $outcome", async ({ respond }) => {
+    fetchMock.mockImplementation(respond);
+    const { rerender } = await mount({ address: routes.feed({ radar: RADAR_ID, news: "pets" }) });
+
+    await waitFor(() => expect(state.replace.mock.calls).toEqual([[routes.feed()]]));
+    rerender();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(state.push.mock.calls).toEqual([[routes.filters({ focus: "pets" })]]);
+  });
+
+  it("opens the owner target after a miss", async () => {
+    fetchMock.mockResolvedValue(radarList());
+    const { rerender } = await mount({ address: routes.feed({ radar: RADAR_ID, owner: "new" }), ownerEnabled: true });
+
+    await waitFor(() => expect(state.replace.mock.calls).toEqual([[routes.feed()]]));
+    rerender();
+
+    expect(state.push.mock.calls).toEqual([[routes.ownerNew()]]);
+  });
+
+  it("opens the radar feed when a hit also has a news target", async () => {
+    fetchMock.mockResolvedValue(radarList(RADAR_ID));
+    const { rerender } = await mount({ address: routes.feed({ radar: RADAR_ID, news: "pets" }) });
+
+    await waitFor(() => expect(state.replace.mock.calls).toEqual([[routes.feed(FILTERS)]]));
+    rerender();
+
     expect(state.push).not.toHaveBeenCalled();
   });
 
