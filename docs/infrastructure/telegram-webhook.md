@@ -529,6 +529,47 @@ monitor sees it age; a `401` still updates it (Telegram answered) and the error 
 `php artisan cache:clear` lifts the pause. If the incident is still active, reapply `delivery:pause on` after clearing
 the cache and verify it with `delivery:pause status`.
 
+### `delivery:recheck-delivered`
+
+Scheduled every 15 minutes (`withoutOverlapping`, `onOneServer`); WP-57 part B, B2 and G7. It asks the card source
+again about the listings whose cards were sent in the last `delivery.recheck_days` (14) and raises
+`ListingWithdrawn(<n>, 'source')` only on a positive signal: a preview with a status text, or a number the legacy source
+answered `404` for (`listing_refs.gone_at`). A merged number, a batch that fails, an open legacy breaker, stubs and
+native owner listings raise nothing. Safety stops: no run while `delivery:pause` is on; at most
+`recheck_max_withdrawals` (200) a run and `recheck_max_withdrawals_per_day` (1 000) a Tashkent day; a batch of ten or
+more with more than half withdrawn stops the run with the warning `delivery.recheck_anomaly`. Each event edits the
+delivered cards into «🚫 Объявление снято» (paced, on `notifications`) and digests are re-rendered from their snapshot.
+
+### `delivery:withdraw {number} --by= --reason= [--restore]`
+
+The operator's takedown for an author's request made to HOMI (WP-57 part B, B8 and G1–G6). It marks the number, the
+listing it is merged into and every number merged into that one (`listing_marks.taken_down_at`), writes one
+`operator_actions` row each (append-only), and raises `ListingWithdrawn(<n>, 'takedown')` now and once more five
+minutes later. From then on no API method, bot card or personal list serves the listing, and every delivered message
+about it is edited: cards and album photos to a neutral placeholder photo, captions and texts to the notice, the phone
+reply to the notice, digest rows to «🚫 снято». `--restore` lifts the mark (edited messages stay edited) and fails for a
+number that is not marked. Support still forwards the author's request to the source (WP-56's privacy text).
+
+What a takedown cannot reach: messages older than the copy log's 30 days (their ids are pruned), digests sent before
+WP-57 part B (no snapshot), the «На карте» venue reply and the launch hand-off message (not logged), copies a user
+forwarded or saved, and the listing's photos at their source address (the legacy CDN or HOMI's media disk). Listing
+counts (`/listings/count`, `new`, `flow`) may count the number until the source drops it.
+
+### `telegram:broadcast {action} {id?} --by=`
+
+Service-news broadcasts (WP-57 part B, B9–B11 and G13–G19). Actions: `draft --audience=service_news --ru= --uz= --en=`
+(Telegram HTML allow-list, each text at most 4 096 characters), `dry-run {id}` (prints the audience count and a
+one-time token, valid 30 minutes), `confirm {id} --i-understand [--token=]` (asks for the token with a hidden prompt
+when it is not given; starts the broadcast), `status {id}`, `pause {id}`, `resume {id}`. `--by` names the operator on
+every action that changes state, each written to `operator_actions`. `TELEGRAM_BROADCAST_ENABLED` is the switch: while
+it is off (blank = off), on every environment except local and testing, nothing can be confirmed, started or resumed,
+and a running broadcast pauses at its next send. A recipient is sent to at most once; an ambiguous outcome is recorded
+as `unknown` and never re-sent; `resume` touches only `pending` recipients. Broadcasts take at most
+`min(delivery.broadcast_rate, global rate − 15)` sends a second (10 by default), so radar cards keep at least 15. A
+window that cannot drain after 60 waits, a failed batch job or a bot-wide `401` pauses the broadcast; `status` shows the
+counts and `resume` continues. Recipient rows are deleted 90 days after they were created; no text of a broadcast is
+logged.
+
 ## Secret rotation
 
 1. Write the new secret to `TELEGRAM_WEBHOOK_SECRET`, the old one to `TELEGRAM_WEBHOOK_SECRET_PREVIOUS`, the current

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Delivery\CardMessageState;
+use App\Enums\Delivery\CardOrigin;
 use App\Events\Listings\ListingWithdrawn;
 use App\Events\Telegram\ChatUnreachable;
 use App\Jobs\Delivery\EditCardWithdrawn;
@@ -133,4 +134,35 @@ it('keeps the withdrawal line when a source title is longer than a Telegram capt
 
     $this->api->assertSent('editMessageCaption', fn (array $params): bool => str_ends_with($params['caption'], '🚫 Объявление снято'));
     $this->api->assertNoViolations();
+});
+
+it('never edits a phone reply or an album photo for a source withdrawal', function (): void {
+    $card = BotListingMessage::factory()->for($this->user)->create(['listing_number' => 100001, 'origin' => CardOrigin::Number, 'is_photo' => false]);
+    $companions = [CardOrigin::Phone, CardOrigin::Album];
+    $rows = array_map(fn (CardOrigin $origin): BotListingMessage => BotListingMessage::factory()->for($this->user)->create([
+        'listing_number' => 100001, 'origin' => $origin, 'is_photo' => false,
+    ]), $companions);
+
+    ListingWithdrawn::dispatch(100001, 'source');
+
+    $edited = array_map(fn (array $call): int => $call[1]['message_id'], $this->api->calls());
+    expect($edited)->toBe([$card->message_id]);
+    foreach ($rows as $row) {
+        expect($row->refresh()->state)->toBe(CardMessageState::Sent);
+    }
+
+    Queue::fake([EditCardWithdrawn::class]);
+    ListingWithdrawn::dispatch(100001, 'source');
+    Queue::assertNotPushed(EditCardWithdrawn::class, fn (EditCardWithdrawn $job): bool => in_array($job->copyId, array_map(fn (BotListingMessage $row): int => $row->id, $rows), true));
+});
+
+it('fans a takedown out over an edit_failed card but a source withdrawal skips it', function (): void {
+    Queue::fake([EditCardWithdrawn::class]);
+    $failed = BotListingMessage::factory()->for($this->user)->create(['listing_number' => 100001, 'state' => CardMessageState::EditFailed]);
+
+    ListingWithdrawn::dispatch(100001, 'source');
+    Queue::assertNotPushed(EditCardWithdrawn::class);
+
+    ListingWithdrawn::dispatch(100001, 'takedown');
+    expect(Queue::pushed(EditCardWithdrawn::class)->pluck('copyId')->all())->toBe([$failed->id]);
 });

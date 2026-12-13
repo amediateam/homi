@@ -62,6 +62,8 @@ it('refuses a draft with a reason and stores no text', function (string $text, s
 })->with([
     'tag' => ['<img src="https://t.me/homi">', 'unsupported tag or attribute'],
     'attribute' => ['<b onclick="x">Plain</b>', 'unsupported tag or attribute'],
+    'link title' => ['<a title="https://t.me/homi">x</a>', 'unsupported tag or attribute'],
+    'link onclick' => ['<a onclick="https://t.me/homi">x</a>', 'unsupported tag or attribute'],
     'host' => ['<a href="https://example.test/news">News</a>', 'link is outside the allow-list'],
     'scheme' => ['<a href="http://t.me/homi">News</a>', 'link is outside the allow-list'],
     'misnested' => ['<b><i>News</b></i>', 'mismatched tags'],

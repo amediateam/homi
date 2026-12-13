@@ -6,12 +6,14 @@ use App\Events\Listings\ListingWithdrawn;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\BotListingMessage;
 use App\Models\ListingMark;
+use App\Models\ListingRef;
 use App\Models\OwnerListing;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\RadarMatcher;
+use App\Services\Listings\TakedownListingSource;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Sources\Data\ListingSummary;
 use App\Telegram\Callbacks\CallbackCodec;
@@ -182,4 +184,13 @@ it('restores visibility and keeps independently rented marks and edited copies',
         ->and($copy->refresh()->state)->toBe(CardMessageState::EditedTakedown);
     Event::assertDispatchedTimes(ListingWithdrawn::class, 1);
     Event::assertDispatched(ListingWithdrawn::class, fn (ListingWithdrawn $event): bool => $event->number === 100001 && $event->cause === 'takedown');
+});
+
+it('hides an alias of a taken-down survivor', function (): void {
+    ListingRef::factory()->create(['listing_number' => 100002]);
+    ListingRef::factory()->create(['listing_number' => 100001, 'merged_into' => 100002]);
+    ListingMark::factory()->create(['listing_number' => 100002, 'taken_down_at' => now()]);
+
+    expect(TakedownListingSource::isTakenDown(100001))->toBeTrue();
+    $this->getJson('/api/v1/listings/100001')->assertNotFound()->assertJsonPath('code', 'not_found');
 });

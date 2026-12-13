@@ -133,3 +133,26 @@ it('keeps the full row list when a withdrawal notice is longer than the original
         ->and($edited)->toContain('1. 🚫 olib tashlandi', '28. ')
         ->and($edited)->toEndWith("\nMore");
 });
+
+it('shows an edit_failed row withdrawn in the re-render with both buttons gone', function (): void {
+    foreach ([100001, 100002, 100003] as $number) {
+        RadarSending::plan($this->radar, $number);
+    }
+    $this->travelTo(RadarSending::at('19:00:00'));
+    RadarSending::deliver($this->user);
+    BotListingMessage::query()->where('listing_number', 100001)->update(['state' => CardMessageState::EditFailed]);
+    Queue::fake([EditDigestWithdrawn::class]);
+
+    ListingWithdrawn::dispatch(100002, 'source');
+    $job = Queue::pushed(EditDigestWithdrawn::class)->sole();
+    $this->travel(1)->minutes();
+    $job->withFakeQueueInteractions();
+    $job->middleware()[1]->handle($job, fn (EditDigestWithdrawn $job) => $job->handle());
+
+    $params = $this->api->calls()[1][1];
+    expect($this->api->methods())->toBe(['sendMessage', 'editMessageText'])
+        ->and(substr_count($params['text'], '🚫 снято'))->toBe(2)
+        ->and($params['reply_markup']['inline_keyboard'])->toHaveCount(1)
+        ->and($params['reply_markup']['inline_keyboard'][0])->toHaveCount(1)
+        ->and($params['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toContain(base_convert('100003', 10, 36));
+});
