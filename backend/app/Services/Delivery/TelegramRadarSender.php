@@ -37,10 +37,12 @@ use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+/** @phpstan-import-type DigestBody from BotDigestSnapshot */
 final readonly class TelegramRadarSender implements RadarSender
 {
     public function __construct(
@@ -150,16 +152,10 @@ final readonly class TelegramRadarSender implements RadarSender
                 ];
             }
 
-            DB::transaction(static function () use ($recipient, $chatId, $message, $locale, $digest, $copies): void {
-                BotDigestSnapshot::query()->create([
-                    'user_id' => $recipient->id,
-                    'chat_id' => $chatId,
-                    'message_id' => $message->messageId,
-                    'locale' => $locale,
-                    'body' => $digest['body'],
-                ]);
+            DB::transaction(static function () use ($copies): void {
                 BotListingMessage::query()->insert($copies);
             });
+            self::snapshot($recipient, $chatId, $message, $locale, $digest['body']);
 
             foreach ($digest['listed'] as $item) {
                 $this->publicationLag(StarterListRenderer::publication($previews[$item->listing->number]));
@@ -167,6 +163,30 @@ final readonly class TelegramRadarSender implements RadarSender
 
             return $message;
         });
+    }
+
+    /**
+     * Writes the digest's snapshot in its own step after the copy rows (WP-57, G8). A failure is logged without the body
+     * (the exception's class only: a query exception's message carries its bindings) and the digest is then never
+     * edited: `EditDigestWithdrawn` marks its rows `edit_failed` without a Telegram call.
+     *
+     * @param  DigestBody  $body
+     */
+    private static function snapshot(User $recipient, int $chatId, SentMessage $message, string $locale, #[SensitiveParameter] array $body): void
+    {
+        try {
+            DB::transaction(static function () use ($recipient, $chatId, $message, $locale, $body): void {
+                BotDigestSnapshot::query()->create([
+                    'user_id' => $recipient->id,
+                    'chat_id' => $chatId,
+                    'message_id' => $message->messageId,
+                    'locale' => $locale,
+                    'body' => $body,
+                ]);
+            });
+        } catch (Throwable $failure) {
+            Log::warning('delivery.digest_snapshot_failed', ['user_id' => $recipient->id, 'exception_class' => $failure::class]);
+        }
     }
 
     /**

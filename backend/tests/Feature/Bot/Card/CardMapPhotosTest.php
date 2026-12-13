@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\Delivery\CardMessageState;
+use App\Enums\Delivery\CardOrigin;
+use App\Models\BotListingMessage;
 use App\Models\Favorite;
 use App\Models\ListingVote;
 use App\Services\Delivery\CardPhotoSource;
@@ -133,6 +136,28 @@ it('replies the photos as albums of ten without captions, in the listing\'s orde
     'eleven' => [11, [10, 1]],
     'twelve' => [12, [10, 2]],
 ]);
+
+it('logs every delivered album photo as an album row, so a takedown can reach it (WP-57, G1)', function (): void {
+    listingWithPhotos(12);
+
+    $this->factory->post($this->factory->callback(cardData(100012, 'ph'), 300))->assertOk();
+
+    $sent = [];
+    foreach ($this->api->calls() as $index => [$method]) {
+        if ($method === 'sendPhoto') {
+            $sent[] = $this->api->result($index)['message_id'];
+        } elseif ($method === 'sendMediaGroup') {
+            $sent = [...$sent, ...array_column($this->api->result($index), 'message_id')];
+        }
+    }
+    $rows = BotListingMessage::query()->where('origin', CardOrigin::Album)->get();
+
+    expect($rows->pluck('message_id')->sort()->values()->all())->toBe(collect($sent)->sort()->values()->all())
+        ->and($sent)->toHaveCount(12)
+        ->and($rows->pluck('listing_number')->unique()->all())->toBe([100012])
+        ->and($rows->pluck('user_id')->unique()->all())->toBe([$this->user->id])
+        ->and($rows->every(fn (BotListingMessage $row): bool => $row->is_photo && $row->state === CardMessageState::Sent && $row->radar_id === null))->toBeTrue();
+});
 
 it('caches the file_id of each sent photo and hands it over the next time', function (): void {
     listingWithPhotos(2);

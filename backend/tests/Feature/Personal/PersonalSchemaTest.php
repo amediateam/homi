@@ -54,7 +54,7 @@ it('creates the eight tables with the columns of the design', function (string $
     'blocked_authors' => ['blocked_authors', ['id', 'user_id', 'author_key', 'kind', 'label', 'listing_number', 'source_channel', 'source_post_id', 'created_at']],
     'listing_votes' => ['listing_votes', ['id', 'user_id', 'listing_number', 'source_channel', 'source_post_id', 'author_key', 'reason', 'detail', 'weight', 'withdrawn_at', 'created_at']],
     'vote_decisions' => ['vote_decisions', ['id', 'subject_type', 'subject', 'reason', 'voters', 'weight_sum', 'threshold', 'outcome', 'created_at']],
-    'listing_marks' => ['listing_marks', ['listing_number', 'rented_at', 'created_at']],
+    'listing_marks' => ['listing_marks', ['listing_number', 'rented_at', 'created_at', 'taken_down_at']],
     'author_marks' => ['author_marks', ['author_key', 'realtor_marked_at', 'source', 'created_at']],
     'found_answers' => ['found_answers', ['id', 'user_id', 'answer', 'trigger', 'where', 'created_at']],
 ]);

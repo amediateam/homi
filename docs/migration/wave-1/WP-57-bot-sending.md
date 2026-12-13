@@ -1045,6 +1045,89 @@ Run 2 verification used in-memory SQLite, array cache and fake Telegram calls.
   and its generated API check requires Git metadata. `git diff --stat` → invalid worktree Git pointer. A direct
   `git diff --no-index --stat` comparison against the pre-edit copies and `test -s` verified all eight task files.
 
+### Part B, fix round (withdrawn and takedown)
+
+- G1: `CardOrigin` gains `phone` and `album`, and `CardOrigin::cards()` lists the five card origins. `ShowContact`
+  logs the phone reply through `SendMessage::whenSent()` and `CardSender::logCompanion()`. This covers the number
+  reply and the call-link reply. `CardSender::album()` logs each delivered photo as an `album` row. A takedown edits
+  a phone reply with `editMessageText` to `card.withdrawn`. It replaces an album photo with the placeholder and no
+  caption. A `source` withdrawal skips both.
+- G2: `CardEditor::replacePhoto()` tries the cached id first. Any plain `BadRequest` makes it forget the id and upload
+  the placeholder once. A refused upload makes it edit the caption to the notice and log
+  `delivery.takedown_media_refused` with the class. The row then ends `edit_failed`. It stays `edit_failed` when a
+  repeat finds that caption already set ("not modified"). `PaceTelegramSends` lets an edit
+  job make two follow-up calls (`calls > 2`). A job that is not an edit keeps one call.
+- G3: `MessageCantBeEdited` and `MessageNotFound` end `edit_failed` without a log line. Any other `BadRequest` ends
+  `edit_failed` with `delivery.withdrawn_edit_refused`, which carries the class. The digest job follows the same rule.
+- G4: Both edit jobs read `TakedownListingSource::isTakenDown()`. That method checks the number and its survivor.
+  - A takedown job whose mark was cleared does nothing.
+  - A source job that finds a mark does the takedown edit.
+  - The takedown fan-out takes card rows in `sent`, `edited_withdrawn` and `edit_failed`, and digest rows in `sent` and
+    `edit_failed`.
+  - `delivery:withdraw` dispatches `RepeatTakedownFanOut` five minutes later. It dispatches after the commit.
+  - `finish()` updates only while the row is still in the state the job read.
+- G5: `delivery:withdraw` marks the given number, its survivor and every alias of the survivor. It raises one event
+  and one repeat for each. `--restore` clears the same set.
+- G6: The `operator_actions` table is append-only: the model refuses updates and deletes. Its retention is `kept`.
+  `App\Services\Audit\OperatorAudit` writes the rows. `delivery:withdraw` requires `--by` and `--reason`, and a
+  restore of an unmarked number fails. `telegram:broadcast` requires `--by` on `draft`, `dry-run`, `confirm`,
+  `pause` and `resume`. `dry-run` counts as a state change because it stores the token. Each of these actions writes
+  one row after it succeeds. `status` writes none. The audit replaces the earlier `delivery.withdraw` log line.
+- G7: `RecheckDeliveredListings` does nothing while `DeliveryPause` is on.
+  - It first re-dispatches `EditDigestWithdrawn` for digest rows that have been `withdraw_pending` for more than ten
+    minutes. It releases the job's unique lock first, because a job that never started would hold that lock for a
+    day. The fan-out stamps `edited_at` when it sets the pending state. This sweep also runs on stubs.
+  - Both caps are checked with `>=` before each event: the run cap and `delivery.recheck_max_withdrawals_per_day`
+    (1 000, a cache counter per Tashkent date).
+  - A batch of at least ten numbers with more than half withdrawn logs `delivery.recheck_anomaly`, raises nothing and
+    ends the run.
+  - Only card and digest rows are rechecked.
+- G8: The re-render counts `edit_failed` rows as withdrawn. `DigestComposer::withoutWithdrawn()` writes the body back
+  before the edit, with withdrawn rows emptied and their buttons removed. The snapshot is written in its own step
+  after the copy rows. A failed write logs `delivery.digest_snapshot_failed` with the user id and the class only.
+- G9: `CardCallback` matches only `CardOrigin::cards()`.
+- G10: `TakedownListingSource` queries `listing_marks` nowhere while `sources.native_stubs` is on.
+- G11: `DeliveryEligibility` answers `listing_taken_down` before `listing_rented`. No metric is labelled by the
+  eligibility reason, because the outbox fails every such row as `ineligible`. So no metric label was added.
+- G12: `ContactRequestService::create()` answers not found for a taken-down listing.
+  `SourceManager::resolve()` sends a listing feature through `listings()`, so it is wrapped too.
+  `tests/Feature/Sources/ListingSourceWrapTest.php` checks every listing feature against every bound driver through
+  both entry points. It lives under Feature because it needs the container. `landing` is stub-only and has no
+  takedown read.
+- B8 deep link: no `/start` payload sends a card. `--l<n>` sends the WP-52 hand-off preview, which writes no copy
+  row. The deep-link test's positive control is therefore that hand-off, and after the takedown no hand-off is sent.
+  The card positive control (a card is sent and one copy row is logged, then no card and no new row after the
+  takedown) is in the by-number `ln` test.
+- Earlier tests changed:
+  - `NativeStubsTablesTest`: unchanged; G10 fixed the code.
+  - `PersonalSchemaTest`: `taken_down_at` added.
+  - `RadarConfigTest`: the `recheck_*` keys and `broadcast_rate` added.
+  - `txt-keys.json` and `translation-status.json`: the two new keys added.
+  - `ErasureServiceTest` (`:90` test only): a snapshot row and a recipient row, one of each expected.
+  - `ShowContactTest`: the phone reply now writes one `phone` row, and the test checks that the row holds no digit run.
+  - `BroadcastTest`: `--by` added to the state-changing calls. This file overlaps with the broadcast work.
+  - `WithdrawnCardEditTest`: the upgrade case now sets the mark.
+  - `RecheckDeliveredTest`: the 200-cap case is rewritten with a cap of 20 and sparse withdrawals, because an
+    all-withdrawn batch is now an anomaly.
+  - `TakedownTest`: the helper passes `--reason`, and the deep-link case is rewritten.
+- New tests: `TakedownReachTest` covers G1–G12. `RecheckDeliveredTest` adds the G7 cases.
+  `PaceTelegramSendsTest` adds the call-count rules, `CardMapPhotosTest` the album rows, and `ListingSourceWrapTest`
+  the wrapping.
+- Open:
+  - The audit is append-only at the model level only. `owner_moderation_actions` uses a PostgreSQL trigger instead;
+    the lead decides whether this table needs one too.
+  - An anomaly batch leaves its numbers uncached. The next run reads them first and stops again until the source
+    settles, which follows from G7 as written.
+  - The sweep filters on `state` and `origin`, and no index covers that.
+  - The venue reply of «На карте» and the hand-off message are not logged, so a takedown does not reach them. G1 names
+    only the phone reply and the album.
+- Verification on SQLite in memory, array cache and fake Telegram calls:
+  `APP_KEY=… php artisan test --compact` → 9 297 tests, 9 145 passed, 6 failed, 146 skipped, 87 141 assertions. The
+  six failures belong to the card-sample and broadcast work of the other fix-round agent: `SourceHonestyTest` (2),
+  `StubIsolationTest` (2), `ApiRoutesTest` (1) and `ErasureServiceTest` "names every per-user route limiter" (1).
+  `vendor/bin/phpstan analyse --memory-limit=2G` → 0 errors. `vendor/bin/pint --test` → passed. PostgreSQL and
+  Redis were not run.
+
 ### Part A, step 1
 
 | Assumed in this spec | Name or contract in the working copy |

@@ -5,6 +5,7 @@ use App\Events\Listings\ListingWithdrawn;
 use App\Events\Telegram\ChatUnreachable;
 use App\Jobs\Delivery\EditCardWithdrawn;
 use App\Models\BotListingMessage;
+use App\Models\ListingMark;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\CardEditor;
@@ -39,6 +40,7 @@ it('edits the correct field with the withdrawal notice and clears the keyboard',
 
 it('upgrades an already edited photo to the placeholder, caches it and retries a refused file id once', function (): void {
     $copy = BotListingMessage::factory()->for($this->user)->create(['state' => CardMessageState::EditedWithdrawn, 'is_photo' => true]);
+    ListingMark::factory()->create(['listing_number' => $copy->listing_number, 'taken_down_at' => now()]);
     $registry = app(PhotoRegistry::class);
     $registry->remember('withdrawn', ['photo' => [['file_id' => 'old-placeholder']]]);
     $this->api->answer('editMessageMedia',

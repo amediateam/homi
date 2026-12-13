@@ -17,6 +17,7 @@ use App\Services\Listings\Contracts\OverlayData;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Listings\Native\NativeListingSource;
+use App\Services\Listings\TakedownListingSource;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Radar\ChatReachability;
 use App\Services\Radar\RadarHideRuleService;
@@ -41,6 +42,7 @@ use Throwable;
  * | `listing_hidden`   | the user hid the listing (`hidden_listings`)                                               |
  * | `author_blocked`   | the user blocked the listing's author (`blocked_authors` against the key of `listing_refs`) |
  * | `hide_rule`        | a hide rule of the radar keeps the listing out (`HideRuleSet::excludes()`)                 |
+ * | `listing_taken_down` | HOMI took the listing down (`listing_marks.taken_down_at` of it or its survivor; WP-57, G11) |
  * | `listing_rented`   | HOMI's votes mark the listing as rented (`OverlayData::rentedByVotes()`, its kill switch included) |
  * | `listing_gone`     | `listing_refs` marks the listing withdrawn (`gone_at`: legacy answered `404` for it)       |
  * |                    | — or, for a native number, it is not in the feed now (WP-86: paused, let, removed, held,   |
@@ -173,6 +175,10 @@ final readonly class DeliveryEligibility
 
         if ($this->hideRules->rulesFor($radar)->excludes($listing->channel ?? $ref?->source_channel, $ref?->district_code, $ref?->author_key)) {
             return 'hide_rule';
+        }
+
+        if (TakedownListingSource::isTakenDown($listing->number)) {
+            return 'listing_taken_down';
         }
 
         if ($this->overlay->rentedByVotes([$listing->number]) !== []) {

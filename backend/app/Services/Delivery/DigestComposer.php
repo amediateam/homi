@@ -133,6 +133,36 @@ final class DigestComposer
     }
 
     /**
+     * The snapshot body with the text of every withdrawn row emptied and its number button removed (WP-57, G8), so the
+     * database no longer holds what the chat no longer shows. `renderSnapshot()` shows such a row withdrawn as long as
+     * its copy row stays in a withdrawn state, which it does for good.
+     *
+     * @param  DigestBody  $body
+     * @param  array<int, true>  $withdrawn
+     * @return DigestBody
+     */
+    public static function withoutWithdrawn(#[\SensitiveParameter] array $body, array $withdrawn): array
+    {
+        $body['rows'] = array_map(
+            static fn (array $row): array => isset($withdrawn[$row['number']]) ? ['number' => $row['number'], 'html' => ''] : $row,
+            $body['rows'],
+        );
+        $keyboard = [];
+
+        foreach ($body['keyboard'] as $row) {
+            $kept = array_values(array_filter($row, static fn (array $entry): bool => $entry['number'] === null || ! isset($withdrawn[$entry['number']])));
+
+            if ($kept !== []) {
+                $keyboard[] = $kept;
+            }
+        }
+
+        $body['keyboard'] = $keyboard;
+
+        return $body;
+    }
+
+    /**
      * @param  DigestBody  $body
      * @param  array<int, true>  $withdrawn
      * @return array{text: string, keyboard: array{inline_keyboard: list<list<array<string, mixed>>>}}

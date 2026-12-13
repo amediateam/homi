@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\Delivery\CardMessageState;
+use App\Enums\Delivery\CardOrigin;
 use App\Events\Listings\ListingWithdrawn;
+use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\BotListingMessage;
 use App\Models\ListingMark;
 use App\Models\OwnerListing;
@@ -13,6 +15,7 @@ use App\Services\Delivery\RadarMatcher;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Sources\Data\ListingSummary;
 use App\Telegram\Callbacks\CallbackCodec;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Laravel\Pennant\Feature;
 use Laravel\Sanctum\Sanctum;
@@ -29,7 +32,7 @@ beforeEach(function (): void {
 
 function takeDownListing(int $number = 100001, bool $restore = false): void
 {
-    test()->artisan('delivery:withdraw', ['number' => (string) $number, '--by' => 'operator-test', '--restore' => $restore])->assertSuccessful();
+    test()->artisan('delivery:withdraw', ['number' => (string) $number, '--by' => 'operator-test', '--reason' => 'author request', '--restore' => $restore])->assertSuccessful();
 }
 
 it('leaves a taken-down listing out of the feed with the rented detector off', function (): void {
@@ -129,25 +132,39 @@ it('excludes taken-down listings from radar matching', function (): void {
 
 it('keeps the bot from opening a taken-down card by number', function (): void {
     $api = FakeBotApi::install();
-    takeDownListing();
     $factory = new UpdateFactory;
+    $open = fn () => $factory->post($factory->callback(CallbackCodec::encode('ln', CallbackCodec::toBase36(100001), 'n'), 300))->assertOk();
 
-    $factory->post($factory->callback(CallbackCodec::encode('ln', CallbackCodec::toBase36(100001), 'n'), 300))->assertOk();
+    $open();
 
-    $api->assertSent('answerCallbackQuery');
-    $api->assertNotSent('sendPhoto');
-    expect(BotListingMessage::query()->count())->toBe(0);
+    expect(array_values(array_intersect($api->methods(), ['sendPhoto', 'sendMessage'])))->toHaveCount(1)
+        ->and(BotListingMessage::query()->where('listing_number', 100001)->sole()->origin)->toBe(CardOrigin::Number);
+
+    takeDownListing();
+    $sent = count($api->calls());
+    $open();
+
+    expect(array_slice($api->methods(), $sent))->toBe(['answerCallbackQuery'])
+        ->and(BotListingMessage::query()->where('listing_number', 100001)->count())->toBe(1);
 });
 
 it('keeps the bot from opening a taken-down card by deep link', function (): void {
+    Bus::fake([RefreshWelcomeCounters::class]);
     $api = FakeBotApi::install();
-    takeDownListing();
     $factory = new UpdateFactory;
+    $handoffs = fn (): int => count(array_filter($api->calls(), fn (array $call): bool => $call[0] === 'sendMessage'
+        && str_contains((string) json_encode($call[1]['reply_markup'] ?? null, JSON_UNESCAPED_SLASHES), '?listing=100001')));
 
     $factory->post($factory->command('/start s_web--l100001'))->assertOk();
 
-    $api->assertNotSent('sendPhoto');
-    expect(BotListingMessage::query()->count())->toBe(0);
+    expect($handoffs())->toBe(1);
+
+    takeDownListing();
+    $sent = count($api->calls());
+    $factory->post($factory->command('/start s_web--l100001'))->assertOk();
+
+    expect($handoffs())->toBe(1)
+        ->and(count($api->calls()))->toBeGreaterThan($sent);
 });
 
 it('restores visibility and keeps independently rented marks and edited copies', function (): void {

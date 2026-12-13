@@ -79,7 +79,7 @@ it('recounts at confirm, consumes a token once and builds only the reachable opt
     AccessGrant::factory()->for(newsUser())->blocked()->create();
 
     $broadcast = Broadcast::factory()->create();
-    expect(Artisan::call('telegram:broadcast', ['action' => 'dry-run', 'id' => $broadcast->id]))->toBe(0);
+    expect(Artisan::call('telegram:broadcast', ['action' => 'dry-run', 'id' => $broadcast->id, '--by' => 'operator']))->toBe(0);
     $output = Artisan::output();
     expect($output)->toContain('Dry run: 1');
     expect(preg_match('/Confirmation token: ([a-f0-9]{64})/', $output, $matches))->toBe(1);
@@ -87,7 +87,7 @@ it('recounts at confirm, consumes a token once and builds only the reachable opt
     expect($broadcast->refresh()->confirm_token_hash)->toBe(hash('sha256', $token));
 
     $later = newsUser();
-    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--token' => $token, '--i-understand' => true])
+    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--by' => 'operator', '--token' => $token, '--i-understand' => true])
         ->expectsOutputToContain('Dry run: 1')->expectsOutputToContain('Starting audience: 2')->assertSuccessful();
 
     expect(BroadcastRecipient::query()->pluck('user_id')->all())->toBe([$eligible->id, $later->id])
@@ -95,7 +95,7 @@ it('recounts at confirm, consumes a token once and builds only the reachable opt
         ->and(AccessGrant::query()->count())->toBe(1);
     Queue::assertPushed(SendBroadcastBatch::class, 1);
 
-    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--token' => $token, '--i-understand' => true])
+    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--by' => 'operator', '--token' => $token, '--i-understand' => true])
         ->assertFailed();
     Queue::assertPushed(SendBroadcastBatch::class, 1);
 });
@@ -111,7 +111,7 @@ it('refuses a wrong, expired or unacknowledged token', function (string $failure
     }
 
     $this->artisan('telegram:broadcast', [
-        'action' => 'confirm', 'id' => $broadcast->id,
+        'action' => 'confirm', 'id' => $broadcast->id, '--by' => 'operator',
         '--token' => $failure === 'wrong' ? str_repeat('0', 64) : $token, '--i-understand' => $failure !== 'unacknowledged',
     ])->assertFailed();
 
@@ -126,7 +126,7 @@ it('refuses confirmation in production when switched off', function (): void {
     app()->instance('env', 'production');
     config(['telegram.broadcast_enabled' => false]);
 
-    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--token' => $token, '--i-understand' => true])
+    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--by' => 'operator', '--token' => $token, '--i-understand' => true])
         ->expectsOutputToContain('disabled in production')->assertFailed();
 
     expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Counted);
@@ -244,13 +244,13 @@ it('pauses a running broadcast and resumes only pending rows', function (): void
     }
     $bot = FakeBotApi::install();
 
-    $this->artisan('telegram:broadcast', ['action' => 'pause', 'id' => $broadcast->id])->assertSuccessful();
+    $this->artisan('telegram:broadcast', ['action' => 'pause', 'id' => $broadcast->id, '--by' => 'operator'])->assertSuccessful();
     runBroadcastMessage($pending);
     $bot->assertNothingSent();
     expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused);
     Queue::assertNothingPushed();
 
-    $this->artisan('telegram:broadcast', ['action' => 'resume', 'id' => $broadcast->id])->assertSuccessful();
+    $this->artisan('telegram:broadcast', ['action' => 'resume', 'id' => $broadcast->id, '--by' => 'operator'])->assertSuccessful();
     (new SendBroadcastBatch($broadcast->id, 0))->handle();
     Queue::assertNotPushed(SendBroadcastMessage::class);
     Queue::pushed(SendBroadcastBatch::class)->sole()->handle();

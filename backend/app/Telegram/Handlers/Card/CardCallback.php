@@ -3,6 +3,7 @@
 namespace App\Telegram\Handlers\Card;
 
 use App\Enums\Delivery\CardMessageState;
+use App\Enums\Delivery\CardOrigin;
 use App\Models\BotListingMessage;
 use App\Services\Delivery\CardSender;
 use App\Telegram\Callbacks\CallbackCodec;
@@ -104,6 +105,7 @@ final readonly class CardCallback implements CallbackHandler
             ->where('chat_id', $ctx->chatId)
             ->where('message_id', $ctx->messageId)
             ->where('listing_number', $number)
+            ->whereIn('origin', CardOrigin::cards())
             ->whereIn('state', [CardMessageState::EditFailed, CardMessageState::EditedWithdrawn, CardMessageState::EditedTakedown])
             ->exists()) {
             return [new Toast(BotText::plain('card.withdrawn_toast', [], $ctx->locale)), new EditKeyboard(null)];

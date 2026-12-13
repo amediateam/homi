@@ -24,6 +24,8 @@ use Throwable;
 /**
  * A notification job that creates a message owns its durable claim. An ambiguous result can be repeated only
  * for an idempotent Bot API method. The job constructs this middleware from the internal user id in middleware().
+ * A job that is not an edit makes exactly one call; an edit job (`repeatableEdit`) may follow a definite refusal up
+ * to twice (WP-57, G2: the cached placeholder, its upload, then the caption), each follow-up after a refusal.
  */
 final readonly class PaceTelegramSends
 {
@@ -56,7 +58,7 @@ final readonly class PaceTelegramSends
         };
 
         $client = app(TelegramClient::class)->forPacedSend(function () use ($pacer, $attempt): void {
-            if ($attempt->calls > 0 && (! $this->repeatableEdit || ! $attempt->refused || $attempt->calls > 1)) {
+            if ($attempt->calls > 0 && (! $this->repeatableEdit || ! $attempt->refused || $attempt->calls > 2)) {
                 throw new LogicException('A paced notification can only follow up a definite refusal.');
             }
 

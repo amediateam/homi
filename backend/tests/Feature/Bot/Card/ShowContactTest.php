@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Delivery\CardOrigin;
 use App\Events\Listings\ContactDisclosed;
 use App\Models\BotListingMessage;
 use App\Models\Favorite;
@@ -128,9 +129,12 @@ it('writes no digit run of the number into a log line or the log table', functio
 
     $this->factory->post($this->factory->callback(contactData(100001), 300))->assertOk();
 
+    $row = BotListingMessage::query()->sole();
     expect($this->api->methods())->toBe(['answerCallbackQuery', 'sendMessage'])
         ->and(implode("\n", $this->logged))->not->toContain(substr($digits, -7))
-        ->and(BotListingMessage::query()->count())->toBe(0);
+        ->and($row->origin)->toBe(CardOrigin::Phone)
+        ->and($row->message_id)->toBe($this->api->result(1)['message_id'])
+        ->and(json_encode($row->getAttributes()))->not->toContain(substr($digits, -7));
 });
 
 it('replies the call link with one url button when the source gives no number', function (string $url): void {

@@ -41,7 +41,7 @@ use Illuminate\Support\Facades\Log;
  *   dropped), a chunk refused as photos without a named item is sent once more from fresh addresses, any other refusal
  *   ends the chunk (`chunk()`); it answers whether a photo left out was not confirmed missing, so the caller flags
  *   nothing then. The chunks already sent for a ledger row are not sent again by its retry. Every delivered photo
- *   clears the listing's "photos gone" flag.
+ *   clears the listing's "photos gone" flag and is logged as an `album` row (`logCompanion()`, WP-57).
  */
 final readonly class CardSender
 {
@@ -136,7 +136,7 @@ final readonly class CardSender
             }
 
             try {
-                [$sent, $left] = $this->chunk($ctx->chatId, $card, $indexes, $ctx->messageId);
+                [$sent, $left] = $this->chunk($ctx->user, $ctx->chatId, $card, $indexes, $ctx->messageId);
             } catch (ChatUnreachableException) {
                 ChatUnreachable::dispatch($ctx->user->id);
 
@@ -170,7 +170,7 @@ final readonly class CardSender
      * @param  list<int>  $indexes
      * @return array{0: int, 1: bool}
      */
-    private function chunk(int $chatId, ListingCardData $card, array $indexes, ?int $replyTo): array
+    private function chunk(User $user, int $chatId, ListingCardData $card, array $indexes, ?int $replyTo): array
     {
         $items = $this->items($card, $indexes, fresh: false);
         $unconfirmed = $this->unconfirmedMissing($card, $indexes, $items);
@@ -178,7 +178,7 @@ final readonly class CardSender
 
         for ($attempt = 0; $attempt < $limit && $items !== []; $attempt++) {
             try {
-                $sent = $this->sendItems($chatId, $card, $items, $replyTo);
+                $sent = $this->sendItems($user, $chatId, $card, $items, $replyTo);
                 CardPhotoSource::clearPhotosGone($card->number);
 
                 return [$sent, $unconfirmed];
@@ -282,8 +282,13 @@ final readonly class CardSender
         return $items;
     }
 
-    /** @param  array<int, PhotoInput>  $items */
-    private function sendItems(int $chatId, ListingCardData $card, array $items, ?int $replyTo): int
+    /**
+     * Sends the items and logs each photo message Telegram answered as an `album` row (WP-57, G1), so a takedown can
+     * replace it.
+     *
+     * @param  array<int, PhotoInput>  $items
+     */
+    private function sendItems(User $user, int $chatId, ListingCardData $card, array $items, ?int $replyTo): int
     {
         $reply = self::replyTo($replyTo);
 
@@ -292,6 +297,7 @@ final readonly class CardSender
             $input = $items[$index];
             $sent = $this->bot->sendPhoto(array_filter(['chat_id' => $chatId, 'photo' => $input->file === null ? $input->value : null, 'reply_parameters' => $reply]), $input->file === null ? [] : ['photo' => $input->file]);
             $this->photos->remember($card->photos[$index], $sent);
+            self::logCompanion($user, $chatId, $sent['message_id'] ?? null, $card, CardOrigin::Album);
 
             return 1;
         }
@@ -314,6 +320,7 @@ final readonly class CardSender
 
             if (is_array($message)) {
                 $this->photos->remember($card->photos[$index], $message);
+                self::logCompanion($user, $chatId, $message['message_id'] ?? null, $card, CardOrigin::Album);
             }
         }
 
@@ -392,6 +399,31 @@ final readonly class CardSender
     private static function replyTo(?int $messageId): ?array
     {
         return $messageId === null ? null : ['message_id' => $messageId, 'allow_sending_without_reply' => true];
+    }
+
+    /**
+     * Logs a message that accompanies a card — the phone reply (`phone`, a text) or an album photo (`album`) — so a
+     * takedown reaches it (WP-57, G1). Ids only; a message id Telegram did not answer is not logged.
+     */
+    public static function logCompanion(User $user, int $chatId, mixed $messageId, ListingCardData $card, CardOrigin $origin): void
+    {
+        if (! is_int($messageId) || ! $origin->isCompanion()) {
+            return;
+        }
+
+        BotListingMessage::query()->insertOrIgnore([
+            'user_id' => $user->id,
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'listing_number' => $card->number,
+            'source_channel' => $card->sourceChannel,
+            'source_post_id' => $card->sourcePostId,
+            'radar_id' => null,
+            'origin' => $origin->value,
+            'is_photo' => $origin === CardOrigin::Album,
+            'state' => CardMessageState::Sent->value,
+            'sent_at' => now(),
+        ]);
     }
 
     private function log(User $user, int $chatId, ?int $messageId, ListingCardData $card, ?Radar $radar, CardOrigin $origin, bool $isPhoto, CardMessageState $state): void

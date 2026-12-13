@@ -24,6 +24,9 @@
 | - `claim_lock_timeout_ms`: on PostgreSQL, how long a claim's transaction waits for a lock (`lock_timeout`) — a row, a
 |   radar, the user's key — before it gives up: the claim rolls back, the send's claims are given back and the run ends
 |   and runs again a few seconds later, so a blocked claim never outlives `claim_timeout` (DEC-114).
+| - `recheck_*` (WP-57, `RecheckDeliveredListings`): the days of sent copies rechecked, the hours a live number is not
+|   asked again, the batches of 50 per run, and the most withdrawals one run (`recheck_max_withdrawals`) and one Tashkent
+|   day (`recheck_max_withdrawals_per_day`) may raise.
 */
 
 return [
@@ -32,6 +35,7 @@ return [
     'recheck_interval_hours' => 6,
     'recheck_max_batches' => 10,
     'recheck_max_withdrawals' => 200,
+    'recheck_max_withdrawals_per_day' => 1000,
     'show_radar_title' => false,
     'digest_max_rows' => 30,
     'broadcast_rate' => 10,

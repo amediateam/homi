@@ -2,9 +2,11 @@
 
 namespace App\Telegram\Handlers\Card;
 
+use App\Enums\Delivery\CardOrigin;
 use App\Exceptions\Listings\ContactUnavailable;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Services\Delivery\CardSender;
 use App\Services\Listings\ContactService;
 use App\Services\Sources\Data\ListingContact;
 use App\Services\Sources\SourceContext;
@@ -29,7 +31,9 @@ use Throwable;
  * other host answers `card.phone_unavailable` instead). `ContactUnavailable` (no number, or the quota) answers that
  * toast and sends nothing; a listing without a number (an outdated or forged button) goes to the stale-button handler.
  *
- * The number travels in that one reply only: it is not logged, not written to `bot_listing_messages` and not kept.
+ * The number travels in that one reply only: it is not logged and not kept. The reply's message id (ids only) is written
+ * to `bot_listing_messages` with origin `phone` (WP-57, G1) — the number reply and the call-link reply alike — so a
+ * takedown can replace it.
  * A ledger row discloses at most once: the row is claimed before `disclose()` and its outcome kept (its name only); a
  * retry of the update repeats a refusal, and after a disclosure answers silently without a number — the user presses
  * again for it.
@@ -76,14 +80,18 @@ final readonly class ShowContact implements CardOperation
 
         self::keep($claim, 'disclosed');
 
-        return self::reply($ctx, $contact);
+        return self::reply($ctx, $card, $contact);
     }
 
     /** @return list<Reply> the answer and the reply with the number or the call link; the toast for a link on another host */
-    private static function reply(BotContext $ctx, ListingContact $contact): array
+    private static function reply(BotContext $ctx, ListingCardData $card, ListingContact $contact): array
     {
+        $logged = static function (int $messageId) use ($ctx, $card): void {
+            CardSender::logCompanion($ctx->user, $ctx->chatId, $messageId, $card, CardOrigin::Phone);
+        };
+
         if ($contact->phoneDisplay !== null && trim($contact->phoneDisplay) !== '') {
-            return [new SilentAnswer, new SendMessage(BotText::get('card.phone', ['phone' => $contact->phoneDisplay], $ctx->locale), replyTo: $ctx->messageId)];
+            return [new SilentAnswer, (new SendMessage(BotText::get('card.phone', ['phone' => $contact->phoneDisplay], $ctx->locale), replyTo: $ctx->messageId))->whenSent($logged)];
         }
 
         if (! InlineKeyboard::callLinkAllowed($contact->callUrl)) {
@@ -94,7 +102,7 @@ final readonly class ShowContact implements CardOperation
 
         $keyboard = InlineKeyboard::make()->callLink(BotText::plain('card.call_button', [], $ctx->locale), $contact->callUrl);
 
-        return [new SilentAnswer, new SendMessage(BotText::get('card.call_link', [], $ctx->locale), $keyboard, replyTo: $ctx->messageId)];
+        return [new SilentAnswer, (new SendMessage(BotText::get('card.call_link', [], $ctx->locale), $keyboard, replyTo: $ctx->messageId))->whenSent($logged)];
     }
 
     /** @return list<Reply>|null the answer of a refused disclosure, null for a disclosure */

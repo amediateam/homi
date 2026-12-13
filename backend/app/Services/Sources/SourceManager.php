@@ -21,7 +21,9 @@ use LogicException;
  *     return $this->cursorPage(ListingPreviewResource::collection($page->items), $page->nextCursor, $resolved->driver);
  *
  * `listings()` gives the `legacy` driver of the listing capability wrapped in `OwnerListingMerge` (WP-86), so its answers hold the
- * owner listings HOMI's owners placed as well. The takedown decorator wraps the resulting listing source.
+ * owner listings HOMI's owners placed as well. The takedown decorator wraps the resulting listing source, whichever
+ * driver answers, and `resolve()` of a listing feature goes through `listings()`, so no listing driver leaves here
+ * unwrapped (WP-57, G12; `ListingSourceWrapTest`).
  */
 final class SourceManager
 {
@@ -39,6 +41,10 @@ final class SourceManager
     public function resolve(string $feature, SourceContext $context): ResolvedSource
     {
         $capability = $this->config->feature($feature)['capability'];
+
+        if ($capability === 'listings') {
+            return $this->listings($feature, $context);
+        }
 
         return $this->resolveAs($feature, $context, $this->config->capability($capability)['contract']);
     }

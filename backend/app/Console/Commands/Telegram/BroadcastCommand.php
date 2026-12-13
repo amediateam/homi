@@ -2,12 +2,27 @@
 
 namespace App\Console\Commands\Telegram;
 
+use App\Services\Audit\OperatorAudit;
 use App\Services\Delivery\BroadcastService;
 use DomainException;
 use Illuminate\Console\Command;
 
+/**
+ * `telegram:broadcast` (WP-57, B11). Every action that changes state — `draft`, `dry-run` (it stores a confirmation
+ * token), `confirm`, `pause`, `resume` — requires `--by=<operator>` and, once it succeeded, writes one
+ * `operator_actions` row through `OperatorAudit` (G6); `status` only reads.
+ */
 final class BroadcastCommand extends Command
 {
+    /** The actions that change state, with the audit action each writes. */
+    private const array AUDITED = [
+        'draft' => 'broadcast.draft',
+        'dry-run' => 'broadcast.dry_run',
+        'confirm' => 'broadcast.confirm',
+        'pause' => 'broadcast.pause',
+        'resume' => 'broadcast.resume',
+    ];
+
     protected $signature = 'telegram:broadcast
         {action : draft, dry-run, confirm, status, pause or resume}
         {id? : The broadcast ULID}
@@ -21,18 +36,25 @@ final class BroadcastCommand extends Command
 
     protected $description = 'Draft, confirm and manage a Telegram service-news broadcast';
 
-    public function handle(BroadcastService $broadcasts): int
+    public function handle(BroadcastService $broadcasts, OperatorAudit $audit): int
     {
         $action = $this->argument('action');
         $id = $this->argument('id');
+        $operator = $this->option('by');
+        $operator = is_string($operator) ? trim($operator) : null;
 
         try {
+            if (isset(self::AUDITED[$action]) && ! $audit->validOperator($operator)) {
+                throw new DomainException('Provide --by=<operator> (1–64 characters).');
+            }
+
             if ($action === 'draft') {
                 $broadcast = $broadcasts->draft((string) $this->option('audience'), [
                     'ru' => $this->option('ru'),
                     'uz' => $this->option('uz'),
                     'en' => $this->option('en'),
-                ], (string) $this->option('by'));
+                ], (string) $operator);
+                $audit->record(self::AUDITED['draft'], $broadcast->id, (string) $operator);
                 $this->line("Draft {$broadcast->id}");
 
                 return self::SUCCESS;
@@ -50,6 +72,10 @@ final class BroadcastCommand extends Command
                 'resume' => $broadcasts->resume($id),
                 default => throw new DomainException('Choose draft, dry-run, confirm, status, pause or resume.'),
             };
+
+            if (isset(self::AUDITED[$action])) {
+                $audit->record(self::AUDITED[$action], $id, (string) $operator);
+            }
         } catch (DomainException $error) {
             $this->error($error->getMessage());
 

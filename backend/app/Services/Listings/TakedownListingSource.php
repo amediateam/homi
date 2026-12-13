@@ -15,10 +15,15 @@ use App\Services\Sources\Data\ListingPage;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Data\ListingTranslation;
 use App\Services\Sources\Data\MapPoints;
+use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceContext;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Hides marked listings even when the upstream source or its caches still have them. */
+/**
+ * Hides marked listings even when the upstream source or its caches still have them. While `sources.native_stubs` is
+ * on (the end-to-end suite, a database without HOMI's personal tables) no reader here queries `listing_marks`, as
+ * `ListingOverlay` does not either: nothing is taken down then.
+ */
 final readonly class TakedownListingSource implements ListingSource
 {
     public function __construct(private ListingSource $source) {}
@@ -30,13 +35,21 @@ final readonly class TakedownListingSource implements ListingSource
 
     public static function requireVisible(int $number): void
     {
-        $marked = ListingMark::query()->whereNotNull('taken_down_at')->where(function (Builder $query) use ($number): void {
-            $query->whereKey($number)->orWhereIn('listing_number', ListingRef::query()->whereKey($number)->select('merged_into'));
-        })->exists();
-
-        if ($marked) {
+        if (self::isTakenDown($number)) {
             throw new SourceNotFound;
         }
+    }
+
+    /** Whether the number, or the survivor it is merged into, carries a takedown mark; never while native stubs answer. */
+    public static function isTakenDown(int $number): bool
+    {
+        if (self::stubbed()) {
+            return false;
+        }
+
+        return ListingMark::query()->whereNotNull('taken_down_at')->where(function (Builder $query) use ($number): void {
+            $query->whereKey($number)->orWhereIn('listing_number', ListingRef::query()->whereKey($number)->select('merged_into'));
+        })->exists();
     }
 
     public function feed(ListingQuery $query, SourceContext $context): ListingPage
@@ -148,6 +161,10 @@ final readonly class TakedownListingSource implements ListingSource
     {
         $marked = [];
 
+        if (self::stubbed()) {
+            return $marked;
+        }
+
         foreach (array_chunk($numbers, 1000) as $chunk) {
             foreach (ListingMark::query()->whereKey($chunk)->whereNotNull('taken_down_at')->pluck('listing_number') as $number) {
                 $marked[(int) $number] = true;
@@ -155,5 +172,10 @@ final readonly class TakedownListingSource implements ListingSource
         }
 
         return $marked;
+    }
+
+    private static function stubbed(): bool
+    {
+        return app(SourceConfig::class)->nativeStubs();
     }
 }
