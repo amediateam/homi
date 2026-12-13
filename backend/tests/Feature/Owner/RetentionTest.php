@@ -3,6 +3,7 @@
 use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingWithdrawn;
+use App\Models\ListingMark;
 use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
@@ -10,6 +11,7 @@ use App\Models\OwnerPhoneDenial;
 use App\Models\OwnerWaitlistEntry;
 use App\Models\User;
 use App\Services\Owner\OwnerListingService;
+use App\Services\Owner\OwnerRetention;
 use App\Services\Privacy\ErasureService;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -48,6 +50,15 @@ function retentionLedgerObjects(): array
 
     return array_map(fn (string $path): string => (string) $disk->get($path), $disk->allFiles());
 }
+
+it('writes a takedown mark when deleting a stale numbered listing', function (): void {
+    $listing = OwnerListing::factory()->active()->create(['status' => OwnerListingStatus::Rejected, 'updated_at' => now()->subYear()]);
+    $number = $listing->number;
+
+    expect(app(OwnerRetention::class)->deleteStale($listing->id))->toBeTrue()
+        ->and(OwnerListing::query()->whereKey($listing->id)->exists())->toBeFalse()
+        ->and(ListingMark::query()->findOrFail($number)->taken_down_at)->not->toBeNull();
+});
 
 it('purges a listing 90 days after it left the feed and keeps what the statistics need', function (): void {
     Event::fake([OwnerListingErased::class]);

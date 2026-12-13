@@ -657,6 +657,7 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
         'delete_cancel' => '✖️ Bekor qilish',
         'deleting' => 'Maʼlumotlaringiz oʻchirilmoqda…',
         'delete_failed' => 'Maʼlumotlarni oʻchirib boʻlmadi. /privacy buyrugʻini yuboring va qayta urinib koʻring.',
+        'delete_running' => 'Maʼlumotlar allaqachon oʻchirilmoqda',
         'deleted' => 'Tayyor: maʼlumotlaringiz oʻchirildi. Qaytadan boshlash uchun — /start.',
     ],
 

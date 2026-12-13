@@ -410,11 +410,17 @@ when the viewer has no request or its status is `expired`. The URL uses `startap
 The row requires a Mini App link and a default card. An eligible viewer whose request is `given` sees the phone row.
 A native owner card keeps «Это риелтор» under `bot.dev010` (DEC-86).
 
-`EraseUserFromBot` runs on `default` with an encrypted payload and one pending job per user. The job has three attempts,
-backoffs of 10 and 60 seconds, and a 55-second timeout. It erases through `ErasureService`, resets the chat’s commands,
-and edits the confirmation to `privacy.deleted` in its original locale. An exhausted failure counts
-`privacy_bot_erase_failed_total`, logs the exception class and edits to `privacy.delete_failed`. Telescope excludes the
-job. A user can use the bot while erasure waits and can open `/privacy` again if the queued request is lost.
+`EraseUserFromBot` runs on `default` with an encrypted payload and a five-minute uniqueness window per user. The first
+confirmation sets a five-minute claim and edits the message to `privacy.deleting`. A second confirmation during the
+claim answers `privacy.delete_running` («Удаление уже идёт») and leaves that message as it was. The user can keep using
+the bot and submit a new request after the claim expires if the queued request was lost.
+
+The job has three attempts, backoffs of 10 and 60 seconds, and a 55-second timeout. It erases through `ErasureService`,
+resets the chat’s commands and edits the confirmation to `privacy.deleted` in its original locale. A Telegram 429 on
+that edit releases the job for `retry_after` seconds. At terminal failure, a surviving user row counts
+`privacy_bot_erase_failed_total` and gets `privacy.delete_failed`. For an erased user the job still uses
+`privacy.deleted`. If Telegram ultimately refuses that edit, it counts `privacy_bot_notify_failed_total`.
+The logs carry the exception class only. Telescope excludes the job.
 
 **Outdated buttons.** `StaleCallbackHandler::replies(locale, removeKeyboard = true)` is the alert `bot.stale.alert`
 («Форма устарела — начните заново: /new», `show_alert`) and the removal of the pressed message's keyboard; it writes
@@ -557,6 +563,14 @@ writes an `operator_actions` row and keeps the pause, the breaker and both caps.
 leave the recheck stopped and raise it with the source. Each event edits the delivered cards into «🚫 Объявление снято»
 (paced, on `notifications`) and digests are re-rendered from their snapshot.
 
+### `delivery:sweep-native-takedowns`
+
+Scheduled hourly with `onOneServer`. The sweep queues paced `EditCardWithdrawn` takedown edits for native rows in
+`sent`, `edited_withdrawn` or `edit_failed` whose takedown mark is between ten minutes and seven days old.
+Digest rows are excluded. The sweep recovers missed native fan-outs and retries incomplete edits such as a failed
+photo replacement. The `delivery.native_takedown_sweep` log records the number dispatched, and the
+`native_takedown_unedited` gauge counts eligible rows whose mark is more than an hour old at the start of the run.
+
 ### `delivery:withdraw {number} --by= --reason= [--restore]`
 
 The operator's takedown for an author's request made to HOMI (WP-57 part B, B8 and G1–G6). It marks the number, the
@@ -564,8 +578,9 @@ listing it is merged into and every number merged into that one (`listing_marks.
 `operator_actions` row for the command (append-only, the number as given), and raises `ListingWithdrawn(<n>, 'takedown')` now and once more five
 minutes later. From then on no API method, bot card or personal list serves the listing, and every delivered message
 about it is edited: cards and album photos to a neutral placeholder photo, captions and texts to the notice, the phone
-reply to the notice, digest rows to «🚫 снято». `--restore` lifts the mark (edited messages stay edited) and fails for a
-number that is not marked. Support still forwards the author's request to the source (WP-56's privacy text).
+reply to the notice, digest rows to «🚫 снято». `--restore` requires a marked number and an entirely legacy set of
+numbers, including the survivor and every alias. It clears the marks and leaves previously edited messages as they are.
+Support still forwards the author's request to the source (WP-56's privacy text).
 
 What a takedown cannot reach: messages older than the copy log's 30 days (their ids are pruned), digests sent before
 WP-57 part B (no snapshot), the «На карте» venue reply and the launch hand-off message (not logged), copies a user

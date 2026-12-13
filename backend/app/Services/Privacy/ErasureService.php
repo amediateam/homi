@@ -17,6 +17,7 @@ use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Delivery\SqlState;
 use App\Services\Listings\ContactDisclosure;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Listings\TranslationService;
 use App\Services\Owner\OwnerOriginals;
 use App\Services\Personal\VoteService;
@@ -64,7 +65,8 @@ use Throwable;
  *    aborted run's locks are gone at once and the other transaction then finishes, so a second cycle needs yet another
  *    writer of the same user, and a third run would only hold the bot's answer longer. Inside a caller's transaction a
  *    failed savepoint cannot be run again on PostgreSQL, so there it runs once and the failure is the caller's.
- *    It locks the owner listings by id before the registry locks requests and notices. Then it reads whether the user is blocked (DEC-116), whether his contact requests are blocked and the times of
+ *    It locks the owner listings by id and marks the numbered ones for takedown before the registry locks requests
+ *    and notices. Then it reads whether the user is blocked (DEC-116), whether his contact requests are blocked and the times of
  *    how many owners marked him within the several-owners warning's window (DEC-125), the radar ids and the cards viewed
  *    in the last day (for the cache keys), walks `config('erasure.tables')` in order and upserts the ledger row
  *    `erasure_requests` (no Telegram id: the hash, the source, the times, `blocked_at`, `requests_blocked_at`, the
@@ -293,7 +295,13 @@ final class ErasureService
         $userId = (int) $user->getKey();
         DB::table('radar_outbox')->where('user_id', $userId)->orderBy('id')->lockForUpdate()->pluck('id');
         $existed = DB::table('users')->where('id', $userId)->lockForUpdate()->value('id') !== null;
-        OwnerListing::query()->whereBelongsTo($user)->orderBy('id')->lockForUpdate()->pluck('id');
+        $numbers = [];
+        foreach (OwnerListing::query()->whereBelongsTo($user)->orderBy('id')->lockForUpdate()->get(['number']) as $listing) {
+            if ($listing->number !== null) {
+                $numbers[] = $listing->number;
+            }
+        }
+        TakedownMarks::mark($numbers);
         $blocked = $blockedOverride ?? DB::table('access_grants')->where('user_id', $userId)->value('state') === AccessGrantState::Blocked->value;
         $telegram = $user->telegram_user_id !== null;
         $requestsBlocked = $requestsBlockedOverride ?? ($telegram && DB::table('request_blocks')->where('user_id', $userId)->exists());

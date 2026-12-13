@@ -8,13 +8,15 @@ function requestDeleteSites(string $source): array
     $sites = [];
     $models = '(?:ContactRequest|OwnerListing|User)';
     $tables = '(?:contact_requests|owner_listings|users)';
-    $terminal = '(?:delete|forceDelete|truncate)';
+    $tableName = $tables.'(?:\s+as\s+\w+)?';
+    $terminal = '(?:delete|deleteQuietly|deleteOrFail|forceDelete|truncate)';
+    $relations = '(?:ownerListings|ownerListing|contactRequests|users|user|owner|seeker|listing)';
     $direct = [
         '/\b'.$models.'\s*::\s*(?:destroy|forceDestroy|'.$terminal.')\s*\(/i',
         '/\b'.$models.'\s*::[^;{}]*?->'.$terminal.'\s*\(/is',
-        '/(?:->|::)table\(\s*[\'"]'.$tables.'[\'"]\s*\)[^;{}]*?->'.$terminal.'\s*\(/is',
-        '/->(?:ownerListings|contactRequests|users)\([^)]*\)[^;{}]*?->'.$terminal.'\s*\(/is',
-        '/(?:->|::)(?:delete|statement|unprepared)\(\s*[\'"].*?\b'.$tables.'\b[^;]*?[\'"]/is',
+        '/(?:->|::)table\(\s*[\'"]'.$tableName.'[\'"]\s*\)[^;{}]*?->'.$terminal.'\s*\(/is',
+        '/->'.$relations.'(?:\([^)]*\)[^;{}]*?)?->(?:each->)?'.$terminal.'\s*\(/is',
+        '/(?:->|::)(?:delete|statement|unprepared|affectingStatement)\(\s*[\'"].*?\b'.$tables.'\b[^;]*?[\'"]/is',
         '/DB::table\(\$table\)[^;{}]*?->'.$terminal.'\s*\(/is',
     ];
 
@@ -27,14 +29,15 @@ function requestDeleteSites(string $source): array
             }
         }
 
-        preg_match_all('/\$(\w+)\s*=\s*(?:(?:new\s+)?'.$models.'\b|DB::table\(\s*[\'"]'.$tables.'[\'"]\s*\))|\b'.$models.'\s+\$(\w+)|foreach\s*\([^{}]*?\b'.$models.'::[^{}]*?\bas\s+\$(\w+)/is', $body, $matches);
+        preg_match_all('/\$(\w+)\s*=\s*(?:(?:new\s+)?'.$models.'\b|DB::table\(\s*[\'"]'.$tableName.'[\'"]\s*\))|\b'.$models.'\s+\$(\w+)|foreach\s*\([^{}]*?\b'.$models.'::[^{}]*?\bas\s+\$(\w+)/is', $body, $matches);
         $tracked = array_unique(array_filter([...$matches[1], ...$matches[2], ...$matches[3]]));
         foreach ($tracked as $variable) {
             preg_match_all('/foreach\s*\(\s*\$'.$variable.'\s+as\s+\$(\w+)/i', $body, $aliases);
             array_push($tracked, ...$aliases[1]);
         }
         foreach (array_unique($tracked) as $variable) {
-            preg_match_all('/\$'.$variable.'(?:->(?:newQuery|toBase|where\w*|orderBy\w*)\([^;{}]*?\))*->'.$terminal.'\(\s*\)/is', $body, $found, PREG_OFFSET_CAPTURE);
+            $receiver = '(?:\(clone\s+\$'.$variable.'\s*\)|\$'.$variable.')';
+            preg_match_all('/'.$receiver.'(?:->(?:newQuery|toBase|where\w*|orderBy\w*|get)\([^;{}]*?\))*(?:->each)?->'.$terminal.'\(\s*\)/is', $body, $found, PREG_OFFSET_CAPTURE);
             foreach ($found[0] as [$site, $offset]) {
                 $offsets[$offset] = $site;
             }
@@ -71,6 +74,16 @@ it('finds direct, model, builder, relationship and raw SQL deletes', function (s
     'DB::delete("delete from contact_requests where id = ?", [$id])',
     'DB::statement("truncate owner_listings")',
     'DB::unprepared("DELETE FROM users")',
+    '$user->deleteQuietly()',
+    'OwnerListing::whereKey($id)->deleteOrFail()',
+    'ContactRequest::query()->get()->each->delete()',
+    '$requests = ContactRequest::query()->get(); $requests->each->delete()',
+    '$q = ContactRequest::query(); (clone $q)->whereKey($id)->delete()',
+    '$request->user->delete()',
+    '$request->user()->delete()',
+    'DB::affectingStatement("DELETE FROM contact_requests WHERE id = ?", [$id])',
+    'DB::table("contact_requests as r")->where("r.id", $id)->delete()',
+    '$q = DB::table("contact_requests AS r"); $q->delete()',
 ]);
 
 it('calls the owner notice redactor before deletes of contact requests, owner listings and users', function (): void {
@@ -83,9 +96,14 @@ it('calls the owner notice redactor before deletes of contact requests, owner li
     $found = [];
     $unguarded = [];
 
-    foreach (Finder::create()->files()->name('*.php')->sortByName()->in(__DIR__.'/../../app') as $file) {
+    $root = dirname(__DIR__, 2).'/';
+    $files = Finder::create()->files()->name('*.php')->sortByName()
+        ->in([$root.'app', $root.'routes', $root.'database'])->exclude('migrations');
+
+    foreach ($files as $file) {
         foreach (requestDeleteSites(php_strip_whitespace($file->getPathname())) as $site) {
-            $location = $file->getRelativePathname().': '.$site['site'];
+            $path = substr($file->getPathname(), strlen($root));
+            $location = (str_starts_with($path, 'app/') ? substr($path, 4) : $path).': '.$site['site'];
             $found[] = $location;
             if (! $site['guarded'] && ! isset($allowed[$location])) {
                 $unguarded[] = $location;

@@ -7,7 +7,6 @@ use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingWithdrawn;
 use App\Models\OwnerListing;
 use App\Models\User;
-use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Owner\OwnerPhotoService;
 use App\Services\Owner\OwnerRetention;
@@ -20,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * forget()`). The owners' notices of requests still on a listing are redacted first (`OwnerNoticeRedactor`, P17; in
  * practice `ContactRequestEraser` has deleted them already). Their opens and check results go with them (foreign
  * keys, cascade). After the commit a listing that was
- * in the feed raises `OwnerListingWithdrawn` (`removed`) and every numbered one `OwnerListingErased` (`erased`). No
+ * in the feed raises `OwnerListingWithdrawn` (`removed`) and every numbered one `OwnerListingErased` (`erased`).
+ * ErasureService writes the takedown marks when it first locks the listings, before any request locks. No
  * ledger entry of its own: the erasure's `user` entry removes the listings again on a replay.
  */
 final class OwnerListingEraser implements CustomEraser
@@ -40,7 +40,6 @@ final class OwnerListingEraser implements CustomEraser
             }
         }
 
-        TakedownMarks::mark(array_column($events, 1));
         $deleted = OwnerListing::query()->whereBelongsTo($user)->delete();
 
         DB::afterCommit(function () use ($events): void {

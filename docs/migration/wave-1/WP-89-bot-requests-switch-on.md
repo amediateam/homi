@@ -1533,3 +1533,74 @@ when each mark write was removed independently. Each run had 7 tests, 6 passed, 
   database. Both cases are ready for the lead's before-and-after validation.
 - The branch and starting commit could not be independently verified because this checkout's Git metadata is
   inaccessible from the sandbox.
+
+### Part B1, fix round (Codex)
+
+#### Changed
+
+- `backend/app/Jobs/Privacy/EraseUserFromBot.php`, `backend/app/Telegram/Handlers/PrivacyDeleteCallback.php` and
+  `backend/app/Services/Telegram/BotUserState.php` distinguish an erasure failure from a Telegram edit failure,
+  release a rate-limited final edit, and claim each confirmation for five minutes.
+- `backend/app/Console/Commands/Delivery/SweepNativeTakedowns.php`, `backend/routes/console.php` and
+  `docs/infrastructure/telegram-webhook.md` add and document the hourly native card sweep, gauge and dispatch log,
+  and document the bot’s erasure texts and counters. `backend/app/Console/Commands/Delivery/WithdrawListing.php`
+  refuses to restore any set containing a native number.
+- `backend/app/Services/Owner/OwnerModeration.php`, `backend/app/Services/Owner/OwnerRetention.php`,
+  `backend/app/Services/Privacy/ErasureService.php` and
+  `backend/app/Services/Privacy/Erasers/OwnerListingEraser.php` move marks before request locks. The two retention
+  writes retry SQLSTATE `40P01` and `40001` up to three attempts when they own the transaction.
+- `backend/tests/Arch/RequestDeleteRedactionTest.php` covers the additional delete forms and scans the application,
+  routes and database sources. `backend/tests/Feature/Privacy/ErasureRegistryTest.php` checks registry order.
+- `backend/tests/Support/ErasureLockRace.php` and `backend/tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`
+  rendezvous at the first request lock and cover a simultaneous purge and erasure of a seeker with a live vote.
+- `backend/tests/Feature/Bot/PrivacyDeleteTest.php`, `backend/tests/Feature/Bot/Card/NativeCardKeyboardTest.php`,
+  `backend/tests/Feature/Delivery/WithdrawNativeCardsTest.php`, `backend/tests/Feature/Delivery/TakedownTest.php`,
+  `backend/tests/Feature/Owner/RetentionTest.php`, `backend/tests/Feature/Privacy/ErasureHardeningTest.php` and
+  `backend/tests/Unit/EraseUserFromBotTest.php` cover the new paths and the R20 regressions.
+- `backend/lang/{ru,uz,en}/bot.php` and `backend/tests/Fixtures/Bot/{translation-status,txt-keys}.json` add
+  `privacy.delete_running` in three locales and label the Russian drafts.
+
+#### Decisions and open verification
+
+- The sweep measures outstanding rows before dispatch. The one-hour age is measured from the takedown mark.
+- A completed erasure clears the confirmation claim with the other bot state. A failed erasure lets the claim
+  expire, so a late worker cannot clear a newly acquired claim.
+- In the shared-listing race, the purge pauses at its first request lock. The erasure signals it just before the
+  contested listing lock on the new order, or just after acquiring its first request lock on the old order. This
+  lets the test synchronize even when the listing lock serializes access to the requests.
+- PostgreSQL runs and pre-fix failure demonstrations for R18 and R19 are pending. The sandbox cannot access the
+  PostgreSQL test database. The lead runs the three races and records the before/after results in “As built”.
+- Git metadata is inaccessible from this worktree. The supplied branch and starting commit are unverified.
+
+#### Checks
+
+The Laravel checks used an isolated configuration built from `phpunit.xml` and temporary Laravel storage.
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` exited 2.
+  Reporter summary fields:
+
+  ```json
+  {"tool":"pest","result":"failed","tests":9531,"passed":9376,"assertions":89574,"duration_ms":128490,"errors":4,"skipped":151}
+  ```
+
+  Three `PrivateMediaAccessTest` cases reported `mkdir(): Operation not permitted`. One `StickerRegistryTest` case
+  reported `file_put_contents(): Failed to open stream: Operation not permitted`. Both suites write directly under
+  the protected checkout storage path. The same four errors were reported in the B1 build.
+- `vendor/bin/phpstan analyse --memory-limit=2G` exited 1:
+
+  ```text
+  Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)
+  ```
+
+  `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress` exited 0:
+  `{"tool":"phpstan","result":"passed","errors":0}`.
+- `vendor/bin/pint --test` exited 0: `{"tool":"pint","result":"passed"}`.
+  `vendor/bin/pint --dirty --format agent` exited 1: `The [--dirty] option is only available when using Git.`
+  Pint passed on the edited paths.
+- The focused Pest run of the nine changed unit, architecture and feature test files exited 0:
+  `{"tool":"pest","result":"passed","tests":150,"passed":150,"assertions":1366,"duration_ms":3917}`.
+- `php -l tests/Support/ErasureLockRace.php` and `php -l tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`
+  each reported `No syntax errors detected`.
+- `make test-pgsql`: not run. PostgreSQL is unavailable in the sandbox.
+- `make ci-backend`: not run. Its npm configuration and the Git metadata required for the OpenAPI drift check
+  are inaccessible in the sandbox.

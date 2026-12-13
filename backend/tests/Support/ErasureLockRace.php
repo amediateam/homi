@@ -15,27 +15,61 @@ use Throwable;
 
 final class ErasureLockRace
 {
-    public static function erase(int $userId, string $ready, string $other, bool $purge = false): array
+    /** @return array{string, int, array<string, int|float>} */
+    public static function erase(int $userId, string $ready, string $other, ?string $purge = null): array
     {
         self::prepare();
         $attempts = 0;
+        $listingFirst = false;
+        $requestsStarted = false;
+        $requestsLocked = false;
+        $markStarted = false;
 
-        DB::connection()->beforeExecuting(static function (string $sql) use (&$attempts, $ready, $purge): void {
-            if (str_contains($sql, 'from "radar_outbox"') && str_contains($sql, 'for update')) {
+        DB::connection()->beforeExecuting(static function (string $sql) use ($ready, $other, $purge, &$attempts, &$listingFirst, &$requestsStarted, &$markStarted): void {
+            if (self::locks($sql, 'radar_outbox')) {
                 $attempts++;
             }
 
-            if ($purge && str_contains($sql, 'from "owner_listings"') && str_contains($sql, 'for update')) {
+            if ($purge === 'voted' && ! $markStarted && str_contains($sql, '"listing_marks"')) {
+                $markStarted = true;
                 touch($ready);
+                self::await($other);
+            }
+
+            if (! $requestsStarted && self::locks($sql, 'owner_listings')) {
+                $listingFirst = true;
+                if ($purge === 'owned') {
+                    // Purge holds the listing at its first request lock. Let it proceed before waiting on the listing.
+                    touch($ready);
+                    self::await($other);
+                }
+            }
+
+            if (! $requestsStarted && self::locks($sql, 'contact_requests')) {
+                $requestsStarted = true;
+                if ($purge === null) {
+                    touch($ready);
+                    self::await($other);
+                } elseif ($purge === 'owned' && ! $listingFirst) {
+                    self::await($other);
+                }
             }
         });
 
-        // The previous order acquires each owner's subset before its seeker's subset or its listings.
-        DB::listen(static function (QueryExecuted $query) use ($ready, $other): void {
-            if (str_contains($query->sql, 'from "contact_requests" where "owner_id" = ? order by')
-                && str_contains($query->sql, 'for update')) {
-                touch($ready);
-                self::await($other);
+        DB::listen(static function (QueryExecuted $query) use ($ready, $other, $purge, &$listingFirst, &$requestsLocked): void {
+            if ($purge === 'voted' && self::locks($query->sql, 'listing_marks')) {
+                touch($ready.'-locked');
+            }
+
+            if (! $requestsLocked && self::locks($query->sql, 'contact_requests')) {
+                $requestsLocked = true;
+                if ($purge === null && ! $listingFirst) {
+                    // Under the older split query, each erasure holds its own request subset before seeking the other.
+                    touch($ready.'-locked');
+                    self::await($other.'-locked');
+                } elseif ($purge === 'owned' && ! $listingFirst) {
+                    touch($ready);
+                }
             }
         });
 
@@ -49,22 +83,42 @@ final class ErasureLockRace
         return [$result, $attempts, app(BotMetrics::class)->read('erasure_transaction_retries_total')];
     }
 
-    public static function purge(string $ready, string $other): int|string
+    /** @return array{int|string, int} */
+    public static function purge(string $ready, string $other, bool $voted = false): array
     {
         self::prepare();
-        self::await($other);
+        $attempts = 0;
+        $requestsStarted = false;
 
-        DB::connection()->beforeExecuting(static function (string $sql) use ($ready): void {
-            if (str_contains($sql, 'from "contact_requests"') && str_contains($sql, 'for update')) {
+        DB::connection()->beforeExecuting(static function (string $sql) use ($ready, $other, $voted, &$attempts, &$requestsStarted): void {
+            if (self::locks($sql, 'owner_listings')) {
+                $attempts++;
+            }
+
+            if (! $requestsStarted && self::locks($sql, 'contact_requests')) {
+                $requestsStarted = true;
                 touch($ready);
+                self::await($other);
+            }
+
+            if ($voted && $requestsStarted && str_starts_with($sql, 'insert into "listing_marks"')) {
+                // A late mark write races with the erasure, which already holds the mark for its vote recount.
+                self::await($other.'-locked');
             }
         });
 
         try {
-            return Artisan::call('owner:purge');
+            $result = Artisan::call('owner:purge');
         } catch (Throwable $failure) {
-            return $failure::class.': '.$failure->getCode();
+            $result = $failure::class.': '.$failure->getCode();
         }
+
+        return [$result, $attempts];
+    }
+
+    private static function locks(string $sql, string $table): bool
+    {
+        return str_contains($sql, 'from "'.$table.'"') && str_contains($sql, 'for update');
     }
 
     private static function await(string $path): void

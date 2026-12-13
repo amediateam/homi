@@ -354,6 +354,7 @@
         "bot.card.contact_owner",
         "bot.privacy.deleting",
         "bot.privacy.delete_failed",
+        "bot.privacy.delete_running",
         "bot.requests.listing",
         "bot.requests.answer_closed",
         "bot.requests.open_requests",

@@ -656,6 +656,7 @@ You can delete everything about yourself with the button below: from the databas
         'delete_cancel' => '✖️ Cancel',
         'deleting' => 'Deleting your data…',
         'delete_failed' => 'Couldn’t delete your data. Send /privacy and try again.',
+        'delete_running' => 'Deletion is already in progress',
         'deleted' => 'Done: your data is deleted. To start again — /start.',
     ],
 

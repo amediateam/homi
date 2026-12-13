@@ -11,6 +11,7 @@ use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\PrivacyText;
+use App\Telegram\Replies\Alert;
 use App\Telegram\Replies\EditMessage;
 use App\Telegram\Replies\Responder;
 use App\Telegram\Replies\SilentAnswer;
@@ -25,8 +26,9 @@ use App\Telegram\Updates\BotContext;
  *   `replaced_sid`, so the erasure can forget that wizard's save keys — carried on when `dl` replaces an earlier
  *   `PrivacyDelete`, R8).
  * - `dln` on the message of the open confirmation: the last message of the policy with its button again; nothing deleted.
- * - `dly` closes the confirmation, acknowledges the press with `privacy.deleting`, and queues the erasure
- *   with the chat, message and locale needed for the final edit (WP-89 R9).
+ * - `dly` claims the erasure, closes the confirmation, acknowledges the press with `privacy.deleting`, and queues
+ *   the job with the chat, message and locale needed for the final edit (WP-89 R9). A second confirmation while the
+ *   claim is live alerts with `privacy.delete_running` and leaves the message alone (R14).
  * - `dly` or `dln` anywhere else — pressed again, on an older policy message, forged — is the outdated alert
  *   (TXT-BOT-039) and deletes nothing.
  *
@@ -73,6 +75,10 @@ final readonly class PrivacyDeleteCallback implements CallbackHandler
             $messages = $this->text->messages($ctx->locale);
 
             return [new SilentAnswer, new EditMessage(end($messages), PrivacyCommand::deleteKeyboard($ctx->locale))];
+        }
+
+        if (! BotUserState::startErasure($ctx->user->id)) {
+            return [new Alert(BotText::plain('privacy.delete_running', [], $ctx->locale))];
         }
 
         $wizard = $conversation->data['replaced_sid'] ?? null;

@@ -10,14 +10,17 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
+use App\Services\Delivery\SqlState;
 use App\Services\Listings\ListingRefs;
 use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * The owner cabinet's retention (WP-84 part B, "Erasure and retention"), run by `owner:purge` and repeated by
@@ -91,11 +94,15 @@ final class OwnerRetention
         $hash = SubjectKey::hashValue($listingId);
         $due = CarbonImmutable::now()->subDays(Config::integer('owner.retention_days'));
 
-        return PersonalWrites::run(fn (): bool => DB::transaction(function () use ($listingId, $replay, $due, $hash): bool {
+        return $this->transaction(function () use ($listingId, $replay, $due, $hash): bool {
             $listing = OwnerListing::query()->whereKey($listingId)->lockForUpdate()->first();
 
             if ($listing === null || $listing->purged_at !== null || (! $replay && ($listing->left_feed_at === null || $listing->left_feed_at->gte($due)))) {
                 return false;
+            }
+
+            if ($listing->number !== null) {
+                TakedownMarks::mark([$listing->number]);
             }
 
             if ($listing->left_feed_at === null) {
@@ -113,7 +120,6 @@ final class OwnerRetention
             ])->save();
 
             if ($listing->number !== null) {
-                TakedownMarks::mark([$listing->number]);
                 $this->refs->forgetNative($listing->number);
             }
 
@@ -129,7 +135,7 @@ final class OwnerRetention
             }
 
             return true;
-        }));
+        });
     }
 
     /** Deletes a stale draft or rejected listing (or, in a replay, any listing the ledger says was deleted). */
@@ -138,7 +144,7 @@ final class OwnerRetention
         $hash = SubjectKey::hashValue($listingId);
         $unchanged = CarbonImmutable::now()->subDays(Config::integer('owner.drafts.max_age_days'));
 
-        return PersonalWrites::run(fn (): bool => DB::transaction(function () use ($listingId, $replay, $unchanged, $hash): bool {
+        return $this->transaction(function () use ($listingId, $replay, $unchanged, $hash): bool {
             $listing = OwnerListing::query()->whereKey($listingId)->lockForUpdate()->first();
             $stale = $listing !== null && in_array($listing->status, [OwnerListingStatus::Draft, OwnerListingStatus::Rejected], true)
                 && $listing->updated_at->lt($unchanged);
@@ -147,12 +153,12 @@ final class OwnerRetention
                 return false;
             }
 
-            $this->photos->forget($listing);
-            $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
             if ($listing->number !== null) {
                 TakedownMarks::mark([$listing->number]);
             }
 
+            $this->photos->forget($listing);
+            $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
             $listing->delete();
 
             if (! $replay) {
@@ -160,7 +166,27 @@ final class OwnerRetention
             }
 
             return true;
-        }));
+        });
+    }
+
+    /** @param Closure(): bool $write */
+    private function transaction(Closure $write): bool
+    {
+        return PersonalWrites::run(function () use ($write): bool {
+            $attempts = DB::transactionLevel() === 0 ? 3 : 1;
+
+            for ($attempt = 1; ; $attempt++) {
+                try {
+                    return DB::transaction($write);
+                } catch (Throwable $failure) {
+                    if ($attempt >= $attempts || ! in_array(SqlState::of($failure), ['40P01', '40001'], true)) {
+                        throw $failure;
+                    }
+
+                    usleep(random_int(20_000, 80_000) * $attempt);
+                }
+            }
+        });
     }
 
     /**

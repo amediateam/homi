@@ -18,6 +18,15 @@ it('finds every table with a user link of the current schema registered or allow
         ->and(array_keys(SchemaRegistry::userLinked()))->toContain('user_action_log', 'personal_access_tokens', 'media_file_references', 'sessions', 'media_files', 'radar_outbox');
 });
 
+it('runs the three custom request redaction erasers in order before the user delete', function (): void {
+    $order = ['bot_notices', 'contact_requests', 'owner_listings', 'users'];
+    $registry = config('erasure.tables');
+    $entries = array_intersect_key($registry, array_flip($order));
+
+    expect(array_keys($entries))->toBe($order)
+        ->and(array_column($entries, 'strategy'))->toBe(['custom', 'custom', 'custom', 'last']);
+});
+
 it('fails on a new table with a user_id that is not registered', function (string $column): void {
     Schema::create('erasure_probe', function (Blueprint $table) use ($column): void {
         $table->id();

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Privacy\ErasureService;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\PhoneHmac;
+use App\Telegram\Client\TelegramException;
 use App\Telegram\Conversations\ConversationStore;
 use App\Telegram\Handlers\UserQueryAnswer;
 use App\Telegram\Rendering\BotText;
@@ -592,6 +593,60 @@ it('reports a terminal erasure failure in the captured locale and keeps the data
         ->and(app(BotMetrics::class)->read('privacy_bot_erase_failed_total'))->toBe(['_' => 1]);
     $this->api->assertSent('editMessageText', ['text' => BotText::get('privacy.delete_failed', [], 'uz'), 'message_id' => 7001, 'reply_markup' => ['inline_keyboard' => []]]);
 });
+
+it('leaves a second confirmed request at its original message while the first waits', function (): void {
+    Queue::fake([EraseUserFromBot::class]);
+
+    $first = privacyPolicy($this->factory, $this->api);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $first))->assertOk();
+    $this->factory->post($this->factory->callback('k1:pv:dly', $first))->assertOk();
+
+    $second = privacyPolicy($this->factory, $this->api);
+    expect($second)->not->toBe($first);
+    $this->factory->post($this->factory->callback('k1:pv:dl', $second))->assertOk();
+    $from = count($this->api->calls());
+
+    $this->factory->post($this->factory->callback('k1:pv:dly', $second))->assertOk();
+
+    Queue::assertPushedTimes(EraseUserFromBot::class, 1);
+    $calls = privacyCallsFrom($this->api, $from);
+    expect(array_column($calls, 0))->toBe(['answerCallbackQuery'])
+        ->and($calls[0][1])->toMatchArray(['text' => 'Удаление уже идёт', 'show_alert' => true])
+        ->and(ConversationStore::for(ErasureFixtures::USER_ID)->current()?->messageId)->toBe($second);
+});
+
+it('keeps the successful erasure verdict when every Telegram edit fails', function (array|string $answer, ?int $delay): void {
+    config(['telegram.http.retries' => 0]);
+    Queue::fake();
+    $this->api->answer('editMessageText', ...array_fill(0, 4, $answer));
+
+    $failure = null;
+    for ($attempt = 1; $attempt <= 3; $attempt++) {
+        $job = (new EraseUserFromBot(ErasureFixtures::USER_ID, ErasureFixtures::TELEGRAM_ID, 7001, 'en'))->withFakeQueueInteractions();
+        try {
+            app()->call([$job, 'handle']);
+            expect($delay)->not->toBeNull();
+            $job->assertReleased($delay);
+        } catch (TelegramException $e) {
+            expect($delay)->toBeNull();
+            $job->assertNotReleased();
+            $failure = $e;
+        }
+        expect(User::query()->whereKey(ErasureFixtures::USER_ID)->exists())->toBeFalse();
+    }
+
+    $job->failed($failure);
+
+    $edits = array_values(array_filter($this->api->calls(), fn (array $call): bool => $call[0] === 'editMessageText'));
+    expect(array_column(array_column($edits, 1), 'text'))->toBe(array_fill(0, 4, BotText::get('privacy.deleted', [], 'en')))
+        ->and(ErasureRequest::query()->count())->toBe(1)
+        ->and(app(BotMetrics::class)->read('privacy_bot_erase_failed_total'))->toBe([])
+        ->and(app(BotMetrics::class)->read('privacy_bot_notify_failed_total'))->toBe(['_' => 1]);
+})->with([
+    'rate limited' => [FakeBotApi::tooManyRequests(45), 45],
+    'server error' => [FakeBotApi::serverError(), null],
+    'transport error' => [FakeBotApi::connectionFailure(), null],
+]);
 
 it('finishes a retry whose prior attempt already erased the user', function (): void {
     app(ErasureService::class)->erase($this->subject['user'], 'bot');

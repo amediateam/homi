@@ -6,11 +6,13 @@ use App\Models\User;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Privacy\ErasureService;
 use App\Services\Telegram\BotCommandList;
+use App\Services\Telegram\BotUserState;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\Exceptions\MessageCantBeEdited;
 use App\Telegram\Client\Exceptions\MessageNotFound;
 use App\Telegram\Client\Exceptions\MessageNotModified;
+use App\Telegram\Client\Exceptions\TooManyRequests;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Rendering\BotText;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -32,7 +34,7 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
     public int $timeout = 55;
 
     /** Lets another confirmation queue an erasure after a lost job. */
-    public int $uniqueFor = 600;
+    public int $uniqueFor = BotUserState::ERASURE_SECONDS;
 
     public function __construct(
         public readonly int $userId,
@@ -62,19 +64,39 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
             Log::info('bot.privacy.menu_not_reset', ['class' => $failure::class]);
         }
 
-        $this->edit($bot, 'privacy.deleted');
+        try {
+            $this->edit(new TelegramBot($bot->client()->withoutRetries()), 'privacy.deleted');
+        } catch (TooManyRequests $failure) {
+            $this->release($failure->retryAfter());
+        } catch (MessageCantBeEdited|MessageNotFound|ChatUnreachable $failure) {
+            $this->notificationFailed($failure);
+        }
     }
 
     public function failed(?Throwable $failure): void
     {
-        Log::warning('bot.privacy.erase_failed', ['class' => $failure === null ? null : $failure::class]);
-        app(BotMetrics::class)->increment('privacy_bot_erase_failed_total');
+        $erased = ! User::query()->whereKey($this->userId)->exists();
+
+        if (! $erased) {
+            Log::warning('bot.privacy.erase_failed', ['class' => $failure === null ? null : $failure::class]);
+            app(BotMetrics::class)->increment('privacy_bot_erase_failed_total');
+        }
 
         try {
-            $this->edit(app(TelegramBot::class), 'privacy.delete_failed');
+            $this->edit(app(TelegramBot::class), $erased ? 'privacy.deleted' : 'privacy.delete_failed');
         } catch (Throwable $editFailure) {
-            Log::info('bot.privacy.failure_edit_refused', ['class' => $editFailure::class]);
+            if ($erased) {
+                $this->notificationFailed($editFailure);
+            } else {
+                Log::info('bot.privacy.failure_edit_refused', ['class' => $editFailure::class]);
+            }
         }
+    }
+
+    private function notificationFailed(Throwable $failure): void
+    {
+        Log::info('bot.privacy.notify_failed', ['class' => $failure::class]);
+        app(BotMetrics::class)->increment('privacy_bot_notify_failed_total');
     }
 
     private function edit(TelegramBot $bot, string $key): void
@@ -87,8 +109,8 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
                 'parse_mode' => 'HTML',
                 'reply_markup' => ['inline_keyboard' => []],
             ]);
-        } catch (MessageNotModified|MessageCantBeEdited|MessageNotFound|ChatUnreachable) {
-            // No further edit is possible or needed.
+        } catch (MessageNotModified) {
+            // The requested text is already displayed.
         }
     }
 }

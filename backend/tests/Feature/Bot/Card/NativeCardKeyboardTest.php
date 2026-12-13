@@ -54,6 +54,7 @@ it('omits the request row on rented, withdrawn and legacy cards and without a st
     $key = '✉️ Связаться с хозяином';
 
     expect($labels($card, CardVariant::Rented))->not->toContain($key)
+        ->and($labels($card->with(['withdrawn' => true]), CardVariant::Default))->not->toContain($key)
         ->and($labels($card->with(['withdrawn' => true]), CardVariant::Withdrawn))->toBe([])
         ->and($labels($card->with(['origin' => ListingOrigin::Legacy]), CardVariant::Default))->not->toContain($key)
         ->and($labels($card->with(['hasPhone' => true]), CardVariant::Default))->not->toContain($key);
