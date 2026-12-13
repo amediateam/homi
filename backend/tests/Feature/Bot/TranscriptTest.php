@@ -179,6 +179,8 @@ it('has the transcripts of WP-51 … WP-57 and WP-88 in the format of the specif
         'push', 'digest', 'digest-morning', 'card-withdrawn',
         'owner-phone-set', 'owner-phone-not-own', 'owner-phone-not-uz', 'owner-phone-rejected',
         'owner-phone-old-client', 'owner-phone-closed', 'owner-new',
+        'request-new', 'request-give', 'request-decline-reason', 'request-undo', 'request-late', 'request-closed',
+        'request-given-seeker', 'soft-refusal', 'flat-let', 'request-expired',
     ]);
 
     foreach (botTranscripts() as [$path]) {

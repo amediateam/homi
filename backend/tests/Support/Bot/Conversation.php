@@ -68,6 +68,8 @@ final class Conversation
     /** @var array<string, list<string>>|null */
     private static ?array $txtKeys = null;
 
+    private ?RequestNoticeScene $requestNoticeScene = null;
+
     public function __construct(string $user = 'A', string $locale = 'ru', ?FakeBotApi $api = null)
     {
         $this->api = $api ?? FakeBotApi::install();
@@ -268,6 +270,27 @@ final class Conversation
         return $this;
     }
 
+    public function requestNotice(string $action): self
+    {
+        $this->expectNothing();
+        $this->requestNoticeScene ??= new RequestNoticeScene;
+        $before = count($this->api->calls());
+        $this->requestNoticeScene->run($action, $this->userId, $this->locale);
+
+        return $this->captureNotices($before);
+    }
+
+    public function captureNotices(int $before = 0): self
+    {
+        $this->api->assertNoViolations();
+
+        foreach (array_slice($this->api->calls(), $before, null, true) as $index => [$method, $params]) {
+            $this->capture($index, $method, $params);
+        }
+
+        return $this;
+    }
+
     /** From now on expectations are rendered in this locale (the user switched the bot's language); the client stays. */
     public function expectLocale(string $locale): self
     {
@@ -431,11 +454,18 @@ final class Conversation
         return $this;
     }
 
-    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
-    public function expectEdit(string|array $text, ?array $keyboard = null): self
+    /**
+     * @param  string|array{0: string, 1: array<string, mixed>}|null  $text
+     * @param  list<string|array<array-key, mixed>>  $contains
+     */
+    public function expectEdit(string|array|null $text, ?array $keyboard = null, array $contains = []): self
     {
         $params = $this->next('editMessageText');
-        $this->assertText($text, $params['text'] ?? null, false);
+        if ($text !== null) {
+            $this->assertText($text, $params['text'] ?? null, false);
+        }
+
+        $this->assertCaptionHolds((string) ($params['text'] ?? ''), $contains, []);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
 
         return $this;
@@ -545,7 +575,7 @@ final class Conversation
         return match ($out['call'] ?? null) {
             'sendMessage' => array_key_exists('reply_keyboard', $out) ? $this->expectNewWithReplyKeyboard($text, $out['reply_keyboard']) : $this->expectNew($text, $keyboard, $out['text_contains'] ?? []),
             'sendPhoto' => $this->expectPhoto($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
-            'editMessageText' => $this->expectEdit($text, $keyboard),
+            'editMessageText' => $this->expectEdit($text, $keyboard, $out['text_contains'] ?? []),
             'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageReplyMarkup' => is_array($keyboard) && $keyboard !== [] ? $this->expectKeyboardEdit($keyboard) : $this->expectKeyboardRemoved(),
             'sendVenue' => $this->expectVenue(),

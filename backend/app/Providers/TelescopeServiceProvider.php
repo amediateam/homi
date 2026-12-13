@@ -26,7 +26,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * id>:<day>`).
      */
     /** The jobs of the owner cabinet and of the contact requests (WP-84, WP-85), by class name. */
-    private const string CABINET_JOBS = '/^App\\\\Jobs\\\\(?:Owner|Requests)\\\\/';
+    private const string CABINET_JOBS = '/^App\\\\Jobs\\\\(?:Owner|Requests|Notices)\\\\/';
 
     /** The models whose entries name an owner listing or a contact request (`FormatModel`: `<class>:<key>`). */
     private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|ContactRequest):/';
@@ -34,7 +34,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*DeliverRadarItems:/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice):/';
 
     /**
      * Register any application services.
@@ -226,7 +226,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * An entry of the owner cabinet (WP-84, "Leak protections"; DEC-72, SEC-REQ-051): never kept, in any environment,
      * failed ones included. A request under `api/v1/owner` or `api/v1/listings/<number>/contact…` (the cabinet's
      * answers hold the owner's number and true point, the contact answers a number or a request's text), known by its
-     * controller or by its path as `isCallPage()` reads it; a job of `App\Jobs\Owner` or `App\Jobs\Requests`; a
+     * controller or by its path as `isCallPage()` reads it; a job of `App\Jobs\Owner`, `App\Jobs\Requests` or `App\Jobs\Notices`; a
      * query whose SQL names a table of `PersonalWrites::TABLES` (the watcher keeps the bindings); a model entry of an
      * owner listing or a contact request; a command of the operators (`owner:*`), whose `--reason` an operator types by
      * hand. An exception of the cabinet is still kept, mapped by `PersonalWrites`.

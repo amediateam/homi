@@ -1,0 +1,142 @@
+{
+    "name": "request-late",
+    "covers": {
+        "handlers": [
+            "BOT-088"
+        ],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        [
+                            "bot.requests.action.give",
+                            "bot.requests.action.decline"
+                        ]
+                    ],
+                    "text_contains": [
+                        [
+                            "bot.requests.owner.name",
+                            {
+                                "name": "Dilnoza"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.requests.action.give"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "wait": 1
+            },
+            "out": []
+        },
+        {
+            "in": {
+                "request_notice": "edit"
+            },
+            "out": [
+                {
+                    "call": "editMessageText",
+                    "keyboard": [
+                        [
+                            "bot.requests.action.undo"
+                        ]
+                    ],
+                    "text_contains": [
+                        "bot.requests.owner.given"
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "wait": 10
+            },
+            "out": []
+        },
+        {
+            "in": {
+                "press": "bot.requests.action.undo"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.requests.answer_closed",
+                    "show_alert": true
+                }
+            ]
+        },
+        {
+            "in": {
+                "request_notice": "edit"
+            },
+            "out": [
+                {
+                    "call": "editMessageText",
+                    "keyboard": [
+                        [
+                            "bot.requests.action.late"
+                        ]
+                    ],
+                    "text_contains": [
+                        "bot.requests.owner.given"
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.requests.action.late"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "wait": 1
+            },
+            "out": []
+        },
+        {
+            "in": {
+                "request_notice": "edit"
+            },
+            "out": [
+                {
+                    "call": "editMessageText",
+                    "keyboard": [],
+                    "text_contains": [
+                        "bot.requests.owner.late"
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -302,7 +302,10 @@ final class ErasureService
         $tables = [];
 
         foreach (self::registry() as $table => $entry) {
-            $tables[$table] = $this->eraseTable($user, $table, $entry, $files);
+            $count = $this->eraseTable($user, $table, $entry, $files);
+            if ($count !== 0 || ($entry['report_empty'] ?? true)) {
+                $tables[$table] = $count;
+            }
         }
 
         $marks = 0;

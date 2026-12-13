@@ -635,4 +635,127 @@ approval; the checks are about behaviour, not about parity with legacy.
 
 ## Handoff
 
-Empty.
+### Part A, build run (Codex)
+
+Step 1 reviewed the WP-85 after-commit events `ContactRequested(requestId)`, `RequestAnswered(requestId, OwnerRequestAction)`,
+`RequestDeclined(requestId, ?reason)`, `RequestsCancelledByRent(?listingId, requestIds)` and `RequestExpired(requestId)`.
+`RequestAnswers::answer(User, string, OwnerRequestAction)` throws `RequestAnswerClosed`. `OwnerRequestList` exposes
+`can_undo`, `can_reason` and `can_late` through `OwnerRequestList::view()` / `OwnerRequest`. The reason constants
+belong to `ContactRequest`. `CallbackCodec` and `HandlerRegistry::callback()` register `rq`, and `CardCallback` routes
+`cd:<base36 number>:ct` to `ShowContact`. WP-57 uses `PacedTelegramJob` and `PaceTelegramSends` with an internal
+user ID. `SettingsService::get($user)->quietHours` returns a `QuietWindow`. `ChatReachability::canWrite()` checks
+reachability and `MarkChatBlocked` handles `ChatUnreachable`. The cabinet middleware is `EnsureOwnerCabinetEnabled`.
+
+WP-84's listing events carry `listingId` and, where useful, `number`, `reason` and `fields`. `OwnerListingEdited`
+takes `listingId` and `fields` only. `OwnerHoldOverdue` names its two hold fields `holdReason` and `heldAt`.
+WP-57's `ListingWithdrawn(int $number, string $cause)` and the WP-84 listing events are part B inputs.
+
+#### Files added
+
+- `backend/database/migrations/2026_12_13_120000_create_bot_notices_table.php`,
+  `backend/database/factories/BotNoticeFactory.php`, `backend/app/Models/BotNotice.php` and
+  `backend/app/Enums/NoticeKind.php`.
+- `backend/app/Jobs/Notices/{SendBotNotice,EditBotNotice,EraseBotNotice}.php`.
+- `backend/app/Services/Notices/{NoticeDispatcher,NoticeRenderer,RequestBurst,SimilarListings,SeekerNoticeEraser}.php`.
+- `backend/app/Listeners/Notices/{SendRequestNotices,FollowOwnerAnswer,SendSoftRefusal}.php`,
+  `backend/app/Telegram/Handlers/Requests/RequestAnswerCallback.php` and
+  `backend/app/Telegram/Rendering/RequestMessageRenderer.php`.
+- `backend/tests/Feature/Notices/{SendBotNotice,NoticeRenderer,RequestNotices,RequestBurst,OwnerMessageFollows,SimilarListings,SoftRefusal,RequestGivenContact,NoticeErasure,NoticeLeak}Test.php`,
+  `backend/tests/Feature/Bot/RequestAnswerCallbackTest.php`, `backend/tests/Support/NoticeFixtures.php`,
+  and `backend/tests/Support/Bot/RequestNoticeScene.php`.
+- `backend/tests/Fixtures/Bot/transcripts/{request-new,request-give,request-decline-reason,request-undo,request-late,request-closed,request-given-seeker,soft-refusal,flat-let,request-expired}.json`.
+
+#### Files changed
+
+- `backend/config/{owner,erasure,retention}.php` and `backend/routes/console.php` configure notices, erase recipient
+  rows and prune all statuses by creation date.
+- `backend/app/Providers/{TelegramServiceProvider,TelescopeServiceProvider}.php` register `rq` and exclude notice jobs.
+  `backend/app/Services/Telegram/Metrics/MetricLabels.php` bounds notice labels and
+  `backend/app/Services/Owner/PersonalWrites.php` masks notice query bindings.
+- `backend/app/Services/Privacy/Erasers/ContactRequestEraser.php` runs the seeker notice eraser before request deletion.
+  `backend/app/Services/Privacy/ErasureService.php` reports the recipient's notice count when it is nonzero.
+  `backend/app/Services/Requests/RequestAnswers.php` allocates a distinct give timestamp on collision.
+  `backend/app/Services/Listings/Native/NativeListingSource.php` supplies the existing title presentation for notices
+  about listings that are outside the public feed.
+- `backend/lang/{ru,uz,en}/bot.php`, `backend/tests/Fixtures/Bot/{txt-keys,translation-status}.json`,
+  `backend/tests/Feature/Bot/TranscriptTest.php` and `backend/tests/Support/Bot/Conversation.php` add the draft copy,
+  transcript list and queue playback support. `docs/infrastructure/telegram-webhook.md` records `rq`.
+
+#### Decisions during the build
+
+- N1–N16 override the original Design on ledger keys, send outcomes, occasions, current-state edits, soft-refusal
+  timing, recipient erasure, retention and observability. The four `owner_*` values are enum entries for part B.
+- `ContactRequestEraser` invokes `SeekerNoticeEraser` before deleting requests. The registry validates that every
+  key is a real table, so the two erasers share its existing `contact_requests` entry. The send records a late
+  acceptance against the request lock and queues a redaction if the seeker was erased while Telegram accepted it.
+  The erasure receipt includes `bot_notices` when it deleted rows for that recipient. Empty receipts preserve the
+  existing table-count contract.
+- WP-85 stores `answered_at` only to the second. A give that collides with an earlier recorded give uses the next
+  available second for `answered_at`. The undo and late deadlines still use the actual action time.
+- The burst uses the request's creation hour. A delayed listener crossing the clock-hour boundary therefore preserves
+  the same grouping. `request_more` counts pending rows beyond that hour's first five. Its plural forms use separate
+  draft keys and Laravel's plural selection, preserving the existing catalogue test for legacy pipe-delimited keys.
+- The `ct` path works through `CardCallback`, `ShowContact` and `ContactService` with the current WP-85 overlay.
+  Only the resulting phone reply is registered as a `phone` copy. Notice edits use the existing pacer and a shared
+  lock per Telegram message, including refreshes after a closed-window alert.
+- The refusal listener is queued separately so its retry behavior is independent of the other request events.
+  The native title uses WP-86's presenter with persisted listing details and a reference-data fallback.
+
+#### Checks
+
+Commands ran from `backend/`. Pest used a temporary Laravel storage directory. The initial run also set
+`LOG_CHANNEL=null`, which produced extra logging errors in the warning-count tests. The follow-up used the
+default log channel.
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` returned this
+  summary before the plural and receipt compatibility fixes:
+
+  ```text
+  "result":"failed","tests":9403,"passed":9244,"assertions":88720,"duration_ms":139573,"failed":7,"errors":4,"skipped":148
+  ```
+
+  The four storage errors were three cases of `PrivateMediaAccessTest` and the file upload case of
+  `StickerRegistryTest`. These tests write directly to the sandbox-protected `backend/storage` path. The
+  follow-up included the previously failing compatibility and log tests and returned:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":285,"passed":285,"assertions":17399,"duration_ms":6648}
+  ```
+
+  The first wider rerun still included the sticker test because Pest filters by its display name. It returned
+  `file_put_contents(): Failed to open stream: Operation not permitted` for that case. The verified exclusion
+  `--exclude-filter 'PrivateMediaAccessTest|uploads a file sticker once'` on the same command returned:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9399,"passed":9251,"assertions":88784,"duration_ms":180953,"skipped":148}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` was blocked when its parallel runner tried to bind a socket:
+
+  ```text
+  Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)
+  ```
+
+  `vendor/bin/phpstan analyse --memory-limit=2G --debug` returned:
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --test` returned:
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+  `vendor/bin/pint --dirty --format agent` returned `The [--dirty] option is only available when using Git.`
+  The worktree's Git metadata was inaccessible. The PHP changes were formatted by explicit path.
+
+
+#### Open
+
+- PostgreSQL/PostGIS tests were not run. The suite's guard skipped the PostgreSQL cases in this sandbox. Live Redis
+  pacing and Telegram delivery remain unverified.
+- The final Pest run excluded the four existing tests that write directly under protected `backend/storage`.
+- The product owner still needs to approve the ru, uz and en copy.
+- The worktree's Git metadata could not be read to independently verify the branch or base commit.

@@ -1,0 +1,44 @@
+{
+    "name": "soft-refusal",
+    "covers": {
+        "handlers": [
+            "BOT-089"
+        ],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "refused"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        [
+                            "123401"
+                        ],
+                        [
+                            "bot.requests.open_app"
+                        ]
+                    ],
+                    "text_contains": [
+                        "123401. Alternative"
+                    ]
+                }
+            ]
+        }
+    ],
+    "locales": [
+        "ru",
+        "uz",
+        "en"
+    ]
+}

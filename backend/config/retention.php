@@ -96,6 +96,7 @@ return [
         'geo_boundaries' => ['kept' => 'HOMI\'s boundaries (DEC-79): a public dataset, no user data; replaced by geo:load-boundaries.'],
 
         // Contact requests (WP-85).
+        'bot_notices' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 90, 'executor' => 'model:prune', 'condition' => 'All statuses, after owner.notices.retention_days (WP-89).']],
         'contact_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_first_name', 'message', 'move_in'], 'column' => ['closed_at', 'answered_at'], 'days' => 90, 'executor' => 'requests:prune-texts', 'condition' => 'A request that is not pending, 90 days after it closed, else after its answer (owner.requests.texts_retention_days); the row keeps its status and times, texts_erased_at is set. The rows themselves go with their owner listing: owner:purge deletes them when it purges the listing, and a deleted listing takes them (foreign key, cascade).']],
         'owner_seeker_blocks' => ['kept' => 'An owner\'s block of a seeker (DEC-85): kept while both users exist; the erasure of either removes it (the seeker\'s erasure keeps how many owners marked him in the ledger, DEC-125).'],
         'request_blocks' => ['kept' => 'Kept while the user exists; the erasure removes it, and the ledger keeps the block for a returning account (DEC-125).'],
