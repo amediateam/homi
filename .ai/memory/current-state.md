@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13 (WP-57 part B merged as #219 `81e6d37` with the switch text #218 `d1a003c`) — before: 2026-12-13 (WP-57 part A merged as #215 `7f99673` with Horizon `supervisor-delivery` #213 `4172e4a`, the env keys #214 `61b6ac9` and their as-built text #216 `b8cc4ff`)
+updated: 2026-12-13 (WP-89 part A merged as #220 `329c4a9`; flaky-test fixes #222 `64818df`) — before: 2026-12-13 (WP-57 part B merged as #219 `81e6d37` with the switch text #218 `d1a003c`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -359,6 +359,19 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   trigger); broadcasts (`telegram:broadcast`, `broadcasts` + `broadcast_recipients`, the switch
   `TELEGRAM_BROADCAST_ENABLED` stops a running one, recipients pruned after 90 days); `bot_digest_snapshots` for the
   digest re-render; `card_style` and the native `POST /settings/card-sample`; the Mini App reads `?radar=<id>`.
+- **WP-89 part A (#220 `329c4a9`, 2026-12-13; one additive migration `bot_notices`, no API change; not deployed):**
+  the `bot_notices` ledger and the paced jobs `SendBotNotice` / `EditBotNotice` / `EraseBotNotice` on `notifications`
+  (at most once; `unknown` never resent; silent in quiet hours). The owner gets «📩 Отклик…» with the `rq` answers
+  (work while the cabinet is off), a burst fold after five an hour, and the message follows every change of the
+  request. The seeker gets `given` with «📞 Показать номер» (`cd:<n>:ct:<request ulid>`, discloses only, through
+  `NativeContact::forCaller`), the soft refusal with similar listings, the flat let, expiry. `OwnerNoticeRedactor`
+  turns the owner's copies into `erasing` tombstones on every path that deletes a request or prunes its texts
+  (erasure, `requests:prune-texts` now 04:30, `owner:purge`, listing delete); tombstones outlive both users
+  (`user_id` null on delete), `notices:sweep-erasing` 05:20 retries after an hour and gives up after 30 days.
+  Telescope drops `App\Jobs\Notices` and `App\Listeners\Notices`. Part B (native cards, operators' notices, the
+  switch-on) is next.
+- **#222 (`64818df`, 2026-12-13):** `usePullToRefresh` also listens on the touched element during a pull (a card photo
+  swapped for its placeholder under the finger stalled the pull in `pulling`); `PostHogDeletionTest` freezes the second.
 - **WP-88 (#211 `ce1df55`, 2026-12-12; no migration, no env key, no API change; not deployed):** a private contact is
   taken at the webhook: `UpdateLedger`'s winning insert calls `ContactInterceptor` (`CabinetContactInterceptor` →
   WP-84's `PhoneWindow::acceptWithOutcome()`; `AccessGate::peek()` refuses a refused sender; a cheap `hasOpenWindow()`
