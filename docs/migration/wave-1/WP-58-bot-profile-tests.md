@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: lead decisions L1–L10 (2026-12-13); part A (profile, events) in build |
+| Status | IN PROGRESS: part A (profile, events) built and gated, in review as a PR (2026-12-13); part B (coverage and tests) next (L1) |
 | Depends on | WP-52 … WP-57, WP-88, WP-89 (*added by the owner-cabinet plan*) |
 | Size | about 2 200 changed lines, M; half of it is transcripts and fixtures |
 | Behaviour reference | `04` §1 (identity table), §2 (rows BOT-001 … BOT-008), §4.2 (TXT-BOT-001 … TXT-BOT-005), §8 (BR-BOT-085, BR-BOT-086, BR-BOT-090); `11b` §2.1 (exit criteria of the bot milestone), §6.3; `25` §9 (rows "Bot" and "In Telegram"); task files KV-TG-056, KV-TG-061, KV-QA-009, KV-QA-003, KV-QA-022; the catalogue rule of WP-47 |
@@ -791,6 +791,72 @@ from.
       three languages as the table says, each line pass or an accepted difference signed by the reviewer.
 - [ ] The acceptance checklists of WP-52 … WP-57 are all ticked and signed (`25` §14 item 3).
 - [ ] `make ci-backend` is green.
+
+## As built (part A, 2026-12-13)
+
+Part A is steps 1–4 (L1), built by Codex: build `6fcbf12e`, fix round `b7f90595`. The lead fixed tests at the gate
+(`70309a7e`, `503ea6d6`).
+
+**Profile**
+- `config/telegram_profile.php`; `App\Telegram\Profile\{BotProfile,BotProfileSync,ProfileChange}`.
+- `telegram:profile dump|diff|sync` (`ProfileCommand`), with these guards:
+  - outside `local` and `testing`, `sync` needs `--approved`, `TELEGRAM_PROFILE_SYNC_ALLOWED` and `--by=`;
+  - locally it refuses a protected username, read from `getMe`;
+  - it stops on an unset Mini App address, and outside local on an empty support contact;
+  - writes are one second apart;
+  - one audit line `telegram.profile.synced` holds the names of the settings changed, never their values.
+- Bot API 10.5: `setMySettings` on `TelegramBot` and `FakeBotApi`. The fake is stateful for the profile getters.
+
+**Events**
+- `App\Telegram\Analytics\BotEvents`:
+  - one scope per update or job, bound to one user;
+  - outside a scope `add()` keeps nothing;
+  - the flush runs after the replies and only for a user row that still exists, under `FOR KEY SHARE` with a 2 s
+    `lock_timeout`;
+  - inside a caller's transaction the batch is discarded;
+  - every failure is caught and counted (`bot_events_write_failed_total`).
+- The `bot_*` names are in `config/analytics.php` `events` and `server_only`. The `bot_callback.action` set equals
+  the registry's callback codes (U14).
+- The emitters are the ones L5 names. Events that record a change are written only when something changed (U11).
+- `bot_owner_verified.outcome` is `verified` or `refused` (U10).
+- To report what changed, these return it now: `FavoriteService::add|remove`, `HiddenService::record|unhide`,
+  `VoteService::report|withdraw`, `RadarHideRuleService` and `OwnerVerificationService::remove`. The API's answers
+  are unchanged.
+
+**Tests**
+- New: `ProfileSyncTest`, `ActionLogEventsTest` (one case per emitter), `tests/Arch/BotAnalyticsTest` (the
+  directories, an app-wide allowlist and a string scan), and `tests/Pgsql/BotEventsLockTest` (U1 lock timeout; U4
+  erasure race in both orders).
+- `ActionLogTestDatabase::ignoreTestTransaction()` lets a test see the flush through `RefreshDatabase`'s
+  transaction.
+
+**Lead's gate on `503ea6d6`**
+- Full suite: 9 705 tests, 9 550 passed, 155 skipped, 0 failed.
+- Pgsql alone: 123 of 123.
+- phpstan 0; Pint; `npm run check`.
+- Mutations M1–M15, each caught:
+  - the erased-user guard;
+  - the in-transaction discard;
+  - the env allowlist;
+  - the audit line;
+  - the support stop;
+  - the two no-op mode emits;
+  - the owner label;
+  - the `ok` callback emit;
+  - the favourite no-op;
+  - an architecture import;
+  - a table literal;
+  - the action set;
+  - an extra stale row;
+  - the owner-removal no-op.
+
+**Production track**
+- Nothing at deploy: no migration, no queue, no cron.
+- Before the first `sync` on an environment: set `TELEGRAM_SUPPORT_USERNAME`. Then run `telegram:profile diff`,
+  `TELEGRAM_PROFILE_SYNC_ALLOWED=true` for the run, `telegram:profile sync --approved --by=<who>`, and `diff` again,
+  which must exit 0.
+- The BotFather lines in `docs/infrastructure/telegram-webhook.md`, section "Bot profile".
+- An alert on `bot_events_write_failed_total`.
 
 ## Handoff
 
