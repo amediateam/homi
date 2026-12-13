@@ -39,7 +39,7 @@ use Illuminate\Support\Facades\Log;
  *   hide button; a radar key that is not a ULID never reaches here (`CardCallback`). While radars are switched off (`radar.creation_enabled`, DEC-51) no rule can be
  *   stored: `card.hide.no_radar`. Otherwise `HideRuleTarget` names the radar: none → `card.hide.no_radar`; several →
  *   `card.hide.which_radar` and the `RadarChoice` keyboard (titles `RadarTitle`); a radar → the rule through
- *   `RadarHideRuleService::addFromListing()` of WP-45, which reads the target from `listing_refs` (never from callback
+ *   `RadarHideRuleService::storeFromListing()` of WP-45, which reads the target from `listing_refs` (never from callback
  *   data, SEC-REQ-011) and is idempotent; stored → TXT-BOT-052; nothing to store (no target filed) → silent. The card
  *   keyboard comes back in each final case. A stored outcome is kept with the ledger row (`CardRowMemo`). Storing a
  *   rule is a radar write (`RadarWriteLimit`, SEC-REQ-027, WP-55), counted once its radar is named: over the bucket
@@ -117,10 +117,6 @@ final readonly class HideSimilar implements CardOperation
             default => new SilentAnswer,
         };
 
-        if ($outcome === 'saved') {
-            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'hide_'.$kind->value]);
-        }
-
         return [$answer, new EditKeyboard($this->cardKeyboard($ctx, $card))];
     }
 
@@ -128,18 +124,24 @@ final readonly class HideSimilar implements CardOperation
     private function store(BotContext $ctx, ListingCardData $card, HideRuleKind $kind, Radar $radar): string
     {
         try {
-            $stored = $this->rules->addFromListing($ctx->user, $card->number, $kind, $radar);
+            $stored = $this->rules->storeFromListing($ctx->user, $card->number, $kind, $radar);
         } catch (RadarsDisabled) {
             return 'no_radar';
         } catch (ModelNotFoundException) {
             return 'gone';
         }
 
-        if (! $stored) {
+        if ($stored === null) {
             Log::info('bot.card.hide_rule_without_target', ['update_id' => $ctx->updateId, 'kind' => $kind->value]);
+
+            return 'nothing';
         }
 
-        return $stored ? 'saved' : 'nothing';
+        if ($stored) {
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'hide_'.$kind->value]);
+        }
+
+        return 'saved';
     }
 
     /**

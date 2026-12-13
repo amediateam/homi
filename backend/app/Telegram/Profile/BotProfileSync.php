@@ -6,6 +6,7 @@ use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\DeepLinks\MiniAppUrl;
 use App\Telegram\Rendering\BotText;
+use Closure;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Sleep;
 use InvalidArgumentException;
@@ -126,8 +127,11 @@ final readonly class BotProfileSync
         return $changes;
     }
 
-    /** @param list<ProfileChange> $changes */
-    public function apply(array $changes): void
+    /**
+     * @param  list<ProfileChange>  $changes
+     * @param  Closure(ProfileChange): void  $onApplied
+     */
+    public function apply(array $changes, Closure $onApplied): void
     {
         $bot = new TelegramBot($this->bot->client()->withoutRetries());
 
@@ -150,6 +154,8 @@ final readonly class BotProfileSync
             if (! $applied) {
                 throw new InvalidArgumentException("Telegram did not apply {$change->label()}.");
             }
+
+            $onApplied($change);
         }
     }
 

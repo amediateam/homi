@@ -5,15 +5,17 @@ namespace App\Console\Commands\Telegram;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Profile\BotProfileSync;
+use App\Telegram\Profile\ProfileChange;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Throwable;
 
 class ProfileCommand extends Command
 {
-    protected $signature = 'telegram:profile {operation : dump, diff or sync} {--approved : Approve writes in staging or production}';
+    protected $signature = 'telegram:profile {operation : dump, diff or sync} {--approved : Approve writes outside local and testing} {--by= : Operator approving the sync}';
 
     protected $description = 'Dump, compare or sync the Telegram bot profile';
 
@@ -27,10 +29,18 @@ class ProfileCommand extends Command
             return self::INVALID;
         }
 
-        $protectedEnvironment = app()->environment('staging', 'production');
+        $local = app()->environment('local', 'testing');
+        $by = $this->option('by');
+        $by = is_string($by) && trim($by) !== '' ? trim($by) : null;
 
-        if ($operation === 'sync' && $protectedEnvironment && (! $this->option('approved') || ! Config::boolean('telegram.profile_sync_allowed'))) {
+        if ($operation === 'sync' && ! $local && (! $this->option('approved') || ! Config::boolean('telegram.profile_sync_allowed'))) {
             $this->error('Sync requires --approved and TELEGRAM_PROFILE_SYNC_ALLOWED=true in this environment.');
+
+            return self::FAILURE;
+        }
+
+        if ($operation === 'sync' && ! $local && $by === null) {
+            $this->error('Sync requires --by=<who> in this environment.');
 
             return self::FAILURE;
         }
@@ -38,6 +48,18 @@ class ProfileCommand extends Command
         try {
             $desired = $operation === 'dump' ? null : $profiles->desired();
             $desired?->validate();
+
+            $support = Config::get('telegram.support.username');
+            if ($desired !== null && (! is_string($support) || trim($support) === '')) {
+                $message = 'Set TELEGRAM_SUPPORT_USERNAME before comparing or syncing the profile.';
+                if (! $local) {
+                    $this->error($message);
+
+                    return self::FAILURE;
+                }
+
+                $this->warn($message);
+            }
 
             $me = $bot->getMe();
             $username = $me['username'] ?? null;
@@ -50,7 +72,7 @@ class ProfileCommand extends Command
                 return $this->dump($username, $profiles->current($me)->toArray());
             }
 
-            if ($operation === 'sync' && ! $protectedEnvironment && self::protectedUsername($username)) {
+            if ($operation === 'sync' && $local && self::protectedUsername($username)) {
                 $this->error('This bot username is protected in this environment.');
 
                 return self::FAILURE;
@@ -72,7 +94,24 @@ class ProfileCommand extends Command
                 return $changes === [] ? self::SUCCESS : self::FAILURE;
             }
 
-            $profiles->apply($changes);
+            $applied = [];
+            $complete = false;
+            try {
+                $profiles->apply($changes, static function (ProfileChange $change) use (&$applied): void {
+                    $applied[] = $change->label();
+                });
+                $complete = true;
+            } finally {
+                if ($complete || $applied !== []) {
+                    Log::info('telegram.profile.synced', [
+                        'username' => $username,
+                        'by' => $by,
+                        'environment' => app()->environment(),
+                        'settings' => $applied,
+                        'partial' => ! $complete,
+                    ]);
+                }
+            }
 
             return self::SUCCESS;
         } catch (InvalidArgumentException $error) {

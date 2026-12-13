@@ -89,7 +89,7 @@ final readonly class ContactMessage implements MessageHandler
         }
 
         $outcome = $this->owners->verify($ctx->user, $hash);
-        app(BotEvents::class)->add($ctx->user, 'bot_owner_verified', ['outcome' => $outcome->value]);
+        app(BotEvents::class)->add($ctx->user, 'bot_owner_verified', ['outcome' => $outcome->isVerified() ? 'verified' : 'refused']);
         $store = $ctx->conversation();
 
         if ($store->current()?->kind === ConversationKind::Owner) {

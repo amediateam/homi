@@ -59,7 +59,9 @@ final readonly class FirstRadarTip implements CallbackHandler
             return [new Toast(BotText::plain('radar.soon', [], $ctx->locale))];
         }
 
-        app(BotEvents::class)->radar($ctx->user, 'bot_radar_updated', $saved, 'tip');
+        if ($saved->wasChanged('mode')) {
+            app(BotEvents::class)->radar($ctx->user, 'bot_radar_updated', $saved, 'tip');
+        }
 
         $times = FirstRadarTipMessage::times(SendStarterList::digestHours($ctx->user, $this->settings));
 

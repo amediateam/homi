@@ -52,8 +52,7 @@ final readonly class OwnerRemoveCallback implements CallbackHandler
             return [new SilentAnswer, new EditMessage(OwnerText::status($ctx->locale), OwnerCommand::statusKeyboard($ctx->locale))];
         }
 
-        if ($step !== 'rmn') {
-            $this->owners->remove($ctx->user);
+        if ($step !== 'rmn' && $this->owners->remove($ctx->user)) {
             app(BotEvents::class)->add($ctx->user, 'bot_owner_removed');
         }
 

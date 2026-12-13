@@ -2,6 +2,7 @@
 
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBot;
+use App\Telegram\Profile\BotProfile;
 use App\Telegram\Rendering\BotText;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Facades\File;
@@ -77,7 +78,8 @@ it('requires both approvals in protected environments before any call', function
     app()->instance('env', $environment);
     config(['telegram.profile_sync_allowed' => $enabled]);
 
-    $this->artisan('telegram:profile', ['operation' => 'sync', '--approved' => $approved])->assertExitCode($allowed ? 0 : 1);
+    $this->artisan('telegram:profile', ['operation' => 'sync', '--approved' => $approved, '--by' => 'release-operator'])
+        ->assertExitCode($allowed ? 0 : 1);
 
     if ($allowed) {
         $this->api->assertSent('setMySettings');
@@ -86,11 +88,62 @@ it('requires both approvals in protected environments before any call', function
     }
 })->with([
     ['staging', false, true, false],
+    ['staging', true, false, false],
     ['staging', true, true, true],
     ['production', false, true, false],
     ['production', true, false, false],
     ['production', true, true, true],
+    ['prod', true, false, false],
+    ['prod', false, true, false],
+    ['prod', true, true, true],
+    ['', false, false, false],
 ]);
+
+it('requires an operator outside local and testing before making a call', function (string $by): void {
+    app()->instance('env', 'staging');
+    config(['telegram.profile_sync_allowed' => true]);
+
+    $this->artisan('telegram:profile', ['operation' => 'sync', '--approved' => true, '--by' => $by])
+        ->expectsOutputToContain('--by')
+        ->assertFailed();
+
+    $this->api->assertNothingSent();
+})->with(['', '   ']);
+
+it('audits one sync with only the applied setting names and the operator', function (bool $partial): void {
+    $this->artisan('telegram:profile', ['operation' => 'sync'])->assertSuccessful();
+    $bot = app(TelegramBot::class);
+    $bot->setMyName(['name' => 'An old name']);
+    $bot->setMyDescription(['description' => 'An old description']);
+    if ($partial) {
+        $this->api->answer('setMyDescription', FakeBotApi::serverError());
+    }
+    Log::spy();
+    app()->instance('env', 'staging');
+    config(['telegram.profile_sync_allowed' => true]);
+
+    $this->artisan('telegram:profile', ['operation' => 'sync', '--approved' => true, '--by' => 'release-operator'])
+        ->assertExitCode($partial ? 1 : 0);
+
+    Log::shouldHaveReceived('info')->with('telegram.profile.synced', [
+        'username' => 'homi_test_bot',
+        'by' => 'release-operator',
+        'environment' => 'staging',
+        'settings' => $partial ? ['setMyName (default)'] : ['setMyName (default)', 'setMyDescription (default)'],
+        'partial' => $partial,
+    ])->once();
+})->with([false, true]);
+
+it('audits a local sync with no drift', function (): void {
+    $this->artisan('telegram:profile', ['operation' => 'sync'])->assertSuccessful();
+    Log::spy();
+
+    $this->artisan('telegram:profile', ['operation' => 'sync'])->assertSuccessful();
+
+    Log::shouldHaveReceived('info')->with('telegram.profile.synced', [
+        'username' => 'homi_test_bot', 'by' => null, 'environment' => 'testing', 'settings' => [], 'partial' => false,
+    ])->once();
+});
 
 it('refuses the actual protected username locally, even with both approvals', function (): void {
     app()->instance('env', 'local');
@@ -104,20 +157,63 @@ it('refuses the actual protected username locally, even with both approvals', fu
     expect($this->api->methods())->toBe(['getMe']);
 });
 
-it('validates all text limits before making calls', function (string $key, int $length): void {
+it('validates all text limits before making calls', function (string $key, string $setting, int $limit): void {
     Lang::get('bot.profile.name', [], 'ru');
-    Lang::addLines([$key => str_repeat('я', $length)], 'ru');
+    Lang::addLines([$key => str_repeat('я', $limit)], 'ru');
+    $this->artisan('telegram:profile', ['operation' => 'sync'])->assertSuccessful();
 
-    $this->artisan('telegram:profile', ['operation' => 'sync'])->assertFailed();
+    $calls = $this->api->calls();
+    Lang::addLines([$key => str_repeat('я', $limit + 1)], 'ru');
+    $this->artisan('telegram:profile', ['operation' => 'sync'])->expectsOutputToContain($setting)->assertFailed();
 
+    expect($this->api->calls())->toBe($calls);
+})->with([
+    ['bot.profile.name', 'name (default)', 64],
+    ['bot.profile.description', 'description (default)', 512],
+    ['bot.profile.short_description', 'short_description (default)', 120],
+    ['bot.commands.start', 'commands (default)', 256],
+]);
+
+it('validates the command count and both ends of the name and description limits', function (array $commands, bool $valid): void {
+    $profile = new BotProfile(
+        ['' => ['name' => '', 'description' => '', 'short_description' => '', 'commands' => $commands]],
+        ['type' => 'default'],
+        ['supports_inline_queries' => false, 'can_join_groups' => false],
+    );
+
+    if ($valid) {
+        $profile->validate();
+    } else {
+        expect($profile->validate(...))->toThrow(InvalidArgumentException::class, 'commands (default)');
+    }
     $this->api->assertNothingSent();
 })->with([
-    ['bot.profile.name', 65],
-    ['bot.profile.description', 513],
-    ['bot.profile.short_description', 121],
-    ['bot.commands.start', 257],
-    ['bot.commands.start', 0],
+    'single characters' => [[['command' => 'a', 'description' => 'я']], true],
+    'longest name' => [[['command' => str_repeat('a', 32), 'description' => 'x']], true],
+    'name too long' => [[['command' => str_repeat('a', 33), 'description' => 'x']], false],
+    'empty name' => [[['command' => '', 'description' => 'x']], false],
+    'capital letter' => [[['command' => 'A', 'description' => 'x']], false],
+    'empty description' => [[['command' => 'a', 'description' => '']], false],
+    '100 commands' => [array_map(fn (int $i): array => ['command' => 'cmd_'.$i, 'description' => 'x'], range(1, 100)), true],
+    '101 commands' => [array_map(fn (int $i): array => ['command' => 'cmd_'.$i, 'description' => 'x'], range(1, 101)), false],
 ]);
+
+it('requires support outside local and testing and warns when syncing locally', function (string $environment, string $operation): void {
+    app()->instance('env', $environment);
+    config(['telegram.support.username' => '', 'telegram.profile_sync_allowed' => true]);
+    $args = $operation === 'sync' ? ['--approved' => true, '--by' => 'operator'] : [];
+    $local = in_array($environment, ['local', 'testing'], true);
+
+    $command = $this->artisan('telegram:profile', ['operation' => $operation, ...$args])
+        ->expectsOutputToContain('TELEGRAM_SUPPORT_USERNAME');
+    $command->assertExitCode($local && $operation === 'sync' ? 0 : 1)->run();
+
+    if ($local) {
+        $this->api->assertSent('getMe');
+    } else {
+        $this->api->assertNothingSent();
+    }
+})->with(['local', 'testing', 'staging', 'prod'])->with(['diff', 'sync']);
 
 it('requires a valid Mini App address before comparing or setting the profile', function (string $operation, ?string $url): void {
     Log::spy();

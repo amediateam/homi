@@ -97,7 +97,7 @@ final readonly class RadarStateActions
                 : ['ask' => $mutation->changed && $this->policy->shouldAsk($user, FoundTrigger::Pause->value)];
         } else {
             $saved = BotRadarWrite::run(fn () => $this->radars->setMode($user, $radar, $op === 'dg' ? RadarMode::Digest : RadarMode::Instant));
-            $event = 'bot_radar_updated';
+            $event = $saved->wasChanged('mode') ? 'bot_radar_updated' : null;
             $memo = [];
         }
 

@@ -165,6 +165,12 @@ final class HandlerRegistry
         return $this->callbacks[$action] ?? null;
     }
 
+    /** @return list<string> */
+    public function callbackActions(): array
+    {
+        return array_keys($this->callbacks);
+    }
+
     /** @return Registration|null */
     public function messageFor(UpdateKind $kind): ?array
     {

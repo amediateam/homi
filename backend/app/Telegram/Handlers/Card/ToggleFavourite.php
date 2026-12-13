@@ -32,14 +32,16 @@ final readonly class ToggleFavourite implements CardOperation
                 return [new SilentAnswer];
             }
 
-            $on ? $this->favorites->set($ctx->user, $card->ref()) : $this->favorites->unset($ctx->user, $card->number);
+            $changed = $on ? $this->favorites->add($ctx->user, $card->ref()) : $this->favorites->remove($ctx->user, $card->number);
             CardRowMemo::put($ctx, $on ? 'on' : 'off');
             $card = $card->with(['favorite' => $on]);
+
+            if ($changed) {
+                app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $on ? 'fav_on' : 'fav_off']);
+            }
         }
 
         $this->sender->rerender($ctx, $card);
-
-        app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $on ? 'fav_on' : 'fav_off']);
 
         return [new Toast(BotText::plain($on ? 'card.fav.added' : 'card.fav.removed', [], $ctx->locale))];
     }

@@ -44,10 +44,16 @@ final readonly class RadarHideRuleService
     {
         $this->ensureEnabled();
 
-        return $this->store([$this->owned($user, $radar)->id], $kind, $target);
+        return $this->store([$this->owned($user, $radar)->id], $kind, $target) !== null;
     }
 
     public function addFromListing(User $user, int $number, HideRuleKind $kind, ?Radar $origin): bool
+    {
+        return $this->storeFromListing($user, $number, $kind, $origin) !== null;
+    }
+
+    /** True for a new rule, false for an existing rule, null when a rule cannot be stored. */
+    public function storeFromListing(User $user, int $number, HideRuleKind $kind, ?Radar $origin): ?bool
     {
         $this->ensureEnabled();
         $radarIds = $origin !== null
@@ -55,7 +61,7 @@ final readonly class RadarHideRuleService
             : array_values($user->radars()->where('active', true)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
 
         if ($radarIds === [] || ($kind === HideRuleKind::Author && ! Config::boolean('radar.author_hide_rules'))) {
-            return false;
+            return null;
         }
 
         $ref = ListingRef::query()->find($this->resolver->survivor($number));
@@ -65,7 +71,7 @@ final readonly class RadarHideRuleService
             HideRuleKind::Author => $ref?->author_key,
         };
 
-        return $target !== null && $this->store($radarIds, $kind, $target);
+        return $target === null ? null : $this->store($radarIds, $kind, $target);
     }
 
     /**
@@ -157,27 +163,26 @@ final readonly class RadarHideRuleService
     }
 
     /** @param  list<string>  $radarIds */
-    private function store(array $radarIds, HideRuleKind $kind, string $target): bool
+    private function store(array $radarIds, HideRuleKind $kind, string $target): ?bool
     {
         $target = $kind === HideRuleKind::Channel ? HideRuleSet::channel($target) : trim($target);
 
         if ($target === '' || mb_strlen($target) > self::MAX_TARGET) {
-            return false;
+            return null;
         }
 
         if ($kind === HideRuleKind::Author && ! Config::boolean('radar.author_hide_rules')) {
-            return false;
+            return null;
         }
 
         $now = now();
-        RadarHideRule::query()->insertOrIgnore(array_map(fn (string $radarId): array => [
+
+        return RadarHideRule::query()->insertOrIgnore(array_map(fn (string $radarId): array => [
             'radar_id' => $radarId,
             'kind' => $kind->value,
             'target' => $target,
             'created_at' => $now,
-        ], $radarIds));
-
-        return true;
+        ], $radarIds)) > 0;
     }
 
     private function ensureEnabled(): void

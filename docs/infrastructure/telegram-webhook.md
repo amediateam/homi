@@ -513,10 +513,15 @@ Run these commands from `backend/` with the target bot's configuration.
 | `php artisan telegram:profile sync` | Applies only the differences, with at least one second between writes. Run `diff` afterward to verify the result. |
 
 `diff` and `sync` require a valid HTTPS Mini App address and validate the desired texts before calling
-Telegram. The production track runs `diff`, then `sync --approved`, then `diff` on staging and again
-on production. On those environments both `--approved` and `TELEGRAM_PROFILE_SYNC_ALLOWED=true`
-are required for sync. In local runs the command refuses the username returned by `getMe` if it is
-listed in `telegram.profile_protected_usernames`. The production track supplies those usernames.
+Telegram. Set `TELEGRAM_SUPPORT_USERNAME` before the first comparison or sync outside `local` and
+`testing`. In those two environments an empty support contact produces a warning.
+
+The production track runs `diff`, then `sync --approved --by=<operator>`, then `diff` on staging and again
+on production. Every environment outside `local` and `testing` requires `--approved`, `--by` and
+`TELEGRAM_PROFILE_SYNC_ALLOWED=true` for sync. On local and testing runs, the command refuses a bot whose
+username appears in `telegram.profile_protected_usernames`. The production track supplies those usernames.
+The `telegram.profile.synced` log records the operator, environment, bot username, applied setting names
+and whether the sync stopped partway.
 
 The Bot API 10.5 lets the command read inline mode and group joining through `getMe` and switch both
 off through `setMySettings`. Complete the following items in BotFather or check them on the live profile.

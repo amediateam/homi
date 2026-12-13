@@ -2,7 +2,6 @@
 
 use App\Enums\Deal;
 use App\Enums\Delivery\CardOrigin;
-use App\Enums\Owner\OwnerOutcome;
 use App\Enums\Personal\FoundAnswerType;
 use App\Enums\Personal\FoundPlace;
 use App\Enums\Personal\FoundTrigger;
@@ -64,7 +63,7 @@ $alert = ['kind' => $enum('instant', 'digest')];
 $locale = $enum(...LanguageSwitcher::LOCALES);
 $botEvents = [
     'bot_started' => [
-        'source' => $enum(...array_column(StartPayloadKind::cases(), 'value')),
+        'source' => $enum('none', ...array_column(StartPayloadKind::cases(), 'value')),
         'has_tag' => $yesNo,
         'has_visit' => $yesNo,
         'has_listing' => $yesNo,
@@ -86,7 +85,7 @@ $botEvents = [
     'bot_alert_sent' => $alert,
     'bot_alert_blocked' => $alert,
     'bot_language_switched' => ['from' => $locale, 'to' => $locale],
-    'bot_owner_verified' => ['outcome' => $enum(...array_column(OwnerOutcome::cases(), 'value'))],
+    'bot_owner_verified' => ['outcome' => $enum('verified', 'refused')],
     'bot_owner_removed' => [],
     'bot_found_answered' => [
         'answer' => $enum(...array_column(FoundAnswerType::cases(), 'value')),

@@ -61,6 +61,10 @@ final readonly class MarkRented implements CardOperation
             if ($outcome !== 'limit') {
                 $card = $card->with(['rentedByViewer' => $rented]);
             }
+
+            if ($outcome === 'changed') {
+                app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $rented ? 'rented' : 'rented_undo']);
+            }
         }
 
         if ($outcome === 'limit') {
@@ -69,17 +73,14 @@ final readonly class MarkRented implements CardOperation
 
         $this->sender->rerender($ctx, $card);
 
-        app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $rented ? 'rented' : 'rented_undo']);
-
         return [new Toast(BotText::plain($rented ? 'card.rented.marked' : 'card.rented.undone', [], $ctx->locale))];
     }
 
     private function report(BotContext $ctx, ListingCardData $card): string
     {
         $this->quota->count($ctx->user);
-        $this->votes->report($ctx->user, $card->ref(), ReportReason::Rented);
 
-        return 'rented';
+        return $this->votes->report($ctx->user, $card->ref(), ReportReason::Rented)->changed ? 'changed' : 'unchanged';
     }
 
     private function withdraw(BotContext $ctx, ListingCardData $card): string
@@ -88,9 +89,9 @@ final readonly class MarkRented implements CardOperation
         $pointer = $card->ref();
         $numbers = $this->resolver->numbersOf($card->number, $pointer, $user->listingVotes()->where('reason', ReportReason::Rented->value)->toBase());
 
-        $this->votes->withdraw($user, $pointer, ReportReason::Rented, $numbers);
-        $this->hidden->unhide($user, $card->number);
+        $withdrawn = $this->votes->withdraw($user, $pointer, ReportReason::Rented, $numbers);
+        $unhidden = $this->hidden->unhide($user, $card->number);
 
-        return 'not_rented';
+        return $withdrawn || $unhidden ? 'changed' : 'unchanged';
     }
 }

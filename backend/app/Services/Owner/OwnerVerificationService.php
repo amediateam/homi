@@ -52,8 +52,8 @@ final class OwnerVerificationService
         return OwnerOutcome::VerifiedNoListings;
     }
 
-    public function remove(User $user): void
+    public function remove(User $user): bool
     {
-        OwnerVerification::query()->where('user_id', $user->id)->delete();
+        return OwnerVerification::query()->where('user_id', $user->id)->delete() > 0;
     }
 }

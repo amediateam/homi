@@ -29,9 +29,14 @@ final readonly class ShowOnMap implements CardOperation
             return [new SilentAnswer];
         }
 
-        app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'map']);
-
-        return [new SilentAnswer, new SendVenue((float) $card->lat, (float) $card->lon, self::title($card), self::address($card), $ctx->messageId)];
+        return [new SilentAnswer, new SendVenue(
+            (float) $card->lat,
+            (float) $card->lon,
+            self::title($card),
+            self::address($card),
+            $ctx->messageId,
+            sent: static fn () => app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'map']),
+        )];
     }
 
     private static function title(ListingCardData $card): string

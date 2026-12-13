@@ -359,13 +359,14 @@ final class UpdateRouter implements UpdateProcessor
             return;
         }
 
+        $this->events->add($ctx->user, 'bot_callback', ['action' => $payload->action, 'outcome' => 'ok']);
+
         if ($this->radarClosed($registration)) {
             $this->radarSoon($ctx, UpdateKind::Callback);
 
             return;
         }
 
-        $this->events->add($ctx->user, 'bot_callback', ['action' => $payload->action, 'outcome' => 'ok']);
         $this->run($ctx, $handler->handle($ctx, $payload));
     }
 

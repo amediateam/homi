@@ -20,6 +20,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Bot\ActionLogTestDatabase;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -52,12 +53,12 @@ final class StaleWizardHandler implements CallbackHandler
     }
 }
 
-/** A radar button: an object of another user is "not found", and the handler returns the stale replies itself. */
+/** A radar button that the router may dispatch only for the actor's own radar. */
 final class StaleRadarHandler implements CallbackHandler
 {
     public function accepts(BotContext $ctx, CallbackPayload $p): bool
     {
-        return count($p->args) === 2;
+        return count($p->args) === 2 && $ctx->user->radars()->whereKey($p->args[0])->exists();
     }
 
     public function handle(BotContext $ctx, CallbackPayload $p): array
@@ -76,6 +77,7 @@ final class StaleRadarHandler implements CallbackHandler
 }
 
 beforeEach(function (): void {
+    ActionLogTestDatabase::ignoreTestTransaction();
     config(['brand.bot_username' => 'homi_test_bot']);
     Queue::fake();
     StaleProbe::$handled = [];
@@ -88,8 +90,7 @@ beforeEach(function (): void {
 });
 
 /**
- * Posts a button press and runs its job; returns the ledger row and the writes it made outside the ledger, the actor's
- * row and the action log (WP-58 writes one `bot_callback` row per press, checked by row 4).
+ * Posts a button press and returns the ledger row, writes outside the ledger, user and action log, and the update.
  */
 function pressStale(string $data, int $messageId = 501, string $locale = 'ru'): array
 {
@@ -97,13 +98,24 @@ function pressStale(string $data, int $messageId = 501, string $locale = 'ru'): 
     (new UpdateFactory)->post($update)->assertOk();
     $writes = [];
     DB::listen(function (QueryExecuted $query) use (&$writes): void {
-        if (preg_match('/^\s*(insert|update|delete)\b/i', $query->sql) === 1 && preg_match('/"?(telegram_updates|users|user_action_log)"?\s/i', $query->sql) !== 1) {
+        if (preg_match('/^\s*(insert|update|delete)\b/i', $query->sql) === 1
+            && preg_match('/"?(telegram_updates|users)"?\s/i', $query->sql) !== 1
+            && preg_match('/^insert into "user_action_log"\s/i', $query->sql) !== 1) {
             $writes[] = $query->sql;
         }
     });
     app()->call([new ProcessTelegramUpdateJob(123456789, $update['update_id']), 'handle']);
 
     return [TelegramUpdate::query()->where('update_id', $update['update_id'])->sole(), $writes, $update];
+}
+
+function expectCallbackLog(string $outcome, ?string $action = null): void
+{
+    expect(ActionLogEntry::query()->get(['name', 'channel', 'props'])->toArray())->toBe([[
+        'name' => 'bot_callback',
+        'channel' => 'bot',
+        'props' => [...($action === null ? [] : ['action' => $action]), 'outcome' => $outcome],
+    ]]);
 }
 
 function expectStale(FakeBotApi $api, array $update, int $messageId = 501, string $locale = 'ru'): void
@@ -124,6 +136,7 @@ it('accepts the button of the current conversation (the control case)', function
         ->and($this->api->methods())->toBe(['answerCallbackQuery'])
         ->and($row->status)->toBe(TelegramUpdateStatus::Done)
         ->and($writes)->toBe([]);
+    expectCallbackLog('ok', 'wz');
 });
 
 it('treats the button of a replaced conversation as outdated (row 1)', function (string $locale): void {
@@ -136,6 +149,7 @@ it('treats the button of a replaced conversation as outdated (row 1)', function 
     expect(StaleProbe::$handled)->toBe([])
         ->and($writes)->toBe([])
         ->and($this->conversation->current()?->kind)->toBe(ConversationKind::Owner);
+    expectCallbackLog('stale', 'wz');
 })->with(['ru', 'uz', 'en']);
 
 it('treats the button of a conversation idle longer than the TTL as outdated (row 2)', function (string $locale): void {
@@ -146,6 +160,7 @@ it('treats the button of a conversation idle longer than the TTL as outdated (ro
 
     expectStale($this->api, $update, locale: $locale);
     expect(StaleProbe::$handled)->toBe([])->and($writes)->toBe([]);
+    expectCallbackLog('stale', 'wz');
 })->with(['ru', 'uz', 'en']);
 
 it('treats a button as outdated after the state was lost (row 3)', function (string $locale): void {
@@ -156,17 +171,17 @@ it('treats a button as outdated after the state was lost (row 3)', function (str
 
     expectStale($this->api, $update, locale: $locale);
     expect(StaleProbe::$handled)->toBe([])->and($writes)->toBe([]);
+    expectCallbackLog('stale', 'wz');
 })->with(['ru', 'uz', 'en']);
 
-it('treats forged, truncated, long, unknown and other-version data as outdated (row 4)', function (string $data): void {
+it('treats forged, truncated, long, unknown and other-version data as outdated (row 4)', function (string $data, ?string $action = null): void {
     [$row, $writes, $update] = pressStale($data);
 
     expectStale($this->api, $update);
     expect(StaleProbe::$handled)->toBe([])
         ->and($writes)->toBe([])
-        ->and($row->status)->toBe(TelegramUpdateStatus::Done)
-        ->and(ActionLogEntry::query()->pluck('name')->all())->toBe(['bot_callback'])
-        ->and(ActionLogEntry::query()->sole()->props['outcome'] ?? null)->toBe('stale');
+        ->and($row->status)->toBe(TelegramUpdateStatus::Done);
+    expectCallbackLog('stale', $action);
 })->with([
     'garbage' => ['garbage'],
     'truncated' => ['k1:'],
@@ -174,7 +189,7 @@ it('treats forged, truncated, long, unknown and other-version data as outdated (
     'unknown action' => ['k1:zz:1'],
     'another version' => ['k2:wz:abcdef:s3:any'],
     'legacy data' => ['noop:1'],
-    'not accepted' => ['k1:sb:onlyone'],
+    'not accepted' => ['k1:sb:onlyone', 'sb'],
 ]);
 
 it('treats a radar of another user as outdated and leaves it unchanged (row 5)', function (string $locale): void {
@@ -187,6 +202,7 @@ it('treats a radar of another user as outdated and leaves it unchanged (row 5)',
     expect(StaleProbe::$handled)->toBe([])
         ->and($writes)->toBe([])
         ->and(Radar::query()->whereKey($radar->getKey())->exists())->toBeTrue();
+    expectCallbackLog('stale', 'sb');
 })->with(['ru', 'uz', 'en']);
 
 it('shows the alert for a deleted message and ignores the failed removal (row 6)', function (): void {
@@ -196,6 +212,7 @@ it('shows the alert for a deleted message and ignores the failed removal (row 6)
 
     expectStale($this->api, $update);
     expect($row->status)->toBe(TelegramUpdateStatus::Done);
+    expectCallbackLog('stale');
 });
 
 it('ignores an answer that came too late, still removes the keyboard and ends done (row 7)', function (): void {
@@ -205,6 +222,7 @@ it('ignores an answer that came too late, still removes the keyboard and ends do
 
     expect($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup'])
         ->and($row->status)->toBe(TelegramUpdateStatus::Done);
+    expectCallbackLog('stale');
 });
 
 it('gives the replies of an object that was not found, with or without the keyboard removal', function (): void {
@@ -219,4 +237,5 @@ it('stays silent for an outdated button while no handler is registered', functio
     [, , $update] = pressStale('garbage');
 
     expect($this->api->calls())->toBe([['answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]]]);
+    expect(ActionLogEntry::query()->count())->toBe(0);
 });

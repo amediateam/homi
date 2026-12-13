@@ -7,7 +7,7 @@
 | Depends on | WP-52 … WP-57, WP-88, WP-89 (*added by the owner-cabinet plan*) |
 | Size | about 2 200 changed lines, M; half of it is transcripts and fixtures |
 | Behaviour reference | `04` §1 (identity table), §2 (rows BOT-001 … BOT-008), §4.2 (TXT-BOT-001 … TXT-BOT-005), §8 (BR-BOT-085, BR-BOT-086, BR-BOT-090); `11b` §2.1 (exit criteria of the bot milestone), §6.3; `25` §9 (rows "Bot" and "In Telegram"); task files KV-TG-056, KV-TG-061, KV-QA-009, KV-QA-003, KV-QA-022; the catalogue rule of WP-47 |
-| Needs from the production track | (1) After the deploy, on staging and then on production, with `TELEGRAM_PROFILE_SYNC_ALLOWED=true` set for the run: `php artisan telegram:profile diff`, then `php artisan telegram:profile sync --approved`, then `diff` again (must exit 0). (2) In @BotFather, for the staging bot and the production bot — the Bot API cannot set these: the avatar, the description picture, the Main Mini App address (`https://app.staging.homi.uz/`, `https://app.homi.uz/`), the privacy policy address (the landing privacy page of WP-61), inline mode off, "Allow groups" off. The two image files come from the product owner through the development track. (3) Before the first `sync` on an environment, `TELEGRAM_SUPPORT_USERNAME` is set there (U8), and `sync` there also needs `--by=` (U7). No migration, no new queue, no cron entry. (4) The developer who runs the pass needs the staging bot and the production bot to be reachable from four Telegram clients with their own accounts; nothing else |
+| Needs from the production track | (1) Set `TELEGRAM_SUPPORT_USERNAME` before the first run on staging and production (U8). After deploy, on staging and then production, set `TELEGRAM_PROFILE_SYNC_ALLOWED=true` for the run. Run `php artisan telegram:profile diff`, then `php artisan telegram:profile sync --approved --by=<operator>`, then `diff` again (must exit 0). (2) In @BotFather, set the avatar, description picture, Main Mini App address (`https://app.staging.homi.uz/`, `https://app.homi.uz/`) and privacy policy address (the landing privacy page of WP-61). The two image files come from the product owner through the development track. (3) The developer who runs the pass needs the staging bot and the production bot to be reachable from four Telegram clients with their own accounts. |
 
 ## Goal
 
@@ -295,7 +295,7 @@ These decisions bind the fix round.
 | Menu button | `setChatMenuButton` (default) | type `web_app`, label `profile.menu_button` — legacy `Открыть` (TXT-BOT-004), address `MiniAppUrl::home()`. The Bot API has one default label for all languages; a label per chat is not built (Q-BOT-020 stays open, legacy unobserved) |
 
 - `App\Telegram\Profile\BotProfile` (value object) and `BotProfileSync`: `current(): BotProfile` (all `get*` calls
-  per language), `diff(BotProfile $desired): list<ProfileChange>`, `apply(list<ProfileChange>)` — at most one write
+  per language), `diff(BotProfile $desired): list<ProfileChange>`, and `apply($changes, $onApplied)` with at most one write
   call per second. Lengths are validated before any call (name 64, description 512, short description 120, command
   description 256 characters).
 - `App\Console\Commands\Telegram\ProfileCommand`:
@@ -304,7 +304,9 @@ These decisions bind the fix round.
 | ---- | ------ |
 | `telegram:profile dump` | writes `storage/app/telegram-profile-<bot username>-<date>.json`: name, descriptions, commands per language, menu button. No token |
 | `telegram:profile diff` | read-only; prints the changes and the manual checklist; exit 1 when the profile differs — used by the launch checklist of WP-71 |
-| `telegram:profile sync` | applies the differences only. On `APP_ENV` `staging` or `production` it refuses unless `--approved` is given **and** `config('telegram.profile_sync_allowed')` (`TELEGRAM_PROFILE_SYNC_ALLOWED`) is true. Locally it refuses a bot whose username is in `config('telegram.profile_protected_usernames')` — a new list in `config/telegram.php` (no env) that holds the usernames of the staging and the production bot; the production track names them, and while the list is empty only the environment check protects |
+| `telegram:profile sync` | Applies the differences. Every environment outside `local` and `testing` requires `--approved`, `--by` and `TELEGRAM_PROFILE_SYNC_ALLOWED=true`. A successful or partial sync logs the setting names applied. In `local` and `testing`, the command refuses usernames listed in `telegram.profile_protected_usernames`. |
+
+`diff` and `sync` require `TELEGRAM_SUPPORT_USERNAME` outside `local` and `testing`. Those two environments warn if it is empty.
 
 - The manual checklist, printed by `diff` and kept in `docs/infrastructure/telegram-webhook.md`, section "Bot
   profile":
@@ -329,17 +331,18 @@ before a reply. The names are added to `config/analytics.php` → `events` of WP
 
 | # | Name | Emitted where | Properties (closed sets) |
 | - | ---- | ------------- | ------------------------ |
-| 1 | `bot_started` | `StartCommand` (WP-52) | `source` (payload kind), `has_tag`, `has_visit`, `has_listing` (`yes`, `no`) |
+| 1 | `bot_started` | `StartCommand` (WP-52) | `source` (payload kind, or `none` for a bare start), `has_tag`, `has_visit`, `has_listing` (`yes`, `no`) |
 | 2 | `bot_command` | router (WP-51) | `command` (the ten commands, or `unknown`) |
 | 3 | `bot_callback` | router (WP-51) | `action` (registry code), `outcome` (`ok`, `stale`) |
-| 4 | `bot_radar_created`, `bot_radar_updated`, `bot_radar_deleted`, `bot_radar_paused`, `bot_radar_resumed` | WP-54, WP-55 | `deal`, `mode`, `via` (`wizard`, `text`, `voice`, `card`) |
+| 4 | `bot_radar_created`, `bot_radar_updated`, `bot_radar_deleted`, `bot_radar_paused`, `bot_radar_resumed` | WP-54, WP-55 | `deal`, `mode`, `via` (`wizard`, `query`, `subs`, `tip`) |
 | 5 | `bot_card_opened` | `CardSender` (WP-53) | `origin` (values of `CardOrigin`) |
 | 6 | `bot_card_action` | card handlers (WP-53) | `op` (`fav_on`, `fav_off`, `rented`, `rented_undo`, `agent`, `agent_undo`, `hide_channel`, `hide_district`, `hide_author`, `map`, `photos`, `phone`) |
 | 7 | `bot_alert_sent`, `bot_alert_blocked` | `TelegramRadarSender` (WP-57) | `kind` (`instant`, `digest`) |
 | 8 | `bot_language_switched` | `LanguageSwitcher` (WP-52) | `from`, `to` (`ru`, `uz`, `en`) |
-| 9 | `bot_owner_verified`, `bot_owner_removed` | WP-56 | `outcome` (values of `OwnerOutcome`) |
-| 10 | `bot_found_answered` | `FoundPoll` (WP-55) | `answer`, `place`, `trigger` |
+| 9 | `bot_owner_verified`, `bot_owner_removed` | WP-56 | `outcome` (`verified`, `refused`) for verification. Removal has empty properties. |
+| 10 | `bot_found_answered` | `FoundPoll` (WP-55) | `answer` and `trigger` on the first press, `place` on the follow-up press |
 | 11 | `bot_text_parsed` | `ParseUserQuery`, `TranscribeVoiceQuery` (WP-55) | `understood` (`yes`, `no`), `kind` (`text`, `voice`) |
+| 12 | `bot_request_answered` | `RequestAnswerCallback` (WP-89) | `answer` (the applied `rq` verb) |
 
 - A number shown by `📞 Показать номер` (WP-53, DEC-52) leaves two rows: `bot_card_action` with `op` `phone` from
   this class, and `contact_disclosed` with the listing number, which the listener of WP-47 writes for the app and
@@ -348,6 +351,10 @@ before a reply. The names are added to `config/analytics.php` → `events` of WP
   set is dropped before the write.
 - Nothing is written for a user who was erased during the update (WP-56): the buffer is discarded when the user
   row is gone.
+- For part B, an event emitted outside an open scope is dropped. This applies to API `CardSampleSender`,
+  `SendBotNotice`, and API calls to `LanguageSwitcher`.
+- An update or delivery run that throws discards its current buffer. Any already-saved delivery outcome still
+  governs retries, so the sender does not resend a card to recover a lost analytics row.
 - The log keeps 180 days (WP-47), which is the promise of the privacy text (BR-BOT-086).
 
 ### Coverage and the remaining tests
@@ -839,3 +846,84 @@ and disposable Laravel storage. Telegram calls used `FakeBotApi`.
   Git reported `fatal: gitfile does not point to a valid repository`, so branch and diff verification were unavailable.
 - `make ci-backend` — not run because its OpenAPI step writes the protected contract file.
   PostgreSQL, Redis, and live Bot API checks — not run in this sandbox.
+
+### Part A fix round (Codex)
+
+Implemented U1–U19. The PostgreSQL lock and erasure-race tests are ready for the lead to run.
+Paths in the table are relative to `backend/`.
+
+| Decision | Status and location |
+| --- | --- |
+| U1 | Done in `app/Telegram/Analytics/BotEvents.php` with `FOR KEY SHARE` and a 2 s local PostgreSQL lock timeout. `tests/Pgsql/BotEventsLockTest.php` checks the counter and the sealed update while another connection holds `FOR UPDATE`. |
+| U2 | Done in `BotEvents::scope()` and `flush()`. `ActionLogEventsTest.php` checks the event count, failure counter and continued caller transaction. The transaction diagnostic uses notice level. |
+| U3 | Done in `BotEvents::add()`, with a regression case in `ActionLogEventsTest.php` and the scope rule for part B under Action-log events. |
+| U4 | Done in `tests/Pgsql/BotEventsLockTest.php`. Both orders use `concurrently()` and check that the erased user's log rows are gone. |
+| U5 | Done in `tests/Arch/BotAnalyticsTest.php`. The tests enforce the two dependency allowlists and scan PHP literals. |
+| U6 | Done in `ProfileCommand.php` and `ProfileSyncTest.php`, including `prod`, an empty environment, and staging without approval. |
+| U7 | Done in `ProfileCommand.php`, `BotProfileSync.php` and `ProfileSyncTest.php`. The audit records successful changes and includes partial and no-drift runs. |
+| U8 | Done in `ProfileCommand.php`, `ProfileSyncTest.php`, the production handoff above, and the Telegram webhook runbook. |
+| U9 | Done in `ProfileSyncTest.php`. Boundary tests cover all text sizes, command names, descriptions and command count. |
+| U10 | Done in `ContactMessage.php` and `config/analytics.php`. The owner verification event has the two approved outcomes. |
+| U11 | Done in the radar, owner and card handlers. Mutators expose their write result to the bot. Map analytics waits for the returned venue message. `ActionLogEventsTest.php` checks duplicate presses and a refused venue. |
+| U12 | Done in `UpdateRouter.php` and `ActionLogEventsTest.php`. A valid switch-closed callback records `ok`. |
+| U13 | Done in `StartCommand.php`, `config/analytics.php`, the Action-log events section above and `ActionLogEventsTest.php`. Tests pin the bare start, resumed twin, query limits, two poll steps and instant delivery. |
+| U14 | Done in `HandlerRegistry::callbackActions()` and `ActionLogEventsTest.php`, which compares the populated registry and catalogue. |
+| U15 | Done in `ActionLogEventsTest.php`. Emitter cases assert the exact action-log properties. |
+| U16 | Done in `ActionLogEventsTest.php`. The synchronous erasure runs on `pv:dly` and checks for an empty log and an unset failure counter. |
+| U17 | Done in `ActionLogEventsTest.php`. The exception case checks the `Done` ledger row, class-only diagnostic and absence of the planted text. |
+| U18 | Done in `StaleCallbackTest.php` and `UpdateRouterTest.php`. The SQL exclusion is an anchored action-log insert. The row 5 test handler checks access in `accepts()`, so the router records its rejection as `stale`. |
+| U19 | Done in `ActionLogEventsTest.php`. It confirms which file id reached `getFile` and asserts its absence from all action-log rows. |
+
+Files changed, relative to `backend/` except the documentation
+
+- `app/Telegram/Analytics/BotEvents.php`, `app/Telegram/Updates/{HandlerRegistry,UpdateRouter}.php`, and `config/analytics.php`
+- `app/Console/Commands/Telegram/ProfileCommand.php` and `app/Telegram/Profile/BotProfileSync.php`
+- `app/Telegram/Handlers/{StartCommand,FirstRadarTip}.php`, `app/Telegram/Handlers/Subs/RadarStateActions.php`, and
+  `app/Telegram/Handlers/Owner/{ContactMessage,OwnerRemoveCallback}.php`
+- `app/Telegram/Handlers/Card/{ToggleFavourite,MarkRented,VoteRealtor,HideSimilar,ShowOnMap}.php` and
+  `app/Telegram/Replies/{Responder,SendVenue}.php`
+- `app/Services/Owner/OwnerVerificationService.php`, `app/Services/Personal/{FavoriteService,HiddenService,ReportOutcome,VoteService}.php`,
+  and `app/Services/Radar/RadarHideRuleService.php`
+- `tests/Arch/BotAnalyticsTest.php`, `tests/Feature/Bot/{ActionLogEventsTest,ProfileSyncTest,StaleCallbackTest,UpdateRouterTest}.php`,
+  `tests/Pgsql/BotEventsLockTest.php`, and `tests/Support/Bot/ActionLogTestDatabase.php`
+- `docs/infrastructure/telegram-webhook.md` and this spec
+
+The SQLite checks used a temporary backend with the committed test settings, a disposable key, temporary
+storage, and fake Telegram replies. The action-log tests subtract Laravel's isolation transaction from the
+facade's reported level. Explicit caller transactions still reach the guard. The default PHPStan run and the
+direct worktree Artisan run were **not run** because the former opens a parallel worker socket and the latter
+loads the unavailable local environment file. The serial and isolated alternatives exercised the same PHP sources.
+
+U16 mutation, using the final code in the isolated backend. Removing the `$live === null` guard gave
+`"tests":1,"passed":0,"assertions":7,"failed":1` (exit 1). The expected unset counter was `[]` and the observed
+counter was `['_'=>1]`. Restoring the guard gave exit 0.
+
+```text
+{"tool":"pest","result":"passed","tests":1,"passed":1,"assertions":8,"duration_ms":854}
+```
+
+Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact --exclude-testsuite=Pgsql`
+  exited 0 in the isolated SQLite backend.
+  `{"tool":"pest","result":"passed","tests":9582,"passed":9550,"assertions":105995,"duration_ms":131570,"skipped":32}`
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress --error-format=table` exited 0.
+  `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test` exited 0. `{"tool":"pint","result":"passed"}`
+- Focused Pest run of the changed feature and architecture tests, `SettingsPanelTest` and
+  `RadarHideRuleServiceTest` exited 0.
+  `{"tool":"pest","result":"passed","tests":242,"passed":240,"assertions":16808,"duration_ms":5701,"skipped":2}`
+  The two skips are existing DEV-035 todos.
+- `php -l tests/Pgsql/BotEventsLockTest.php` exited 0.
+  `No syntax errors detected in tests/Pgsql/BotEventsLockTest.php`
+- `vendor/bin/pint --dirty --format agent` exited 1.
+  `The [--dirty] option is only available when using Git.` Pint ran on the explicit PHP paths instead.
+  `git status --short --branch` failed with `fatal: gitfile does not point to a valid repository`.
+- `make ci-backend` was **not run** because its OpenAPI export writes the protected contract.
+  The PostgreSQL tests, Redis-backed tests and live Telegram calls were **not run** in the sandbox.
+
+The initial isolated suite exhausted the `536870912`-byte PHP memory limit. The architecture check now parses
+only candidate files. The next run surfaced the existing hide-rule service return contract and the settings
+test's warning assertion. The boolean return contract is preserved and the transaction-skip diagnostic uses
+notice level. A later full run before the notice fix reported one failing settings test. The final harness
+included the contract fixtures, isolated storage and CLI OPcache.

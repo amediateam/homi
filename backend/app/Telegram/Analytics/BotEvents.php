@@ -25,7 +25,11 @@ final class BotEvents
 
     public function __construct(private readonly ActionLogger $logger, private readonly BotMetrics $metrics) {}
 
-    /** @param Closure(): void $work */
+    /**
+     * Flushes after the work returns. If a caller's database transaction is still open, the batch is discarded.
+     *
+     * @param  Closure(): void  $work
+     */
     public function scope(User $user, Closure $work): void
     {
         $previousOwner = $this->owner;
@@ -45,7 +49,7 @@ final class BotEvents
     /** @param array<string, mixed> $props */
     public function add(User $user, string $name, array $props = []): void
     {
-        if ($this->owner !== $user->id || ! str_starts_with($name, 'bot_')) {
+        if ($this->owner === null || $this->owner !== $user->id || ! str_starts_with($name, 'bot_')) {
             return;
         }
 
@@ -81,9 +85,19 @@ final class BotEvents
         }
 
         try {
+            if (DB::transactionLevel() > 0) {
+                $this->logFailure('notice', 'bot.events.in_transaction', ['event_count' => count($this->events)]);
+
+                return;
+            }
+
             $written = DB::transaction(function () use ($user): ?int {
+                if (DB::connection()->getDriverName() === 'pgsql') {
+                    DB::statement("SET LOCAL lock_timeout = '2s'");
+                }
+
                 // Erasure locks the same row. Either it clears the batch later or the user is already gone.
-                $live = User::query()->whereKey($user->id)->sharedLock()->first();
+                $live = User::query()->whereKey($user->id)->lock('for key share')->first();
 
                 return $live === null ? null : $this->logger->recordMany($live, ActionChannel::Bot, $this->events);
             });
@@ -92,14 +106,20 @@ final class BotEvents
                 $this->countFailure();
             }
         } catch (Throwable $failure) {
-            try {
-                Log::warning('bot.events.write_failed', ['exception_class' => $failure::class]);
-            } catch (Throwable) {
-                // Analytics and its diagnostics are both best effort.
-            }
-
-            $this->countFailure();
+            $this->logFailure('warning', 'bot.events.write_failed', ['exception_class' => $failure::class]);
         }
+    }
+
+    /** @param array<string, int|string> $context */
+    private function logFailure(string $level, string $message, array $context): void
+    {
+        try {
+            Log::log($level, $message, $context);
+        } catch (Throwable) {
+            // Analytics and its diagnostics are both best effort.
+        }
+
+        $this->countFailure();
     }
 
     private function countFailure(): void

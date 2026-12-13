@@ -47,7 +47,7 @@ final readonly class StartCommand implements CommandHandler
     {
         $parsed = $payload === '' ? null : StartPayloadParser::parse($payload);
         app(BotEvents::class)->add($ctx->user, 'bot_started', [
-            'source' => ($parsed->kind ?? StartPayloadKind::Unknown)->value,
+            'source' => $parsed?->kind->value ?? 'none',
             'has_tag' => $parsed?->tag === null ? 'no' : 'yes',
             'has_visit' => $parsed?->visitId === null ? 'no' : 'yes',
             'has_listing' => $parsed?->listingNumber === null ? 'no' : 'yes',

@@ -89,14 +89,12 @@ final readonly class VoteService
             default => null,
         };
 
-        [$before, $after, $voters, $cents] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
-            $this->cast($user, $pointer, $reason, $detail, $author);
+        [$before, $after, $voters, $cents, $changed] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
+            $cast = $this->cast($user, $pointer, $reason, $detail, $author);
+            $hidden = $hiding !== null && $this->hidden->record($user, $pointer, $hiding);
+            $counts = $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false, 0, 0];
 
-            if ($hiding !== null) {
-                $this->hidden->record($user, $pointer, $hiding);
-            }
-
-            return $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false, 0, 0];
+            return [...$counts, $cast || $hidden];
         });
 
         $this->afterCommit($pointer, $subject, $before, $after);
@@ -108,7 +106,7 @@ final readonly class VoteService
         $agentMarked = $subject !== null && $subject->isAuthor() && $detecting
             && ($after && (! $before || self::alreadyMarkedCounts()));
 
-        return new ReportOutcome($hiding !== null, $agentMarked);
+        return new ReportOutcome($hiding !== null, $agentMarked, $changed);
     }
 
     /**
@@ -122,23 +120,25 @@ final readonly class VoteService
      *
      * @param  list<int>  $aliases
      */
-    public function withdraw(User $user, ListingPointer $pointer, ReportReason $reason, array $aliases = []): void
+    public function withdraw(User $user, ListingPointer $pointer, ReportReason $reason, array $aliases = []): bool
     {
         $votes = $user->listingVotes()->whereIn('listing_number', array_values(array_unique([$pointer->number, ...$aliases])))
             ->where('reason', $reason->value)->whereNull('withdrawn_at')->orderBy('listing_number')
             ->get(['id', 'listing_number', 'author_key']);
 
         if ($votes->isEmpty()) {
-            return;
+            return false;
         }
 
         $detecting = $this->detecting($reason);
 
-        $moved = DB::transaction(function () use ($votes, $reason, $detecting): array {
+        [$moved, $changed] = DB::transaction(function () use ($votes, $reason, $detecting): array {
             $subjects = [];
+            $changed = false;
 
             foreach ($votes as $vote) {
                 $withdrawn = ListingVote::query()->whereKey($vote->id)->whereNull('withdrawn_at')->update(['withdrawn_at' => now()]);
+                $changed = $changed || $withdrawn > 0;
                 $subject = $this->subjectOf($vote->listing_number, $reason, $vote->author_key);
 
                 if ($withdrawn > 0 && $subject !== null) {
@@ -148,12 +148,14 @@ final readonly class VoteService
 
             usort($subjects, fn (VoteSubject $a, VoteSubject $b): int => [$a->number ?? 0, $a->subject] <=> [$b->number ?? 0, $b->subject]);
 
-            return array_map(fn (VoteSubject $subject): array => [$subject, ...$this->recount($subject, $detecting, mark: false)], $subjects);
+            return [array_map(fn (VoteSubject $subject): array => [$subject, ...$this->recount($subject, $detecting, mark: false)], $subjects), $changed];
         });
 
         foreach ($moved as [$subject, $before, $after]) {
             $this->afterCommit(null, $subject, $before, $after);
         }
+
+        return $changed;
     }
 
     /**
@@ -248,7 +250,7 @@ final readonly class VoteService
      * without an author key — cast before `listing_refs` filed the author — takes the key filed now, so it counts for
      * that author; a stored key is never overwritten.
      */
-    private function cast(User $user, ListingPointer $pointer, ReportReason $reason, ?ReportDetail $detail, ?string $author): void
+    private function cast(User $user, ListingPointer $pointer, ReportReason $reason, ?ReportDetail $detail, ?string $author): bool
     {
         $inserted = ListingVote::query()->insertOrIgnore([
             'user_id' => $user->id,
@@ -263,15 +265,19 @@ final readonly class VoteService
             'created_at' => now(),
         ]);
 
-        if ($inserted === 0) {
-            $user->listingVotes()->where('listing_number', $pointer->number)->where('reason', $reason->value)
-                ->whereNotNull('withdrawn_at')->update(['withdrawn_at' => null]);
-
-            if ($author !== null) {
-                $user->listingVotes()->where('listing_number', $pointer->number)->where('reason', $reason->value)
-                    ->whereNull('author_key')->update(['author_key' => $author]);
-            }
+        if ($inserted > 0) {
+            return true;
         }
+
+        $restored = $user->listingVotes()->where('listing_number', $pointer->number)->where('reason', $reason->value)
+            ->whereNotNull('withdrawn_at')->update(['withdrawn_at' => null]);
+
+        if ($author !== null) {
+            $user->listingVotes()->where('listing_number', $pointer->number)->where('reason', $reason->value)
+                ->whereNull('author_key')->update(['author_key' => $author]);
+        }
+
+        return $restored > 0;
     }
 
     /**

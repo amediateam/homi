@@ -161,14 +161,7 @@ final readonly class Responder
                 'message_id' => $ctx->messageId,
                 'reaction' => [['type' => 'emoji', 'emoji' => $reply->emoji]],
             ]),
-            $reply instanceof SendVenue => $ctx->bot->sendVenue(self::filled([
-                'chat_id' => $ctx->chatId,
-                'latitude' => $reply->latitude,
-                'longitude' => $reply->longitude,
-                'title' => self::plain($reply->title, 256),
-                'address' => self::plain($reply->address, 256),
-                'reply_parameters' => self::replyTo($reply->replyTo),
-            ])),
+            $reply instanceof SendVenue => $this->venue($ctx, $reply),
             $reply instanceof SendMediaGroup => $ctx->bot->sendMediaGroup([
                 'chat_id' => $ctx->chatId,
                 'media' => array_map(fn (string $photo, int $i): array => self::filled([
@@ -182,6 +175,22 @@ final readonly class Responder
         };
 
         return null;
+    }
+
+    private function venue(BotContext $ctx, SendVenue $reply): void
+    {
+        $sent = $ctx->bot->sendVenue(self::filled([
+            'chat_id' => $ctx->chatId,
+            'latitude' => $reply->latitude,
+            'longitude' => $reply->longitude,
+            'title' => self::plain($reply->title, 256),
+            'address' => self::plain($reply->address, 256),
+            'reply_parameters' => self::replyTo($reply->replyTo),
+        ]));
+
+        if (is_int($sent['message_id'] ?? null)) {
+            $reply->sent?->__invoke();
+        }
     }
 
     private function message(BotContext $ctx, SendMessage $reply): ?int

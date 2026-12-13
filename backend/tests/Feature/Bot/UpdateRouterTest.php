@@ -54,6 +54,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\Bot\ActionLogTestDatabase;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -678,6 +679,7 @@ it('hands a private message to its handler, else to the fallback (rows 6 and 7)'
 });
 
 it('answers bot.radar.soon instead of a marked handler while radars are off — a command each time, a text or a voice once a minute per user — and writes nothing else (case 16)', function (): void {
+    ActionLogTestDatabase::ignoreTestTransaction();
     config(['radar.creation_enabled' => false]);
     $this->freezeTime();
     $this->registry->command('new', RouterRadarCommand::class, radar: true)
@@ -704,7 +706,8 @@ it('answers bot.radar.soon instead of a marked handler while radars are off — 
         ->and($this->api->methods())->toBe(['sendMessage', 'sendMessage', 'sendMessage', 'sendMessage'])
         ->and(array_column(array_column($this->api->calls(), 1), 'text'))->toBe([$soon, $soon, $soon, $soon])
         ->and(firstUserConversation()->current())->toBeNull()
-        ->and(collect($writes)->reject(fn (string $sql): bool => (bool) preg_match('/"?(telegram_updates|users|user_action_log)"?\s/i', $sql))->all())->toBe([])
+        ->and(collect($writes)->reject(fn (string $sql): bool => preg_match('/"?(telegram_updates|users)"?\s/i', $sql) === 1
+            || preg_match('/^insert into "user_action_log"\s/i', $sql) === 1)->all())->toBe([])
         ->and(ActionLogEntry::query()->orderBy('id')->get()->map(fn (ActionLogEntry $e): string => $e->name.':'.($e->props['command'] ?? ''))->all())
         ->toBe(['bot_command:help', 'bot_command:new', 'bot_command:new']);
 });

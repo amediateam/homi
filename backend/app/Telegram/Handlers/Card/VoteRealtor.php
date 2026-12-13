@@ -67,15 +67,12 @@ final readonly class VoteRealtor implements CardOperation
 
             if (in_array($outcome, ['voted', 'withdrawn'], true)) {
                 $card = $card->with(['agentVotedByViewer' => $outcome === 'voted']);
+                app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $outcome === 'voted' ? 'agent' : 'agent_undo']);
             }
         }
 
         if ($dev010 && in_array($outcome, ['voted', 'withdrawn', 'none'], true)) {
             $this->sender->rerender($ctx, $card);
-        }
-
-        if (in_array($outcome, ['voted', 'withdrawn'], true)) {
-            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $outcome === 'voted' ? 'agent' : 'agent_undo']);
         }
 
         $key = match (true) {
@@ -97,15 +94,9 @@ final readonly class VoteRealtor implements CardOperation
 
         if (! $vote) {
             $votes = $ctx->user->listingVotes()->where('reason', ReportReason::Agent->value);
-            $numbers = $this->resolver->numbersOf($card->number, $pointer, (clone $votes)->toBase());
+            $numbers = $this->resolver->numbersOf($card->number, $pointer, $votes->toBase());
 
-            if (! $votes->whereIn('listing_number', $numbers)->whereNull('withdrawn_at')->exists()) {
-                return 'none';
-            }
-
-            $this->votes->withdraw($ctx->user, $pointer, ReportReason::Agent, $numbers);
-
-            return 'withdrawn';
+            return $this->votes->withdraw($ctx->user, $pointer, ReportReason::Agent, $numbers) ? 'withdrawn' : 'none';
         }
 
         if ($card->agentVotedByViewer || ($dev010 && ! ListingCardKeyboard::agentShown($card))) {
@@ -118,8 +109,7 @@ final readonly class VoteRealtor implements CardOperation
 
         $this->resolver->fileAuthor($pointer, new SourceContext($card->locale, $card->currency, $ctx->user));
         $this->quota->count($ctx->user);
-        $this->votes->report($ctx->user, $pointer, ReportReason::Agent);
 
-        return 'voted';
+        return $this->votes->report($ctx->user, $pointer, ReportReason::Agent)->changed ? 'voted' : 'already';
     }
 }
