@@ -109,7 +109,10 @@ export function kickAllowedAt(pathname: string, searchParams: URLSearchParams): 
  * 72 px the pull arms with one light impact (TMA-025), below it disarms, and arming again plays again. Released short
  * of the trigger, the indicator goes back to rest in `PULL_SETTLE_MS` on the spring (`settleEasing`), keeping its turn
  * and scale. A second finger, or a pull that turns back into an upward scroll, resets it without refreshing; pulls
- * during a refresh are ignored. `touchcancel` ends a pull as a release does, as in legacy.
+ * during a refresh are ignored. `touchcancel` ends a pull as a release does, as in legacy. The browser sends a touch's
+ * moves and release to the element it started on even after that element leaves the page (a card photo that fails to
+ * load is replaced by its placeholder under the finger), and from there they no longer reach `window`; so a pull also
+ * listens on that element until it ends, and an event that reaches both is handled once.
  *
  * Released past the trigger, the indicator settles to the spinner position from the arrow's angle in `PULL_SETTLE_MS`,
  * the spinner turns, and the handler starts two animation frames later, so the settle begins before the list's heavy
@@ -147,6 +150,10 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
     let armed = false;
     let refreshing = false;
     let disposed = false;
+    /** The element the pull's finger went down on, listened to until the pull ends. */
+    let touchTarget: GlobalEventHandlers | null = null;
+    /** The touch event handled last: one that reaches both `touchTarget` and `window` is handled once. */
+    let handled: Event | null = null;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const frames = new Set<number>();
 
@@ -220,6 +227,7 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
     };
 
     const reset = () => {
+      follow(null);
       startY = null;
       pull = 0;
       armed = false;
@@ -243,13 +251,15 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
       startY = event.touches[0].clientY;
       pull = 0;
       armed = false;
+      follow(event.target);
       underTopBar();
     };
 
     const onTouchMove = (event: TouchEvent) => {
-      if (startY === null) {
+      if (startY === null || event === handled) {
         return;
       }
+      handled = event;
       if (event.touches.length !== 1) {
         reset();
         return;
@@ -276,10 +286,12 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
       applyPose(element, pullPose(pull), null);
     };
 
-    const onTouchEnd = () => {
-      if (startY === null) {
+    const onTouchEnd = (event: TouchEvent) => {
+      if (startY === null || event === handled) {
         return;
       }
+      handled = event;
+      follow(null);
       startY = null;
       if (armed) {
         armed = false;
@@ -292,6 +304,18 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
       pull = 0;
     };
 
+    /** Moves the move, release and cancel listeners of a pull to `target`, or takes them off with `null`. */
+    const follow = (target: EventTarget | null) => {
+      touchTarget?.removeEventListener("touchmove", onTouchMove);
+      touchTarget?.removeEventListener("touchend", onTouchEnd);
+      touchTarget?.removeEventListener("touchcancel", onTouchEnd);
+      // `window` has its own listeners: adding the same ones again would be a no-op, and taking them off would end them.
+      touchTarget = target instanceof HTMLElement || target instanceof SVGElement ? target : null;
+      touchTarget?.addEventListener("touchmove", onTouchMove, { passive: true });
+      touchTarget?.addEventListener("touchend", onTouchEnd, { passive: true });
+      touchTarget?.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    };
+
     const stopKick = onRefreshKick(onKick);
     if (pullable) {
       window.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -302,6 +326,7 @@ export function usePullToRefresh(indicator: RefObject<HTMLElement | null>): void
     return () => {
       disposed = true;
       stopKick();
+      follow(null);
       for (const timer of timers) {
         clearTimeout(timer);
       }
