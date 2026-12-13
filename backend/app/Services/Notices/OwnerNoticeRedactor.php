@@ -61,7 +61,7 @@ final class OwnerNoticeRedactor
                     && in_array($notice->status, ['sent', BotNotice::ERASING], true)
                     && $notice->chat_id !== null && $notice->message_id !== null;
                 $moderationCopy = $notice->kind->isModeration()
-                    && (isset($listings[$notice->subject]) || ($recipient !== null && $notice->user_id === $recipient))
+                    && isset($listings[$notice->subject])
                     && in_array($notice->status, ['sent', 'unknown', BotNotice::ERASING], true);
 
                 if (! $requestCopy && ! $moderationCopy) {

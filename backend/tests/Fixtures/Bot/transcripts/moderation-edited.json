@@ -20,12 +20,8 @@
                 {
                     "call": "sendMessage",
                     "keyboard": [
-                        [
-                            "bot.moderation.open"
-                        ],
-                        [
-                            "bot.moderation.hold"
-                        ]
+                        ["bot.moderation.open"],
+                        ["bot.moderation.hold"]
                     ],
                     "text_contains": [
                         [

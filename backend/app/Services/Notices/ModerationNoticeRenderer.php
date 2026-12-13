@@ -128,7 +128,7 @@ final readonly class ModerationNoticeRenderer
 
     private function heldHeading(NoticeKind $kind, OwnerListing $listing, string $locale): string
     {
-        $reason = BotText::plain('moderation.reason_'.($listing->hold_reason?->value ?? 'unknown'), [], $locale);
+        $reason = BotText::plain('moderation.reason_'.($listing->hold_reason->value ?? 'unknown'), [], $locale);
 
         return $kind === NoticeKind::OwnerHeld
             ? BotText::get('moderation.held_review', ['number' => $listing->number ?? 0, 'reason' => $reason], $locale)

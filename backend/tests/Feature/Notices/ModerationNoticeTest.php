@@ -311,10 +311,10 @@ it('returns success only when a nonempty list of moderators all receive the comm
     $command = $this->artisan('notices:test-moderators');
 
     if ($configured) {
-        $command->expectsOutput('1. sent')->assertSuccessful();
+        $command->expectsOutput('1. sent')->assertSuccessful()->run();
         $bot->assertSent('sendMessage');
     } else {
-        $command->assertFailed();
+        $command->assertFailed()->run();
         $bot->assertNothingSent();
     }
 })->with([true, false]);

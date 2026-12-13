@@ -310,7 +310,7 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         $redaction = [
             'status' => BotNotice::ERASING,
             'redaction_cause' => ($existing?->redaction_cause === RedactionCause::Erased ? RedactionCause::Erased : $cause)->value,
-            'redaction_started_at' => $existing?->redaction_started_at ?? now(),
+            'redaction_started_at' => $existing->redaction_started_at ?? now(),
         ];
         $written = BotNotice::query()->whereKey($id)->whereIn('status', ['claimed', 'unknown', BotNotice::ERASING])
             ->update([...$redaction, 'fail_reason' => null, ...$target]);

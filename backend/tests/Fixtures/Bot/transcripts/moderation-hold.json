@@ -20,16 +20,10 @@
                 {
                     "call": "sendMessage",
                     "keyboard": [
-                        [
-                            "bot.moderation.open"
-                        ],
-                        [
-                            "bot.moderation.hold"
-                        ]
+                        ["bot.moderation.open"],
+                        ["bot.moderation.hold"]
                     ],
-                    "text_contains": [
-                        "🆕 Объявление хозяина №10000089"
-                    ]
+                    "text_contains": ["🆕 Объявление хозяина №10000089"]
                 }
             ]
         },
@@ -44,10 +38,7 @@
                 {
                     "call": "editMessageReplyMarkup",
                     "keyboard": [
-                        [
-                            "bot.moderation.confirm",
-                            "bot.moderation.cancel"
-                        ]
+                        ["bot.moderation.confirm", "bot.moderation.cancel"]
                     ]
                 }
             ]
