@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13 (WP-89 part A merged as #220 `329c4a9`; flaky-test fixes #222 `64818df`) — before: 2026-12-13 (WP-57 part B merged as #219 `81e6d37` with the switch text #218 `d1a003c`)
+updated: 2026-12-13 (WP-89 parts B1 #224 `382ff2e` and B2 #225 `fa526d9` merged; WP-89 WAITING) — before: 2026-12-13 (WP-89 part A merged as #220 `329c4a9`; flaky-test fixes #222 `64818df`)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -368,8 +368,25 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   turns the owner's copies into `erasing` tombstones on every path that deletes a request or prunes its texts
   (erasure, `requests:prune-texts` now 04:30, `owner:purge`, listing delete); tombstones outlive both users
   (`user_id` null on delete), `notices:sweep-erasing` 05:20 retries after an hour and gives up after 30 days.
-  Telescope drops `App\Jobs\Notices` and `App\Listeners\Notices`. Part B (native cards, operators' notices, the
-  switch-on) is next.
+  Telescope drops `App\Jobs\Notices` and `App\Listeners\Notices`.
+- **WP-89 part B1 (#224 `382ff2e`, 2026-12-13; no migration, no API change):** native cards in the bot (masked owner
+  description, «Это риелтор», «✉️ Связаться с хозяином» `startapp=c_<n>` in request mode); `WithdrawNativeCards`
+  maps WP-84's events to WP-57's withdrawn edits (`takedown` for withdrawn/erased/purged replaces photo and text);
+  `TakedownMarks` writes the mark in the change's transaction and keeps its first time; hourly
+  `delivery:sweep-native-takedowns` (three dispatches per copy, skips while paused); `delivery:withdraw --restore`
+  refuses native numbers. The bot's «Удалить мои данные» runs as the encrypted unique job `EraseUserFromBot` with a
+  token-carrying running mark. One lock order for every writer: owner_listings → listing_marks → contact_requests →
+  bot_notices; `owner:purge` retries a deadlock, skips a listing that still fails and exits non-zero
+  (`owner_retention_retries_total`, `owner_retention_failed_total`).
+- **WP-89 part B2 (#225 `fa526d9`, 2026-12-13; one additive migration `bot_notices.is_photo`, applied locally; no
+  API change):** the operators' notices `owner_published` (first; every release `r<YmdHis>`), `owner_edited`
+  (hourly fold), `owner_held`, `owner_hold_reminder` to each `OWNER_MODERATOR_IDS` id with a HOMI user and an open
+  chat, rendered at send time (a stale one frees its claim), with a cover from the private original (≤ 1280 px, no
+  metadata; a refused or unreadable cover sends text); one masking helper `NoticeText`; every operator copy becomes
+  a tombstone on withdrawal, purge or erasure (also an erased operator's own copies) and `EraseBotNotice` swaps in
+  the placeholder; the `mo` «Снять» button (confirm; only a current moderator id; audit `by=user:<id>`);
+  `notices:test-moderators`; `OWNER_CABINET_ENABLED` now on only for `true`/`1`/`yes`/`on`. WP-89 is WAITING for the
+  production track (migrations, `OWNER_MODERATOR_IDS`, the switch-on of DEC-81).
 - **#222 (`64818df`, 2026-12-13):** `usePullToRefresh` also listens on the touched element during a pull (a card photo
   swapped for its placeholder under the finger stalled the pull in `pulling`); `PostHogDeletionTest` freezes the second.
 - **WP-88 (#211 `ce1df55`, 2026-12-12; no migration, no env key, no API change; not deployed):** a private contact is
