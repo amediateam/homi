@@ -396,6 +396,52 @@ unsafe production step in the pass document. These decisions bind the fix round.
 - **V14 is accepted with one exception:** the moderation notice's literal Artisan commands
   (`owner:release|withdraw|deny-phone`) are not reported as unfilled placeholders.
 
+## Part B second fix round decided by the lead (2026-12-14)
+
+The security re-review of the first round found no High. Its one Medium was a production step in the pass document,
+fixed by the lead together with two Lows (F1–F3). These decisions settle the remaining Lows, F4–F12. They touch tests
+only.
+
+**Forgery**
+- **W1 (F4). Calls allowed after a foreign press.**
+  - A foreign press may make only these calls:
+    - `answerCallbackQuery`;
+    - at most one `editMessageReplyMarkup`;
+    - for `cd:hc|hd|ha`, the card keyboard that `HideSimilar` returns;
+    - for `sb:dly`, one edit whose text contains neither the victim radar's title nor its id.
+  - Every call goes to the actor's chat.
+- **W2 (F5). `ln:s` isolates the radar.**
+  - The parametric case presses a known listing with the victim's radar.
+  - The standalone test adds:
+    - an own-radar control that sets `radar_id`;
+    - the whole-schema snapshot;
+    - the answer check.
+- **W3 (F6). A rule needs its own radar.** Add a case `sb:<own radar>:rr:<victim rule id>`. The press is refused and
+  the snapshot is unchanged.
+- **W4 (F7). Controls prove their effect.** Each control asserts its expected reply key or one effect: a row changed or
+  a message sent. "Not the stale alert" alone is not enough.
+- **W5 (F8). The snapshot cannot be empty.**
+  - Its keys must include `radars`, `radar_hide_rules`, `contact_requests`, `owner_listings`, `bot_notices` and
+    `user_action_log`.
+  - The foreign case also compares the actor's draft.
+  - The `pv` case asserts `EraseUserFromBot` is dispatched by the control only.
+- **W6 (F9). The dataset covers every action that carries an id.** `callbackActions()` minus an explicit no-id list
+  (`lg`, `nw`, `nop`, `fp`, `fl`, `st`, `ow`) must equal the set of actions in the foreign dataset.
+
+**Injection**
+- **W7 (F10). The quote is asserted.**
+  - The escaped `originalText` is asserted in the text card and in the end-to-end text.
+  - No rendered HTML may contain `href="tg:`.
+- **W8 (F11). Keyboards are covered.**
+  - At least one `web_app` button must exist, so the prefix check cannot be vacuous.
+  - Corpus values are rendered through `HiddenRulesKeyboard`, `FavListKeyboard`, `AreaKeyboard`, the `NoticeRenderer`
+    keyboard and the `CabinetContactReply` keyboard, where each takes data.
+  - The URL invariant also allows the bot's own `https://t.me/<bot username>?startapp=<payload>` link.
+- **W9 (F12). The V21 test catches a double escape.**
+  - The radar's district or title contains `<&`.
+  - The sent body contains the singly escaped form exactly once, and never `&amp;lt;`.
+  - The expected value is built with `Html::escape`.
+
 ## Design
 
 ### Profile as code
