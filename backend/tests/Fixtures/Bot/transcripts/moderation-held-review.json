@@ -1,0 +1,43 @@
+{
+    "name": "moderation-held-review",
+    "covers": {
+        "handlers": [],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "moderation_notice": "held"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [],
+                    "text_contains": [
+                        [
+                            "bot.moderation.held_review",
+                            {
+                                "number": 10000089,
+                                "reason": "жалобы «Это риелтор»"
+                            }
+                        ],
+                        [
+                            "bot.moderation.count_voters",
+                            {
+                                "count": 3
+                            }
+                        ],
+                        "bot.moderation.decision"
+                    ]
+                }
+            ]
+        }
+    ]
+}

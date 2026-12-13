@@ -1,0 +1,43 @@
+{
+    "name": "moderation-edited",
+    "covers": {
+        "handlers": [],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "moderation_notice": "edited"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        [
+                            "bot.moderation.open"
+                        ],
+                        [
+                            "bot.moderation.hold"
+                        ]
+                    ],
+                    "text_contains": [
+                        [
+                            "bot.moderation.edited_groups",
+                            {
+                                "number": 10000089,
+                                "groups": "описание"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -31,7 +31,7 @@ final readonly class NoticeRenderer
             NoticeKind::RequestMore => OwnerListing::query()->find($id, NativeRow::COLUMNS),
             NoticeKind::RequestNew, NoticeKind::RequestGiven, NoticeKind::RequestSoftRefusal,
             NoticeKind::RequestFlatLet, NoticeKind::RequestExpired => ContactRequest::query()->with('ownerListing:'.implode(',', NativeRow::COLUMNS))->find($id),
-            default => null,
+            NoticeKind::OwnerPublished, NoticeKind::OwnerEdited, NoticeKind::OwnerHeld, NoticeKind::OwnerHoldReminder => OwnerListing::query()->find($id, [...NativeRow::COLUMNS, 'hold_reason']),
         };
     }
 

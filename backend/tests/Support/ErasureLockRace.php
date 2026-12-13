@@ -49,7 +49,7 @@ final class ErasureLockRace
 
             if (! $requestsStarted && self::locks($sql, 'contact_requests')) {
                 $requestsStarted = true;
-                if ($purge === null) {
+                if ($purge === null || $purge === 'operator') {
                     touch($ready);
                     self::await($other);
                 } elseif ($purge === 'owned' && ! $listingFirst) {

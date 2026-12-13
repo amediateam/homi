@@ -4,6 +4,7 @@ namespace App\Services\Owner;
 
 use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
+use App\Enums\RedactionCause;
 use App\Events\Owner\OwnerListingHeld;
 use App\Events\Owner\OwnerListingPublished;
 use App\Events\Owner\OwnerListingWithdrawn;
@@ -14,6 +15,7 @@ use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
 use App\Services\Listings\PhoneMasker;
 use App\Services\Listings\TakedownMarks;
+use App\Services\Notices\OwnerNoticeRedactor;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +24,7 @@ use RuntimeException;
 /**
  * The moderation of owner listings (WP-84 part B, "Moderation"): one service for the commands, WP-89's «Снять», the
  * votes listener and the publish. Every step writes an `owner_moderation_actions` row (who, and the system user) and a
- * log line with the listing id, never a number.
+ * log line with the listing id and action.
  *
  * - `hold()` — a listed or paused listing (not withdrawn, not let or removed) gets `held_at` and `hold_reason`; its status
  *   stays as it was, so the release knows where it returns; it leaves the feed, its public copies go, and
@@ -39,7 +41,7 @@ use RuntimeException;
  */
 final class OwnerModeration
 {
-    public function __construct(private readonly OwnerChecks $checks) {}
+    public function __construct(private readonly OwnerChecks $checks, private readonly OwnerNoticeRedactor $redactor) {}
 
     /** @param  array<string, int|float>|null  $counts  the evidence of an automatic hold */
     public function hold(OwnerListing $listing, OwnerHoldReason $reason, string $by, ?array $counts = null): OwnerListing
@@ -119,6 +121,8 @@ final class OwnerModeration
             WritePublicPhotos::dispatch($id);
             DB::afterCommit(fn () => OwnerListingWithdrawn::dispatch($id, $number, 'withdrawn'));
             $this->record($id, 'withdraw', $reason, $by);
+            OwnerRetention::requestIds($id);
+            $this->redactor->forListing($id, RedactionCause::Erased);
 
             return $locked;
         });
@@ -165,7 +169,7 @@ final class OwnerModeration
             'by' => mb_substr($by, 0, 64),
             'system_user' => self::systemUser(),
         ]);
-        Log::info('Owner moderation', ['listing' => $listingId, 'action' => $action, 'by' => $by]);
+        Log::info('Owner moderation', ['listing' => $listingId, 'action' => $action]);
     }
 
     /** `SUDO_USER`, else the process owner, for a command; `app` inside the application. */

@@ -4,6 +4,7 @@ namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
 use App\Models\MediaFile;
+use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,14 @@ use Illuminate\Support\Facades\Storage;
  */
 final class OwnerOriginals
 {
+    /** Reads the current cover from the private disk, including while the listing is held. */
+    public function cover(OwnerListing $listing): ?string
+    {
+        $cover = $listing->photos()->where('position', 1)->first();
+
+        return $cover === null ? null : Storage::disk(MediaVisibility::Private->disk())->get($cover->original_path);
+    }
+
     /** Takes the lock of `$key` until the current transaction ends. */
     public function lock(string $key): void
     {

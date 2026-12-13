@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\NoticeKind;
 use App\Enums\OwnerListingStatus;
 use App\Models\BotNotice;
 use App\Models\ContactRequest;
@@ -118,4 +119,36 @@ it('purges a listing while erasing a seeker who voted and requested it without e
         ->and($listing->refresh()->purged_at)->not->toBeNull()
         ->and($mark->taken_down_at)->not->toBeNull()
         ->and($mark->rented_at)->toBeNull();
+});
+
+it('purges a listing while erasing an operator who requested it without either transaction retrying', function (): void {
+    $operator = User::factory()->telegram()->create();
+    $listing = OwnerListing::factory()->active()->create([
+        'status' => OwnerListingStatus::Removed,
+        'left_feed_at' => now()->subDays(100),
+    ]);
+    seedErasureRaceRequest($listing, $operator);
+    $notice = BotNotice::factory()->create([
+        'kind' => NoticeKind::OwnerPublished,
+        'subject' => $listing->id, 'user_id' => $operator->id, 'status' => 'sent',
+        'chat_id' => $operator->telegram_user_id, 'message_id' => 8001,
+    ]);
+    [$a, $b] = erasureRaceFlags();
+    $id = $operator->id;
+
+    try {
+        $outcomes = concurrently([
+            static fn (): array => ErasureLockRace::erase($id, $a, $b, purge: 'operator'),
+            static fn (): array => ErasureLockRace::purge($b, $a),
+        ]);
+    } finally {
+        clearErasureRaceFlags($a, $b);
+    }
+
+    expect($outcomes)->toBe([['erased', 1, []], [0, 1]])
+        ->and(User::query()->whereKey($id)->exists())->toBeFalse()
+        ->and(ContactRequest::query()->where('owner_listing_id', $listing->id)->exists())->toBeFalse()
+        ->and($listing->refresh()->purged_at)->not->toBeNull()
+        ->and($notice->refresh()->status)->toBe(BotNotice::ERASING)
+        ->and($notice->user_id)->toBeNull();
 });

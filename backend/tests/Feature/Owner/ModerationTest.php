@@ -261,7 +261,7 @@ it('masks a number in a moderation reason, the audit row\'s and the listing\'s, 
 
     expect(OwnerModerationAction::query()->sole()->reason)->not->toContain('123 45 67')->not->toContain('1234567')
         ->and($listing->fresh()?->withdraw_reason)->not->toContain('123 45 67');
-    Log::shouldHaveReceived('info')->with('Owner moderation', ['listing' => $listing->id, 'action' => 'withdraw', 'by' => 'op']);
+    Log::shouldHaveReceived('info')->with('Owner moderation', ['listing' => $listing->id, 'action' => 'withdraw']);
 });
 
 it('no longer calls a held listing held once its owner let or removed it', function (): void {

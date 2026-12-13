@@ -1941,3 +1941,81 @@ Implemented R23–R29 and added the regression tests before changing the impleme
   Git metadata is inaccessible.
 - `make test-pgsql` — not run. PostgreSQL is unavailable in the sandbox.
 - `make ci-backend` — not run. The npm configuration and Git metadata it needs are inaccessible.
+
+### Part B2 (Codex build)
+
+Moderation dispatch, rendering, photo fallback, redaction and the `mo` callback are wired into the existing bot.
+The cabinet switch tests, moderator command, draft translations and three moderation transcripts are in place.
+The PostgreSQL purge-versus-operator-erasure case is written and awaits a run.
+
+#### Files changed
+
+- `backend/app/Listeners/Notices/SendModerationNotice.php`, `backend/app/Services/Notices/ModeratorRecipients.php`,
+  `backend/app/Services/Notices/ModerationNoticeRenderer.php`, `backend/app/Services/Notices/NoticeRenderer.php` and
+  `backend/app/Services/Telegram/Metrics/MetricLabels.php` wire dispatch, reachability, hourly occasions, current-state
+  rendering and the counters.
+- `backend/app/Jobs/Notices/SendBotNotice.php`, `backend/app/Models/BotNotice.php`,
+  `backend/app/Enums/NoticeKind.php`, `backend/app/Services/Delivery/CardSender.php`,
+  `backend/app/Services/Owner/OwnerOriginals.php`, `backend/app/Services/Owner/PublicPhotoWriter.php` and
+  `backend/database/migrations/2026_12_13_120001_add_is_photo_to_bot_notices_table.php` record the send outcome
+  and implement the stripped JPEG and one text fallback after a definite photo refusal.
+- `backend/app/Services/Notices/OwnerNoticeRedactor.php`, `backend/app/Jobs/Notices/EraseBotNotice.php`,
+  `backend/app/Services/Delivery/CardEditor.php`, `backend/app/Services/Owner/OwnerRetention.php`,
+  `backend/app/Services/Owner/OwnerModeration.php` and `backend/app/Services/Privacy/Erasers/BotNoticeEraser.php`
+  preserve and process moderation tombstones after withdrawal, purge and erasure.
+- `backend/app/Telegram/Handlers/Moderation/ModerationCallback.php`,
+  `backend/app/Providers/TelegramServiceProvider.php` and `backend/app/Console/Commands/Notices/TestModerators.php`
+  register the authorized hold flow and the direct test command.
+- `backend/lang/{ru,uz,en}/bot.php`, `backend/tests/Fixtures/Bot/translation-status.json` and
+  `backend/tests/Fixtures/Bot/transcripts/{moderation-hold,moderation-held-review,moderation-edited}.json` add
+  the draft copy and transcripts.
+- `backend/tests/Feature/{Bot/ModerationCallbackTest,Notices/ModerationNoticeTest,Owner/OwnerCabinetSwitchTest}.php`
+  cover the new paths. `backend/tests/Feature/Bot/TranscriptTest.php` and
+  `backend/tests/Support/Bot/{Conversation,ModerationNoticeScene}.php` run the transcripts.
+- `backend/tests/Feature/Privacy/ErasureRegistryTest.php`,
+  `backend/tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php` and `backend/tests/Support/ErasureLockRace.php`
+  cover registry placement and the PostgreSQL race. `backend/tests/Feature/Owner/ModerationTest.php` updates
+  the existing withdrawal log expectation for S6.
+- `docs/infrastructure/telegram-webhook.md` documents the switch, moderation command and callbacks. This section
+  records the build handoff.
+
+#### Decisions and departures
+
+- S2 fixes the release occasion to `rYmdH` while also saying every release sends a fresh notice. The required
+  first-publication-to-release sequences use different keys. A second release of the same listing to the same
+  operator in that hour shares the already-used release key. A distinct occasion for that case needs the lead's
+  decision.
+- S5 keeps the R17 registry order. `BotNoticeEraser` takes the `contact_requests` row locks first, then locks the
+  combined request and moderation notice rows in ID order, before the registry deletes the requests. Moderation
+  copies addressed to an erased operator also become tombstones, so the account delete preserves their edit targets.
+  Replay deletion uses the same listing redactor.
+- The command numbers the normalized configuration in order. Malformed, non-positive and duplicate entries do not
+  occupy positions.
+- Execution of the PostgreSQL race and the feature suite remains pending. Git could not resolve this worktree's
+  metadata, so the branch and HEAD were not independently verified. The generated `backend/AGENTS.md` was unavailable.
+  This package handoff records the delegated run in place of a separate session-memory update.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` → not run.
+  Artisan bootstraps Laravel's protected dotenv path in this worktree.
+- `vendor/bin/phpstan analyse --memory-limit=2G` → not run. Larastan bootstraps the same protected dotenv path.
+- `vendor/bin/pint --test` → exit 0.
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- `php -l` on all edited PHP files → `34 PHP files passed syntax checks`.
+- A PHP catalogue and transcript validation → `27 moderation keys marked draft in 3 locales; 3 moderation transcripts parse.`
+  The initial run exited 255 with `Undefined array key "moderation"` because the shell's `python3` failed to start.
+  The edits were applied with the installed interpreter and checked again.
+- `vendor/bin/pint --dirty --format agent` → exit 1, `The [--dirty] option is only available when using Git.`
+  Pint passed on each edited PHP batch by explicit path.
+- `git status --short` → exit 128, `fatal: gitfile does not point to a valid repository`.
+- `make test-pgsql` → not run. The race needs PostgreSQL.
+- `make ci-backend` → not run. Its Laravel checks require access to the protected dotenv path and checkout storage.
+- A standalone PHP smoke check using the installed Intervention GD driver printed
+  `JPEG smoke check: 1280 x 768, no EXIF or synthetic GPS marker.` The first two invocations exited 255 with
+  undefined ImageManager methods (`gd()` and `create()`). The rerun uses the driver's constructor and `createImage()`,
+  which also corrected the feature test fixture.

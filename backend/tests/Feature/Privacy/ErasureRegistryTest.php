@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Privacy\Erasers\BotNoticeEraser;
 use App\Services\Privacy\ErasureService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Config;
@@ -24,6 +25,7 @@ it('runs the three custom request redaction erasers in order before the user del
     $entries = array_intersect_key($registry, array_flip($order));
 
     expect(array_keys($entries))->toBe($order)
+        ->and($entries['bot_notices']['callback'])->toBe(BotNoticeEraser::class)
         ->and(array_column($entries, 'strategy'))->toBe(['custom', 'custom', 'custom', 'last']);
 });
 

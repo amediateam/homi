@@ -20,6 +20,7 @@ use App\Telegram\Handlers\FreeTextQuery;
 use App\Telegram\Handlers\GroupChatHandler;
 use App\Telegram\Handlers\HelpCommand;
 use App\Telegram\Handlers\LanguageCallback;
+use App\Telegram\Handlers\Moderation\ModerationCallback;
 use App\Telegram\Handlers\NewRadarCommand;
 use App\Telegram\Handlers\NonTextMessageHandler;
 use App\Telegram\Handlers\OpenListingByNumber;
@@ -115,6 +116,7 @@ class TelegramServiceProvider extends ServiceProvider
             ->callback('tp', FirstRadarTip::class, radar: true)
             ->callback('cd', CardCallback::class)
             ->callback('rq', RequestAnswerCallback::class)
+            ->callback('mo', ModerationCallback::class)
             ->callback('ln', OpenListingByNumber::class)
             ->callback('fl', FavCommand::class)
             ->callback('st', SettingsCallback::class)

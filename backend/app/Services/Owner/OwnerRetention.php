@@ -120,6 +120,7 @@ final class OwnerRetention
 
             $this->photos->forget($listing);
             $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
+            $this->redactor->forListing($listing->id, RedactionCause::Pruned);
             ContactRequest::query()->where('owner_listing_id', $listing->id)->delete();
             $listing->forceFill([
                 'phone' => null, 'phone_author_key' => null, 'phone_error' => null, 'phone_window_until' => null,
@@ -168,6 +169,7 @@ final class OwnerRetention
 
             $this->photos->forget($listing);
             $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
+            $this->redactor->forListing($listing->id, RedactionCause::Pruned);
             $listing->delete();
 
             if (! $replay) {

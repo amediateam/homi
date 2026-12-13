@@ -33,6 +33,17 @@ final class PublicPhotoWriter
 
     public function __construct(private readonly ImageManager $images) {}
 
+    /** The cover for a moderation notice, with a 1280 px maximum and no source metadata. */
+    public function moderationCover(OwnerListing $listing): ?string
+    {
+        $bytes = app(OwnerOriginals::class)->cover($listing);
+        if ($bytes === null) {
+            return null;
+        }
+
+        return (string) $this->images->decodeBinary($bytes)->scaleDown(1280, 1280)->encode(new JpegEncoder(quality: 85, strip: true));
+    }
+
     /**
      * Writes the copies of a listing that may show photos under a new token, else deletes them. One run per listing at a
      * time (a cache lock): the copies are written first, then the token is stored under the row's lock only if the

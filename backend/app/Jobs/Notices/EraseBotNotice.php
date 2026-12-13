@@ -7,6 +7,7 @@ use App\Enums\RedactionCause;
 use App\Jobs\Middleware\PaceTelegramSends;
 use App\Models\BotNotice;
 use App\Models\User;
+use App\Services\Delivery\CardEditor;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
 use App\Services\Owner\PersonalWrites;
 use App\Telegram\Client\Exceptions\BadRequest;
@@ -25,11 +26,9 @@ use Illuminate\Support\Facades\Log;
 use LogicException;
 
 /**
- * Redacts a seeker's text in an owner's chat (P6, P17–P19). It works from the `erasing` row alone — its chat id,
- * message id and `redaction_cause` — because the request and both users may be gone (P18). The text is the cause's
- * (`RedactionCause::textKey()`) in the owner's locale, else the bot's default locale. Once Telegram accepts the edit,
- * or answers that the message is unchanged, cannot be edited or is not found, the row is deleted, unless its cause
- * changed during the edit: the redactor then queued another job, which writes the new wording.
+ * Redacts a request or operator notice from its tombstone alone. Moderator photo copies get the neutral
+ * placeholder. If Telegram refuses that replacement, the row stays available to the sweep. A terminal edit
+ * deletes the row only while its cause is current, so another job can apply an erasure that overtook pruning.
  * `$userId` is the pacer's key only (`BotNotice::pacingKey()`), never a chat id.
  */
 final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
@@ -70,18 +69,25 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
     public function handle(): void
     {
         $notice = BotNotice::query()->where('status', BotNotice::ERASING)->find($this->noticeId);
-        if ($notice === null || $notice->chat_id === null || $notice->message_id === null || $notice->kind !== NoticeKind::RequestNew) {
+        if ($notice === null || $notice->chat_id === null || $notice->message_id === null || ($notice->kind !== NoticeKind::RequestNew && ! $notice->kind->isModeration())) {
             return;
         }
 
         $owner = $notice->user_id === null ? null : User::query()->find($notice->user_id);
         $locale = $owner === null ? BotLocale::fromLanguageCode(null) : BotLocale::for($owner, null);
-        $text = BotText::get(($notice->redaction_cause ?? RedactionCause::Erased)->textKey(), [], $locale);
+        $text = BotText::get($notice->kind->isModeration() ? 'moderation.erased' : ($notice->redaction_cause ?? RedactionCause::Erased)->textKey(), [], $locale);
         $bot = $this->bot ?? throw new LogicException('A paced Telegram bot is required.');
         try {
-            $bot->editMessageText([
-                ...RequestMessageRenderer::payload($text), 'chat_id' => $notice->chat_id, 'message_id' => $notice->message_id,
-            ]);
+            $target = [
+                'chat_id' => $notice->chat_id, 'message_id' => $notice->message_id, 'reply_markup' => ['inline_keyboard' => []],
+            ];
+            if ($notice->is_photo) {
+                if (! app(CardEditor::class)->replacePhoto($bot, $target, $text, $text)) {
+                    return;
+                }
+            } else {
+                $bot->editMessageText([...RequestMessageRenderer::payload($text), ...$target]);
+            }
         } catch (MessageNotModified|MessageCantBeEdited|MessageNotFound) {
             // Telegram has no remaining edit to apply to this copy.
         }

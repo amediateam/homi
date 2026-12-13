@@ -1,0 +1,71 @@
+{
+    "name": "moderation-hold",
+    "covers": {
+        "handlers": [],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "moderation_notice": "published"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        [
+                            "bot.moderation.open"
+                        ],
+                        [
+                            "bot.moderation.hold"
+                        ]
+                    ],
+                    "text_contains": [
+                        "🆕 Объявление хозяина №10000089"
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.moderation.hold"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": [
+                        [
+                            "bot.moderation.confirm",
+                            "bot.moderation.cancel"
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.moderation.confirm"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery",
+                    "text": "bot.moderation.held"
+                },
+                {
+                    "call": "editMessageReplyMarkup",
+                    "keyboard": []
+                }
+            ]
+        }
+    ]
+}
