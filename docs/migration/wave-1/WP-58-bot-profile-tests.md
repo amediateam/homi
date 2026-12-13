@@ -1006,3 +1006,69 @@ only candidate files. The next run surfaced the existing hide-rule service retur
 test's warning assertion. The boolean return contract is preserved and the transaction-skip diagnostic uses
 notice level. A later full run before the notice fix reported one failing settings test. The final harness
 included the contract fixtures, isolated storage and CLI OPcache.
+
+### Part B (Codex build, finished by Gemini)
+
+Finished steps 5–9 of the specification (steps 1–8 of the part B brief) on top of Codex's partial commit `50cdcc58`.
+
+Status by brief step
+
+| Step | Scope | Status |
+| ---- | ----- | ------ |
+| 1 | `tests/Fixtures/Bot/coverage.json` | Done (`50cdcc58`; audited all 255 IDs against WP-58 owner tables with 0 mismatches and the exact 5 L6 exceptions). |
+| 2 | `covers` across transcripts (L7) | Done (`50cdcc58`; 64 pinned transcripts, 3 moderation transcripts keep empty `covers`, no new transcripts needed). |
+| 3 | `tests/Feature/Bot/BotCoverageTest.php` | Done (`50cdcc58`; extended with exception-not-in-transcript guard and negative test failing with the ID when a transcript is removed). |
+| 4 | `injection-corpus.json`, `BotInjectionTest`, `BotForgeryTest` | Done (`50cdcc58`; audited all 5 payloads across 4 renderers and all 15 callback actions). |
+| 5 | `BotLocaleSweepTest` | Done (`50cdcc58`; fixed the 4 failing English cases across 4 transcripts so all 128 `uz`/`en` cases pass). |
+| 6 | L8 interim deletion and `InterimListTest` | Done (`50cdcc58`; updated `docs/infrastructure/telegram-webhook.md` to remove the deleted `InterimHandler`/`bot.interim_commands` note). |
+| 7 | `RadarSwitchSweepTest` (L9) | Done (added `HandlerRegistry::radarMarked()` and `RadarSwitchSweepTest.php`). |
+| 8 | `docs/testing/bot-pass.md` (L10) | Done (new document with WP-57/WP-58/WP-89 preconditions, linked checklists, empty Staging and Production run tables). |
+
+Files changed beyond `50cdcc58` (relative to `backend/` unless starting with `docs/`)
+
+- `app/Telegram/Updates/HandlerRegistry.php` — added `radarMarked()` returning all registrations carrying `radar: true`.
+- `tests/Feature/Bot/BotCoverageTest.php` — extracted `validateBotCoverage()`, prevented exceptions from being claimed by transcripts, and added a test proving a missing transcript fails naming the ID (`BOT-013`).
+- `tests/Feature/Bot/RadarSwitchSweepTest.php` (new) — asserts the exact ten radar-marked registrations (L9), exercises all ten with `radar.creation_enabled` off (including pre-switch conversation preservation), checks stale-before-soon alerts on forged/stale radar callbacks, verifies step 1 of all 12 wizard/radar-screen transcripts returns `bot.radar.soon` with no radar/conversation/`llm_calls` rows, replays 42 non-radar transcripts unchanged, and verifies `card-hide-similar` refuses to save a hide rule (`card.hide.no_radar`, 0 `radar_hide_rules` rows).
+- `tests/Fixtures/Bot/transcripts/{found-poll,radar-card,radar-edit,subs}.json` — fixed five `by_locale.en` radar titles (`apartment` → `flat`).
+- `docs/infrastructure/telegram-webhook.md` — updated `commandFallback` row after L8 removed `InterimHandler` and `bot.interim_commands`.
+- `docs/testing/bot-pass.md` (new) — manual pass document with L10 preconditions and empty Staging/Production run tables.
+- `docs/migration/wave-1/WP-58-bot-profile-tests.md` — this handoff section.
+
+Coverage totals printed by `BotCoverageTest`
+
+```text
+91/91 handlers, 76/76 buttons, 88/88 texts
+BOT-009 — The avatar is set in BotFather and checked during the Telegram pass.
+BOT-035 — The payload belongs to the separate support bot.
+BOT-091 — The realtor waitlist notification is deferred to a later broadcast.
+TXT-BOT-002 — The description picture is set in BotFather and checked during the Telegram pass.
+TXT-BOT-088 — The team supplies the content for each service-news broadcast.
+```
+
+Four English locale-sweep failures
+
+- `found-poll (en)`, `radar-card (en)`, `radar-edit (en)` and `subs (en)` failed in `Conversation::pressIn()` looking for `▶️ Rent · apartment · …`.
+- Root cause: sweep expectation error in the four transcripts, not a bot defect. `RadarTitle` uses `bot.wizard.context.object.flat`, which is `flat` in `lang/en/bot.php` (consistent with `bot.subs.title.object.flat`, the captured English welcome copy, and `SubsCommandTest`'s English assertion `'Rent · flat · Tashkent · up to $800/month'`).
+- Fix: updated all five hand-translated `by_locale.en` radar title strings in `found-poll.json`, `radar-card.json`, `radar-edit.json` (lines 88 and 274) and `subs.json` from `apartment` to `flat`.
+
+Defects and departures
+
+- Defects in production bot replies/handlers: none found. Only the four transcripts' `by_locale.en` button labels and the stale `InterimHandler` documentation line in `docs/infrastructure/telegram-webhook.md` needed correction.
+- Departures:
+  - Added read-only `HandlerRegistry::radarMarked()` (same pattern as U14's `callbackActions()`) so `RadarSwitchSweepTest` verifies the ten marked registrations without reflection.
+  - Six non-L6-listed IDs (`BOT-058`, `BTN-054`, `TXT-BOT-029`, `TXT-BOT-030`, `TXT-BOT-066`, `TXT-BOT-071`) stay `spec` in `coverage.json` (as built in `50cdcc58`), pointing to existing Pest feature tests rather than adding runner features (`leaveChat`) or duplicate transcripts.
+  - `card-hide-similar.json` is tested in its own case in `RadarSwitchSweepTest` (opening the card and submenu unchanged, then refusing to write a hide rule with `card.hide.no_radar`) because hide rules are radar writes disabled by DEC-51 (`HideSimilarTest`).
+
+Checks (run from `backend/` in the sandbox; `backend/storage` is denied by the sandbox and loopback sockets fail with `EPERM`, so Pest and PHPStan used disposable storage `/tmp/homi-test-storage`)
+
+- Direct `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` (without `LARAVEL_STORAGE_PATH`): exited 1 (`UnexpectedValueException: The stream or file ".../backend/storage/logs/laravel.log" could not be opened in append mode: Operation not permitted`).
+- `LARAVEL_STORAGE_PATH=/tmp/homi-test-storage VIEW_COMPILED_PATH=/tmp/homi-test-storage/framework/views APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact --exclude-testsuite=Pgsql`: exited 2 — 0 failures, 9 767 passed, 32 skipped, 4 sandbox errors on hard-coded `backend/storage` paths (`PrivateMediaAccessTest` ×3, `StickerRegistryTest` ×1):
+  `{"tool":"pest","result":"failed","tests":9803,"passed":9767,"assertions":131160,"duration_ms":180449,"errors":4,...,"skipped":32}`
+- Focused WP-58 part B run (`BotCoverageTest`, `BotForgeryTest`, `BotInjectionTest`, `BotLocaleSweepTest`, `InterimListTest`, `RadarSwitchSweepTest`, `TranscriptTest`, `BotConfigTest`) with disposable storage: exited 0:
+  `{"tool":"pest","result":"passed","tests":372,"passed":372,"assertions":37290,"duration_ms":16415,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 — The avatar is set in BotFather and checked during the Telegram pass.","BOT-035 — The payload belongs to the separate support bot.","BOT-091 — The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 — The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 — The team supplies the content for each service-news broadcast."]}`
+- `vendor/bin/phpstan analyse --memory-limit=2G` (without disposable storage): exited 1 (`InvalidArgumentException: Please provide a valid cache path.`). With disposable storage in parallel mode: exited 1 (`Connection to tcp://127.0.0.1:... failed: Operation not permitted (EPERM)`).
+- `LARAVEL_STORAGE_PATH=/tmp/homi-test-storage VIEW_COMPILED_PATH=/tmp/homi-test-storage/framework/views LOG_CHANNEL=null vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress --error-format=table`: exited 0:
+  `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test`: exited 0:
+  `{"tool":"pint","result":"passed"}`
+- `Pgsql` suite, `PrivateMediaAccessTest`, `StickerRegistryTest` file-upload case, and unrestricted full-suite run: **not run** in this sandbox (no PostgreSQL; `backend/storage` denied). Lead to run the unrestricted full suite and `Pgsql` gate.

@@ -171,6 +171,50 @@ final class HandlerRegistry
         return array_keys($this->callbacks);
     }
 
+    /**
+     * Registrations marked `radar: true` (DEC-51), as `<slot>:<key>`.
+     *
+     * @return list<string>
+     */
+    public function radarMarked(): array
+    {
+        $marked = [];
+
+        foreach ($this->commands as $name => $registration) {
+            if ($registration['radar']) {
+                $marked[] = 'command:'.$name;
+            }
+        }
+
+        if (($this->commandFallback['radar'] ?? false) === true) {
+            $marked[] = 'command_fallback';
+        }
+
+        foreach ($this->callbacks as $action => $registration) {
+            if ($registration['radar']) {
+                $marked[] = 'callback:'.$action;
+            }
+        }
+
+        foreach ($this->inputs as $key => $registration) {
+            if ($registration['radar']) {
+                $marked[] = 'input:'.$key;
+            }
+        }
+
+        foreach ($this->messages as $kind => $registration) {
+            if ($registration['radar']) {
+                $marked[] = 'message:'.$kind;
+            }
+        }
+
+        if (($this->messageFallback['radar'] ?? false) === true) {
+            $marked[] = 'message_fallback';
+        }
+
+        return $marked;
+    }
+
     /** @return Registration|null */
     public function messageFor(UpdateKind $kind): ?array
     {

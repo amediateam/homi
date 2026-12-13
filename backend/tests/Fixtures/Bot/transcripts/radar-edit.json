@@ -85,7 +85,7 @@
                     [
                         "bot.subs.row_active",
                         {
-                            "title": {"by_locale": {"ru": "Аренда · квартира · 2 комн. · Ташкент · до $800/мес", "uz": "Ijara · kvartira · 2 xonali · Toshkent · $800/oy gacha", "en": "Rent · apartment · 2 rooms · Tashkent · up to $800/month"}}
+                            "title": {"by_locale": {"ru": "Аренда · квартира · 2 комн. · Ташкент · до $800/мес", "uz": "Ijara · kvartira · 2 xonali · Toshkent · $800/oy gacha", "en": "Rent · flat · 2 rooms · Tashkent · up to $800/month"}}
                         }
                     ]
                 ]
@@ -271,7 +271,7 @@
                     [
                         "bot.subs.row_active",
                         {
-                            "title": {"by_locale": {"ru": "Аренда · квартира · 2–3 комн. · Ташкент · до $800/мес", "uz": "Ijara · kvartira · 2–3 xonali · Toshkent · $800/oy gacha", "en": "Rent · apartment · 2–3 rooms · Tashkent · up to $800/month"}}
+                            "title": {"by_locale": {"ru": "Аренда · квартира · 2–3 комн. · Ташкент · до $800/мес", "uz": "Ijara · kvartira · 2–3 xonali · Toshkent · $800/oy gacha", "en": "Rent · flat · 2–3 rooms · Tashkent · up to $800/month"}}
                         }
                     ]
                 ]

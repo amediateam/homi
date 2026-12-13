@@ -1,11 +1,37 @@
 <?php
 
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\ExpectationFailedException;
 use Tests\Support\Bot\Transcript;
 
 it('accounts for every audited bot handler, button and text', function (): void {
     $fixture = dirname(__DIR__, 2).'/Fixtures/Bot/coverage.json';
     $coverage = json_decode(file_get_contents($fixture), true, flags: JSON_THROW_ON_ERROR);
+    $exceptions = validateBotCoverage($coverage, Transcript::paths());
+
+    fwrite(STDOUT, "91/91 handlers, 76/76 buttons, 88/88 texts\n");
+
+    foreach ($exceptions as $id => $reason) {
+        fwrite(STDOUT, "{$id} — {$reason}\n");
+    }
+});
+
+it('fails naming the id when a transcript is removed from the fixture', function (): void {
+    $fixture = dirname(__DIR__, 2).'/Fixtures/Bot/coverage.json';
+    $coverage = json_decode(file_get_contents($fixture), true, flags: JSON_THROW_ON_ERROR);
+    $coverage['BOT-013']['transcripts'] = [];
+
+    expect(fn (): array => validateBotCoverage($coverage, Transcript::paths()))
+        ->toThrow(ExpectationFailedException::class, 'BOT-013');
+});
+
+/**
+ * @param  array<string, array<string, mixed>>  $coverage
+ * @param  list<string>  $paths
+ * @return array<string, string>
+ */
+function validateBotCoverage(array $coverage, array $paths): array
+{
     $groups = ['handlers' => ['BOT', 91], 'buttons' => ['BTN', 76], 'texts' => ['TXT-BOT', 88]];
     $ids = [];
 
@@ -19,7 +45,7 @@ it('accounts for every audited bot handler, button and text', function (): void 
 
     $transcripts = [];
 
-    foreach (Transcript::paths() as $path) {
+    foreach ($paths as $path) {
         $data = Transcript::read($path);
 
         foreach ($data['covers'] as $group => $covered) {
@@ -50,18 +76,15 @@ it('accounts for every audited bot handler, button and text', function (): void 
         } else {
             Assert::assertIsString($entry['exception'], "{$id} exception reason");
             Assert::assertNotSame('', trim($entry['exception']), "{$id} exception reason");
+            Assert::assertArrayNotHasKey($id, $transcripts, "{$id} is an exception and must not be claimed by a transcript.");
             $exceptions[$id] = $entry['exception'];
         }
     }
 
     expect(array_keys($exceptions))->toEqualCanonicalizing(['BOT-009', 'BOT-035', 'BOT-091', 'TXT-BOT-002', 'TXT-BOT-088']);
 
-    fwrite(STDOUT, "91/91 handlers, 76/76 buttons, 88/88 texts\n");
-
-    foreach ($exceptions as $id => $reason) {
-        fwrite(STDOUT, "{$id} — {$reason}\n");
-    }
-});
+    return $exceptions;
+}
 
 /** @return list<string> */
 function botCoverageSpecNames(string $path): array

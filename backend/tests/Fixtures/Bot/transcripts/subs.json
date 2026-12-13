@@ -59,7 +59,7 @@
                     [
                         "bot.subs.row_active",
                         {
-                            "title": {"by_locale": {"ru": "Аренда · квартира · Ташкент · до $800/мес", "uz": "Ijara · kvartira · Toshkent · $800/oy gacha", "en": "Rent · apartment · Tashkent · up to $800/month"}}
+                            "title": {"by_locale": {"ru": "Аренда · квартира · Ташкент · до $800/мес", "uz": "Ijara · kvartira · Toshkent · $800/oy gacha", "en": "Rent · flat · Tashkent · up to $800/month"}}
                         }
                     ]
                 ]
