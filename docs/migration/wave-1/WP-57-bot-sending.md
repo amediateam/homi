@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A merged (#215); part B (steps 8–12, the native card sample, the Mini App link reader; `rich` moved to WP-66 by B1) in its branch |
+| Status | WAITING: part A merged (#215); part B (steps 8–12, the native card sample, the Mini App link reader; `rich` moved to WP-66 by B1) in its PR; production track: the four additive migrations of part B, the switch-on of part A, the staging checks of "As built (part B)" |
 | Depends on | WP-53, WP-46 |
 | Size | about 3 000 changed lines, L, plus about 150 for the launch link `?radar=<id>` in the Mini App (DEC-61, added by the intake of `index-CIa0Ldj2.js`). If it grows: two PRs. Part A = steps 1–7 (pacer, the sender for cards and digests, the changes in the outbox job). Part B = steps 8–12 (withdrawn edits, recheck, broadcasts). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-062, BOT-081 … BOT-084), §5, §4.2 (TXT-BOT-047, TXT-BOT-086 … TXT-BOT-088), §8 (BR-BOT-007, BR-BOT-073 … BR-BOT-080, BR-BOT-092, BR-BOT-100, BR-BOT-101); `11b` §2.3 row 9; `16` (SEC-REQ-029, SEC-REQ-040, SEC-REQ-046, SEC-REQ-047); `25` §5 row "Matching and delivery planning", §14 item 5; task files KV-TG-050 … KV-TG-055; the specification of WP-46 ("Outbox — the seam for the bot") |
@@ -921,6 +921,99 @@ Tests of earlier packages changed by the specification (allowed; each named in t
 
 Step 12's documentation, the outbound section of `docs/infrastructure/telegram-webhook.md`, is written by the lead
 after the fix round.
+
+## As built (part B, 2026-12-13)
+
+### How it was built
+
+- **Codex research.** A Codex research run produced decisions B0–B13. Codex then made four build runs. Run 4 (the Mini
+  App) ran alongside runs 2 and 3 in their own worktrees, and the lead merged them.
+- **Reviews.** Claude agents reviewed each run, a security review and a spec review per run. From those reviews and
+  from the lead's full suite on the merged tree, the lead wrote the fix-round decisions G1–G25.
+- **Fix round.** Codex's quota ran out at 07:47. By then it had finished the Mini App part (G24, G25). Two `executor`
+  agents built the backend part in parallel: G1–G12 with the operator audit, and G13–G23.
+- **Lead additions:** the append-only trigger on `operator_actions` with its Pgsql test, the transcript fixture's
+  formatting, and the documentation for step 12.
+- **Mutation tests.** The lead ran 19 mutations. Six survived; a `mechanic` agent added a test for each, and the lead
+  re-ran all six: each is now caught.
+
+### Mutations (all caught)
+
+| # | Mutation | Caught by |
+| - | -------- | --------- |
+| 1 | An absent number without `gone_at` counts as withdrawn | `RecheckDeliveredTest` (2) |
+| 2 | The anomaly guard is off | `RecheckDeliveredTest` |
+| 3 | The run cap compares with `===` | `RecheckDeliveredTest` (cap 0) |
+| 4 | `requireVisible()` does nothing | `TakedownTest` (7) |
+| 5 | The merge survivor's mark is ignored | `TakedownTest` (alias of a taken-down survivor) |
+| 6 | A source withdrawal edits the phone reply and the album | `WithdrawnCardEditTest` |
+| 7 | A takedown skips `edit_failed` rows | `WithdrawnCardEditTest` |
+| 8 | The digest's withdrawn set leaves out `edit_failed` | `DigestWithdrawnTest` |
+| 9 | The dead-copy press matches any origin | `DeadCopyPressTest` |
+| 10 | A job that is not an edit may follow up | `PaceTelegramSendsTest` |
+| 11 | The broadcast claim is not atomic | `BroadcastTest` |
+| 12 | An ambiguous broadcast send goes back to `pending` | `BroadcastTest` (3) |
+| 13 | The broadcast switch is ignored | `BroadcastTest` (7) |
+| 14 | The broadcast share is not tied to the global rate | `BroadcastTest` (4) |
+| 15 | `<a>` accepts any attribute | `BroadcastTest` (2) |
+| 16 | The sample may make a second Bot API call | `CardSampleTest` |
+| 17 | Erasure keeps the sample limiter's buckets | `ErasureServiceTest` |
+| 18 | The sample limiter is keyed for everyone | `CardSampleTest` |
+
+### Checks on the final tree
+
+The commands and their results are in the PR. In short:
+- the full backend suite;
+- Pgsql;
+- phpstan;
+- Pint;
+- `npm run check`;
+- `openapi:check` (no change to the contract);
+- the Mini App's Vitest, lint and typecheck.
+
+Playwright, including the new `radar-launch.spec.ts`, runs in CI.
+
+### Migrations
+
+All four are additive. The production track approves them at deploy:
+- `2026_12_13_015558_create_bot_digest_snapshots_table`
+- `2026_12_13_015559_add_taken_down_at_to_listing_marks_table`
+- `2026_12_13_022024_create_broadcasts_and_broadcast_recipients_tables`
+- `2026_12_13_024547_create_operator_actions_table` (append-only trigger on PostgreSQL)
+
+### Recorded, not fixed
+
+- **What a takedown cannot reach.** These are listed in `docs/infrastructure/telegram-webhook.md`
+  (`delivery:withdraw`):
+  - messages older than the copy log's 30 days;
+  - digests sent before part B;
+  - the «На карте» venue reply and the launch hand-off;
+  - copies a user forwarded;
+  - photos at their source address;
+  - listing counts.
+- **The landing.** It is stub-only and not wrapped by the takedown decorator; the native landing package wraps it.
+- **Sample answers.** A `SourceUnavailable` of the feed answers the documented `503` (G23).
+- **Limits in stub mode.** With native stubs on and stubs forbidden, the real sample is not limited. This combination
+  occurs only on local and testing.
+- **Broadcast stalls.** A delivery pause or an open breaker that lasts longer than 60 waits (about 10 minutes) pauses a
+  broadcast as stalled; an operator resumes it.
+- **Sweep index.** The `withdraw_pending` sweep has no index on `(state, origin)`. The copy log is pruned to 30 days.
+- **Q-API-067.** Card sample limit: 1 per 30 seconds and 10 a day per user, the lead's choice.
+
+### Waiting
+
+1. **Production track.**
+   - The deploy: the four migrations, `systemctl restart` of Horizon (no Horizon change), and the scheduler already
+     present (`delivery:recheck-delivered` every 15 minutes).
+   - `TELEGRAM_BROADCAST_ENABLED` stays `false` until a broadcast is planned.
+   - Step 12's staging check: a broadcast to the developers' own accounts. Set the switch on staging, then
+     `telegram:broadcast draft … --by=<you>`, `dry-run`, `confirm --i-understand`, `status`, and set the switch off
+     again.
+   - A takedown rehearsal on staging, `delivery:withdraw <n> --by= --reason=`, on a listing sent to a developer's chat.
+2. **Product owner.**
+   - Texts `card.withdrawn_toast` and `digest.row_withdrawn`: drafts in ru, uz and en.
+   - The uz and en drafts of `card.withdrawn`.
+3. **WP-66.** The `rich` card style, waiting for Q-BOT-046.
 
 ## Handoff
 
