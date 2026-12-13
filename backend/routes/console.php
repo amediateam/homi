@@ -10,6 +10,7 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 // mutex expires after 10 minutes, so a run killed outright (OOM, SIGKILL) stops the minute commands for that long, not
 // for the framework's default day.
 Schedule::command('radar:release')->everyMinute()->withoutOverlapping(10)->onOneServer();
+Schedule::command('delivery:recheck-delivered')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('delivery:reconcile')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
 // Radar matching (WP-46): one poll per due filter set, spread over the minute; nothing while matching is off, on the

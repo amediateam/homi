@@ -104,6 +104,14 @@ final class ErasureService
         'v1-events', 'uploads', 'owner-writes', 'owner-place', 'owner-demand',
     ];
 
+    /**
+     * The named route limiters counted per user whose buckets append a suffix to the actor key: `v1-card-sample` keeps
+     * `user:<id>|short` and `user:<id>|daily` (WP-57 G20).
+     *
+     * @var array<string, list<string>>
+     */
+    public const array SUFFIXED_USER_LIMITERS = ['v1-card-sample' => ['|short', '|daily']];
+
     /** The route limiter whose bucket appends the route's name to the actor key. */
     public const string PER_ROUTE_LIMITER = 'owner-publish';
 
@@ -499,7 +507,8 @@ final class ErasureService
      *   (`CountListingOpens`);
      * - the limiter buckets: `auth:user:<id>` (`TelegramSignIn::limitUser()`), `no-access:user:<id>`
      *   (`NoAccessController::countUser()`), `v1-translation:user:<id>` (`TranslationService::limiterKey()`), the named
-     *   route limiters of `USER_LIMITERS` and `owner-publish` per route;
+     *   route limiters of `USER_LIMITERS`, the suffixed buckets of `SUFFIXED_USER_LIMITERS` and `owner-publish` per
+     *   route;
      * - `requests:<id>` (`RequestLimiter`) and `requests:response:<id>` (`ResponseTime`, WP-85);
      * - the locks `radar:deliver:<id>` (`DeliverRadarItems`) and `radar:<id>` (`RadarService`, outside PostgreSQL);
      * - the bot's radar screens (WP-55): the poll marks `bot:fp:marks:<id>` and the open poll `bot:fp:open:<id>`
@@ -551,6 +560,12 @@ final class ErasureService
 
         foreach (self::USER_LIMITERS as $limiter) {
             RateLimiter::clear(md5($limiter.'user:'.$id));
+        }
+
+        foreach (self::SUFFIXED_USER_LIMITERS as $limiter => $suffixes) {
+            foreach ($suffixes as $suffix) {
+                RateLimiter::clear(md5($limiter.'user:'.$id.$suffix));
+            }
         }
 
         foreach (self::perRouteLimiterRoutes() as $route) {

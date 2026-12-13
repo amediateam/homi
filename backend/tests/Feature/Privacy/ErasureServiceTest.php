@@ -8,6 +8,8 @@ use App\Jobs\Privacy\PurgeLateActionRows;
 use App\Jobs\Privacy\RequestPostHogPersonDeletion;
 use App\Jobs\Radar\DeliverRadarItems;
 use App\Models\ActionLogEntry;
+use App\Models\BotDigestSnapshot;
+use App\Models\BroadcastRecipient;
 use App\Models\ErasureRequest;
 use App\Models\ListingMark;
 use App\Models\ListingVote;
@@ -82,13 +84,15 @@ function erasedNeedles(User $user): array
 it('leaves nothing of a user with every Wave 1 relation anywhere in the database, and answers the rows per table', function (): void {
     Queue::fake();
     ['user' => $user, 'other' => $other, 'alone' => $alone, 'shared' => $shared] = erasureSubject();
+    BotDigestSnapshot::factory()->for($user)->create(['chat_id' => $user->telegram_user_id, 'message_id' => 7001]);
+    BroadcastRecipient::factory()->for($user)->create();
     Storage::disk('public')->put($alone->key, 'jpeg');
 
     $receipt = app(ErasureService::class)->erase($user, 'bot');
 
     expect(DatabaseScan::find(erasedNeedles($user)))->toBe([])
         ->and($receipt->tables)->toBe([
-            'radar_outbox' => 1, 'radar_deliveries' => 1, 'radars' => 1, 'user_attributions' => 1, 'bot_listing_messages' => 1, 'user_settings' => 1, 'owner_verifications' => 1, 'access_grants' => 1,
+            'radar_outbox' => 1, 'radar_deliveries' => 1, 'radars' => 1, 'user_attributions' => 1, 'bot_digest_snapshots' => 1, 'broadcast_recipients' => 1, 'bot_listing_messages' => 1, 'user_settings' => 1, 'owner_verifications' => 1, 'access_grants' => 1,
             'favorites' => 1, 'listing_views' => 1, 'hidden_listings' => 1, 'blocked_authors' => 1, 'listing_votes' => 1,
             'found_answers' => 1, 'sessions' => 0, 'user_action_log' => 2, 'personal_access_tokens' => 1, 'media_file_references' => 2,
             'telegram_updates' => 0, 'owner_waitlist' => 1, 'contact_requests' => 2, 'owner_seeker_blocks' => 2,
@@ -243,14 +247,21 @@ it('forgets the cache keys and limiter buckets of the user', function (): void {
     }
 
     Cache::lock('radar:deliver:'.ERASED_ID, 60)->get();
-    Sanctum::actingAs($user, ['app:read']);
+    config(['sources.native_stubs' => false]);
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
     $this->getJson('/api/v1/me');
-    $routeBucket = md5('v1-me'.'user:'.ERASED_ID);
-    expect(RateLimiter::attempts($routeBucket))->toBeGreaterThan(0);
+    $this->postJson('/api/v1/settings/card-sample');
+    $routeBuckets = [md5('v1-me'.'user:'.ERASED_ID), md5('v1-card-sample'.'user:'.ERASED_ID.'|short'), md5('v1-card-sample'.'user:'.ERASED_ID.'|daily')];
+
+    foreach ($routeBuckets as $routeBucket) {
+        expect(RateLimiter::attempts($routeBucket))->toBeGreaterThan(0);
+    }
 
     app(ErasureService::class)->erase($user, 'bot');
 
-    expect(RateLimiter::attempts($routeBucket))->toBe(0);
+    foreach ($routeBuckets as $routeBucket) {
+        expect(RateLimiter::attempts($routeBucket))->toBe(0);
+    }
 
     expect(array_filter($keys, fn (string $key): bool => Cache::has($key)))->toBe([])
         ->and(array_filter($buckets, fn (string $bucket): bool => RateLimiter::attempts($bucket) > 0))->toBe([])
@@ -271,7 +282,9 @@ it('names every per-user route limiter, and every named route limiter is per use
 
     $byAddress = ['v1-auth', 'v1-no-access', 'v1-public', 'call-page', 'telegram-webhook', 'intake'];
 
-    expect(array_values(array_diff(array_unique($names), [...ErasureService::USER_LIMITERS, ErasureService::PER_ROUTE_LIMITER, ...$byAddress])))->toBe([])
+    $perUser = [...ErasureService::USER_LIMITERS, ...array_keys(ErasureService::SUFFIXED_USER_LIMITERS), ErasureService::PER_ROUTE_LIMITER];
+
+    expect(array_values(array_diff(array_unique($names), [...$perUser, ...$byAddress])))->toBe([])
         ->and(ErasureService::perRouteLimiterRoutes())->not->toBe([]);
 });
 

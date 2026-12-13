@@ -182,13 +182,13 @@ it('puts the heading and the rented line before the title', function (): void {
 it('renders a withdrawn listing as its title and the withdrawn line, without a keyboard', function (): void {
     $card = renderCard(['withdrawn' => true, 'rentedByViewer' => true]);
 
-    expect($card->html)->toBe("🏠 <b>2-комн. квартира</b> · аренда\nОбъявление снято")
+    expect($card->html)->toBe("🏠 <b>2-комн. квартира</b> · аренда\n🚫 Объявление снято")
         ->and($card->isPhoto)->toBeFalse()
         ->and($card->keyboard)->toBeNull();
 });
 
 it('starts a withdrawn stub card with the demo marker', function (): void {
-    expect(renderCard(['withdrawn' => true, 'metaSource' => SourceDriver::Stub])->html)->toBe("🧪 Демо-данные\n🏠 <b>2-комн. квартира</b> · аренда\nОбъявление снято");
+    expect(renderCard(['withdrawn' => true, 'metaSource' => SourceDriver::Stub])->html)->toBe("🧪 Демо-данные\n🏠 <b>2-комн. квартира</b> · аренда\n🚫 Объявление снято");
 });
 
 it('sends a text card without photos, or once the photos are gone', function (): void {

@@ -457,7 +457,9 @@
         "bot.owner.remove_yes",
         "bot.owner.remove_cancel",
         "bot.privacy.delete_yes",
-        "bot.privacy.delete_cancel"
+        "bot.privacy.delete_cancel",
+        "bot.card.withdrawn_toast",
+        "bot.digest.row_withdrawn"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]

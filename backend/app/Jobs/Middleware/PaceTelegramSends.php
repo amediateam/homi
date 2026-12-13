@@ -5,6 +5,7 @@ namespace App\Jobs\Middleware;
 use App\Events\Telegram\ChatUnreachable;
 use App\Exceptions\Delivery\SendDeferred;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
+use App\Services\Delivery\PaceDecision;
 use App\Services\Delivery\TelegramPacer;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
@@ -23,10 +24,12 @@ use Throwable;
 /**
  * A notification job that creates a message owns its durable claim. An ambiguous result can be repeated only
  * for an idempotent Bot API method. The job constructs this middleware from the internal user id in middleware().
+ * A job that is not an edit makes exactly one call; an edit job (`repeatableEdit`) may follow a definite refusal up
+ * to twice (WP-57, G2: the cached placeholder, its upload, then the caption), each follow-up after a refusal.
  */
 final readonly class PaceTelegramSends
 {
-    public function __construct(private int $userId) {}
+    public function __construct(private int $userId, private bool $repeatableEdit = false, private bool $broadcast = false) {}
 
     /**
      * @template TJob of PacedTelegramJob
@@ -43,20 +46,38 @@ final readonly class PaceTelegramSends
         }
 
         $pacer = app(TelegramPacer::class);
-        $decision = null;
-        $accepted = false;
-        $client = app(TelegramClient::class)->forPacedSend(function () use ($pacer, &$decision): void {
-            if ($decision !== null) {
-                throw new LogicException('A paced notification can make one Bot API call.');
+        $attempt = new class
+        {
+            public ?PaceDecision $decision = null;
+
+            public bool $accepted = false;
+
+            public int $calls = 0;
+
+            public bool $refused = false;
+        };
+
+        $client = app(TelegramClient::class)->forPacedSend(function () use ($pacer, $attempt): void {
+            if ($attempt->calls > 0 && (! $this->repeatableEdit || ! $attempt->refused || $attempt->calls > 2)) {
+                throw new LogicException('A paced notification can only follow up a definite refusal.');
             }
 
-            $decision = $pacer->reserve($this->userId);
+            $attempt->decision = $pacer->reserve($this->userId, followUp: $attempt->calls > 0, broadcast: $this->broadcast);
 
-            if (! $decision->allowed) {
-                throw new SendDeferred($decision->retryIn);
+            if (! $attempt->decision->allowed) {
+                throw new SendDeferred($attempt->decision->retryIn);
             }
-        }, function () use (&$accepted): void {
-            $accepted = true;
+
+            $attempt->calls++;
+            $attempt->refused = false;
+        }, static function () use ($attempt): void {
+            $attempt->accepted = true;
+        }, static function () use ($pacer, $attempt): void {
+            $attempt->refused = true;
+
+            if ($attempt->decision !== null) {
+                $pacer->succeeded($attempt->decision);
+            }
         });
 
         $job->usePacedTelegramBot(new TelegramBot($client));
@@ -64,16 +85,20 @@ final readonly class PaceTelegramSends
         try {
             $next($job);
 
-            if ($accepted && $decision !== null) {
-                $pacer->succeeded($decision);
+            if ($attempt->accepted && $attempt->decision !== null) {
+                $pacer->succeeded($attempt->decision);
             }
         } catch (Throwable $failure) {
-            if ($accepted) {
-                if ($decision !== null) {
-                    $pacer->succeeded($decision);
+            if ($attempt->accepted) {
+                if ($attempt->decision !== null) {
+                    $pacer->succeeded($attempt->decision);
                 }
 
-                $queue->fail(new RuntimeException('The paced Telegram call succeeded before the job failed.'));
+                if ($this->repeatableEdit) {
+                    $queue->release(15);
+                } else {
+                    $queue->fail(new RuntimeException('The paced Telegram call succeeded before the job failed.'));
+                }
 
                 return;
             }
@@ -85,14 +110,22 @@ final readonly class PaceTelegramSends
             }
 
             if ($failure instanceof TooManyRequests) {
-                $pacer->recordFailure($failure->retryAfter(), $decision);
+                $pacer->recordFailure($failure->retryAfter(), $attempt->decision);
                 $queue->release($failure->retryAfter());
 
                 return;
             }
 
-            if ($failure instanceof ServerError || $failure instanceof TransportError) {
-                $pacer->recordFailure(decision: $decision);
+            if ($failure instanceof TelegramException && $failure->configurationMissing) {
+                $queue->release(300);
+
+                return;
+            }
+
+            if ($failure instanceof ServerError || $failure instanceof TransportError
+                || (($this->repeatableEdit || $this->broadcast) && $failure instanceof TelegramException && ($failure->errorCode ?? 0) < 400)
+                || ($this->broadcast && $failure instanceof TelegramException && $failure->errorCode === 408)) {
+                $pacer->recordFailure(decision: $attempt->decision);
 
                 if (TelegramClient::repeatable($failure->method)) {
                     $delays = [5, 15, 60];
@@ -102,15 +135,9 @@ final readonly class PaceTelegramSends
                 }
             }
 
-            if ($failure instanceof TelegramException && $failure->configurationMissing) {
-                $queue->release(300);
-
-                return;
-            }
-
             if ($failure instanceof ChatUnreachableException) {
-                if ($decision !== null) {
-                    $pacer->succeeded($decision);
+                if ($attempt->decision !== null) {
+                    $pacer->succeeded($attempt->decision);
                 }
 
                 ChatUnreachable::dispatch($this->userId);
@@ -118,16 +145,17 @@ final readonly class PaceTelegramSends
                 return;
             }
 
-            if ($failure instanceof BadRequest && $decision !== null) {
-                $pacer->succeeded($decision);
-            } elseif ($failure instanceof TelegramException && $failure->errorCode >= 400 && $failure->errorCode < 500) {
-                if ($decision?->probe === null) {
+            if ($failure instanceof TelegramException && ! $failure instanceof BadRequest && $failure->errorCode >= 400
+                && $failure->errorCode < 500 && (! $this->broadcast || $failure->errorCode !== 408)) {
+                if ($attempt->decision?->probe === null) {
                     $pacer->recordFailure();
                 } else {
-                    $pacer->succeeded($decision);
+                    $pacer->succeeded($attempt->decision);
                 }
 
-                $queue->release(60);
+                if (! $this->broadcast) {
+                    $queue->release(60);
+                }
 
                 return;
             }

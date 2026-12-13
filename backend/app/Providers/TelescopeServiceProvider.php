@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Controllers\Pages\CallPageController;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\DashboardAccess;
+use App\Jobs\Delivery\EditDigestWithdrawn;
 use App\Jobs\Telegram\ParseUserQuery;
 use App\Jobs\Telegram\TranscribeVoiceQuery;
 use App\Models\User;
@@ -49,7 +50,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
         // the provider would keep its whole application alive — in the single-process test run, one per test.
         Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isUserQueryJob($entry) || self::isTelegramIdQuery($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry)) {
                 return false;
             }
 
@@ -243,14 +244,18 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     }
 
     /**
-     * A job of a typed or spoken query of the bot (WP-55, `ParseUserQuery`, `TranscribeVoiceQuery`): never kept, in any
-     * environment. The job watcher records the job's properties when it is queued, before the payload is encrypted, so
-     * the entry would hold the user's text (BR-BOT-055, SEC-REQ-047).
+     * Query jobs and digest edits carry the user's text or the digest's chat id. Keep neither in the job watcher.
      */
-    private static function isUserQueryJob(IncomingEntry $entry): bool
+    private static function isSensitiveTelegramJob(IncomingEntry $entry): bool
     {
         return $entry->type === EntryType::JOB && is_string($name = $entry->content['name'] ?? null)
-            && in_array(ltrim($name, '\\'), [ParseUserQuery::class, TranscribeVoiceQuery::class], true);
+            && in_array(ltrim($name, '\\'), [ParseUserQuery::class, TranscribeVoiceQuery::class, EditDigestWithdrawn::class], true);
+    }
+
+    /** The console watcher records options, including broadcast copy and the plaintext confirmation token. */
+    private static function isBroadcastCommand(IncomingEntry $entry): bool
+    {
+        return $entry->type === EntryType::COMMAND && ($entry->content['command'] ?? null) === 'telegram:broadcast';
     }
 
     /**
@@ -264,6 +269,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * key of an `agent` vote), which are personal data. So are queries on `owner_verifications` (WP-56, decision L5):
      * their bindings hold the keyed hash of a user's own number, which is kept in that table only. WP-88 also drops
      * statements for author keys, the phone deny list and advisory locks, which can bind a phone author key.
+     * WP-57 also drops queries that bind rendered digest or broadcast copy, and the broadcast recipient queries.
      */
     private static function isTelegramIdQuery(IncomingEntry $entry): bool
     {
@@ -273,7 +279,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|bot_digest_snapshots|broadcasts|broadcast_recipients|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

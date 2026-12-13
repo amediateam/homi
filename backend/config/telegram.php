@@ -175,6 +175,9 @@ return [
                 'welcome' => $set === null ? null : ['set' => $set, 'index' => 0],
                 'radar_saved' => $set === null ? null : ['set' => $set, 'index' => 1],
             ],
+            'photos' => [
+                'withdrawn' => ['file' => 'resources/telegram/photos/withdrawn.jpg'],
+            ],
             'profile' => [
                 'avatar' => null,
                 'description_picture' => null,

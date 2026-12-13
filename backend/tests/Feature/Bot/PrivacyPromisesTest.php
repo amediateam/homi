@@ -1,13 +1,17 @@
 <?php
 
 use App\Casts\EncryptedJsonPayload;
+use App\Enums\Delivery\CardMessageState;
 use App\Features\LlmVoiceQueries;
 use App\Jobs\Privacy\RequestPostHogPersonDeletion;
+use App\Models\BotListingMessage;
 use App\Models\ErasureRequest;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
+use App\Services\Sources\Data\ListingSummary;
+use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\PrivacyText;
 use Illuminate\Support\Facades\Queue;
@@ -15,6 +19,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Pennant\Feature;
 use Tests\Support\ErasureFixtures;
+use Tests\Support\FakeListingSource;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -208,7 +213,23 @@ it('row 7: names the support contact instead of a support bot, whose messages th
     }
 });
 
-it('row 8: edits the sent cards when the listing source withdraws the listing')->todo('WP-57 builds the withdrawn-card edit (WithdrawnCardEditTest)');
+it('row 8: edits the sent cards when the listing source withdraws the listing', function (): void {
+    $api = FakeBotApi::install();
+    $source = (new FakeListingSource)->withItems([100001 => ['status_text' => 'Withdrawn']]);
+    $source->previewsFromItems = true;
+    $source->preview = fn (): ListingSummary => $source->items[0];
+    $this->app->instance(LegacyListingSource::class, $source);
+    $features = config('sources.features');
+    $features['source.listings.card']['default'] = ['testing' => 'legacy'];
+    config(['sources.features' => $features, 'legacy.fake' => false]);
+
+    $copy = BotListingMessage::factory()->create(['listing_number' => 100001, 'is_photo' => false]);
+    $this->artisan('delivery:recheck-delivered')->assertSuccessful();
+
+    $api->assertSent('editMessageText', fn (array $params): bool => str_contains($params['text'], '🚫 Объявление снято')
+        && $params['reply_markup'] === ['inline_keyboard' => []]);
+    expect($copy->refresh()->state)->toBe(CardMessageState::EditedWithdrawn);
+});
 
 it('row 9: erases the number, texts and photos of an owner listing 90 days after it left the feed; other listings are not stored', function (): void {
     $rule = promiseRetention('owner_listings')['rule'];

@@ -18,7 +18,7 @@ final class MetricLabels
     /** The label names any bot metric may use. */
     public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason'];
 
-    private const array CAUSES = ['breaker', 'busy', 'chat', 'deferred', 'global', 'not_configured', 'paused', 'quiet_hours', 'retry_after', 'source_busy', 'telegram_refused'];
+    private const array CAUSES = ['breaker', 'broadcast', 'busy', 'chat', 'deferred', 'global', 'not_configured', 'paused', 'quiet_hours', 'retry_after', 'source_busy', 'telegram_refused'];
 
     private const array REASONS = ['bad_request', 'chat_unreachable', 'empty', 'expired', 'internal', 'listing_gone', 'other', 'source_unavailable', 'unknown_outcome', 'user_gone'];
 

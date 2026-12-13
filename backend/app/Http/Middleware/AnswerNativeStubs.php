@@ -26,6 +26,10 @@ class AnswerNativeStubs
         $route = $request->route();
         $name = $route instanceof Route ? $route->getName() : null;
 
+        if ($name === 'api.v1.settings.card-sample' && ! $this->config->allowStub()) {
+            return $next($request);
+        }
+
         if ($name !== null && $this->config->nativeStubs() && $this->stubs->answers($name)) {
             return $this->stubs->answer($name);
         }

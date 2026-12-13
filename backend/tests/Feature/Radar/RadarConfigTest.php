@@ -104,8 +104,14 @@ it('has every key of the delivery design with its value (WP-46)', function (): v
 
     expect($config)->toBe([
         'max_age_hours' => 36,
+        'recheck_days' => 14,
+        'recheck_interval_hours' => 6,
+        'recheck_max_batches' => 10,
+        'recheck_max_withdrawals' => 200,
+        'recheck_max_withdrawals_per_day' => 1000,
         'show_radar_title' => false,
         'digest_max_rows' => 30,
+        'broadcast_rate' => 10,
         'default_digest_hours' => [9],
         'instant_cap_per_radar_per_hour' => null,
         'claim_timeout' => 300,

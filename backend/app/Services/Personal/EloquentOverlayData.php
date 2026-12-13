@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Cache;
  * | `favorites`, `viewed` | the user's rows of `favorites`, `listing_views` among the numbers asked |
  * | `hiddenNumbers` | the user's `hidden_listings` |
  * | `blockedAuthorKeys` | the user's `blocked_authors` |
- * | `rentedByVotes` | `listing_marks` with a `rented_at` among the numbers asked; none while the rented detector is off |
+ * | `rentedByVotes` | `listing_marks` with a takedown mark, or a rented mark while the rented detector is on |
  * | `realtorAuthorKeys` | every `author_marks` key with a `realtor_marked_at`, cached `REALTOR_KEYS_SECONDS`; none while the realtor detector is off |
  *
  * `ListingOverlay` reads the per-user sets once per request's context and the ones that take numbers once per list.
@@ -67,11 +67,20 @@ final class EloquentOverlayData implements OverlayData
 
     public function rentedByVotes(array $numbers): array
     {
-        if ($numbers === [] || ! $this->detectors->rentedOn()) {
+        if ($numbers === []) {
             return [];
         }
 
-        return $this->numbersAmong(ListingMark::query()->whereNotNull('rented_at'), $numbers);
+        $rented = $this->detectors->rentedOn();
+        $marks = ListingMark::query()->where(function (Builder $marks) use ($rented): void {
+            $marks->whereNotNull('taken_down_at');
+
+            if ($rented) {
+                $marks->orWhereNotNull('rented_at');
+            }
+        });
+
+        return $this->numbersAmong($marks, $numbers);
     }
 
     public function realtorAuthorKeys(): array

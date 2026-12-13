@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1, 3–7) in its PR; part B (steps 8–12, the Mini App link reader, `card_style`, the native card sample) next |
+| Status | WAITING: part A merged (#215); part B (steps 8–12, the native card sample, the Mini App link reader; `rich` moved to WP-66 by B1) in its PR; production track: the four additive migrations of part B, the switch-on of part A, the staging checks of "As built (part B)" |
 | Depends on | WP-53, WP-46 |
 | Size | about 3 000 changed lines, L, plus about 150 for the launch link `?radar=<id>` in the Mini App (DEC-61, added by the intake of `index-CIa0Ldj2.js`). If it grows: two PRs. Part A = steps 1–7 (pacer, the sender for cards and digests, the changes in the outbox job). Part B = steps 8–12 (withdrawn edits, recheck, broadcasts). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-062, BOT-081 … BOT-084), §5, §4.2 (TXT-BOT-047, TXT-BOT-086 … TXT-BOT-088), §8 (BR-BOT-007, BR-BOT-073 … BR-BOT-080, BR-BOT-092, BR-BOT-100, BR-BOT-101); `11b` §2.3 row 9; `16` (SEC-REQ-029, SEC-REQ-040, SEC-REQ-046, SEC-REQ-047); `25` §5 row "Matching and delivery planning", §14 item 5; task files KV-TG-050 … KV-TG-055; the specification of WP-46 ("Outbox — the seam for the bot") |
@@ -726,7 +726,599 @@ as a tunable rate. F9 fixes it at 1 and clamps the global rate to 1–28.
   приложении».
 - A slot with more than 50 items leaves as more than one digest (F1).
 
+## Part B: decided by the lead before the build (2026-12-13)
+
+A Codex research run read the code as built (part A merged as #215). The decisions below bind part B and replace any
+earlier line of this specification that says otherwise; they close A12.
+
+- **B0. Shape.** Part B is one branch and one PR, built in four runs with a commit after each: (1) withdrawn
+  listings, the digest snapshot and the takedown (steps 8–10); (2) broadcasts (step 11); (3) the native card sample;
+  (4) the Mini App's reader of `?radar=`. Step 12's documentation goes with run 4. Migrations, all additive:
+  `listing_marks.taken_down_at`, `bot_digest_snapshots`, `broadcasts`, `broadcast_recipients`.
+- **B1. `rich` moves to WP-66.** The Bot API has no message that carries swipeable photos and an inline keyboard
+  except `sendPaidMedia` (paid), and `sendRichMessage` (Bot API 10.3, 2026-08-24) is new enough that Q-BOT-046
+  (version floor, what an older client receives) cannot be answered from here. A guessed layout would change the
+  one-message-per-copy log that every edit of this package relies on. So part B does not touch `card_style`: every
+  card stays `classic`, including the sample. WP-66 «Rich card style» (new, Wave 1, after WP-57) builds `rich` once
+  Q-BOT-046 is answered; DEC-57 (both styles in Wave 1) stands.
+- **B2. A withdrawal needs a positive signal.** `RecheckDeliveredListings` raises `ListingWithdrawn($n, 'source')`
+  only when, in a batch that `ListingSource::previews()` answered without an exception:
+  - the number's preview is present and its `statusText` is not null; or
+  - the number is absent and `listing_refs.gone_at` is set for it (the legacy driver's confirmed 404).
+  Nothing else is a withdrawal: an absent number without `gone_at`, a merged number (`merged_into` set — the listing
+  lives on under another number), a batch that throws, an open legacy breaker (the run ends), stubs forbidden.
+  Native numbers (`ListingNumber::isNative()`) are never rechecked: their status changes reach this package only
+  through WP-89's bridge, which skips a pause. A run raises at most `delivery.recheck_max_withdrawals` (200) events;
+  at the cap it stops, logs a warning with the count, and the next run continues.
+- **B3. Card states.** `CardMessageState` gains `edited_withdrawn`, `edited_takedown`, `edit_failed` and
+  `withdraw_pending` (a digest row waiting for its re-render). Every reader of the state stays correct: `radar:prune`
+  deletes old `failed` rows only, as before. `card.withdrawn` becomes «🚫 Объявление снято» in ru (and the
+  catalogue's uz/en with the same emoji); new keys `card.withdrawn_toast` and `digest.row_withdrawn` in ru/uz/en.
+- **B4. Fan-out and card edits.** `FanOutWithdrawnEdits` takes the number's copy rows in chunks of 500 and dispatches
+  one `EditCardWithdrawn` (a `PacedTelegramJob`, internal user id from the row) per card row; for cause `source` it
+  takes `sent` rows; for cause `takedown` it takes `sent` and `edited_withdrawn` rows, so a caption already edited for
+  the source is upgraded to the placeholder. It deletes the number's unsent outbox rows of WP-46. Outcomes:
+  `MessageNotModified` → done; `MessageCantBeEdited` / `MessageNotFound` → `edit_failed`, no retry;
+  `ChatUnreachable` → the WP-52 event; an ambiguous outcome is retried by the middleware (an edit is repeatable).
+- **B5. Takedown photo.** A neutral placeholder JPEG (plain, no text) is committed as a Telegram photo asset
+  (`config('telegram.assets')`, kind `photo`); its `file_id` is cached per bot and name as the sticker registry does,
+  uploaded on a miss, re-uploaded once when Telegram refuses a cached id. `editMessageMedia` puts it in place with
+  the withdrawn caption and no keyboard: the original text, photo and any phone are gone (BR-BOT-092).
+- **B6. Digest snapshot.** New table `bot_digest_snapshots` (`id`; `user_id` FK cascade; `chat_id`; `message_id`;
+  `locale`; `body` json: header, rows `[{number, html}]` in shown order, footer, keyboard with each number button
+  tagged by its listing number; timestamps; unique `chat_id` + `message_id`). Part A's `sendDigest` writes it in the
+  same transaction as the copy rows. A digest withdrawal sets the row `withdraw_pending` and dispatches
+  `EditDigestWithdrawn(chatId, messageId)`, `ShouldBeUniqueUntilProcessing` on that pair, delayed 60 s; the job
+  re-renders the whole message from the snapshot and the current row states (`withdraw_pending`, `edited_withdrawn`
+  and `edited_takedown` rows become `<n>. digest.row_withdrawn`, their number buttons are removed), edits once, and
+  then moves its `withdraw_pending` rows to `edited_withdrawn` (or `edit_failed`). Racing withdrawals cannot lose a
+  row. A digest without a snapshot (sent before part B) gets no Telegram call: its rows become `edit_failed`.
+  Registries: erasure `delete` by `user_id`; retention the same rule and window as `bot_listing_messages`.
+- **B7. The press on a dead copy.** `CardCallback` looks up the pressed message's copy row before the source lookup:
+  `edit_failed`, `edited_withdrawn` or `edited_takedown` → toast `card.withdrawn_toast`, the keyboard removed
+  (`editMessageReplyMarkup`), nothing else runs. WP-53's other behaviour stays.
+- **B8. Takedown reach.** `delivery:withdraw {number} --cause=takedown --by=<operator>` sets
+  `listing_marks.taken_down_at` and raises the event; `--restore` clears the mark (edited cards stay edited). One
+  choke point: a `ListingSource` decorator in `SourceManager`, around `OwnerListingMerge`, that omits taken-down
+  numbers from `previews()` and answers not found for `details()`, `preview()`, the contact and the translation. The
+  overlay's `rentedByVotes()` returns taken-down numbers whatever the detector, for the lists, the map and matching.
+  One test per surface: feed, map, `GET /listings/{number}`, contact, translation, share, favourites and history,
+  radar matching, the bot's card by number and by deep link. Counts (`/listings/count`, `new`, `flow`) may still
+  count it until the source drops it: recorded, not fixed. WP-56's privacy text stays: support still forwards the
+  author's request to the source; the takedown is HOMI's own, faster part. `PrivacyPromisesTest` row 8 becomes a
+  real test.
+- **B9. Broadcasts are at most once.** `broadcast_recipients.status`: `pending`, `sending` (claimed), `sent`,
+  `blocked`, `failed`, `skipped`, `unknown`. One paced job per recipient (`SendBroadcastMessage`); it claims
+  `pending` → `sending` atomically, re-checks opt-out, reachability and the access gate (`skipped`), sends, records.
+  An ambiguous outcome is `unknown`, never re-sent; a row left in `sending` is never re-sent; `resume` touches
+  `pending` rows only. `SendBroadcastBatch` only dispatches: at most 100 recipient jobs, then itself again, delayed
+  by `ceil(100 / delivery.broadcast_rate)` seconds, while the broadcast is `running`.
+- **B10. Broadcasts leave room for radars.** Besides the global and per-chat slots, a broadcast send takes a slot of
+  its own share `delivery.broadcast_rate` (10 a second, clamped 1–20; config only, no env key), so radar cards keep
+  at least 15 a second of the global 25, and the queue holds at most about 100 broadcast jobs. No Horizon change.
+- **B11. Broadcast safety.** Texts pass a Telegram-HTML allow-list (`b`, `strong`, `i`, `em`, `u`, `s`, `code`,
+  `pre`, `blockquote`, `tg-spoiler`, `a` with an `href` that `Html::allowed()` accepts); anything else refuses the
+  draft with the reason (no silent stripping); each language at most 4 096 characters as Telegram counts.
+  `dry-run` prints the count and a one-time token (32 random bytes; only its hash stored; valid 30 minutes, one use);
+  `confirm` needs `--token`, `--i-understand`, and on `APP_ENV=production` `TELEGRAM_BROADCAST_ENABLED`; `start`
+  counts the audience again and prints both numbers. `--by=` names the operator (`created_by`). No log line or
+  metric carries a text. Registries: `broadcast_recipients` erasure `delete`; both tables retention `kept`.
+- **B12. Card sample.** `POST /settings/card-sample` becomes native; `NativeStubs` keeps its stub body, including the
+  scenario `card_sample_unsent`, so the stub runs and `CardSampleContractTest` stay as they are. The listing: page one
+  of the user's feed in the saved city with default filters, through the card source; the first of the first 20
+  with a photo, else the first; none → `sent: false`. The card is sent synchronously through `CardSender` on the paced
+  client with one reservation; a refusal of the pacer, a pause, an unreachable chat or an ambiguous outcome answer
+  `sent: false` at once (no waiting, no retry). The copy row has origin `sample` (new `CardOrigin` case). Limit
+  (Q-API-067 has no number): one per 30 seconds and 10 a day per user, `429` as other limits; recorded in Handoff.
+- **B13. Mini App.** `radarFeedHref` gains an option to leave `from=radar` out. The launch keeps `radar` from the
+  start through the gates; after the session and the gate are ready, and only when the launch names no listing and
+  radars are on, `fetchRadarList()` is read once; a hit replaces the address by the radar's feed, a miss or an error
+  changes nothing. Unit tests for parse, precedence, hit, miss, error, radars off; one Playwright spec on stubs.
+
+## Part B fix round decided by the lead (2026-12-13)
+
+Two Claude reviews of each run (security and specification) and the lead's full run of the suite on the merged tree
+(9 255 tests, 22 failed: guard tests of earlier packages that the runs did not execute) give these decisions. They
+bind the fix round and override B0–B13 where they differ.
+
+Withdrawn listings and the takedown:
+
+- **G1. Every message about a listing can be reached.** The phone reply of «Показать контакт» and each message of a
+  photo album are logged in `bot_listing_messages` with new origins `phone` and `album`. A takedown edits them: the
+  phone reply to `card.withdrawn` (`editMessageText`), each album photo to the placeholder without a caption
+  (`editMessageMedia`). A `source` withdrawal leaves them alone (it edits cards only, as before).
+- **G2. A takedown edit falls back.** It tries the cached placeholder `file_id` first. On any plain `BadRequest` (not
+  `MessageNotModified`, `MessageCantBeEdited` or `MessageNotFound`), it forgets the id and uploads once. If that is
+  refused too, it edits the caption to the notice, which removes the text and the phone; the row becomes
+  `edit_failed`, and a warning `takedown_media_refused` is logged with the exception class only. The pacing
+  middleware allows an edit job at most two follow-up calls, each after a definite refusal. A job that is not an
+  edit keeps exactly one call. Tests pin both rules.
+- **G3. Failures of a `source` edit.** Only `MessageCantBeEdited` and `MessageNotFound` are final without a log line.
+  Any other `BadRequest` also ends `edit_failed`, with a warning that carries the class.
+- **G4. The mark decides the edit.**
+  - `EditCardWithdrawn` and `EditDigestWithdrawn` read `listing_marks.taken_down_at` themselves.
+  - A takedown fans out over `sent`, `edited_withdrawn` and `edit_failed` rows, and once more five minutes later.
+  - `finish()` updates under the state it read.
+  - A `source` event never touches an `edited_takedown` row.
+- **G5. Merged numbers.** `delivery:withdraw` marks the number it is given, that number's survivor (`merged_into`)
+  and every number merged into the survivor, and fans out for each.
+- **G6. Operator audit.**
+  - A new append-only table `operator_actions` holds: `id` ULID, `action` string 32, `subject` string 64, `operator`
+    string 64, `reason` string 255 nullable, `created_at`. It holds no user id. Retention: `kept`, as the operator
+    audit.
+  - `delivery:withdraw` requires `--by` and `--reason`. `--restore` of a number that is not marked fails.
+  - `telegram:broadcast` requires `--by` on every action that changes state, and writes one row each.
+- **G7. Recheck safety.**
+  - No run while `DeliveryPause` is on.
+  - The per-run cap compares with `>=` (0 means no event).
+  - A daily cap `delivery.recheck_max_withdrawals_per_day` of 1 000, counted per Tashkent day.
+  - A batch of 10 numbers or more with more than half withdrawn stops the run with a warning `recheck_anomaly` and
+    raises nothing from that batch.
+  - The recheck also dispatches `EditDigestWithdrawn` again for messages whose `withdraw_pending` rows are older than
+    10 minutes.
+- **G8. Digest.**
+  - The withdrawn set of a re-render includes `edit_failed` rows.
+  - The re-render writes its new body back to the snapshot, so a withdrawn row's text is gone from the database too.
+  - The snapshot is written in its own step after the copy-row transaction. If that step fails, a warning is logged
+    without the body, and the message is simply never edited.
+- **G9. Dead-copy press.** Only the card origins are matched (not `digest`).
+- **G10. Stub mode.** While `sources.native_stubs` is on, no takedown read queries `listing_marks`, as
+  `ListingOverlay` already does.
+- **G11. Eligibility reason.** A taken-down listing is refused as `listing_taken_down` (its own reason and metric
+  label), not as `listing_rented`.
+- **G12. Remaining reach.**
+  - `ContactRequestService` answers not found for a taken-down native listing.
+  - An architecture test proves that every listing driver resolved through `SourceManager` is wrapped.
+  - `landing` is stub-only and recorded.
+
+Broadcasts:
+
+- **G13. Each recipient job gets its own delay** of `i / effective rate` seconds within its window, so a window never
+  floods the queue.
+- **G14. The effective broadcast share** is `min(delivery.broadcast_rate, max(1, global rate − 15))`.
+- **G15. `TELEGRAM_BROADCAST_ENABLED` is an off switch.**
+  - It is read by `confirm`, `start`, `resume` and at the top of both jobs.
+  - A job that finds it off sets the broadcast `paused`, leaves its rows `pending` and logs
+    `broadcast_switched_off`.
+  - The gate holds in every environment except `local` and `testing`.
+- **G16. Token from a prompt.** Without `--token`, `confirm` asks for the token with a hidden prompt.
+- **G17. Stalls pause.**
+  - A batch waits at most 60 times for its window. It then sets the broadcast `paused` with a warning
+    `broadcast_stalled`.
+  - A batch job that fails sets the broadcast `paused`.
+  - A bot-wide `401` or `404` (`Unauthorized`) puts the recipient back to `pending` and pauses the broadcast.
+- **G18. Recipient retention.** `broadcast_recipients` rows are deleted 90 days after `created_at`, through the
+  existing operational purge (data minimisation, ЗРУ-547). `broadcasts` stays `kept`.
+- **G19. Links inside quotes.** `BroadcastHtml` allows the inline tags (`a`, `b`, `strong`, `i`, `em`, `u`, `s`,
+  `code`, `tg-spoiler`) inside `blockquote`.
+
+The card sample:
+
+- **G20. Erasure clears the sample limiter.** Its buckets (`…|short` and `…|daily`) are cleared explicitly, and the
+  test reads both keys.
+- **G21. Ambiguous outcome.** An ambiguous outcome, or an answer without a valid `message_id`, writes a `failed` copy
+  row with a null `message_id`, as `CardSender` does.
+- **G22. Stub answers are not limited.** The limiter answers `Limit::none()` while `sources.native_stubs` is on, so
+  the e2e taps on stubs are not counted. `CardSampleContractTest` keeps only its `native_stubs` setup; `travel(30)`
+  goes.
+- **G23. Accepted as built.** A `SourceUnavailable` of the feed answers `503`, which the contract already documents.
+
+The Mini App:
+
+- **G24. A radar link that misses falls through.** A miss or an error goes on to the `news` or owner target of the
+  same launch, as if `radar` were absent. A found radar wins over them.
+- **G25. A test proves that the radar path waits for the first-launch pickers.**
+
+The recheck, added by the lead after the gate on the merged tree:
+
+- **G26. An operator can accept a recheck anomaly.** G7's anomaly guard stops the run at a batch and leaves that
+  batch uncached, so the next run reads the same batch first. A real backlog would stop every later run for good: the
+  oldest `sent` copies are mostly withdrawn after a long `delivery:pause`, or when part A sends for days before part B
+  is deployed. `delivery:recheck-delivered --accept-anomaly --by= --reason=` runs one recheck with the anomaly guard
+  off. The run cap and the daily cap still hold, and the pause and the breaker still stop it. The command refuses the
+  flag without a valid `--by` and `--reason`, and writes one `operator_actions` row (`delivery.recheck_accept_anomaly`)
+  before the run. An accepted anomalous batch logs `delivery.recheck.anomaly_accepted` with its counts. The operator
+  checks a few of the batch's numbers at the source first (runbook). The scheduled run is unchanged. The
+  production track alerts on `delivery.recheck_anomaly`.
+
+Tests of earlier packages changed by the specification (allowed; each named in the PR):
+
+- `SourceHonestyTest`: the sample is native.
+- `StubIsolationTest`: the controller no longer names a stub class; the scan's sample moves to another file.
+- `ApiRoutesTest`: the sample's limiter.
+- `PersonalSchemaTest`: `taken_down_at`.
+- `RadarConfigTest`: the new delivery keys.
+- `RuCatalogueTest` and `UzEnCatalogueTest`: the new texts.
+- `ErasureServiceTest`: fixture rows for `bot_digest_snapshots` and `broadcast_recipients`.
+
+Step 12's documentation, the outbound section of `docs/infrastructure/telegram-webhook.md`, is written by the lead
+after the fix round.
+
+## As built (part B, 2026-12-13)
+
+### How it was built
+
+- **Codex research.** A Codex research run produced decisions B0–B13. Codex then made four build runs. Run 4 (the Mini
+  App) ran alongside runs 2 and 3 in their own worktrees, and the lead merged them.
+- **Reviews.** Claude agents reviewed each run, a security review and a spec review per run. From those reviews and
+  from the lead's full suite on the merged tree, the lead wrote the fix-round decisions G1–G25.
+- **Fix round.** Codex's quota ran out at 07:47. By then it had finished the Mini App part (G24, G25). Two `executor`
+  agents built the backend part in parallel: G1–G12 with the operator audit, and G13–G23.
+- **Lead additions:** the append-only trigger on `operator_actions` with its Pgsql test, the transcript fixture's
+  formatting, the documentation for step 12, and G26 (`delivery:recheck-delivered --accept-anomaly`, with three tests),
+  added after the gate showed that a backlog would stop every recheck.
+- **Mutation tests.** The lead ran 29 mutations. Six of the first 19 survived; a `mechanic` agent added a test for
+  each, and the lead re-ran all six: each is now caught. The other ten target G26 and the fixes of the High findings;
+  three of them are caught by a test error rather than a failed assertion (rows 21, 27 and the first form of row 28,
+  which broke the syntax and was replaced).
+
+### Mutations (all caught)
+
+| # | Mutation | Caught by |
+| - | -------- | --------- |
+| 1 | An absent number without `gone_at` counts as withdrawn | `RecheckDeliveredTest` (2) |
+| 2 | The anomaly guard is off | `RecheckDeliveredTest` |
+| 3 | The run cap compares with `===` | `RecheckDeliveredTest` (cap 0) |
+| 4 | `requireVisible()` does nothing | `TakedownTest` (7) |
+| 5 | The merge survivor's mark is ignored | `TakedownTest` (alias of a taken-down survivor) |
+| 6 | A source withdrawal edits the phone reply and the album | `WithdrawnCardEditTest` |
+| 7 | A takedown skips `edit_failed` rows | `WithdrawnCardEditTest` |
+| 8 | The digest's withdrawn set leaves out `edit_failed` | `DigestWithdrawnTest` |
+| 9 | The dead-copy press matches any origin | `DeadCopyPressTest` |
+| 10 | A job that is not an edit may follow up | `PaceTelegramSendsTest` |
+| 11 | The broadcast claim is not atomic | `BroadcastTest` |
+| 12 | An ambiguous broadcast send goes back to `pending` | `BroadcastTest` (3) |
+| 13 | The broadcast switch is ignored | `BroadcastTest` (7) |
+| 14 | The broadcast share is not tied to the global rate | `BroadcastTest` (4) |
+| 15 | `<a>` accepts any attribute | `BroadcastTest` (2) |
+| 16 | The sample may make a second Bot API call | `CardSampleTest` |
+| 17 | Erasure keeps the sample limiter's buckets | `ErasureServiceTest` |
+| 18 | The sample limiter is keyed for everyone | `CardSampleTest` |
+| 19 | An accepted anomaly is still refused (G26) | `RecheckDeliveredTest` |
+| 20 | `--accept-anomaly` without `--by` and `--reason` runs (G26) | `RecheckDeliveredTest` |
+| 21 | A takedown skips the phone reply and the album (G1) | `TakedownReachTest` (error) |
+| 22 | The card edit job trusts the event's cause, not the mark (G4) | `WithdrawnCardEditTest` |
+| 23 | The card edit job edits after a restore (G4) | `WithdrawnCardEditTest` |
+| 24 | The digest's takedown set ignores the mark (G4) | `DigestWithdrawnTest` |
+| 25 | The daily cap is off (G7) | `RecheckDeliveredTest` |
+| 26 | The recheck ignores `delivery:pause` (G7) | `RecheckDeliveredTest` (2) |
+| 27 | `delivery:withdraw` runs without `--by` (G6) | `TakedownTest` (error: the audit refuses the row and the transaction rolls back) |
+| 28 | No repeat fan-out after five minutes (G4) | `TakedownTest`, `TakedownReachTest` |
+
+### Checks on the final tree
+
+The commands and their results are in the PR. In short:
+- the full backend suite;
+- Pgsql;
+- phpstan;
+- Pint;
+- `npm run check`;
+- `openapi:check` (no change to the contract);
+- the Mini App's Vitest, lint and typecheck.
+
+Playwright, including the new `radar-launch.spec.ts`, runs in CI.
+
+### Migrations
+
+All four are additive. The production track approves them at deploy:
+- `2026_12_13_015558_create_bot_digest_snapshots_table`
+- `2026_12_13_015559_add_taken_down_at_to_listing_marks_table`
+- `2026_12_13_022024_create_broadcasts_and_broadcast_recipients_tables`
+- `2026_12_13_024547_create_operator_actions_table` (append-only trigger on PostgreSQL)
+
+### Recorded, not fixed
+
+- **What a takedown cannot reach.** These are listed in `docs/infrastructure/telegram-webhook.md`
+  (`delivery:withdraw`):
+  - messages older than the copy log's 30 days;
+  - digests sent before part B;
+  - the «На карте» venue reply and the launch hand-off;
+  - copies a user forwarded;
+  - photos at their source address;
+  - listing counts.
+- **The landing.** It is stub-only and not wrapped by the takedown decorator; the native landing package wraps it.
+- **Sample answers.** A `SourceUnavailable` of the feed answers the documented `503` (G23).
+- **Limits in stub mode.** With native stubs on and stubs forbidden, the real sample is not limited. This combination
+  occurs only on local and testing.
+- **Broadcast stalls.** A delivery pause or an open breaker that lasts longer than 60 waits (about 10 minutes) pauses a
+  broadcast as stalled; an operator resumes it.
+- **Sweep index.** The `withdraw_pending` sweep has no index on `(state, origin)`. The copy log is pruned to 30 days.
+- **Q-API-067.** Card sample limit: 1 per 30 seconds and 10 a day per user, the lead's choice.
+
+### Waiting
+
+1. **Production track.**
+   - The deploy: the four migrations, `systemctl restart` of Horizon (no Horizon change), and the scheduler already
+     present (`delivery:recheck-delivered` every 15 minutes).
+   - `TELEGRAM_BROADCAST_ENABLED` stays `false` until a broadcast is planned.
+   - Step 12's staging check: a broadcast to the developers' own accounts. Set the switch on staging, then
+     `telegram:broadcast draft … --by=<you>`, `dry-run`, `confirm --i-understand`, `status`, and set the switch off
+     again.
+   - A takedown rehearsal on staging, `delivery:withdraw <n> --by= --reason=`, on a listing sent to a developer's chat.
+   - An alert on the warning `delivery.recheck_anomaly`; the runbook's answer is `delivery:recheck-delivered
+     --accept-anomaly --by= --reason=` after checking a few of the batch's numbers at the source (G26).
+2. **Product owner.**
+   - Texts `card.withdrawn_toast` and `digest.row_withdrawn`: drafts in ru, uz and en.
+   - The uz and en drafts of `card.withdrawn`.
+3. **WP-66.** The `rich` card style, waiting for Q-BOT-046.
+
 ## Handoff
+
+### Part B, run 1
+
+- B2 checks recent sent copies in 50-number batches. It requires a withdrawn preview of the same number or a
+  confirmed `listing_refs.gone_at` for an absent number. The older test row 9 counts every unknown number as a
+  withdrawal. B2 supersedes it. Native status changes stay with the WP-89 bridge, including its pause exclusion.
+- B3–B5 add the four edit states and the localized withdrawal texts. A source edit uses the current title if the
+  source can still give it. A confirmed 404 cannot supply the title and the original copy log holds only ids, so
+  the edit uses a localized listing number in its title row. A takedown caption carries only the withdrawal notice,
+  and a photo takes the neutral placeholder. The cached placeholder retry goes through the pacer again.
+- B4 drops unsent rows through WP-46's claim-aware outbox deletion. A fresh claim keeps the protection of the
+  outbox's at-most-once protocol. A second event skips finished copies, and a takedown can still upgrade a
+  source-edited card.
+- B6 replaces the older design's digest re-render from copy logs with the snapshot. The copy logs have neither
+  the rendered body nor its order. Snapshots preserve per-radar headings alongside the ordered rows. A digest
+  sent before this migration has no snapshot and receives no Telegram edit. The 30-day rule uses the same
+  cutoff as the copy log and deletes the snapshot, including its rendered body. There is no use for the remaining
+  body after the message ids expire. Both copies and snapshots are erased by user id.
+- B7 handles a press on any terminal withdrawal edit state before the source read. The older behaviour row 9
+  mentions only copies that could not be edited.
+- B8 applies the mark at the common listing-source boundary and via the overlay for feed, map and radar
+  matching. Native contacts and cached translations can bypass that source boundary, so they also check the
+  mark. Restore clears only the takedown mark. Counts can continue to include the listing until the source drops
+  it. The public privacy wording about forwarding the author's request remains in place.
+
+
+Run 1 verification used SQLite in memory, an array cache and fake Telegram calls.
+
+- `php artisan test --compact` on the delivery, Telegram unit, bot card, listing handoff, transcript, privacy
+  promises and registries, listings, personal lists, sources and architecture suites passed with 2,461 tests,
+  24,974 assertions and 11 skips.
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug` passed with zero errors. Pint in explicit-file mode
+  passed for all 48 changed PHP files. Pint dirty mode and `git diff --stat` could not resolve the worktree's gitfile.
+  The explicit file check found all 50 changed files nonempty.
+- `php artisan event:list` found the queued listener. `php artisan schedule:list` showed the 15-minute entry.
+- PostgreSQL, live Redis and the full backend CI gate were not run in the delegate sandbox. The CI gate also runs
+  the OpenAPI export, which this run leaves to the lead.
+
+### Part B, run 2
+
+- B9 supersedes the earlier batch-as-sender design and adds `sending` and `unknown` to the recipient states.
+  `SendBroadcastBatch` dispatches up to 100 individual jobs per window and waits for that window to drain before
+  dispatching the next. The cursor and dispatch generation stop an old chain after pause and resume.
+  `SendBroadcastMessage` claims one pending row, rechecks current eligibility and uses the paced client. A pacing
+  deferral, missing bot configuration or a definite 429 returns the claim to pending. An ambiguous response
+  becomes unknown. A worker lost after claiming leaves a sending row for the audit. After two minutes that claim
+  no longer holds open the batch window, and resume only dispatches pending rows. A call in flight may finish
+  during a pause.
+- B10 uses `tg:pace:broadcast:<bot id>` inside the existing reservation lock and Telescope key filter. With defaults
+  the rolling broadcast share is 10 of the 25 global slots. The batch delay uses the same clamped rate, with no
+  environment or Horizon change.
+- B11 requires a stored `service_news=true`, an active Telegram chat and a granted `AccessGate::peek()` decision.
+  `BroadcastService` counts again at confirmation when it materialises recipients. `BroadcastCommand` prints both
+  counts and requires the operator handle when drafting. The token is valid for 30 minutes and the hash is cleared
+  when consumed. `BroadcastHtml` measures after decoding entities in UTF-16 because `Html::length()` gives a numeric
+  entity one unit even when it represents a supplementary character. The HTML attributes are limited to the link's
+  `href`. Telescope excludes the broadcast command options, queries and the Telegram request. Both tables are kept for
+  audit, and user erasure deletes the recipient rows.
+- B0 leaves the shared outbound documentation to run 4. This run adds the broadcast migration only.
+
+Run 2 verification used in-memory SQLite, array cache and fake Telegram calls.
+
+- `php artisan test --compact tests/Feature/Delivery tests/Unit/Delivery tests/Feature/Privacy/RetentionRegistryTest.php tests/Feature/Privacy/ErasureRegistryTest.php tests/Feature/Bot/BotTelescopeTest.php`
+  passed with 650 tests and 2,658 assertions.
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug` passed with zero errors.
+- `vendor/bin/pint --format agent <changed PHP files>` passed. `vendor/bin/pint --dirty --format agent` returned
+  “The [--dirty] option is only available when using Git.” `git diff --stat` returned “gitfile does not point
+  to a valid repository.” The explicit file check found all 21 run 2 files nonempty.
+- PostgreSQL and live Redis were not run in the delegate sandbox. `make ci-backend` was not run because its
+  OpenAPI step exports against the database and writes the OpenAPI file.
+
+### Part B, run 3
+
+- B1 supersedes the saved-style wording in Scope and API-036. The sample uses the classic renderer even when the
+  user saved `rich`. B12 reads page one through `source.listings.card` using the saved city and the default
+  long-term apartment filters, with the user's feed exclusions. It prefers the first photo among the first 20
+  listings, then falls back to the first listing. A missing city or empty page answers `sent: false`.
+- `CardSampleSender` calls `CardSender` synchronously with at most one reservation and one Bot API attempt. A pause,
+  a pacing refusal, an unreachable chat or an ambiguous result answers `sent: false`. A confirmed send writes a
+  `bot_listing_messages` copy with origin `sample`. The per-user `v1-card-sample` windows are one attempt per 30
+  seconds and ten per day. Excess requests answer `429 rate_limited`.
+- B12 keeps the stub body and its scenarios. The earlier contract test relied on the controller to serve stubs
+  with stub mode off. It now enables `sources.native_stubs` and advances 30 seconds between the two scenario
+  requests. Its assertions are unchanged. The stub registry test now includes the route.
+- The former 503 for disabled stubs is gone. Actual feed-source errors and the reserved stub scenario still answer
+  `503 source_unavailable`. The committed OpenAPI documents that 503. The controller's native actor check exposed
+  the existing runtime 403 to Scramble inference, so the operation explicitly keeps its documented response set.
+- The focused `php artisan test --compact` run passed 198 tests with 1,213 assertions. The broader API, source,
+  sender, OpenAPI and Telegram architecture run passed 1,356 tests with 7,706 assertions using SQLite, an array cache,
+  a throwaway application key and fake Telegram calls. Serial `vendor/bin/phpstan analyse --memory-limit=2G --debug`
+  passed with zero errors after the parallel runner failed to bind its local socket.
+- `APP_NAME=HOMI php artisan openapi:check` failed because `openapi:check` is a Composer script. `scramble:export`
+  to a temporary file using migrated SQLite reported 19 warnings, and `cmp` matched the committed OpenAPI byte for
+  byte. `git diff --stat` and Pint dirty mode were blocked by the unresolved worktree gitfile. Explicit-file Pint
+  passed. PostgreSQL, Redis and `make ci-backend` were not run in the sandbox. The full gate also needs backend JS
+  dependencies and working Git metadata.
+
+### Part B, run 4
+
+- `frontend/app/lib/deeplinks/{parse,launch}.ts` validates the page-query radar ID with the existing ULID rule and
+  retains it through the gates. A listing from `start_param` or `?listing=` wins.
+- `frontend/app/features/shell/LaunchRedirector.tsx` calls `fetchRadarList()` once after session, gate, and reference
+  readiness when `useRadarsEnabled()` is true. A hit replaces the address with `radarFeedHref` using
+  `{ fromRadar: false }` (`features/radars/radarReturn.ts`). A miss or failed read preserves the current route
+  and filters while stripping the launch keys. `lib/reference/useReference.ts` exposes when the provider has
+  supplied a result, so a failed reference read also allows the query cleanup.
+- B13 specifies listing precedence. For a mixed link containing a valid radar and an owner or news key, the
+  enabled radar lookup handles the launch. With radars off, the existing owner or news behavior applies.
+- `frontend/app/tests/deeplinks/radar.test.tsx` covers parsing, listing precedence, gates, a single replace, miss,
+  error and radars off. `frontend/app/e2e/radar-launch.spec.ts` uses the first radar from `radars/list.json`.
+  The default stub run has radars on. The separate `@radars-off` run selects tests tagged for radars or owner off.
+- Verification from `frontend`: `pnpm --filter app exec vitest run --config ../vitest.config.mts --project app tests/deeplinks`
+  → 5 files, 63 tests passed. The workspace config supplies the fetch guard and aliases.
+  `pnpm --filter app lint` → exit 0. `pnpm --filter app exec tsc --noEmit --incremental false` → failed with
+  TS2304 for `PageProps` in the two existing main pages and `LayoutProps` in the locale layout. The generated
+  Next route types are absent. The dependency preflight warned about the inaccessible pnpm store. The installed
+  Vitest and TypeScript binaries produced the same test and typecheck results when run directly.
+- The brief names Next.js 16.4. This checkout pins 16.5.0, whose installed navigation guides were used. Playwright
+  was not run because the stub API is unavailable. `make ci-frontend` was not run because its build loads env files
+  and its generated API check requires Git metadata. `git diff --stat` → invalid worktree Git pointer. A direct
+  `git diff --no-index --stat` comparison against the pre-edit copies and `test -s` verified all eight task files.
+
+### Part B, fix round (withdrawn and takedown)
+
+- G1: `CardOrigin` gains `phone` and `album`, and `CardOrigin::cards()` lists the five card origins. `ShowContact`
+  logs the phone reply through `SendMessage::whenSent()` and `CardSender::logCompanion()`. This covers the number
+  reply and the call-link reply. `CardSender::album()` logs each delivered photo as an `album` row. A takedown edits
+  a phone reply with `editMessageText` to `card.withdrawn`. It replaces an album photo with the placeholder and no
+  caption. A `source` withdrawal skips both.
+- G2: `CardEditor::replacePhoto()` tries the cached id first. Any plain `BadRequest` makes it forget the id and upload
+  the placeholder once. A refused upload makes it edit the caption to the notice and log
+  `delivery.takedown_media_refused` with the class. The row then ends `edit_failed`. It stays `edit_failed` when a
+  repeat finds that caption already set ("not modified"). `PaceTelegramSends` lets an edit
+  job make two follow-up calls (`calls > 2`). A job that is not an edit keeps one call.
+- G3: `MessageCantBeEdited` and `MessageNotFound` end `edit_failed` without a log line. Any other `BadRequest` ends
+  `edit_failed` with `delivery.withdrawn_edit_refused`, which carries the class. The digest job follows the same rule.
+- G4: Both edit jobs read `TakedownListingSource::isTakenDown()`. That method checks the number and its survivor.
+  - A takedown job whose mark was cleared does nothing.
+  - A source job that finds a mark does the takedown edit.
+  - The takedown fan-out takes card rows in `sent`, `edited_withdrawn` and `edit_failed`, and digest rows in `sent` and
+    `edit_failed`.
+  - `delivery:withdraw` dispatches `RepeatTakedownFanOut` five minutes later. It dispatches after the commit.
+  - `finish()` updates only while the row is still in the state the job read.
+- G5: `delivery:withdraw` marks the given number, its survivor and every alias of the survivor. It raises one event
+  and one repeat for each. `--restore` clears the same set.
+- G6: The `operator_actions` table is append-only: the model refuses updates and deletes. Its retention is `kept`.
+  `App\Services\Audit\OperatorAudit` writes the rows. `delivery:withdraw` requires `--by` and `--reason`, and a
+  restore of an unmarked number fails. `telegram:broadcast` requires `--by` on `draft`, `dry-run`, `confirm`,
+  `pause` and `resume`. `dry-run` counts as a state change because it stores the token. Each of these actions writes
+  one row after it succeeds. `status` writes none. The audit replaces the earlier `delivery.withdraw` log line.
+- G7: `RecheckDeliveredListings` does nothing while `DeliveryPause` is on.
+  - It first re-dispatches `EditDigestWithdrawn` for digest rows that have been `withdraw_pending` for more than ten
+    minutes. It releases the job's unique lock first, because a job that never started would hold that lock for a
+    day. The fan-out stamps `edited_at` when it sets the pending state. This sweep also runs on stubs.
+  - Both caps are checked with `>=` before each event: the run cap and `delivery.recheck_max_withdrawals_per_day`
+    (1 000, a cache counter per Tashkent date).
+  - A batch of at least ten numbers with more than half withdrawn logs `delivery.recheck_anomaly`, raises nothing and
+    ends the run.
+  - Only card and digest rows are rechecked.
+- G8: The re-render counts `edit_failed` rows as withdrawn. `DigestComposer::withoutWithdrawn()` writes the body back
+  before the edit, with withdrawn rows emptied and their buttons removed. The snapshot is written in its own step
+  after the copy rows. A failed write logs `delivery.digest_snapshot_failed` with the user id and the class only.
+- G9: `CardCallback` matches only `CardOrigin::cards()`.
+- G10: `TakedownListingSource` queries `listing_marks` nowhere while `sources.native_stubs` is on.
+- G11: `DeliveryEligibility` answers `listing_taken_down` before `listing_rented`. No metric is labelled by the
+  eligibility reason, because the outbox fails every such row as `ineligible`. So no metric label was added.
+- G12: `ContactRequestService::create()` answers not found for a taken-down listing.
+  `SourceManager::resolve()` sends a listing feature through `listings()`, so it is wrapped too.
+  `tests/Feature/Sources/ListingSourceWrapTest.php` checks every listing feature against every bound driver through
+  both entry points. It lives under Feature because it needs the container. `landing` is stub-only and has no
+  takedown read.
+- B8 deep link: no `/start` payload sends a card. `--l<n>` sends the WP-52 hand-off preview, which writes no copy
+  row. The deep-link test's positive control is therefore that hand-off, and after the takedown no hand-off is sent.
+  The card positive control (a card is sent and one copy row is logged, then no card and no new row after the
+  takedown) is in the by-number `ln` test.
+- Earlier tests changed:
+  - `NativeStubsTablesTest`: unchanged; G10 fixed the code.
+  - `PersonalSchemaTest`: `taken_down_at` added.
+  - `RadarConfigTest`: the `recheck_*` keys and `broadcast_rate` added.
+  - `txt-keys.json` and `translation-status.json`: the two new keys added.
+  - `ErasureServiceTest` (`:90` test only): a snapshot row and a recipient row, one of each expected.
+  - `ShowContactTest`: the phone reply now writes one `phone` row, and the test checks that the row holds no digit run.
+  - `BroadcastTest`: `--by` added to the state-changing calls. This file overlaps with the broadcast work.
+  - `WithdrawnCardEditTest`: the upgrade case now sets the mark.
+  - `RecheckDeliveredTest`: the 200-cap case is rewritten with a cap of 20 and sparse withdrawals, because an
+    all-withdrawn batch is now an anomaly.
+  - `TakedownTest`: the helper passes `--reason`, and the deep-link case is rewritten.
+- New tests: `TakedownReachTest` covers G1–G12. `RecheckDeliveredTest` adds the G7 cases.
+  `PaceTelegramSendsTest` adds the call-count rules, `CardMapPhotosTest` the album rows, and `ListingSourceWrapTest`
+  the wrapping.
+- Open:
+  - The audit is append-only at the model level only. `owner_moderation_actions` uses a PostgreSQL trigger instead;
+    the lead decides whether this table needs one too.
+  - An anomaly batch leaves its numbers uncached. The next run reads them first and stops again until the source
+    settles, which follows from G7 as written.
+  - The sweep filters on `state` and `origin`, and no index covers that.
+  - The venue reply of «На карте» and the hand-off message are not logged, so a takedown does not reach them. G1 names
+    only the phone reply and the album.
+- Verification on SQLite in memory, array cache and fake Telegram calls:
+  `APP_KEY=… php artisan test --compact` → 9 297 tests, 9 145 passed, 6 failed, 146 skipped, 87 141 assertions. The
+  six failures belong to the card-sample and broadcast work of the other fix-round agent: `SourceHonestyTest` (2),
+  `StubIsolationTest` (2), `ApiRoutesTest` (1) and `ErasureServiceTest` "names every per-user route limiter" (1).
+  `vendor/bin/phpstan analyse --memory-limit=2G` → 0 errors. `vendor/bin/pint --test` → passed. PostgreSQL and
+  Redis were not run.
+
+### Part B, fix round (broadcasts and sample)
+
+- G13: `SendBroadcastBatch` delays the `i`-th recipient job of a window by `floor(i / share)` seconds, where `i`
+  counts the jobs it dispatches. The queue keeps whole seconds, so each second gets `share` jobs. The window still
+  waits `ceil(100 / share)` seconds.
+- G14: `TelegramPacer::broadcastRate()` returns `max(1, min(delivery.broadcast_rate, global − 15))`. It no longer
+  clamps at 20. A global rate of 10 gives a share of 1.
+- G15: `BroadcastService::switchedOff()` is true outside `local` and `testing` while `telegram.broadcast_enabled` is
+  off.
+  - `confirm` checks it before it consumes the token. `start` and `resume` check it too. The old production-only
+    check is gone.
+  - Both jobs check it first. The message job checks before it claims the row, so the row stays `pending`.
+  - `BroadcastService::halt()` pauses only a `running` broadcast, through a conditional update. It logs the event with
+    `broadcast_id` only, and only when the status changes.
+- G16: without `--token`, `confirm` asks `Confirmation token` through `secret()`.
+- G17:
+  - `SendBroadcastBatch` has a fourth constructor argument, `waits`, and `MAX_WAITS = 60`. A wait at the limit pauses
+    the broadcast and logs `broadcast_stalled`. A new window starts counting at 0 again.
+  - `failed()` pauses the broadcast with `broadcast_batch_failed`, but only for its own `dispatch_generation`.
+  - `SendBroadcastMessage` catches `Unauthorized` (`401` or `404`). The row goes back to `pending`, the job logs
+    `broadcast_bot_unauthorized` and pauses the broadcast. It then rethrows, so the middleware's breaker still counts
+    the failure.
+- G18: the run 2 migration was edited in place. It adds `broadcast_recipients.created_at` (`useCurrent()`) and an
+  index on `(created_at, id)`. `start()` sets the column. The model has `UPDATED_AT = null`. `config/retention.php`
+  now gives the table a `delete` rule: `created_at`, 90 days, key `id`, run by `privacy:purge-operational`.
+  `broadcasts` stays `kept`.
+- G19: `BroadcastHtml` allows `a`, `b`, `strong`, `i`, `em`, `u`, `s`, `code` and `tg-spoiler` directly inside
+  `blockquote`. A nested `blockquote` or a `pre` inside one is still refused.
+- G20: `ErasureService::SUFFIXED_USER_LIMITERS` (`v1-card-sample` → `|short`, `|daily`) is cleared as
+  `md5(name.'user:'.id.suffix)`, the key `ThrottleRequests` builds.
+- G21: `CardSampleSender` writes a `failed` `sample` copy with a null `message_id` when a call was let through and the
+  outcome is ambiguous. That covers no answer, a non-Bot-API or 2xx answer without a valid id, a `408` and a `5xx`.
+  `is_photo` comes from the sampled listing's photo count. A definite refusal writes nothing, and neither does a `429`,
+  a pause or a pacing refusal.
+- G22: the `v1-card-sample` limiter answers `Limit::none()` while `sources.native_stubs` is on.
+  `CardSampleContractTest` no longer calls `travel(30)`.
+- G23: unchanged.
+- Earlier tests changed:
+  - `SourceHonestyTest`: the sample answers `native`, and with stubs forbidden it gives the native `200`.
+  - `StubIsolationTest`: the controller is out of the allow-list and the expected map. The scan-honest sample is now
+    `AnswerNativeStubs` naming `NativeStubs`.
+  - `ApiRoutesTest`: `settings.card-sample` is under `v1-card-sample`.
+  - `ErasureServiceTest`: the limiter-name case includes `SUFFIXED_USER_LIMITERS`. The bucket case posts to the
+    route and reads both sample keys.
+  - `BroadcastTest`: the share's clamp dataset changed, and `[30, 20]` is now 10. The production test became a
+    switch test for production and staging, and the refusal now reads "switched off".
+  - `CardSampleContractTest`: `travel(30)` removed.
+- Built differently from the decisions as written:
+  - G13 floors the delay to whole seconds.
+  - G15 and G17 use two event names of their own besides the two the spec names: `broadcast_batch_failed` and
+    `broadcast_bot_unauthorized`.
+  - G21 writes the row for an answer without an id in `CardSampleSender`, not in `CardSender`, because `onAccepted`
+    still throws. The row has no `source_channel` or `source_post_id`.
+  - G22 also leaves the native body unlimited when `native_stubs` is on and `allow_stub` is off. Only `local` and
+    `testing` boot with that combination.
+- Verification:
+  - SQLite, array cache, throwaway key: `php artisan test --compact` ran 9,287 tests. 9,125 passed, 146 were skipped
+    and 16 failed. All 16 failures are in the other half's list: `NativeStubsTablesTest` (10), `PersonalSchemaTest`,
+    `ErasureServiceTest:90`, `RadarConfigTest`, `RuCatalogueTest` and `UzEnCatalogueTest` (2).
+  - `vendor/bin/phpstan analyse --memory-limit=2G`: 0 errors. `vendor/bin/pint --test`: passed.
+- Open:
+  - `docs/infrastructure/environments.md` still describes `TELEGRAM_BROADCAST_ENABLED` as production-only and
+    confirm-only.
+  - Merge points with the audit half (G6): `BroadcastCommand`, `BroadcastService`, `BroadcastTest`,
+    `ErasureServiceTest` and `config/retention.php`. The older confirm, pause and resume cases of `BroadcastTest`
+    pass no `--by`.
+  - The run 2 migration changed in place. A database that already ran it must run it again before the OpenAPI export.
+  - A `DeliveryPause` or an open breaker can outlast 60 waits, which is about 10 minutes at share 10. The batch then
+    pauses the broadcast as stalled, and an operator has to resume it.
+  - Not run: `tests/Pgsql` (no test there names the purge or the table) and `composer openapi:check` (no route,
+    request or resource changed).
 
 ### Part A, step 1
 

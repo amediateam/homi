@@ -33,6 +33,8 @@ final class RateLimits
         'lists.per_minute' => 60,
         'reports.per_day' => 30,
         'radars.per_minute' => 30,
+        'card_sample.per_30_seconds' => 1,
+        'card_sample.per_day' => 10,
         'events.per_minute' => 60,
         'media.per_minute' => 120,
     ];

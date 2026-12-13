@@ -16,6 +16,7 @@ use App\Models\OwnerListing;
 use App\Models\OwnerSeekerBlock;
 use App\Models\RequestBlock;
 use App\Models\User;
+use App\Services\Listings\TakedownListingSource;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Radar\ChatReachability;
 use Carbon\CarbonImmutable;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * A seeker's contact request on a native owner listing (WP-85, "Creating a request"; BR-API-183 … BR-API-186). In this
  * order, before anything is written:
  *
- * 1. the owner listing by number, none `404 not_found`; while `owner.public` is off (WP-86) `409 request_closed`;
+ * 1. the owner listing by number, none — or one HOMI took down (WP-57, G12) — `404 not_found`; while `owner.public` is off (WP-86) `409 request_closed`;
  * 2. the caller's own listing: `409 own_listing`;
  * 3. (the spec's step 5) the caller's request on it that is not `expired`: its status in the seeker's form, `200`
  *    (DEV-060: after `expired` a new request is allowed, after `declined` none) — before the listing's state, so a
@@ -69,6 +70,7 @@ final readonly class ContactRequestService
      */
     public function create(User $seeker, int $number, RequestForm $form, #[\SensitiveParameter] string $initData): ContactRequestResult
     {
+        TakedownListingSource::requireVisible($number);
         $listing = OwnerListing::query()->where('number', $number)->first() ?? throw new SourceNotFound;
 
         if (! Config::boolean('owner.public')) {

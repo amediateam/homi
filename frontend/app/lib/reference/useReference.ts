@@ -78,6 +78,8 @@ function useState(): State {
 
 export interface ReferenceView {
   loaded: boolean;
+  /** The provider has supplied the reference result, including a failed read. */
+  settled: boolean;
   reference: Reference;
   cities: readonly City[];
   findCity: (code: string | null | undefined) => City | null;
@@ -103,6 +105,7 @@ export function useReference(): ReferenceView {
   const positive = (value: unknown, fallback: number) => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : fallback);
   return {
     loaded: reference.loaded,
+    settled: reference !== EMPTY.reference,
     reference: reference.data,
     cities,
     findCity: (code) => cities.find((city) => city.code === code) ?? null,
