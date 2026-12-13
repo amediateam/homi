@@ -279,6 +279,107 @@ These decisions bind the fix round.
     for rows 1–3 and 5 (no action where the codec failed), and `ok` for the control case.
 - **U19. The query test.** The test named "without … voice file id" asserts that the voice file id is in no row.
 
+## Part B fix round decided by the lead (2026-12-14)
+
+Two Claude reviews looked at part B: commit `50cdcc58`, which Codex started, and `5ccd2ec9`, which Gemini finished.
+Neither found a High. The specification review found false or unasserted `covers` claims and two thin tests. The
+security review found that the forgery test proves less than it claims, that URL buttons are unchecked, and an
+unsafe production step in the pass document. These decisions bind the fix round.
+
+**Coverage**
+- **V1. A transcript claims only what it asserts.**
+  - Drop BOT-011 from `app.json` and from its `coverage.json` entry.
+  - For TXT-BOT-086, add a `caption_contains` on `bot.card.radar_line` to `push.json`.
+  - Drop TXT-BOT-007 from the ru-only `handoff.json`, `owner-phone-closed.json` and `owner-phone-old-client.json`.
+  - Restore BTN-073 and BTN-074 to the three `owner-phone-*` transcripts that still assert that keyboard.
+- **V2.** BTN-054's `spec` points at the `RadarHiddenRulesDeleteTest` test that presses the button. A test that only
+  renders it does not count.
+- **V3. One source per id.**
+  - An id that is `spec` or `exception` may not also be claimed by a transcript's `covers`, and `BotCoverageTest`
+    enforces this.
+  - BOT-025 stays `spec`: drop it from `language.json` and `settings.json`.
+  - BOT-057: if `out-of-scope.json` really asserts an out-of-flow contact, it becomes `transcripts`. Otherwise drop
+    the claim.
+- **V4. The gate can't be fooled.**
+  - An `owner` must be one of the packages named in the owner tables.
+  - A `spec` test must not be marked `skip` or `todo`. The token scan checks its call chain.
+  - The totals line is computed from the sets, not written as a fixed string.
+- **V5.** The transcript-format doc comment of WP-51 … WP-56 moves into `tests/Support/Bot/Transcript.php` and gains
+  `sweep` and `by_locale`.
+- **V6. Accepted as built:**
+  - the six `spec` ids L6 does not name: BOT-058, BTN-054 (as V2), TXT-BOT-029, TXT-BOT-030, TXT-BOT-066 and
+    TXT-BOT-071;
+  - `card-hide-similar` with radars off answering `card.hide.no_radar`, because saving a hide rule is a radar write.
+
+**Forgery**
+- **V7. Every op of every action.** The forgery dataset holds (action, op) pairs for every op that carries a radar,
+  request, listing, contact-request or conversation id:
+  - every `sb` verb;
+  - every `CardCallback` operation;
+  - every `rq` verb;
+  - `mo`, `pv` and `wz`.
+
+  Where the code has a constant listing the ops (`CardCallback::OPERATIONS`, the `rq` actions), the test fails when
+  the constant gains an op that the dataset lacks.
+- **V8. A positive control.** For each foreign case, the same press built with the actor's own id is first shown not
+  to get the stale alert.
+- **V9. Malformed presses do nothing.**
+  - For the `k2:`, 65-byte and outside-the-set cases, the only calls allowed are `answerCallbackQuery` and at most
+    one `editMessageReplyMarkup` with an empty keyboard.
+  - The actor's rows are snapshotted too.
+  - The 65-byte case is a valid payload padded to 65 bytes.
+- **V10. Another user's contact request.** Seed a `Given` request whose `seeker_id` is the victim. The actor presses
+  `cd:<n>:ct:<that id>`. No outgoing text may contain the stub phone's digits, and no `contact_disclosed` row may be
+  written for the actor.
+- **V11. The whole schema.** The "no row changed" check snapshots every table from `Schema::getTableListing()`, minus
+  an explicit allow-list: `telegram_updates`, the cache tables, `jobs`, `failed_jobs`, and the actor's
+  `user_action_log` rows. It compares each table before and after each press.
+
+**Injection**
+- **V12. The post link is checked (production).**
+  - `ListingCardData::postUrl()` returns null unless the channel handle matches `^[A-Za-z][A-Za-z0-9_]{3,31}$` and
+    the post id is a positive integer, so a malformed source gives no "📄 Оригинал" button.
+  - Unit test: `+invite`, `share/url?url=…`, `a/b`, `x?y`, `x#y` and a 33-character handle give null; a normal handle
+    gives the link.
+- **V13. Injection covers keyboards, sends and edge cases.**
+  - In every rendered keyboard, each `url` matches `^https://t\.me/[A-Za-z0-9_]{4,32}/\d+$` or is absent, and each
+    `web_app.url` starts with the Mini App address.
+  - Button labels equal the raw text, never escaped.
+  - The corpus adds channel values with `/`, `?`, `#` and `+x`, and a value of about 120 characters ending in `&`,
+    so the length cuts are exercised.
+  - The card is also rendered as a photo caption and as withdrawn.
+  - One end-to-end case through `conversation()` delivers a stub listing that carries a corpus value, and asserts
+    the `text` or `caption` that was actually sent.
+
+**Sweeps**
+- **V14.** The locale sweep's placeholder pattern also catches a placeholder glued to a letter (`до:price`), without
+  flagging URLs or times. The sweep still passes.
+- **V15. The radar-switch sweep is complete.**
+  - The registrations come from `radarMarked()` as a dataset.
+  - Every `transcripts/*.json` is in exactly one of three lists: radar, non-radar, or named exclusions with a
+    reason.
+  - "Unchanged" compares the whole radar row.
+- **V16.** `InterimListTest`'s `each` assertion also asserts the count.
+
+**Pass document and leftovers**
+- **V17. No third-party phone on production.**
+  - On production, the `📞 Показать номер` line runs only on a native listing owned by a test owner account.
+  - Every screenshot has phone numbers and names redacted before upload.
+  - Screenshots go into the run's private folder of the team drive and are deleted 90 days after the reviewer's
+    sign-off.
+- **V18. Profile sync and broadcast lines.**
+  - The profile sync line says: set `TELEGRAM_PROFILE_SYNC_ALLOWED=true` in the environment's vault, run `sync`,
+    set it back to false, and record both changes.
+  - The broadcast line says: staging only, and sent only to test accounts.
+- **V19. Leftovers.**
+  - Remove the dead key `interim.use_app` from `lang/{ru,uz,en}/bot.php`, `txt-keys.json` and
+    `translation-status.json`.
+  - Fix the wording in `UnknownCommandHandler`'s doc comment.
+  - In `start-payloads.json`, replace the realistic number `998901234567` with a number in the `99800…` range.
+- **V20. Monitoring, proposed to the production track (no code):**
+  - an alert on `bot_callback` `outcome=stale` per user per hour above a threshold;
+  - a check for `contact_disclosed` rows that have no `Given` request for that seeker.
+
 ## Design
 
 ### Profile as code
