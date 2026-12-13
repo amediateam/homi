@@ -424,10 +424,11 @@ it('gives each recipient job of a window its own delay at the effective share', 
 it('pauses a stalled broadcast after 60 waits for its window', function (): void {
     Queue::fake();
     Log::spy();
-    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running, 'dispatch_cursor' => 5]);
-    BroadcastRecipient::factory()->for($broadcast)->count(6)->create();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running]);
+    $cursor = BroadcastRecipient::factory()->for($broadcast)->count(6)->create()[4]->id;
+    $broadcast->update(['dispatch_cursor' => $cursor]);
 
-    (new SendBroadcastBatch($broadcast->id, 0, 5, SendBroadcastBatch::MAX_WAITS - 1))->handle();
+    (new SendBroadcastBatch($broadcast->id, 0, $cursor, SendBroadcastBatch::MAX_WAITS - 1))->handle();
     $wait = Queue::pushed(SendBroadcastBatch::class)->sole();
     expect($wait->waits)->toBe(SendBroadcastBatch::MAX_WAITS)
         ->and($broadcast->refresh()->status)->toBe(BroadcastStatus::Running);
