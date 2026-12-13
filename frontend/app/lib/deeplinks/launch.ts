@@ -202,21 +202,27 @@ function dropTarget(): void {
   changed();
 }
 
-/** True once per launch. A radar lookup replaces the address itself and has no pending push. */
-export function consumeLaunch({ radar = false }: { radar?: boolean } = {}): boolean {
-  if (consumed) {
-    return false;
-  }
-  consumed = true;
-  const launch = typeof window === "undefined" || radar ? null : launchForRedirect();
-  target = launch === null ? null : launchTarget(launch);
-  targetNumber = target !== null && launch !== null ? launch.listingNumber : null;
-  targetIsOwner = target !== null && launch !== null && ownerLaunch(launch);
+/** Registers the target of a consumed launch so the gates can track its push. */
+export function trackLaunchTarget(launch: Launch): void {
+  target = launchTarget(launch);
+  targetNumber = target !== null ? launch.listingNumber : null;
+  targetIsOwner = target !== null && ownerLaunch(launch);
   launchedNumber = targetNumber;
   if (target !== null) {
     clearPendingTimer();
     pendingTimer = setTimeout(dropTarget, LAUNCH_PENDING_MS);
     unrefTimer(pendingTimer);
+  }
+}
+
+/** True once per launch. A radar lookup defers target tracking until it needs a fallback. */
+export function consumeLaunch({ radar = false }: { radar?: boolean } = {}): boolean {
+  if (consumed) {
+    return false;
+  }
+  consumed = true;
+  if (typeof window !== "undefined" && !radar) {
+    trackLaunchTarget(launchForRedirect());
   }
   return true;
 }

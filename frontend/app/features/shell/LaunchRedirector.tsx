@@ -9,7 +9,7 @@ import { needsCity, needsLanguage } from "@/features/gates/resolveGate";
 import { useRadarsEnabled } from "@/features/radars/capability";
 import { radarFeedHref } from "@/features/radars/radarReturn";
 import { fetchRadarList } from "@/features/radars/useRadars";
-import { consumeLaunch, launchForRedirect, launchGate, launchTarget, useLaunchGate } from "@/lib/deeplinks/launch";
+import { consumeLaunch, launchForRedirect, launchGate, launchTarget, trackLaunchTarget, useLaunchGate } from "@/lib/deeplinks/launch";
 import { normaliseAddress } from "@/lib/navigation/history";
 import { nav } from "@/lib/navigation/nav";
 import { matchRoute, routes } from "@/lib/navigation/routes";
@@ -45,7 +45,8 @@ function cleanedLaunchAddress(url: URL): string | null {
  * `owner_new`, `owner-new`, `?owner=new`) pushes the form like a listing, and `o_<id>` the phone step of that draft
  * after its questionnaire (LB-APP-060); while the reference data says the cabinet is off (DEC-81) the target is
  * dropped, and the launch waits for the reference data before deciding. With no listing, a radar launch can replace
- * the address with the matching radar's feed after the pickers. Launch parameters leave the address by a replace.
+ * the address with the matching radar's feed after the pickers. A lookup without a match falls through to the
+ * owner or news target. Launch parameters leave the address by a replace.
  * Each push waits for the preceding address to appear because two history changes in one tick collapse into one.
  */
 export function LaunchRedirector(): null {
@@ -82,44 +83,50 @@ export function LaunchRedirector(): null {
     const url = new URL(window.location.href);
     const address = normaliseAddress(url.pathname + url.search);
     const cleaned = cleanedLaunchAddress(url);
+    const openLaunchTarget = () => {
+      const found = owner && !ownerEnabled ? null : launchTarget(launch);
+      // Open the questionnaire before its phone step, or the listing before its request sheet, so Back works.
+      const route = found === null ? null : matchRoute(found);
+      const pushes =
+        found === null
+          ? []
+          : route?.route === "owner" && route.step === "phone"
+            ? [routes.ownerForm(route.id), found]
+            : launch.contact && route?.route === "listing"
+              ? [found, routes.listingContact(Number(route.number))]
+              : [found];
+      const chain = (start: string) => pushes.map((href, index) => ({ href, after: index === 0 ? start : pushes[index - 1]!.split("?")[0]! }));
+      if (cleaned === null) {
+        const [first, ...rest] = chain("");
+        pending.current = rest;
+        if (first !== undefined) {
+          nav.push(first.href);
+        }
+        return;
+      }
+      pending.current = chain(cleaned.split("?")[0]!);
+      nav.replace(cleaned);
+    };
     if (openRadar) {
       void fetchRadarList().then((radars) => {
         // A slow lookup must not override a navigation that happened while it was in flight.
         if (!launchGate() || normaliseAddress(window.location.pathname + window.location.search) !== address) {
           return;
         }
-        // Strip the launch query in the same replace as the feed, or just strip it on a miss.
         const radar = radars?.find((item) => item.id.toUpperCase() === radarId);
-        const href = radar === undefined ? cleaned : radarFeedHref(radar, lastSearchHref(), findCity(cities, radar.filters.city), { fromRadar: false });
-        if (href !== null && href !== address) {
+        if (radar === undefined) {
+          trackLaunchTarget(launch);
+          openLaunchTarget();
+          return;
+        }
+        const href = radarFeedHref(radar, lastSearchHref(), findCity(cities, radar.filters.city), { fromRadar: false });
+        if (href !== address) {
           nav.replace(href);
         }
       });
       return;
     }
-    const found = owner && !ownerEnabled ? null : launchTarget(launch);
-    // `o_<id>`: the questionnaire first, then its phone step; `c_<number>` (WP-83): the listing, then its request
-    // sheet, so Back closes the sheet, then the listing.
-    const route = found === null ? null : matchRoute(found);
-    const pushes =
-      found === null
-        ? []
-        : route?.route === "owner" && route.step === "phone"
-          ? [routes.ownerForm(route.id), found]
-          : launch.contact && route?.route === "listing"
-            ? [found, routes.listingContact(Number(route.number))]
-            : [found];
-    const chain = (start: string) => pushes.map((href, index) => ({ href, after: index === 0 ? start : pushes[index - 1]!.split("?")[0]! }));
-    if (cleaned === null) {
-      const [first, ...rest] = chain("");
-      pending.current = rest;
-      if (first !== undefined) {
-        nav.push(first.href);
-      }
-      return;
-    }
-    pending.current = chain(cleaned.split("?")[0]!);
-    nav.replace(cleaned);
+    openLaunchTarget();
   }, [status, gateVersion, loaded, settled, ownerEnabled, radarsEnabled, me, cities]);
 
   useEffect(() => {
