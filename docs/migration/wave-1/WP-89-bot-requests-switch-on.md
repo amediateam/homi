@@ -1154,13 +1154,17 @@ One additive migration, `2026_12_13_120000_create_bot_notices_table`. The produc
      on a connection of its own (RefreshDatabase keeps the default one inside a transaction, where the helper does not
      retry) covers `40P01`, `40001` and another failure.
    - `c9df9167`: the format of the `native-card` transcript.
-5. A second security review of the fix round (see "Checks").
+5. A second security review of the fix round: no High; M1, M3, M5 and L1 closed, M2, M4 and L2 closed with residues;
+   three new Medium (F1 – F3). The lead wrote R23 – R30 (`45c8f037`); Codex built the second round (`b6f909e2`,
+   "Part B1, second fix round (Codex)").
+6. A third, short security pass on the second round before the merge.
 
 ### Checks on the final tree
 
-- `php artisan test --compact --parallel` (random `APP_KEY`): 9 531 tests, 9 380 passed, 151 skipped, 0 failed (on
-  `8e4e41b0`; the lead's later commits add tests only).
-- `make test-pgsql` equivalent (`--testsuite=Pgsql --fail-on-skipped`, `homi_test`): 119 of 119 passed on `9ec88802`.
+- `php artisan test --compact --parallel` (random `APP_KEY`): 9 549 tests, 9 398 passed, 151 skipped, 0 failed (on
+  `b6f909e2`).
+- `make test-pgsql` equivalent (`--testsuite=Pgsql --fail-on-skipped`, `homi_test`): 119 of 119 passed on `9ec88802` and
+  again on `b6f909e2`.
 - The three race tests (`tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`):
   - on the old lock order (`96bc28e9` with the final tests): tests 1 and 2 fail in 3 of 3 runs for the real reasons
     — an erasure transaction run again (attempts 2), and `owner:purge` aborted with `PersonalDataWriteFailed`;
@@ -1190,6 +1194,17 @@ Each applied alone, the named tests run, the file restored.
 | Y11 | the purge transaction not run again (survived the fix round; caught after `9d6efe29`) | `RetentionTest` |
 | Y12 | `contact_requests` before `bot_notices` in the erasure registry | the registry-order test |
 | Y13 | a third SQL state (`23505`) retried | `RetentionTest` |
+| Z1 | `failed()` does not release the mark | `PrivacyDeleteTest` |
+| Z2 | the release ignores the token | `PrivacyDeleteTest` |
+| Z3 | an unreadable user row throws from `failed()` | `PrivacyDeleteTest` |
+| Z4 | the `429` delay uncapped | `PrivacyDeleteTest` |
+| Z5 | the sweep runs during a pause | `WithdrawNativeCardsTest` |
+| Z6 | no limit of three dispatches (both checks removed; one alone is equivalent: the other holds) | `WithdrawNativeCardsTest` |
+| Z7 | a later mark overwrites the first time | `WithdrawNativeCardsTest` |
+| Z8 | a failing listing aborts `owner:purge` | `RetentionTest` |
+| Z9 | `owner:purge` exits 0 after a failure | `RetentionTest` |
+| Z10 | no retention retry counter | `RetentionTest` |
+| Z11 | the alert gauge counts `edit_failed` rows | `WithdrawNativeCardsTest` |
 
 ### Code of earlier packages changed
 
@@ -1205,16 +1220,20 @@ Each applied alone, the named tests run, the file restored.
 - The erasure's request lock is unbounded for a busy owner (bounded by the listing and request limits).
 - A worker killed after the erasure's commit but during its after-commit steps leaves those steps undone.
 - «Это риелтор» on native bot cards widens the audience of WP-84's votes.
+- R30: a native takedown cannot be undone (F8); the erasure holds its own listings' marks for its whole transaction
+  (F10).
 
 ### Waiting
 
 1. Production track, at deploy: the hourly `delivery:sweep-native-takedowns` joins the scheduler; alerts on
    `native_takedown_unedited` > 0 for an hour, `delivery.native_withdrawal_*_failed`,
    `privacy_bot_erase_failed_total` and `erasure_transaction_retries_total` > 0 a day; a monitoring query for
-   `votes_agent` holds later released (R22). No migration.
+   `votes_agent` holds later released (R22); `owner:purge` now exits non-zero when a listing fails, so its scheduler
+   alert fires; `owner_retention_retries_total`. No migration.
 2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
    `privacy.delete_running` in ru, uz and en.
-3. Part B2 (steps 11 and 12), decided before its build.
+3. A restore path for an operator's mistaken native takedown (R30, F8), decided with WP-70's contest channel.
+4. Part B2 (steps 11 and 12), decided before its build.
 4. R30 F8: decide the operator's native-takedown restore path with WP-70's contest channel.
 
 ## Handoff
