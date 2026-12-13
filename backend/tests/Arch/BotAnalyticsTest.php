@@ -90,7 +90,7 @@ it('rejects direct table and logger strings outside the allowlist', function () 
             if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])) {
                 $literal = str_replace('\\\\', '\\', $token->text);
                 $this->assertFalse(
-                    str_contains($literal, 'user_action_log') || str_contains($literal, 'Analytics\\ActionLogger'),
+                    (bool) preg_match('/user_action_log|Analytics\\\\(ActionLogger|EventIngest|ServerEvents)|Models\\\\ActionLogEntry/i', $literal),
                     "{$relative}:{$token->line} bypasses the action log allowlist.",
                 );
             }

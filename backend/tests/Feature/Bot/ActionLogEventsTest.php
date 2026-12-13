@@ -12,6 +12,7 @@ use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\ActionLogEntry;
 use App\Models\ListingRef;
+use App\Models\ListingVote;
 use App\Models\OwnerVerification;
 use App\Models\Radar;
 use App\Models\TelegramUpdate;
@@ -545,6 +546,25 @@ it('records each card action only for a change or a delivered view', function (i
     'map' => [100001, [['map']], ['map']],
     'photos' => [100001, [['ph']], ['photos']],
 ]);
+
+it('records a realtor vote once when a second press reaches the vote again', function (): void {
+    CardFixtures::media();
+    config(['bot.dev010' => false]);
+    $chat = conversation()->known();
+    RadarScreens::radar(User::query()->sole());
+    ListingRef::factory()->create([
+        'listing_number' => 100001, 'source_channel' => 'stub_channel_a', 'district_code' => 'yunusobod',
+        'author_key' => str_repeat('a', 64),
+    ]);
+
+    foreach ([1, 2] as $press) {
+        $chat->pressData(CallbackCodec::encode('cd', CallbackCodec::toBase36(100001), 'ag', '1'));
+        WizardHarness::skip($chat);
+    }
+
+    expect(botEventProps('bot_card_action'))->toBe([['op' => 'agent']])
+        ->and(ListingVote::query()->whereNull('withdrawn_at')->count())->toBe(1);
+});
 
 it('does not record a parse for a long voice or text refused by the daily limit', function (): void {
     config([

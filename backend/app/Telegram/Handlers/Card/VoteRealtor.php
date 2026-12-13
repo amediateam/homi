@@ -67,7 +67,10 @@ final readonly class VoteRealtor implements CardOperation
 
             if (in_array($outcome, ['voted', 'withdrawn'], true)) {
                 $card = $card->with(['agentVotedByViewer' => $outcome === 'voted']);
-                app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $outcome === 'voted' ? 'agent' : 'agent_undo']);
+            }
+
+            if ($outcome === 'withdrawn') {
+                app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'agent_undo']);
             }
         }
 
@@ -110,6 +113,10 @@ final readonly class VoteRealtor implements CardOperation
         $this->resolver->fileAuthor($pointer, new SourceContext($card->locale, $card->currency, $ctx->user));
         $this->quota->count($ctx->user);
 
-        return $this->votes->report($ctx->user, $pointer, ReportReason::Agent)->changed ? 'voted' : 'already';
+        if ($this->votes->report($ctx->user, $pointer, ReportReason::Agent)->changed) {
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'agent']);
+        }
+
+        return 'voted';
     }
 }

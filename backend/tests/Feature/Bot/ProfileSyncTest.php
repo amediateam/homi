@@ -134,6 +134,37 @@ it('audits one sync with only the applied setting names and the operator', funct
     ])->once();
 })->with([false, true]);
 
+it('logs a sync that fails on its first write, naming the setting and not its value', function (): void {
+    $this->artisan('telegram:profile', ['operation' => 'sync'])->assertSuccessful();
+    app(TelegramBot::class)->setMyName(['name' => 'An old name']);
+    $this->api->answer('setMyName', FakeBotApi::serverError());
+    Log::spy();
+    app()->instance('env', 'staging');
+    config(['telegram.profile_sync_allowed' => true]);
+
+    $this->artisan('telegram:profile', ['operation' => 'sync', '--approved' => true, '--by' => 'release-operator'])
+        ->assertFailed();
+
+    Log::shouldHaveReceived('warning')->with('telegram.profile.sync_failed', [
+        'username' => 'homi_test_bot',
+        'by' => 'release-operator',
+        'environment' => 'staging',
+        'failed' => 'setMyName (default)',
+    ])->once();
+    Log::shouldNotHaveReceived('info', ['telegram.profile.synced', Mockery::any()]);
+});
+
+it('takes only a short operator handle as --by', function (string $by): void {
+    app()->instance('env', 'staging');
+    config(['telegram.profile_sync_allowed' => true]);
+
+    $this->artisan('telegram:profile', ['operation' => 'sync', '--approved' => true, '--by' => $by])
+        ->expectsOutputToContain('--by takes a short operator handle')
+        ->assertExitCode(2);
+
+    $this->api->assertNothingSent();
+})->with(['two words', "line\nbreak", 'a'.str_repeat('b', 64), 'tok:en/x']);
+
 it('audits a local sync with no drift', function (): void {
     $this->artisan('telegram:profile', ['operation' => 'sync'])->assertSuccessful();
     Log::spy();

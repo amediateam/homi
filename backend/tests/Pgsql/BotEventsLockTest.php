@@ -77,6 +77,51 @@ it('bounds the action-log lock wait and still seals the update', function (): vo
         ->and(ActionLogEntry::query()->where('user_id', $id)->exists())->toBeFalse();
 });
 
+it('does not wait for an ordinary update of the user row (FOR KEY SHARE, not FOR SHARE)', function (): void {
+    Queue::fake([ProcessTelegramUpdateJob::class]);
+    $factory = new UpdateFactory;
+    $id = $factory->known()->id;
+    $update = $factory->command('/help');
+    $factory->post($update)->assertOk();
+    $updateId = $update['update_id'];
+    $botId = (int) TelegramUpdate::query()->where('update_id', $updateId)->sole()->bot_id;
+    $dir = $this->rendezvous;
+
+    [, [$elapsed, $counter]] = concurrently([
+        static function () use ($dir, $id): void {
+            ActionLogTestDatabase::await($dir.'/reply');
+            DB::transaction(static function () use ($dir, $id): void {
+                DB::table('users')->where('id', $id)->update(['updated_at' => now()]);
+                touch($dir.'/locked');
+                ActionLogTestDatabase::await($dir.'/done');
+            });
+        },
+        static function () use ($dir, $botId, $updateId): array {
+            config(['telegram.metrics.driver' => 'array']);
+            Http::preventStrayRequests();
+            $api = FakeBotApi::install();
+            $lockStart = null;
+            $api->during('sendMessage', static function () use ($dir, &$lockStart): void {
+                touch($dir.'/reply');
+                ActionLogTestDatabase::await($dir.'/locked');
+                $lockStart = microtime(true);
+            });
+
+            try {
+                app()->call([new ProcessTelegramUpdateJob($botId, $updateId), 'handle']);
+
+                return [$lockStart === null ? 99.0 : microtime(true) - $lockStart, app(BotMetrics::class)->read('bot_events_write_failed_total')];
+            } finally {
+                touch($dir.'/done');
+            }
+        },
+    ]);
+
+    expect($elapsed)->toBeLessThan(1.0)
+        ->and($counter)->toBe([])
+        ->and(ActionLogEntry::query()->where('user_id', $id)->pluck('name')->all())->toBe(['bot_command']);
+});
+
 it('serializes a flush and erasure around the user row in either order', function (bool $flushFirst): void {
     $id = User::factory()->telegram()->create()->id;
     ActionLogEntry::factory()->create(['user_id' => $id]);

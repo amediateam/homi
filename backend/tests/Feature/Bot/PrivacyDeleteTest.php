@@ -46,6 +46,7 @@ use Laravel\Telescope\Watchers\ExceptionWatcher;
 use Laravel\Telescope\Watchers\JobWatcher;
 use Laravel\Telescope\Watchers\LogWatcher;
 use Laravel\Telescope\Watchers\QueryWatcher;
+use Tests\Support\Bot\ActionLogTestDatabase;
 use Tests\Support\DatabaseScan;
 use Tests\Support\ErasureFixtures;
 use Tests\Support\FailingCacheStore;
@@ -71,6 +72,7 @@ use Tests\Support\Telegram\UpdateFactory;
 const PRIVACY_POSTHOG = 'https://eu.posthog.com/api/projects/4242/persons/bulk_delete';
 
 beforeEach(function (): void {
+    ActionLogTestDatabase::ignoreTestTransaction();
     Http::preventStrayRequests();
     Storage::fake('erasure-ledger');
     Storage::fake('public');

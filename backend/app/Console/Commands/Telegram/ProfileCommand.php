@@ -33,6 +33,12 @@ class ProfileCommand extends Command
         $by = $this->option('by');
         $by = is_string($by) && trim($by) !== '' ? trim($by) : null;
 
+        if ($by !== null && preg_match('/^[A-Za-z0-9._@-]{1,64}$/', $by) !== 1) {
+            $this->error('--by takes a short operator handle: letters, digits and . _ @ -, at most 64.');
+
+            return self::INVALID;
+        }
+
         if ($operation === 'sync' && ! $local && (! $this->option('approved') || ! Config::boolean('telegram.profile_sync_allowed'))) {
             $this->error('Sync requires --approved and TELEGRAM_PROFILE_SYNC_ALLOWED=true in this environment.');
 
@@ -102,6 +108,15 @@ class ProfileCommand extends Command
                 });
                 $complete = true;
             } finally {
+                if (! $complete && $applied === []) {
+                    Log::warning('telegram.profile.sync_failed', [
+                        'username' => $username,
+                        'by' => $by,
+                        'environment' => app()->environment(),
+                        'failed' => $changes === [] ? null : $changes[0]->label(),
+                    ]);
+                }
+
                 if ($complete || $applied !== []) {
                     Log::info('telegram.profile.synced', [
                         'username' => $username,
