@@ -1088,7 +1088,85 @@ One additive migration, `2026_12_13_120000_create_bot_notices_table`. The produc
 
 ## As built (part B1, 2026-12-13)
 
-See [the build run](#part-b1-build-run-codex) for the first guard findings, implementation decisions and checks.
+### How it was built
+
+1. Gemini compared part B with the code as built (read-only); the lead checked its key facts in the code and wrote
+   R1 – R12 (`96bc28e9`).
+2. Codex built B1 (`35328c32`, 37 files); its report is "Part B1, build run (Codex)" under Handoff, with the R10
+   guard's first run.
+3. Two Claude reviews of the build: security (no High, five Medium) and against R2 – R12 (one High: R11 unproven).
+   The lead wrote R13 – R22 (`c2103d07`); Codex built the fix round (`8e4e41b0`, "Part B1, fix round (Codex)").
+4. The lead's own changes:
+   - `9ec88802`: the race helper counted every `owner_listings … for update` of the purge as an attempt, but
+     `OwnerPhotoService::forget()` locks the same row a second time inside the transaction, so it read a retry where
+     there was none (the PostgreSQL log showed no deadlock of the purge). It now counts `TransactionBeginning`. Two
+     processes faking the same disk emptied each other's directory (`FilesystemIterator` errors): the helper uses
+     `Storage::persistentFake`.
+   - `9d6efe29`: the retry of `purge()` and `deleteStale()` had no test (the mutation `attempts = 1` survived); a test
+     on a connection of its own (RefreshDatabase keeps the default one inside a transaction, where the helper does not
+     retry) covers `40P01`, `40001` and another failure.
+   - `c9df9167`: the format of the `native-card` transcript.
+5. A second security review of the fix round (see "Checks").
+
+### Checks on the final tree
+
+- `php artisan test --compact --parallel` (random `APP_KEY`): 9 531 tests, 9 380 passed, 151 skipped, 0 failed (on
+  `8e4e41b0`; the lead's later commits add tests only).
+- `make test-pgsql` equivalent (`--testsuite=Pgsql --fail-on-skipped`, `homi_test`): 119 of 119 passed on `9ec88802`.
+- The three race tests (`tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`):
+  - on the old lock order (`96bc28e9` with the final tests): tests 1 and 2 fail in 3 of 3 runs for the real reasons
+    — an erasure transaction run again (attempts 2), and `owner:purge` aborted with `PersonalDataWriteFailed`;
+  - on the B1 build (`35328c32`, the mark written after the requests): test 3 (a vote and a request against
+    `owner:purge`) fails in 2 of 3 runs;
+  - on the final code: 3 of 3 pass in 14 of 14 runs (6 before and 8 after the disk change of `9ec88802`).
+- `phpstan analyse` 0 errors; `pint --test` passed; `npm run check` passed.
+
+### Mutations
+
+Each applied alone, the named tests run, the file restored.
+
+| # | Mutation | Caught by |
+| - | -------- | --------- |
+| 1–3 | the mark dropped in `withdraw()`, the eraser, `purge()` (build round, the spec review re-ran them) | `WithdrawNativeCardsTest`, `RetentionTest` |
+| 4 | the `paused` branch dispatches; `withdrawn` maps to `source` | `WithdrawNativeCardsTest` |
+| 5 | R3: no description on a native card; R4: `agentShown` ignores `origin` | `NativeCardKeyboardTest`, `ListingCardKeyboardTest` |
+| 6 | the job not encrypted; the Telescope entry removed; `seeker_id` dropped from the erasure's lock | `PrivacyDeleteTest`, `NoticeErasureTest` |
+| Y1 | `failed()` treats the user as present | `EraseUserFromBotTest`, `PrivacyDeleteTest` |
+| Y2 | a `429` on the last edit fails the attempt instead of releasing | `PrivacyDeleteTest` |
+| Y3 | no running mark | `PrivacyDeleteTest` |
+| Y4 – Y6 | the sweep without the native floor, without the seven-day bound, with digest rows | `WithdrawNativeCardsTest` |
+| Y7 | `--restore` of a native number allowed | `TakedownTest` |
+| Y8 | no retry counter | `ErasureHardeningTest` |
+| Y9 | no mark in `deleteStale()` | `RetentionTest` |
+| Y10 | the request row on a withdrawn card | `NativeCardKeyboardTest` |
+| Y11 | the purge transaction not run again (survived the fix round; caught after `9d6efe29`) | `RetentionTest` |
+| Y12 | `contact_requests` before `bot_notices` in the erasure registry | the registry-order test |
+| Y13 | a third SQL state (`23505`) retried | `RetentionTest` |
+
+### Code of earlier packages changed
+
+- WP-56: `PrivacyDeleteCallback` queues the erasure (`EraseUserFromBot`), WP-56 S8 closed.
+- WP-57: `delivery:withdraw` uses `TakedownMarks` and refuses `--restore` of a native number.
+- WP-84: `OwnerModeration::withdraw()`, `OwnerRetention::purge()` / `deleteStale()` and `OwnerListingEraser` write the
+  mark right after the listing lock; `purge()` and `deleteStale()` retry a deadlock.
+- WP-89 part A: `SeekerNoticeEraser` folded into `BotNoticeEraser` (one ordered lock over both sides of the user's
+  requests); part A's notice and erasure tests are unchanged and green.
+
+### Recorded, not fixed (R22)
+
+- The erasure's request lock is unbounded for a busy owner (bounded by the listing and request limits).
+- A worker killed after the erasure's commit but during its after-commit steps leaves those steps undone.
+- «Это риелтор» on native bot cards widens the audience of WP-84's votes.
+
+### Waiting
+
+1. Production track, at deploy: the hourly `delivery:sweep-native-takedowns` joins the scheduler; alerts on
+   `native_takedown_unedited` > 0 for an hour, `delivery.native_withdrawal_*_failed`,
+   `privacy_bot_erase_failed_total` and `erasure_transaction_retries_total` > 0 a day; a monitoring query for
+   `votes_agent` holds later released (R22). No migration.
+2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
+   `privacy.delete_running` in ru, uz and en.
+3. Part B2 (steps 11 and 12), decided before its build.
 
 ## Handoff
 
