@@ -86,6 +86,8 @@ final class LegacyBreaker
      * (WP-46: `radar:poll`). Once the time is up it answers false although no probe has closed the breaker yet, so such
      * a caller goes on and one of its calls can become the probe; otherwise a breaker whose only traffic is background
      * work would never close.
+     *
+     * @phpstan-impure
      */
     public function isOpen(): bool
     {

@@ -4,6 +4,8 @@ namespace Tests\Support\Bot;
 
 use App\Enums\Identity\BotChatState;
 use App\Enums\RadarMode;
+use App\Events\Listings\ListingWithdrawn;
+use App\Models\BotListingMessage;
 use App\Models\Favorite;
 use App\Models\User;
 use App\Services\Delivery\CardPhotoSource;
@@ -242,6 +244,21 @@ final class Conversation
         $this->expectNothing();
         $before = count($this->api->calls());
         RadarSending::deliver($this->factory->known());
+        $this->api->assertNoViolations();
+
+        foreach (array_slice($this->api->calls(), $before, null, true) as $index => [$method, $params]) {
+            $this->capture($index, $method, $params);
+        }
+
+        return $this;
+    }
+
+    public function withdrawListing(int $number): self
+    {
+        $this->expectNothing();
+        $this->pressed = BotListingMessage::query()->where('chat_id', $this->userId)->where('listing_number', $number)->sole()->message_id;
+        $before = count($this->api->calls());
+        ListingWithdrawn::dispatch($number, 'source');
         $this->api->assertNoViolations();
 
         foreach (array_slice($this->api->calls(), $before, null, true) as $index => [$method, $params]) {

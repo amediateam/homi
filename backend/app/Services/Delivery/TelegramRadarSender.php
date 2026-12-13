@@ -11,6 +11,7 @@ use App\Exceptions\Delivery\SendFailed;
 use App\Exceptions\Listings\DailyLimitReached;
 use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\BotDigestSnapshot;
 use App\Models\BotListingMessage;
 use App\Models\Radar;
 use App\Models\User;
@@ -35,6 +36,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
@@ -148,7 +150,16 @@ final readonly class TelegramRadarSender implements RadarSender
                 ];
             }
 
-            BotListingMessage::query()->insert($copies);
+            DB::transaction(static function () use ($recipient, $chatId, $message, $locale, $digest, $copies): void {
+                BotDigestSnapshot::query()->create([
+                    'user_id' => $recipient->id,
+                    'chat_id' => $chatId,
+                    'message_id' => $message->messageId,
+                    'locale' => $locale,
+                    'body' => $digest['body'],
+                ]);
+                BotListingMessage::query()->insert($copies);
+            });
 
             foreach ($digest['listed'] as $item) {
                 $this->publicationLag(StarterListRenderer::publication($previews[$item->listing->number]));

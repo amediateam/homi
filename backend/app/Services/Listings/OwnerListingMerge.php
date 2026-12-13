@@ -70,7 +70,10 @@ final readonly class OwnerListingMerge implements ListingSource
      */
     public static function driverFor(ResolvedSource $resolved, int $number): SourceDriver
     {
-        return $resolved->source instanceof self && ListingNumber::isNative($number) ? SourceDriver::Native : $resolved->driver;
+        $source = $resolved->source;
+        $merged = $source instanceof self || ($source instanceof TakedownListingSource && $source->mergesOwnerListings());
+
+        return $merged && ListingNumber::isNative($number) ? SourceDriver::Native : $resolved->driver;
     }
 
     public function feed(ListingQuery $query, SourceContext $context): ListingPage

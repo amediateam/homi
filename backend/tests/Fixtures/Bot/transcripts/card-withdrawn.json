@@ -1,0 +1,62 @@
+{
+    "name": "card-withdrawn",
+    "covers": {
+        "handlers": ["BOT-062"],
+        "buttons": [],
+        "texts": ["TXT-BOT-047"]
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "locales": ["ru", "uz", "en"],
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "plan_radar_delivery": ["instant", [100001], "12:00:00", {}]
+            }
+        },
+        {
+            "in": {
+                "release_radar_delivery": null
+            },
+            "out": [
+                {
+                    "call": "sendPhoto",
+                    "text": "bot.card.demo_marker"
+                }
+            ]
+        },
+        {
+            "in": {
+                "wait": 1
+            }
+        },
+        {
+            "in": {
+                "withdraw_listing": 100001
+            },
+            "out": [
+                {
+                    "call": "editMessageCaption",
+                    "text": [
+                        "bot.card.body.title",
+                        {
+                            "title": {"b": "2-комн. квартира"},
+                            "deal": {"key": "bot.card.body.deal.rent_long"}
+                        }
+                    ],
+                    "caption_contains": ["bot.card.withdrawn"],
+                    "keyboard": []
+                }
+            ]
+        },
+        {
+            "in": {
+                "withdraw_listing": 100001
+            }
+        }
+    ]
+}

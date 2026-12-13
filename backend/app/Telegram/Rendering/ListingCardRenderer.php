@@ -53,7 +53,7 @@ final class ListingCardRenderer
         if ($variant === CardVariant::Withdrawn) {
             $marker = $card->metaSource === SourceDriver::Stub ? BotText::get('card.demo_marker', [], $card->locale)."\n" : '';
 
-            return new CardMessage($cover !== null, $cover, $marker.$this->titleRow($card)."\n".BotText::get('card.withdrawn', [], $card->locale), null, $variant);
+            return new CardMessage($cover !== null, $cover, $marker.$this->withdrawn($card->title, $card->deal, $card->locale), null, $variant);
         }
 
         $build = fn (?string $quote, ?string $summary): string => $this->body($card, $variant, $heading, $quote, $summary);
@@ -61,6 +61,14 @@ final class ListingCardRenderer
         $deliverable ??= $card->photos !== [] && ! CardPhotoSource::photosGone($card->number);
 
         return new CardMessage($cover !== null, $cover, $html, ListingCardKeyboard::card($card, $variant, $deliverable), $variant);
+    }
+
+    public function withdrawn(string $title, ?Deal $deal, string $locale): string
+    {
+        $notice = BotText::get('card.withdrawn', [], $locale);
+        $titleLimit = Html::CAPTION_LIMIT - Html::length($notice) - 1;
+
+        return Html::truncate($this->title($title, $deal, $locale), $titleLimit)."\n".$notice;
     }
 
     private function body(ListingCardData $card, CardVariant $variant, ?string $heading, ?string $quote, ?string $summary): string
@@ -104,12 +112,17 @@ final class ListingCardRenderer
 
     private function titleRow(ListingCardData $card): string
     {
-        $deal = $card->deal === null ? null : 'card.body.deal.'.$card->deal->value;
-        $title = Html::bold($card->title);
+        return $this->title($card->title, $card->deal, $card->locale);
+    }
 
-        return $deal !== null && BotText::has($deal, $card->locale)
-            ? BotText::get('card.body.title', ['title' => $title, 'deal' => new HtmlString(BotText::get($deal, [], $card->locale))], $card->locale)
-            : BotText::get('card.body.title_plain', ['title' => $title], $card->locale);
+    private function title(string $name, ?Deal $deal, string $locale): string
+    {
+        $key = $deal === null ? null : 'card.body.deal.'.$deal->value;
+        $title = Html::bold($name);
+
+        return $key !== null && BotText::has($key, $locale)
+            ? BotText::get('card.body.title', ['title' => $title, 'deal' => new HtmlString(BotText::get($key, [], $locale))], $locale)
+            : BotText::get('card.body.title_plain', ['title' => $title], $locale);
     }
 
     private function priceRow(ListingCardData $card): ?string

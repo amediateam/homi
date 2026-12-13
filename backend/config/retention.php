@@ -42,6 +42,7 @@ return [
         'user_action_log' => ['rule' => ['action' => 'drop_partition', 'column' => 'created_at', 'days' => 180, 'executor' => 'partitions:drop-expired', 'condition' => 'A monthly partition goes once wholly older (config/partitions.php).']],
         'radar_outbox' => ['rule' => ['action' => 'delete', 'column' => 'sent_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'Sent or failed (`failed_at`) more than 30 days ago, or unsent and matched (`matched_at`) that long ago (delivery.outbox_retention_days).']],
         'radar_deliveries' => ['rule' => ['action' => 'null_columns', 'columns' => ['chat_id', 'message_id'], 'column' => 'delivered_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'The row itself is kept while the user exists (a listing is never sent twice); the erasure removes it.']],
+        'bot_digest_snapshots' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'Same delivery.outbox_retention_days window as bot_listing_messages. Erasure also deletes the snapshot.']],
         'bot_listing_messages' => ['rule' => ['action' => 'null_columns', 'columns' => ['chat_id', 'message_id'], 'column' => 'sent_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'As radar_deliveries (delivery.outbox_retention_days): the row stays, ids only, while the user exists; radar:prune also deletes `failed` rows three days after their send; the erasure removes a user\'s rows.']],
         'radar_filter_sets' => ['rule' => ['action' => 'delete', 'column' => 'updated_at', 'days' => null, 'executor' => 'radar:prune', 'condition' => 'No active radar holds the set, an hour after its last write (FilterSetRegistry::prune()).']],
         'personal_access_tokens' => ['rule' => ['action' => 'delete', 'column' => 'expires_at', 'days' => 1, 'executor' => 'sanctum:prune-expired', 'condition' => 'A day after the token expired (routes/console.php, --hours=24).']],
@@ -72,7 +73,7 @@ return [
         // counts only within the several-owners warning's window after the erasure (owner.requests.agent_alert.days,
         // 30), so it is cleared then.
         'erasure_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_marks'], 'column' => 'db_erased_at', 'days' => 30, 'key' => 'id', 'executor' => $own, 'condition' => 'Only the carried number of marks; the row and its block marks are kept.']],
-        'listing_marks' => ['kept' => 'An aggregate per listing number (rented), no user.'],
+        'listing_marks' => ['kept' => 'An aggregate per listing number (rented or taken down), no user.'],
         'source_flag_changes' => ['kept' => 'Audit of the source driver switches: an operator name, no user data.'],
 
         // Media (WP-00).

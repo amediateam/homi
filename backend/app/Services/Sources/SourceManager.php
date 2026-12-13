@@ -5,6 +5,7 @@ namespace App\Services\Sources;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Listings\OwnerListingMerge;
+use App\Services\Listings\TakedownListingSource;
 use App\Services\Sources\Contracts\LandingSource;
 use App\Services\Sources\Contracts\ListingSource;
 use App\Services\Sources\Contracts\ReferenceSource;
@@ -20,7 +21,7 @@ use LogicException;
  *     return $this->cursorPage(ListingPreviewResource::collection($page->items), $page->nextCursor, $resolved->driver);
  *
  * `listings()` gives the `legacy` driver of the listing capability wrapped in `OwnerListingMerge` (WP-86), so its answers hold the
- * owner listings HOMI's owners placed as well; any other driver is returned as it is.
+ * owner listings HOMI's owners placed as well. The takedown decorator wraps the resulting listing source.
  */
 final class SourceManager
 {
@@ -53,11 +54,11 @@ final class SourceManager
     {
         $resolved = $this->typed($feature, $context, 'listings', ListingSource::class);
 
-        if (! $resolved->source instanceof LegacyListingSource) {
-            return $resolved;
-        }
+        $source = $resolved->source instanceof LegacyListingSource
+            ? new OwnerListingMerge($resolved->source, $this->container->make(NativeListingSource::class))
+            : $resolved->source;
 
-        return new ResolvedSource($resolved->driver, new OwnerListingMerge($resolved->source, $this->container->make(NativeListingSource::class)));
+        return new ResolvedSource($resolved->driver, new TakedownListingSource($source));
     }
 
     /** @return ResolvedSource<LandingSource> */

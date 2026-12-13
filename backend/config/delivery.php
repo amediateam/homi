@@ -28,6 +28,10 @@
 
 return [
     'max_age_hours' => 36,
+    'recheck_days' => 14,
+    'recheck_interval_hours' => 6,
+    'recheck_max_batches' => 10,
+    'recheck_max_withdrawals' => 200,
     'show_radar_title' => false,
     'digest_max_rows' => 30,
     'default_digest_hours' => [9],

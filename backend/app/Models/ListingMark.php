@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $listing_number
  * @property CarbonImmutable|null $rented_at
+ * @property CarbonImmutable|null $taken_down_at
  * @property CarbonImmutable $created_at
  */
 class ListingMark extends Model
@@ -26,7 +27,7 @@ class ListingMark extends Model
 
     public $incrementing = false;
 
-    protected $fillable = ['listing_number', 'rented_at'];
+    protected $fillable = ['listing_number', 'rented_at', 'taken_down_at'];
 
     /**
      * @return array<string, string>
@@ -36,6 +37,7 @@ class ListingMark extends Model
         return [
             'listing_number' => 'integer',
             'rented_at' => 'datetime',
+            'taken_down_at' => 'datetime',
             'created_at' => 'datetime',
         ];
     }

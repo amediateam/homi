@@ -817,6 +817,43 @@ earlier line of this specification that says otherwise; they close A12.
 
 ## Handoff
 
+### Part B, run 1
+
+- B2 checks recent sent copies in 50-number batches. It requires a withdrawn preview of the same number or a
+  confirmed `listing_refs.gone_at` for an absent number. The older test row 9 counts every unknown number as a
+  withdrawal. B2 supersedes it. Native status changes stay with the WP-89 bridge, including its pause exclusion.
+- B3–B5 add the four edit states and the localized withdrawal texts. A source edit uses the current title if the
+  source can still give it. A confirmed 404 cannot supply the title and the original copy log holds only ids, so
+  the edit uses a localized listing number in its title row. A takedown caption carries only the withdrawal notice,
+  and a photo takes the neutral placeholder. The cached placeholder retry goes through the pacer again.
+- B4 drops unsent rows through WP-46's claim-aware outbox deletion. A fresh claim keeps the protection of the
+  outbox's at-most-once protocol. A second event skips finished copies, and a takedown can still upgrade a
+  source-edited card.
+- B6 replaces the older design's digest re-render from copy logs with the snapshot. The copy logs have neither
+  the rendered body nor its order. Snapshots preserve per-radar headings alongside the ordered rows. A digest
+  sent before this migration has no snapshot and receives no Telegram edit. The 30-day rule uses the same
+  cutoff as the copy log and deletes the snapshot, including its rendered body. There is no use for the remaining
+  body after the message ids expire. Both copies and snapshots are erased by user id.
+- B7 handles a press on any terminal withdrawal edit state before the source read. The older behaviour row 9
+  mentions only copies that could not be edited.
+- B8 applies the mark at the common listing-source boundary and via the overlay for feed, map and radar
+  matching. Native contacts and cached translations can bypass that source boundary, so they also check the
+  mark. Restore clears only the takedown mark. Counts can continue to include the listing until the source drops
+  it. The public privacy wording about forwarding the author's request remains in place.
+
+
+Run 1 verification used SQLite in memory, an array cache and fake Telegram calls.
+
+- `php artisan test --compact` on the delivery, Telegram unit, bot card, listing handoff, transcript, privacy
+  promises and registries, listings, personal lists, sources and architecture suites passed with 2,461 tests,
+  24,974 assertions and 11 skips.
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug` passed with zero errors. Pint in explicit-file mode
+  passed for all 48 changed PHP files. Pint dirty mode and `git diff --stat` could not resolve the worktree's gitfile.
+  The explicit file check found all 50 changed files nonempty.
+- `php artisan event:list` found the queued listener. `php artisan schedule:list` showed the 15-minute entry.
+- PostgreSQL, live Redis and the full backend CI gate were not run in the delegate sandbox. The CI gate also runs
+  the OpenAPI export, which this run leaves to the lead.
+
 ### Part A, step 1
 
 | Assumed in this spec | Name or contract in the working copy |

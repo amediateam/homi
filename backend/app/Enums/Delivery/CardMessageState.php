@@ -7,4 +7,8 @@ enum CardMessageState: string
 {
     case Sent = 'sent';
     case Failed = 'failed';
+    case EditedWithdrawn = 'edited_withdrawn';
+    case EditedTakedown = 'edited_takedown';
+    case EditFailed = 'edit_failed';
+    case WithdrawPending = 'withdraw_pending';
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Delivery;
 
 use App\Enums\Delivery\OutboxKind;
+use App\Models\BotDigestSnapshot;
 use App\Services\Sources\Data\ListingSummary;
 use App\Telegram\DeepLinks\MiniAppUrl;
 use App\Telegram\Keyboards\NumberGridKeyboard;
@@ -11,13 +12,14 @@ use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\StarterListRenderer;
 use Illuminate\Support\Facades\Config;
 
+/** @phpstan-import-type DigestBody from BotDigestSnapshot */
 final class DigestComposer
 {
     /**
      * @param  list<OutboxItem>  $items
      * @param  array<int, ListingSummary>  $previews  By requested number. A merged lookup is left out.
      * @param  array<string, string>  $radarTitles
-     * @return array{text: string, keyboard: array{inline_keyboard: list<list<array<string, mixed>>>}, listed: list<OutboxItem>}|null
+     * @return array{text: string, keyboard: array{inline_keyboard: list<list<array<string, mixed>>>}, listed: list<OutboxItem>, body: DigestBody}|null
      */
     public function compose(array $items, array $previews, array $radarTitles, string $locale, bool $demo): ?array
     {
@@ -41,7 +43,8 @@ final class DigestComposer
 
         do {
             $hidden = count($rows) - $cap;
-            ['text' => $text, 'listed' => $listed] = $this->render(array_slice($rows, 0, $cap), $previews, $grouped ? $radarTitles : [], $locale, $morning, $demo, $hidden);
+            ['body' => $body, 'listed' => $listed] = $this->render(array_slice($rows, 0, $cap), $previews, $grouped ? $radarTitles : [], $locale, $morning, $demo, $hidden);
+            ['text' => $text] = self::renderSnapshot($body, $locale, []);
             $cap--;
             $fits = Html::length($text) < Html::TEXT_LIMIT && mb_strlen($text) < Html::TEXT_LIMIT;
         } while (! $fits && $cap > 0);
@@ -62,7 +65,20 @@ final class DigestComposer
             }
         }
 
-        return ['text' => $text, 'keyboard' => $keyboard->toArray(), 'listed' => $listed];
+        $markup = $keyboard->toArray();
+        $index = 0;
+
+        foreach ($markup['inline_keyboard'] as $buttons) {
+            $tagged = [];
+
+            foreach ($buttons as $button) {
+                $tagged[] = ['number' => isset($button['callback_data']) ? $numbers[$index++] : null, 'button' => $button];
+            }
+
+            $body['keyboard'][] = $tagged;
+        }
+
+        return ['text' => $text, 'keyboard' => $markup, 'listed' => $listed, 'body' => $body];
     }
 
     /** @param array<int, ListingSummary> $previews */
@@ -78,7 +94,7 @@ final class DigestComposer
      * @param  list<OutboxItem>  $rows
      * @param  array<int, ListingSummary>  $previews
      * @param  array<string, string>  $radarTitles
-     * @return array{text: string, listed: list<OutboxItem>}
+     * @return array{body: DigestBody, listed: list<OutboxItem>}
      */
     private function render(array $rows, array $previews, array $radarTitles, string $locale, bool $morning, bool $demo, int $hidden): array
     {
@@ -88,27 +104,91 @@ final class DigestComposer
             $groups[$item->radarId ?? ''][] = $item;
         }
 
-        $text = [BotText::get($morning ? 'digest.header_morning' : 'digest.header', ['n' => count($rows) + $hidden], $locale)];
-        $index = 1;
+        $header = BotText::get($morning ? 'digest.header_morning' : 'digest.header', ['n' => count($rows) + $hidden], $locale);
 
         if ($demo) {
-            array_unshift($text, BotText::get('card.demo_marker', [], $locale));
+            $header = BotText::get('card.demo_marker', [], $locale)."\n".$header;
         }
+
+        $headings = [];
+        $shown = [];
 
         foreach ($groups as $radarId => $group) {
             if (isset($radarTitles[$radarId])) {
-                $text[] = Html::bold(mb_substr($radarTitles[$radarId], 0, 80))->toHtml();
+                $headings[count($shown)] = Html::bold(mb_substr($radarTitles[$radarId], 0, 80))->toHtml();
             }
 
             foreach ($group as $item) {
-                $text[] = StarterListRenderer::row($previews[$item->listing->number], $index++, $locale, 'digest');
+                $number = $item->listing->number;
+                $shown[] = ['number' => $number, 'html' => StarterListRenderer::row($previews[$number], count($shown) + 1, $locale, 'digest')];
             }
         }
 
-        if ($hidden > 0) {
-            $text[] = BotText::get('digest.more', ['n' => $hidden], $locale);
+        $footer = $hidden > 0 ? BotText::get('digest.more', ['n' => $hidden], $locale) : null;
+
+        return [
+            'body' => ['header' => $header, 'rows' => $shown, 'headings' => $headings, 'footer' => $footer, 'keyboard' => []],
+            'listed' => array_merge(...array_values($groups)),
+        ];
+    }
+
+    /**
+     * @param  DigestBody  $body
+     * @param  array<int, true>  $withdrawn
+     * @return array{text: string, keyboard: array{inline_keyboard: list<list<array<string, mixed>>>}}
+     */
+    public static function renderSnapshot(#[\SensitiveParameter] array $body, string $locale, array $withdrawn): array
+    {
+        $lines = [$body['header']];
+        $activeRows = [];
+
+        foreach ($body['rows'] as $index => $row) {
+            if (isset($body['headings'][$index])) {
+                $lines[] = $body['headings'][$index];
+            }
+
+            if (isset($withdrawn[$row['number']])) {
+                $lines[] = ($index + 1).'. '.BotText::get('digest.row_withdrawn', [], $locale);
+            } else {
+                $activeRows[] = count($lines);
+                $lines[] = $row['html'];
+            }
         }
 
-        return ['text' => implode("\n", $text), 'listed' => array_merge(...array_values($groups))];
+        if ($body['footer'] !== null) {
+            $lines[] = $body['footer'];
+        }
+
+        $keyboard = [];
+
+        foreach ($body['keyboard'] as $row) {
+            $buttons = [];
+
+            foreach ($row as $entry) {
+                if ($entry['number'] === null || ! isset($withdrawn[$entry['number']])) {
+                    $buttons[] = $entry['button'];
+                }
+            }
+
+            if ($buttons !== []) {
+                $keyboard[] = $buttons;
+            }
+        }
+
+        if ($withdrawn !== []) {
+            $excess = Html::length(implode("\n", $lines)) - Html::TEXT_LIMIT;
+
+            foreach (array_reverse($activeRows) as $position) {
+                if ($excess <= 0) {
+                    break;
+                }
+
+                $length = Html::length($lines[$position]);
+                $lines[$position] = Html::truncate($lines[$position], max(5, $length - $excess));
+                $excess -= $length - Html::length($lines[$position]);
+            }
+        }
+
+        return ['text' => implode("\n", $lines), 'keyboard' => ['inline_keyboard' => $keyboard]];
     }
 }

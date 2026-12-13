@@ -55,6 +55,8 @@ final readonly class TranslationService
      */
     public function translate(User $user, int $number, SourceContext $context): ListingTranslation
     {
+        TakedownListingSource::requireVisible($number);
+
         if ($context->locale === 'ru') {
             throw new TranslationNotNeeded;
         }

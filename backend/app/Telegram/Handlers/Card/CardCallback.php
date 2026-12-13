@@ -2,6 +2,8 @@
 
 namespace App\Telegram\Handlers\Card;
 
+use App\Enums\Delivery\CardMessageState;
+use App\Models\BotListingMessage;
 use App\Services\Delivery\CardSender;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Callbacks\CallbackPayload;
@@ -11,6 +13,7 @@ use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Rendering\ListingCardDataFactory;
+use App\Telegram\Replies\EditKeyboard;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
@@ -94,7 +97,19 @@ final readonly class CardCallback implements CallbackHandler
 
     public function handle(BotContext $ctx, CallbackPayload $payload): array
     {
-        $lookup = $this->cards->for($ctx->user, (int) CallbackCodec::fromBase36($payload->args[0]), $ctx->locale);
+        $number = (int) CallbackCodec::fromBase36($payload->args[0]);
+
+        if ($ctx->messageId !== null && BotListingMessage::query()
+            ->where('user_id', $ctx->user->id)
+            ->where('chat_id', $ctx->chatId)
+            ->where('message_id', $ctx->messageId)
+            ->where('listing_number', $number)
+            ->whereIn('state', [CardMessageState::EditFailed, CardMessageState::EditedWithdrawn, CardMessageState::EditedTakedown])
+            ->exists()) {
+            return [new Toast(BotText::plain('card.withdrawn_toast', [], $ctx->locale)), new EditKeyboard(null)];
+        }
+
+        $lookup = $this->cards->for($ctx->user, $number, $ctx->locale);
 
         if ($lookup->isNotFound()) {
             return StaleCallbackHandler::replies($ctx->locale, removeKeyboard: false);
@@ -107,7 +122,7 @@ final readonly class CardCallback implements CallbackHandler
         $card = $lookup->card;
         $op = $payload->args[1];
 
-        if (self::redraws($op, $card) && ! $this->copies->allows($ctx, $card->number, (int) CallbackCodec::fromBase36($payload->args[0]))) {
+        if (self::redraws($op, $card) && ! $this->copies->allows($ctx, $card->number, $number)) {
             return [new Toast(BotText::plain('card.daily_limit', [], $ctx->locale))];
         }
 

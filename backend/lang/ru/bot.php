@@ -399,7 +399,8 @@ return [
             'undone' => 'Вернул объявление',
         ],
         // spec — Q-BOT-031
-        'withdrawn' => 'Объявление снято',
+        'withdrawn' => '🚫 Объявление снято',
+        'withdrawn_toast' => 'Объявление снято — кнопки больше не работают',
         'fav' => [
             'added' => 'Добавил в избранное ⭐ — список: /fav',
             'removed' => 'Убрал из избранного',
@@ -681,6 +682,7 @@ return [
         // spec — Q-BOT-003
         'header' => '📬 Подборка: :n',
         // spec — Q-BOT-003
+        'row_withdrawn' => '🚫 снято',
         'header_morning' => '📬 Утренняя подборка: :n — всё, что появилось за ночь',
         // spec — Q-BOT-003
         'row' => ':i. :title · :channel · :time',

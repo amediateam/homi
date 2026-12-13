@@ -393,7 +393,8 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
             'undone' => 'Listing is back',
         ],
         // spec — Q-BOT-031
-        'withdrawn' => 'Listing withdrawn',
+        'withdrawn' => '🚫 Listing withdrawn',
+        'withdrawn_toast' => 'Listing withdrawn — the buttons no longer work',
         'fav' => [
             'added' => 'Added to favorites ⭐ — list: /fav',
             'removed' => 'Removed from favorites',
@@ -659,6 +660,7 @@ You can delete everything about yourself with the button below: from the databas
         // spec — Q-BOT-003
         'header' => '📬 Digest: :n',
         // spec — Q-BOT-003
+        'row_withdrawn' => '🚫 withdrawn',
         'header_morning' => '📬 Morning digest: :n — everything that appeared overnight',
         // spec — Q-BOT-003
         'row' => ':i. :title · :channel · :time',

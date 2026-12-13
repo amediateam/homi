@@ -154,7 +154,7 @@ final readonly class ListingCardData
     }
 
     /** The title before its first comma (`2-комн. квартира, 54 м²` → `2-комн. квартира`), the way the audit's card shows it. */
-    private static function shortTitle(string $title): string
+    public static function shortTitle(string $title): string
     {
         $short = trim(explode(',', $title, 2)[0]);
 

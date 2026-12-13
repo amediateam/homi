@@ -394,7 +394,8 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
             'undone' => 'Eʼlonni qaytardim',
         ],
         // spec — Q-BOT-031
-        'withdrawn' => 'Eʼlon olib tashlandi',
+        'withdrawn' => '🚫 Eʼlon olib tashlandi',
+        'withdrawn_toast' => 'Eʼlon olib tashlandi — tugmalar endi ishlamaydi',
         'fav' => [
             'added' => 'Saralanganlarga qoʻshdim ⭐ — roʻyxat: /fav',
             'removed' => 'Saralanganlardan olib tashladim',
@@ -660,6 +661,7 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
         // spec — Q-BOT-003
         'header' => '📬 Toʻplam: :n',
         // spec — Q-BOT-003
+        'row_withdrawn' => '🚫 olib tashlandi',
         'header_morning' => '📬 Ertalabki toʻplam: :n — tunda chiqqanlarning hammasi',
         // spec — Q-BOT-003
         'row' => ':i. :title · :channel · :time',

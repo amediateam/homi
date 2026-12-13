@@ -9,6 +9,7 @@ use App\Exceptions\Sources\SourceNotFound;
 use App\Models\OwnerListing;
 use App\Models\OwnerSeekerBlock;
 use App\Models\User;
+use App\Services\Listings\TakedownListingSource;
 use App\Services\Sources\Data\ListingContact;
 use Illuminate\Support\Facades\Config;
 
@@ -52,6 +53,7 @@ final readonly class NativeContact
     /** The listing whose number may be given; else `ContactUnavailable`, or `SourceNotFound` for an unknown number. */
     public function find(int $number): OwnerListing
     {
+        TakedownListingSource::requireVisible($number);
         $listing = OwnerListing::query()->where('number', $number)->first() ?? throw new SourceNotFound;
 
         if (! Config::boolean('owner.public') || ! $listing->listed() || ! $listing->hasPhone()) {

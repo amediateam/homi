@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Radar;
 
 use App\Enums\Delivery\CardMessageState;
+use App\Models\BotDigestSnapshot;
 use App\Models\BotListingMessage;
 use App\Models\RadarDelivery;
 use App\Models\RadarOutboxItem;
@@ -60,6 +61,7 @@ class PruneRadars extends Command
             $kept->whereNotNull('chat_id')->orWhereNotNull('message_id');
         })->update(['chat_id' => null, 'message_id' => null]);
 
+        BotDigestSnapshot::query()->where('created_at', '<', $before)->delete();
         BotListingMessage::query()->where('sent_at', '<', $before)->where(function (Builder $kept): void {
             $kept->whereNotNull('chat_id')->orWhereNotNull('message_id');
         })->update(['chat_id' => null, 'message_id' => null]);
