@@ -854,6 +854,32 @@ Run 1 verification used SQLite in memory, an array cache and fake Telegram calls
 - PostgreSQL, live Redis and the full backend CI gate were not run in the delegate sandbox. The CI gate also runs
   the OpenAPI export, which this run leaves to the lead.
 
+### Part B, run 3
+
+- B1 supersedes the saved-style wording in Scope and API-036. The sample uses the classic renderer even when the
+  user saved `rich`. B12 reads page one through `source.listings.card` using the saved city and the default
+  long-term apartment filters, with the user's feed exclusions. It prefers the first photo among the first 20
+  listings, then falls back to the first listing. A missing city or empty page answers `sent: false`.
+- `CardSampleSender` calls `CardSender` synchronously with at most one reservation and one Bot API attempt. A pause,
+  a pacing refusal, an unreachable chat or an ambiguous result answers `sent: false`. A confirmed send writes a
+  `bot_listing_messages` copy with origin `sample`. The per-user `v1-card-sample` windows are one attempt per 30
+  seconds and ten per day. Excess requests answer `429 rate_limited`.
+- B12 keeps the stub body and its scenarios. The earlier contract test relied on the controller to serve stubs
+  with stub mode off. It now enables `sources.native_stubs` and advances 30 seconds between the two scenario
+  requests. Its assertions are unchanged. The stub registry test now includes the route.
+- The former 503 for disabled stubs is gone. Actual feed-source errors and the reserved stub scenario still answer
+  `503 source_unavailable`. The committed OpenAPI documents that 503. The controller's native actor check exposed
+  the existing runtime 403 to Scramble inference, so the operation explicitly keeps its documented response set.
+- The focused `php artisan test --compact` run passed 198 tests with 1,213 assertions. The broader API, source,
+  sender, OpenAPI and Telegram architecture run passed 1,356 tests with 7,706 assertions using SQLite, an array cache,
+  a throwaway application key and fake Telegram calls. Serial `vendor/bin/phpstan analyse --memory-limit=2G --debug`
+  passed with zero errors after the parallel runner failed to bind its local socket.
+- `APP_NAME=HOMI php artisan openapi:check` failed because `openapi:check` is a Composer script. `scramble:export`
+  to a temporary file using migrated SQLite reported 19 warnings, and `cmp` matched the committed OpenAPI byte for
+  byte. `git diff --stat` and Pint dirty mode were blocked by the unresolved worktree gitfile. Explicit-file Pint
+  passed. PostgreSQL, Redis and `make ci-backend` were not run in the sandbox. The full gate also needs backend JS
+  dependencies and working Git metadata.
+
 ### Part A, step 1
 
 | Assumed in this spec | Name or contract in the working copy |

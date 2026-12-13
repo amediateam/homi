@@ -212,6 +212,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('v1-reports', fn (Request $request): Limit => Limit::perDay(RateLimits::value('reports.per_day'))->by($this->actorKey($request)));
         // The bot counts its radar writes into the same bucket (`RadarWriteLimit`, WP-55): keep the name and the key.
         RateLimiter::for('v1-radars', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('radars.per_minute'))->by($this->actorKey($request)));
+        RateLimiter::for('v1-card-sample', fn (Request $request): array => [
+            Limit::perSecond(RateLimits::value('card_sample.per_30_seconds'), 30)->by($this->actorKey($request).'|short'),
+            Limit::perDay(RateLimits::value('card_sample.per_day'))->by($this->actorKey($request).'|daily'),
+        ]);
         RateLimiter::for('v1-media', fn (Request $request): Limit => Limit::perMinute(RateLimits::value('media.per_minute'))->by($this->actorKey($request)));
 
         // Analytics events beyond the limit are dropped, not refused (KV-BE-010, API-034): the client never retries them.

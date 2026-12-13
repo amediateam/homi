@@ -28,6 +28,7 @@ use App\Http\Requests\Api\V1\Radars\UpdateRadarRequest;
 use App\Http\Requests\Api\V1\StoreEventRequest;
 use App\Http\Requests\Api\V1\UpdateSettingsRequest;
 use App\Http\Resources\Api\V1\BlockedAuthorResultResource;
+use App\Http\Resources\Api\V1\CardSampleResource;
 use App\Http\Resources\Api\V1\ContactResource;
 use App\Http\Resources\Api\V1\FavoriteStateResource;
 use App\Http\Resources\Api\V1\HiddenOverviewResource;
@@ -135,6 +136,7 @@ final readonly class NativeStubs
         'api.v1.me.show' => 'me',
         'api.v1.settings.show' => 'settings',
         'api.v1.settings.update' => 'updateSettings',
+        'api.v1.settings.card-sample' => 'cardSample',
         'api.v1.listings.contact' => 'contact',
         'api.v1.listings.translation' => 'translation',
         'api.v1.listings.share' => 'share',
@@ -237,6 +239,14 @@ final readonly class NativeStubs
         $settings = array_replace($stubs->fixture('settings/default', $request, self::SETTINGS_SCENARIOS), $request->validated());
 
         return $this->sourced(new SettingsResource($settings));
+    }
+
+    /** `POST /settings/card-sample` on stubs (API-036): the sample is simulated, including `card_sample_unsent`. */
+    public function cardSample(Request $request, StubResponder $stubs): JsonResponse
+    {
+        $context = $stubs->check($request);
+
+        return $this->sourced(new CardSampleResource($context->scenario !== 'card_sample_unsent'), SourceDriver::Stub);
     }
 
     /**

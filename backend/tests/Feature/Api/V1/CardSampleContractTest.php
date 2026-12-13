@@ -5,6 +5,8 @@ use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\JsonShape;
 
+beforeEach(fn () => config(['sources.native_stubs' => true]));
+
 /** `POST /api/v1/settings/card-sample` on stubs (intake of legacy `index-BnFvC-Ft.js`, API-036): nothing is sent. */
 function actAsCardSampleUser(array $abilities = ['app:read', 'app:write']): void
 {
@@ -46,6 +48,8 @@ it('answers the reserved and the access scenarios', function (): void {
     $this->postJson('/api/v1/settings/card-sample', [], ['X-Stub-Scenario' => 'source_unavailable'])
         ->assertServiceUnavailable()
         ->assertJsonPath('code', 'source_unavailable');
+
+    $this->travel(30)->seconds();
     $this->postJson('/api/v1/settings/card-sample', [], ['X-Stub-Scenario' => 'access_blocked'])
         ->assertForbidden()
         ->assertJsonPath('reason', AccessReason::Blocked->value);
