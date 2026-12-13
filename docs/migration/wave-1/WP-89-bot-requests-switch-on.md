@@ -309,6 +309,76 @@ Tests of earlier packages the fix round may change: `ErasureServiceTest` and `Re
 tests of `requests:prune-texts` (P5), `tests/Support/Bot/Conversation.php` (P14, back to strict), and the catalogue
 fixtures.
 
+## Part A second fix round decided by the lead (2026-12-13)
+
+A `security-reviewer` read the fix round (`0dc285f2..225563bf`). It found no High finding, two Medium findings and
+three Low findings, all about the seeker's text in the owner's chat. The lead confirmed both Medium findings in the
+code:
+
+- `OwnerRetention::purge` deletes the requests at 04:45, before `requests:prune-texts` runs at 05:10.
+- The erasure registry deletes `bot_notices` by `user_id` before `ContactRequestEraser` runs.
+
+These decisions override P5 and P6 where they differ. The migration `bot_notices` is new in this PR and not
+deployed, so it is edited in place.
+
+- **P17. One redactor for every path that removes a seeker's text.**
+  - **The service.** `App\Services\Notices\OwnerNoticeRedactor::forRequests(list<string> $requestIds,
+    RedactionCause $cause)` runs inside the caller's transaction. Each owner's `request_new` row of those requests
+    that is `sent`, or `erasing` already, is set to `erasing`. It records the cause as `erased` or `pruned` in a new
+    nullable column `redaction_cause`, and sets `redaction_started_at` if it was null. `EraseBotNotice` is dispatched
+    after commit.
+  - **Wording.** `EraseBotNotice` renders `requests.owner.texts_pruned` for `pruned` and the erasure text for
+    `erased`. It reads the cause from the row, not from the request, which may already be gone.
+  - **Callers:**
+    - `SeekerNoticeEraser`, with `erased`;
+    - `PruneRequestTexts`, with `pruned`, in place of `FollowOwnerAnswer::refreshOwners` for the redaction;
+    - `OwnerRetention::purge`, with `pruned`, before it deletes the listing's requests;
+    - the owner's own erasure, with `erased`: every request where he is the owner, before the registry deletes
+      anything (see P18);
+    - every other code path that deletes `ContactRequest` rows. Find them with
+      `rg -n "ContactRequest::query\(\)" backend/app` and through the `owner_listings` cascade.
+  - **Schedule.** `requests:prune-texts` moves to run before `owner:purge`, at 04:30.
+  - **Tests:**
+    - a purge on day 90 leaves an `erasing` row with cause `pruned`, and the edit then renders `texts_pruned`;
+    - a guard test fails when a `ContactRequest` delete in `app/` is not preceded by the redactor. A reflection or
+      grep test over `app/` is enough.
+- **P18. A tombstone outlives both users.**
+  - **Migration.** `bot_notices.user_id` becomes nullable with `nullOnDelete()` in place of `cascadeOnDelete()`.
+  - **Registry.** The `bot_notices` entry of `config/erasure.php` becomes a custom eraser. It first runs P17 over the
+    user's requests as owner, then deletes that user's rows except `erasing` ones, and counts them in the receipt.
+    The order puts it before `contact_requests`, as now.
+  - **Erasing rows.** They keep `chat_id` and `message_id`; their `user_id` becomes null when the user is deleted.
+  - **The job.** `EraseBotNotice` works from the row alone: `chat_id`, `message_id` and cause. It uses the user's
+    locale when the user exists, else `config('app.locale')`. It never returns early because the user is missing.
+  - **Sending into an erasure.** `SendBotNotice`'s send record handles a request that disappeared during the send,
+    or a user deleted during the send: the new message is recorded as `erasing` with cause `erased`, not dropped.
+  - **Tests:**
+    - the seeker erases, then the owner erases, then the queue runs: the edit still happens;
+    - the owner erases first: every seeker's text in his chat is redacted;
+    - a send lands during the owner's erasure: the new message is redacted.
+- **P19. A pruned text is re-checked until the edit lands.**
+  - **New column.** `redacted_at` (nullable timestamp).
+  - **When it is set.** `EraseBotNotice` sets it and deletes the row once the edit succeeded, or Telegram answers
+    «message is not modified», «message can't be edited» or «message to edit not found». An `erasing` row is deleted
+    then; a row redacted otherwise is deleted the same way, so in practice only `erasing` rows exist until the end.
+  - **Retention.** `BotNotice::prunable()` never deletes a `request_new` row with `redaction_started_at` set and
+    `redacted_at` null, except by P20's give-up rule.
+- **P20. The sweep is bounded.**
+  - **When it runs.** `notices:sweep-erasing` stays daily at 05:20.
+  - **Re-dispatch.** It re-dispatches every `erasing` row whose `redaction_started_at` is more than an hour old.
+  - **Give-up.** A row whose `redaction_started_at` is more than 30 days old is deleted. The deletions are logged as
+    one line `bot.notice.redaction_gave_up` with a count and no ids, and counted in a metric.
+  - **Runbook.** The runbook says so: a chat that blocked the bot cannot be edited, and the 30 days bound how long
+    the chat id is kept.
+  - **Test.** A row 31 days old is deleted with the log line.
+- **P21. The stranger test proves its check.** The test 'discloses nothing to another user who presses a seeker's
+  given button' must:
+  - use the seeker's real notice `message_id`;
+  - assert that the answer is the stale-button text, not `card.phone_unavailable`;
+  - assert that `ContactService::disclose` is never called (a spy or a mock that fails on call).
+
+  The lead's mutation of `CardCallback` without the `seeker_id` filter must then fail it.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
