@@ -10,7 +10,8 @@ use App\Services\Privacy\Contracts\CustomEraser;
 
 /**
  * The contact requests of the user (WP-85): those he sent as a seeker and those on his owner listings, with the
- * seekers' names and messages they hold; before `owner_listings` and `users`, whose foreign keys would cascade as well.
+ * seekers' names and messages they hold. SeekerNoticeEraser runs inside this eraser before request deletion.
+ * This runs before `owner_listings` and `users`, whose foreign keys would cascade as well.
  */
 final readonly class ContactRequestEraser implements CustomEraser
 {

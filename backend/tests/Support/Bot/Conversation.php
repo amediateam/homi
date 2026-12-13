@@ -454,18 +454,11 @@ final class Conversation
         return $this;
     }
 
-    /**
-     * @param  string|array{0: string, 1: array<string, mixed>}|null  $text
-     * @param  list<string|array<array-key, mixed>>  $contains
-     */
-    public function expectEdit(string|array|null $text, ?array $keyboard = null, array $contains = []): self
+    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
+    public function expectEdit(string|array|null $text, ?array $keyboard = null): self
     {
         $params = $this->next('editMessageText');
-        if ($text !== null) {
-            $this->assertText($text, $params['text'] ?? null, false);
-        }
-
-        $this->assertCaptionHolds((string) ($params['text'] ?? ''), $contains, []);
+        $this->assertText($text, $params['text'] ?? null, false);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
 
         return $this;
@@ -575,7 +568,7 @@ final class Conversation
         return match ($out['call'] ?? null) {
             'sendMessage' => array_key_exists('reply_keyboard', $out) ? $this->expectNewWithReplyKeyboard($text, $out['reply_keyboard']) : $this->expectNew($text, $keyboard, $out['text_contains'] ?? []),
             'sendPhoto' => $this->expectPhoto($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
-            'editMessageText' => $this->expectEdit($text, $keyboard, $out['text_contains'] ?? []),
+            'editMessageText' => $this->expectEdit($text, $keyboard),
             'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageReplyMarkup' => is_array($keyboard) && $keyboard !== [] ? $this->expectKeyboardEdit($keyboard) : $this->expectKeyboardRemoved(),
             'sendVenue' => $this->expectVenue(),

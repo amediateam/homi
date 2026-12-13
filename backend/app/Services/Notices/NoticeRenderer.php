@@ -88,12 +88,20 @@ final readonly class NoticeRenderer
         return $request->answered_at === null ? null : (string) $request->answered_at->timestamp;
     }
 
+    public static function sentGiveToRefresh(ContactRequest $request): ?BotNotice
+    {
+        $sent = BotNotice::query()->where('kind', NoticeKind::RequestGiven)->where('subject', $request->id)
+            ->where('user_id', $request->seeker_id)->where('status', 'sent')->orderByDesc('occasion')->get();
+
+        return $sent->firstWhere('occasion', self::givenOccasion($request)) ?? ($sent->count() >= 3 ? $sent->first() : null);
+    }
+
     public function needsFollow(BotNotice $notice): bool
     {
         $request = ContactRequest::query()->find($notice->subject);
 
         return $request !== null && match ($notice->kind) {
-            NoticeKind::RequestNew => $request->status !== Status::Pending,
+            NoticeKind::RequestNew => $request->status !== Status::Pending || $request->texts_erased_at !== null,
             NoticeKind::RequestGiven => ! self::isCurrentGive($notice, $request),
             default => false,
         };
@@ -109,17 +117,27 @@ final readonly class NoticeRenderer
 
         $locale = BotLocale::for($user, null);
 
-        return match (true) {
-            $notice->kind === NoticeKind::RequestNew && $request->owner_id === $user->id => $this->messages->owner($request, $request->ownerListing, $locale, $this->settings->get($user)->currency->value),
-            $notice->kind === NoticeKind::RequestGiven && $request->seeker_id === $user->id && ! self::isCurrentGive($notice, $request) => RequestMessageRenderer::payload(BotText::get('requests.seeker.given_undone', [], $locale)),
-            default => null,
-        };
+        if ($notice->kind === NoticeKind::RequestNew && $request->owner_id === $user->id) {
+            return $this->messages->owner($request, $request->ownerListing, $locale, $this->settings->get($user)->currency->value);
+        }
+
+        if ($notice->kind !== NoticeKind::RequestGiven || $request->seeker_id !== $user->id) {
+            return null;
+        }
+
+        if (! self::isCurrentGive($notice, $request)) {
+            return RequestMessageRenderer::payload(BotText::get('requests.seeker.given_undone', [], $locale));
+        }
+
+        return $request->status === Status::Given
+            ? $this->seeker(NoticeKind::RequestGiven, $request, new SourceContext($locale, $this->settings->get($user)->currency->value, $user, noWait: true))
+            : null;
     }
 
     private static function isCurrentGive(BotNotice $notice, ContactRequest $request): bool
     {
         return ($request->status === Status::Given || $request->reason === ContactRequest::REASON_LATE)
-            && self::givenOccasion($request) === $notice->occasion;
+            && self::sentGiveToRefresh($request)?->id === $notice->id;
     }
 
     /** @return array<string, mixed> */
@@ -132,7 +150,7 @@ final readonly class NoticeRenderer
 
         if ($kind === NoticeKind::RequestGiven) {
             $keyboard = InlineKeyboard::make()
-                ->callback(BotText::plain('card.show_phone', [], $locale), CallbackCodec::encode('cd', CallbackCodec::toBase36($number), 'ct'))
+                ->callback(BotText::plain('card.show_phone', [], $locale), CallbackCodec::encode('cd', CallbackCodec::toBase36($number), 'ct', $request->id))
                 ->row();
             self::webApp('requests.open_listing', MiniAppUrl::listing($number), $locale, $keyboard);
 

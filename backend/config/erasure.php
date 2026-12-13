@@ -23,8 +23,7 @@ use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 |   `delete` (rows where `column` is the user id), `recount` (`listing_votes` through `VoteService::forgetVoter()`, so a
 |   mark that loses its majority goes), `tokens` (Sanctum tokens of the user's morph type), `references` (media
 |   references of the user, reference-counted: a file no one else holds goes with its objects, WP-00), `custom` (the
-|   `callback` class, a `Contracts\CustomEraser`) and `last` (the `users` row itself). Set `report_empty` to false to
-|   omit an empty count from the receipt. The order is the lock order of
+|   `callback` class, a `Contracts\CustomEraser`) and `last` (the `users` row itself). The order is the lock order of
 |   `erase()` after its first two locks (the user's outbox rows, then the user): `radar_outbox` first, as the radar
 |   claim locks an outbox row before anything of the user. `radar_hide_rules` go with their radar (foreign key,
 |   cascade). A table without a foreign key to `users` (`user_action_log`, `personal_access_tokens`,
@@ -79,7 +78,8 @@ return [
         'media_file_references' => ['strategy' => 'references'],
         'telegram_updates' => ['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class],
         'owner_waitlist' => ['strategy' => 'delete', 'column' => 'user_id'],
-        'bot_notices' => ['strategy' => 'delete', 'column' => 'user_id', 'report_empty' => false],
+        'bot_notices' => ['strategy' => 'delete', 'column' => 'user_id'],
+        // ContactRequestEraser runs SeekerNoticeEraser before deleting contact requests.
         'contact_requests' => ['strategy' => 'custom', 'callback' => ContactRequestEraser::class],
         'owner_seeker_blocks' => ['strategy' => 'custom', 'callback' => OwnerSeekerBlockEraser::class],
         'request_blocks' => ['strategy' => 'delete', 'column' => 'user_id'],

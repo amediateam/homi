@@ -725,6 +725,7 @@ You can delete everything about yourself with the button below: from the databas
             'expired' => 'No answer',
             'cancelled' => 'Flat rented',
             'erased' => 'Request removed at the user’s request',
+            'texts_pruned' => 'The name and message were removed when the retention period ended.',
         ],
         'seeker' => [
             'given' => '✅ The owner is ready to talk: :title. Use the button below for the number.',

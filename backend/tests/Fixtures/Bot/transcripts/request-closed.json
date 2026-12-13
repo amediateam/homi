@@ -60,7 +60,14 @@
                 {
                     "call": "editMessageText",
                     "keyboard": [["bot.requests.action.undo"]],
-                    "text_contains": ["bot.requests.owner.given"]
+                    "text": {
+                        "parts": [
+                            "📩 Отклик на квартиру 2-комн. квартира, 54,5 м² · Чиланзар · $450",
+                            "Имя в Telegram: Dilnoza · пара · 2 чел. · въезд: next week",
+                            "«We would like to see the flat.»",
+                            "bot.requests.owner.given"
+                        ]
+                    }
                 }
             ]
         },
@@ -90,7 +97,14 @@
                 {
                     "call": "editMessageText",
                     "keyboard": [["bot.requests.action.late"]],
-                    "text_contains": ["bot.requests.owner.given"]
+                    "text": {
+                        "parts": [
+                            "📩 Отклик на квартиру 2-комн. квартира, 54,5 м² · Чиланзар · $450",
+                            "Имя в Telegram: Dilnoza · пара · 2 чел. · въезд: next week",
+                            "«We would like to see the flat.»",
+                            "bot.requests.owner.given"
+                        ]
+                    }
                 }
             ]
         }

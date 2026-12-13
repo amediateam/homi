@@ -52,6 +52,7 @@ it('deletes the requests a seeker sent with their names and messages, and keeps 
     expect(ContactRequest::query()->count())->toBe(1)
         ->and($kept->fresh()?->seeker_first_name)->toBe('Keptbystander')
         ->and($receipt->tables['contact_requests'])->toBe(2)
+        ->and($receipt->tables['bot_notices'])->toBe(0)
         ->and(DatabaseScan::find(['Zebrafish']))->toBe([])
         ->and(DatabaseScan::find([(string) $seeker->telegram_user_id, $seeker->analytics_distinct_id]))->toBe([])
         ->and(OwnerListing::query()->count())->toBe(2);
@@ -77,7 +78,7 @@ it('deletes the requests on the listings of an erased owner, his blocks both way
         ->and(OwnerSeekerBlock::query()->count())->toBe(1)
         ->and(OwnerSeekerBlock::query()->sole()->seeker_id)->toBe($seeker->id)
         ->and(RequestBlock::query()->count())->toBe(0)
-        ->and($receipt->tables)->toMatchArray(['contact_requests' => 2, 'owner_seeker_blocks' => 2, 'request_blocks' => 1])
+        ->and($receipt->tables)->toMatchArray(['bot_notices' => 0, 'contact_requests' => 2, 'owner_seeker_blocks' => 2, 'request_blocks' => 1])
         ->and(DatabaseScan::find(['Walrus']))->toBe([])
         ->and(User::query()->whereKey([$seeker->id, $other->id])->count())->toBe(2)
         ->and(OwnerListing::query()->whereKey($mine->id)->exists())->toBeFalse();

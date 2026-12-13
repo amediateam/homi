@@ -28,10 +28,8 @@ final class EditBotNotice implements PacedTelegramJob, ShouldQueue
     /** @return list<WithoutOverlapping|PaceTelegramSends> */
     public function middleware(): array
     {
-        $messageId = BotNotice::query()->find($this->noticeId, ['message_id'])?->message_id;
-
         return [
-            EraseBotNotice::lock($this->userId, $messageId ?? 0),
+            EraseBotNotice::lock($this->noticeId),
             new PaceTelegramSends($this->userId, repeatableEdit: true),
         ];
     }

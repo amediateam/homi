@@ -16,11 +16,12 @@ final class SeekerNoticeEraser
         $requests = ContactRequest::query()->where('seeker_id', $seeker->id)->orderBy('id')->lockForUpdate()->pluck('id');
 
         foreach ($requests->chunk(500) as $ids) {
-            $query = BotNotice::query()->where('kind', NoticeKind::RequestNew)->whereIn('subject', $ids);
-            foreach ((clone $query)->where('status', 'sent')->whereNotNull('message_id')->get() as $notice) {
-                EraseBotNotice::dispatch($notice->user_id, (int) $notice->message_id, $notice->kind)->afterCommit();
+            $notices = BotNotice::query()->where('kind', NoticeKind::RequestNew)->whereIn('subject', $ids)
+                ->where('status', 'sent')->whereNotNull('message_id')->lockForUpdate()->get();
+            foreach ($notices as $notice) {
+                $notice->update(['status' => BotNotice::ERASING]);
+                EraseBotNotice::dispatch($notice->id, $notice->user_id)->afterCommit();
             }
-            $query->delete();
         }
     }
 }

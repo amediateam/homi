@@ -3,7 +3,6 @@
 namespace App\Jobs\Notices;
 
 use App\Enums\NoticeKind;
-use App\Events\Telegram\ChatUnreachable as ChatUnreachableEvent;
 use App\Exceptions\Delivery\SendDeferred;
 use App\Jobs\Middleware\PaceTelegramSends;
 use App\Models\BotNotice;
@@ -12,11 +11,13 @@ use App\Models\User;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
 use App\Services\Identity\SettingsService;
 use App\Services\Notices\NoticeRenderer;
+use App\Services\Owner\PersonalWrites;
 use App\Services\Radar\ChatReachability;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\Exceptions\TooManyRequests;
+use App\Telegram\Client\Exceptions\Unauthorized;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramException;
 use Carbon\CarbonImmutable;
@@ -28,6 +29,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
+use SensitiveParameter;
 use Throwable;
 
 final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProcessing, ShouldQueue
@@ -85,7 +87,7 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
             $subject = $renderer->subject($this->kind, $this->subject);
             $user = User::query()->find($this->userId);
             if ($subject === null || $user === null) {
-                $this->claimed($id)->delete();
+                $this->dropClaim($id);
 
                 return;
             }
@@ -109,15 +111,15 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
                 return;
             }
         } catch (Throwable $failure) {
-            $this->claimed($id)->delete();
+            $this->dropClaim($id);
 
             throw $failure;
         }
 
         try {
             $result = $bot->sendMessage([...$payload, 'chat_id' => $chatId, 'disable_notification' => $silent]);
-        } catch (SendDeferred|TooManyRequests $failure) {
-            $this->claimed($id)->delete();
+        } catch (SendDeferred|TooManyRequests|Unauthorized $failure) {
+            $this->dropClaim($id);
 
             throw $failure;
         } catch (ChatUnreachable $failure) {
@@ -130,12 +132,7 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
             return;
         } catch (TelegramException $failure) {
             if ($failure->configurationMissing) {
-                $this->claimed($id)->delete();
-            } elseif ($failure->errorCode === 403) {
-                $this->finish($id, 'failed', 'blocked');
-                ChatUnreachableEvent::dispatch($this->userId);
-
-                return;
+                $this->dropClaim($id);
             } elseif ($failure->errorCode !== null && $failure->errorCode >= 400 && $failure->errorCode < 500 && $failure->errorCode !== 408) {
                 $this->finish($id, 'failed', 'telegram_refused');
 
@@ -167,22 +164,36 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         $now = now();
 
         // The user's lock prevents a concurrent account erasure from racing the foreign key on insert.
-        $inserted = DB::transaction(function () use ($id, $now): int {
+        $inserted = PersonalWrites::run(fn (): int => DB::transaction(function () use ($id, $now): int {
             if (User::query()->whereKey($this->userId)->sharedLock()->first(['id']) === null) {
                 return 0;
             }
 
-            // Order a give's claim with RequestAnswers allocating its occasion under the request lock.
-            if ($this->kind === NoticeKind::RequestGiven
-                && ContactRequest::query()->whereKey($this->subject)->sharedLock()->first(['id']) === null) {
-                return 0;
+            if ($this->kind === NoticeKind::RequestGiven) {
+                $request = ContactRequest::query()->whereKey($this->subject)->lockForUpdate()->first();
+                if ($request === null || $request->seeker_id !== $this->userId) {
+                    return 0;
+                }
+
+                // Reserve room for in-flight and ambiguous sends as well as confirmed copies.
+                $reserved = BotNotice::query()->where('kind', NoticeKind::RequestGiven)->where('subject', $this->subject)
+                    ->where('user_id', $this->userId)->where('occasion', '!=', $this->occasion)
+                    ->whereIn('status', ['claimed', 'sent', 'unknown'])->count();
+                if ($reserved >= 3) {
+                    $sent = NoticeRenderer::sentGiveToRefresh($request);
+                    if ($sent !== null) {
+                        EditBotNotice::dispatch($sent->id, $sent->user_id)->afterCommit();
+                    }
+
+                    return 0;
+                }
             }
 
             return BotNotice::query()->insertOrIgnore([
                 'id' => $id, 'kind' => $this->kind->value, 'subject' => $this->subject, 'occasion' => $this->occasion,
                 'user_id' => $this->userId, 'status' => 'claimed', 'claimed_at' => $now, 'created_at' => $now, 'updated_at' => $now,
             ]);
-        });
+        }));
 
         if ($inserted === 1) {
             return $id;
@@ -203,26 +214,24 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         return null;
     }
 
-    private function recordSend(string $id, int $chatId, int $messageId, NoticeRenderer $renderer): void
+    private function recordSend(string $id, #[SensitiveParameter] int $chatId, int $messageId, NoticeRenderer $renderer): void
     {
         $target = ['chat_id' => $chatId, 'message_id' => $messageId, 'sent_at' => now()];
-        $sent = $this->kind === NoticeKind::RequestNew
+        $sent = PersonalWrites::run(fn (): bool => $this->kind === NoticeKind::RequestNew
             ? DB::transaction(function () use ($id, $target): bool {
+                if (User::query()->whereKey($this->userId)->sharedLock()->first(['id']) === null) {
+                    return false;
+                }
+
                 if (ContactRequest::query()->whereKey($this->subject)->sharedLock()->first(['id']) === null) {
-                    $this->claimed($id)->delete();
+                    $this->recordErasing($id, $target);
 
                     return false;
                 }
 
                 return $this->finish($id, 'sent', target: $target);
             })
-            : $this->finish($id, 'sent', target: $target);
-
-        if ($this->kind === NoticeKind::RequestNew && ! $sent) {
-            EraseBotNotice::dispatch($this->userId, $messageId, $this->kind)->afterCommit();
-
-            return;
-        }
+            : $this->finish($id, 'sent', target: $target));
 
         if ($sent && in_array($this->kind, [NoticeKind::RequestNew, NoticeKind::RequestGiven], true)) {
             $notice = BotNotice::query()->find($id);
@@ -233,9 +242,29 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
     }
 
     /** @param array<string, mixed> $target */
-    private function finish(string $id, string $status, ?string $reason = null, array $target = []): bool
+    private function recordErasing(string $id, #[SensitiveParameter] array $target): void
     {
-        if ($this->claimed($id)->update(['status' => $status, 'fail_reason' => $reason, ...$target]) !== 1) {
+        $written = BotNotice::query()->whereKey($id)->whereIn('status', ['claimed', 'unknown'])
+            ->update(['status' => BotNotice::ERASING, 'fail_reason' => null, ...$target]);
+
+        // Pruning can have removed the original claim once the subject disappeared.
+        if ($written === 0) {
+            BotNotice::query()->insertOrIgnore([
+                'id' => $id, 'kind' => $this->kind->value, 'subject' => $this->subject, 'occasion' => $this->occasion,
+                'user_id' => $this->userId, 'status' => BotNotice::ERASING, 'created_at' => now(), 'updated_at' => now(), ...$target,
+            ]);
+        }
+
+        EraseBotNotice::dispatch($id, $this->userId)->afterCommit();
+    }
+
+    /** @param array<string, mixed> $target */
+    private function finish(string $id, string $status, ?string $reason = null, #[SensitiveParameter] array $target = []): bool
+    {
+        $statuses = $status === 'sent' ? ['claimed', 'unknown'] : ['claimed'];
+        $updated = PersonalWrites::run(fn (): int => BotNotice::query()->whereKey($id)->whereIn('status', $statuses)
+            ->update(['status' => $status, 'fail_reason' => $reason, ...$target]));
+        if ($updated !== 1) {
             return false;
         }
 
@@ -247,6 +276,11 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         }
 
         return true;
+    }
+
+    private function dropClaim(string $id): void
+    {
+        PersonalWrites::run(fn (): int => $this->claimed($id)->delete());
     }
 
     /** @return Builder<BotNotice> */

@@ -160,6 +160,7 @@ final class NativeListingSource
         try {
             $view = $this->view($context, $listing->city, $now);
         } catch (Throwable) {
+            Log::warning('bot.notice.summary_fallback', ['count' => 1]);
             $view = new NativeView($context->locale, $context->currency, 0.0, null, $now);
         }
 

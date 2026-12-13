@@ -2,9 +2,13 @@
 
 namespace App\Telegram\Handlers\Card;
 
+use App\Enums\ContactRequestStatus;
 use App\Enums\Delivery\CardMessageState;
 use App\Enums\Delivery\CardOrigin;
+use App\Enums\NoticeKind;
 use App\Models\BotListingMessage;
+use App\Models\BotNotice;
+use App\Models\ContactRequest;
 use App\Services\Delivery\CardSender;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Callbacks\CallbackPayload;
@@ -19,13 +23,15 @@ use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
 use App\Telegram\Updates\BotContext;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Str;
 
 /**
  * The buttons under a card (WP-53, "Callback handlers"): data `k1:cd:<number in base 36>:<operation>[:<argument>]`.
  *
  * | Operation | Argument | Runs |
  * | --------- | -------- | ---- |
- * | `map`, `ph`, `ct` | none | `ShowOnMap`, `ShowPhotos`, `ShowContact` |
+ * | `map`, `ph` | none | `ShowOnMap`, `ShowPhotos` |
+ * | `ct` | optional request ULID on a given notice | `ShowContact` |
  * | `fv`, `rt` | `1` or `0`, the state the button sets | `ToggleFavourite`, `MarkRented` |
  * | `ag` | `1`; `0` only while `bot.dev010` is on | `VoteRealtor` |
  * | `hs`, `hx` | none | `HideSimilar` (submenu, cancel) |
@@ -92,6 +98,7 @@ final readonly class CardCallback implements CallbackHandler
             'fv', 'rt' => $value === '1' || $value === '0',
             'ag' => $value === '1' || ($value === '0' && Config::boolean('bot.dev010', false)),
             'hc', 'hd', 'ha' => $value === null || preg_match(self::RADAR_KEY, $value) === 1,
+            'ct' => $value === null || Str::isUlid($value),
             default => $value === null,
         };
     }
@@ -99,8 +106,10 @@ final readonly class CardCallback implements CallbackHandler
     public function handle(BotContext $ctx, CallbackPayload $payload): array
     {
         $number = (int) CallbackCodec::fromBase36($payload->args[0]);
+        $op = $payload->args[1];
+        $requestId = $op === 'ct' ? ($payload->args[2] ?? null) : null;
 
-        if ($ctx->messageId !== null && BotListingMessage::query()
+        if ($requestId === null && $ctx->messageId !== null && BotListingMessage::query()
             ->where('user_id', $ctx->user->id)
             ->where('chat_id', $ctx->chatId)
             ->where('message_id', $ctx->messageId)
@@ -122,7 +131,17 @@ final readonly class CardCallback implements CallbackHandler
         }
 
         $card = $lookup->card;
-        $op = $payload->args[1];
+        if ($op === 'ct') {
+            $noticeStatus = $requestId === null
+                ? $this->legacyRequestNoticeStatus($ctx, $number)
+                : ContactRequest::query()->whereKey($requestId)->where('seeker_id', $ctx->user->id)->where('listing_number', $number)->first(['status'])?->status;
+
+            if ($requestId !== null || $noticeStatus !== null) {
+                return $noticeStatus === ContactRequestStatus::Given
+                    ? app(ShowContact::class)->disclose($ctx, $card, removeKeyboard: false)
+                    : StaleCallbackHandler::replies($ctx->locale, removeKeyboard: false);
+            }
+        }
 
         if (self::redraws($op, $card) && ! $this->copies->allows($ctx, $card->number, $number)) {
             return [new Toast(BotText::plain('card.daily_limit', [], $ctx->locale))];
@@ -135,5 +154,20 @@ final readonly class CardCallback implements CallbackHandler
         }
 
         return app(self::OPERATIONS[$op])->run($ctx, $card, $op, $payload->args[2] ?? null);
+    }
+
+    private function legacyRequestNoticeStatus(BotContext $ctx, int $number): ?ContactRequestStatus
+    {
+        if ($ctx->messageId === null) {
+            return null;
+        }
+
+        $status = BotNotice::query()->where('kind', NoticeKind::RequestGiven)->where('bot_notices.status', 'sent')
+            ->where('user_id', $ctx->user->id)->where('chat_id', $ctx->chatId)->where('message_id', $ctx->messageId)
+            ->join('contact_requests', 'contact_requests.id', '=', 'bot_notices.subject')
+            ->where('contact_requests.seeker_id', $ctx->user->id)->where('contact_requests.listing_number', $number)
+            ->value('contact_requests.status');
+
+        return is_string($status) ? ContactRequestStatus::tryFrom($status) : null;
     }
 }

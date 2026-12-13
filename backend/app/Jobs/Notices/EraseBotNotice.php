@@ -4,9 +4,13 @@ namespace App\Jobs\Notices;
 
 use App\Enums\NoticeKind;
 use App\Jobs\Middleware\PaceTelegramSends;
+use App\Models\BotNotice;
 use App\Models\User;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
+use App\Services\Owner\PersonalWrites;
 use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\MessageCantBeEdited;
+use App\Telegram\Client\Exceptions\MessageNotFound;
 use App\Telegram\Client\Exceptions\MessageNotModified;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Rendering\BotLocale;
@@ -25,7 +29,7 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
 
     private ?TelegramBot $bot = null;
 
-    public function __construct(public readonly int $userId, public readonly int $messageId, public readonly NoticeKind $kind)
+    public function __construct(public readonly string $noticeId, public readonly int $userId)
     {
         $this->onQueue('notifications');
     }
@@ -34,14 +38,14 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
     public function middleware(): array
     {
         return [
-            self::lock($this->userId, $this->messageId),
+            self::lock($this->noticeId),
             new PaceTelegramSends($this->userId, repeatableEdit: true),
         ];
     }
 
-    public static function lock(int $userId, int $messageId): WithoutOverlapping
+    public static function lock(string $noticeId): WithoutOverlapping
     {
-        return (new WithoutOverlapping("bot-notice:{$userId}:{$messageId}"))->shared()->releaseAfter(5)->expireAfter(120);
+        return (new WithoutOverlapping("bot-notice:{$noticeId}"))->shared()->releaseAfter(5)->expireAfter(120);
     }
 
     public function retryUntil(): DateTimeInterface
@@ -56,15 +60,23 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
 
     public function handle(): void
     {
+        $notice = BotNotice::query()->where('user_id', $this->userId)->where('status', BotNotice::ERASING)->find($this->noticeId);
         $user = User::query()->find($this->userId);
-        if ($user === null || $user->telegram_user_id === null || $this->kind !== NoticeKind::RequestNew) {
+        if ($notice === null || $user === null || $notice->chat_id === null || $notice->message_id === null || $notice->kind !== NoticeKind::RequestNew) {
             return;
         }
 
         $text = BotText::get('requests.owner.erased', [], BotLocale::for($user, null));
-        self::edit($this->bot ?? throw new LogicException('A paced Telegram bot is required.'), $this->kind, [
-            ...RequestMessageRenderer::payload($text), 'chat_id' => $user->telegram_user_id, 'message_id' => $this->messageId,
-        ]);
+        $bot = $this->bot ?? throw new LogicException('A paced Telegram bot is required.');
+        try {
+            $bot->editMessageText([
+                ...RequestMessageRenderer::payload($text), 'chat_id' => $notice->chat_id, 'message_id' => $notice->message_id,
+            ]);
+        } catch (MessageNotModified|MessageCantBeEdited|MessageNotFound) {
+            // Telegram has no remaining edit to apply to this copy.
+        }
+
+        PersonalWrites::run(fn (): ?bool => $notice->delete());
     }
 
     /** @param array<string, mixed> $payload */

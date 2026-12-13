@@ -25,8 +25,8 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * listing (`legacy:v1:listings:{contact,card,preview}:…`), and a user's day of disclosures (`contact:<user
      * id>:<day>`).
      */
-    /** The jobs of the owner cabinet and of the contact requests (WP-84, WP-85), by class name. */
-    private const string CABINET_JOBS = '/^App\\\\Jobs\\\\(?:Owner|Requests|Notices)\\\\/';
+    /** The queued jobs and listeners of the owner cabinet, by class name. */
+    private const string CABINET_QUEUE_HANDLERS = '/^App\\\\(?:Jobs\\\\(?:Owner|Requests|Notices)|Listeners\\\\Notices)\\\\/';
 
     /** The models whose entries name an owner listing or a contact request (`FormatModel`: `<class>:<key>`). */
     private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|ContactRequest):/';
@@ -226,8 +226,9 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * An entry of the owner cabinet (WP-84, "Leak protections"; DEC-72, SEC-REQ-051): never kept, in any environment,
      * failed ones included. A request under `api/v1/owner` or `api/v1/listings/<number>/contact…` (the cabinet's
      * answers hold the owner's number and true point, the contact answers a number or a request's text), known by its
-     * controller or by its path as `isCallPage()` reads it; a job of `App\Jobs\Owner`, `App\Jobs\Requests` or `App\Jobs\Notices`; a
-     * query whose SQL names a table of `PersonalWrites::TABLES` (the watcher keeps the bindings); a model entry of an
+     * controller or by its path as `isCallPage()` reads it; a job of `App\Jobs\Owner`, `App\Jobs\Requests`,
+     * `App\Jobs\Notices` or `App\Listeners\Notices`; a query whose SQL names a table of `PersonalWrites::TABLES`
+     * (the watcher keeps the bindings); a model entry of an
      * owner listing or a contact request; a command of the operators (`owner:*`), whose `--reason` an operator types by
      * hand. An exception of the cabinet is still kept, mapped by `PersonalWrites`.
      */
@@ -235,7 +236,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     {
         return match ($entry->type) {
             EntryType::REQUEST => self::isCabinetRequest($entry),
-            EntryType::JOB => is_string($name = $entry->content['name'] ?? null) && preg_match(self::CABINET_JOBS, ltrim($name, '\\')) === 1,
+            EntryType::JOB => is_string($name = $entry->content['name'] ?? null) && preg_match(self::CABINET_QUEUE_HANDLERS, ltrim($name, '\\')) === 1,
             EntryType::QUERY => is_string($sql = $entry->content['sql'] ?? null) && PersonalWrites::names($sql),
             EntryType::MODEL => is_string($model = $entry->content['model'] ?? null) && preg_match(self::CABINET_MODELS, ltrim($model, '\\')) === 1,
             EntryType::COMMAND => is_string($command = $entry->content['command'] ?? null) && (str_starts_with($command, 'owner:') || str_starts_with($command, 'requests:')),

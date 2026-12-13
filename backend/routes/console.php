@@ -68,10 +68,10 @@ Schedule::command('requests:expire')->everyFiveMinutes()->withoutOverlapping(10)
 // Request texts (WP-85): the seeker's name, message and move-in of a request closed 90 days ago are erased, daily at
 // 05:10 Asia/Tashkent on one server, after the owner purge (04:45). Its overlap mutex expires after 30 minutes.
 Schedule::command('requests:prune-texts')->dailyAt('05:10')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+Schedule::command('notices:sweep-erasing')->dailyAt('05:20')->timezone('Asia/Tashkent')->onOneServer();
 
-// The Telegram update ledger (WP-50, SEC-030, KV-TG-003): rows older than telegram.updates_retention_days (14) are
-// deleted daily at 03:30 in Tashkent, on one server. Only this model is named, so the prune never reaches another
-// Prunable model by accident. Its overlap mutex expires after 30 minutes.
+// Prune the Telegram update ledger and bot notices at 03:30 Tashkent on one server. Each model applies its own
+// retention rule. The overlap mutex expires after 30 minutes.
 Schedule::command('model:prune', ['--model' => [TelegramUpdate::class, BotNotice::class]])->dailyAt('03:30')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 
 // Abandoned ledger rows (WP-50): every five minutes, the rows still `received` or `processing` 15 minutes after they

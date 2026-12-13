@@ -12,6 +12,11 @@ final readonly class SendSoftRefusal implements ShouldQueue
 {
     public function __construct(private NoticeDispatcher $notices) {}
 
+    public function viaQueue(): string
+    {
+        return 'notifications';
+    }
+
     public function handle(RequestDeclined $event): void
     {
         if ($event->reason === ContactRequest::REASON_LATE) {

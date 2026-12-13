@@ -386,6 +386,7 @@
         "bot.requests.owner.expired",
         "bot.requests.owner.cancelled",
         "bot.requests.owner.erased",
+        "bot.requests.owner.texts_pruned",
         "bot.requests.seeker.given",
         "bot.requests.seeker.given_undone",
         "bot.requests.seeker.soft_refusal",

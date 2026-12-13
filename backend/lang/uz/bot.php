@@ -726,6 +726,7 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
             'expired' => 'Javobsiz',
             'cancelled' => 'Uy ijaraga berilgan',
             'erased' => 'Soʻrov foydalanuvchi iltimosiga koʻra oʻchirildi',
+            'texts_pruned' => 'Saqlash muddati tugagani uchun ism va xabar oʻchirildi.',
         ],
         'seeker' => [
             'given' => '✅ Uy egasi suhbatga tayyor: :title. Raqam quyidagi tugmada.',

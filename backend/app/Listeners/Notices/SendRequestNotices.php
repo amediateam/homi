@@ -2,12 +2,14 @@
 
 namespace App\Listeners\Notices;
 
+use App\Enums\ContactRequestStatus;
 use App\Enums\NoticeKind;
 use App\Enums\OwnerRequestAction;
 use App\Events\Requests\ContactRequested;
 use App\Events\Requests\RequestAnswered;
 use App\Events\Requests\RequestExpired;
 use App\Events\Requests\RequestsCancelledByRent;
+use App\Jobs\Notices\EditBotNotice;
 use App\Models\ContactRequest;
 use App\Services\Notices\NoticeDispatcher;
 use App\Services\Notices\NoticeRenderer;
@@ -41,10 +43,18 @@ final readonly class SendRequestNotices
         }
 
         $request = ContactRequest::query()->find($event->requestId);
-        $occasion = $request === null ? null : NoticeRenderer::givenOccasion($request);
-        if ($request !== null && $occasion !== null) {
-            $this->notices->dispatch(NoticeKind::RequestGiven, $request->id, $request->seeker_id, $occasion);
+        if ($request?->status !== ContactRequestStatus::Given || ($occasion = NoticeRenderer::givenOccasion($request)) === null) {
+            return;
         }
+
+        $sent = NoticeRenderer::sentGiveToRefresh($request);
+        if ($sent !== null) {
+            EditBotNotice::dispatch($sent->id, $sent->user_id)->afterCommit();
+
+            return;
+        }
+
+        $this->notices->dispatch(NoticeKind::RequestGiven, $request->id, $request->seeker_id, $occasion);
     }
 
     public function handleExpired(RequestExpired $event): void

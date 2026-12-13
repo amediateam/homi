@@ -31,10 +31,11 @@ final readonly class RequestMessageRenderer
     /** @return array<string, mixed> */
     public function owner(ContactRequest $request, ?OwnerListing $listing, string $locale, string $currency): array
     {
-        $title = $this->title($listing, $locale, $currency);
         if ($request->texts_erased_at !== null) {
-            return self::payload(BotText::get('requests.owner.erased', [], $locale));
+            return self::payload(BotText::get('requests.owner.texts_pruned', [], $locale));
         }
+
+        $title = $this->title($listing, $locale, $currency);
 
         $view = OwnerRequestList::view($request);
         $name = SeekerFirstName::normalise($view->name);
@@ -55,7 +56,7 @@ final readonly class RequestMessageRenderer
 
         $lines = [BotText::get('requests.owner.new', ['title' => $title], $locale), implode(' · ', $details)];
         if ($view->message !== null && $view->message !== '') {
-            $lines[] = BotText::get('requests.owner.quote', ['message' => self::safe($view->message)], $locale);
+            $lines[] = BotText::get('requests.owner.quote', ['message' => self::safe((string) preg_replace('/\R+/u', ' ', $view->message))], $locale);
         }
 
         $keyboard = InlineKeyboard::make();

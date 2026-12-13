@@ -2,8 +2,12 @@
 
 namespace App\Telegram\Handlers\Requests;
 
+use App\Enums\NoticeKind;
 use App\Exceptions\Requests\RequestAnswerClosed;
 use App\Listeners\Notices\FollowOwnerAnswer;
+use App\Models\BotNotice;
+use App\Models\ContactRequest;
+use App\Services\Owner\PersonalWrites;
 use App\Services\Requests\RequestAnswers;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
@@ -14,6 +18,7 @@ use App\Telegram\Replies\Alert;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Updates\BotContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final readonly class RequestAnswerCallback implements CallbackHandler
@@ -30,6 +35,8 @@ final readonly class RequestAnswerCallback implements CallbackHandler
     {
         [$id, $action] = $payload->args;
 
+        $this->recordPress($ctx, $id);
+
         try {
             $this->answers->answer($ctx->user, $id, RequestMessageRenderer::ACTIONS[$action]);
         } catch (ModelNotFoundException) {
@@ -41,5 +48,19 @@ final readonly class RequestAnswerCallback implements CallbackHandler
         }
 
         return [new SilentAnswer];
+    }
+
+    private function recordPress(BotContext $ctx, string $requestId): void
+    {
+        PersonalWrites::run(fn () => DB::transaction(function () use ($ctx, $requestId): void {
+            if (ContactRequest::query()->where('owner_id', $ctx->user->id)->whereKey($requestId)->sharedLock()->first(['id']) === null) {
+                return;
+            }
+
+            BotNotice::query()->where('kind', NoticeKind::RequestNew)->where('subject', $requestId)
+                ->where('user_id', $ctx->user->id)->where('status', 'unknown')->update([
+                    'status' => 'sent', 'chat_id' => $ctx->chatId, 'message_id' => $ctx->messageId, 'sent_at' => now(),
+                ]);
+        }));
     }
 }

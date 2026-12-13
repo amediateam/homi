@@ -3,13 +3,16 @@
 namespace App\Console\Commands\Requests;
 
 use App\Enums\ContactRequestStatus;
+use App\Listeners\Notices\FollowOwnerAnswer;
 use App\Models\ContactRequest;
 use App\Services\Owner\PersonalWrites;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The retention of a request's texts (WP-85, "Erasure and retention"; `config/retention.php`): the seeker's first
@@ -25,19 +28,32 @@ class PruneRequestTexts extends Command
     {
         $due = now()->subDays(max(1, Config::integer('owner.requests.texts_retention_days')));
 
-        $erased = PersonalWrites::run(fn (): int => ContactRequest::query()
+        $eligible = ContactRequest::query()
             ->whereNull('texts_erased_at')
             ->where('status', '!=', ContactRequestStatus::Pending)
             ->where(fn (Builder $closed): Builder => $closed
                 ->where('closed_at', '<', $due)
-                ->orWhere(fn (Builder $answered): Builder => $answered->whereNull('closed_at')->where('answered_at', '<', $due)))
-            ->update([
-                'seeker_first_name' => null,
-                'message' => null,
-                'move_in' => null,
-                'texts_erased_at' => now(),
-                'updated_at' => now(),
-            ]));
+                ->orWhere(fn (Builder $answered): Builder => $answered->whereNull('closed_at')->where('answered_at', '<', $due)));
+
+        $erased = 0;
+        (clone $eligible)->select('id')->chunkById(500, function (Collection $chunk) use ($eligible, &$erased): void {
+            $erased += PersonalWrites::run(fn (): int => DB::transaction(function () use ($eligible, $chunk): int {
+                $ids = [];
+                foreach ((clone $eligible)->whereKey($chunk->modelKeys())->orderBy('id')->lockForUpdate()->get(['id']) as $request) {
+                    $ids[] = $request->id;
+                }
+                $count = ContactRequest::query()->whereKey($ids)->update([
+                    'seeker_first_name' => null,
+                    'message' => null,
+                    'move_in' => null,
+                    'texts_erased_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                FollowOwnerAnswer::refreshOwners($ids);
+
+                return $count;
+            }));
+        });
 
         $this->info("Erased the texts of {$erased} request(s).");
 

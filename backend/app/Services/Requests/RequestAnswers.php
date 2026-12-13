@@ -3,14 +3,12 @@
 namespace App\Services\Requests;
 
 use App\Enums\ContactRequestStatus;
-use App\Enums\NoticeKind;
 use App\Enums\OwnerListingStatus;
 use App\Enums\OwnerRequestAction;
 use App\Events\Requests\RequestAnswered;
 use App\Events\Requests\RequestsCancelledByRent;
 use App\Exceptions\Requests\RequestAnswerClosed;
 use App\Jobs\Requests\FinalizeDecline;
-use App\Models\BotNotice;
 use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerSeekerBlock;
@@ -105,16 +103,10 @@ final readonly class RequestAnswers
     {
         self::require($request->status === ContactRequestStatus::Pending);
 
-        // WP-89 keys each sent give by whole seconds, including a give immediately following an undo.
-        $last = BotNotice::query()->where('kind', NoticeKind::RequestGiven)
-            ->where('subject', $request->id)->where('user_id', $request->seeker_id)
-            ->where('occasion', '>=', (string) $now->timestamp)->max('occasion');
-        $answerTime = is_numeric($last) ? $now->setTimestamp((int) $last + 1) : $now;
-
         $request->forceFill([
             'status' => ContactRequestStatus::Given,
             'previous_status' => ContactRequestStatus::Pending,
-            'answered_at' => $answerTime,
+            'answered_at' => $now,
             'undo_until' => $now->addMinutes(self::undoMinutes()),
             'late_until' => $now->addDays(max(1, Config::integer('owner.requests.late_days'))),
         ]);

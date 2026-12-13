@@ -4,6 +4,7 @@ use App\Enums\ContactRequestStatus;
 use App\Enums\NoticeKind;
 use App\Events\Requests\ContactRequested;
 use App\Jobs\Notices\SendBotNotice;
+use App\Models\BotNotice;
 use App\Models\ContactRequest;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
@@ -28,7 +29,7 @@ it('folds the sixth request into the hour-end notice and counts only pending ove
     expect($more->occasion)->toBe('2026121313')->and($more->delay->utc()->format('H:i'))->toBe('09:00');
 
     if (! $hasPending) {
-        $last->update(['status' => ContactRequestStatus::Given]);
+        ContactRequest::query()->where('owner_listing_id', $listing->id)->update(['status' => ContactRequestStatus::Given]);
     }
 
     $this->travelTo($more->delay->utc());
@@ -38,6 +39,9 @@ it('folds the sixth request into the hour-end notice and counts only pending ove
     expect($bot->calls())->toHaveCount($hasPending ? 1 : 0);
     if ($hasPending) {
         expect($bot->calls()[0][1]['text'])->toContain('Ещё 1 отклик');
+    } else {
+        $stale = BotNotice::query()->where('kind', NoticeKind::RequestMore)->sole();
+        expect($stale)->status->toBe('failed')->fail_reason->toBe('stale');
     }
 
     $next = ContactRequest::factory()->on($listing)->create();

@@ -47,8 +47,14 @@ final readonly class ShowContact implements CardOperation
 
     public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
+        return $this->disclose($ctx, $card);
+    }
+
+    /** @return list<Reply> */
+    public function disclose(BotContext $ctx, ListingCardData $card, bool $removeKeyboard = true): array
+    {
         if (! $card->hasPhone) {
-            return StaleCallbackHandler::replies($ctx->locale);
+            return StaleCallbackHandler::replies($ctx->locale, $removeKeyboard);
         }
 
         $claim = $ctx->ledgerRowId === null ? null : 'bot:contact:row:'.$ctx->ledgerRowId;

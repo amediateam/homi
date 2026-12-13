@@ -855,3 +855,130 @@ default log channel.
 - The final Pest run excluded the four existing tests that write directly under protected `backend/storage`.
 - The product owner still needs to approve the ru, uz and en copy.
 - The worktree's Git metadata could not be read to independently verify the branch or base commit.
+
+### Part A, fix round (Codex)
+
+The changes are in the delegated worktree. No commit was made. The change to `RequestAnswers.php` identified in
+“Part A, build run (Codex)” was removed and `answered_at` again uses the action time. `git show
+origin/main:backend/app/Services/Requests/RequestAnswers.php` failed because this worktree's gitfile could not
+resolve a repository. Byte-for-byte equality with `origin/main`, the branch and HEAD remain unverified.
+
+| Decision | Result and regression coverage |
+| --- | --- |
+| P1 | Done. A 401 clears the claim and the next attempt records the only accepted send (`SendBotNoticeTest`). |
+| P2 | Done in the notice flow. A same-second give edits the first copy, a give one second later sends a second, and the fourth give edits the third (`RequestGivenContactTest`). The send claim counts in-flight and ambiguous outcomes toward the cap because Telegram may have accepted them. Exact Git comparison of `RequestAnswers.php` remains open. |
+| P3 | Done. A press recovers an unknown owner copy and edits the pressed message, including after a closed window (`RequestAnswerCallbackTest`). |
+| P4 | Done. Every registered table keeps its receipt entry. The two receipt expectations include `bot_notices` (`ErasureServiceTest`, `RequestErasureTest`). |
+| P5 | Done. Text pruning queues owner edits with `requests.owner.texts_pruned` and no buttons. Day 91, day 95, the seven-day grace period, and notices whose requests disappeared are covered by `NoticeErasureTest`. The ru, uz and en strings are drafts in the catalogue and status fixtures. |
+| P6 | Done. Owner rows stay `erasing` across failed jobs. The daily 05:20 Tashkent sweep runs on one server. `NoticeErasureTest` covers two copies, an exhausted job and its sweep retry, all three terminal Telegram edit responses, and an unknown row with no target. The Telegram runbook records the unknown-send limit. |
+| P7 | Done. Claim, outcome and send writes use `PersonalWrites::run()`. The failed finish test forces stack arguments on, injects a `QueryException` and verifies the real failed-job record omits the chat ID (`SendBotNoticeTest`). |
+| P8 | Done. The seeker quote collapses Unicode line breaks to spaces before escaping (`SendBotNoticeTest`). |
+| P9 | Done. A late Telegram success recovers an unknown claim while the request is live (`SendBotNoticeTest`). A success after the subject disappeared leaves an erasing row and queues redaction (`NoticeErasureTest`). |
+| P10 | Done. New notice buttons append the request ULID to `cd:…:ct` so the disclosure-only behavior survives notice ledger expiry. Existing notice buttons keep that behavior while their ledger rows are available. Both routes use `ShowContact` and check the presser’s current request. `RequestGivenContactTest` covers the phone reply, an unchanged notice and card-open counter, and a withdrawn listing before or after ledger pruning. |
+| P11 | Recorded. Undo edits the given notice. The phone reply remains in the seeker’s chat after undo because it was disclosed while the request was given, and WP-85 logs that disclosure (`RequestGivenContactTest`). |
+| P12 | Done. `SendSoftRefusal` runs on `notifications` and Telescope filters `App\Listeners\Notices` (`SoftRefusalTest`, `NoticeLeakTest`). |
+| P13 | Done. Removed the unreachable generic 403 arm, added the counted title fallback warning, and documented the eraser relationship (`SendBotNoticeTest`). |
+| P14 | Done. `Conversation::expectEdit` checks the complete text, and the five edited transcripts specify every edit (`TranscriptTest`). |
+| P15 | Done except for the PostgreSQL execution gate. `RequestNoticesTest` covers three rent cancellations and the expiry `c_<n>` link. `RequestAnswerCallbackTest` covers `ra` and the per-user limit. `OwnerMessageFollowsTest` covers an unchanged edit, undo on a rented flat, and a send racing an answer. `NoticeLeakTest` covers new, give, decline and soft refusal, expiry, flat let and erasure with recording enabled. `SoftRefusalTest` uses a stored owner phone and checks a successful empty feed. `SendBotNoticeTest` covers the unknown metric, 401 and an unwritable chat. `NoticeErasureTest` covers two owner edits. `tests/Pgsql/Notices/NoticeClaimTest.php` uses `concurrently()` to check two claims produce one send. |
+| P16 | Accepted as built. |
+
+#### Files changed
+
+- `backend/app/Jobs/Notices/{SendBotNotice,EditBotNotice,EraseBotNotice}.php`, `backend/app/Models/BotNotice.php`,
+  `backend/app/Services/Notices/{NoticeRenderer,SeekerNoticeEraser}.php`,
+  `backend/app/Listeners/Notices/{SendRequestNotices,SendSoftRefusal}.php`, and `backend/app/Console/Commands/Notices/SweepErasingNotices.php`.
+- `backend/app/Console/Commands/Requests/PruneRequestTexts.php`, `backend/app/Services/Requests/RequestAnswers.php`,
+  `backend/app/Services/Privacy/{ErasureService,Erasers/ContactRequestEraser}.php`,
+  `backend/app/Providers/TelescopeServiceProvider.php`, `backend/app/Services/Listings/Native/NativeListingSource.php`,
+  `backend/config/{erasure,retention}.php`, and `backend/routes/console.php`.
+- `backend/app/Telegram/Handlers/{Card/CardCallback,Card/ShowContact,Requests/RequestAnswerCallback}.php`,
+  `backend/app/Telegram/Rendering/RequestMessageRenderer.php`, `backend/lang/{ru,uz,en}/bot.php`,
+  `backend/tests/Fixtures/Bot/{translation-status,txt-keys}.json`, and the `request-closed`, `request-decline-reason`,
+  `request-give`, `request-late` and `request-undo` JSON transcripts under `backend/tests/Fixtures/Bot/transcripts/`.
+- `backend/tests/Feature/Notices/{NoticeErasure,NoticeLeak,OwnerMessageFollows,RequestBurst,RequestGivenContact,RequestNotices,SendBotNotice,SoftRefusal}Test.php`,
+  `backend/tests/Feature/{Bot/RequestAnswerCallback,Privacy/ErasureService,Requests/RequestErasure}Test.php`,
+  `backend/tests/Support/Bot/Conversation.php`, and `backend/tests/Pgsql/Notices/NoticeClaimTest.php`.
+- `docs/infrastructure/telegram-webhook.md` and this Handoff.
+
+#### Checks
+
+Commands ran from `backend/` except `make ci-backend`. Laravel used a temporary storage directory. The unfiltered
+Pest command was not run because the PostgreSQL suite requires a sandbox-inaccessible database and four unrelated
+cases write directly to protected `backend/storage`. The SQLite command excluded only those suites or cases.
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact --testsuite=Feature --filter 'Notices|RequestAnswerCallbackTest|RequestTextsRetentionTest|ErasureServiceTest|RequestErasureTest|TranscriptTest|Translation.*Test|Catalogue.*Test|Card.*Test|ShowContactTest'`
+
+  ```json
+  {"tool":"pest","result":"passed","tests":773,"passed":769,"assertions":20222,"duration_ms":19632,"skipped":4}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` exited 1.
+
+  ```text
+  Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug`
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --dirty --format agent` exited 1. Pint on the explicit PHP paths and `vendor/bin/pint --test` passed.
+
+  ```text
+  The [--dirty] option is only available when using Git.
+  ```
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- `npm run check` exited 255, including with offline mode and `CI=1`.
+
+  ```text
+  > check
+  > vp check
+  ```
+
+- `make ci-backend` exited 1 before running the recipe.
+
+  ```text
+  xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun
+  ```
+
+  The direct `composer ci:check` fallback exited 255.
+
+  ```text
+  > check
+  > vp check
+
+  Script npm run check handling the ci:check event returned with error code 255
+  ```
+
+- `node node_modules/oxfmt/bin/oxfmt --check` with the repo formatting options and the seven changed JSON paths passed.
+
+  ```text
+  Checking formatting...
+
+  All matched files use the correct format.
+  Finished in 8ms on 7 files using 10 threads.
+  ```
+
+- `php -l tests/Pgsql/Notices/NoticeClaimTest.php`
+
+  ```text
+  No syntax errors detected in tests/Pgsql/Notices/NoticeClaimTest.php
+  ```
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact --testsuite=Unit,Feature,Arch --exclude-filter 'PrivateMediaAccessTest|uploads a file sticker once'`
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9313,"passed":9280,"assertions":89066,"duration_ms":155357,"skipped":33}
+  ```
+
+#### Open
+
+- The Pgsql test was not run because PostgreSQL is unavailable in the sandbox. It needs the lead’s PostgreSQL test database.
+- Git metadata was unavailable for the origin comparison and worktree status. The Vite+ gate also needs a successful run.
+- The `texts_pruned` translations remain drafts for product approval.
