@@ -476,6 +476,73 @@ the lead checked its key facts in the code. These decisions bind part B and over
 - **R12. Texts.** `card.contact_owner`, `privacy.deleting` and `privacy.delete_failed` are drafts in ru, uz and en,
   marked in `translation-status.json` (N16).
 
+## Part B1 fix round decided by the lead (2026-12-13)
+
+Two Claude reviews of the Codex build (`35328c32`): a security review (no High, five Medium) and a review against
+R2 – R12 (one High: R11 unproven). The lead ran the two race tests: on the old lock order (`96bc28e9` plus the tests)
+both fail — a retried erasure (attempts 2) and `owner:purge` aborted with `PersonalDataWriteFailed`; on the new code
+they pass 23 of 24 runs, but their rendezvous matches only the old SQL, so on the new code nothing makes the two
+transactions overlap. These decisions bind the fix round.
+
+- **R13. «Не получилось удалить» only while the data is still there.** Whether the erasure happened is read from the
+  user row: `EraseUserFromBot::failed()` edits the message to `privacy.deleted` when the row is gone (counting
+  `privacy_bot_notify_failed_total` when the last edit itself failed) and to `privacy.delete_failed` only while the
+  row exists (counting `privacy_bot_erase_failed_total`). A `429` on the final edit releases the job for Telegram's
+  `retry_after` instead of failing the attempt. Test: the erasure commits, then the edit fails on every attempt (`429`,
+  `5xx`, a transport error): the user never reads `privacy.delete_failed`, and the erase-failed counter stays 0.
+- **R14. A second request while one runs.** The callback marks the erasure as running
+  (`bot:privacy:erasing:<user id>`, five minutes, set only if absent) before it edits to `privacy.deleting`. When the
+  mark is already there it answers the alert `privacy.delete_running` «Удаление уже идёт» and changes nothing; the
+  message stays as it was. `uniqueFor` becomes 300 seconds (three attempts of 55 seconds with the backoffs fit).
+  Test: two confirmed requests in a row queue one job, and the second message is not left at «Удаляем…».
+- **R15. A sweep for native takedowns.** `delivery:sweep-native-takedowns`, hourly, `onOneServer`: card rows (not the
+  digest) of native numbers whose `listing_marks.taken_down_at` is set and between ten minutes and seven days old, in
+  state `sent`, `edited_withdrawn` or `edit_failed`, get `EditCardWithdrawn(…, 'takedown')` again through the pacer.
+  This covers a fan-out lost at the commit (`WithdrawNativeCards` logs `delivery.native_withdrawal_*_failed` and
+  goes on) and a photo that Telegram refused to replace twice (`edit_failed`). It logs the number of rows it
+  dispatched and sets the gauge `native_takedown_unedited` (such rows older than an hour). Tests: a lost dispatch and
+  an `edit_failed` row are edited by the sweep; a row of a legacy number, a digest row and a mark older than seven
+  days are not.
+- **R16. A native mark is never cleared.** `delivery:withdraw --restore` refuses, exits non-zero and changes nothing
+  when any number of its set, aliases included, is native (`ListingNumber`). Test.
+- **R17. The arch guard, wider.**
+  - Add the forms the review found: `deleteQuietly`, `deleteOrFail`, `->each->delete()`, a delete on a cloned query
+    (`(clone $q)->…->delete()`), a delete through a relation (`->user->delete()`, `->user()->delete()`),
+    `DB::affectingStatement`, and a table with an alias (`contact_requests as …`). Each gets a dataset row of the
+    guard's own probe test.
+  - It scans `app/`, `routes/` and `database/` (not `database/migrations`).
+  - A new test reads `config('erasure.tables')`: `bot_notices` before `contact_requests` before `owner_listings` before
+    `users`, and those three use `custom`.
+  - Accepted: "guarded" still means a redactor call earlier in the same function. Every delete path has its own feature
+    test of the redaction.
+- **R18. The race tests prove the new order.** The rendezvous moves to a step both orders reach: each erasure meets the
+  other just before its first `contact_requests … for update` statement (`beforeExecuting`, any shape of the query),
+  and the purge meets the erasure just before its first `contact_requests` lock. The lead runs them on the old order
+  (they must fail) and on the new one (they must pass, repeatedly), and quotes both in "As built".
+- **R19. `listing_marks` joins the lock order:** `owner_listings` → `listing_marks` → `contact_requests` →
+  `bot_notices`.
+  - `TakedownMarks::mark` runs right after the listing's lock, before the requests are read, in `withdraw()`, the
+    eraser, `purge()` and `deleteStale()`.
+  - `purge()` and `deleteStale()` run their transaction again on a deadlock (`40P01`) or a serialization failure
+    (`40001`), up to three times, as the erasure does. One lost race no longer aborts the rest of an `owner:purge` run.
+  - A third Pgsql race test: a user with a live vote on listing L and a request to it is erased while `owner:purge`
+    purges L. It must fail on the B1 build (`35328c32`) and pass after the fix.
+- **R20. Tests the review found missing.**
+  - The retry counter: a SQLite test with a callback that throws SQLSTATE `40P01` once; the counter is 1 and the log
+    line carries the state.
+  - The `deleteStale` mark (a numbered listing).
+  - `! $card->withdrawn` alone (`withdrawn: true` with `CardVariant::Default`).
+  - R6's held-by-votes row and a text (non-photo) card.
+  - One unit test of the job's settings: tries, backoff, timeout, `uniqueId()`, `uniqueFor` and `ShouldBeEncrypted`.
+- **R21. Small fixes.** In `lang/ru/bot.php` the `// spec —` marker goes back to the key it described, and the three
+  new drafts get their own draft marker as the catalogue header requires.
+- **R22. Accepted and recorded, not fixed in B1.**
+  - The erasure's request lock is unbounded for a busy owner (bounded only by the listing and request limits).
+  - A worker killed after the erasure's commit but during its after-commit steps leaves those steps undone. The retry
+    sees no user; `ErasureService` logs a failed step, not a kill.
+  - «Это риелтор» on native bot cards widens the audience of WP-84's votes; operators decide every hold. A monitoring
+    query for `votes_agent` holds later released goes into "Waiting".
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
