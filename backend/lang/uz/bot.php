@@ -405,6 +405,7 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
             'required' => '🔐 depozit',
             'not_required' => '🔐 depozitsiz',
         ],
+        'contact_owner' => '✉️ Uy egasi bilan bogʻlanish',
         'show_phone' => '📞 Raqamni koʻrsatish',
         'phone' => '📞 :phone',
         'call_link' => 'Havola orqali qoʻngʻiroq qilish mumkin:',
@@ -654,6 +655,9 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
         'delete_confirm' => 'Barcha maʼlumotlaringiz oʻchirilsinmi? Radarlar, saralanganlar, sozlamalar, belgilar, eʼlon egasi raqamining tasdigʻi va olingan kartochkalar tarixi oʻchiriladi, ularni qaytarib boʻlmaydi. Zaxira nusxalarida ular yana taxminan uch hafta saqlanadi va oʻzi yoʻqoladi.',
         'delete_yes' => '🗑 Ha, hammasini oʻchirish',
         'delete_cancel' => '✖️ Bekor qilish',
+        'deleting' => 'Maʼlumotlaringiz oʻchirilmoqda…',
+        'delete_failed' => 'Maʼlumotlarni oʻchirib boʻlmadi. /privacy buyrugʻini yuboring va qayta urinib koʻring.',
+        'delete_running' => 'Maʼlumotlar allaqachon oʻchirilmoqda',
         'deleted' => 'Tayyor: maʼlumotlaringiz oʻchirildi. Qaytadan boshlash uchun — /start.',
     ],
 

@@ -410,6 +410,8 @@ return [
             'required' => '🔐 депозит',
             'not_required' => '🔐 без депозита',
         ],
+        // spec — WP-89 (R5)
+        'contact_owner' => '✉️ Связаться с хозяином',
         'show_phone' => '📞 Показать номер',
         'phone' => '📞 :phone',
         'call_link' => 'Позвонить можно по ссылке:',
@@ -674,6 +676,12 @@ return [
         'delete_yes' => '🗑 Да, удалить всё',
         // spec — Q-BOT-001
         'delete_cancel' => '✖️ Отмена',
+        // spec — WP-89 (R9)
+        'deleting' => 'Удаляем ваши данные…',
+        // spec — WP-89 (R9)
+        'delete_failed' => 'Не получилось удалить данные. Отправьте /privacy и попробуйте ещё раз.',
+        // spec — WP-89 (R14)
+        'delete_running' => 'Удаление уже идёт',
         // spec — Q-BOT-001
         'deleted' => 'Готово: ваши данные удалены. Чтобы начать заново — /start.',
     ],

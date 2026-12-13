@@ -12,6 +12,7 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 // for the framework's default day.
 Schedule::command('radar:release')->everyMinute()->withoutOverlapping(10)->onOneServer();
 Schedule::command('delivery:recheck-delivered')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
+Schedule::command('delivery:sweep-native-takedowns')->hourly()->onOneServer();
 Schedule::command('delivery:reconcile')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
 // Radar matching (WP-46): one poll per due filter set, spread over the minute; nothing while matching is off, on the

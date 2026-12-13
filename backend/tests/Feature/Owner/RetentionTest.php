@@ -3,6 +3,7 @@
 use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingWithdrawn;
+use App\Models\ListingMark;
 use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
@@ -10,8 +11,12 @@ use App\Models\OwnerPhoneDenial;
 use App\Models\OwnerWaitlistEntry;
 use App\Models\User;
 use App\Services\Owner\OwnerListingService;
+use App\Services\Owner\OwnerRetention;
 use App\Services\Privacy\ErasureService;
+use App\Services\Telegram\Metrics\BotMetrics;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -48,6 +53,15 @@ function retentionLedgerObjects(): array
 
     return array_map(fn (string $path): string => (string) $disk->get($path), $disk->allFiles());
 }
+
+it('writes a takedown mark when deleting a stale numbered listing', function (): void {
+    $listing = OwnerListing::factory()->active()->create(['status' => OwnerListingStatus::Rejected, 'updated_at' => now()->subYear()]);
+    $number = $listing->number;
+
+    expect(app(OwnerRetention::class)->deleteStale($listing->id))->toBeTrue()
+        ->and(OwnerListing::query()->whereKey($listing->id)->exists())->toBeFalse()
+        ->and(ListingMark::query()->findOrFail($number)->taken_down_at)->not->toBeNull();
+});
 
 it('purges a listing 90 days after it left the feed and keeps what the statistics need', function (): void {
     Event::fake([OwnerListingErased::class]);
@@ -229,4 +243,120 @@ it('refuses to purge, and answers 503 to a draft delete, while ERASURE_SUBJECT_K
     $this->deleteJson("/api/v1/owner/listings/{$draft->id}")->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
 
     expect(OwnerListing::query()->count())->toBe(2)->and(OwnerListing::query()->findOrFail($gone->id)->purged_at)->toBeNull();
+});
+
+/**
+ * Runs OwnerRetention's private transaction helper on a connection of its own: RefreshDatabase keeps the default one
+ * inside a transaction, where the helper does not retry.
+ */
+function retentionTransaction(Closure $write): bool
+{
+    config(['database.connections.retention_retry_test' => [...config('database.connections.sqlite'), 'url' => null, 'database' => ':memory:']]);
+    $retention = app(OwnerRetention::class);
+    $transaction = new ReflectionMethod($retention, 'transaction');
+
+    return DB::usingConnection('retention_retry_test', fn (): bool => $transaction->invoke($retention, $write));
+}
+
+function simulatedSqlFailure(string $state): PDOException
+{
+    $failure = new PDOException('Simulated '.$state);
+    $failure->errorInfo = [$state];
+
+    return $failure;
+}
+
+it('returns a failure from owner:purge after retrying one listing and purging the rest', function (): void {
+    [$broken, $healthy] = collect([retentionGoneListing(), retentionGoneListing()])->sortBy('id')->values()->all();
+    $stale = OwnerListing::factory()->create(['updated_at' => now()->subYear()]);
+    $this->travel(91)->days();
+    Log::spy();
+
+    $attempts = 0;
+    DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use ($broken, &$attempts): void {
+        if (str_starts_with($sql, 'select * from "owner_listings"') && $bindings === [$broken->id]) {
+            $attempts++;
+            throw simulatedSqlFailure('40P01');
+        }
+    });
+    // Simulate the command owning its write transactions while RefreshDatabase keeps fixtures in a test transaction.
+    $database = Mockery::mock(DB::getFacadeRoot());
+    $database->shouldReceive('transactionLevel')->andReturn(0);
+    DB::swap($database);
+
+    $this->artisan('owner:purge')->expectsOutputToContain('1 listing failed')->assertFailed();
+
+    expect($attempts)->toBe(3)
+        ->and(OwnerListing::query()->whereKey($broken->id)->whereNull('purged_at')->exists())->toBeTrue()
+        ->and($healthy->refresh()->purged_at)->not->toBeNull()
+        ->and(OwnerListing::query()->whereKey($stale->id)->exists())->toBeFalse()
+        ->and(app(BotMetrics::class)->read('owner_retention_retries_total'))->toBe(['_' => 2]);
+    Log::shouldHaveReceived('warning')->twice()->with('owner.retention_transaction_retry', ['sqlstate' => '40P01']);
+    Log::shouldHaveReceived('error')->once()->with('owner.retention_listing_failed', [
+        'subject' => substr(OwnerRetention::hashOf($broken->id), 0, 12),
+        'class' => PDOException::class,
+        'sqlstate' => '40P01',
+    ]);
+    expect(app(BotMetrics::class)->read('owner_retention_failed_total'))->toBe(['_' => 1]);
+});
+
+it('logs the class of a retention failure that has no SQL state and does not retry it', function (): void {
+    [$broken, $healthy] = collect([retentionGoneListing(), retentionGoneListing()])->sortBy('id')->values()->all();
+    $this->travel(91)->days();
+    Log::spy();
+
+    $attempts = 0;
+    DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use ($broken, &$attempts): void {
+        if (str_starts_with($sql, 'select * from "owner_listings"') && $bindings === [$broken->id]) {
+            $attempts++;
+            throw new RuntimeException('Simulated storage failure');
+        }
+    });
+    $database = Mockery::mock(DB::getFacadeRoot());
+    $database->shouldReceive('transactionLevel')->andReturn(0);
+    DB::swap($database);
+
+    $this->artisan('owner:purge')->assertFailed();
+
+    expect($attempts)->toBe(1)
+        ->and($healthy->refresh()->purged_at)->not->toBeNull()
+        ->and(app(BotMetrics::class)->read('owner_retention_failed_total'))->toBe(['_' => 1]);
+    Log::shouldHaveReceived('error')->once()->with('owner.retention_listing_failed', [
+        'subject' => substr(OwnerRetention::hashOf($broken->id), 0, 12),
+        'class' => RuntimeException::class,
+        'sqlstate' => null,
+    ]);
+});
+
+it('runs a purge or stale-draft transaction again after a deadlock or a serialization failure, at most three times', function (string $state): void {
+    $attempts = 0;
+    $result = retentionTransaction(function () use (&$attempts, $state): bool {
+        if (++$attempts === 1) {
+            throw simulatedSqlFailure($state);
+        }
+
+        return true;
+    });
+
+    expect($result)->toBeTrue()->and($attempts)->toBe(2);
+
+    $attempts = 0;
+    expect(function () use ($state, &$attempts): void {
+        retentionTransaction(function () use (&$attempts, $state): bool {
+            $attempts++;
+            throw simulatedSqlFailure($state);
+        });
+    })->toThrow(PDOException::class);
+    expect($attempts)->toBe(3);
+})->with(['40P01', '40001']);
+
+it('does not run a purge transaction again after another failure', function (): void {
+    $attempts = 0;
+    expect(function () use (&$attempts): void {
+        retentionTransaction(function () use (&$attempts): bool {
+            $attempts++;
+            throw simulatedSqlFailure('23505');
+        });
+    })->toThrow(PDOException::class);
+    expect($attempts)->toBe(1);
 });

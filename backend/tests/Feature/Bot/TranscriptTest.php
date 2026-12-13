@@ -172,7 +172,7 @@ it('has the transcripts of WP-51 … WP-57 and WP-88 in the format of the specif
         'stale-callback', 'first-contact-locale', 'rate-limit', 'blocked-user', 'radar-soon',
         'start', 'start-payloads', 'handoff', 'interim', 'reachability', 'language', 'app', 'help', 'ping',
         'out-of-scope', 'fav', 'card', 'card-phone', 'card-map-photos', 'card-favourite-rented', 'card-realtor',
-        'card-hide-similar', 'wizard-area', 'wizard-rent-long', 'wizard-rent-daily', 'wizard-sale',
+        'card-hide-similar', 'native-card', 'wizard-area', 'wizard-rent-long', 'wizard-rent-daily', 'wizard-sale',
         'wizard-amount', 'wizard-review', 'wizard-save', 'starter-tip',
         'subs', 'radar-card', 'found-poll', 'radar-edit',
         'settings', 'owner-verify', 'owner-remove', 'privacy', 'privacy-delete',

@@ -13,6 +13,7 @@ use App\Models\OwnerListing;
 use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
 use App\Services\Listings\PhoneMasker;
+use App\Services\Listings\TakedownMarks;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -112,9 +113,10 @@ final class OwnerModeration
                 throw new RuntimeException('The listing cannot be withdrawn.');
             }
 
-            $locked->forceFill(['withdrawn_at' => now(), 'withdraw_reason' => mb_substr(PhoneMasker::mask($reason), 0, 32), 'left_feed_at' => now()])->save();
-            WritePublicPhotos::dispatch($locked->id);
             [$id, $number] = [$locked->id, (int) $locked->number];
+            TakedownMarks::mark([$number]);
+            $locked->forceFill(['withdrawn_at' => now(), 'withdraw_reason' => mb_substr(PhoneMasker::mask($reason), 0, 32), 'left_feed_at' => now()])->save();
+            WritePublicPhotos::dispatch($id);
             DB::afterCommit(fn () => OwnerListingWithdrawn::dispatch($id, $number, 'withdrawn'));
             $this->record($id, 'withdraw', $reason, $by);
 

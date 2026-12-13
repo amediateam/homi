@@ -2,7 +2,10 @@
 
 namespace App\Telegram\Rendering;
 
+use App\Enums\ContactMode;
+use App\Enums\ContactRequestStatus;
 use App\Enums\Deal;
+use App\Enums\ListingOrigin;
 use App\Enums\SourceDriver;
 use App\Enums\Telegram\DepositState;
 use App\Services\Listings\LinkGuard;
@@ -35,6 +38,9 @@ final readonly class ListingCardData
         public ?string $sourceChannel,
         public ?int $sourcePostId,
         public SourceDriver $metaSource,
+        public ListingOrigin $origin,
+        public ?ContactMode $contactMode,
+        public ?ContactRequestStatus $requestStatus,
         public bool $withdrawn,
         public string $title,
         public ?Deal $deal,
@@ -89,6 +95,9 @@ final readonly class ListingCardData
             sourceChannel: $channel,
             sourcePostId: $channel === null ? null : $post,
             metaSource: $metaSource,
+            origin: $preview->origin,
+            contactMode: $card->contactMode,
+            requestStatus: $card->contactRequest?->status->forSeeker(),
             withdrawn: $preview->statusText !== null,
             title: self::shortTitle($preview->title),
             deal: $preview->deal,
@@ -106,8 +115,8 @@ final readonly class ListingCardData
             renovation: self::filled($facts['renovation'] ?? null),
             furniture: self::filled($facts['furniture'] ?? null),
             deposit: DepositState::Unknown,
-            summary: self::filled($card->summary),
-            originalText: self::filled($card->originalText),
+            summary: $preview->origin === ListingOrigin::Native ? null : self::filled($card->summary),
+            originalText: self::filled($preview->origin === ListingOrigin::Native ? $card->owner->description : $card->originalText),
             sources: array_values(array_filter($card->sources, fn (ListingSourceLink $link): bool => LinkGuard::safeName($link->handle) !== null)),
             duplicates: max(0, count($card->sources) - 1),
             publishedAt: self::moment($preview->postedAt),

@@ -10,6 +10,7 @@ use App\Models\MediaFileReference;
 use App\Models\User;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Log\Events\MessageLogged;
@@ -51,6 +52,35 @@ function hardeningLines(): Closure
 
     return fn (): array => array_values($lines->getArrayCopy());
 }
+
+it('counts a retried SQLite transaction and logs its SQLSTATE', function (): void {
+    config([
+        'database.connections.erasure_retry_test' => [...config('database.connections.sqlite'), 'url' => null, 'database' => ':memory:'],
+        'erasure.transaction_attempts' => 3,
+        'telegram.metrics.driver' => 'array',
+    ]);
+    $lines = hardeningLines();
+    $service = app(ErasureService::class);
+    $transaction = new ReflectionMethod($service, 'transaction');
+    $attempts = 0;
+
+    $result = DB::usingConnection('erasure_retry_test', function () use ($transaction, $service, &$attempts): string {
+        return $transaction->invoke($service, function () use (&$attempts): string {
+            if (++$attempts === 1) {
+                $failure = new PDOException('Simulated deadlock');
+                $failure->errorInfo = ['40P01'];
+                throw $failure;
+            }
+
+            return 'committed';
+        });
+    });
+
+    expect($result)->toBe('committed')
+        ->and($attempts)->toBe(2)
+        ->and(app(BotMetrics::class)->read('erasure_transaction_retries_total'))->toBe(['_' => 1])
+        ->and($lines())->toBe([['warning', 'privacy.erasure_transaction_retry', ['sqlstate' => '40P01']]]);
+});
 
 it('runs every after-commit step although the media step throws, and logs the step with the hash prefix only', function (): void {
     Queue::fake();

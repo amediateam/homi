@@ -46,6 +46,9 @@ final class BotUserState
     /** The classes of `UpdateLimits` counted per user. */
     public const array LIMIT_CLASSES = ['all', 'free_text', 'voice', 'interactive'];
 
+    /** Expiry of a running erasure claim. */
+    public const int ERASURE_SECONDS = 300;
+
     /** How far back the chat's ledger is read: the longest life of a key that needs a message id (one hour). */
     private const int WINDOW_SECONDS = 3600;
 
@@ -113,6 +116,7 @@ final class BotUserState
         RateLimiter::clear('bot:handoff:minute:'.$userId);
         RateLimiter::clear('bot:handoff:day:'.$userId);
         Cache::forget('bot:wz:tip:'.$userId);
+        Cache::lock(self::erasureKey($userId))->forceRelease();
         Cache::lock('bot:fp:lock:'.$userId)->forceRelease();
 
         foreach ($collected['messages'] as $message) {
@@ -128,10 +132,32 @@ final class BotUserState
         }
 
         foreach ($collected['sids'] as $sid) {
-            Cache::lock(SaveRadar::lockKey($userId, $sid))->forceRelease();
-            Cache::forget("bot:wz:saved:{$userId}:{$sid}");
-            Cache::forget("bot:wz:saving:{$userId}:{$sid}");
+            self::forgetWizard($userId, $sid);
         }
+    }
+
+    public static function forgetWizard(int $userId, string $sid): void
+    {
+        Cache::lock(SaveRadar::lockKey($userId, $sid))->forceRelease();
+        Cache::forget("bot:wz:saved:{$userId}:{$sid}");
+        Cache::forget("bot:wz:saving:{$userId}:{$sid}");
+    }
+
+    public static function startErasure(int $userId): ?string
+    {
+        $lock = Cache::lock(self::erasureKey($userId), self::ERASURE_SECONDS);
+
+        return $lock->get() ? $lock->owner() : null;
+    }
+
+    public static function releaseErasure(int $userId, string $token): void
+    {
+        Cache::restoreLock(self::erasureKey($userId), $token)->release();
+    }
+
+    private static function erasureKey(int $userId): string
+    {
+        return 'bot:privacy:erasing:'.$userId;
     }
 
     /** The user's conversation store of the configured bot, or null while no bot is configured. */

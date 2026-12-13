@@ -398,12 +398,33 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `st` | `k1:st:<q, d, c or n>:<value>` (`SettingsCallback`): `q` and `d` the index of an option of the current `options.quiet_hours` / `options.digest_hours` (`SettingsOptions`; canonical decimal, inside the list), `c` `USD` or `UZS`, `n` `1` or `0` (service news, bot-only). Saves through `SettingsService::patch()` (also the current option), toasts `Сохранил ✅`, re-renders the pressed panel; a value outside the current list is outdated. No radar mark | WP-56 |
 | `nop` | `k1:nop` (the `/settings` section headers, `SettingsCallback`: answered silently, nothing else; LB-BOT-026, left out of the keyboard while `bot.dev035` is on) | WP-56 |
 | `ow` | `k1:ow:<rm, rmy or rmn>` (`OwnerRemoveCallback`, no id: acts on the presser only): `rm` deletes the presser's owner verification at once and edits the message into `owner.removed` without buttons, silently (legacy, LB-BOT-023); with `bot.dev032` on, `rm` asks first and `rmy` / `rmn` confirm or restore — while it is off they are outdated. No radar mark | WP-56 |
-| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there calls `ErasureService::erase($user, 'bot')`, then resets the chat's menu (`deleteMyCommands`; a failure is logged by class and ignored, S14) and edits the message into `privacy.deleted` without buttons in the remembered locale. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
+| `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there closes the confirmation, answers silently, edits the message to `privacy.deleting` without buttons and queues `EraseUserFromBot` after commit. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
 | `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` (`RequestAnswerCallback`). Scoped to the owner's listings through `RequestAnswers`, including while the cabinet is off. A closed window alerts and refreshes the sent notice. | WP-89 part A |
 | `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` | WP-89 |
 
 Each package adds its rows here when it registers them; the specification of the registering package is
 authoritative for its operations.
+
+A native request-mode card without phone access adds the final URL row `card.contact_owner` («✉️ Связаться с хозяином»)
+when the viewer has no request or its status is `expired`. The URL uses `startapp=c_<number>` to open the request sheet.
+The row requires a Mini App link and a default card. An eligible viewer whose request is `given` sees the phone row.
+A native owner card keeps «Это риелтор» under `bot.dev010` (DEC-86).
+
+`EraseUserFromBot` runs on `default` with an encrypted payload and up to 290 seconds of uniqueness per user. The first
+confirmation acquires a 300-second cache lock, passes its owner token to the job and edits the message to
+`privacy.deleting`. If the edit delays dispatch, the uniqueness window can shorten so it expires before the claim.
+A second confirmation during the claim answers `privacy.delete_running` («Удаление уже идёт») and leaves that message
+as it was. The user can submit a new request when the claim expires if the job was lost.
+
+The job has three attempts, backoffs of 10 and 60 seconds, and a 55-second timeout. It erases through `ErasureService`,
+resets the chat’s commands and edits the confirmation to `privacy.deleted` in its original locale. A Telegram 429 on
+that edit releases the job for `retry_after` seconds, capped at 120. Successful erasure clears the claim with the
+user's other bot state. At terminal failure, if the user still exists, the job releases the claim using its owner
+token so the user can retry immediately. A surviving user row or an unreadable database triggers
+`bot.privacy.erase_failed`, increments `privacy_bot_erase_failed_total` and shows `privacy.delete_failed`. With an
+unreadable database the claim expires on its own. For an erased user, the job still shows `privacy.deleted` and
+counts `privacy_bot_notify_failed_total` if Telegram ultimately refuses that edit. Failure logs carry exception
+classes only. Telescope excludes the job.
 
 **Outdated buttons.** `StaleCallbackHandler::replies(locale, removeKeyboard = true)` is the alert `bot.stale.alert`
 («Форма устарела — начните заново: /new», `show_alert`) and the removal of the pressed message's keyboard; it writes
@@ -534,8 +555,9 @@ the cache and verify it with `delivery:pause status`.
 Scheduled every 15 minutes (`withoutOverlapping`, `onOneServer`); WP-57 part B, B2 and G7. It asks the card source
 again about the listings whose cards were sent in the last `delivery.recheck_days` (14) and raises
 `ListingWithdrawn(<n>, 'source')` only on a positive signal: a preview with a status text, or a number the legacy source
-answered `404` for (`listing_refs.gone_at`). A merged number, a batch that fails, an open legacy breaker, stubs and
-native owner listings raise nothing. Safety stops: no run while `delivery:pause` is on; at most
+answered `404` for (`listing_refs.gone_at`). The recheck skips merged numbers, failed batches, an open legacy breaker,
+stubs and native numbers. Native listing events dispatch their card edits. While `delivery:pause` is on, the recheck
+waits. The caps are
 `recheck_max_withdrawals` (200) a run and `recheck_max_withdrawals_per_day` (1 000) a Tashkent day; a batch of ten or
 more with more than half withdrawn stops the run with the warning `delivery.recheck_anomaly`; the batch is read first
 again by the next run, so the recheck stays stopped until an operator acts. Check a few of the logged batch's numbers
@@ -545,6 +567,19 @@ writes an `operator_actions` row and keeps the pause, the breaker and both caps.
 leave the recheck stopped and raise it with the source. Each event edits the delivered cards into «🚫 Объявление снято»
 (paced, on `notifications`) and digests are re-rendered from their snapshot.
 
+### `delivery:sweep-native-takedowns`
+
+Scheduled hourly with `onOneServer`. The sweep queues paced `EditCardWithdrawn` takedown edits for native rows in
+`sent`, `edited_withdrawn` or `edit_failed` whose takedown mark is between ten minutes and seven days old.
+Digest rows are excluded. Each copy gets up to three sweep dispatches, tracked for eight days in
+`delivery:native-sweep:<copy id>`. Later purges, erasures and replays preserve the original takedown time. During a
+delivery pause the sweep logs `delivery.native_takedown_sweep_skipped` and exits before measuring or dispatching.
+
+The `delivery.native_takedown_sweep` log records the number dispatched. At the start of an active run,
+`native_takedown_unedited` counts eligible `sent` and `edited_withdrawn` copies whose takedown mark is more than an
+hour old. The informational `native_takedown_edit_failed` gauge counts eligible `edit_failed` copies across the
+full sweep window.
+
 ### `delivery:withdraw {number} --by= --reason= [--restore]`
 
 The operator's takedown for an author's request made to HOMI (WP-57 part B, B8 and G1–G6). It marks the number, the
@@ -552,8 +587,9 @@ listing it is merged into and every number merged into that one (`listing_marks.
 `operator_actions` row for the command (append-only, the number as given), and raises `ListingWithdrawn(<n>, 'takedown')` now and once more five
 minutes later. From then on no API method, bot card or personal list serves the listing, and every delivered message
 about it is edited: cards and album photos to a neutral placeholder photo, captions and texts to the notice, the phone
-reply to the notice, digest rows to «🚫 снято». `--restore` lifts the mark (edited messages stay edited) and fails for a
-number that is not marked. Support still forwards the author's request to the source (WP-56's privacy text).
+reply to the notice, digest rows to «🚫 снято». `--restore` requires a marked number and an entirely legacy set of
+numbers, including the survivor and every alias. It clears the marks and leaves previously edited messages as they are.
+Support still forwards the author's request to the source (WP-56's privacy text).
 
 What a takedown cannot reach: messages older than the copy log's 30 days (their ids are pruned), digests sent before
 WP-57 part B (no snapshot), the «На карте» venue reply and the launch hand-off message (not logged), copies a user

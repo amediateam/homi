@@ -3,19 +3,19 @@
 namespace App\Telegram\Handlers;
 
 use App\Enums\Telegram\ConversationKind;
-use App\Services\Privacy\ErasureService;
-use App\Services\Telegram\BotCommandList;
+use App\Jobs\Privacy\EraseUserFromBot;
+use App\Services\Telegram\BotUserState;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\PrivacyText;
+use App\Telegram\Replies\Alert;
 use App\Telegram\Replies\EditMessage;
+use App\Telegram\Replies\Responder;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Updates\BotContext;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * «Удалить мои данные» (WP-56, BOT-080): action `pv`, closed by specification (Q-BOT-001, SEC-REQ-039).
@@ -26,14 +26,9 @@ use Throwable;
  *   `replaced_sid`, so the erasure can forget that wizard's save keys — carried on when `dl` replaces an earlier
  *   `PrivacyDelete`, R8).
  * - `dln` on the message of the open confirmation: the last message of the policy with its button again; nothing deleted.
- * - `dly` on the message of the open confirmation, in this order (security review S14, over the order of the Design
- *   table): remember the chat, the message and the locale (they are the context's: the user row is about to go);
- *   `ErasureService::erase($user, 'bot')` — every registered table, the chat's ledger rows, and after the commit the
- *   user's cache keys including the bot's (`BotUserState`) and the queued PostHog person deletion; then
- *   `BotCommandList::resetChat()`, any failure of it logged by class and ignored, so the erasure never waits on or
- *   fails with Telegram; the conversation is forgotten; the message becomes `privacy.deleted` without buttons in the
- *   remembered locale. The erasure runs inline in the update's job; before the owner cabinet goes on it moves to a
- *   dedicated job (S8).
+ * - `dly` claims the erasure, closes the confirmation, acknowledges the press with `privacy.deleting`, and queues
+ *   the job with the chat, message and locale needed for the final edit (WP-89 R9). A second confirmation while the
+ *   claim is live alerts with `privacy.delete_running` and leaves the message alone (R14).
  * - `dly` or `dln` anywhere else — pressed again, on an older policy message, forged — is the outdated alert
  *   (TXT-BOT-039) and deletes nothing.
  *
@@ -42,7 +37,7 @@ use Throwable;
  */
 final readonly class PrivacyDeleteCallback implements CallbackHandler
 {
-    public function __construct(private ErasureService $erasure, private BotCommandList $commands, private PrivacyText $text) {}
+    public function __construct(private PrivacyText $text, private Responder $responder) {}
 
     public function accepts(BotContext $ctx, CallbackPayload $payload): bool
     {
@@ -82,17 +77,24 @@ final readonly class PrivacyDeleteCallback implements CallbackHandler
             return [new SilentAnswer, new EditMessage(end($messages), PrivacyCommand::deleteKeyboard($ctx->locale))];
         }
 
-        $locale = $ctx->locale;
-        $this->erasure->erase($ctx->user, 'bot');
-
-        try {
-            $this->commands->resetChat($ctx->user);
-        } catch (Throwable $e) {
-            Log::info('bot.privacy.menu_not_reset', ['class' => $e::class]);
+        $claimExpiresAt = now()->getTimestamp() + BotUserState::ERASURE_SECONDS;
+        $token = BotUserState::startErasure($ctx->user->id);
+        if ($token === null) {
+            return [new Alert(BotText::plain('privacy.delete_running', [], $ctx->locale))];
         }
 
+        $wizard = $conversation->data['replaced_sid'] ?? null;
+        if (is_string($wizard) && $wizard !== '') {
+            BotUserState::forgetWizard($ctx->user->id, $wizard);
+        }
         $store->forget();
 
-        return [new SilentAnswer, new EditMessage(BotText::get('privacy.deleted', [], $locale))];
+        try {
+            $this->responder->send($ctx, [new SilentAnswer, new EditMessage(BotText::get('privacy.deleting', [], $ctx->locale), InlineKeyboard::make())]);
+        } finally {
+            EraseUserFromBot::dispatch($ctx->user->id, $ctx->chatId, $ctx->messageId, $ctx->locale, $token, $claimExpiresAt);
+        }
+
+        return [];
     }
 }

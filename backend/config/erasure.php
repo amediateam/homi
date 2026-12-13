@@ -80,8 +80,8 @@ return [
         'media_file_references' => ['strategy' => 'references'],
         'telegram_updates' => ['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class],
         'owner_waitlist' => ['strategy' => 'delete', 'column' => 'user_id'],
-        // BotNoticeEraser redacts the seekers' texts in the user's chat as an owner and keeps those tombstones (P18);
-        // ContactRequestEraser runs SeekerNoticeEraser before deleting contact requests.
+        // BotNoticeEraser locks both sides of the user's requests, redacts their notices and keeps the tombstones.
+        // ContactRequestEraser deletes those requests after the redaction.
         'bot_notices' => ['strategy' => 'custom', 'callback' => BotNoticeEraser::class],
         'contact_requests' => ['strategy' => 'custom', 'callback' => ContactRequestEraser::class],
         'owner_seeker_blocks' => ['strategy' => 'custom', 'callback' => OwnerSeekerBlockEraser::class],

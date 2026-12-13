@@ -10,13 +10,19 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
+use App\Services\Delivery\SqlState;
 use App\Services\Listings\ListingRefs;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\SubjectKey;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The owner cabinet's retention (WP-84 part B, "Erasure and retention"), run by `owner:purge` and repeated by
@@ -56,26 +62,33 @@ final class OwnerRetention
         }
     }
 
-    /** @return array{purged: int, drafts: int, denials: int} */
+    /** @return array{purged: int, drafts: int, denials: int, failed: int} */
     public function run(): array
     {
-        $counts = ['purged' => 0, 'drafts' => 0, 'denials' => 0];
+        $counts = ['purged' => 0, 'drafts' => 0, 'denials' => 0, 'failed' => 0];
         $left = CarbonImmutable::now()->subDays(Config::integer('owner.retention_days'));
         $unchanged = CarbonImmutable::now()->subDays(Config::integer('owner.drafts.max_age_days'));
 
-        OwnerListing::query()->whereNull('purged_at')->where('left_feed_at', '<', $left)->select('id')
-            ->chunkById(100, function ($chunk) use (&$counts): void {
-                foreach ($chunk as $row) {
-                    $counts['purged'] += (int) $this->purge($row->id);
+        $passes = [
+            'purged' => [OwnerListing::query()->whereNull('purged_at')->where('left_feed_at', '<', $left), $this->purge(...)],
+            'drafts' => [OwnerListing::query()->whereIn('status', [OwnerListingStatus::Draft, OwnerListingStatus::Rejected])
+                ->where('updated_at', '<', $unchanged), $this->deleteStale(...)],
+        ];
+        foreach ($passes as $kind => [$query, $write]) {
+            $query->select('id')->eachById(function (OwnerListing $listing) use ($kind, $write, &$counts): void {
+                try {
+                    $counts[$kind] += (int) $write($listing->id);
+                } catch (Throwable $failure) {
+                    $counts['failed']++;
+                    Log::error('owner.retention_listing_failed', [
+                        'subject' => substr(SubjectKey::hashValue($listing->id), 0, 12),
+                        'class' => $failure::class,
+                        'sqlstate' => SqlState::of($failure),
+                    ]);
+                    app(BotMetrics::class)->increment('owner_retention_failed_total');
                 }
-            });
-
-        OwnerListing::query()->whereIn('status', [OwnerListingStatus::Draft, OwnerListingStatus::Rejected])->where('updated_at', '<', $unchanged)
-            ->select('id')->chunkById(100, function ($chunk) use (&$counts): void {
-                foreach ($chunk as $row) {
-                    $counts['drafts'] += (int) $this->deleteStale($row->id);
-                }
-            });
+            }, 100);
+        }
 
         $counts['denials'] = OwnerPhoneDenial::query()
             ->whereRaw('coalesce(last_hit_at, created_at) < ?', [CarbonImmutable::now()->subDays(Config::integer('owner.denials.max_age_days'))])
@@ -90,11 +103,15 @@ final class OwnerRetention
         $hash = SubjectKey::hashValue($listingId);
         $due = CarbonImmutable::now()->subDays(Config::integer('owner.retention_days'));
 
-        return PersonalWrites::run(fn (): bool => DB::transaction(function () use ($listingId, $replay, $due, $hash): bool {
+        return $this->transaction(function () use ($listingId, $replay, $due, $hash): bool {
             $listing = OwnerListing::query()->whereKey($listingId)->lockForUpdate()->first();
 
             if ($listing === null || $listing->purged_at !== null || (! $replay && ($listing->left_feed_at === null || $listing->left_feed_at->gte($due)))) {
                 return false;
+            }
+
+            if ($listing->number !== null) {
+                TakedownMarks::mark([$listing->number]);
             }
 
             if ($listing->left_feed_at === null) {
@@ -127,7 +144,7 @@ final class OwnerRetention
             }
 
             return true;
-        }));
+        });
     }
 
     /** Deletes a stale draft or rejected listing (or, in a replay, any listing the ledger says was deleted). */
@@ -136,13 +153,17 @@ final class OwnerRetention
         $hash = SubjectKey::hashValue($listingId);
         $unchanged = CarbonImmutable::now()->subDays(Config::integer('owner.drafts.max_age_days'));
 
-        return PersonalWrites::run(fn (): bool => DB::transaction(function () use ($listingId, $replay, $unchanged, $hash): bool {
+        return $this->transaction(function () use ($listingId, $replay, $unchanged, $hash): bool {
             $listing = OwnerListing::query()->whereKey($listingId)->lockForUpdate()->first();
             $stale = $listing !== null && in_array($listing->status, [OwnerListingStatus::Draft, OwnerListingStatus::Rejected], true)
                 && $listing->updated_at->lt($unchanged);
 
             if ($listing === null || (! $replay && ! $stale)) {
                 return false;
+            }
+
+            if ($listing->number !== null) {
+                TakedownMarks::mark([$listing->number]);
             }
 
             $this->photos->forget($listing);
@@ -154,7 +175,30 @@ final class OwnerRetention
             }
 
             return true;
-        }));
+        });
+    }
+
+    /** @param Closure(): bool $write */
+    private function transaction(Closure $write): bool
+    {
+        return PersonalWrites::run(function () use ($write): bool {
+            $attempts = DB::transactionLevel() === 0 ? 3 : 1;
+
+            for ($attempt = 1; ; $attempt++) {
+                try {
+                    return DB::transaction($write);
+                } catch (Throwable $failure) {
+                    $state = SqlState::of($failure);
+                    if ($attempt >= $attempts || ! in_array($state, ['40P01', '40001'], true)) {
+                        throw $failure;
+                    }
+
+                    app(BotMetrics::class)->increment('owner_retention_retries_total');
+                    Log::warning('owner.retention_transaction_retry', ['sqlstate' => $state]);
+                    usleep(random_int(20_000, 80_000) * $attempt);
+                }
+            }
+        });
     }
 
     /**

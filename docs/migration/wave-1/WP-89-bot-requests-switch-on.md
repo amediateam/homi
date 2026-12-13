@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B next. Production track: approve `bot_notices` at deploy |
+| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B split into B1 and B2 (R1), B1 in its PR. Production track: approve `bot_notices` at deploy |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
@@ -378,6 +378,218 @@ deployed, so it is edited in place.
   - assert that `ContactService::disclose` is never called (a spy or a mock that fails on call).
 
   The lead's mutation of `CardCallback` without the `seeker_id` filter must then fail it.
+
+## Part B decided by the lead (2026-12-13)
+
+A read-only pass by Gemini compared part B with the code as built (WP-53, WP-56, WP-57, WP-84 … WP-88 and part A);
+the lead checked its key facts in the code. These decisions bind part B and override the Design where they differ.
+
+- **R1. Part B becomes two PRs** (the Size line allows it).
+  - **B1:** step 9 (native cards), step 10 (withdrawn native cards, R6 – R8), WP-56's queued `pv:dly` erasure (R9),
+    N1 (R10) and N2 (R11). No migration.
+  - **B2:** steps 11 and 12 — the operators' notices, `mo`, `notices:test-moderators`, `OwnerCabinetSwitchTest`, the
+    docs. One additive migration (`is_photo` on `bot_notices`, a new file: `bot_notices` is on `main` and handed to the
+    production track, so its create migration is not edited again). B2 is decided before its build.
+  - Production works after each with the cabinet off.
+- **R2. Card fields.** `ListingCardData` gains `origin` (`ListingOrigin`), `contactMode` (`?ContactMode`) and
+  `requestStatus` (`?ContactRequestStatus`, the seeker's form `forSeeker()`). `fromDetails()` reads them from
+  `ListingDetails` (`preview->origin`, `contactMode`, `contactRequest?->status`): the card source and
+  `ListingOverlay::card()` already carry them, so there is no new read. Legacy fixtures get `legacy`, `null`, `null`;
+  the four audited rows do not change.
+- **R3. The text of a native card.** `NativeListingPresenter` leaves `summary` and `original.text` null and puts the
+  owner's words in `owner.description`, so a native bot card shows no description today. When `origin` is native,
+  `originalText` takes `owner.description` (the owner's own words are the listing's original, rendered as the quote);
+  `summary` stays null. The description is masked already (DEC-52); a test writes a phone number into a native
+  description and asserts that the card shows it masked.
+- **R4. «Это риелтор» on a native card (DEC-86).** `ListingCardKeyboard::agentShown()` is true for `origin` native
+  while `isOwner !== false`, whatever `ownerVerified` says. The `todo` of `ListingCardKeyboardTest` becomes a real test.
+  The votes already reach `votes_agent` (`VoteRealtor` → `VoteService` → `HoldOwnerListingByVotes`); a feature test
+  presses `ag:1` on a native card up to the threshold and asserts the hold and its `owner_check_results` row.
+- **R5. «✉️ Связаться с хозяином»** (`card.contact_owner`). The last row: a `url` button
+  `MiniAppUrl::startApp('c_<number>')` (the Mini App opens the request sheet from `c_<n>`, `lib/deeplinks/parse.ts`).
+  - Shown when `origin` is native, `contactMode` is `request`, `hasPhone` is false and `requestStatus` is null or
+    `expired`.
+  - Absent with `pending`, `declined` or `cancelled`; with `given`, `📞 Показать номер` stands there (WP-53's
+    `hasPhone` rule); absent for `phone` and `hidden`, on the `Rented` variant, on a withdrawn card, and when
+    `startApp()` gives null (no Mini App address).
+- **R6. Withdrawn native cards — one listener.** `App\Listeners\Notices\WithdrawNativeCards` handles
+  `OwnerListingWithdrawn`, `OwnerListingRented` and `OwnerListingErased`. It only dispatches:
+
+  | Event and reason | `ListingWithdrawn` cause |
+  | ---------------- | ------------------------ |
+  | `OwnerListingWithdrawn` `paused` | none |
+  | `OwnerListingWithdrawn` `held`, `removed`; `OwnerListingRented` | `source` |
+  | `OwnerListingWithdrawn` `withdrawn`; `OwnerListingErased` `erased`, `purged` | `takedown`, and `RepeatTakedownFanOut` five minutes later, as `delivery:withdraw` does |
+
+  A listing that was never in the feed (a draft, a check hold at its first publish) has no sent cards: the fan-out
+  finds none. `RecheckDeliveredListings` keeps skipping native numbers; this listener is their only path.
+- **R7. The takedown mark is written in the transaction that makes the change**, not in the listener:
+  `EditCardWithdrawn` skips `takedown` without a mark, so a mark lost with a listener would leave every card as it was.
+  - `OwnerModeration::withdraw()` (and so `denyPhone()`), `OwnerListingEraser::erase()` and `OwnerRetention::purge()`
+    (with `deleteStale()` when it deletes a numbered listing) upsert `listing_marks.taken_down_at` for the number
+    through one helper, `App\Services\Listings\TakedownMarks::mark(list<int>)`, which `delivery:withdraw` uses too.
+  - No mark is cleared here: a withdrawn listing never comes back (`release()` refuses `withdrawn_at`), and an erased
+    or purged one no longer exists. `OwnerListingService::destroy()` deletes only drafts and rejected listings, which
+    have no sent cards.
+  - A mutation that drops the mark in each of the three places is caught by a test.
+- **R8. Why an erasure and a purge take the takedown edit.** A `source` edit keeps the photo (`CardEditor` replaces
+  only the caption), and a listing paused before its erasure raises no `removed`, so its sent cards would keep the
+  owner's description and photo. The erasure paragraph of "Configuration, erasure, retention" promises they go; the
+  takedown edit puts the placeholder in place of the photo and `card.withdrawn` in place of the text. Tests: a listed
+  and a paused listing, each erased, leave no sent card with its description or photo.
+- **R9. The bot's erasure runs in a job (WP-56 S8).**
+  - `PrivacyDeleteCallback` on `dly` (its checks unchanged) forgets the conversation, dispatches
+    `App\Jobs\Privacy\EraseUserFromBot` (user id, chat id, message id, locale) after the commit, and answers
+    `SilentAnswer` with the message edited to `privacy.deleting` «Удаляем ваши данные…» without buttons.
+  - The job: queue `default`, `ShouldBeEncrypted` (it carries the chat id), `ShouldBeUnique` by user id, `$tries` 3,
+    backoff 10 and 60 seconds, `$timeout` 55 (the supervisor's is 60). It erases the user (`ErasureService::erase($user,
+    'bot')`; a row already gone means an earlier attempt erased it), resets the chat's commands (a failure logged by
+    class and ignored, as today), then edits the message to `privacy.deleted` in the captured locale through
+    `TelegramBot`. Only this edit says the data is deleted.
+  - `failed()` edits the message to `privacy.delete_failed` «Не получилось удалить данные. Отправьте /privacy и
+    попробуйте ещё раз.», logs `bot.privacy.erase_failed` with the class only and counts
+    `privacy_bot_erase_failed_total`.
+  - Telescope ignores the job, as it ignores `App\Jobs\Notices`; no log line carries the chat id.
+  - Between the press and the job the user is an ordinary user: `/start` and other updates are handled as today, and
+    a second `dly` is the outdated alert (the conversation is gone). The handler stays `blockFree`.
+  - Accepted: the queued job is the request. A job lost with Redis leaves «Удаляем…» and the data in place, and the
+    user can ask again through `/privacy`; WP-47's journal is written by the erasure itself.
+  - Tests: the press queues the job and does not say deleted; the job erases and edits to `privacy.deleted`; a
+    failing erasure keeps the data and ends with `privacy.delete_failed`; a blocked user's press works; the chat id
+    does not appear in the raw queued payload; `PrivacyDeleteTest` adapted.
+- **R10. N1 — the arch guard first.** `tests/Arch/RequestDeleteRedactionTest.php` is widened before any other change of
+  R10/R11: every delete form on `contact_requests`, `owner_listings` and `users` (a model's `delete` or `forceDelete`,
+  a builder's `delete`, `DB::table(…)->delete()`, `truncate`, `DB::delete`, `DB::statement` and `DB::unprepared` naming
+  the tables). Each path it finds is preceded by `OwnerNoticeRedactor::forRequests` or stands in the test's allow-list
+  with its reason. Its first run's findings go into "As built": the research's "no other delete path" table is
+  reported, not verified.
+- **R11. N2 — one lock order.** Every writer locks `owner_listings` (by id) → `contact_requests` (by id) →
+  `bot_notices` (by id).
+  - The erasure locks the user's owner listings first (before `BotNoticeEraser`), then all the user's requests as
+    owner or seeker in one ordered query; `OwnerNoticeRedactor::forRequests` locks notices in ascending id across its
+    chunks. The deadlock retry of the erasure stays.
+  - `ErasureService` counts a retried transaction (`erasure_transaction_retries_total`, a log line with the SQL state).
+  - Two `concurrently()` Pgsql tests: two users with requests to each other's listings erased at once, and an erasure
+    against `owner:purge` of the same listing. Each asserts that both finish and that no transaction was retried, and
+    each must fail on today's lock order before the fix: the failing run is shown in "As built". A test that cannot
+    fail on today's order is not added, and "As built" says so.
+- **R12. Texts.** `card.contact_owner`, `privacy.deleting` and `privacy.delete_failed` are drafts in ru, uz and en,
+  marked in `translation-status.json` (N16).
+
+## Part B1 fix round decided by the lead (2026-12-13)
+
+Two Claude reviews of the Codex build (`35328c32`): a security review (no High, five Medium) and a review against
+R2 – R12 (one High: R11 unproven). The lead ran the two race tests: on the old lock order (`96bc28e9` plus the tests)
+both fail — a retried erasure (attempts 2) and `owner:purge` aborted with `PersonalDataWriteFailed`; on the new code
+they pass 23 of 24 runs, but their rendezvous matches only the old SQL, so on the new code nothing makes the two
+transactions overlap. These decisions bind the fix round.
+
+- **R13. «Не получилось удалить» only while the data is still there.** Whether the erasure happened is read from the
+  user row: `EraseUserFromBot::failed()` edits the message to `privacy.deleted` when the row is gone (counting
+  `privacy_bot_notify_failed_total` when the last edit itself failed) and to `privacy.delete_failed` only while the
+  row exists (counting `privacy_bot_erase_failed_total`). A `429` on the final edit releases the job for Telegram's
+  `retry_after` instead of failing the attempt. Test: the erasure commits, then the edit fails on every attempt (`429`,
+  `5xx`, a transport error): the user never reads `privacy.delete_failed`, and the erase-failed counter stays 0.
+- **R14. A second request while one runs.** The callback marks the erasure as running
+  (`bot:privacy:erasing:<user id>`, five minutes, set only if absent) before it edits to `privacy.deleting`. When the
+  mark is already there it answers the alert `privacy.delete_running` «Удаление уже идёт» and changes nothing; the
+  message stays as it was. `uniqueFor` becomes 300 seconds (three attempts of 55 seconds with the backoffs fit).
+  Test: two confirmed requests in a row queue one job, and the second message is not left at «Удаляем…».
+- **R15. A sweep for native takedowns.** `delivery:sweep-native-takedowns`, hourly, `onOneServer`: card rows (not the
+  digest) of native numbers whose `listing_marks.taken_down_at` is set and between ten minutes and seven days old, in
+  state `sent`, `edited_withdrawn` or `edit_failed`, get `EditCardWithdrawn(…, 'takedown')` again through the pacer.
+  This covers a fan-out lost at the commit (`WithdrawNativeCards` logs `delivery.native_withdrawal_*_failed` and
+  goes on) and a photo that Telegram refused to replace twice (`edit_failed`). It logs the number of rows it
+  dispatched and sets the gauge `native_takedown_unedited` (such rows older than an hour). Tests: a lost dispatch and
+  an `edit_failed` row are edited by the sweep; a row of a legacy number, a digest row and a mark older than seven
+  days are not.
+- **R16. A native mark is never cleared.** `delivery:withdraw --restore` refuses, exits non-zero and changes nothing
+  when any number of its set, aliases included, is native (`ListingNumber`). Test.
+- **R17. The arch guard, wider.**
+  - Add the forms the review found: `deleteQuietly`, `deleteOrFail`, `->each->delete()`, a delete on a cloned query
+    (`(clone $q)->…->delete()`), a delete through a relation (`->user->delete()`, `->user()->delete()`),
+    `DB::affectingStatement`, and a table with an alias (`contact_requests as …`). Each gets a dataset row of the
+    guard's own probe test.
+  - It scans `app/`, `routes/` and `database/` (not `database/migrations`).
+  - A new test reads `config('erasure.tables')`: `bot_notices` before `contact_requests` before `owner_listings` before
+    `users`, and those three use `custom`.
+  - Accepted: "guarded" still means a redactor call earlier in the same function. Every delete path has its own feature
+    test of the redaction.
+- **R18. The race tests prove the new order.** The rendezvous moves to a step both orders reach: each erasure meets the
+  other just before its first `contact_requests … for update` statement (`beforeExecuting`, any shape of the query),
+  and the purge meets the erasure just before its first `contact_requests` lock. The lead runs them on the old order
+  (they must fail) and on the new one (they must pass, repeatedly), and quotes both in "As built".
+- **R19. `listing_marks` joins the lock order:** `owner_listings` → `listing_marks` → `contact_requests` →
+  `bot_notices`.
+  - `TakedownMarks::mark` runs right after the listing's lock, before the requests are read, in `withdraw()`, the
+    eraser, `purge()` and `deleteStale()`.
+  - `purge()` and `deleteStale()` run their transaction again on a deadlock (`40P01`) or a serialization failure
+    (`40001`), up to three times, as the erasure does. One lost race no longer aborts the rest of an `owner:purge` run.
+  - A third Pgsql race test: a user with a live vote on listing L and a request to it is erased while `owner:purge`
+    purges L. It must fail on the B1 build (`35328c32`) and pass after the fix.
+- **R20. Tests the review found missing.**
+  - The retry counter: a SQLite test with a callback that throws SQLSTATE `40P01` once; the counter is 1 and the log
+    line carries the state.
+  - The `deleteStale` mark (a numbered listing).
+  - `! $card->withdrawn` alone (`withdrawn: true` with `CardVariant::Default`).
+  - R6's held-by-votes row and a text (non-photo) card.
+  - One unit test of the job's settings: tries, backoff, timeout, `uniqueId()`, `uniqueFor` and `ShouldBeEncrypted`.
+- **R21. Small fixes.** In `lang/ru/bot.php` the `// spec —` marker goes back to the key it described, and the three
+  new drafts get their own draft marker as the catalogue header requires.
+- **R22. Accepted and recorded, not fixed in B1.**
+  - The erasure's request lock is unbounded for a busy owner (bounded only by the listing and request limits).
+  - A worker killed after the erasure's commit but during its after-commit steps leaves those steps undone. The retry
+    sees no user; `ErasureService` logs a failed step, not a kill.
+  - «Это риелтор» on native bot cards widens the audience of WP-84's votes; operators decide every hold. A monitoring
+    query for `votes_agent` holds later released goes into "Waiting".
+
+## Part B1 second fix round decided by the lead (2026-12-13)
+
+A second security review of the fix round (`c2103d07..9ec88802`): no High. Closed: M1, M3, M5, L1; closed with
+residues: M2, M4, L2. Three new Medium: F1 (a lock-out after a real failure), F2 (`failed()` starts with a database
+read), F3 (the sweep re-sends what can never succeed, and queues copies during a pause). These decisions bind the
+second round.
+
+- **R23. The running mark carries a token (F1).**
+  - `BotUserState::startErasure()` stores a random token (a cache lock with an owner) and returns it, or null when a
+    mark is live. The job carries the token.
+  - `failed()` releases the mark only while the user still exists and the mark still holds that token, so a newer
+    request's mark is never cleared. A successful erasure clears it with the user's other keys.
+  - Tests: after a failure, `/privacy` → «Удалить» queues a new job at once; a late `failed()` of an old job leaves a
+    newer mark alone.
+- **R24. `failed()` survives an unreadable database (F2).** It reads the user row inside a try. An answer it cannot
+  read counts as "not confirmed": it logs `bot.privacy.erase_failed`, counts `privacy_bot_erase_failed_total`, and
+  edits the message to `privacy.delete_failed`. Asking again is harmless: the erasure is idempotent. Test with the
+  read throwing.
+- **R25. Bounded waits (F5, F6).**
+  - A `429` on the last edit releases the job for at most 120 seconds.
+  - `uniqueFor` is 290 seconds, shorter than the mark's 300, so the unique lock never outlives the mark.
+- **R26. The sweep stops trying (F3).** No change to WP-57's states.
+  - It does nothing while `DeliveryPause` is on, and logs that it skipped.
+  - It dispatches one copy at most three times in all. A cache counter `delivery:native-sweep:<copy id>` lives eight
+    days, longer than the seven-day window.
+  - `native_takedown_unedited` counts only rows still `sent` or `edited_withdrawn` an hour after the mark: those a
+    lost fan-out left, which can be alerted on. A second gauge, `native_takedown_edit_failed`, counts the
+    `edit_failed` rows and is informational.
+  - Tests: no dispatch during a pause; a copy dispatched three times across runs is not dispatched a fourth; the gauges.
+- **R27. The mark keeps its first time (F4).** `TakedownMarks::mark` inserts a missing row and sets `taken_down_at`
+  only where it is null, so a later purge, erasure or replay does not restart the sweep's window or lose the time of
+  the takedown. Test.
+- **R28. `owner:purge` goes on after one listing fails (F9).**
+  - A retried transaction of `purge()` or `deleteStale()` is counted (`owner_retention_retries_total`) and logged with
+    its SQL state.
+  - `run()` catches the failure of one listing after its retries, logs the listing's ledger hash and the SQL state,
+    goes on with the rest, and counts it. `owner:purge` then exits non-zero.
+  - Test: one listing failing three times does not stop the others, and the command exits non-zero.
+- **R29. The arch guard's dataset grows (F7).**
+  - Forms the regex can catch: `->delete($id)`, `->limit(…)->delete()` and `->where(function …)->delete()` on a
+    tracked variable, `forceDeleteQuietly()`, `DB::select('DELETE …')`, and `DB::table((new ContactRequest)->getTable())`.
+  - Accepted: a model returned by a helper and then deleted.
+- **R30. Recorded, not fixed.**
+  - F8: a native takedown cannot be undone (`--restore` refuses it, R16). A restore path for an operator's mistake
+    (refused for an erased, purged or owner-withdrawn listing, a second operator, an audit row) is decided with
+    WP-70's contest channel; it goes into "Waiting".
+  - F10: the erasure holds its own listings' marks for the whole transaction. Accepted, as R22's lock bound.
 
 ## Design
 
@@ -922,6 +1134,114 @@ One additive migration, `2026_12_13_120000_create_bot_notices_table`. The produc
    - WP-56's queued `pv:dly` erasure;
    - the switch-on.
 
+## As built (part B1, 2026-12-13)
+
+### How it was built
+
+1. Gemini compared part B with the code as built (read-only); the lead checked its key facts in the code and wrote
+   R1 – R12 (`96bc28e9`).
+2. Codex built B1 (`35328c32`, 37 files); its report is "Part B1, build run (Codex)" under Handoff, with the R10
+   guard's first run.
+3. Two Claude reviews of the build: security (no High, five Medium) and against R2 – R12 (one High: R11 unproven).
+   The lead wrote R13 – R22 (`c2103d07`); Codex built the fix round (`8e4e41b0`, "Part B1, fix round (Codex)").
+4. The lead's own changes:
+   - `9ec88802`: the race helper counted every `owner_listings … for update` of the purge as an attempt, but
+     `OwnerPhotoService::forget()` locks the same row a second time inside the transaction, so it read a retry where
+     there was none (the PostgreSQL log showed no deadlock of the purge). It now counts `TransactionBeginning`. Two
+     processes faking the same disk emptied each other's directory (`FilesystemIterator` errors): the helper uses
+     `Storage::persistentFake`.
+   - `9d6efe29`: the retry of `purge()` and `deleteStale()` had no test (the mutation `attempts = 1` survived); a test
+     on a connection of its own (RefreshDatabase keeps the default one inside a transaction, where the helper does not
+     retry) covers `40P01`, `40001` and another failure.
+   - `c9df9167`: the format of the `native-card` transcript.
+5. A second security review of the fix round: no High; M1, M3, M5 and L1 closed, M2, M4 and L2 closed with residues;
+   three new Medium (F1 – F3). The lead wrote R23 – R30 (`45c8f037`); Codex built the second round (`b6f909e2`,
+   "Part B1, second fix round (Codex)").
+6. A third, short security pass on the second round: no High or Medium. The lead fixed its Lows L1–L3: `failed()`
+   frees the running mark whenever it holds a token (also when the user row cannot be read), logs and counts before
+   it releases, and a release failure is only logged; the retention failure log carries the exception class and a
+   12-character subject prefix, and `owner_retention_failed_total` counts failed listings. L4 (the sweep's counter
+   is reset by the runbook's `cache:clear`; still bounded by the seven-day window) is accepted.
+
+### Checks on the final tree
+
+- `php artisan test --compact --parallel` (random `APP_KEY`): 9 549 tests, 9 398 passed, 151 skipped, 0 failed (on
+  `b6f909e2`).
+- `make test-pgsql` equivalent (`--testsuite=Pgsql --fail-on-skipped`, `homi_test`): 119 of 119 passed on `9ec88802` and
+  again on `b6f909e2`.
+- The three race tests (`tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`):
+  - on the old lock order (`96bc28e9` with the final tests): tests 1 and 2 fail in 3 of 3 runs for the real reasons
+    — an erasure transaction run again (attempts 2), and `owner:purge` aborted with `PersonalDataWriteFailed`;
+  - on the B1 build (`35328c32`, the mark written after the requests): test 3 (a vote and a request against
+    `owner:purge`) fails in 2 of 3 runs;
+  - on the final code: 3 of 3 pass in 14 of 14 runs (6 before and 8 after the disk change of `9ec88802`).
+- `phpstan analyse` 0 errors; `pint --test` passed; `npm run check` passed.
+
+### Mutations
+
+Each applied alone, the named tests run, the file restored.
+
+| # | Mutation | Caught by |
+| - | -------- | --------- |
+| 1–3 | the mark dropped in `withdraw()`, the eraser, `purge()` (build round, the spec review re-ran them) | `WithdrawNativeCardsTest`, `RetentionTest` |
+| 4 | the `paused` branch dispatches; `withdrawn` maps to `source` | `WithdrawNativeCardsTest` |
+| 5 | R3: no description on a native card; R4: `agentShown` ignores `origin` | `NativeCardKeyboardTest`, `ListingCardKeyboardTest` |
+| 6 | the job not encrypted; the Telescope entry removed; `seeker_id` dropped from the erasure's lock | `PrivacyDeleteTest`, `NoticeErasureTest` |
+| Y1 | `failed()` treats the user as present | `EraseUserFromBotTest`, `PrivacyDeleteTest` |
+| Y2 | a `429` on the last edit fails the attempt instead of releasing | `PrivacyDeleteTest` |
+| Y3 | no running mark | `PrivacyDeleteTest` |
+| Y4 – Y6 | the sweep without the native floor, without the seven-day bound, with digest rows | `WithdrawNativeCardsTest` |
+| Y7 | `--restore` of a native number allowed | `TakedownTest` |
+| Y8 | no retry counter | `ErasureHardeningTest` |
+| Y9 | no mark in `deleteStale()` | `RetentionTest` |
+| Y10 | the request row on a withdrawn card | `NativeCardKeyboardTest` |
+| Y11 | the purge transaction not run again (survived the fix round; caught after `9d6efe29`) | `RetentionTest` |
+| Y12 | `contact_requests` before `bot_notices` in the erasure registry | the registry-order test |
+| Y13 | a third SQL state (`23505`) retried | `RetentionTest` |
+| Z1 | `failed()` does not release the mark | `PrivacyDeleteTest` |
+| Z2 | the release ignores the token | `PrivacyDeleteTest` |
+| Z3 | an unreadable user row throws from `failed()` | `PrivacyDeleteTest` |
+| Z4 | the `429` delay uncapped | `PrivacyDeleteTest` |
+| Z5 | the sweep runs during a pause | `WithdrawNativeCardsTest` |
+| Z6 | no limit of three dispatches (both checks removed; one alone is equivalent: the other holds) | `WithdrawNativeCardsTest` |
+| Z7 | a later mark overwrites the first time | `WithdrawNativeCardsTest` |
+| Z8 | a failing listing aborts `owner:purge` | `RetentionTest` |
+| Z9 | `owner:purge` exits 0 after a failure | `RetentionTest` |
+| Z10 | no retention retry counter | `RetentionTest` |
+| Z11 | the alert gauge counts `edit_failed` rows | `WithdrawNativeCardsTest` |
+
+### Code of earlier packages changed
+
+- WP-56: `PrivacyDeleteCallback` queues the erasure (`EraseUserFromBot`), WP-56 S8 closed.
+- WP-57: `delivery:withdraw` uses `TakedownMarks` and refuses `--restore` of a native number.
+- WP-84: `OwnerModeration::withdraw()`, `OwnerRetention::purge()` / `deleteStale()` and `OwnerListingEraser` write the
+  mark right after the listing lock; `purge()` and `deleteStale()` retry a deadlock.
+- WP-89 part A: `SeekerNoticeEraser` folded into `BotNoticeEraser` (one ordered lock over both sides of the user's
+  requests); part A's notice and erasure tests are unchanged and green.
+
+### Recorded, not fixed (R22)
+
+- The erasure's request lock is unbounded for a busy owner (bounded by the listing and request limits).
+- A worker killed after the erasure's commit but during its after-commit steps leaves those steps undone.
+- «Это риелтор» on native bot cards widens the audience of WP-84's votes.
+- R30: a native takedown cannot be undone (F8); the erasure holds its own listings' marks for its whole transaction
+  (F10).
+- The sweep's dispatch counter lives in the cache, so the runbook's `cache:clear` (which lifts a pause) resets it; the
+  seven-day window still bounds the retries (third pass, L4).
+
+### Waiting
+
+1. Production track, at deploy: the hourly `delivery:sweep-native-takedowns` joins the scheduler; alerts on
+   `native_takedown_unedited` > 0 for an hour, `delivery.native_withdrawal_*_failed`,
+   `privacy_bot_erase_failed_total` and `erasure_transaction_retries_total` > 0 a day; a monitoring query for
+   `votes_agent` holds later released (R22); `owner:purge` now exits non-zero when a listing fails, so its scheduler
+   alert fires; `owner_retention_retries_total` and `owner_retention_failed_total` (> 0 alerts). No migration.
+2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
+   `privacy.delete_running` in ru, uz and en.
+3. A restore path for an operator's mistaken native takedown (R30, F8), decided with WP-70's contest channel.
+4. Part B2 (steps 11 and 12), decided before its build.
+4. R30 F8: decide the operator's native-takedown restore path with WP-70's contest channel.
+
 ## Handoff
 
 ### Part A, build run (Codex)
@@ -1270,3 +1590,243 @@ Run from `backend/`.
 - `docs/migration/wave-1/WP-85-contact-requests.md:549` still says `requests:prune-texts` runs at 05:10 after
   `owner:purge`; it is another package's specification, left for the lead.
 - The `texts_pruned` translations remain drafts for product approval.
+
+### Part B1, build run (Codex)
+
+#### Files added
+
+- `backend/app/Listeners/Notices/WithdrawNativeCards.php`, `backend/app/Services/Listings/TakedownMarks.php` — native lifecycle fan-out and the shared mark.
+- `backend/app/Jobs/Privacy/EraseUserFromBot.php` — encrypted erasure delivery and the terminal chat edit.
+- `backend/tests/Feature/Bot/Card/{NativeCardKeyboardTest,NativeCardVoteTest}.php`, `backend/tests/Fixtures/Bot/transcripts/native-card.json` — native card behaviour.
+- `backend/tests/Feature/Delivery/WithdrawNativeCardsTest.php` — lifecycle edits, marks and delayed fan-out.
+- `backend/tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php` and `backend/tests/Support/ErasureLockRace.php` — races using `concurrently()` and bounded rendezvous at the previous order's lock acquisitions.
+
+#### Files changed
+
+- `backend/app/Telegram/Rendering/ListingCardData.php`, `backend/app/Telegram/Keyboards/ListingCardKeyboard.php`, `backend/tests/Support/Bot/CardFixtures.php`, `backend/tests/Feature/Bot/Card/ListingCardKeyboardTest.php` and `backend/tests/Feature/Bot/TranscriptTest.php` — native data, buttons, and transcript registry.
+- `backend/app/Console/Commands/Delivery/WithdrawListing.php`, `backend/app/Services/Owner/{OwnerModeration,OwnerRetention}.php`, and `backend/app/Services/Privacy/Erasers/OwnerListingEraser.php` — shared transactional mark writes.
+- `backend/app/Telegram/Handlers/PrivacyDeleteCallback.php`, `backend/app/Services/Telegram/BotUserState.php`, `backend/app/Providers/TelescopeServiceProvider.php`, `backend/tests/Feature/Bot/PrivacyDeleteTest.php`, and `backend/tests/Fixtures/Bot/transcripts/privacy-delete.json` — async confirmation and erasure verification.
+- `backend/app/Services/Privacy/ErasureService.php`, `backend/app/Services/Privacy/Erasers/{BotNoticeEraser,ContactRequestEraser}.php`, `backend/app/Services/Notices/OwnerNoticeRedactor.php`, `backend/config/erasure.php`, and `backend/tests/Arch/RequestDeleteRedactionTest.php` — ordered ledger/request writes, retry telemetry and the guard.
+- Removed `backend/app/Services/Notices/SeekerNoticeEraser.php`. Its work runs in the same request and notice pass as the owner's side.
+- `backend/lang/{ru,uz,en}/bot.php`, the bot translation-status and text-key fixtures, and `docs/infrastructure/telegram-webhook.md` — draft texts and callback documentation.
+
+#### R10 first run
+
+The widened scanner was run before changes outside the guard. It found these paths on the starting application code.
+
+| Path under `backend/app/` | Redaction before delete |
+| --- | --- |
+| `Services/Owner/OwnerListingService.php` — `destroy` | Yes, directly |
+| `Services/Owner/OwnerRetention.php` — request delete in `purge`, listing delete in `deleteStale` | Yes, directly for each |
+| `Services/Privacy/Erasers/ContactRequestEraser.php` | Yes, via `SeekerNoticeEraser`, with the owner side already redacted |
+| `Services/Privacy/Erasers/OwnerListingEraser.php` | Yes, directly |
+| `Services/Privacy/ErasureService.php` — registry `delete` and `last` | The generic `delete` branch handles other registry entries. The `users` branch follows the registered notice, request and listing erasers. Both are allow-listed with their reasons. |
+
+The first Pest run reported 12/14 passing and included false positives in `PartitionManager`, `DeliveryLedger`,
+`OwnerPhotoService`, `OwnerVerificationService`, `BlockedAuthorService`, `FavoriteService`, `HiddenService`,
+`HistoryService`, `VoteService`, and `ErasureService`, and duplicated one synthetic relationship match. The tightened
+matcher passes. The configured analytics partitions in `PartitionManager` have an explicit allow-list entry. R11
+moved both sides of redaction into `BotNoticeEraser`, so the request delete now has an allow-list entry tied to the
+registry transaction. No additional application delete of these tables was identified by the scanner.
+
+#### Implementation decisions
+
+- `deleteStale()` ordinarily deletes unnumbered drafts and rejections. A replay can delete a numbered row restored
+  from an earlier state, so it writes the mark in that case. Replay keeps its existing no-event behaviour.
+- `dly` sends the progress edit before dispatch so a fast worker cannot overwrite its result with progress.
+  Dispatch still runs if the Telegram reply fails. The handler clears the replaced wizard's save keys before
+  forgetting the conversation. The unique lock expires after ten minutes so a lost job can be requested again.
+- A native withdrawal dispatch failure is logged independently of the repeat dispatch. This preserves the rest of
+  erasure's post-commit work when the queue is unavailable, as required by the existing erasure hardening test.
+- The guard scans application PHP source and recognizes the deletion forms in its datasets. Dynamic table deletion
+  sites found in the tree are recorded explicitly.
+- The PostgreSQL tests count actual starts of the erasure transaction as well as checking its retry metric. This
+  makes them usable against the previous order, which had no retry counter.
+
+#### Mutations
+
+`php artisan test --compact tests/Feature/Delivery/WithdrawNativeCardsTest.php` with disposable Laravel storage
+failed with `Expecting null not to be null .` on the corresponding `withdrawn`, `erased`, and `purged` dataset
+when each mark write was removed independently. Each run had 7 tests, 6 passed, and 1 failed. All three writes were restored.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` exited 2. The reporter
+  began with `"tests":9504,"passed":6979,"assertions":45245,"duration_ms":131989,"failed":139` and reported
+  `"skipped":150`. The default repository storage path is denied. See the disposable-storage rerun below.
+- `vendor/bin/phpstan analyse --memory-limit=2G` exited 1 with
+  `Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)`.
+  `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress` exited 0 with
+  `{"tool":"phpstan","result":"passed","errors":0}`.
+- `vendor/bin/pint --test` exited 0 with `{"tool":"pint","result":"passed"}`.
+  The required `vendor/bin/pint --dirty --format agent` reported
+  `The [--dirty] option is only available when using Git.` Pint was run against the edited paths after each batch.
+- `vendor/bin/pest --compact tests/Arch/RequestDeleteRedactionTest.php` exited 0 with
+  `{"tool":"pest","result":"passed","tests":16,"passed":16,"assertions":40,"duration_ms":175}`.
+- Focused SQLite run with disposable Laravel storage, including `WithdrawnCardEditTest`, the bot transcripts,
+  `NoticeRedactionTest`, owner retention, and `ErasureHardeningTest`:
+  `{"tool":"pest","result":"passed","tests":263,"passed":263,"assertions":13277,"duration_ms":8569}`.
+- `make ci-backend`: not run. Its npm phase needs project configuration closed by the sandbox, and the OpenAPI drift
+  check needs accessible Git metadata.
+- `git status --short --branch` and `git log -1 --oneline` each exited 128 with
+  `fatal: gitfile does not point to a valid repository` followed by the checkout path.
+- Final full rerun of the same Pest command with `LARAVEL_STORAGE_PATH` set to a fresh temporary directory with
+  `framework/views` and `framework/cache`: exit 2. The reporter's summary was
+  `"tests":9507,"passed":9353,"assertions":89432,"duration_ms":131799,"errors":4` and `"skipped":150`.
+  Three `PrivateMediaAccessTest` cases reached the protected repository storage path and returned
+  `mkdir(): Operation not permitted`. One `StickerRegistryTest` case returned
+  `file_put_contents(): Failed to open stream: Operation not permitted`.
+  The earlier disposable-storage run also exposed a post-commit queue-failure regression in `ErasureHardeningTest`.
+  The listener now logs each failed dispatch independently, and that regression passed in the final rerun.
+
+#### Open
+
+- PostgreSQL race tests and their pre-fix failure runs: not run. This sandbox has no permitted PostgreSQL test
+  database. Both cases are ready for the lead's before-and-after validation.
+- The branch and starting commit could not be independently verified because this checkout's Git metadata is
+  inaccessible from the sandbox.
+
+### Part B1, fix round (Codex)
+
+#### Changed
+
+- `backend/app/Jobs/Privacy/EraseUserFromBot.php`, `backend/app/Telegram/Handlers/PrivacyDeleteCallback.php` and
+  `backend/app/Services/Telegram/BotUserState.php` distinguish an erasure failure from a Telegram edit failure,
+  release a rate-limited final edit, and claim each confirmation for five minutes.
+- `backend/app/Console/Commands/Delivery/SweepNativeTakedowns.php`, `backend/routes/console.php` and
+  `docs/infrastructure/telegram-webhook.md` add and document the hourly native card sweep, gauge and dispatch log,
+  and document the bot’s erasure texts and counters. `backend/app/Console/Commands/Delivery/WithdrawListing.php`
+  refuses to restore any set containing a native number.
+- `backend/app/Services/Owner/OwnerModeration.php`, `backend/app/Services/Owner/OwnerRetention.php`,
+  `backend/app/Services/Privacy/ErasureService.php` and
+  `backend/app/Services/Privacy/Erasers/OwnerListingEraser.php` move marks before request locks. The two retention
+  writes retry SQLSTATE `40P01` and `40001` up to three attempts when they own the transaction.
+- `backend/tests/Arch/RequestDeleteRedactionTest.php` covers the additional delete forms and scans the application,
+  routes and database sources. `backend/tests/Feature/Privacy/ErasureRegistryTest.php` checks registry order.
+- `backend/tests/Support/ErasureLockRace.php` and `backend/tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`
+  rendezvous at the first request lock and cover a simultaneous purge and erasure of a seeker with a live vote.
+- `backend/tests/Feature/Bot/PrivacyDeleteTest.php`, `backend/tests/Feature/Bot/Card/NativeCardKeyboardTest.php`,
+  `backend/tests/Feature/Delivery/WithdrawNativeCardsTest.php`, `backend/tests/Feature/Delivery/TakedownTest.php`,
+  `backend/tests/Feature/Owner/RetentionTest.php`, `backend/tests/Feature/Privacy/ErasureHardeningTest.php` and
+  `backend/tests/Unit/EraseUserFromBotTest.php` cover the new paths and the R20 regressions.
+- `backend/lang/{ru,uz,en}/bot.php` and `backend/tests/Fixtures/Bot/{translation-status,txt-keys}.json` add
+  `privacy.delete_running` in three locales and label the Russian drafts.
+
+#### Decisions and open verification
+
+- The sweep measures outstanding rows before dispatch. The one-hour age is measured from the takedown mark.
+- A completed erasure clears the confirmation claim with the other bot state. A failed erasure lets the claim
+  expire, so a late worker cannot clear a newly acquired claim.
+- In the shared-listing race, the purge pauses at its first request lock. The erasure signals it just before the
+  contested listing lock on the new order, or just after acquiring its first request lock on the old order. This
+  lets the test synchronize even when the listing lock serializes access to the requests.
+- PostgreSQL runs and pre-fix failure demonstrations for R18 and R19 are pending. The sandbox cannot access the
+  PostgreSQL test database. The lead runs the three races and records the before/after results in “As built”.
+- Git metadata is inaccessible from this worktree. The supplied branch and starting commit are unverified.
+
+#### Checks
+
+The Laravel checks used an isolated configuration built from `phpunit.xml` and temporary Laravel storage.
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` exited 2.
+  Reporter summary fields:
+
+  ```json
+  {"tool":"pest","result":"failed","tests":9531,"passed":9376,"assertions":89574,"duration_ms":128490,"errors":4,"skipped":151}
+  ```
+
+  Three `PrivateMediaAccessTest` cases reported `mkdir(): Operation not permitted`. One `StickerRegistryTest` case
+  reported `file_put_contents(): Failed to open stream: Operation not permitted`. Both suites write directly under
+  the protected checkout storage path. The same four errors were reported in the B1 build.
+- `vendor/bin/phpstan analyse --memory-limit=2G` exited 1:
+
+  ```text
+  Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)
+  ```
+
+  `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress` exited 0:
+  `{"tool":"phpstan","result":"passed","errors":0}`.
+- `vendor/bin/pint --test` exited 0: `{"tool":"pint","result":"passed"}`.
+  `vendor/bin/pint --dirty --format agent` exited 1: `The [--dirty] option is only available when using Git.`
+  Pint passed on the edited paths.
+- The focused Pest run of the nine changed unit, architecture and feature test files exited 0:
+  `{"tool":"pest","result":"passed","tests":150,"passed":150,"assertions":1366,"duration_ms":3917}`.
+- `php -l tests/Support/ErasureLockRace.php` and `php -l tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php`
+  each reported `No syntax errors detected`.
+- `make test-pgsql`: not run. PostgreSQL is unavailable in the sandbox.
+- `make ci-backend`: not run. Its npm configuration and the Git metadata required for the OpenAPI drift check
+  are inaccessible in the sandbox.
+
+### Part B1, second fix round (Codex)
+
+Implemented R23–R29 and added the regression tests before changing the implementation. R30's restore path is in
+“Waiting” for WP-70, and F10 remains accepted.
+
+#### Changed
+
+- `backend/app/Services/Telegram/BotUserState.php`, `backend/app/Telegram/Handlers/PrivacyDeleteCallback.php` and
+  `backend/app/Jobs/Privacy/EraseUserFromBot.php` carry the cache lock's owner through the encrypted job, release it
+  on a confirmed failure and report failure when the database verdict is unavailable. Final-edit waits are capped.
+- `backend/app/Console/Commands/Delivery/SweepNativeTakedowns.php` respects the delivery pause, caps dispatches per
+  copy and adds the informational gauge. `backend/app/Services/Listings/TakedownMarks.php` preserves the first mark.
+- `backend/app/Services/Owner/OwnerRetention.php` and `backend/app/Console/Commands/Owner/OwnerPurge.php` count and
+  log retries, continue past a listing failure and return a non-zero command status when a listing failed.
+- `backend/tests/Feature/Bot/PrivacyDeleteTest.php`, `backend/tests/Unit/EraseUserFromBotTest.php`,
+  `backend/tests/Feature/Delivery/WithdrawNativeCardsTest.php` and `backend/tests/Feature/Owner/RetentionTest.php`
+  cover the erasure, timing, sweep, mark and retention changes. `backend/tests/Arch/RequestDeleteRedactionTest.php`
+  adds the R29 probes and preserves function boundaries when inspecting a query with a closure argument.
+- `docs/infrastructure/telegram-webhook.md` documents the erasure job, sweep and gauges. This handoff records
+  the implementation and checks.
+
+#### Implementation details
+
+- R25 uses 290 seconds as the maximum uniqueness window. If the Telegram acknowledgement consumes the ten-second
+  margin, the job shortens its window to keep the unique lock from outliving the running mark.
+- R26 reserves a sweep attempt in the cache before dispatch, so overlapping sweeps share the same budget.
+  `native_takedown_edit_failed` covers the full eligible window, while the actionable gauge uses the one-hour cutoff.
+- The other R23–R29 behaviors follow the decisions as written. Git metadata was inaccessible, so the branch and
+  starting commit could not be verified locally.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` — not run as
+  written. The checkout configuration can load the protected dotenv file, and two test suites write directly to
+  protected checkout storage. With an isolated SQLite configuration from `phpunit.xml`, temporary Laravel storage
+  and `--exclude-group=pgsql --exclude-filter='PrivateMediaAccessTest|StickerRegistryTest'`, it exited 0:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9414,"passed":9382,"assertions":89639,"duration_ms":126458,"skipped":32}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` — not run as written. The parallel runner needs a loopback
+  listener, which the sandbox blocks. With the isolated configuration and `--debug --no-progress`, it exited 0:
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --test` exited 0:
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- `vendor/bin/pest --compact tests/Unit/EraseUserFromBotTest.php tests/Arch/RequestDeleteRedactionTest.php tests/Feature/Bot/PrivacyDeleteTest.php tests/Feature/Delivery/WithdrawNativeCardsTest.php tests/Feature/Owner/RetentionTest.php`
+  with the isolated configuration exited 0:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":97,"passed":97,"assertions":1219,"duration_ms":3808}
+  ```
+
+- Before implementation, `vendor/bin/pest --compact tests/Unit/EraseUserFromBotTest.php tests/Arch/RequestDeleteRedactionTest.php`
+  exited 1 with 26 passed and 8 expected failures. The added slow-acknowledgement unit case also failed before its
+  fix, with `Failed asserting that 290 is identical to 284.`
+- The initial isolated Pest and serial PHPStan runs were red because the temporary configuration omitted the
+  application service providers. Pest exited 2 with 36 passed, 6 failures and 54 errors, including unresolved
+  `BotMetrics`. PHPStan exited 1 with one `RadarPreviews::shared()` argument type error. Both passed after the
+  isolated configuration included the normal providers.
+- Pint passed on each edited PHP batch. `vendor/bin/pint --dirty --format agent` exited 1 with
+  `The [--dirty] option is only available when using Git.` `git status --short` exited 128 because the worktree's
+  Git metadata is inaccessible.
+- `make test-pgsql` — not run. PostgreSQL is unavailable in the sandbox.
+- `make ci-backend` — not run. The npm configuration and Git metadata it needs are inaccessible.

@@ -8,6 +8,7 @@ use App\Models\ListingMark;
 use App\Models\ListingRef;
 use App\Services\Audit\OperatorAudit;
 use App\Services\Listings\ListingNumber;
+use App\Services\Listings\TakedownMarks;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * (`listing_marks.taken_down_at`), writes one `operator_actions` row and — after the commit — raises
  * `ListingWithdrawn(…, 'takedown')` for each marked number and runs that fan-out once more five minutes later
  * (`RepeatTakedownFanOut`). `--restore` clears the marks of the same numbers (edited messages stay edited) and fails
- * when the number given is not marked. `--by` and `--reason` are required for both.
+ * when the number given is not marked or any number in the set is native. `--by` and `--reason` are required for both.
  */
 #[Signature('delivery:withdraw {number} {--cause=takedown} {--by=} {--reason=} {--restore}')]
 #[Description('Take a listing down in HOMI or restore its visibility')]
@@ -44,31 +45,36 @@ final class WithdrawListing extends Command
         $number = (int) $argument;
         $restore = $this->option('restore') === true;
 
-        $numbers = DB::transaction(function () use ($audit, $number, $restore, $operator, $reason): ?array {
+        $numbers = DB::transaction(function () use ($audit, $number, $restore, $operator, $reason): array|false|null {
             $survivor = ListingRef::query()->find($number)->merged_into ?? $number;
             $aliases = ListingRef::query()->where('merged_into', $survivor)->pluck('listing_number')->map(fn (mixed $alias): int => (int) $alias)->all();
             $numbers = array_values(array_unique([$number, $survivor, ...$aliases]));
             sort($numbers);
 
             if ($restore) {
+                if (array_any($numbers, ListingNumber::isNative(...))) {
+                    return false;
+                }
+
                 if (ListingMark::query()->lockForUpdate()->find($number)?->taken_down_at === null) {
                     return null;
                 }
 
                 ListingMark::query()->whereKey($numbers)->update(['taken_down_at' => null]);
             } else {
-                $now = now();
-                ListingMark::query()->upsert(
-                    array_map(static fn (int $entry): array => ['listing_number' => $entry, 'taken_down_at' => $now, 'created_at' => $now], $numbers),
-                    ['listing_number'],
-                    ['taken_down_at'],
-                );
+                TakedownMarks::mark($numbers);
             }
 
             $audit->record($restore ? 'delivery.restore' : 'delivery.withdraw', (string) $number, (string) $operator, (string) $reason);
 
             return $numbers;
         }, attempts: 3);
+
+        if ($numbers === false) {
+            $this->error('Native listing takedowns cannot be restored.');
+
+            return self::FAILURE;
+        }
 
         if ($numbers === null) {
             $this->error('The listing is not marked for takedown.');

@@ -7,12 +7,14 @@ use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\BotListingMessage;
 use App\Models\ListingMark;
 use App\Models\ListingRef;
+use App\Models\OperatorAction;
 use App\Models\OwnerListing;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\RadarMatcher;
+use App\Services\Listings\ListingNumber;
 use App\Services\Listings\TakedownListingSource;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Sources\Data\ListingSummary;
@@ -194,3 +196,28 @@ it('hides an alias of a taken-down survivor', function (): void {
     expect(TakedownListingSource::isTakenDown(100001))->toBeTrue();
     $this->getJson('/api/v1/listings/100001')->assertNotFound()->assertJsonPath('code', 'not_found');
 });
+
+it('refuses to restore an entire alias set that contains any native number', function (string $nativeAt): void {
+    $native = ListingNumber::floor();
+    [$number, $survivor, $alias] = match ($nativeAt) {
+        'requested' => [$native, 100002, 100003],
+        'survivor' => [100001, $native, 100003],
+        'other alias' => [100001, 100002, $native],
+    };
+    ListingRef::factory()->create(['listing_number' => $survivor]);
+    foreach ([$number, $alias] as $entry) {
+        ListingRef::factory()->create(['listing_number' => $entry, 'merged_into' => $survivor]);
+    }
+    $marks = collect([$number, $survivor, $alias])->map(fn (int $entry): ListingMark => ListingMark::factory()
+        ->create(['listing_number' => $entry, 'taken_down_at' => now()]));
+
+    $this->artisan('delivery:withdraw', ['number' => (string) $number, '--by' => 'operator-test', '--reason' => 'restore', '--restore' => true])
+        ->assertExitCode(1);
+
+    foreach ($marks as $mark) {
+        $takenDown = $mark->taken_down_at;
+        expect($mark->refresh()->taken_down_at?->equalTo($takenDown))->toBeTrue();
+    }
+    expect(OperatorAction::query()->count())->toBe(0);
+    Event::assertNotDispatched(ListingWithdrawn::class);
+})->with(['requested', 'survivor', 'other alias']);
