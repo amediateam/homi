@@ -7,6 +7,7 @@ use App\Enums\TelegramUpdateStatus;
 use App\Events\Telegram\ChatUnreachable;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\AccessGrant;
+use App\Models\ActionLogEntry;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Identity\UserResolver;
@@ -703,7 +704,9 @@ it('answers bot.radar.soon instead of a marked handler while radars are off — 
         ->and($this->api->methods())->toBe(['sendMessage', 'sendMessage', 'sendMessage', 'sendMessage'])
         ->and(array_column(array_column($this->api->calls(), 1), 'text'))->toBe([$soon, $soon, $soon, $soon])
         ->and(firstUserConversation()->current())->toBeNull()
-        ->and(collect($writes)->reject(fn (string $sql): bool => (bool) preg_match('/"?(telegram_updates|users)"?\s/i', $sql))->all())->toBe([]);
+        ->and(collect($writes)->reject(fn (string $sql): bool => (bool) preg_match('/"?(telegram_updates|users|user_action_log)"?\s/i', $sql))->all())->toBe([])
+        ->and(ActionLogEntry::query()->orderBy('id')->get()->map(fn (ActionLogEntry $e): string => $e->name.':'.($e->props['command'] ?? ''))->all())
+        ->toBe(['bot_command:help', 'bot_command:new', 'bot_command:new']);
 });
 
 it('keeps radar.soon off when the switch reads as anything but true', function (mixed $value): void {

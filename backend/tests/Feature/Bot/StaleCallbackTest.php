@@ -3,6 +3,7 @@
 use App\Enums\Telegram\ConversationKind;
 use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
+use App\Models\ActionLogEntry;
 use App\Models\Radar;
 use App\Models\TelegramUpdate;
 use App\Models\User;
@@ -86,14 +87,17 @@ beforeEach(function (): void {
     $this->conversation = ConversationStore::for($this->user->id);
 });
 
-/** Posts a button press and runs its job; returns the ledger row and the writes it made outside the ledger and the actor's row. */
+/**
+ * Posts a button press and runs its job; returns the ledger row and the writes it made outside the ledger, the actor's
+ * row and the action log (WP-58 writes one `bot_callback` row per press, checked by row 4).
+ */
 function pressStale(string $data, int $messageId = 501, string $locale = 'ru'): array
 {
     $update = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, $locale)->callback($data, $messageId);
     (new UpdateFactory)->post($update)->assertOk();
     $writes = [];
     DB::listen(function (QueryExecuted $query) use (&$writes): void {
-        if (preg_match('/^\s*(insert|update|delete)\b/i', $query->sql) === 1 && preg_match('/"?(telegram_updates|users)"?\s/i', $query->sql) !== 1) {
+        if (preg_match('/^\s*(insert|update|delete)\b/i', $query->sql) === 1 && preg_match('/"?(telegram_updates|users|user_action_log)"?\s/i', $query->sql) !== 1) {
             $writes[] = $query->sql;
         }
     });
@@ -160,7 +164,9 @@ it('treats forged, truncated, long, unknown and other-version data as outdated (
     expectStale($this->api, $update);
     expect(StaleProbe::$handled)->toBe([])
         ->and($writes)->toBe([])
-        ->and($row->status)->toBe(TelegramUpdateStatus::Done);
+        ->and($row->status)->toBe(TelegramUpdateStatus::Done)
+        ->and(ActionLogEntry::query()->pluck('name')->all())->toBe(['bot_callback'])
+        ->and(ActionLogEntry::query()->sole()->props['outcome'] ?? null)->toBe('stale');
 })->with([
     'garbage' => ['garbage'],
     'truncated' => ['k1:'],
