@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12 night (WP-56 merged as #209, WP-88 merged as #211 — built by Codex, reviewed by Claude agents)
+updated: 2026-12-13 (WP-57 part A merged as #215 — built by Codex, reviewed by Claude agents; shared files #213, #214, #216)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -9,35 +9,33 @@ Written for whoever continues the **development track**. The production track's 
 
 ## Developer's standing instruction
 - In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md` (work the plan without waiting); questions «по одному и с вариантами ответа».
-- 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать» — local work (migrations, installs, restarts) is the agent's. Ask only for sudo, staging/production, destructive or paid actions, dependency changes. Technical decisions are the lead's, recorded in the spec ("decided by the lead").
-- 2026-12-12: «читай тебе можно! …» → «Снять запрет для всех» (ADR-0022): HOMI's own local `.env*` are readable; an edit asks first. Values read from a `.env` never go into a commit, doc, PR or external brief.
-- 2026-12-12: «после слияния начинай WP-88 и действуй как опытный оркестратор и дай Codex» — Codex builds through `scripts/ai/run.py`, Claude agents review, the lead runs every gate. Then «хорошо, сливай после зелёного CI на сегодня все продоожим завтра» — WP-88's PR may be merged after green `ci` and `e2e`; each other merge is approved per PR.
+- 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать» — local work is the agent's; ask only for sudo, staging/production, destructive or paid actions, dependency changes. Technical decisions are the lead's, recorded in the spec.
+- 2026-12-12: ADR-0022 («Снять запрет для всех») — HOMI's own local `.env*` are readable; an edit asks first; values never go into a commit, doc, PR or external brief.
+- 2026-12-12: «действуй как опытный оркестратор и дай Codex» — Codex builds, Claude agents review, the lead gates. 2026-12-13: «хорошо, сливай после зелёного CI» given for #213, #214, #215, #216 (each merged after green `ci` and `e2e`); each further merge is approved per PR.
 
 ## State at handoff
-- `main` = `ce1df554` (#211 WP-88). Merged 2026-12-12: #203–#206 (WP-55 part B, ADR-0022), #207 and #210 (memory), #208 `932b00d2` (`BRAND_LLM_VENDOR`), #209 `9a3d2cf4` (WP-56), #211 (WP-88). `gh pr checks` → `ci` and `e2e` pass on each code PR (memory PRs have no checks).
-- No WIP. **Next: WP-57** (broadcast and the radar switch-on), then WP-89, WP-58, WP-59, WP-60, WP-62, WP-61, WP-63, WP-70, WP-71.
-- How WP-88 was run (worked well, reuse it): lead decisions in the spec before the build → brief in the scratchpad → `python3 scripts/ai/run.py exec --role complex --provider codex --write --effort xhigh --timeout 5400 --brief <file>` in a clean worktree (Codex: 18 min build, 15 min fix round) → commit the raw build alone → lead gate (Codex runs no Pgsql) → `security-reviewer` + `executor` in parallel (Claude only) → lead decisions F1–F12 into a second Codex brief → lead edits, gate, mutations in a scratch worktree → As built → PR.
-- Main checkout: at `9a3d2cf4`. Uncommitted, not this session's: `backend/composer.lock`, `frontend/*/AGENTS.md`, `prompt.md`, `writing-block.md`, `backend/.env.bak-20261212-045239` (**not gitignored** — never `git add -A` there).
-- Local DB `homi` on 127.0.0.1: WP-56's two migrations applied; `migrate:status` → none pending. Horizon runs six supervisors incl. `supervisor-llm` (`horizon:status` → running), started before #209: run `make dev-restart` before trying the bot locally.
-- Verify (from a worktree's `backend/`, `npm ci && npm run build` once): `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact`; Pgsql: `DB_CONNECTION=pgsql DB_DATABASE=homi_test DB_HOST=127.0.0.1 DB_USERNAME=$USER DB_PASSWORD= … --testsuite=Pgsql --fail-on-skipped`; `vendor/bin/phpstan analyse --memory-limit=2G`; `vendor/bin/pint --test`; `npm run check`; `openapi:check` needs a migrated scratch SQLite and `APP_NAME=HOMI` in a worktree without `.env`.
+- `main` = `b8cc4ff6` (#216). Merged 2026-12-13: #213 `4172e4aa` (Horizon `supervisor-delivery`), #214 `61b6ac9d` (three env keys), #215 `7f996736` (WP-57 part A), #216 `b8cc4ff6` (env text as built). `gh pr view <n> --json statusCheckRollup` → `ci` and `e2e` SUCCESS on each.
+- **Next: WP-57 part B** (steps 8–12: `ListingWithdrawn`, `RecheckDeliveredListings`, `CardEditor`, withdrawn-card edits, `delivery:withdraw`, broadcasts with their migration, the Mini App's `?radar=<id>` reader, `card_style`, the native `POST /settings/card-sample`). Its open points are in the spec: A12 (wording of `delivery:withdraw` vs WP-56's promise, the owner-listing bridge, the digest re-render without a row snapshot) and the Handoff section. Then WP-89, WP-58, WP-59, WP-60, WP-62, WP-61, WP-63, WP-70, WP-71.
+- Main checkout: clean except the developer's own `backend/composer.lock`, `frontend/*/AGENTS.md`, `prompt.md`, `writing-block.md`, `backend/.env.bak-20261212-045239` (**not gitignored** — never `git add -A` there). Local `backend/.env` got the three WP-57 keys (blank, blank, `false`); `RADAR_MATCHING_ENABLED` is blank locally, so nothing is sent.
+- Local Horizon restarted after #216 (`make dev-restart`): `php artisan horizon:supervisors` lists seven supervisors incl. `supervisor-delivery`.
+- Verify (from a worktree's `backend/`, `npm ci && npm run build` once): `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact`; Pgsql: `DB_CONNECTION=pgsql DB_DATABASE=homi_test DB_HOST=127.0.0.1 DB_USERNAME=$USER DB_PASSWORD= … --testsuite=Pgsql --fail-on-skipped`; `vendor/bin/phpstan analyse --memory-limit=2G`; `vendor/bin/pint --test`; `npm run check`; `openapi:check` with `APP_NAME=HOMI` on a migrated scratch SQLite.
 
 ## Done this session
-- #209 WP-56 (bot `/settings`, `/owner`, `/privacy`, «Удалить мои данные»): three `telegram-bot-engineer` rounds, `security-reviewer` (0 critical, 1 high, 7 medium, 9 low), `executor` spec review (12 items), lead decisions L1–L7, S1–S17, R1–R12 (spec "As built"). Lead's gate on the final tree: 8 952 tests (8 807 passed, 145 skipped), Pgsql 111, phpstan 0, pint, `npm run check`, `openapi:check` exit 0; own mutation `blockFree` → 2 red. `ci` and `e2e` pass.
-- #211 WP-88 (the owner's phone at the webhook, the way back to the listing, `owner_phone`, `owner_new`): lead decisions M1–M7 and F1–F12 in the spec; lead's gate: 9 042 tests (8 895 passed, 147 skipped), Pgsql 113, phpstan 0, pint, `npm run check`, `openapi:check` exit 0; 13 own mutations, each red. `ci` and `e2e` pass.
-- #208 `BRAND_LLM_VENDOR=` in `.env.example` and `environments.md`; the same blank key added to the local `backend/.env`.
+- WP-57 part A (#215): Codex research → lead decisions A0–A14 → Codex build → `security-reviewer` + `executor` reviews (no double-send path; 3 high: slot cap, `CardSender` fallback, 1-hour pause under contention) → lead decisions F1–F17 → Codex fix round → lead gate on the final tree: 9 163 tests passed (147 skipped), Pgsql 113/113, phpstan 0, Pint, `npm run check`, `openapi:check` (no change), `types:check` exit 0; 14 own mutations, each caught (spec "As built (part A)").
+- Shared files: #213 (`supervisor-delivery`, `notifications` leaves `supervisor-default`; only `DeliverRadarItems` runs there, `tries = 1` itself), #214 and #216 (`TELEGRAM_SEND_RATE_GLOBAL` 1–28, `TELEGRAM_SEND_RATE_PER_CHAT` fixed 1, `TELEGRAM_BROADCAST_ENABLED`).
 
 ## Waiting for the developer (do NOT start on your own)
-1. **Production track:** deploy #203–#211. WP-88: `AUTHOR_KEY_SECRET` wherever the cabinet is on, the Main Mini App address of the staging bot in @BotFather, `OWNER_CABINET_ALLOWED_IDS` and the staging switch before the checks inside Telegram, a Telescope/log sample for author-key prefixes. Migrations: `llm_calls`, `user_settings.service_news`, `owner_verifications`; restart Horizon. `PHONE_HMAC_PEPPER` per environment; backup retention «около трёх недель»; `BRAND_LLM_VENDOR` with the provider; PostHog EU hosts for backend and Mini App together (WP-56 PR). WP-55 Handoff 13 for the provider.
-2. **Product owner / legal:** the privacy text (WP-70); uz/en drafts of the new bot keys; voice stays off until a ЗРУ-547 decision (WP-55 Handoff 14).
+1. **Production track:** deploy #203–#216; restart Horizon (`supervisor-delivery`); the three WP-57 keys; then "Switching radars on" of WP-57 on staging, then production, with step 7's delivery checks; the four alerts of WP-57 "As built"; watch the pacer on real Redis. Earlier items unchanged: WP-88's `AUTHOR_KEY_SECRET`, BotFather Mini App address, `OWNER_CABINET_ALLOWED_IDS`; migrations `llm_calls`, `user_settings.service_news`, `owner_verifications`; `PHONE_HMAC_PEPPER` per environment; `BRAND_LLM_VENDOR`; PostHog EU hosts.
+2. **Product owner / legal:** the `digest.*` texts (drafts in ru/uz/en); the privacy text (WP-70); uz/en drafts of the bot keys; voice stays off until a ЗРУ-547 decision.
 3. **Developer:** the local `backend/composer.lock` change (PR or drop); remove the two `.env` backups; `make dev-nginx-restart` from Terminal if `https://cdn.homi.loc` answers 500 (KI-31).
-4. Earlier points unchanged: one real `initData` check; `config/votes.php` (DEC-112); WP-86 Handoff "Open"; Dependabot PRs and `chore/php-8.6` only with the first developer.
 
 ## Gotchas learned this session
-- A bot text over `Html::TEXT_LIMIT` (4096) splits into two messages and breaks the one-message tests: measure every locale after a wording change (uz is the longest).
-- In a linked worktree a `--write` dispatcher run cannot use git inside its sandbox: the lead diffs and commits. Codex cannot run Pgsql either: re-check its Pgsql tests (WP-88's race test expected a reply count from before its own fix round).
-- Codex tends to over-reach into core files (a `dispatch()` refactor, a router-wide refusal, a hard-coded Telescope host): diff every file of an earlier package and restore what the brief did not ask for.
-- `gh pr create` may print only a `gh event listen` hint: check with `gh pr list --head <branch>`.
+- Start the external dispatcher **of the worktree itself, from the worktree root** (`cd .worktrees/<w> && python3 scripts/ai/run.py exec …`). Called as `../../scripts/ai/run.py`, it resolved the main checkout and Codex wrote there (and saw the main checkout's spec, not the branch's). Recovery: `git add -N` + `git diff --binary` to a patch, `git apply -3` in the worktree, restore only the external model's files in the main checkout.
+- An external model's shell command `rg -n 'defaults'=> file` truncates the file (unquoted `>`): after each run, check `git diff --stat` for emptied files and say "quote every pattern whole" in the brief.
+- In a worktree without `.env`, Codex can run Pest itself (not Pgsql); in the main checkout it cannot (the dispatcher keeps `.env*` closed).
+- Codex edits tests of earlier packages to suit its sandbox (a scratch file moved into `tests/Fixtures`) and Pgsql tests it cannot run: diff every earlier-package file against `main`.
+- macOS has no `timeout`; `make dev-restart` does not return while the Next dev servers run — run it in the background and check `php artisan horizon:supervisors`.
 - Next numbers: DEC-135, AM-139, KI-79, ADR-0023, WP-66.
 
 ## Active subagent work at handoff
-- None. Codex and both reviewers of WP-88 finished; their work is merged in #211.
+- None. Codex, `security-reviewer` and `executor` finished; their work is merged in #215.

@@ -24,6 +24,8 @@ Applied 2026-12-12 (developer: «читай тебе можно! У нас вс�
 
 Applied 2026-12-12 (developer: «после слияния начинай WP-88 и действуй как опытный оркестратор и дай Codex»): WP-88 is the first package whose build is delegated to Codex through `scripts/ai/run.py exec --role complex --provider codex --write` (ADR-0021); the lead writes the brief and the spec decisions, Claude agents review, the lead runs every gate and commits. No new ADR: the dispatcher's process is unchanged.
 
+Applied 2026-12-13: WP-57 part A was run the same way. The lead read the code with a Codex research run and wrote decisions A0–A14; Codex built; `security-reviewer` and `executor` reviewed; the lead wrote F1–F17; Codex built the fix round; the lead gated it (9 163 tests, Pgsql 113, 14 mutations). Two incidents set a rule: start the dispatcher of the worktree itself, from the worktree root (`python3 scripts/ai/run.py` there), since the dispatcher resolves the repository from its own path and wrote into the main checkout once; and an external model's unquoted `>` in a shell command emptied a config file, so the lead diffs every file and checks for emptied ones after each run.
+
 Still not applied (waiting for the developer's go; now tracked as `HANDOFF.md` T9–T11): §3 / D5 plugins (user-level), the rest of D6 (`GEMINI.md`, Grok, `boost:install --mcp`, hook adapters for Codex, smoke tests), D8 remaining `coreyhaines31/marketingskills`, `.ai/rules` + `boost:index-rules`, `.ai/tasks`, §7 steps 5–8.
 
 ## 1. What exists today
