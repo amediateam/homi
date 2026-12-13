@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Auth\TelegramAuthController;
+use App\Http\Controllers\Api\V1\CardSampleController;
 use App\Http\Controllers\Api\V1\Listings\ListingContactController;
 use App\Http\Controllers\Api\V1\Listings\ListingShareController;
 use App\Http\Controllers\Api\V1\Listings\ListingTranslationController;
@@ -39,6 +40,7 @@ dataset('native stub routes', [
     'me' => ['GET', '/api/v1/me', [], MeController::class, '__invoke'],
     'settings' => ['GET', '/api/v1/settings', [], SettingsController::class, 'show'],
     'settings update' => ['PATCH', '/api/v1/settings', ['currency' => 'UZS', 'quiet_hours' => null], SettingsController::class, 'update'],
+    'card sample' => ['POST', '/api/v1/settings/card-sample', [], CardSampleController::class, '__invoke'],
     'listing contact' => ['POST', '/api/v1/listings/100001/contact', [], ListingContactController::class, '__invoke'],
     'listing translation' => ['POST', '/api/v1/listings/100001/translation', [], ListingTranslationController::class, '__invoke'],
     'listing share' => ['POST', '/api/v1/listings/100001/share', [], ListingShareController::class, '__invoke'],
@@ -209,8 +211,8 @@ it('names only registered routes in its map', function (): void {
     $stubs = app(NativeStubs::class);
 
     expect($stubs->routes())->toBe([
-        'api.v1.auth.telegram', 'api.v1.me.show', 'api.v1.settings.show', 'api.v1.settings.update', 'api.v1.listings.contact',
-        'api.v1.listings.translation', 'api.v1.listings.share', 'api.v1.favorites.index', 'api.v1.favorites.update',
+        'api.v1.auth.telegram', 'api.v1.me.show', 'api.v1.settings.show', 'api.v1.settings.update', 'api.v1.settings.card-sample',
+        'api.v1.listings.contact', 'api.v1.listings.translation', 'api.v1.listings.share', 'api.v1.favorites.index', 'api.v1.favorites.update',
         'api.v1.favorites.destroy', 'api.v1.history.index', 'api.v1.history.destroy', 'api.v1.hidden.listings.update',
         'api.v1.hidden.listings.destroy', 'api.v1.listings.blocked-author.update', 'api.v1.listings.blocked-author.destroy',
         'api.v1.hidden.index', 'api.v1.hidden.authors.destroy', 'api.v1.hidden.destroy', 'api.v1.listings.reports.store',

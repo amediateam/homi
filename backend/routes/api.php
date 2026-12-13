@@ -85,9 +85,9 @@ Route::prefix('v1')->name('api.v1.')->middleware([SetRequestLocale::class, Answe
             // The Mini App session (WP-11): abilities app:read and app:write.
             Route::get('me', MeController::class)->middleware(['ability:app:read', 'throttle:v1-me'])->name('me.show');
             Route::get('settings', [SettingsController::class, 'show'])->middleware(['ability:app:read', 'throttle:v1-reads'])->name('settings.show');
-            // The settings writes share the limiter of the radar writes (SEC-REQ-027).
+            // Updating settings shares the limiter of the radar writes (SEC-REQ-027).
             Route::patch('settings', [SettingsController::class, 'update'])->middleware(['ability:app:write', 'throttle:v1-radars'])->name('settings.update');
-            Route::post('settings/card-sample', CardSampleController::class)->middleware(['ability:app:write', 'throttle:v1-radars'])->name('settings.card-sample');
+            Route::post('settings/card-sample', CardSampleController::class)->middleware(['ability:app:write', 'throttle:v1-card-sample'])->name('settings.card-sample');
 
             // Listings (WP-12): the static paths come before `listings/{number}`.
             Route::prefix('listings')->name('listings.')->middleware('ability:app:read')->group(function (): void {
