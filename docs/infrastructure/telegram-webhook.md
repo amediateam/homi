@@ -392,14 +392,14 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `tp` | `k1:tp:<radar>:<in or dg>` (first-radar tip) | WP-54 |
 | `ln` | `k1:ln:<listing number>:<f, s or n>[:<radar>]` — send a card (`OpenListingByNumber`): `f` from the `/fav` list, `s` from a starter list (only `s` may carry the radar), `n` the number button | WP-53; WP-54, WP-57 |
 | `fl` | `k1:fl:<page>` (`/fav` paging, page from 1 in base 36; `FavCommand`, which edits the same message) | WP-53 |
-| `cd` | `k1:cd:<listing number>:<op>[:<value>]` (`CardCallback`); operations `map`, `ph`, `ct` (no value), `fv:<1 or 0>` and `rt:<1 or 0>` (the state the press sets), `ag:1` (`ag:0` only while `bot.dev010` is on), `hs`, `hx` (submenu, cancel), `hc[:<radar>]`, `hd[:<radar>]`, `ha[:<radar>]` (a hide rule; the radar, an upper-case ULID, once the radar choice named it). Any other operation or value is outdated; the channel, district and author are read from `listing_refs`, never from the data | WP-53 |
+| `cd` | `k1:cd:<listing number>:<op>[:<value>]` (`CardCallback`); operations `map` and `ph` (no value), `ct` (optional request ULID for a given notice, WP-89), `fv:<1 or 0>` and `rt:<1 or 0>` (the state the press sets), `ag:1` (`ag:0` only while `bot.dev010` is on), `hs`, `hx` (submenu, cancel), `hc[:<radar>]`, `hd[:<radar>]`, `ha[:<radar>]` (a hide rule; the radar, an upper-case ULID, once the radar choice named it). Any other operation or value is outdated; the channel, district and author are read from `listing_refs`, never from the data | WP-53 |
 | `sb` | `k1:sb:0:ls` (the radar list, `/subs` edited into the pressed message) and `k1:sb:<radar>:<op>[:<rule>]` (`SubsCommand`, radar mark); operations `op` (card), `ps`, `on`, `dg`, `in` (pause, resume, digest, instant), `ra` (clear the hide rules; with `bot.dev033` on: ask first), `ed` (edit), `dl`, `dly`, `dln` (delete, confirm, cancel); with `bot.dev033` on also `hr` (the rule list), `rr:<rule id in base 36>` (remove one rule), `ray` (clear them all, confirmed). The radar is an upper-case ULID found through the actor's radars: an unknown or foreign key is outdated, except `dly`, which answers the toast and the list again (a second confirm deletes nothing). The writes (`ps`, `on`, `dg`, `in`, `ra` with `bot.dev033` off, `ray`, `rr`, `dly`) count against the radar-write bucket the bot shares with the API's `v1-radars` (`RadarWriteLimit`, 30 a minute, SEC-REQ-027): over it the toast `common.slow_down`, nothing written; a retried row is not counted again. A decided press is kept per ledger row (`bot:sb:row:<row>`) and the latest row per user and radar (`bot:sb:latest:<user>:<radar>`) | WP-54 with `InterimHandler` (`0:ls`, `<radar>:op`), then WP-55 |
 | `fp` | `k1:fp:<p or d>:<hm, el, se or st>` (the answer, the trigger pause or delete) and `k1:fp:w:<tg, ol, si, ag, fr, st or ot>` (where; fills the latest `elsewhere` row); no radar column, no radar mark. An answer `p`/`d` needs the user's open poll — that trigger on that message (`bot:fp:open:<user>` = `<p or d>:<message id>`, written once the poll is sent, cleared by the answer; a retried row that sends the poll again reopens it only while its earlier poll is still the open one, `bot:fp:sent:<row>`, one hour); any other `p`/`d` press (an older poll once a newer one was sent or any poll answered, the other trigger, a forged answer on another message) gets the outdated alert, loses that message's keyboard and stores nothing; a place `w` needs no open poll. One answer per poll message and presser (the marks of a user's polls in one key, `bot:fp:marks:<user>`, message id → stage, 31 days, and the 30 s lock `bot:fp:lock:<user>`); a taken answer and a press on an answered poll are silent. Erasure forgets the marks, the open poll and the `bot:sb:latest:` keys | WP-55 |
 | `st` | `k1:st:<q, d, c or n>:<value>` (`SettingsCallback`): `q` and `d` the index of an option of the current `options.quiet_hours` / `options.digest_hours` (`SettingsOptions`; canonical decimal, inside the list), `c` `USD` or `UZS`, `n` `1` or `0` (service news, bot-only). Saves through `SettingsService::patch()` (also the current option), toasts `Сохранил ✅`, re-renders the pressed panel; a value outside the current list is outdated. No radar mark | WP-56 |
 | `nop` | `k1:nop` (the `/settings` section headers, `SettingsCallback`: answered silently, nothing else; LB-BOT-026, left out of the keyboard while `bot.dev035` is on) | WP-56 |
 | `ow` | `k1:ow:<rm, rmy or rmn>` (`OwnerRemoveCallback`, no id: acts on the presser only): `rm` deletes the presser's owner verification at once and edits the message into `owner.removed` without buttons, silently (legacy, LB-BOT-023); with `bot.dev032` on, `rm` asks first and `rmy` / `rmn` confirm or restore — while it is off they are outdated. No radar mark | WP-56 |
 | `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there calls `ErasureService::erase($user, 'bot')`, then resets the chat's menu (`deleteMyCommands`; a failure is logged by class and ignored, S14) and edits the message into `privacy.deleted` without buttons in the remembered locale. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
-| `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` | WP-89 |
+| `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` (`RequestAnswerCallback`). Scoped to the owner's listings through `RequestAnswers`, including while the cabinet is off. A closed window alerts and refreshes the sent notice. | WP-89 part A |
 | `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` | WP-89 |
 
 Each package adds its rows here when it registers them; the specification of the registering package is
@@ -574,6 +574,24 @@ as `unknown` and never re-sent; `resume` touches only `pending` recipients. Broa
 window that cannot drain after 60 waits, a failed batch job or a bot-wide `401` pauses the broadcast; `status` shows the
 counts and `resume` continues. Recipient rows are deleted 90 days after they were created; no text of a broadcast is
 logged.
+
+### `notices:sweep-erasing`
+
+Every path that removes a seeker's text — the seeker's or the owner's erasure, `requests:prune-texts` (04:30, before
+`owner:purge` at 04:45), `owner:purge` and the deletion of an owner listing — first turns the owner's sent
+`request_new` notice into an `erasing` tombstone with its cause (`erased` or `pruned`) and `redaction_started_at`
+(`OwnerNoticeRedactor`, WP-89 P17). The tombstone keeps the chat and message ids and outlives both users: its
+`user_id` becomes null when a user is erased (P18). `EraseBotNotice` edits the message to «Отклик удалён по просьбе
+пользователя» (`erased`) or «Имя и сообщение удалены по сроку хранения.» (`pruned`) and deletes the row once Telegram
+accepts the edit or answers that the message is unchanged, missing or no longer editable; `model:prune` never deletes
+a notice whose redaction has not landed (P19).
+
+The daily sweep runs at 05:20 Tashkent on one server. It requeues every tombstone whose redaction started more than an
+hour ago, and deletes the tombstones whose redaction started more than 30 days ago: one warning
+`bot.notice.redaction_gave_up` with the count and the counter `notice_redaction_gave_up_total`, no ids (P20). A chat
+that blocked the bot cannot be edited, so its message keeps the text; the 30 days bound how long its chat id is kept.
+An `unknown` send without a message ID cannot be redacted. A callback from the owner's delivered copy can supply that
+ID while its request still exists.
 
 ## Secret rotation
 

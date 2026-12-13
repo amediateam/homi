@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram\Metrics;
 
+use App\Enums\NoticeKind;
 use InvalidArgumentException;
 
 /**
@@ -16,7 +17,7 @@ use InvalidArgumentException;
 final class MetricLabels
 {
     /** The label names any bot metric may use. */
-    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason'];
+    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason', 'kind'];
 
     private const array CAUSES = ['breaker', 'broadcast', 'busy', 'chat', 'deferred', 'global', 'not_configured', 'paused', 'quiet_hours', 'retry_after', 'source_busy', 'telegram_refused'];
 
@@ -51,6 +52,11 @@ final class MetricLabels
     {
         if ($labels === []) {
             return '_';
+        }
+
+        if (isset($labels['kind']) && (NoticeKind::tryFrom($labels['kind']) === null
+            || (isset($labels['result']) && ! in_array($labels['result'], ['claimed', 'sent', 'failed', 'unknown'], true)))) {
+            throw new InvalidArgumentException('A notice metric requires a known kind and result.');
         }
 
         $pairs = [];

@@ -118,7 +118,7 @@ it('schedules requests:expire every five minutes and requests:prune-texts daily,
         ->and($expire->expression)->toBe('*/5 * * * *')
         ->and($expire->onOneServer)->toBeTrue()
         ->and($prune)->not->toBeNull()
-        ->and($prune->expression)->toBe('10 5 * * *')
+        ->and($prune->expression)->toBe('30 4 * * *')
         ->and($prune->timezone)->toBe('Asia/Tashkent')
         ->and($prune->onOneServer)->toBeTrue();
 });

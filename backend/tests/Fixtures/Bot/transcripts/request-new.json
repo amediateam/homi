@@ -1,0 +1,41 @@
+{
+    "name": "request-new",
+    "covers": {
+        "handlers": ["BOT-087"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        [
+                            "bot.requests.action.give",
+                            "bot.requests.action.decline"
+                        ]
+                    ],
+                    "text_contains": [
+                        [
+                            "bot.requests.owner.name",
+                            {
+                                "name": "Dilnoza"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        }
+    ],
+    "locales": ["ru", "uz", "en"]
+}

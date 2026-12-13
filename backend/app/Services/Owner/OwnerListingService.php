@@ -5,10 +5,12 @@ namespace App\Services\Owner;
 use App\Enums\ContactMode;
 use App\Enums\Currency;
 use App\Enums\OwnerListingStatus;
+use App\Enums\RedactionCause;
 use App\Exceptions\Owner\OwnerLimitReached;
 use App\Exceptions\Owner\OwnerListingLocked;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Owner\Contracts\PlaceLookup;
 use App\Services\Owner\Data\OwnerListingForm;
 use App\Services\Privacy\ErasureLedger;
@@ -54,6 +56,7 @@ final class OwnerListingService
         private readonly OwnerPhotoService $photos,
         private readonly OwnerListingChanges $changes,
         private readonly ErasureLedger $ledger,
+        private readonly OwnerNoticeRedactor $redactor,
     ) {}
 
     /** @return array{0: OwnerListing, 1: bool} the draft and whether it was created */
@@ -162,6 +165,7 @@ final class OwnerListingService
             }
 
             $this->photos->forget($locked);
+            $this->redactor->forRequests(OwnerRetention::requestIds($locked->id), RedactionCause::Erased);
             $locked->delete();
             DB::afterCommit(fn () => $this->ledger->record(ErasureLedger::KIND_OWNER_LISTING, $hash, ErasureLedger::MODE_DELETE));
         }));

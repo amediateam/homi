@@ -1,0 +1,40 @@
+{
+    "name": "request-given-seeker",
+    "covers": {
+        "handlers": ["BOT-088"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "given"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        ["bot.card.show_phone"],
+                        ["bot.requests.open_listing"]
+                    ],
+                    "text_contains": [
+                        {
+                            "by_locale": {
+                                "ru": "✅ Хозяин готов поговорить",
+                                "uz": "✅ Uy egasi suhbatga tayyor",
+                                "en": "✅ The owner is ready to talk"
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "locales": ["ru", "uz", "en"]
+}

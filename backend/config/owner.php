@@ -116,6 +116,14 @@ return [
         'rule_version' => '2026-12-04',
     ],
     'holds' => ['remind_after_hours' => 24],
+    'notices' => [
+        'similar_count' => 3,
+        'similar_price_band' => 0.2,
+        'retention_days' => 90,
+        'request_burst' => 5,
+        'edit_interval_minutes' => 60,
+    ],
+
     'retention_days' => 90,
     'drafts' => ['max_open' => 10, 'max_age_days' => 180],
     'denials' => ['max_age_days' => 1095],

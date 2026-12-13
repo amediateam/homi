@@ -31,6 +31,7 @@ use App\Telegram\Handlers\Owner\OwnerRemoveCallback;
 use App\Telegram\Handlers\PingCommand;
 use App\Telegram\Handlers\PrivacyCommand;
 use App\Telegram\Handlers\PrivacyDeleteCallback;
+use App\Telegram\Handlers\Requests\RequestAnswerCallback;
 use App\Telegram\Handlers\SettingsCallback;
 use App\Telegram\Handlers\SettingsCommand;
 use App\Telegram\Handlers\SettingsLanguageView;
@@ -113,6 +114,7 @@ class TelegramServiceProvider extends ServiceProvider
             ->callback('fp', FoundPoll::class)
             ->callback('tp', FirstRadarTip::class, radar: true)
             ->callback('cd', CardCallback::class)
+            ->callback('rq', RequestAnswerCallback::class)
             ->callback('ln', OpenListingByNumber::class)
             ->callback('fl', FavCommand::class)
             ->callback('st', SettingsCallback::class)

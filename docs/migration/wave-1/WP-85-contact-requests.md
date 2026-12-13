@@ -546,8 +546,9 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
 - **`response_minutes`** is the median in whole minutes (the mean of the two middle values for an even sample, rounded
   down), cached as `requests:response:<owner id>`, which an erasure forgets. WP-86's presenter reads it.
 - **Expiry, rent, retention.** `requests:expire` every five minutes; the listener on `OwnerListingRented` runs in the
-  owner's request after the status commit. `requests:prune-texts` daily at 05:10 Tashkent (after `owner:purge`), and
-  `owner:purge` deletes the purged listing's requests. `contact_requests` and `owner_seeker_blocks` are erased by two
+  owner's request after the status commit. `requests:prune-texts` daily at 04:30 Tashkent, before `owner:purge` (moved by WP-89 P17;
+  it was 05:10), and `owner:purge` deletes the purged listing's requests after WP-89's `OwnerNoticeRedactor` marks
+  their owner messages for redaction. `contact_requests` and `owner_seeker_blocks` are erased by two
   custom erasers (both columns each), `request_blocks` by `user_id`. Telescope keeps no `requests:*` command entry.
 - **Commands.** `requests:block {user} --reason= --by=` and `requests:unblock {user} --by= [--reason=]` take an
   internal user id (`AccessCommand::targetUser()`); `system_user` as in `OwnerModeration::systemUser()`.

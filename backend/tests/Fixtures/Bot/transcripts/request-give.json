@@ -1,0 +1,75 @@
+{
+    "name": "request-give",
+    "covers": {
+        "handlers": ["BOT-088"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "new"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [
+                        [
+                            "bot.requests.action.give",
+                            "bot.requests.action.decline"
+                        ]
+                    ],
+                    "text_contains": [
+                        [
+                            "bot.requests.owner.name",
+                            {
+                                "name": "Dilnoza"
+                            }
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "in": {
+                "press": "bot.requests.action.give"
+            },
+            "out": [
+                {
+                    "call": "answerCallbackQuery"
+                }
+            ]
+        },
+        {
+            "in": {
+                "wait": 1
+            },
+            "out": []
+        },
+        {
+            "in": {
+                "request_notice": "edit"
+            },
+            "out": [
+                {
+                    "call": "editMessageText",
+                    "keyboard": [["bot.requests.action.undo"]],
+                    "text": {
+                        "parts": [
+                            "📩 Отклик на квартиру 2-комн. квартира, 54,5 м² · Чиланзар · $450",
+                            "Имя в Telegram: Dilnoza · пара · 2 чел. · въезд: next week",
+                            "«We would like to see the flat.»",
+                            "bot.requests.owner.given"
+                        ]
+                    }
+                }
+            ]
+        }
+    ]
+}

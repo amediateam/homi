@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The native part of every listing answer (WP-86, "Native candidates"): the owner listings HOMI's owners placed, read
@@ -150,6 +151,20 @@ final class NativeListingSource
         ) : new NativeCardExtras(0, 0, null);
 
         return $this->presenter->details($row, $this->view($context, $listing->city, CarbonImmutable::now()), $extras);
+    }
+
+    /** Request notices use persisted listing details even after a listing leaves the public feed. */
+    public function noticeSummary(OwnerListing $listing, SourceContext $context): ListingSummary
+    {
+        $now = CarbonImmutable::now();
+        try {
+            $view = $this->view($context, $listing->city, $now);
+        } catch (Throwable) {
+            Log::warning('bot.notice.summary_fallback', ['count' => 1]);
+            $view = new NativeView($context->locale, $context->currency, 0.0, null, $now);
+        }
+
+        return $this->presenter->summary(NativeRow::from($listing, [], null), $view);
     }
 
     /** @throws SourceNotFound|SourceUnavailable */

@@ -68,6 +68,8 @@ final class Conversation
     /** @var array<string, list<string>>|null */
     private static ?array $txtKeys = null;
 
+    private ?RequestNoticeScene $requestNoticeScene = null;
+
     public function __construct(string $user = 'A', string $locale = 'ru', ?FakeBotApi $api = null)
     {
         $this->api = $api ?? FakeBotApi::install();
@@ -268,6 +270,27 @@ final class Conversation
         return $this;
     }
 
+    public function requestNotice(string $action): self
+    {
+        $this->expectNothing();
+        $this->requestNoticeScene ??= new RequestNoticeScene;
+        $before = count($this->api->calls());
+        $this->requestNoticeScene->run($action, $this->userId, $this->locale);
+
+        return $this->captureNotices($before);
+    }
+
+    public function captureNotices(int $before = 0): self
+    {
+        $this->api->assertNoViolations();
+
+        foreach (array_slice($this->api->calls(), $before, null, true) as $index => [$method, $params]) {
+            $this->capture($index, $method, $params);
+        }
+
+        return $this;
+    }
+
     /** From now on expectations are rendered in this locale (the user switched the bot's language); the client stays. */
     public function expectLocale(string $locale): self
     {
@@ -432,7 +455,7 @@ final class Conversation
     }
 
     /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
-    public function expectEdit(string|array $text, ?array $keyboard = null): self
+    public function expectEdit(string|array|null $text, ?array $keyboard = null): self
     {
         $params = $this->next('editMessageText');
         $this->assertText($text, $params['text'] ?? null, false);

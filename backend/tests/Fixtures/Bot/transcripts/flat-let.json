@@ -1,0 +1,28 @@
+{
+    "name": "flat-let",
+    "covers": {
+        "handlers": ["BOT-090"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "rented"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [["bot.requests.open_app"]],
+                    "text_contains": ["уже сдали."]
+                }
+            ]
+        }
+    ]
+}

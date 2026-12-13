@@ -1,0 +1,28 @@
+{
+    "name": "request-expired",
+    "covers": {
+        "handlers": ["BOT-090"],
+        "buttons": [],
+        "texts": []
+    },
+    "oracle": "spec",
+    "user": "A",
+    "locale": "ru",
+    "setup": {
+        "registry": "app"
+    },
+    "steps": [
+        {
+            "in": {
+                "request_notice": "expired"
+            },
+            "out": [
+                {
+                    "call": "sendMessage",
+                    "keyboard": [["bot.requests.try_again"]],
+                    "text_contains": ["не ответил вовремя."]
+                }
+            ]
+        }
+    ]
+}
