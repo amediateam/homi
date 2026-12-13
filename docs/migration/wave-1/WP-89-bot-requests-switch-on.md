@@ -543,6 +543,54 @@ transactions overlap. These decisions bind the fix round.
   - «Это риелтор» on native bot cards widens the audience of WP-84's votes; operators decide every hold. A monitoring
     query for `votes_agent` holds later released goes into "Waiting".
 
+## Part B1 second fix round decided by the lead (2026-12-13)
+
+A second security review of the fix round (`c2103d07..9ec88802`): no High. Closed: M1, M3, M5, L1; closed with
+residues: M2, M4, L2. Three new Medium: F1 (a lock-out after a real failure), F2 (`failed()` starts with a database
+read), F3 (the sweep re-sends what can never succeed, and queues copies during a pause). These decisions bind the
+second round.
+
+- **R23. The running mark carries a token (F1).**
+  - `BotUserState::startErasure()` stores a random token (a cache lock with an owner) and returns it, or null when a
+    mark is live. The job carries the token.
+  - `failed()` releases the mark only while the user still exists and the mark still holds that token, so a newer
+    request's mark is never cleared. A successful erasure clears it with the user's other keys.
+  - Tests: after a failure, `/privacy` → «Удалить» queues a new job at once; a late `failed()` of an old job leaves a
+    newer mark alone.
+- **R24. `failed()` survives an unreadable database (F2).** It reads the user row inside a try. An answer it cannot
+  read counts as "not confirmed": it logs `bot.privacy.erase_failed`, counts `privacy_bot_erase_failed_total`, and
+  edits the message to `privacy.delete_failed`. Asking again is harmless: the erasure is idempotent. Test with the
+  read throwing.
+- **R25. Bounded waits (F5, F6).**
+  - A `429` on the last edit releases the job for at most 120 seconds.
+  - `uniqueFor` is 290 seconds, shorter than the mark's 300, so the unique lock never outlives the mark.
+- **R26. The sweep stops trying (F3).** No change to WP-57's states.
+  - It does nothing while `DeliveryPause` is on, and logs that it skipped.
+  - It dispatches one copy at most three times in all. A cache counter `delivery:native-sweep:<copy id>` lives eight
+    days, longer than the seven-day window.
+  - `native_takedown_unedited` counts only rows still `sent` or `edited_withdrawn` an hour after the mark: those a
+    lost fan-out left, which can be alerted on. A second gauge, `native_takedown_edit_failed`, counts the
+    `edit_failed` rows and is informational.
+  - Tests: no dispatch during a pause; a copy dispatched three times across runs is not dispatched a fourth; the gauges.
+- **R27. The mark keeps its first time (F4).** `TakedownMarks::mark` inserts a missing row and sets `taken_down_at`
+  only where it is null, so a later purge, erasure or replay does not restart the sweep's window or lose the time of
+  the takedown. Test.
+- **R28. `owner:purge` goes on after one listing fails (F9).**
+  - A retried transaction of `purge()` or `deleteStale()` is counted (`owner_retention_retries_total`) and logged with
+    its SQL state.
+  - `run()` catches the failure of one listing after its retries, logs the listing's ledger hash and the SQL state,
+    goes on with the rest, and counts it. `owner:purge` then exits non-zero.
+  - Test: one listing failing three times does not stop the others, and the command exits non-zero.
+- **R29. The arch guard's dataset grows (F7).**
+  - Forms the regex can catch: `->delete($id)`, `->limit(…)->delete()` and `->where(function …)->delete()` on a
+    tracked variable, `forceDeleteQuietly()`, `DB::select('DELETE …')`, and `DB::table((new ContactRequest)->getTable())`.
+  - Accepted: a model returned by a helper and then deleted.
+- **R30. Recorded, not fixed.**
+  - F8: a native takedown cannot be undone (`--restore` refuses it, R16). A restore path for an operator's mistake
+    (refused for an erased, purged or owner-withdrawn listing, a second operator, an audit row) is decided with
+    WP-70's contest channel; it goes into "Waiting".
+  - F10: the erasure holds its own listings' marks for the whole transaction. Accepted, as R22's lock bound.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
