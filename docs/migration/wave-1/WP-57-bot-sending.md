@@ -815,6 +815,113 @@ earlier line of this specification that says otherwise; they close A12.
   radars are on, `fetchRadarList()` is read once; a hit replaces the address by the radar's feed, a miss or an error
   changes nothing. Unit tests for parse, precedence, hit, miss, error, radars off; one Playwright spec on stubs.
 
+## Part B fix round decided by the lead (2026-12-13)
+
+Two Claude reviews of each run (security and specification) and the lead's full run of the suite on the merged tree
+(9 255 tests, 22 failed: guard tests of earlier packages that the runs did not execute) give these decisions. They
+bind the fix round and override B0–B13 where they differ.
+
+Withdrawn listings and the takedown:
+
+- **G1. Every message about a listing can be reached.** The phone reply of «Показать контакт» and each message of a
+  photo album are logged in `bot_listing_messages` with new origins `phone` and `album`. A takedown edits them: the
+  phone reply to `card.withdrawn` (`editMessageText`), each album photo to the placeholder without a caption
+  (`editMessageMedia`). A `source` withdrawal leaves them alone (it edits cards only, as before).
+- **G2. A takedown edit falls back.** It tries the cached placeholder `file_id` first. On any plain `BadRequest` (not
+  `MessageNotModified`, `MessageCantBeEdited` or `MessageNotFound`), it forgets the id and uploads once. If that is
+  refused too, it edits the caption to the notice, which removes the text and the phone; the row becomes
+  `edit_failed`, and a warning `takedown_media_refused` is logged with the exception class only. The pacing
+  middleware allows an edit job at most two follow-up calls, each after a definite refusal. A job that is not an
+  edit keeps exactly one call. Tests pin both rules.
+- **G3. Failures of a `source` edit.** Only `MessageCantBeEdited` and `MessageNotFound` are final without a log line.
+  Any other `BadRequest` also ends `edit_failed`, with a warning that carries the class.
+- **G4. The mark decides the edit.**
+  - `EditCardWithdrawn` and `EditDigestWithdrawn` read `listing_marks.taken_down_at` themselves.
+  - A takedown fans out over `sent`, `edited_withdrawn` and `edit_failed` rows, and once more five minutes later.
+  - `finish()` updates under the state it read.
+  - A `source` event never touches an `edited_takedown` row.
+- **G5. Merged numbers.** `delivery:withdraw` marks the number it is given, that number's survivor (`merged_into`)
+  and every number merged into the survivor, and fans out for each.
+- **G6. Operator audit.**
+  - A new append-only table `operator_actions` holds: `id` ULID, `action` string 32, `subject` string 64, `operator`
+    string 64, `reason` string 255 nullable, `created_at`. It holds no user id. Retention: `kept`, as the operator
+    audit.
+  - `delivery:withdraw` requires `--by` and `--reason`. `--restore` of a number that is not marked fails.
+  - `telegram:broadcast` requires `--by` on every action that changes state, and writes one row each.
+- **G7. Recheck safety.**
+  - No run while `DeliveryPause` is on.
+  - The per-run cap compares with `>=` (0 means no event).
+  - A daily cap `delivery.recheck_max_withdrawals_per_day` of 1 000, counted per Tashkent day.
+  - A batch of 10 numbers or more with more than half withdrawn stops the run with a warning `recheck_anomaly` and
+    raises nothing from that batch.
+  - The recheck also dispatches `EditDigestWithdrawn` again for messages whose `withdraw_pending` rows are older than
+    10 minutes.
+- **G8. Digest.**
+  - The withdrawn set of a re-render includes `edit_failed` rows.
+  - The re-render writes its new body back to the snapshot, so a withdrawn row's text is gone from the database too.
+  - The snapshot is written in its own step after the copy-row transaction. If that step fails, a warning is logged
+    without the body, and the message is simply never edited.
+- **G9. Dead-copy press.** Only the card origins are matched (not `digest`).
+- **G10. Stub mode.** While `sources.native_stubs` is on, no takedown read queries `listing_marks`, as
+  `ListingOverlay` already does.
+- **G11. Eligibility reason.** A taken-down listing is refused as `listing_taken_down` (its own reason and metric
+  label), not as `listing_rented`.
+- **G12. Remaining reach.**
+  - `ContactRequestService` answers not found for a taken-down native listing.
+  - An architecture test proves that every listing driver resolved through `SourceManager` is wrapped.
+  - `landing` is stub-only and recorded.
+
+Broadcasts:
+
+- **G13. Each recipient job gets its own delay** of `i / effective rate` seconds within its window, so a window never
+  floods the queue.
+- **G14. The effective broadcast share** is `min(delivery.broadcast_rate, max(1, global rate − 15))`.
+- **G15. `TELEGRAM_BROADCAST_ENABLED` is an off switch.**
+  - It is read by `confirm`, `start`, `resume` and at the top of both jobs.
+  - A job that finds it off sets the broadcast `paused`, leaves its rows `pending` and logs
+    `broadcast_switched_off`.
+  - The gate holds in every environment except `local` and `testing`.
+- **G16. Token from a prompt.** Without `--token`, `confirm` asks for the token with a hidden prompt.
+- **G17. Stalls pause.**
+  - A batch waits at most 60 times for its window. It then sets the broadcast `paused` with a warning
+    `broadcast_stalled`.
+  - A batch job that fails sets the broadcast `paused`.
+  - A bot-wide `401` or `404` (`Unauthorized`) puts the recipient back to `pending` and pauses the broadcast.
+- **G18. Recipient retention.** `broadcast_recipients` rows are deleted 90 days after `created_at`, through the
+  existing operational purge (data minimisation, ЗРУ-547). `broadcasts` stays `kept`.
+- **G19. Links inside quotes.** `BroadcastHtml` allows the inline tags (`a`, `b`, `strong`, `i`, `em`, `u`, `s`,
+  `code`, `tg-spoiler`) inside `blockquote`.
+
+The card sample:
+
+- **G20. Erasure clears the sample limiter.** Its buckets (`…|short` and `…|daily`) are cleared explicitly, and the
+  test reads both keys.
+- **G21. Ambiguous outcome.** An ambiguous outcome, or an answer without a valid `message_id`, writes a `failed` copy
+  row with a null `message_id`, as `CardSender` does.
+- **G22. Stub answers are not limited.** The limiter answers `Limit::none()` while `sources.native_stubs` is on, so
+  the e2e taps on stubs are not counted. `CardSampleContractTest` keeps only its `native_stubs` setup; `travel(30)`
+  goes.
+- **G23. Accepted as built.** A `SourceUnavailable` of the feed answers `503`, which the contract already documents.
+
+The Mini App:
+
+- **G24. A radar link that misses falls through.** A miss or an error goes on to the `news` or owner target of the
+  same launch, as if `radar` were absent. A found radar wins over them.
+- **G25. A test proves that the radar path waits for the first-launch pickers.**
+
+Tests of earlier packages changed by the specification (allowed; each named in the PR):
+
+- `SourceHonestyTest`: the sample is native.
+- `StubIsolationTest`: the controller no longer names a stub class; the scan's sample moves to another file.
+- `ApiRoutesTest`: the sample's limiter.
+- `PersonalSchemaTest`: `taken_down_at`.
+- `RadarConfigTest`: the new delivery keys.
+- `RuCatalogueTest` and `UzEnCatalogueTest`: the new texts.
+- `ErasureServiceTest`: fixture rows for `bot_digest_snapshots` and `broadcast_recipients`.
+
+Step 12's documentation, the outbound section of `docs/infrastructure/telegram-webhook.md`, is written by the lead
+after the fix round.
+
 ## Handoff
 
 ### Part B, run 1
