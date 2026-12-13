@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property BroadcastRecipientStatus $status
  * @property int|null $message_id
  * @property CarbonImmutable|null $attempted_at
+ * @property CarbonImmutable|null $created_at
  * @property-read Broadcast|null $broadcast
  * @property-read User|null $user
  */
@@ -24,7 +25,8 @@ class BroadcastRecipient extends Model
     /** @use HasFactory<BroadcastRecipientFactory> */
     use HasFactory;
 
-    public $timestamps = false;
+    /** Only `created_at`: the retention purge deletes a row 90 days after it (WP-57 G18). */
+    public const UPDATED_AT = null;
 
     protected $fillable = ['broadcast_id', 'user_id', 'status', 'message_id', 'attempted_at'];
 
@@ -45,6 +47,6 @@ class BroadcastRecipient extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['status' => BroadcastRecipientStatus::class, 'message_id' => 'integer', 'attempted_at' => 'immutable_datetime'];
+        return ['status' => BroadcastRecipientStatus::class, 'message_id' => 'integer', 'attempted_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
     }
 }

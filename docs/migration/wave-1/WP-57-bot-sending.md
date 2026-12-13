@@ -1045,6 +1045,78 @@ Run 2 verification used in-memory SQLite, array cache and fake Telegram calls.
   and its generated API check requires Git metadata. `git diff --stat` → invalid worktree Git pointer. A direct
   `git diff --no-index --stat` comparison against the pre-edit copies and `test -s` verified all eight task files.
 
+### Part B, fix round (broadcasts and sample)
+
+- G13: `SendBroadcastBatch` delays the `i`-th recipient job of a window by `floor(i / share)` seconds, where `i`
+  counts the jobs it dispatches. The queue keeps whole seconds, so each second gets `share` jobs. The window still
+  waits `ceil(100 / share)` seconds.
+- G14: `TelegramPacer::broadcastRate()` returns `max(1, min(delivery.broadcast_rate, global − 15))`. It no longer
+  clamps at 20. A global rate of 10 gives a share of 1.
+- G15: `BroadcastService::switchedOff()` is true outside `local` and `testing` while `telegram.broadcast_enabled` is
+  off.
+  - `confirm` checks it before it consumes the token. `start` and `resume` check it too. The old production-only
+    check is gone.
+  - Both jobs check it first. The message job checks before it claims the row, so the row stays `pending`.
+  - `BroadcastService::halt()` pauses only a `running` broadcast, through a conditional update. It logs the event with
+    `broadcast_id` only, and only when the status changes.
+- G16: without `--token`, `confirm` asks `Confirmation token` through `secret()`.
+- G17:
+  - `SendBroadcastBatch` has a fourth constructor argument, `waits`, and `MAX_WAITS = 60`. A wait at the limit pauses
+    the broadcast and logs `broadcast_stalled`. A new window starts counting at 0 again.
+  - `failed()` pauses the broadcast with `broadcast_batch_failed`, but only for its own `dispatch_generation`.
+  - `SendBroadcastMessage` catches `Unauthorized` (`401` or `404`). The row goes back to `pending`, the job logs
+    `broadcast_bot_unauthorized` and pauses the broadcast. It then rethrows, so the middleware's breaker still counts
+    the failure.
+- G18: the run 2 migration was edited in place. It adds `broadcast_recipients.created_at` (`useCurrent()`) and an
+  index on `(created_at, id)`. `start()` sets the column. The model has `UPDATED_AT = null`. `config/retention.php`
+  now gives the table a `delete` rule: `created_at`, 90 days, key `id`, run by `privacy:purge-operational`.
+  `broadcasts` stays `kept`.
+- G19: `BroadcastHtml` allows `a`, `b`, `strong`, `i`, `em`, `u`, `s`, `code` and `tg-spoiler` directly inside
+  `blockquote`. A nested `blockquote` or a `pre` inside one is still refused.
+- G20: `ErasureService::SUFFIXED_USER_LIMITERS` (`v1-card-sample` → `|short`, `|daily`) is cleared as
+  `md5(name.'user:'.id.suffix)`, the key `ThrottleRequests` builds.
+- G21: `CardSampleSender` writes a `failed` `sample` copy with a null `message_id` when a call was let through and the
+  outcome is ambiguous. That covers no answer, a non-Bot-API or 2xx answer without a valid id, a `408` and a `5xx`.
+  `is_photo` comes from the sampled listing's photo count. A definite refusal writes nothing, and neither does a `429`,
+  a pause or a pacing refusal.
+- G22: the `v1-card-sample` limiter answers `Limit::none()` while `sources.native_stubs` is on.
+  `CardSampleContractTest` no longer calls `travel(30)`.
+- G23: unchanged.
+- Earlier tests changed:
+  - `SourceHonestyTest`: the sample answers `native`, and with stubs forbidden it gives the native `200`.
+  - `StubIsolationTest`: the controller is out of the allow-list and the expected map. The scan-honest sample is now
+    `AnswerNativeStubs` naming `NativeStubs`.
+  - `ApiRoutesTest`: `settings.card-sample` is under `v1-card-sample`.
+  - `ErasureServiceTest`: the limiter-name case includes `SUFFIXED_USER_LIMITERS`. The bucket case posts to the
+    route and reads both sample keys.
+  - `BroadcastTest`: the share's clamp dataset changed, and `[30, 20]` is now 10. The production test became a
+    switch test for production and staging, and the refusal now reads "switched off".
+  - `CardSampleContractTest`: `travel(30)` removed.
+- Built differently from the decisions as written:
+  - G13 floors the delay to whole seconds.
+  - G15 and G17 use two event names of their own besides the two the spec names: `broadcast_batch_failed` and
+    `broadcast_bot_unauthorized`.
+  - G21 writes the row for an answer without an id in `CardSampleSender`, not in `CardSender`, because `onAccepted`
+    still throws. The row has no `source_channel` or `source_post_id`.
+  - G22 also leaves the native body unlimited when `native_stubs` is on and `allow_stub` is off. Only `local` and
+    `testing` boot with that combination.
+- Verification:
+  - SQLite, array cache, throwaway key: `php artisan test --compact` ran 9,287 tests. 9,125 passed, 146 were skipped
+    and 16 failed. All 16 failures are in the other half's list: `NativeStubsTablesTest` (10), `PersonalSchemaTest`,
+    `ErasureServiceTest:90`, `RadarConfigTest`, `RuCatalogueTest` and `UzEnCatalogueTest` (2).
+  - `vendor/bin/phpstan analyse --memory-limit=2G`: 0 errors. `vendor/bin/pint --test`: passed.
+- Open:
+  - `docs/infrastructure/environments.md` still describes `TELEGRAM_BROADCAST_ENABLED` as production-only and
+    confirm-only.
+  - Merge points with the audit half (G6): `BroadcastCommand`, `BroadcastService`, `BroadcastTest`,
+    `ErasureServiceTest` and `config/retention.php`. The older confirm, pause and resume cases of `BroadcastTest`
+    pass no `--by`.
+  - The run 2 migration changed in place. A database that already ran it must run it again before the OpenAPI export.
+  - A `DeliveryPause` or an open breaker can outlast 60 waits, which is about 10 minutes at share 10. The batch then
+    pauses the broadcast as stalled, and an operator has to resume it.
+  - Not run: `tests/Pgsql` (no test there names the purge or the table) and `composer openapi:check` (no route,
+    request or resource changed).
+
 ### Part A, step 1
 
 | Assumed in this spec | Name or contract in the working copy |

@@ -150,6 +150,52 @@ it('answers false after exactly one Bot API call when the sample cannot be confi
     'Telegram retry_after' => [FakeBotApi::tooManyRequests(2)],
 ]);
 
+it('logs a failed sample copy without a message id after an ambiguous outcome or an answer without an id', function (array|string $answer, string $method): void {
+    $this->bot->answer('sendPhoto', $answer);
+
+    $this->postJson('/api/v1/settings/card-sample')->assertOk()->assertJsonPath('data.sent', false);
+
+    expect($this->bot->methods())->toBe([$method]);
+    $this->assertDatabaseCount('bot_listing_messages', 1);
+    $this->assertDatabaseHas('bot_listing_messages', [
+        'user_id' => $this->user->id,
+        'chat_id' => $this->user->telegram_user_id,
+        'message_id' => null,
+        'listing_number' => 100001,
+        'origin' => 'sample',
+        'state' => 'failed',
+    ]);
+})->with([
+    'transport failure' => [FakeBotApi::connectionFailure(), 'sendPhoto'],
+    'server error' => [FakeBotApi::serverError(), 'sendPhoto'],
+    'request timeout' => [FakeBotApi::error(408, 'Request timeout'), 'sendPhoto'],
+    'successful answer without an id' => [FakeBotApi::ok([]), 'sendPhoto'],
+    'successful answer with id 0' => [FakeBotApi::ok(['message_id' => 0]), 'sendPhoto'],
+]);
+
+it('logs no copy after a definite refusal', function (array $answer): void {
+    $this->bot->answer('sendPhoto', $answer);
+
+    $this->postJson('/api/v1/settings/card-sample')->assertOk()->assertJsonPath('data.sent', false);
+
+    $this->assertDatabaseCount('bot_listing_messages', 0);
+})->with([
+    'Telegram retry_after' => [FakeBotApi::tooManyRequests(2)],
+    'another 4xx' => [FakeBotApi::error(403, 'Forbidden: not allowed')],
+]);
+
+it('does not count the taps answered by the native stubs', function (): void {
+    config(['sources.native_stubs' => true]);
+
+    foreach (range(1, 12) as $tap) {
+        $this->postJson('/api/v1/settings/card-sample')->assertOk();
+    }
+
+    config(['sources.native_stubs' => false]);
+    $this->postJson('/api/v1/settings/card-sample')->assertOk();
+    $this->postJson('/api/v1/settings/card-sample')->assertTooManyRequests();
+});
+
 it('limits attempts per user to one in 30 seconds and ten in a day', function (): void {
     $this->source->withItems([]);
     $first = $this->user;

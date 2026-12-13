@@ -32,9 +32,15 @@ final readonly class TelegramPacer
         return $this->blockedAt($this->bot->id(), now()->getTimestampMs());
     }
 
+    /**
+     * The effective broadcast share per second (WP-57 G14): `min(delivery.broadcast_rate, max(1, global − 15))`, never
+     * below 1, so at least 15 slots of the global rate stay with radar cards and digests.
+     */
     public static function broadcastRate(): int
     {
-        return min(20, max(1, Config::integer('delivery.broadcast_rate')));
+        $headroom = max(1, Config::integer('telegram.pacing.global_per_second') - 15);
+
+        return max(1, min(Config::integer('delivery.broadcast_rate'), $headroom));
     }
 
     public function reserve(int $userId, bool $followUp = false, bool $broadcast = false): PaceDecision

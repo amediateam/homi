@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\LazyCollection;
 use RuntimeException;
 
@@ -91,9 +92,7 @@ final readonly class BroadcastService
      */
     public function confirm(string $id, #[\SensitiveParameter] string $token, bool $understood): array
     {
-        if (app()->environment('production') && ! Config::boolean('telegram.broadcast_enabled')) {
-            throw new DomainException('Broadcast confirmation is disabled in production.');
-        }
+        $this->ensureSwitchedOn();
 
         if (! $understood || $token === '') {
             throw new DomainException('Confirm with --token and --i-understand.');
@@ -122,6 +121,8 @@ final readonly class BroadcastService
     /** @return array{dry_run_count: int, count: int} */
     public function start(string $id): array
     {
+        $this->ensureSwitchedOn();
+
         return DB::transaction(function () use ($id): array {
             $broadcast = $this->locked($id);
 
@@ -135,6 +136,7 @@ final readonly class BroadcastService
                 $rows = $users->map(fn (User $user): array => [
                     'broadcast_id' => $id,
                     'user_id' => $user->id,
+                    'created_at' => now(),
                 ])->all();
                 BroadcastRecipient::query()->insert($rows);
                 $count += count($rows);
@@ -165,6 +167,8 @@ final readonly class BroadcastService
 
     public function resume(string $id): void
     {
+        $this->ensureSwitchedOn();
+
         DB::transaction(function () use ($id): void {
             $broadcast = $this->locked($id);
 
@@ -191,6 +195,34 @@ final readonly class BroadcastService
         return ['status' => $broadcast->status, 'dry_run_count' => $broadcast->dry_run_count, 'recipients' => $recipients];
     }
 
+    /**
+     * Whether `TELEGRAM_BROADCAST_ENABLED` holds broadcasts off (WP-57 G15). The switch is read by `confirm`, `start`,
+     * `resume` and at the top of both broadcast jobs, in every environment except `local` and `testing`.
+     */
+    public static function switchedOff(): bool
+    {
+        return ! app()->environment('local', 'testing') && ! Config::boolean('telegram.broadcast_enabled');
+    }
+
+    /**
+     * Pauses a running broadcast from a job (WP-57 G15, G17) and logs the event with the broadcast id only. A broadcast
+     * that is no longer running, or whose chain is older than `$generation`, is left alone.
+     *
+     * @param  'broadcast_switched_off'|'broadcast_stalled'|'broadcast_batch_failed'|'broadcast_bot_unauthorized'  $event
+     */
+    public static function halt(string $id, string $event, ?int $generation = null): void
+    {
+        $query = Broadcast::query()->whereKey($id)->where('status', BroadcastStatus::Running);
+
+        if ($generation !== null) {
+            $query->where('dispatch_generation', $generation);
+        }
+
+        if ($query->update(['status' => BroadcastStatus::Paused]) === 1) {
+            Log::warning($event, ['broadcast_id' => $id]);
+        }
+    }
+
     public function eligible(User $user): bool
     {
         return $user->telegram_user_id !== null && $this->chat->canWrite($user)
@@ -207,6 +239,13 @@ final readonly class BroadcastService
         return User::query()->where('bot_chat_state', BotChatState::Active)->whereNotNull('telegram_user_id')
             ->whereHas('settings', static fn (Builder $query): Builder => $query->where('service_news', true))
             ->with('settings')->lazyById(500)->filter($this->eligible(...));
+    }
+
+    private function ensureSwitchedOn(): void
+    {
+        if (self::switchedOff()) {
+            throw new DomainException('Broadcasts are switched off (TELEGRAM_BROADCAST_ENABLED).');
+        }
     }
 
     private function locked(string $id): Broadcast

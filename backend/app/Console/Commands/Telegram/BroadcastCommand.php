@@ -66,9 +66,16 @@ final class BroadcastCommand extends Command
         $this->line("Confirmation token: {$result['token']}");
     }
 
+    /** Without `--token` the token is asked for with a hidden prompt (WP-57 G16), so it stays out of the shell history. */
     private function confirmBroadcast(BroadcastService $broadcasts, string $id): void
     {
-        $result = $broadcasts->confirm($id, (string) $this->option('token'), $this->option('i-understand') === true);
+        $token = $this->option('token');
+
+        if (! is_string($token) || $token === '') {
+            $token = $this->secret('Confirmation token');
+        }
+
+        $result = $broadcasts->confirm($id, is_string($token) ? $token : '', $this->option('i-understand') === true);
         $this->line("Dry run: {$result['dry_run_count']}");
         $this->line("Starting audience: {$result['count']}");
     }

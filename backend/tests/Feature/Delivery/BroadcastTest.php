@@ -68,7 +68,37 @@ it('refuses a draft with a reason and stores no text', function (string $text, s
     'unsupported entity' => ['News &nbsp; updates', 'malformed HTML'],
     'too long' => [str_repeat('a', 4097), '4096'],
     'numeric supplementary character' => [str_repeat('&#128512;', 2049), '4096'],
+    'nested blockquote' => ['<blockquote>News <blockquote>quoted</blockquote></blockquote>', 'unsupported tag nesting'],
+    'pre inside blockquote' => ['<blockquote><pre>code</pre></blockquote>', 'unsupported tag nesting'],
 ]);
+
+it('allows the inline tags inside a blockquote', function (): void {
+    $ru = '<blockquote>Read <a href="https://t.me/homi">more</a>, <b>bold</b> <strong>strong</strong> <i>i</i> <em>em</em> '
+        .'<u>u</u> <s>s</s> <code>code</code> <tg-spoiler>secret</tg-spoiler> <a href="https://t.me/homi"><b>both</b></a></blockquote>';
+
+    $this->artisan('telegram:broadcast', [
+        'action' => 'draft', '--audience' => 'service_news', '--by' => 'operator', '--ru' => $ru, '--uz' => 'Yangilik', '--en' => 'News',
+    ])->assertSuccessful();
+
+    expect(Broadcast::query()->sole()->texts['ru'])->toBe($ru);
+});
+
+it('refuses a draft whose Uzbek or English text is invalid, naming that locale', function (string $locale): void {
+    $texts = ['--ru' => 'Новости', '--uz' => 'Yangilik', '--en' => 'News'];
+    $texts["--{$locale}"] = '<img src="https://t.me/homi">';
+
+    $this->artisan('telegram:broadcast', ['action' => 'draft', '--audience' => 'service_news', '--by' => 'operator', ...$texts])
+        ->expectsOutputToContain("{$locale}: unsupported tag or attribute")->assertFailed();
+
+    expect(Broadcast::query()->count())->toBe(0);
+})->with(['uz', 'en']);
+
+it('refuses a draft without an operator handle', function (): void {
+    $this->artisan('telegram:broadcast', ['action' => 'draft', '--audience' => 'service_news', '--ru' => 'Новости', '--uz' => 'Yangilik', '--en' => 'News'])
+        ->expectsOutputToContain('--by')->assertFailed();
+
+    expect(Broadcast::query()->count())->toBe(0);
+});
 
 it('recounts at confirm, consumes a token once and builds only the reachable opted-in audience without granting access', function (): void {
     Queue::fake();
@@ -119,19 +149,96 @@ it('refuses a wrong, expired or unacknowledged token', function (string $failure
     Queue::assertNothingPushed();
 })->with(['wrong', 'expired', 'unacknowledged']);
 
-it('refuses confirmation in production when switched off', function (): void {
+it('refuses confirmation outside local and testing while switched off', function (string $environment): void {
     Queue::fake();
     $broadcast = Broadcast::factory()->create();
     $token = app(BroadcastService::class)->dryRun($broadcast->id)['token'];
-    app()->instance('env', 'production');
+    app()->instance('env', $environment);
     config(['telegram.broadcast_enabled' => false]);
 
-    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--token' => $token, '--i-understand' => true])
-        ->expectsOutputToContain('disabled in production')->assertFailed();
+    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--token' => $token, '--i-understand' => true, '--by' => 'operator'])
+        ->expectsOutputToContain('switched off')->assertFailed();
 
-    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Counted);
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Counted)
+        ->and($broadcast->confirm_token_hash)->not->toBeNull();
+    Queue::assertNothingPushed();
+
+    config(['telegram.broadcast_enabled' => true]);
+    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--token' => $token, '--i-understand' => true, '--by' => 'operator'])
+        ->assertSuccessful();
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Done);
+})->with(['production', 'staging']);
+
+it('asks for the token with a hidden prompt when --token is omitted', function (): void {
+    Queue::fake();
+    newsUser();
+    $broadcast = Broadcast::factory()->create();
+    $token = app(BroadcastService::class)->dryRun($broadcast->id)['token'];
+
+    $this->artisan('telegram:broadcast', ['action' => 'confirm', 'id' => $broadcast->id, '--i-understand' => true, '--by' => 'operator'])
+        ->expectsQuestion('Confirmation token', $token)
+        ->expectsOutputToContain('Starting audience: 1')->assertSuccessful();
+
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Running);
+    Queue::assertPushed(SendBroadcastBatch::class, 1);
+});
+
+it('stops a confirmed broadcast at its first batch when switched off after confirm, leaving the rows pending', function (): void {
+    Queue::fake();
+    Log::spy();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running]);
+    BroadcastRecipient::factory()->for($broadcast)->count(3)->create();
+    app()->instance('env', 'staging');
+    config(['telegram.broadcast_enabled' => false]);
+
+    (new SendBroadcastBatch($broadcast->id, 0))->handle();
+
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused)
+        ->and(BroadcastRecipient::query()->where('status', RecipientStatus::Pending)->count())->toBe(3);
+    Queue::assertNothingPushed();
+    Log::shouldHaveReceived('warning')->with('broadcast_switched_off', ['broadcast_id' => $broadcast->id])->once();
+});
+
+it('stops a running chain at the recipient job when switched off, leaving its row pending and sending nothing', function (): void {
+    Log::spy();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running]);
+    $recipients = BroadcastRecipient::factory()->for($broadcast)->count(2)->sequence(fn () => ['user_id' => newsUser()->id])->create();
+    $bot = FakeBotApi::install();
+    app()->instance('env', 'staging');
+    config(['telegram.broadcast_enabled' => false]);
+
+    runBroadcastMessage($recipients[0]);
+    runBroadcastMessage($recipients[1]);
+
+    $bot->assertNothingSent();
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused)
+        ->and($recipients[0]->refresh()->status)->toBe(RecipientStatus::Pending)
+        ->and($recipients[1]->refresh()->status)->toBe(RecipientStatus::Pending);
+    Log::shouldHaveReceived('warning')->with('broadcast_switched_off', ['broadcast_id' => $broadcast->id])->once();
+});
+
+it('refuses to resume while switched off and keeps the broadcast paused', function (): void {
+    Queue::fake();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Paused]);
+    app()->instance('env', 'staging');
+    config(['telegram.broadcast_enabled' => false]);
+
+    $this->artisan('telegram:broadcast', ['action' => 'resume', 'id' => $broadcast->id, '--by' => 'operator'])
+        ->expectsOutputToContain('switched off')->assertFailed();
+
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused);
     Queue::assertNothingPushed();
 });
+
+it('lets the switch alone in local and testing', function (string $environment): void {
+    expect(BroadcastService::switchedOff())->toBeFalse();
+    app()->instance('env', $environment);
+    config(['telegram.broadcast_enabled' => false]);
+
+    expect(BroadcastService::switchedOff())->toBeFalse();
+    app()->instance('env', 'staging');
+    expect(BroadcastService::switchedOff())->toBeTrue();
+})->with(['local', 'testing']);
 
 it('dispatches at most one hundred recipient jobs and delays the next batch until the first drains', function (): void {
     Queue::fake();
@@ -142,7 +249,9 @@ it('dispatches at most one hundred recipient jobs and delays the next batch unti
     Queue::assertPushedOn('notifications', SendBroadcastMessage::class);
     Queue::assertPushed(SendBroadcastMessage::class, 100);
     $next = Queue::pushed(SendBroadcastBatch::class)->sole();
-    expect($next->delay)->toBe(10);
+    expect($next->delay)->toBe(10)
+        ->and(Queue::pushed(SendBroadcastMessage::class)->map(fn (SendBroadcastMessage $job): mixed => $job->delay)->all())
+        ->toBe(array_merge(...array_map(fn (int $second): array => array_fill(0, 10, $second), range(0, 9))));
 
     $next->handle();
     Queue::assertPushed(SendBroadcastMessage::class, 100);
@@ -279,11 +388,115 @@ it('uses the broadcast share inside the global and per-user reservations', funct
     expect($pacer->reserve(26)->cause)->toBe('global');
 });
 
-it('clamps the configured share', function (int $configured, int $expected): void {
-    config(['delivery.broadcast_rate' => $configured]);
+it('takes the smaller of the configured share and the global rate less 15, never below one', function (int $configured, int $global, int $expected): void {
+    config(['delivery.broadcast_rate' => $configured, 'telegram.pacing.global_per_second' => $global]);
 
     expect(TelegramPacer::broadcastRate())->toBe($expected);
-})->with([[0, 1], [10, 10], [30, 20]]);
+})->with([
+    'zero' => [0, 25, 1],
+    'default' => [10, 25, 10],
+    'above the headroom' => [30, 25, 10],
+    'small configured share' => [4, 28, 4],
+    'large global rate' => [20, 28, 13],
+    'global rate of 10' => [10, 10, 1],
+]);
+
+it('gives each recipient job of a window its own delay at the effective share', function (int $global, int $lastDelay, int $windowDelay): void {
+    Queue::fake();
+    config(['telegram.pacing.global_per_second' => $global]);
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running]);
+    BroadcastRecipient::factory()->for($broadcast)->count(12)->create();
+
+    (new SendBroadcastBatch($broadcast->id, 0))->handle();
+
+    $delays = Queue::pushed(SendBroadcastMessage::class)->map(fn (SendBroadcastMessage $job): mixed => $job->delay)->values()->all();
+    $rate = TelegramPacer::broadcastRate();
+    expect($delays)->toBe(array_map(fn (int $index): int => intdiv($index, $rate), range(0, 11)))
+        ->and(end($delays))->toBe($lastDelay)
+        ->and(Queue::pushed(SendBroadcastBatch::class)->sole()->delay)->toBe($windowDelay);
+})->with([
+    'share 10' => [25, 1, 10],
+    'share 1' => [10, 11, 100],
+]);
+
+it('pauses a stalled broadcast after 60 waits for its window', function (): void {
+    Queue::fake();
+    Log::spy();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running, 'dispatch_cursor' => 5]);
+    BroadcastRecipient::factory()->for($broadcast)->count(6)->create();
+
+    (new SendBroadcastBatch($broadcast->id, 0, 5, SendBroadcastBatch::MAX_WAITS - 1))->handle();
+    $wait = Queue::pushed(SendBroadcastBatch::class)->sole();
+    expect($wait->waits)->toBe(SendBroadcastBatch::MAX_WAITS)
+        ->and($broadcast->refresh()->status)->toBe(BroadcastStatus::Running);
+
+    $wait->handle();
+
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused);
+    Queue::assertPushed(SendBroadcastBatch::class, 1);
+    Queue::assertNotPushed(SendBroadcastMessage::class);
+    Log::shouldHaveReceived('warning')->with('broadcast_stalled', ['broadcast_id' => $broadcast->id])->once();
+});
+
+it('starts the wait count again once the window moves on', function (): void {
+    Queue::fake();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running, 'dispatch_cursor' => 0]);
+    BroadcastRecipient::factory()->for($broadcast)->count(2)->create();
+
+    (new SendBroadcastBatch($broadcast->id, 0, 0, 40))->handle();
+
+    expect(Queue::pushed(SendBroadcastBatch::class)->sole()->waits)->toBe(0);
+});
+
+it('pauses the broadcast when its batch job fails, but not a chain resumed since', function (): void {
+    Log::spy();
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running, 'dispatch_generation' => 2]);
+
+    (new SendBroadcastBatch($broadcast->id, 1))->failed(new RuntimeException('old chain'));
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Running);
+
+    (new SendBroadcastBatch($broadcast->id, 2))->failed(new RuntimeException('current chain'));
+    expect($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused);
+    Log::shouldHaveReceived('warning')->with('broadcast_batch_failed', ['broadcast_id' => $broadcast->id])->once();
+});
+
+it('returns the recipient to pending and pauses the broadcast on a bot-wide 401 or 404', function (array $answer): void {
+    $broadcast = Broadcast::factory()->create(['status' => BroadcastStatus::Running]);
+    $recipient = BroadcastRecipient::factory()->for($broadcast)->for(newsUser())->create();
+    $other = BroadcastRecipient::factory()->for($broadcast)->for(newsUser())->create();
+    $bot = FakeBotApi::install()->answer('sendMessage', $answer);
+
+    runBroadcastMessage($recipient)->assertNotFailed();
+    runBroadcastMessage($other);
+
+    expect($recipient->refresh()->status)->toBe(RecipientStatus::Pending)
+        ->and($other->refresh()->status)->toBe(RecipientStatus::Pending)
+        ->and($broadcast->refresh()->status)->toBe(BroadcastStatus::Paused)
+        ->and($bot->methods())->toBe(['sendMessage']);
+})->with([
+    '401' => [FakeBotApi::unauthorized()],
+    '404' => [FakeBotApi::error(404, 'Not Found')],
+]);
+
+it('stamps each recipient row and purges it 90 days later through the operational purge', function (): void {
+    Queue::fake();
+    $this->freezeSecond();
+    newsUser();
+    $broadcast = Broadcast::factory()->create();
+    $token = app(BroadcastService::class)->dryRun($broadcast->id)['token'];
+    app(BroadcastService::class)->confirm($broadcast->id, $token, true);
+    $row = BroadcastRecipient::query()->sole();
+    expect($row->created_at?->equalTo(now()))->toBeTrue();
+
+    $this->travel(90)->days();
+    $this->artisan('privacy:purge-operational')->assertSuccessful();
+    expect(BroadcastRecipient::query()->count())->toBe(1);
+
+    $this->travel(1)->seconds();
+    $this->artisan('privacy:purge-operational')->assertSuccessful();
+    expect(BroadcastRecipient::query()->count())->toBe(0)
+        ->and(Broadcast::query()->count())->toBe(1);
+});
 
 it('keeps message text and confirmation tokens out of logs and Telescope', function (): void {
     Log::spy();

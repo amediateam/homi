@@ -32,9 +32,11 @@ return new class extends Migration
             $table->string('status', 16)->default(BroadcastRecipientStatus::Pending->value);
             $table->bigInteger('message_id')->nullable();
             $table->timestampTz('attempted_at')->nullable();
+            $table->timestampTz('created_at')->useCurrent();
             $table->unique(['broadcast_id', 'user_id']);
             $table->index(['broadcast_id', 'status', 'id']);
             $table->index('user_id');
+            $table->index(['created_at', 'id']);
         });
     }
 
