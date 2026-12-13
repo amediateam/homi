@@ -1157,7 +1157,11 @@ One additive migration, `2026_12_13_120000_create_bot_notices_table`. The produc
 5. A second security review of the fix round: no High; M1, M3, M5 and L1 closed, M2, M4 and L2 closed with residues;
    three new Medium (F1 – F3). The lead wrote R23 – R30 (`45c8f037`); Codex built the second round (`b6f909e2`,
    "Part B1, second fix round (Codex)").
-6. A third, short security pass on the second round before the merge.
+6. A third, short security pass on the second round: no High or Medium. The lead fixed its Lows L1–L3: `failed()`
+   frees the running mark whenever it holds a token (also when the user row cannot be read), logs and counts before
+   it releases, and a release failure is only logged; the retention failure log carries the exception class and a
+   12-character subject prefix, and `owner_retention_failed_total` counts failed listings. L4 (the sweep's counter
+   is reset by the runbook's `cache:clear`; still bounded by the seven-day window) is accepted.
 
 ### Checks on the final tree
 
@@ -1222,6 +1226,8 @@ Each applied alone, the named tests run, the file restored.
 - «Это риелтор» on native bot cards widens the audience of WP-84's votes.
 - R30: a native takedown cannot be undone (F8); the erasure holds its own listings' marks for its whole transaction
   (F10).
+- The sweep's dispatch counter lives in the cache, so the runbook's `cache:clear` (which lifts a pause) resets it; the
+  seven-day window still bounds the retries (third pass, L4).
 
 ### Waiting
 
@@ -1229,7 +1235,7 @@ Each applied alone, the named tests run, the file restored.
    `native_takedown_unedited` > 0 for an hour, `delivery.native_withdrawal_*_failed`,
    `privacy_bot_erase_failed_total` and `erasure_transaction_retries_total` > 0 a day; a monitoring query for
    `votes_agent` holds later released (R22); `owner:purge` now exits non-zero when a listing fails, so its scheduler
-   alert fires; `owner_retention_retries_total`. No migration.
+   alert fires; `owner_retention_retries_total` and `owner_retention_failed_total` (> 0 alerts). No migration.
 2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
    `privacy.delete_running` in ru, uz and en.
 3. A restore path for an operator's mistaken native takedown (R30, F8), decided with WP-70's contest channel.

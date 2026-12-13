@@ -81,9 +81,11 @@ final class OwnerRetention
                 } catch (Throwable $failure) {
                     $counts['failed']++;
                     Log::error('owner.retention_listing_failed', [
-                        'subject_hash' => SubjectKey::hashValue($listing->id),
+                        'subject' => substr(SubjectKey::hashValue($listing->id), 0, 12),
+                        'class' => $failure::class,
                         'sqlstate' => SqlState::of($failure),
                     ]);
+                    app(BotMetrics::class)->increment('owner_retention_failed_total');
                 }
             }, 100);
         }

@@ -88,14 +88,18 @@ final class EraseUserFromBot implements ShouldBeEncrypted, ShouldBeUnique, Shoul
             $exists = null;
         }
 
-        if ($exists === true && isset($this->erasureToken)) {
-            BotUserState::releaseErasure($this->userId, $this->erasureToken);
-        }
-
         $erased = $exists === false;
         if (! $erased) {
             Log::warning('bot.privacy.erase_failed', ['class' => $failure === null ? null : $failure::class]);
             app(BotMetrics::class)->increment('privacy_bot_erase_failed_total');
+        }
+
+        if (isset($this->erasureToken)) {
+            try {
+                BotUserState::releaseErasure($this->userId, $this->erasureToken);
+            } catch (Throwable $releaseFailure) {
+                Log::info('bot.privacy.claim_not_released', ['class' => $releaseFailure::class]);
+            }
         }
 
         try {

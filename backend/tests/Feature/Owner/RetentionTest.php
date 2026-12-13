@@ -292,7 +292,40 @@ it('returns a failure from owner:purge after retrying one listing and purging th
         ->and(OwnerListing::query()->whereKey($stale->id)->exists())->toBeFalse()
         ->and(app(BotMetrics::class)->read('owner_retention_retries_total'))->toBe(['_' => 2]);
     Log::shouldHaveReceived('warning')->twice()->with('owner.retention_transaction_retry', ['sqlstate' => '40P01']);
-    Log::shouldHaveReceived('error')->once()->with('owner.retention_listing_failed', ['subject_hash' => OwnerRetention::hashOf($broken->id), 'sqlstate' => '40P01']);
+    Log::shouldHaveReceived('error')->once()->with('owner.retention_listing_failed', [
+        'subject' => substr(OwnerRetention::hashOf($broken->id), 0, 12),
+        'class' => PDOException::class,
+        'sqlstate' => '40P01',
+    ]);
+    expect(app(BotMetrics::class)->read('owner_retention_failed_total'))->toBe(['_' => 1]);
+});
+
+it('logs the class of a retention failure that has no SQL state and does not retry it', function (): void {
+    [$broken, $healthy] = collect([retentionGoneListing(), retentionGoneListing()])->sortBy('id')->values()->all();
+    $this->travel(91)->days();
+    Log::spy();
+
+    $attempts = 0;
+    DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use ($broken, &$attempts): void {
+        if (str_starts_with($sql, 'select * from "owner_listings"') && $bindings === [$broken->id]) {
+            $attempts++;
+            throw new RuntimeException('Simulated storage failure');
+        }
+    });
+    $database = Mockery::mock(DB::getFacadeRoot());
+    $database->shouldReceive('transactionLevel')->andReturn(0);
+    DB::swap($database);
+
+    $this->artisan('owner:purge')->assertFailed();
+
+    expect($attempts)->toBe(1)
+        ->and($healthy->refresh()->purged_at)->not->toBeNull()
+        ->and(app(BotMetrics::class)->read('owner_retention_failed_total'))->toBe(['_' => 1]);
+    Log::shouldHaveReceived('error')->once()->with('owner.retention_listing_failed', [
+        'subject' => substr(OwnerRetention::hashOf($broken->id), 0, 12),
+        'class' => RuntimeException::class,
+        'sqlstate' => null,
+    ]);
 });
 
 it('runs a purge or stale-draft transaction again after a deadlock or a serialization failure, at most three times', function (string $state): void {

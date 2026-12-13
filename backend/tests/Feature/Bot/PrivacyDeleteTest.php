@@ -676,7 +676,7 @@ it('reports an unconfirmed erasure when reading the user row throws', function (
 
     Log::shouldHaveReceived('warning')->once()->with('bot.privacy.erase_failed', ['class' => LogicException::class]);
     expect(app(BotMetrics::class)->read('privacy_bot_erase_failed_total'))->toBe(['_' => 1])
-        ->and(BotUserState::startErasure(ErasureFixtures::USER_ID))->toBeNull();
+        ->and(BotUserState::startErasure(ErasureFixtures::USER_ID))->not->toBeNull();
     $this->api->assertSent('editMessageText', ['text' => BotText::get('privacy.delete_failed'), 'message_id' => $policy]);
     expect(array_column(privacyCallsFrom($this->api, $from), 0))->toBe(['editMessageText']);
 });
