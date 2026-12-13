@@ -1,3 +1,5 @@
+import { isRadarId } from "@/lib/navigation/routes";
+
 /**
  * The launch parameters of the Mini App (TMA-010 … TMA-012). `start_param` comes from the launch data, the rest from
  * the page query. Pure, memoised and never throws.
@@ -8,6 +10,7 @@ export type MapOverride = "gl" | "leaflet" | "auto";
 
 export interface Launch {
   listingNumber: number | null;
+  radarId: string | null;
   /** `web`, a campaign code (`fb12`, `tg3`), `seo`, `share` for any other `l_…`; `null` without a listing link. */
   source: string | null;
   /** `https://t.me/<channel>/<post>` named by an SEO or channel link, offered on the no-access screen. */
@@ -77,6 +80,7 @@ function read(initData: string, search: string): Launch {
   const fromStart = positiveNumber(/^l_(\d+)/.exec(startParam)?.[1]);
   const fromContact = positiveNumber(/^c_(\d+)$/.exec(startParam)?.[1]);
   const listingNumber = fromStart ?? fromContact ?? positiveNumber(query.get("listing"));
+  const radarParam = query.get("radar");
   const newsParam = query.get("news");
   const news = newsParam !== null && /^[a-z_]{1,32}$/.test(newsParam) ? newsParam : null;
   const mapParam = query.get("map");
@@ -92,6 +96,7 @@ function read(initData: string, search: string): Launch {
           : null;
   return {
     listingNumber,
+    radarId: radarParam !== null && isRadarId(radarParam) ? radarParam : null,
     source: fromStart !== null ? sourceOf(startParam) : null,
     postUrl: fromStart !== null ? postUrlOf(startParam) : null,
     news,
