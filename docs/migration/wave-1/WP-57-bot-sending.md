@@ -561,6 +561,79 @@ the withdrawn card. Attach screenshots to the PR.
 - [ ] Tests of this package and of WP-46 are green; `make ci-backend` is green; the security review is recorded in
       the PR.
 
+## Fix round decided by the lead (2026-12-13)
+
+The external build (commit `2462abc8`) was written in a copy of the repository whose specification did not yet
+contain A0–A14. Two Claude reviews checked it: a security review and a spec review. Neither found a path that sends
+twice. These decisions bind the fix round and win over the build where they differ.
+
+- **F1. Digest size (A4 restored).**
+  - `delivery.digest_max_items` (50) and WP-46's cap in `DeliverRadarItems::sends()` come back exactly as on
+    `main`, including the WP-46 tests the build deleted or rewrote.
+  - A slot with more than 50 items leaves as a second digest in the next run. This is accepted; Handoff says so.
+  - The digest header's N is the number of items in this send (shown plus overflow). «ещё N» is the items not shown.
+- **F2. `CardSender`'s follow-up calls (A2).**
+  - Within one send, the hook allows up to three calls while nothing has been accepted. A follow-up is only reachable
+    after a definite `BadRequest`.
+  - A follow-up counts against the global rate, the pause and the breaker, but not against the per-chat slot: a
+    refused call delivered nothing.
+  - A cached `file_id` refused with `400` is sent again from the address. A cover refused with `400` is sent as text.
+    Each is delivered once.
+- **F3. A `429` under lock contention** pauses for `retry_after`, never longer.
+  - With the lock taken by another worker, the pause is written without it: read, then write only a later value.
+  - The race this leaves can only shorten one pause by the difference of two concurrent `retry_after`s, and the next
+    `429` pauses again. The `:contention` hour and its key are removed.
+- **F4. Failures before the request; refusals after it.**
+  - A flag is set in the hook right after an allowed reservation, before the HTTP request.
+  - **Before the request:**
+    - `TelegramException::notConfigured` → `SendDeferred(300, 'not_configured')`, which counts no attempt.
+    - Any other throwable (a cache or database failure, a lookup error) → `SendFailed('internal', false)`.
+  - **After the request:**
+    - `ChatUnreachable` (the exception class) → `SendFailed('chat_unreachable', true)` and one `ChatUnreachable`
+      event.
+    - Any other `400` → `SendFailed('bad_request', true)`.
+    - Any other `4xx`, including a `401`, a `404` and a `403` that is not `ChatUnreachable` (a proxy page) →
+      `SendDeferred(60)`, with one breaker failure.
+    - `5xx`, a transport error, or a missing message id → unknown (A1).
+- **F5. Only the `ChatUnreachable` class marks a chat blocked**, in the sender and in `PaceTelegramSends`. A
+  generic `403` never raises the event.
+- **F6. Cheap guard first.** `TelegramPacer::blocked(): ?PaceDecision` reads the pause and the breaker. The sender
+  calls it before the card lookup, so a paused or broken Telegram costs no claim reads.
+- **F7. Reconcile window.** `delivery:reconcile` counts only claims inside the window where `message_id` still
+  exists, using the cut-off that `radar:prune` uses.
+- **F8. A busy legacy source defers longer.** `LegacyBusy` → `SendDeferred` of 10 s plus up to 5 s of jitter, not
+  1 s. The `noWait` mode of WP-42 and its use by `DeliveryEligibility::fileAuthor` are accepted, with a test.
+- **F9. Config.**
+  - `pacing.global_per_second` is a whole number clamped to 1–28; blank or invalid gives 25.
+  - `pacing.per_chat_per_second` is always 1. The env key is read, but any value other than blank or 1 is ignored,
+    and the config comment says why.
+  - `telegram.broadcast_enabled` comes from `TELEGRAM_BROADCAST_ENABLED`, default false (A11).
+- **F10. Earlier packages' log lines.** The log contexts of `ChatReachability`, `DeliveryEligibility` and the
+  `ClaimBlocked` warning of `DeliverRadarItems` are restored as on `main`, with their tests. A14 applies to new
+  code only. The `QueryException` rewrap stays, and its message names the SQLSTATE code.
+- **F11. A breaker probe** that gets a definite non-`429` answer counts as a success.
+- **F12. `PaceTelegramSends`** releases through `retryUntil`, so a deferral uses no attempt. It is built in
+  `middleware()` from the user id, so no chat id is stored in a job payload.
+- **F13. A digest item without a preview** (gone, or a merged number) fails as `listing_gone`. It is not marked
+  sent.
+- **F14. Pacer keys** use the internal user id, not the chat id (security L5).
+- **F15. Metric labels.** `MetricLabels` keeps a fixed allow-list of values for `cause` and `reason` (A5).
+- **F16. `DeliveryPause` stays a cache key.** Handoff and the runbook note say that `cache:clear` lifts it.
+- **F17. Tests.**
+  - The eight red tests and the phpstan error are fixed at their cause.
+  - "Accepted, then the copy log fails" is tested by making the insert really fail, for example by dropping
+    `bot_listing_messages` before the send.
+  - The `source_unavailable` path is tested with a source that answers unavailable, not one that throws a
+    `LogicException`.
+  - The expiry test leaves quiet hours.
+  - `RadarSwitchOnTest` compares the right keys, and its "off" case also runs `radar:release`.
+  - New tests:
+    - for F2, F3, F4 and F5, and for F7 with an old row;
+    - "sent without a message id";
+    - newest first in the morning digest;
+    - three cards for one chat paced at one per second;
+    - the 4 096 cut forced in the `DigestComposer` unit test.
+
 ## Handoff
 
 ### Part A, step 1
