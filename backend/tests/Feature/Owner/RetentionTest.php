@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Owner\OwnerListingService;
 use App\Services\Owner\OwnerRetention;
 use App\Services\Privacy\ErasureService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -240,4 +241,58 @@ it('refuses to purge, and answers 503 to a draft delete, while ERASURE_SUBJECT_K
     $this->deleteJson("/api/v1/owner/listings/{$draft->id}")->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
 
     expect(OwnerListing::query()->count())->toBe(2)->and(OwnerListing::query()->findOrFail($gone->id)->purged_at)->toBeNull();
+});
+
+/**
+ * Runs OwnerRetention's private transaction helper on a connection of its own: RefreshDatabase keeps the default one
+ * inside a transaction, where the helper does not retry.
+ */
+function retentionTransaction(Closure $write): bool
+{
+    config(['database.connections.retention_retry_test' => [...config('database.connections.sqlite'), 'url' => null, 'database' => ':memory:']]);
+    $retention = app(OwnerRetention::class);
+    $transaction = new ReflectionMethod($retention, 'transaction');
+
+    return DB::usingConnection('retention_retry_test', fn (): bool => $transaction->invoke($retention, $write));
+}
+
+function simulatedSqlFailure(string $state): PDOException
+{
+    $failure = new PDOException('Simulated '.$state);
+    $failure->errorInfo = [$state];
+
+    return $failure;
+}
+
+it('runs a purge or stale-draft transaction again after a deadlock or a serialization failure, at most three times', function (string $state): void {
+    $attempts = 0;
+    $result = retentionTransaction(function () use (&$attempts, $state): bool {
+        if (++$attempts === 1) {
+            throw simulatedSqlFailure($state);
+        }
+
+        return true;
+    });
+
+    expect($result)->toBeTrue()->and($attempts)->toBe(2);
+
+    $attempts = 0;
+    expect(function () use ($state, &$attempts): void {
+        retentionTransaction(function () use (&$attempts, $state): bool {
+            $attempts++;
+            throw simulatedSqlFailure($state);
+        });
+    })->toThrow(PDOException::class);
+    expect($attempts)->toBe(3);
+})->with(['40P01', '40001']);
+
+it('does not run a purge transaction again after another failure', function (): void {
+    $attempts = 0;
+    expect(function () use (&$attempts): void {
+        retentionTransaction(function () use (&$attempts): bool {
+            $attempts++;
+            throw simulatedSqlFailure('23505');
+        });
+    })->toThrow(PDOException::class);
+    expect($attempts)->toBe(1);
 });
