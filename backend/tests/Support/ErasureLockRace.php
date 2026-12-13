@@ -6,8 +6,10 @@ use App\Models\User;
 use App\Services\Privacy\ErasureService;
 use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -90,11 +92,12 @@ final class ErasureLockRace
         $attempts = 0;
         $requestsStarted = false;
 
-        DB::connection()->beforeExecuting(static function (string $sql) use ($ready, $other, $voted, &$attempts, &$requestsStarted): void {
-            if (self::locks($sql, 'owner_listings')) {
-                $attempts++;
-            }
+        // One purge transaction per listing: a retry begins it again (`OwnerPhotoService::forget()` locks the row twice).
+        Event::listen(TransactionBeginning::class, static function () use (&$attempts): void {
+            $attempts++;
+        });
 
+        DB::connection()->beforeExecuting(static function (string $sql) use ($ready, $other, $voted, &$requestsStarted): void {
             if (! $requestsStarted && self::locks($sql, 'contact_requests')) {
                 $requestsStarted = true;
                 touch($ready);
@@ -143,7 +146,8 @@ final class ErasureLockRace
             'telegram.metrics.driver' => 'array',
         ]);
         Queue::fake();
-        Storage::fake('erasure-ledger');
-        Storage::fake('tmp');
+        // Both processes share the fake disks: a fake() of one would empty the other's directory mid-run.
+        Storage::persistentFake('erasure-ledger');
+        Storage::persistentFake('tmp');
     }
 }
