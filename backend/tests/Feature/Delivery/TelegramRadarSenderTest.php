@@ -13,7 +13,9 @@ use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\TelegramPacer;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardDataFactory;
+use App\Telegram\Rendering\RadarTitle;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Tests\Support\Bot\RadarSending;
@@ -119,6 +121,24 @@ it('retries a refused file id from its address and a refused address as text', f
         ->and($sent->messageId)->toBe($this->bot->result(2)['message_id']);
     Sleep::assertNeverSlept();
 });
+
+it('heads a push with the radar line only when the radar title is switched on', function (bool $show): void {
+    config(['delivery.show_radar_title' => $show]);
+
+    $this->sender->sendCard($this->user, $this->item);
+
+    $sent = $this->bot->calls()[0][1];
+    $body = $sent['caption'] ?? $sent['text'];
+    $line = BotText::plain('card.radar_line', ['title' => RadarTitle::of($this->radar, 'ru', noWait: true)], 'ru');
+    $escaped = htmlspecialchars($line, ENT_QUOTES | ENT_HTML401, 'UTF-8', false);
+
+    if ($show) {
+        expect($body)->toContain($escaped)
+            ->and($body)->toContain('📡');
+    } else {
+        expect($body)->not->toContain('📡');
+    }
+})->with(['on' => true, 'off' => false]);
 
 it('still applies the global limit before a photo fallback', function (): void {
     config(['telegram.pacing.global_per_second' => 1]);

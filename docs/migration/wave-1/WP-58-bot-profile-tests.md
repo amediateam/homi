@@ -380,6 +380,22 @@ unsafe production step in the pass document. These decisions bind the fix round.
   - an alert on `bot_callback` `outcome=stale` per user per hour above a threshold;
   - a check for `contact_disclosed` rows that have no `Given` request for that seeker.
 
+
+**Accepted after the fix round (lead, 2026-12-14)**
+- **V21. The push heading is the radar line (production).**
+  - When `delivery.show_radar_title` is on, `TelegramRadarSender` heads the push with
+    `card.radar_line` ("📡 Радар: <title>") as plain text, and the renderer escapes it.
+  - Before, it passed the bare radar title, and `card.radar_line` was unused. Behind a switch that is off by default
+    (Q-BOT-002), so nothing changes for users.
+  - Test: the `on`/`off` dataset in `TelegramRadarSenderTest`. Reverting the line fails it.
+- **V1 is corrected.**
+  - TXT-BOT-086 is the push card itself (WP-57 acceptance row 1: "TXT-BOT-086 = the card"), not the radar line. So
+    `push.json` asserts the card caption.
+  - BTN-073 and BTN-074 are claimed by all four `owner-phone-*` transcripts, because all four assert that keyboard.
+  - TXT-BOT-007 is also dropped from the ru-only `start-payloads.json`.
+- **V14 is accepted with one exception:** the moderation notice's literal Artisan commands
+  (`owner:release|withdraw|deny-phone`) are not reported as unfilled placeholders.
+
 ## Design
 
 ### Profile as code
