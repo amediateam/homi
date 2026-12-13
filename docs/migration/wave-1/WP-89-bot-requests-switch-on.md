@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B next. Production track: approve `bot_notices` at deploy |
+| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B split into B1 and B2 (R1), B1 in its PR. Production track: approve `bot_notices` at deploy |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
@@ -378,6 +378,103 @@ deployed, so it is edited in place.
   - assert that `ContactService::disclose` is never called (a spy or a mock that fails on call).
 
   The lead's mutation of `CardCallback` without the `seeker_id` filter must then fail it.
+
+## Part B decided by the lead (2026-12-13)
+
+A read-only pass by Gemini compared part B with the code as built (WP-53, WP-56, WP-57, WP-84 … WP-88 and part A);
+the lead checked its key facts in the code. These decisions bind part B and override the Design where they differ.
+
+- **R1. Part B becomes two PRs** (the Size line allows it).
+  - **B1:** step 9 (native cards), step 10 (withdrawn native cards, R6 – R8), WP-56's queued `pv:dly` erasure (R9),
+    N1 (R10) and N2 (R11). No migration.
+  - **B2:** steps 11 and 12 — the operators' notices, `mo`, `notices:test-moderators`, `OwnerCabinetSwitchTest`, the
+    docs. One additive migration (`is_photo` on `bot_notices`, a new file: `bot_notices` is on `main` and handed to the
+    production track, so its create migration is not edited again). B2 is decided before its build.
+  - Production works after each with the cabinet off.
+- **R2. Card fields.** `ListingCardData` gains `origin` (`ListingOrigin`), `contactMode` (`?ContactMode`) and
+  `requestStatus` (`?ContactRequestStatus`, the seeker's form `forSeeker()`). `fromDetails()` reads them from
+  `ListingDetails` (`preview->origin`, `contactMode`, `contactRequest?->status`): the card source and
+  `ListingOverlay::card()` already carry them, so there is no new read. Legacy fixtures get `legacy`, `null`, `null`;
+  the four audited rows do not change.
+- **R3. The text of a native card.** `NativeListingPresenter` leaves `summary` and `original.text` null and puts the
+  owner's words in `owner.description`, so a native bot card shows no description today. When `origin` is native,
+  `originalText` takes `owner.description` (the owner's own words are the listing's original, rendered as the quote);
+  `summary` stays null. The description is masked already (DEC-52); a test writes a phone number into a native
+  description and asserts that the card shows it masked.
+- **R4. «Это риелтор» on a native card (DEC-86).** `ListingCardKeyboard::agentShown()` is true for `origin` native
+  while `isOwner !== false`, whatever `ownerVerified` says. The `todo` of `ListingCardKeyboardTest` becomes a real test.
+  The votes already reach `votes_agent` (`VoteRealtor` → `VoteService` → `HoldOwnerListingByVotes`); a feature test
+  presses `ag:1` on a native card up to the threshold and asserts the hold and its `owner_check_results` row.
+- **R5. «✉️ Связаться с хозяином»** (`card.contact_owner`). The last row: a `url` button
+  `MiniAppUrl::startApp('c_<number>')` (the Mini App opens the request sheet from `c_<n>`, `lib/deeplinks/parse.ts`).
+  - Shown when `origin` is native, `contactMode` is `request`, `hasPhone` is false and `requestStatus` is null or
+    `expired`.
+  - Absent with `pending`, `declined` or `cancelled`; with `given`, `📞 Показать номер` stands there (WP-53's
+    `hasPhone` rule); absent for `phone` and `hidden`, on the `Rented` variant, on a withdrawn card, and when
+    `startApp()` gives null (no Mini App address).
+- **R6. Withdrawn native cards — one listener.** `App\Listeners\Notices\WithdrawNativeCards` handles
+  `OwnerListingWithdrawn`, `OwnerListingRented` and `OwnerListingErased`. It only dispatches:
+
+  | Event and reason | `ListingWithdrawn` cause |
+  | ---------------- | ------------------------ |
+  | `OwnerListingWithdrawn` `paused` | none |
+  | `OwnerListingWithdrawn` `held`, `removed`; `OwnerListingRented` | `source` |
+  | `OwnerListingWithdrawn` `withdrawn`; `OwnerListingErased` `erased`, `purged` | `takedown`, and `RepeatTakedownFanOut` five minutes later, as `delivery:withdraw` does |
+
+  A listing that was never in the feed (a draft, a check hold at its first publish) has no sent cards: the fan-out
+  finds none. `RecheckDeliveredListings` keeps skipping native numbers; this listener is their only path.
+- **R7. The takedown mark is written in the transaction that makes the change**, not in the listener:
+  `EditCardWithdrawn` skips `takedown` without a mark, so a mark lost with a listener would leave every card as it was.
+  - `OwnerModeration::withdraw()` (and so `denyPhone()`), `OwnerListingEraser::erase()` and `OwnerRetention::purge()`
+    (with `deleteStale()` when it deletes a numbered listing) upsert `listing_marks.taken_down_at` for the number
+    through one helper, `App\Services\Listings\TakedownMarks::mark(list<int>)`, which `delivery:withdraw` uses too.
+  - No mark is cleared here: a withdrawn listing never comes back (`release()` refuses `withdrawn_at`), and an erased
+    or purged one no longer exists. `OwnerListingService::destroy()` deletes only drafts and rejected listings, which
+    have no sent cards.
+  - A mutation that drops the mark in each of the three places is caught by a test.
+- **R8. Why an erasure and a purge take the takedown edit.** A `source` edit keeps the photo (`CardEditor` replaces
+  only the caption), and a listing paused before its erasure raises no `removed`, so its sent cards would keep the
+  owner's description and photo. The erasure paragraph of "Configuration, erasure, retention" promises they go; the
+  takedown edit puts the placeholder in place of the photo and `card.withdrawn` in place of the text. Tests: a listed
+  and a paused listing, each erased, leave no sent card with its description or photo.
+- **R9. The bot's erasure runs in a job (WP-56 S8).**
+  - `PrivacyDeleteCallback` on `dly` (its checks unchanged) forgets the conversation, dispatches
+    `App\Jobs\Privacy\EraseUserFromBot` (user id, chat id, message id, locale) after the commit, and answers
+    `SilentAnswer` with the message edited to `privacy.deleting` «Удаляем ваши данные…» without buttons.
+  - The job: queue `default`, `ShouldBeEncrypted` (it carries the chat id), `ShouldBeUnique` by user id, `$tries` 3,
+    backoff 10 and 60 seconds, `$timeout` 55 (the supervisor's is 60). It erases the user (`ErasureService::erase($user,
+    'bot')`; a row already gone means an earlier attempt erased it), resets the chat's commands (a failure logged by
+    class and ignored, as today), then edits the message to `privacy.deleted` in the captured locale through
+    `TelegramBot`. Only this edit says the data is deleted.
+  - `failed()` edits the message to `privacy.delete_failed` «Не получилось удалить данные. Отправьте /privacy и
+    попробуйте ещё раз.», logs `bot.privacy.erase_failed` with the class only and counts
+    `privacy_bot_erase_failed_total`.
+  - Telescope ignores the job, as it ignores `App\Jobs\Notices`; no log line carries the chat id.
+  - Between the press and the job the user is an ordinary user: `/start` and other updates are handled as today, and
+    a second `dly` is the outdated alert (the conversation is gone). The handler stays `blockFree`.
+  - Accepted: the queued job is the request. A job lost with Redis leaves «Удаляем…» and the data in place, and the
+    user can ask again through `/privacy`; WP-47's journal is written by the erasure itself.
+  - Tests: the press queues the job and does not say deleted; the job erases and edits to `privacy.deleted`; a
+    failing erasure keeps the data and ends with `privacy.delete_failed`; a blocked user's press works; the chat id
+    does not appear in the raw queued payload; `PrivacyDeleteTest` adapted.
+- **R10. N1 — the arch guard first.** `tests/Arch/RequestDeleteRedactionTest.php` is widened before any other change of
+  R10/R11: every delete form on `contact_requests`, `owner_listings` and `users` (a model's `delete` or `forceDelete`,
+  a builder's `delete`, `DB::table(…)->delete()`, `truncate`, `DB::delete`, `DB::statement` and `DB::unprepared` naming
+  the tables). Each path it finds is preceded by `OwnerNoticeRedactor::forRequests` or stands in the test's allow-list
+  with its reason. Its first run's findings go into "As built": the research's "no other delete path" table is
+  reported, not verified.
+- **R11. N2 — one lock order.** Every writer locks `owner_listings` (by id) → `contact_requests` (by id) →
+  `bot_notices` (by id).
+  - The erasure locks the user's owner listings first (before `BotNoticeEraser`), then all the user's requests as
+    owner or seeker in one ordered query; `OwnerNoticeRedactor::forRequests` locks notices in ascending id across its
+    chunks. The deadlock retry of the erasure stays.
+  - `ErasureService` counts a retried transaction (`erasure_transaction_retries_total`, a log line with the SQL state).
+  - Two `concurrently()` Pgsql tests: two users with requests to each other's listings erased at once, and an erasure
+    against `owner:purge` of the same listing. Each asserts that both finish and that no transaction was retried, and
+    each must fail on today's lock order before the fix: the failing run is shown in "As built". A test that cannot
+    fail on today's order is not added, and "As built" says so.
+- **R12. Texts.** `card.contact_owner`, `privacy.deleting` and `privacy.delete_failed` are drafts in ru, uz and en,
+  marked in `translation-status.json` (N16).
 
 ## Design
 
