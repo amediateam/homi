@@ -851,6 +851,33 @@ Mutant 16 changes nothing a user can see. The card's `hasPhone` is computed for 
 `NativeContact::forCaller()` checks the presser's own request, so a stranger is refused at both. The added test
 pins down that behaviour.
 
+### Second and third fix rounds
+
+- **Review of the first fix round.** A `security-reviewer` read it (`0dc285f2..225563bf`). It found no High finding
+  and two Medium findings, both confirmed by the lead in the code:
+  - `owner:purge` deleted requests before their owner copies were redacted;
+  - the owner's erasure destroyed pending tombstones.
+- **Second fix round.** The lead wrote P17–P21. Codex was out of credits, so `executor` built them.
+  - The lead added a test that an erasure is never turned into a retention redaction (P17).
+  - Mutations X1–X10: all 10 caught, X4 only after that test.
+- **Review of the second round.** A `security-reviewer` read it (`0d418de8..b05f0aff`). It found no High or Medium
+  finding; M1, M2, L1, L2 and L3 are closed. Six new Low findings:
+  - **Fixed by the lead (third round):**
+    - **N3.** A departed owner's redaction uses the bot's default locale, not `app.locale`.
+    - **N4.** `EraseBotNotice` deletes the row only if its cause is unchanged since it read it, so a cause flipped
+      mid-edit gets its own edit. No test: the fake Bot API has no hook in the middle of a call.
+    - **N5.** A late send into an erasure dispatches with the row's pacing key.
+    - **N6.** The sweep also gives up an `erasing` row without a start time after 30 days.
+    - Tests for N3 and N6, each caught by its mutation.
+  - **Left for part B:**
+    - **N1.** The arch guard `tests/Arch/RequestDeleteRedactionTest.php` misses other delete forms: a model
+      `->delete()`, `DB::delete`, a `users` delete. No such path exists today.
+    - **N2.** Erasures of two users who requested each other's listings lock in opposite orders. Postgres aborts one
+      side and `ErasureService` retries it; add a `concurrently()` Pgsql test.
+    - **Disclosure.** An erased owner's chat id stays in `erasing` rows for up to 30 days. The receipt and the
+      privacy text (WP-70) should say so.
+    - **Alerts.** `notice_redaction_gave_up_total` above 0 on a day, and `erasing` rows older than 2 days.
+
 ### The migration
 
 One additive migration, `2026_12_13_120000_create_bot_notices_table`. The production track approves it at deploy.

@@ -9,6 +9,7 @@ use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -26,8 +27,11 @@ final class SweepErasingNotices extends Command
 
     public function handle(BotMetrics $metrics): int
     {
+        $due = now()->subDays(self::GIVE_UP_DAYS);
         $gaveUp = PersonalWrites::run(fn (): int => BotNotice::query()->where('status', BotNotice::ERASING)
-            ->where('redaction_started_at', '<', now()->subDays(self::GIVE_UP_DAYS))->delete());
+            ->where(fn (Builder $old): Builder => $old->where('redaction_started_at', '<', $due)
+                ->orWhere(fn (Builder $unstamped): Builder => $unstamped->whereNull('redaction_started_at')->where('updated_at', '<', $due)))
+            ->delete());
 
         if ($gaveUp > 0) {
             Log::warning('bot.notice.redaction_gave_up', ['count' => $gaveUp]);

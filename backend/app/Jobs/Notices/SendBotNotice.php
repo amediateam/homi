@@ -261,7 +261,7 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
             ]);
         }
 
-        EraseBotNotice::dispatch($id, $this->userId)->afterCommit();
+        EraseBotNotice::dispatch($id, $owner ? $this->userId : 0)->afterCommit();
     }
 
     /** @param array<string, mixed> $target */

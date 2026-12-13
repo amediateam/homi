@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Privacy\ErasureService;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -107,7 +108,7 @@ it('still edits the owner message when the seeker and then the owner erase befor
     }
 
     expect(redactionEdit($bot, 1))->toBe([
-        'text' => BotText::get('requests.owner.erased', [], config('app.locale')), 'chat_id' => $chat, 'message_id' => 1001,
+        'text' => BotText::get('requests.owner.erased', [], BotLocale::fromLanguageCode(null)), 'chat_id' => $chat, 'message_id' => 1001,
     ])->and($bot->methods())->toBe(['sendMessage', 'editMessageText'])
         ->and(BotNotice::query()->count())->toBe(0);
 });
@@ -134,7 +135,7 @@ it('redacts every seeker text in the owner chat when the owner erases first', fu
         runRedaction($job);
     }
 
-    $text = BotText::get('requests.owner.erased', [], config('app.locale'));
+    $text = BotText::get('requests.owner.erased', [], BotLocale::fromLanguageCode(null));
     expect([redactionEdit($bot, 2), redactionEdit($bot, 3)])->toEqualCanonicalizing([
         ['text' => $text, 'chat_id' => $chat, 'message_id' => 1001],
         ['text' => $text, 'chat_id' => $chat, 'message_id' => 1002],
@@ -213,4 +214,35 @@ it('never turns an erasure into a retention redaction when both reach the same o
     expect($notice->status)->toBe(BotNotice::ERASING)
         ->and($notice->redaction_cause)->toBe(RedactionCause::Erased)
         ->and($notice->redaction_started_at?->equalTo($started))->toBeTrue();
+});
+
+it('gives up an erasing row without a start time once it is 30 days old', function (): void {
+    $old = BotNotice::factory()->create([
+        'status' => BotNotice::ERASING, 'chat_id' => 1, 'message_id' => 1, 'user_id' => null,
+        'redaction_cause' => RedactionCause::Erased, 'redaction_started_at' => null, 'updated_at' => now()->subDays(31),
+    ]);
+    $recent = BotNotice::factory()->create([
+        'status' => BotNotice::ERASING, 'chat_id' => 2, 'message_id' => 2, 'user_id' => null,
+        'redaction_cause' => RedactionCause::Erased, 'redaction_started_at' => null, 'updated_at' => now()->subDays(2),
+    ]);
+
+    $this->artisan('notices:sweep-erasing')->assertSuccessful();
+
+    expect($old->fresh())->toBeNull()
+        ->and($recent->fresh())->not->toBeNull();
+});
+
+it('writes a departed owner\'s redaction in the bot\'s default locale, not app.locale', function (): void {
+    config(['app.locale' => 'en']);
+    $bot = FakeBotApi::install();
+    $notice = BotNotice::factory()->create([
+        'status' => BotNotice::ERASING, 'chat_id' => 7001, 'message_id' => 11, 'user_id' => null,
+        'redaction_cause' => RedactionCause::Erased, 'redaction_started_at' => now(),
+    ]);
+
+    runRedaction(new EraseBotNotice($notice->id, 0));
+
+    expect(redactionEdit($bot, 0)['text'])->toBe(BotText::get('requests.owner.erased', [], BotLocale::fromLanguageCode(null)))
+        ->and(BotLocale::fromLanguageCode(null))->not->toBe('en')
+        ->and($notice->fresh())->toBeNull();
 });
