@@ -591,6 +591,97 @@ second round.
     WP-70's contest channel; it goes into "Waiting".
   - F10: the erasure holds its own listings' marks for the whole transaction. Accepted, as R22's lock bound.
 
+## Part B2 decided by the lead (2026-12-13)
+
+Part B2 is steps 11 and 12: the operators' notices, the `mo` button, `notices:test-moderators` and the switch test. A
+Codex read-only pass checked the lead's draft against B1's head (`639ea18f`). The Design above ("The operators'
+notice", the `owner_*` rows of the notice table, `mo` in the handler registry) binds where these decisions are silent.
+
+- **S1. Recipients.** `owner.moderator_ids` keeps its parsing (WP-84). A new resolver reads it at dispatch, drops a
+  non-positive id and a repeat, and maps each id to the HOMI user with that `telegram_user_id` for whom
+  `App\Services\Radar\ChatReachability::canWrite()` is true. An id without one gets no notice; the ids that miss are
+  counted (`notice_moderator_unreachable_total`) and logged once per dispatch as a count only (N2), never by id or
+  position. An empty list sends nothing and logs nothing.
+- **S2. Occasions, as the Design says.** No new event field.
+  - `owner_published` (`first` or `released`) and `owner_held`: the Tashkent hour `YmdH` of the event, so one listing
+    gets at most one of each kind per hour.
+  - `owner_edited`: the hourly rule with the delayed next-hour notice, through `RequestBurst`'s hour helper.
+    `resumed` with non-empty `fields` dispatches `owner_edited`, never `owner_published`.
+  - `owner_hold_reminder`: the hold's `held_at` in UTC as `YmdHis`.
+- **S3. Rendering at send time.** A `ModerationNoticeRenderer` serves the four `owner_*` kinds of `SendBotNotice`.
+  The subject of an `owner_*` row is the owner listing's ULID.
+  - It reads the listing when the job runs. A notice whose listing no longer fits it is not sent and ends `failed`
+    with the failure `stale`:
+    - the listing is missing, erased, purged or withdrawn;
+    - for `owner_published` and `owner_edited`, the listing is not `active`;
+    - for `owner_held`, it is not held;
+    - for `owner_hold_reminder`, it is not held with that `held_at`.
+  - `owner_edited` names the changed groups. Each `OwnerListingEdited`, and each `resumed`, adds `photos` or
+    `description` to a cache set `notices:edited:<listing ULID>:<occasion>` (three hours). The renderer reads it and
+    without it says only «изменено».
+  - `owner_held` shows the listing's latest `owner_check_results` row: signals and counts only.
+  - Every notice uses the masked description (`PhoneMasker`) and the caption limit of `CaptionLimiter::fit(…, 1024)`.
+    It never carries the owner's number, Telegram id or name, nor the point.
+- **S4. The photo.**
+  - **Source and size.** The cover is the private original at position 1 (`OwnerOriginals`), for every photo kind,
+    because a held listing has no public copies. A new public method beside `PublicPhotoWriter`'s pipeline returns an
+    in-memory JPEG: at most 1280 px, metadata stripped (no EXIF, no GPS).
+  - **Upload.** `sendPhoto` multipart (`TelegramBot::sendPhoto($params, $files)`).
+  - **No photo.** A listing without a cover, and `owner_hold_reminder`, send text.
+  - **Refused photo.** A `400` that refuses the photo itself is definite: use CardSender's list of photo-refusal
+    descriptions. The job then records that the row goes as text and releases itself once, so the text is a new
+    paced send. The pacer allows one creation call per attempt.
+  - **Uncertain outcomes.** Every other outcome follows `SendBotNotice`'s at-most-once rules: an unclear outcome ends
+    `unknown` and is never sent again.
+  - **Migration.** A new additive migration adds `bot_notices.is_photo` (boolean, default false), set when the photo
+    was sent.
+  - **Test.** The uploaded bytes carry no EXIF or GPS and measure at most 1280 px.
+- **S5. Redaction of operators' copies.**
+  - **Tombstones in the same transaction.** In the transactions of `OwnerModeration::withdraw()`,
+    `OwnerListingEraser::erase()` and `OwnerRetention::purge()`, next to `TakedownMarks::mark()`, every `sent` or
+    `unknown` `owner_*` row of the listing becomes an `erasing` tombstone. The cause is `Erased`, or `Pruned` for a
+    purge. `bot_notices` is the last lock, as in B1's order. `EraseBotNotice` is dispatched after commit;
+    `notices:sweep-erasing` retries a lost one.
+  - **The edit.** `EraseBotNotice` edits an `owner_*` copy to `moderation.erased` without buttons:
+    - **Photo copy:** `editMessageMedia` with `PhotoRegistry`'s `withdrawn` placeholder, as `CardEditor` does (the
+      cached `file_id`, then the upload). A caption-only edit is not success: the row stays `erasing` for the sweep.
+    - **Text copy:** `editMessageText`.
+    - `MessageNotFound` and `MessageCantBeEdited` end it, as for requests.
+  - **Late send.** After sending an `owner_*` notice, the job checks the listing again. If it was withdrawn, erased or
+    purged meanwhile, the row becomes a tombstone at once. This widens the `RequestNew` late-send path.
+  - **No pruning.** `owner_*` rows are not pruned by age while their listing exists and is not purged.
+- **S6. `mo`.** `App\Telegram\Handlers\Moderation\ModerationCallback` is registered for
+  `k1:mo:<listing ULID>:hd|hdy|hdn`, with `rq` as the sample.
+  - **Who may press.** `IncomingUpdate::fromId()` must be in the normalised `owner.moderator_ids` at the press. Holding
+    the message proves nothing. Anyone else gets only the generic answer, and nothing is edited.
+  - **The confirmation.** `hd` replaces the keyboard with «Да, снять» (`hdy`) and «Отмена» (`hdn`); `hdn` restores it.
+  - **The hold.** `hdy` calls `OwnerModeration::hold($listing, OwnerHoldReason::Moderator, $by)`. `$by` names the
+    operator by the HOMI user id in the format of the other `by` values, never by the Telegram id. It answers
+    «Снято с ленты», removes the pressed copy's keyboard and counts `moderation_hold_total`.
+  - **A press that finds the listing already held or gone** answers «Уже на проверке» or «Объявление удалено» and
+    removes that copy's keyboard. Other operators' copies keep their buttons until pressed.
+  - **The log.** `OwnerModeration::record()` stops logging `by`. The audit row keeps it.
+- **S7. `notices:test-moderators`.** It sends `moderation.test` directly through `TelegramBot`, outside the ledger, to
+  every resolved id. It prints one line per 1-based position: `sent`, `no HOMI user or chat closed: the operator must
+  press Start`, or `refused`. It exits 1 when the list is empty or any position is not `sent`. Nothing is logged by id.
+- **S8. `OwnerCabinetSwitchTest` (step 12).** It covers:
+  - switch off: refused writes, with delivery and answering on existing listings, `/reference`, `/start owner_new`
+    and pause, rent and remove still open;
+  - switch on with an allow-list, a listed and an unlisted user;
+  - switch on with no allow-list;
+  - `owner.public=false`.
+
+  Resume checks only `owner.enabled`, as built; record it in the docs.
+- **S9. Docs.** `telegram-webhook.md` gets the `mo` row and its rules, the `notices:test-moderators` section, the
+  moderation metrics (`notice_moderator_unreachable_total`, `moderation_hold_total`) and the switch-on procedure.
+- **S10. Texts.** `moderation.*` and the button texts are drafts in ru, uz and en, and are entered in
+  `translation-status.json` (N16).
+- **S11. Tests (step 11).**
+  - `ModerationNoticeTest` and `ModerationCallbackTest`.
+  - Three moderation transcripts.
+  - A leak test: no owner number, Telegram id, name or point in the text, caption, logs or job payloads of any `owner_*`
+    notice.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
