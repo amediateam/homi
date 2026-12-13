@@ -817,6 +817,31 @@ earlier line of this specification that says otherwise; they close A12.
 
 ## Handoff
 
+### Part B, run 4
+
+- `frontend/app/lib/deeplinks/{parse,launch}.ts` validates the page-query radar ID with the existing ULID rule and
+  retains it through the gates. A listing from `start_param` or `?listing=` wins.
+- `frontend/app/features/shell/LaunchRedirector.tsx` calls `fetchRadarList()` once after session, gate, and reference
+  readiness when `useRadarsEnabled()` is true. A hit replaces the address with `radarFeedHref` using
+  `{ fromRadar: false }` (`features/radars/radarReturn.ts`). A miss or failed read preserves the current route
+  and filters while stripping the launch keys. `lib/reference/useReference.ts` exposes when the provider has
+  supplied a result, so a failed reference read also allows the query cleanup.
+- B13 specifies listing precedence. For a mixed link containing a valid radar and an owner or news key, the
+  enabled radar lookup handles the launch. With radars off, the existing owner or news behavior applies.
+- `frontend/app/tests/deeplinks/radar.test.tsx` covers parsing, listing precedence, gates, a single replace, miss,
+  error and radars off. `frontend/app/e2e/radar-launch.spec.ts` uses the first radar from `radars/list.json`.
+  The default stub run has radars on. The separate `@radars-off` run selects tests tagged for radars or owner off.
+- Verification from `frontend`: `pnpm --filter app exec vitest run --config ../vitest.config.mts --project app tests/deeplinks`
+  → 5 files, 63 tests passed. The workspace config supplies the fetch guard and aliases.
+  `pnpm --filter app lint` → exit 0. `pnpm --filter app exec tsc --noEmit --incremental false` → failed with
+  TS2304 for `PageProps` in the two existing main pages and `LayoutProps` in the locale layout. The generated
+  Next route types are absent. The dependency preflight warned about the inaccessible pnpm store. The installed
+  Vitest and TypeScript binaries produced the same test and typecheck results when run directly.
+- The brief names Next.js 16.4. This checkout pins 16.5.0, whose installed navigation guides were used. Playwright
+  was not run because the stub API is unavailable. `make ci-frontend` was not run because its build loads env files
+  and its generated API check requires Git metadata. `git diff --stat` → invalid worktree Git pointer. A direct
+  `git diff --no-index --stat` comparison against the pre-edit copies and `test -s` verified all eight task files.
+
 ### Part A, step 1
 
 | Assumed in this spec | Name or contract in the working copy |

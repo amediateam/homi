@@ -54,11 +54,18 @@ export function clearRadarReturn(): void {
  * search when the radar's city offers it, else `new` (legacy `ensureSortFits`, BR-APP-023), and `from=radar` — the
  * mark that keeps the user's own search in the shell's memory (`rememberHref`) until a change on that feed or a tab
  * press makes the radar's filters the search. `city` is the radar's city in the reference data (`null` while it is
- * not known: the basic sorts only).
+ * not known: the basic sorts only). Launch links omit the mark so the radar's filters become the current search.
  */
-export function radarFeedHref(radar: Pick<Radar, "filters">, lastSearchHref: string, city: CityRef | null): string {
+export function radarFeedHref(
+  radar: Pick<Radar, "filters">,
+  lastSearchHref: string,
+  city: CityRef | null,
+  { fromRadar = true }: { fromRadar?: boolean } = {},
+): string {
   const lastSort = searchStateFromHref(lastSearchHref).sort;
   const params = toSearchParams(radar.filters, normalizeSort(lastSort, sortOptions(radar.filters, city)));
-  params.set("from", "radar");
+  if (fromRadar) {
+    params.set("from", "radar");
+  }
   return routes.feed(params);
 }

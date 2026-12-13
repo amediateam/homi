@@ -125,8 +125,8 @@ let launchedNumber: number | null = null;
 const launchSearch = typeof window === "undefined" ? "" : window.location.search;
 
 /**
- * The query the launch was opened with, joined with the address's own (WP-81: `?owner=new` waits behind the pickers,
- * and the city pick replaces the address, so the query it came with is read from here).
+ * The query the launch was opened with, joined with the address's own. The city pick replaces the address, so
+ * `?owner=new` (WP-81) and `?radar=` (WP-57) need the launch query after the pickers.
  */
 export function launchQuery(): string {
   if (typeof window === "undefined") {
@@ -140,6 +140,15 @@ export function launchQuery(): string {
   }
   const text = now.toString();
   return text === "" ? "" : `?${text}`;
+}
+
+/** Owner and radar links keep their query through the gates. Other links read the address at redirect time. */
+export function launchForRedirect(): Launch {
+  const initData = tg.initData();
+  const opened = parseLaunch(initData, launchQuery());
+  return ownerLaunch(opened) || opened.radarId !== null
+    ? opened
+    : parseLaunch(initData, typeof window === "undefined" ? "" : window.location.search);
 }
 
 export interface LaunchMapOptions {
@@ -193,17 +202,13 @@ function dropTarget(): void {
   changed();
 }
 
-/** True once per launch: the redirect runs a single time. */
-export function consumeLaunch(): boolean {
+/** True once per launch. A radar lookup replaces the address itself and has no pending push. */
+export function consumeLaunch({ radar = false }: { radar?: boolean } = {}): boolean {
   if (consumed) {
     return false;
   }
   consumed = true;
-  // What the redirect opens now, from the address it reads (`LaunchRedirector`).
-  // An owner launch keeps the query it was opened with (the city pick drops the address's, WP-81); any other launch
-  // reads the address as it is now, so one whose query got lost opens nothing.
-  const opened = typeof window === "undefined" ? null : parseLaunch(tg.initData(), launchQuery());
-  const launch = opened !== null && ownerLaunch(opened) ? opened : typeof window === "undefined" ? null : parseLaunch(tg.initData(), window.location.search);
+  const launch = typeof window === "undefined" || radar ? null : launchForRedirect();
   target = launch === null ? null : launchTarget(launch);
   targetNumber = target !== null && launch !== null ? launch.listingNumber : null;
   targetIsOwner = target !== null && launch !== null && ownerLaunch(launch);
@@ -232,6 +237,10 @@ export function launchPending(): boolean {
   }
   if (!consumed) {
     const launch = parseLaunch(tg.initData(), launchSearch);
+    // Radar links wait behind the city picker, even if the query also contains news.
+    if (launch.radarId !== null && launch.listingNumber === null) {
+      return false;
+    }
     return !ownerLaunch(launch) && launchTarget(launch) !== null;
   }
   if (target !== null && normaliseAddress(window.location.pathname) === target.split("?")[0]) {
