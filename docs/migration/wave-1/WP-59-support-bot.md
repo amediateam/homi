@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS: decisions S1–S21 (2026-12-14); part A (two-bot pipeline) next |
 | Depends on | WP-58 (and through it WP-50, WP-51, WP-47: the webhook pipeline, the text and locale layer, the erasure and retention registries, the profile command) |
 | Size | about 1 800 changed lines, M |
 | Behaviour reference | `24` §8.1 (DEC-56), `25` §6 "Support bot"; answers 50 and 51 of `decisions/2026-11-14-developer-answers.md`; `10` (GAP-026: the legacy support bot was not audited, so there is no legacy behaviour to copy); WP-50 (request path, ledger, redaction, client), WP-51 (locale, texts, limits), WP-47 (registries), WP-58 (profile); `16` §4 (SEC-REQ-008, SEC-REQ-027, SEC-REQ-036, SEC-REQ-047) |
@@ -38,6 +38,136 @@ handlers.
 - Tests never reach Telegram: `FakeBotApi` and `UpdateFactory` of WP-50 only.
 - No new dependency. Bot API facts (method and field names, limits, error descriptions) could not be confirmed
   offline: verify each against the Bot API documentation before writing it.
+
+## Decided by the lead (2026-12-14)
+
+A read-only check by Codex compared this specification with the code of WP-47, WP-50, WP-51, WP-56, WP-57, WP-88,
+WP-89 and WP-58 part A. These decisions settle the drift it found. They override the older text below wherever the
+two differ.
+
+**Split**
+- **S1. Two PRs.**
+  - **Part A** makes the shared pipeline safe for two bots while support stays disabled:
+    - bot selection, the route, authentication, ledger dispatch, the client selector and `copyMessage`;
+    - metrics, the Telescope filters and the `--bot` option of the commands;
+    - tests that the main bot behaves exactly as before.
+  - **Part B** adds threads, relays, operator flows, texts, privacy, retention, profile, status and the action log,
+    with the end-to-end acceptance tests.
+  - The shared files (`.env.example`, `environments.md`) go in their own small PR before part A.
+
+**Pipeline (part A)**
+- **S2. A fixed bot key per route.**
+  - `POST /telegram/support/webhook` sits on the hook host beside the main route and carries a fixed route default,
+    `bot=support`.
+  - The limiter, the secret middleware, the body limit, the metrics middleware and the controller read that key, and
+    never the token.
+  - The support URL must sit on the hook host with exactly that path, or boot fails.
+  - When the support token, secret or URL is blank, the route answers `403` before the ledger.
+  - The two bots must have different bot ids and different secrets, or boot fails.
+  - Support gets the main bot's rotation window, with its own `TELEGRAM_SUPPORT_WEBHOOK_SECRET_PREVIOUS` and
+    `…_ROTATED_AT` (SEC-REQ-027).
+  - Tests prove both directions of isolation, including the main rotation window: a main secret never opens the
+    support route, and the reverse.
+- **S3. One ledger, a processor per bot.**
+  - Keep the schema, unique on (`bot_id`, `update_id`).
+  - `ProcessTelegramUpdateJob` resolves the processor from the row's bot id, in `handle()` and in `failed()` alike.
+  - An unknown bot id ends the row as `failed`, reason `unknown_bot`, with the payload redacted.
+- **S4.** WP-88's contact interception in the ledger runs only for the main bot.
+- **S5. Support payloads are allow-listed.**
+  - A support row keeps only:
+    - the source chat and message ids;
+    - the id of the message replied to;
+    - the message kind;
+    - the parsed command and its argument.
+  - Text, captions, names and file metadata are never stored, so a retry needs no content. The relay copies the
+    message with `copyMessage` from the source chat.
+  - Main rows keep WP-50's redaction unchanged.
+- **S6. The client knows its bot.**
+  - `TelegramClient` and `TelegramBot` carry a selector, `main` or `support`. The selector survives cloning and
+    serialization, and the credentials are read at call time.
+  - A typed `copyMessage` returns the new `message_id`.
+  - Telegram's `400 chat not found` becomes an unreachable-destination error. Its description is never logged.
+- **S7. Pacing and limits.**
+  - Support sends go through `TelegramPacer` keyed by the support bot id, with the same global and per-chat rates.
+  - `delivery:pause` does not pause support, because support is not delivery.
+  - The inbound limit of 20 messages an hour per Telegram user, the header gap and the receipt gap use their own
+    `support:*` keys, never `UpdateLimits`.
+- **S8. No double copies to an operator.**
+  - Fan-out writes the relay row for each operator right after a successful copy.
+  - A retry of the same update skips the operators that already have a relay for it.
+  - A send with an unknown outcome is never repeated, by WP-46's rule.
+  - `operator_ids` holds at most 10 ids. A longer list fails boot, which keeps a fan-out inside the job budget.
+- **S9. Support metrics are separate series.**
+  - Support gets its own series (`support_*`) for the webhook, updates, sends and health.
+  - The main series keep their names and labels, so the production alerts keep working.
+- **S10. Commands.**
+  - `telegram:webhook` (still development only) and `telegram:health` take `--bot=main|support`, with main as the
+    default.
+  - The scheduler runs `telegram:health` once for each configured bot.
+  - Stuck rows are counted per bot.
+  - `telegram:close-abandoned` stays ledger-wide and prints a count per bot.
+- **S11. Telescope and scrubbers.**
+  - The Telescope filters cover `telegram_chat_id` and `operator_chat_id`.
+  - The scrubbers of the job and of the Bot API exceptions cover the support token and secret.
+  - Tests check both the success and the failure path: no secret, text or Telegram id may appear in any diagnostic.
+- **S12.** `FakeBotApi` tells the bots apart by the token in the URL, and `copyMessage` returns `{message_id}`. Support
+  tests get a route-aware helper; `UpdateFactory::post()` keeps the main route.
+
+**Support itself (part B)**
+- **S13. Configuration.**
+  - Keys under `telegram.support.*`:
+    - `token`, `webhook_url`, `webhook_secret`, `webhook_secret_previous`, `secret_rotated_at`, `operator_ids`;
+    - `operator_locale`: fixed `ru`;
+    - `limits.user_messages_per_hour`: 20;
+    - `header_gap_minutes`: 30;
+    - `receipt_gap_hours`: 12.
+  - Support is active only when the token, the secret and the URL are all set.
+  - The existing `TELEGRAM_SUPPORT_USERNAME` stays the public link of `/help`, `/reference` and the profile. It is
+    published only after the environment's smoke run.
+  - `telegram:support status` checks it against the support bot's `getMe`.
+- **S14. Support operators are their own list,** separate from `OWNER_MODERATOR_IDS`. Whether a person is on both is
+  the product owner's call.
+- **S15. Texts.**
+  - The support texts live in the `bot.support.*` namespace of the three `bot.php` catalogues, so WP-51's parity
+    tests and `translation-status.json` cover them.
+  - The operator copy is used in `ru` only, but it exists in all three catalogues; uz and en are drafts.
+- **S16. Erasure.**
+  - A custom thread eraser runs before `users` and finds threads by the internal user id or the Telegram id.
+  - Relays go with the cascade. The registry test's allow-list records this.
+  - A blocked thread keeps a minimal row: `telegram_chat_id`, `status = blocked` and `blocked_at`. `locale`,
+    `chat_state` and the listing columns are nullable for it.
+  - That row lasts until `/unblock`, or 12 months after the last message. The retention executor applies this, and
+    WP-70 reviews it with the privacy text.
+  - The restore replay also applies the eraser by Telegram id, for threads without a user row.
+  - Tests:
+    - a linked thread, a Telegram-only thread and a blocked thread;
+    - the cascade;
+    - erasure racing a relay (Pgsql).
+- **S17. Retention.**
+  - Relays: 90 days by `created_at`.
+  - Threads: an explicit executor purges a thread that is `closed`, or that has had no message from either side for
+    180 days, except blocked threads (S16).
+  - `support_operators` is `kept`: it is staff configuration. A row whose id has left the configuration is removed
+    by `telegram:support status --prune`.
+- **S18. Action log.**
+  - The events are `bot_support_opened`, `bot_support_message` and `bot_support_answered`, on the `Bot` channel
+    through `BotEvents`. `kind` is a closed set: `text`, `photo`, `document`, `voice` or `other`.
+  - They are registered in `events` and in `server_only`.
+  - They are written only when the thread has a `user_id`. The answer is attributed to that user after it is
+    delivered.
+  - `ActionChannel` gets no new case. Staff actions (close, block, unblock) write no user event (WP-58 L5).
+- **S19. Profile.**
+  - `telegram:profile --bot=support` uses its own block of `config/telegram_profile.php`: no Mini App menu, the
+    commands `/start` only.
+  - The command's checks (`--approved`, `--by`, the sync switch) are the same as for main.
+  - For support, `diff` and `sync` need the support token, not a published username, so the profile can be checked
+    before the link goes public.
+- **S20. Coverage.** When part B lands, BOT-035 (the support start payload) moves from WP-58's exceptions to a `spec`
+  entry on `SupportUserFlowTest`, and the exception count drops to four.
+- **S21. Corrections.**
+  - The Mini App file is `frontend/app/lib/deeplinks/build.ts`.
+  - The landing check waits for WP-61, because the landing is still the starter page.
+  - The takedown hand-off command needs `--by` and `--reason`.
 
 ## Design
 
