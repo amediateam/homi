@@ -1,9 +1,7 @@
 {
     "name": "request-given-seeker",
     "covers": {
-        "handlers": [
-            "BOT-088"
-        ],
+        "handlers": ["BOT-088"],
         "buttons": [],
         "texts": []
     },
@@ -22,12 +20,8 @@
                 {
                     "call": "sendMessage",
                     "keyboard": [
-                        [
-                            "bot.card.show_phone"
-                        ],
-                        [
-                            "bot.requests.open_listing"
-                        ]
+                        ["bot.card.show_phone"],
+                        ["bot.requests.open_listing"]
                     ],
                     "text_contains": [
                         {
@@ -42,9 +36,5 @@
             ]
         }
     ],
-    "locales": [
-        "ru",
-        "uz",
-        "en"
-    ]
+    "locales": ["ru", "uz", "en"]
 }

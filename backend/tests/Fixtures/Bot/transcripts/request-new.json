@@ -1,9 +1,7 @@
 {
     "name": "request-new",
     "covers": {
-        "handlers": [
-            "BOT-087"
-        ],
+        "handlers": ["BOT-087"],
         "buttons": [],
         "texts": []
     },
@@ -39,9 +37,5 @@
             ]
         }
     ],
-    "locales": [
-        "ru",
-        "uz",
-        "en"
-    ]
+    "locales": ["ru", "uz", "en"]
 }

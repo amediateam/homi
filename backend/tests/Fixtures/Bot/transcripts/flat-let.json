@@ -1,9 +1,7 @@
 {
     "name": "flat-let",
     "covers": {
-        "handlers": [
-            "BOT-090"
-        ],
+        "handlers": ["BOT-090"],
         "buttons": [],
         "texts": []
     },
@@ -21,14 +19,8 @@
             "out": [
                 {
                     "call": "sendMessage",
-                    "keyboard": [
-                        [
-                            "bot.requests.open_app"
-                        ]
-                    ],
-                    "text_contains": [
-                        "уже сдали."
-                    ]
+                    "keyboard": [["bot.requests.open_app"]],
+                    "text_contains": ["уже сдали."]
                 }
             ]
         }

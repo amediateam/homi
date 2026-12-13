@@ -1,9 +1,7 @@
 {
     "name": "request-closed",
     "covers": {
-        "handlers": [
-            "BOT-088"
-        ],
+        "handlers": ["BOT-088"],
         "buttons": [],
         "texts": []
     },
@@ -61,14 +59,8 @@
             "out": [
                 {
                     "call": "editMessageText",
-                    "keyboard": [
-                        [
-                            "bot.requests.action.undo"
-                        ]
-                    ],
-                    "text_contains": [
-                        "bot.requests.owner.given"
-                    ]
+                    "keyboard": [["bot.requests.action.undo"]],
+                    "text_contains": ["bot.requests.owner.given"]
                 }
             ]
         },
@@ -97,14 +89,8 @@
             "out": [
                 {
                     "call": "editMessageText",
-                    "keyboard": [
-                        [
-                            "bot.requests.action.late"
-                        ]
-                    ],
-                    "text_contains": [
-                        "bot.requests.owner.given"
-                    ]
+                    "keyboard": [["bot.requests.action.late"]],
+                    "text_contains": ["bot.requests.owner.given"]
                 }
             ]
         }

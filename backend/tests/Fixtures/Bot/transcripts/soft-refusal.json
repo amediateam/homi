@@ -1,9 +1,7 @@
 {
     "name": "soft-refusal",
     "covers": {
-        "handlers": [
-            "BOT-089"
-        ],
+        "handlers": ["BOT-089"],
         "buttons": [],
         "texts": []
     },
@@ -21,24 +19,11 @@
             "out": [
                 {
                     "call": "sendMessage",
-                    "keyboard": [
-                        [
-                            "123401"
-                        ],
-                        [
-                            "bot.requests.open_app"
-                        ]
-                    ],
-                    "text_contains": [
-                        "123401. Alternative"
-                    ]
+                    "keyboard": [["123401"], ["bot.requests.open_app"]],
+                    "text_contains": ["123401. Alternative"]
                 }
             ]
         }
     ],
-    "locales": [
-        "ru",
-        "uz",
-        "en"
-    ]
+    "locales": ["ru", "uz", "en"]
 }

@@ -1,9 +1,7 @@
 {
     "name": "request-decline-reason",
     "covers": {
-        "handlers": [
-            "BOT-089"
-        ],
+        "handlers": ["BOT-089"],
         "buttons": [],
         "texts": []
     },
@@ -66,13 +64,9 @@
                             "bot.requests.action.reason_found",
                             "bot.requests.action.reason_agent"
                         ],
-                        [
-                            "bot.requests.action.undo"
-                        ]
+                        ["bot.requests.action.undo"]
                     ],
-                    "text_contains": [
-                        "bot.requests.owner.why"
-                    ]
+                    "text_contains": ["bot.requests.owner.why"]
                 }
             ]
         },
@@ -99,14 +93,8 @@
             "out": [
                 {
                     "call": "editMessageText",
-                    "keyboard": [
-                        [
-                            "bot.requests.action.undo"
-                        ]
-                    ],
-                    "text_contains": [
-                        "bot.requests.owner.found"
-                    ]
+                    "keyboard": [["bot.requests.action.undo"]],
+                    "text_contains": ["bot.requests.owner.found"]
                 }
             ]
         }

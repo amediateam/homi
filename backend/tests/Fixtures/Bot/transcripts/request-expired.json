@@ -1,9 +1,7 @@
 {
     "name": "request-expired",
     "covers": {
-        "handlers": [
-            "BOT-090"
-        ],
+        "handlers": ["BOT-090"],
         "buttons": [],
         "texts": []
     },
@@ -21,14 +19,8 @@
             "out": [
                 {
                     "call": "sendMessage",
-                    "keyboard": [
-                        [
-                            "bot.requests.try_again"
-                        ]
-                    ],
-                    "text_contains": [
-                        "не ответил вовремя."
-                    ]
+                    "keyboard": [["bot.requests.try_again"]],
+                    "text_contains": ["не ответил вовремя."]
                 }
             ]
         }
