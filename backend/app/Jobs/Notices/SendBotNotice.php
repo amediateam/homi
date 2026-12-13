@@ -8,9 +8,12 @@ use App\Exceptions\Delivery\SendDeferred;
 use App\Jobs\Middleware\PaceTelegramSends;
 use App\Models\BotNotice;
 use App\Models\ContactRequest;
+use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Delivery\CardSender;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
 use App\Services\Identity\SettingsService;
+use App\Services\Notices\ModerationNoticeRenderer;
 use App\Services\Notices\NoticeRenderer;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Radar\ChatReachability;
@@ -36,6 +39,8 @@ use Throwable;
 final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
+
+    private const string PHOTO_REFUSED = 'photo_refused';
 
     public int $tries = 5;
 
@@ -75,20 +80,30 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         $this->bot = $bot;
     }
 
-    public function handle(NoticeRenderer $renderer, ChatReachability $reachability, SettingsService $settings): void
+    public function handle(NoticeRenderer $renderer, ChatReachability $reachability, SettingsService $settings, ModerationNoticeRenderer $moderation): void
     {
         $bot = $this->bot ?? throw new LogicException('A paced Telegram bot is required.');
-        $id = $this->claim();
+        $claim = $this->claim();
 
-        if ($id === null) {
+        if ($claim === null) {
             return;
         }
+
+        [$id, $textOnly] = $claim;
+        $photo = null;
 
         try {
             $subject = $renderer->subject($this->kind, $this->subject);
             $user = User::query()->find($this->userId);
             if ($subject === null || $user === null) {
-                $this->dropClaim($id);
+                $this->dropClaim($id, stale: $subject === null && $this->kind->isModeration());
+
+                return;
+            }
+
+            if ($this->kind->isModeration() && $subject instanceof OwnerListing
+                && ! ModerationNoticeRenderer::current($this->kind, $subject, $this->occasion)) {
+                $this->dropClaim($id, stale: true);
 
                 return;
             }
@@ -100,11 +115,15 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
                 return;
             }
 
-            $payload = $renderer->forSend($this->kind, $subject, $this->occasion, $user);
-            if ($payload === null) {
-                $this->finish($id, 'failed', 'stale');
+            if ($this->kind->isModeration() && $subject instanceof OwnerListing) {
+                ['payload' => $payload, 'photo' => $photo] = $moderation->forSend($this->kind, $subject, $this->occasion, $user, $textOnly);
+            } else {
+                $payload = $renderer->forSend($this->kind, $subject, $this->occasion, $user);
+                if ($payload === null) {
+                    $this->finish($id, 'failed', 'stale');
 
-                return;
+                    return;
+                }
             }
 
             $silent = $settings->get($user)->quietHours->contains(now());
@@ -112,28 +131,44 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
                 return;
             }
         } catch (Throwable $failure) {
-            $this->dropClaim($id);
+            $this->retryClaim($id, $textOnly);
 
             throw $failure;
         }
 
         try {
-            $result = $bot->sendMessage([...$payload, 'chat_id' => $chatId, 'disable_notification' => $silent]);
+            $params = [...$payload, 'chat_id' => $chatId, 'disable_notification' => $silent];
+            if ($photo === null) {
+                $result = $bot->sendMessage($params);
+            } else {
+                unset($params['link_preview_options'], $params['text']);
+                $result = $bot->sendPhoto(
+                    [...$params, 'caption' => $payload['text']],
+                    ['photo' => ['contents' => $photo, 'filename' => 'cover.jpg']],
+                );
+            }
         } catch (SendDeferred|TooManyRequests|Unauthorized $failure) {
-            $this->dropClaim($id);
+            $this->retryClaim($id, $textOnly);
 
             throw $failure;
         } catch (ChatUnreachable $failure) {
             $this->finish($id, 'failed', 'blocked');
 
             throw $failure;
-        } catch (BadRequest) {
+        } catch (BadRequest $failure) {
+            if ($photo !== null && CardSender::refusesPhotoBytes($failure)) {
+                $this->retryClaim($id, textOnly: true);
+                $this->release(1);
+
+                return;
+            }
+
             $this->finish($id, 'failed', 'bad_request');
 
             return;
         } catch (TelegramException $failure) {
             if ($failure->configurationMissing) {
-                $this->dropClaim($id);
+                $this->retryClaim($id, $textOnly);
             } elseif ($failure->errorCode !== null && $failure->errorCode >= 400 && $failure->errorCode < 500 && $failure->errorCode !== 408) {
                 $this->finish($id, 'failed', 'telegram_refused');
 
@@ -156,10 +191,11 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
             return;
         }
 
-        $this->recordSend($id, $chatId, $messageId, $renderer);
+        $this->recordSend($id, $chatId, $messageId, $renderer, $photo !== null);
     }
 
-    private function claim(): ?string
+    /** @return array{string, bool}|null Claim id and whether Telegram already refused the photo. */
+    private function claim(): ?array
     {
         $id = (string) Str::ulid();
         $now = now();
@@ -197,7 +233,7 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         }));
 
         if ($inserted === 1) {
-            return $id;
+            return [$id, false];
         }
 
         $notice = BotNotice::query()->where([
@@ -205,6 +241,13 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         ])->where('status', 'claimed')->first();
 
         if ($notice !== null) {
+            if ($this->kind->isModeration() && $notice->fail_reason === self::PHOTO_REFUSED) {
+                $taken = PersonalWrites::run(fn (): int => $this->claimed($notice->id)->where('fail_reason', self::PHOTO_REFUSED)
+                    ->update(['fail_reason' => null, 'claimed_at' => $now]));
+
+                return $taken === 1 ? [$notice->id, true] : null;
+            }
+
             if ($notice->claimed_at?->greaterThan($now->subMinutes(5))) {
                 $this->release(60);
             } else {
@@ -215,11 +258,23 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         return null;
     }
 
-    private function recordSend(string $id, #[SensitiveParameter] int $chatId, int $messageId, NoticeRenderer $renderer): void
+    private function recordSend(string $id, #[SensitiveParameter] int $chatId, int $messageId, NoticeRenderer $renderer, bool $photo): void
     {
-        $target = ['chat_id' => $chatId, 'message_id' => $messageId, 'sent_at' => now()];
-        $sent = PersonalWrites::run(fn (): bool => $this->kind === NoticeKind::RequestNew
-            ? DB::transaction(function () use ($id, $target): bool {
+        $target = ['chat_id' => $chatId, 'message_id' => $messageId, 'sent_at' => now(), 'is_photo' => $photo];
+        $sent = PersonalWrites::run(fn (): bool => match (true) {
+            $this->kind->isModeration() => DB::transaction(function () use ($id, $target): bool {
+                $recipient = User::query()->whereKey($this->userId)->sharedLock()->first(['id']) !== null;
+                $listing = OwnerListing::query()->whereKey($this->subject)->sharedLock()->first(['id', 'purged_at', 'withdrawn_at']);
+                $cause = ModerationNoticeRenderer::removalCause($listing);
+                if (! $recipient || $cause !== null) {
+                    $this->recordErasing($id, $target, $recipient, $cause ?? RedactionCause::Erased);
+
+                    return false;
+                }
+
+                return $this->finish($id, 'sent', target: $target);
+            }),
+            $this->kind === NoticeKind::RequestNew => DB::transaction(function () use ($id, $target): bool {
                 $owner = User::query()->whereKey($this->userId)->sharedLock()->first(['id']) !== null;
                 $request = ContactRequest::query()->whereKey($this->subject)->sharedLock()->first(['id', 'texts_erased_at']);
 
@@ -230,8 +285,9 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
                 }
 
                 return $this->finish($id, 'sent', target: $target);
-            })
-            : $this->finish($id, 'sent', target: $target));
+            }),
+            default => $this->finish($id, 'sent', target: $target),
+        });
 
         if ($sent && in_array($this->kind, [NoticeKind::RequestNew, NoticeKind::RequestGiven], true)) {
             $notice = BotNotice::query()->find($id);
@@ -250,8 +306,13 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
      */
     private function recordErasing(string $id, #[SensitiveParameter] array $target, bool $owner, RedactionCause $cause): void
     {
-        $redaction = ['status' => BotNotice::ERASING, 'redaction_cause' => $cause->value, 'redaction_started_at' => now()];
-        $written = BotNotice::query()->whereKey($id)->whereIn('status', ['claimed', 'unknown'])
+        $existing = BotNotice::query()->whereKey($id)->lockForUpdate()->first(['id', 'redaction_cause', 'redaction_started_at']);
+        $redaction = [
+            'status' => BotNotice::ERASING,
+            'redaction_cause' => ($existing?->redaction_cause === RedactionCause::Erased ? RedactionCause::Erased : $cause)->value,
+            'redaction_started_at' => $existing->redaction_started_at ?? now(),
+        ];
+        $written = BotNotice::query()->whereKey($id)->whereIn('status', ['claimed', 'unknown', BotNotice::ERASING])
             ->update([...$redaction, 'fail_reason' => null, ...$target]);
 
         if ($written === 0) {
@@ -284,9 +345,23 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         return true;
     }
 
-    private function dropClaim(string $id): void
+    private function retryClaim(string $id, bool $textOnly): void
     {
-        PersonalWrites::run(fn (): int => $this->claimed($id)->delete());
+        if ($textOnly) {
+            PersonalWrites::run(fn (): int => $this->claimed($id)->update(['fail_reason' => self::PHOTO_REFUSED]));
+
+            return;
+        }
+
+        $this->dropClaim($id);
+    }
+
+    private function dropClaim(string $id, bool $stale = false): void
+    {
+        $deleted = PersonalWrites::run(fn (): int => $this->claimed($id)->delete());
+        if ($stale && $deleted === 1) {
+            app(BotMetrics::class)->increment('bot_notice_total', ['kind' => $this->kind->value, 'result' => 'stale']);
+        }
     }
 
     /** @return Builder<BotNotice> */

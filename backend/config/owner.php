@@ -54,7 +54,7 @@ $positive = static function (string $key, int $default): int {
 };
 
 return [
-    'enabled' => (bool) env('OWNER_CABINET_ENABLED', false),
+    'enabled' => filter_var(Env::getRepository()->get('OWNER_CABINET_ENABLED'), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true,
     'allowed_ids' => (static function (string $raw): array {
         $ids = array_values(array_map('intval', array_filter(preg_split('/[\s,;]+/', $raw) ?: [], static fn (string $id): bool => ctype_digit($id) && $id !== str_repeat('0', strlen($id)))));
 

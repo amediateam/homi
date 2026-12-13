@@ -5,13 +5,16 @@ namespace App\Services\Owner;
 use App\Enums\MediaVisibility;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Encoders\JpegEncoder;
+use Intervention\Image\Exceptions\ImageException;
 use Intervention\Image\ImageManager;
+use League\Flysystem\FilesystemException;
 use Throwable;
 
 /**
@@ -32,6 +35,21 @@ final class PublicPhotoWriter
     private const int SMALL = 480;
 
     public function __construct(private readonly ImageManager $images) {}
+
+    /** The cover for a moderation notice, with a 1280 px maximum and no source metadata. */
+    public function moderationCover(OwnerListing $listing): ?string
+    {
+        try {
+            $bytes = app(OwnerOriginals::class)->cover($listing);
+
+            return $bytes === null ? null
+                : (string) $this->images->decodeBinary($bytes)->scaleDown(1280, 1280)->encode(new JpegEncoder(quality: 85, strip: true));
+        } catch (FilesystemException|ImageException) {
+            app(BotMetrics::class)->increment('moderation_cover_failed_total');
+
+            return null;
+        }
+    }
 
     /**
      * Writes the copies of a listing that may show photos under a new token, else deletes them. One run per listing at a

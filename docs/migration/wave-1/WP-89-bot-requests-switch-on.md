@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B split into B1 and B2 (R1), B1 in its PR. Production track: approve `bot_notices` at deploy |
+| Status | WAITING: part A (steps 1–8) merged as #220, part B1 (steps 9–10) as #224, part B2 (steps 11–12) merged (2026-12-13). Production track: the migrations `bot_notices` and `bot_notices.is_photo` at deploy, then the switch-on ("Switching the cabinet on", DEC-81) |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
@@ -590,6 +590,191 @@ second round.
     (refused for an erased, purged or owner-withdrawn listing, a second operator, an audit row) is decided with
     WP-70's contest channel; it goes into "Waiting".
   - F10: the erasure holds its own listings' marks for the whole transaction. Accepted, as R22's lock bound.
+
+## Part B2 decided by the lead (2026-12-13)
+
+Part B2 is steps 11 and 12: the operators' notices, the `mo` button, `notices:test-moderators` and the switch test. A
+Codex read-only pass checked the lead's draft against B1's head (`639ea18f`). The Design above ("The operators'
+notice", the `owner_*` rows of the notice table, `mo` in the handler registry) binds where these decisions are silent.
+
+- **S1. Recipients.** `owner.moderator_ids` keeps its parsing (WP-84). A new resolver reads it at dispatch, drops a
+  non-positive id and a repeat, and maps each id to the HOMI user with that `telegram_user_id` for whom
+  `App\Services\Radar\ChatReachability::canWrite()` is true. An id without one gets no notice; the ids that miss are
+  counted (`notice_moderator_unreachable_total`) and logged once per dispatch as a count only (N2), never by id or
+  position. An empty list sends nothing and logs nothing.
+- **S2. Occasions, as the Design says.** No new event field.
+  - `owner_published` `first` and `owner_held`: the Tashkent hour `YmdH` of the event.
+  - `owner_published` `released`: `r` and that hour. A release always sends a fresh notice with a live «Снять»,
+    including after an operator's `hdy` removed the last button in the same hour. This departs from the Design's "a
+    `first` and a `released` within one clock hour give one notice": releases are rare and deliberate.
+  - `owner_edited`: the hourly rule with the delayed next-hour notice, through `RequestBurst`'s hour helper.
+    `resumed` with non-empty `fields` dispatches `owner_edited`, never `owner_published`.
+  - `owner_hold_reminder`: the hold's `held_at` in UTC as `YmdHis`.
+- **S3. Rendering at send time.** A `ModerationNoticeRenderer` serves the four `owner_*` kinds of `SendBotNotice`.
+  The subject of an `owner_*` row is the owner listing's ULID.
+  - It reads the listing when the job runs. A notice whose listing no longer fits it is not sent, and its claim row
+    is deleted, so a later event of the same occasion can claim the key. `SendBotNotice` claims with `insertOrIgnore`
+    on `(kind, subject, occasion, user_id)`, so a kept `failed` row would swallow that later notice. It is counted
+    `bot_notice_total{kind, result="stale"}`. A notice is stale when:
+    - the listing is missing, erased, purged or withdrawn;
+    - for `owner_published` and `owner_edited`, the listing is not `active`;
+    - for `owner_held`, it is not held;
+    - for `owner_hold_reminder`, it is not held with that `held_at`.
+  - `owner_edited` names the changed groups. Each `OwnerListingEdited`, and each `resumed`, adds `photos` or
+    `description` to a cache set `notices:edited:<listing ULID>:<occasion>` (three hours), where `<occasion>` is the
+    hour of the notice the change dispatches. A change that finds the hour's notice claimed schedules the next hour's
+    notice and writes the next hour's set. The renderer reads its own occasion's set and without it says only
+    «изменено».
+  - `owner_held` shows the listing's latest `owner_check_results` row: signals and counts only.
+  - Every notice uses the masked description (`PhoneMasker`) and the caption limit of `CaptionLimiter::fit(…, 1024)`.
+    It never carries the owner's number, Telegram id or name, nor the point.
+- **S4. The photo.**
+  - **Source and size.** The cover is the private original at position 1 (`OwnerOriginals`), for every photo kind,
+    because a held listing has no public copies. A new public method beside `PublicPhotoWriter`'s pipeline returns an
+    in-memory JPEG: at most 1280 px, metadata stripped (no EXIF, no GPS).
+  - **Upload.** `sendPhoto` multipart (`TelegramBot::sendPhoto($params, $files)`).
+  - **No photo.** A listing without a cover, and `owner_hold_reminder`, send text.
+  - **Refused photo.** A `400` that refuses the photo itself is definite: use CardSender's list of photo-refusal
+    descriptions. The pacer allows one creation call per attempt, so the text goes in a new attempt:
+    - the job writes `failure = 'photo_refused'` on the row, which stays `claimed`, and releases itself once;
+    - an attempt that finds its row `claimed` with that failure sends text once and clears the failure;
+    - any other `claimed` row found by a retry keeps the at-most-once rule and ends `unknown`.
+  - **Uncertain outcomes.** Every other outcome follows `SendBotNotice`'s at-most-once rules: an unclear outcome ends
+    `unknown` and is never sent again.
+  - **Migration.** A new additive migration adds `bot_notices.is_photo` (boolean, default false), set when the photo
+    was sent.
+  - **Test.** The uploaded bytes carry no EXIF or GPS and measure at most 1280 px.
+- **S5. Redaction of operators' copies.**
+  - **Tombstones in the same transaction, after `contact_requests`.** Every `sent` or `unknown` `owner_*` row of the
+    listing becomes an `erasing` tombstone. The cause is `Erased`, or `Pruned` for a purge. B1's lock order holds:
+    owner_listings → listing_marks → contact_requests → bot_notices. Never next to `TakedownMarks::mark()`, which runs
+    before `contact_requests`.
+    - **Purge and withdrawal:** a new `OwnerNoticeRedactor::forListing($listingId, $cause)`, called right after the
+      listing's `forRequests()` in `OwnerRetention::purge()`, and at the end of `OwnerModeration::withdraw()`'s
+      transaction, after any request work.
+    - **The erasure:** the `bot_notices` step (`BotNoticeEraser`). It selects the `owner_*` rows by subject, the ULIDs
+      of the erased owner's listings, and never in `OwnerListingEraser`, which runs before the `contact_requests`
+      step.
+    - **After commit:** `EraseBotNotice` is dispatched; `notices:sweep-erasing` retries a lost one.
+    - **Tests:** the registry-order test checks the new step's place, and `ErasureLockOrderRaceTest` gets a case: an
+      operator who has a request on the listing is erased while the listing is purged.
+  - **The edit.** `EraseBotNotice` edits an `owner_*` copy to `moderation.erased` without buttons:
+    - **Photo copy:** `editMessageMedia` with `PhotoRegistry`'s `withdrawn` placeholder, as `CardEditor` does (the
+      cached `file_id`, then the upload). A caption-only edit is not success: the row stays `erasing` for the sweep.
+    - **Text copy:** `editMessageText`.
+    - `MessageNotFound` and `MessageCantBeEdited` end it, as for requests.
+  - **Late send.** After sending an `owner_*` notice, the job checks the listing again. If it was withdrawn, erased or
+    purged meanwhile, the row becomes a tombstone at once. This widens the `RequestNew` late-send path.
+  - **No pruning.** `owner_*` rows are not pruned by age while their listing exists and is not purged.
+- **S6. `mo`.** `App\Telegram\Handlers\Moderation\ModerationCallback` is registered for
+  `k1:mo:<listing ULID>:hd|hdy|hdn`, with `rq` as the sample.
+  - **Who may press.** `IncomingUpdate::fromId()` must be in the normalised `owner.moderator_ids` at the press. Holding
+    the message proves nothing. Anyone else gets only the generic answer, and nothing is edited.
+  - **The confirmation.** `hd` replaces the keyboard with «Да, снять» (`hdy`) and «Отмена» (`hdn`); `hdn` restores it.
+  - **The hold.** `hdy` calls `OwnerModeration::hold($listing, OwnerHoldReason::Moderator, $by)`. `$by` names the
+    operator by the HOMI user id in the format of the other `by` values, never by the Telegram id. It answers
+    «Снято с ленты», removes the pressed copy's keyboard and counts `moderation_hold_total`.
+  - **A press that finds the listing already held or gone** answers «Уже на проверке» or «Объявление удалено» and
+    removes that copy's keyboard. Other operators' copies keep their buttons until pressed.
+  - **The log.** `OwnerModeration::record()` stops logging `by`. The audit row keeps it.
+- **S7. `notices:test-moderators`.** It sends `moderation.test` directly through `TelegramBot`, outside the ledger, to
+  every resolved id. It prints one line per 1-based position: `sent`, `no HOMI user or chat closed: the operator must
+  press Start`, or `refused`. It exits 1 when the list is empty or any position is not `sent`. Nothing is logged by id.
+- **S8. `OwnerCabinetSwitchTest` (step 12).** It covers:
+  - switch off: refused writes, with delivery and answering on existing listings, `/reference`, `/start owner_new`
+    and pause, rent and remove still open;
+  - switch on with an allow-list, a listed and an unlisted user;
+  - switch on with no allow-list;
+  - `owner.public=false`.
+
+  Resume checks only `owner.enabled`, as built; record it in the docs.
+- **S9. Docs.** `telegram-webhook.md` gets the `mo` row and its rules, the `notices:test-moderators` section, the
+  moderation metrics (`notice_moderator_unreachable_total`, `moderation_hold_total`) and the switch-on procedure.
+- **S10. Texts.** `moderation.*` and the button texts are drafts in ru, uz and en, and are entered in
+  `translation-status.json` (N16).
+- **S11. Tests (step 11).**
+  - Required sequences:
+    - `first`, then a hold by the checks before the send, then `released` in the same hour: the operators get the
+      release notice with «Снять»;
+    - `hdy` by the only operator, then `owner:release` in the same hour: a new notice with «Снять».
+  - `ModerationNoticeTest` and `ModerationCallbackTest`.
+  - Three moderation transcripts.
+  - A leak test: no owner number, Telegram id, name or point in the text, caption, logs or job payloads of any `owner_*`
+    notice.
+
+## Part B2 fix round decided by the lead (2026-12-13)
+
+Two reviews of the build (`7f6c1660..9edf90f7`) ran. The security review found no High and one Medium (M1). The
+spec review found every S-item built, but two tests weak in a way that matters: a leak test that cannot fail, and a
+Pgsql case broken by the lead's gate fix. These decisions bind the round.
+
+- **T1. An erased operator's own copies are redacted, not deleted (M1).**
+  - The lead's narrowing in `9edf90f7` is reverted. In the erasure, `OwnerNoticeRedactor` also tombstones every
+    `sent`, `unknown` or `erasing` moderation copy whose recipient is the erased user, with cause `Erased`. Those rows
+    are already locked in the sorted set through `alsoLockNoticesFor`, so the lock order is unchanged.
+  - Tests:
+    - B1's `NoticeRedactionTest` case "…when the owner erases first" changes only in the `owner_published` row: it
+      becomes a tombstone, so the deleted count is 0.
+    - A new test: erase an operator who holds a `sent` copy, and the copy is edited to `moderation.erased`.
+    - The Pgsql case (`ErasureLockOrderRaceTest`) keeps asserting `ERASING`.
+- **T2. Leak tests that can fail.**
+  - Every negated multi-needle `toContain` in the B2 tests becomes one `not->toContain` per needle.
+  - `NoticeLeakTest` (Design test 10) gains the `owner_*` scenarios. Its checks cover:
+    - text and caption;
+    - logs;
+    - job payloads;
+    - `failed_jobs`;
+    - `telescope_entries`;
+    - `bot_notices`.
+- **T3. Every release sends (L3).** The release occasion is `r` and the Tashkent `YmdHis` of the event. Test: two
+  releases in one hour give two notices.
+- **T4. The cabinet switch fails closed (L1).**
+  - `owner.enabled` is true only for a value that `filter_var(…, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)` reads
+    as true. `off`, `no`, `0`, a blank and garbage all give false.
+  - Tests: the env parsing, and `owner.enabled=false` with the user on the allow-list still answers `403`.
+- **T5. A cover that cannot be read sends text (L2).** `moderationCover()` catches a missing original, a read error
+  and a decode error. It returns null, so the notice goes as text, and counts `moderation_cover_failed_total`. Test: a
+  corrupt original sends the text and claims once.
+- **T6. A tombstone with nothing to edit is dropped quietly (L4).** `EraseBotNotice` deletes a moderation tombstone
+  that has no `message_id` and whose `redaction_started_at` is more than an hour old, without counting
+  `notice_redaction_gave_up_total`. A send still in flight fills the message id within that hour. Test.
+- **T7. One masking helper (L7).** `RequestMessageRenderer::safe()` moves into a shared helper: Cf, Co and Cs
+  characters stripped, runs of seven or more digits masked, then `PhoneMasker`. `ModerationNoticeRenderer` uses it.
+  Test: a number hidden with zero-width characters does not reach the caption.
+- **T8. `notices:test-moderators` says what it read (L6).** It first prints how many ids are configured; an empty
+  list prints a line naming `OWNER_MODERATOR_IDS` and exits 1.
+- **T9. A lock that looks unused is named (I1).** `OwnerModeration::withdraw()`'s discarded
+  `OwnerRetention::requestIds()` call becomes a named lock of the listing's requests, with a PHPDoc line saying it
+  keeps `contact_requests` before `bot_notices`.
+- **T10. The tests the spec review found missing.** Each of these must fail when its line is removed:
+  - no `owner_held` while the listing is not held;
+  - the pre-send check of a withdrawn or purged listing;
+  - no `owner_published` or `owner_edited` for a listing that is not `active`;
+  - the redactor queues `EraseBotNotice` after commit;
+  - `moderation_hold_total`;
+  - `notice_moderator_unreachable_total`;
+  - an `owner_held` for `check_agent` is sent and asserted.
+
+  In `OwnerCabinetSwitchTest`:
+  - while switched off, `/start owner_new` sends exactly what the switch-off path sends, and the test counts every
+    call;
+  - `POST /listings/{n}/contact-request` stays open through HTTP;
+  - an unlisted user on `phone-request` and on `publish` gets `403 owner_disabled`;
+  - a malformed `OWNER_CABINET_ALLOWED_IDS` refuses everyone.
+
+  In `ModerationCallbackTest`:
+  - an operator removed from the config after the notice was sent is refused;
+  - `hdy` on a purged listing answers `erased`.
+- **T11. Docs.** `telegram-webhook.md` gets:
+  - offboarding an operator: change the key, `config:cache`, `horizon:terminate` (L5);
+  - T6's quiet drop of a moderation tombstone with nothing to edit;
+  - `moderation_cover_failed_total`.
+- **T12. Accepted as built.** None of these needs a change:
+  - `owner_held` shows `hold_reason` with the check row's counts;
+  - `recordErasing` also fills an `erasing` row and keeps an `Erased` cause;
+  - request-copy edits send an explicit empty `reply_markup`;
+  - `deleteStale()` also redacts;
+  - the reminder carries the title, description and photo count, no more than `owner_held`.
 
 ## Design
 
@@ -1242,6 +1427,107 @@ Each applied alone, the named tests run, the file restored.
 4. Part B2 (steps 11 and 12), decided before its build.
 4. R30 F8: decide the operator's native-takedown restore path with WP-70's contest channel.
 
+## As built (part B2, 2026-12-13)
+
+### How it was built
+
+1. **Decisions.** Codex checked the lead's draft against B1's head (read-only). The lead wrote S1–S11 (`d60ecbbb`),
+   then corrected four of them before the build (`7f6c1660`):
+   - the lock order of the tombstones, after `contact_requests`;
+   - a stale claim is deleted, not kept;
+   - every release gets its own occasion;
+   - the photo refusal is recorded on the row.
+2. **Build.** Codex built B2 (`f3cd9174`, 40 files). It could not boot Laravel in its sandbox, so the lead ran the
+   gate.
+3. **Gate fixes** (`9edf90f7`): the catalogue map, the command test that asserted before the command ran, phpstan, and
+   the format. That commit also narrowed the redactor; T1 reverted the narrowing.
+4. **Reviews.**
+   - Security: no High; M1 (an erased operator's copies deleted, not redacted); L1–L7; I1.
+   - Spec: S1–S10 built, but S11's leak test could not fail; the Pgsql case was broken by the gate fix; seven missing
+     tests (mutations survived).
+5. **Fix round.** The lead wrote T1–T12 (`1cef5fa7`), and Codex built them (`02309d81`). Codex ran the suite on an
+   isolated SQLite configuration: 9 470 tests, 9 438 passed (reported, not re-run).
+
+### Checks on the final tree (`02309d81`, the lead)
+
+- `php artisan test --compact --parallel` (random `APP_KEY`): 9 606 tests, 9 454 passed, 152 skipped, 0 failed.
+- Pgsql suite (`--testsuite=Pgsql --fail-on-skipped`, `homi_test`, run alone): 120 of 120 passed. This includes the
+  new case where an operator is erased while the listing is purged.
+- `phpstan analyse` 0 errors; `pint --test` passed; `npm run check` passed.
+
+### Mutations
+
+The lead's mutations of the fix round. Each was caught.
+
+| # | Mutation | Caught by |
+|---|---|---|
+| T1 | the erased recipient's moderation copies are not redacted | `NoticeRedactionTest`, the erased-operator test |
+| T2 | the description is not masked | the held and reminder leak test, the zero-width test |
+| T3 | the release occasion is the plain hour | the two-releases test, `ModerationCallbackTest` |
+| T4 | `OWNER_CABINET_ENABLED` fails open | the switch parsing dataset |
+| T5 | an unreadable cover is not caught | the corrupt and missing original cases |
+| T6 | no quiet drop of a tombstone with nothing to edit | the hour-old tombstone test |
+| T7 | zero-width characters are not stripped | the zero-width test |
+
+The spec reviewer's mutations of the build:
+- **Caught:**
+  - the `r` prefix;
+  - the allow-list at the press;
+  - the late send and the `unknown` tombstone;
+  - the purge, withdrawal and erasure redaction;
+  - the next-hour fold and the resumed routing;
+  - the moderator hold and the reminder occasion;
+  - the caption-only edit and the image size;
+  - the allow-list middleware.
+- **Survived, and given tests by T10:** M11–M13, M17, M20–M22. Codex reports its nine targeted mutations of T10 as
+  caught (reported, not re-run).
+
+### Code of earlier packages changed
+
+- `OwnerNoticeRedactor`: `forListing()`, and moderation copies by listing and by erased recipient.
+- `BotNoticeEraser`: passes the erased owner's listings.
+- `EraseBotNotice`:
+  - the `owner_*` edits;
+  - the quiet drop of a tombstone with nothing to edit;
+  - an explicit empty `reply_markup` on request copies.
+- `SendBotNotice`:
+  - the moderation renderer, the photo and its text retry, the stale drop, the late send;
+  - `recordErasing` also fills an `erasing` row.
+- `OwnerModeration`:
+  - `record()` no longer logs `by`;
+  - `withdraw()` locks the requests by name and redacts.
+- `OwnerRetention`: `purge()` and `deleteStale()` redact.
+- `CardEditor::replacePhoto` is public, and `CardSender::refusesPhotoBytes` is extracted.
+- `RequestMessageRenderer` uses `NoticeText`.
+- `BotNotice::prunable` keeps the `owner_*` rows of a living listing.
+- **`config/owner.php`:** `OWNER_CABINET_ENABLED` is on only for a value PHP reads as true (`true`, `1`, `yes`, `on`).
+  Before, `off`, `no` and other words turned it on (T4).
+
+### Recorded, not fixed
+
+- Two releases of one listing within the same second share their occasion.
+- `owner_held` shows `hold_reason` with the latest check row's counts (T12).
+- The three moderation transcripts carry no cover.
+- The "Files" list names differ from the build: `TestModerators.php`, `ModerationNoticeRenderer` in
+  `Services/Notices`, and `OwnerCabinetSwitchTest` in `Feature/Owner`.
+
+### Waiting
+
+1. **Production track, at deploy:**
+   - the additive migration `bot_notices.is_photo`, beside part A's `bot_notices`;
+   - `OWNER_MODERATOR_IDS`, and each operator presses Start in the bot;
+   - `php artisan notices:test-moderators` prints `sent` for every position;
+   - alerts:
+     - `notice_moderator_unreachable_total` > 0;
+     - `moderation_cover_failed_total` > 0;
+     - `notice_redaction_gave_up_total` > 0;
+     - a daily query of `owner_moderation_actions` holds by `user:*`;
+   - offboarding an operator: change the key, run `config:cache`, then `horizon:terminate`.
+2. **The switch-on** ("Switching the cabinet on", DEC-81): staging first, with staff on `OWNER_CABINET_ALLOWED_IDS`.
+   Production only after the lawyer-approved consent text (WP-70).
+3. **Product owner:** the `moderation.*` drafts in ru, uz and en.
+4. **Later:** the restore path of a mistaken native takedown (R30).
+
 ## Handoff
 
 ### Part A, build run (Codex)
@@ -1830,3 +2116,158 @@ Implemented R23–R29 and added the regression tests before changing the impleme
   Git metadata is inaccessible.
 - `make test-pgsql` — not run. PostgreSQL is unavailable in the sandbox.
 - `make ci-backend` — not run. The npm configuration and Git metadata it needs are inaccessible.
+
+### Part B2 (Codex build)
+
+Moderation dispatch, rendering, photo fallback, redaction and the `mo` callback are wired into the existing bot.
+The cabinet switch tests, moderator command, draft translations and three moderation transcripts are in place.
+The PostgreSQL purge-versus-operator-erasure case is written and awaits a run.
+
+#### Files changed
+
+- `backend/app/Listeners/Notices/SendModerationNotice.php`, `backend/app/Services/Notices/ModeratorRecipients.php`,
+  `backend/app/Services/Notices/ModerationNoticeRenderer.php`, `backend/app/Services/Notices/NoticeRenderer.php` and
+  `backend/app/Services/Telegram/Metrics/MetricLabels.php` wire dispatch, reachability, hourly occasions, current-state
+  rendering and the counters.
+- `backend/app/Jobs/Notices/SendBotNotice.php`, `backend/app/Models/BotNotice.php`,
+  `backend/app/Enums/NoticeKind.php`, `backend/app/Services/Delivery/CardSender.php`,
+  `backend/app/Services/Owner/OwnerOriginals.php`, `backend/app/Services/Owner/PublicPhotoWriter.php` and
+  `backend/database/migrations/2026_12_13_120001_add_is_photo_to_bot_notices_table.php` record the send outcome
+  and implement the stripped JPEG and one text fallback after a definite photo refusal.
+- `backend/app/Services/Notices/OwnerNoticeRedactor.php`, `backend/app/Jobs/Notices/EraseBotNotice.php`,
+  `backend/app/Services/Delivery/CardEditor.php`, `backend/app/Services/Owner/OwnerRetention.php`,
+  `backend/app/Services/Owner/OwnerModeration.php` and `backend/app/Services/Privacy/Erasers/BotNoticeEraser.php`
+  preserve and process moderation tombstones after withdrawal, purge and erasure.
+- `backend/app/Telegram/Handlers/Moderation/ModerationCallback.php`,
+  `backend/app/Providers/TelegramServiceProvider.php` and `backend/app/Console/Commands/Notices/TestModerators.php`
+  register the authorized hold flow and the direct test command.
+- `backend/lang/{ru,uz,en}/bot.php`, `backend/tests/Fixtures/Bot/translation-status.json` and
+  `backend/tests/Fixtures/Bot/transcripts/{moderation-hold,moderation-held-review,moderation-edited}.json` add
+  the draft copy and transcripts.
+- `backend/tests/Feature/{Bot/ModerationCallbackTest,Notices/ModerationNoticeTest,Owner/OwnerCabinetSwitchTest}.php`
+  cover the new paths. `backend/tests/Feature/Bot/TranscriptTest.php` and
+  `backend/tests/Support/Bot/{Conversation,ModerationNoticeScene}.php` run the transcripts.
+- `backend/tests/Feature/Privacy/ErasureRegistryTest.php`,
+  `backend/tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php` and `backend/tests/Support/ErasureLockRace.php`
+  cover registry placement and the PostgreSQL race. `backend/tests/Feature/Owner/ModerationTest.php` updates
+  the existing withdrawal log expectation for S6.
+- `docs/infrastructure/telegram-webhook.md` documents the switch, moderation command and callbacks. This section
+  records the build handoff.
+
+#### Decisions and departures
+
+- S2 fixes the release occasion to `rYmdH` while also saying every release sends a fresh notice. The required
+  first-publication-to-release sequences use different keys. A second release of the same listing to the same
+  operator in that hour shared the already-used release key in the build. T3 superseded that key with `rYmdHis`.
+- S5 keeps the R17 registry order. `BotNoticeEraser` takes the `contact_requests` row locks first, then locks the
+  combined request and moderation notice rows in ID order, before the registry deletes the requests. The lead's
+  gate fix briefly deleted recipient-only operator copies. T1 restored tombstoning of the erased operator's
+  `sent`, `unknown` and `erasing` moderation copies with cause `Erased`. Replay deletion uses the same listing redactor.
+- The command numbers the normalized configuration in order. Malformed, non-positive and duplicate entries do not
+  occupy positions.
+- Execution of the PostgreSQL race and the feature suite remains pending. Git could not resolve this worktree's
+  metadata, so the branch and HEAD were not independently verified. The generated `backend/AGENTS.md` was unavailable.
+  This package handoff records the delegated run in place of a separate session-memory update.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` → not run.
+  Artisan bootstraps Laravel's protected dotenv path in this worktree.
+- `vendor/bin/phpstan analyse --memory-limit=2G` → not run. Larastan bootstraps the same protected dotenv path.
+- `vendor/bin/pint --test` → exit 0.
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- `php -l` on all edited PHP files → `34 PHP files passed syntax checks`.
+- A PHP catalogue and transcript validation → `27 moderation keys marked draft in 3 locales; 3 moderation transcripts parse.`
+  The initial run exited 255 with `Undefined array key "moderation"` because the shell's `python3` failed to start.
+  The edits were applied with the installed interpreter and checked again.
+- `vendor/bin/pint --dirty --format agent` → exit 1, `The [--dirty] option is only available when using Git.`
+  Pint passed on each edited PHP batch by explicit path.
+- `git status --short` → exit 128, `fatal: gitfile does not point to a valid repository`.
+- `make test-pgsql` → not run. The race needs PostgreSQL.
+- `make ci-backend` → not run. Its Laravel checks require access to the protected dotenv path and checkout storage.
+- A standalone PHP smoke check using the installed Intervention GD driver printed
+  `JPEG smoke check: 1280 x 768, no EXIF or synthetic GPS marker.` The first two invocations exited 255 with
+  undefined ImageManager methods (`gd()` and `create()`). The rerun uses the driver's constructor and `createImage()`,
+  which also corrected the feature test fixture.
+
+### Part B2, fix round (Codex)
+
+Implemented T1–T11. The SQLite suite passed, including the strengthened leak test and the HTTP cabinet switch cases.
+The PostgreSQL operator-erasure versus purge test still asserts `ERASING` and awaits the lead's run.
+
+#### Files changed
+
+- `backend/app/Services/Notices/OwnerNoticeRedactor.php`, `backend/app/Jobs/Notices/EraseBotNotice.php` and
+  `backend/app/Services/Owner/{OwnerModeration,OwnerRetention}.php` restore recipient tombstones, name the request
+  lock used by withdrawal and drop old moderation tombstones without a message target.
+- `backend/app/Listeners/Notices/SendModerationNotice.php` gives each release second its own occasion.
+- `backend/app/Services/Owner/{OwnerOriginals,PublicPhotoWriter}.php` use text when a cover original cannot be read
+  or decoded and count `moderation_cover_failed_total`.
+- `backend/app/Telegram/Rendering/{NoticeText,RequestMessageRenderer}.php` and
+  `backend/app/Services/Notices/ModerationNoticeRenderer.php` share the notice text masker.
+- `backend/config/owner.php` validates the cabinet switch. `backend/app/Console/Commands/Notices/TestModerators.php`
+  prints the configured count and identifies the key to set for an empty list.
+- `backend/tests/Feature/Notices/{ModerationNoticeTest,NoticeLeakTest,NoticeRedactionTest}.php`,
+  `backend/tests/Feature/Bot/ModerationCallbackTest.php` and `backend/tests/Feature/Owner/OwnerCabinetSwitchTest.php`
+  cover the named regressions, with a separate negative assertion for every private value.
+- `docs/infrastructure/telegram-webhook.md` records operator offboarding, the new metric and tombstone cleanup.
+  This handoff also corrects the earlier B2 entry on recipient copies.
+
+#### Departures from S1–S11
+
+- S2 uses the Tashkent second (`rYmdHis`) for releases, per T3. Two releases in distinct seconds of one hour now
+  have separate notices. Two releases of the same listing in the same second share the specified occasion.
+- S3 uses the shared request masker before rendering moderation descriptions, per T7. It strips format,
+  private-use and surrogate characters, masks digit runs of seven or more, then applies `PhoneMasker`.
+- S4 treats a missing or unreadable original or a corrupt image as a text send and counts the fallback, per T5.
+- S5 includes copies addressed to an erased operator and gives moderation tombstones without a message ID an hour
+  for an in-flight send to record it, per T1 and T6. The redaction job drops an untargetable row after that hour
+  without an edit failure count. T9 names the existing request lock at withdrawal.
+- S7 adds the configured count and the empty-list guidance, per T8. S8 validates the switch as a boolean, per T4.
+- T11 extends the S9 runbook. T2 and T10 strengthen the S8 switch tests and the S11 moderation tests.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` — not run as
+  written. Used `php artisan test --compact --exclude-group=pgsql --exclude-filter='PrivateMediaAccessTest|StickerRegistryTest'`
+  with a throwaway `APP_KEY`, temporary `LARAVEL_STORAGE_PATH` and a temporary `APP_CONFIG_CACHE` built from the
+  `phpunit.xml` environment and the regular providers. The cached config makes Laravel skip dotenv and uses
+  in-memory SQLite, array cache and sync queues by default. The two excluded test files access protected checkout
+  storage directly. Exit 0:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9470,"passed":9438,"assertions":90552,"duration_ms":128524,"skipped":32}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` — not run as written. The parallel runner needs a loopback
+  listener. With the same isolated config, `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress --error-format=agent`
+  exited 0:
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --test` exited 0:
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- The five changed test files, plus `MissingKeyFallbackTest.php` and `CallLinkServiceTest.php`, exited 0:
+  `{"tool":"pest","result":"passed","tests":105,"passed":105,"assertions":714,"duration_ms":2669}`.
+  The tests-first run exited 2 with 14 failures and 2 errors before implementation. The first full attempt
+  exited 2 with five warnings-count assertions failing under the temporary log configuration and one leak-test
+  harness error. Restoring the default log channel and processing the queued delivered-card fan-out fixed the harness.
+- Nine isolated mutations were caught. They removed the held, withdrawn, purged and active checks, the
+  after-commit dispatch, each of the two moderation counters, the `check_agent` dispatch and caption masking.
+  The active-state mutation failed both the publication and edit cases.
+- `vendor/bin/pint --dirty --format agent` exited 1 with `The [--dirty] option is only available when using Git.`
+  Pint passed by explicit path after each PHP edit. `git status --short` and `git log -1 --oneline` exited 128
+  with `fatal: gitfile does not point to a valid repository`. Branch and HEAD could not be verified. The generated
+  `backend/AGENTS.md` was unavailable.
+- `make test-pgsql` — not run. PostgreSQL is unavailable. `make ci-backend` — not run. Its test script clears the
+  temporary config before boot, and the OpenAPI check requires working Git metadata.

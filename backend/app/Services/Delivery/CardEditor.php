@@ -93,7 +93,7 @@ final readonly class CardEditor
      *
      * @param  array{chat_id: int, message_id: int, reply_markup: array{inline_keyboard: array{}}}  $params
      */
-    private function replacePhoto(TelegramBot $bot, array $params, ?string $caption, string $notice): bool
+    public function replacePhoto(TelegramBot $bot, array $params, ?string $caption, string $notice): bool
     {
         $media = $caption === null ? ['type' => 'photo'] : ['type' => 'photo', 'caption' => $caption, 'parse_mode' => 'HTML'];
         $id = $this->photos->fileId(self::PLACEHOLDER);

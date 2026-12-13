@@ -280,6 +280,15 @@ final class Conversation
         return $this->captureNotices($before);
     }
 
+    public function moderationNotice(string $action): self
+    {
+        $this->expectNothing();
+        $before = count($this->api->calls());
+        (new ModerationNoticeScene)->run($action, $this->userId, $this->locale);
+
+        return $this->captureNotices($before);
+    }
+
     public function captureNotices(int $before = 0): self
     {
         $this->api->assertNoViolations();

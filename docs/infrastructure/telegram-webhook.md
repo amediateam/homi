@@ -223,7 +223,7 @@ start of its window.
 
 `BotMetrics` (`App\Services\Telegram\Metrics`): one Redis hash per metric on the default connection, key
 `<redis prefix>ops:metrics:<metric>`, field = the sorted `label=value` pairs joined by commas (`_` without labels).
-Label names are limited to `method`, `result`, `status`, `type`, `cause` and `reason`. The `cause` and `reason`
+Label names are limited to `method`, `result`, `status`, `type`, `cause`, `reason` and `kind`. The `cause` and `reason`
 values come from fixed lists. A value is at most 64 characters of
 `A-Z a-z 0-9 _ . -` with no run of four digits, so a chat id, a user id or a phone can never become a label (the
 code throws). A Redis error loses the metric and logs `telegram.metrics.unavailable` with the exception class.
@@ -233,6 +233,10 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 | `webhook_requests_total{status}` | counter | `RecordWebhookMetrics` |
 | `telegram_updates_processed_total{type,result}` | counter | the ledger (`duplicate`, `ignored` for a type outside the list), the job (`done`; `ignored` while the null processor of WP-50 is bound; `failed`), `telegram:close-abandoned` (`failed`). `type` is a Bot API update type, else `other` |
 | `telegram_send_total{method,result}` | counter | `TelegramClient`, once per call that was sent |
+| `notice_moderator_unreachable_total` | counter | Configured moderators skipped at dispatch because they have no reachable HOMI chat. The warning contains only the count. |
+| `moderation_hold_total` | counter | A confirmed `mo` callback that changed a listing to held. |
+| `moderation_cover_failed_total` | counter | A moderation cover original could not be read or decoded. The notice was rendered as text. |
+| `bot_notice_total{kind,result="stale"}` | counter | A moderation notice dropped because the listing no longer fits its occasion. Its claim is removed. |
 | `telegram_webhook_pending_updates`, `telegram_webhook_last_error_age_seconds` (`-1` without an error), `telegram_webhook_url_ok`, `telegram_webhook_allowed_updates_ok`, `telegram_updates_stuck`, `telegram_health_last_run_timestamp` | gauges | `telegram:health` |
 
 ## Handler registry
@@ -400,7 +404,10 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 | `ow` | `k1:ow:<rm, rmy or rmn>` (`OwnerRemoveCallback`, no id: acts on the presser only): `rm` deletes the presser's owner verification at once and edits the message into `owner.removed` without buttons, silently (legacy, LB-BOT-023); with `bot.dev032` on, `rm` asks first and `rmy` / `rmn` confirm or restore — while it is off they are outdated. No radar mark | WP-56 |
 | `pv` | `k1:pv:<dl, dly or dln>` (`PrivacyDeleteCallback`, no id: acts on the presser only): `dl` edits the pressed message into `privacy.delete_confirm` with `🗑 Да, удалить всё` (`dly`, `danger`) · `✖️ Отмена` (`dln`), silently, and opens the conversation `PrivacyDelete` holding that message's id (and the session id of a radar wizard it replaced, carried on over an earlier `PrivacyDelete`); `dln` there restores the policy's last message with its button; `dly` there closes the confirmation, answers silently, edits the message to `privacy.deleting` without buttons and queues `EraseUserFromBot` after commit. `dly`/`dln` on any other message, pressed again or forged, is outdated. No radar mark | WP-56 |
 | `rq` | `k1:rq:<request ULID>:<gv, dc, rf, ra, ud or lt>` (`RequestAnswerCallback`). Scoped to the owner's listings through `RequestAnswers`, including while the cabinet is off. A closed window alerts and refreshes the sent notice. | WP-89 part A |
-| `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` | WP-89 |
+| `mo` | `k1:mo:<owner listing ULID>:<hd, hdy or hdn>` (`ModerationCallback`). The sender must be on the current `owner.moderator_ids` list. `hd` shows «Да, снять» and «Отмена», `hdn` restores the original keyboard, and `hdy` holds the listing. A held or gone listing removes only the pressed copy's buttons. Other senders receive the generic stale alert. | WP-89 part B2 |
+
+The moderation audit stores the operator as `user:<HOMI user id>`. Application logs record the listing and action.
+A moderator hold takes the listing out of the feed. The operator uses `owner:release` to return it.
 
 Each package adds its rows here when it registers them; the specification of the registering package is
 authoritative for its operations.
@@ -611,6 +618,40 @@ window that cannot drain after 60 waits, a failed batch job or a bot-wide `401` 
 counts and `resume` continues. Recipient rows are deleted 90 days after they were created; no text of a broadcast is
 logged.
 
+### `notices:test-moderators`
+
+The production track runs `php artisan notices:test-moderators` before enabling the cabinet. The command takes the
+positive, distinct entries of `OWNER_MODERATOR_IDS` in their configured order and first prints their count. It sends
+one test message directly to each reachable HOMI chat, outside the notice ledger. The following lines identify
+1-based positions and report `sent`, `no HOMI user or chat closed: the operator must press Start`, or `refused`.
+An empty list prints the name of the configuration key. An empty list or a position without `sent` exits with
+status 1. Ask each intended operator to confirm receipt.
+
+To offboard an operator, remove their ID from `OWNER_MODERATOR_IDS`, run `php artisan config:cache`, then run
+`php artisan horizon:terminate` so the supervisor starts workers with the updated allow-list. The callback checks
+this list on every press, including presses from messages the operator had already received.
+
+### Switching on the owner cabinet
+
+1. Start with staging and the staff accounts of DEC-88. Record the environment's gates from
+   [WP-89's switch-on checklist](../migration/wave-1/WP-89-bot-requests-switch-on.md#switching-the-cabinet-on-dec-81).
+   Confirm PostGIS and district boundaries, public CDN access for owner photos, a configured shown-point secret and
+   the approved observability settings. Set `OWNER_CABINET_ALLOWED_IDS` to the staging test accounts. On production
+   leave that list empty and close the legal, privacy, support and quota gates before proceeding.
+2. Configure `OWNER_MODERATOR_IDS`, have the operators press **Start**, run `notices:test-moderators` and verify
+   each recipient as above.
+3. Set `OWNER_CABINET_ENABLED=true` for the target environment and restart Horizon. Check that
+   `GET /api/v1/reference` reports `owner_enabled: true`, that the Mini App offers the cabinet after its reference
+   cache refreshes, and that `/start owner_new` offers the form to the permitted staff accounts.
+4. Run the staging checklists for WP-81, WP-82, WP-83, WP-88 and WP-89. Verify hold, release, request delivery and
+   answering through Telegram, and check the logs and observability tools for test data. Erase the staging accounts
+   as required by DEC-88. Record the production gate and the checks in the PR and the WP-71 go record.
+
+Turning `OWNER_CABINET_ENABLED` off and restarting Horizon refuses new drafts, phone requests, publication,
+content edits and resume. Existing request delivery and answers, pause, rent and removal stay available.
+With the cabinet enabled, create, phone request and publish also honor the allow-list. Resume checks only
+`owner.enabled`. Set `OWNER_LISTINGS_PUBLIC=false` to remove native listings from public answers independently.
+
 ### `notices:sweep-erasing`
 
 Every path that removes a seeker's text — the seeker's or the owner's erasure, `requests:prune-texts` (04:30, before
@@ -626,8 +667,15 @@ The daily sweep runs at 05:20 Tashkent on one server. It requeues every tombston
 hour ago, and deletes the tombstones whose redaction started more than 30 days ago: one warning
 `bot.notice.redaction_gave_up` with the count and the counter `notice_redaction_gave_up_total`, no ids (P20). A chat
 that blocked the bot cannot be edited, so its message keeps the text; the 30 days bound how long its chat id is kept.
-An `unknown` send without a message ID cannot be redacted. A callback from the owner's delivered copy can supply that
-ID while its request still exists.
+For operator copies, withdrawal, purge and account erasure record tombstones before commit, after locking the
+listing's requests. Erasing an operator also records tombstones for moderation copies they received. The edit
+removes the keyboard and writes «Объявление удалено». For a photo copy, it first tries
+the cached neutral placeholder and then an upload. If Telegram accepts only the replacement caption, the tombstone
+stays available to the sweep. A send that finishes after withdrawal, purge or erasure also enters the sweep.
+
+A moderation tombstone without a message ID waits an hour for any in-flight send to record its ID. After that hour,
+`EraseBotNotice` drops a tombstone that still has no ID without incrementing `notice_redaction_gave_up_total`.
+A callback from the owner's delivered request copy can supply the message ID while its request still exists.
 
 ## Secret rotation
 

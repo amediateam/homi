@@ -4,9 +4,11 @@ namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
 use App\Models\MediaFile;
+use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\UnableToReadFile;
 
 /**
  * The originals of the owner photos on the private disk (WP-84, "Photos"; SEC-REQ-016). Identical uploads share one
@@ -20,6 +22,23 @@ use Illuminate\Support\Facades\Storage;
  */
 final class OwnerOriginals
 {
+    /**
+     * Reads the current cover from the private disk, including while the listing is held.
+     *
+     * @throws UnableToReadFile When a cover row names an unreadable original.
+     */
+    public function cover(OwnerListing $listing): ?string
+    {
+        $cover = $listing->photos()->where('position', 1)->first();
+
+        if ($cover === null) {
+            return null;
+        }
+
+        return Storage::disk(MediaVisibility::Private->disk())->get($cover->original_path)
+            ?? throw UnableToReadFile::fromLocation($cover->original_path);
+    }
+
     /** Takes the lock of `$key` until the current transaction ends. */
     public function lock(string $key): void
     {

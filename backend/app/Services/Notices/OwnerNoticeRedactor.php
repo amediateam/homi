@@ -9,29 +9,44 @@ use App\Models\BotNotice;
 use App\Services\Owner\PersonalWrites;
 
 /**
- * The one redactor of a seeker's text in an owner's chat (WP-89, P17). Every code path that erases a request's texts
- * or deletes `contact_requests` rows calls it inside its own transaction, before the change: each owner's sent
- * `request_new` notice of those requests (or one already `erasing`) becomes an `erasing` tombstone with its cause and
- * the time the redaction started, and `EraseBotNotice` is dispatched after the commit. `erased` is never turned back
- * into `pruned`, so an erasure keeps its wording when retention meets the same row. A notice without a message id
- * (`unknown`) has nothing to edit and is left to retention.
+ * Turns copies into durable tombstones inside the caller's transaction, after taking its request locks.
+ * Erasure also locks the recipient's other notices because deleting the account touches those rows.
  */
 final class OwnerNoticeRedactor
 {
     /**
      * @param  list<string>  $requestIds
-     * @param  int|null  $alsoLockNoticesFor  account erasure subsequently deletes or detaches these notices
-     * @return int how many notices are being redacted
+     * @param  list<string>  $listingIds  the listings of an account being erased
      */
-    public function forRequests(array $requestIds, RedactionCause $cause, ?int $alsoLockNoticesFor = null): int
+    public function forRequests(array $requestIds, RedactionCause $cause, ?int $alsoLockNoticesFor = null, array $listingIds = []): int
+    {
+        return $this->redact($requestIds, $listingIds, $cause, $alsoLockNoticesFor);
+    }
+
+    public function forListing(string $listingId, RedactionCause $cause): int
+    {
+        return $this->redact([], [$listingId], $cause, null);
+    }
+
+    /**
+     * @param  list<string>  $requestIds
+     * @param  list<string>  $listingIds
+     */
+    private function redact(array $requestIds, array $listingIds, RedactionCause $cause, ?int $recipient): int
     {
         $requests = array_fill_keys($requestIds, true);
-        $candidates = BotNotice::query()->where('kind', NoticeKind::RequestNew)
+        $listings = array_fill_keys($listingIds, true);
+        $requestCopies = BotNotice::query()->where('kind', NoticeKind::RequestNew)
             ->whereIn('status', ['sent', BotNotice::ERASING])->whereNotNull('chat_id')->whereNotNull('message_id');
-        $noticeIds = $alsoLockNoticesFor === null ? [] : BotNotice::query()->where('user_id', $alsoLockNoticesFor)->pluck('id')->all();
+        $listingCopies = BotNotice::query()->whereIn('kind', NoticeKind::MODERATION)
+            ->whereIn('status', ['sent', 'unknown', BotNotice::ERASING]);
+        $noticeIds = $recipient === null ? [] : BotNotice::query()->where('user_id', $recipient)->pluck('id')->all();
 
-        foreach (array_chunk(array_keys($requests), 500) as $ids) {
-            array_push($noticeIds, ...(clone $candidates)->whereIn('subject', $ids)->pluck('id')->all());
+        foreach (array_chunk($requestIds, 500) as $ids) {
+            array_push($noticeIds, ...(clone $requestCopies)->whereIn('subject', $ids)->pluck('id')->all());
+        }
+        foreach (array_chunk($listingIds, 500) as $ids) {
+            array_push($noticeIds, ...(clone $listingCopies)->whereIn('subject', $ids)->pluck('id')->all());
         }
 
         $noticeIds = array_unique($noticeIds);
@@ -42,9 +57,14 @@ final class OwnerNoticeRedactor
             $notices = BotNotice::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
 
             foreach ($notices as $notice) {
-                if (! isset($requests[$notice->subject]) || $notice->kind !== NoticeKind::RequestNew
-                    || ! in_array($notice->status, ['sent', BotNotice::ERASING], true)
-                    || $notice->chat_id === null || $notice->message_id === null) {
+                $requestCopy = isset($requests[$notice->subject]) && $notice->kind === NoticeKind::RequestNew
+                    && in_array($notice->status, ['sent', BotNotice::ERASING], true)
+                    && $notice->chat_id !== null && $notice->message_id !== null;
+                $moderationCopy = $notice->kind->isModeration()
+                    && (isset($listings[$notice->subject]) || ($recipient !== null && $notice->user_id === $recipient))
+                    && in_array($notice->status, ['sent', 'unknown', BotNotice::ERASING], true);
+
+                if (! $requestCopy && ! $moderationCopy) {
                     continue;
                 }
 

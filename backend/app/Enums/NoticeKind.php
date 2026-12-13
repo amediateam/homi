@@ -14,4 +14,11 @@ enum NoticeKind: string
     case OwnerEdited = 'owner_edited';
     case OwnerHeld = 'owner_held';
     case OwnerHoldReminder = 'owner_hold_reminder';
+
+    public const array MODERATION = [self::OwnerPublished, self::OwnerEdited, self::OwnerHeld, self::OwnerHoldReminder];
+
+    public function isModeration(): bool
+    {
+        return in_array($this, self::MODERATION, true);
+    }
 }

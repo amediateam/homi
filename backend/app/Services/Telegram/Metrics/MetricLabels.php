@@ -55,7 +55,7 @@ final class MetricLabels
         }
 
         if (isset($labels['kind']) && (NoticeKind::tryFrom($labels['kind']) === null
-            || (isset($labels['result']) && ! in_array($labels['result'], ['claimed', 'sent', 'failed', 'unknown'], true)))) {
+            || (isset($labels['result']) && ! in_array($labels['result'], ['claimed', 'sent', 'failed', 'unknown', 'stale'], true)))) {
             throw new InvalidArgumentException('A notice metric requires a known kind and result.');
         }
 

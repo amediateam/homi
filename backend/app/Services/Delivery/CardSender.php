@@ -244,10 +244,8 @@ final readonly class CardSender
     {
         $description = strtolower($refused->description);
 
-        foreach (self::PHOTO_REFUSALS as $known) {
-            if (str_contains($description, $known)) {
-                return true;
-            }
+        if (self::refusesPhotoBytes($refused)) {
+            return true;
         }
 
         if (! str_contains($description, 'failed to get http url content') || $addresses === []) {
@@ -261,6 +259,20 @@ final readonly class CardSender
         }
 
         return true;
+    }
+
+    /** A definite rejection of the photo itself, also applicable to uploads. */
+    public static function refusesPhotoBytes(BadRequest $refused): bool
+    {
+        $description = strtolower($refused->description);
+
+        foreach (self::PHOTO_REFUSALS as $known) {
+            if (str_contains($description, $known)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

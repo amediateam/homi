@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Config;
  * @property string $status
  * @property string|null $fail_reason
  * @property int|null $chat_id
+ * @property bool $is_photo
  * @property int|null $message_id
  * @property CarbonImmutable|null $claimed_at
  * @property CarbonImmutable|null $sent_at
@@ -38,7 +39,7 @@ class BotNotice extends Model
 
     protected $fillable = [
         'kind', 'subject', 'occasion', 'user_id', 'status', 'fail_reason', 'chat_id', 'message_id', 'claimed_at', 'sent_at',
-        'redaction_cause', 'redaction_started_at', 'redacted_at',
+        'redaction_cause', 'redaction_started_at', 'redacted_at', 'is_photo',
     ];
 
     protected $hidden = ['chat_id', 'message_id'];
@@ -51,6 +52,7 @@ class BotNotice extends Model
             'user_id' => 'integer',
             'chat_id' => 'integer',
             'message_id' => 'integer',
+            'is_photo' => 'boolean',
             'claimed_at' => 'immutable_datetime',
             'sent_at' => 'immutable_datetime',
             'redaction_cause' => RedactionCause::class,
@@ -82,7 +84,9 @@ class BotNotice extends Model
             ->where(fn (Builder $redaction): Builder => $redaction->whereNull('redaction_started_at')->orWhereNotNull('redacted_at'))
             ->where(fn (Builder $notices): Builder => $notices
                 ->where(fn (Builder $others): Builder => $others->where('kind', '!=', NoticeKind::RequestNew)
-                    ->where('created_at', '<', now()->subDays(max(1, Config::integer('owner.notices.retention_days')))))
+                    ->where('created_at', '<', now()->subDays(max(1, Config::integer('owner.notices.retention_days'))))
+                    ->where(fn (Builder $retained): Builder => $retained->whereNotIn('kind', NoticeKind::MODERATION)
+                        ->orWhereNotExists(OwnerListing::query()->whereColumn('owner_listings.id', 'bot_notices.subject')->whereNull('purged_at'))))
                 ->orWhere(fn (Builder $ownerCopies): Builder => $ownerCopies->where('kind', NoticeKind::RequestNew)
                     ->where(fn (Builder $retained): Builder => $retained->whereNotExists(clone $request)
                         ->orWhereExists($request->where('texts_erased_at', '<=', now()->subDays(7))))));
