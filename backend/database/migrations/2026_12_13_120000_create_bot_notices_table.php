@@ -13,18 +13,22 @@ return new class extends Migration
             $table->string('kind', 32);
             $table->char('subject', 26);
             $table->string('occasion', 16)->default('');
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('status', 16);
             $table->string('fail_reason', 32)->nullable();
             $table->bigInteger('chat_id')->nullable();
             $table->bigInteger('message_id')->nullable();
             $table->timestampTz('claimed_at')->nullable();
             $table->timestampTz('sent_at')->nullable();
+            $table->string('redaction_cause', 16)->nullable();
+            $table->timestampTz('redaction_started_at')->nullable();
+            $table->timestampTz('redacted_at')->nullable();
             $table->timestampsTz();
 
             $table->unique(['kind', 'subject', 'occasion', 'user_id']);
             $table->index('created_at');
             $table->index('user_id');
+            $table->index(['status', 'redaction_started_at']);
         });
     }
 

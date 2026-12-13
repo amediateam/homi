@@ -2,6 +2,7 @@
 
 use App\Enums\ContactRequestStatus;
 use App\Enums\NoticeKind;
+use App\Enums\RedactionCause;
 use App\Jobs\Notices\EditBotNotice;
 use App\Jobs\Notices\EraseBotNotice;
 use App\Models\BotNotice;
@@ -86,7 +87,7 @@ it('prunes every notice status by creation date', function (): void {
     expect(BotNotice::query()->sole()->id)->toBe($recent->id);
 });
 
-it('redacts the owner copy on day 91 and keeps it available for erasure on day 95', function (): void {
+it('redacts the owner copy as pruned on day 91, and an erasure before the edit lands keeps the erasure wording', function (bool $erasedFirst): void {
     Queue::fake();
     Storage::fake('erasure-ledger');
     config(['erasure.subject_key' => ErasureFixtures::KEY, 'erasure.ledger_disk' => 'erasure-ledger']);
@@ -99,17 +100,21 @@ it('redacts the owner copy on day 91 and keeps it available for erasure on day 9
     $this->travel(91)->days();
     $this->artisan('model:prune', ['--model' => [BotNotice::class]])->assertSuccessful();
     $this->artisan('requests:prune-texts')->assertSuccessful();
-    NoticeFixtures::edit(Queue::pushed(EditBotNotice::class)->sole());
-    expect($bot->calls()[1][1]['text'])->toBe('Имя и сообщение удалены по сроку хранения.')
-        ->and($bot->calls()[1][1]['reply_markup']['inline_keyboard'])->toBe([]);
+    Queue::assertNotPushed(EditBotNotice::class);
+    expect($notice->refresh())->status->toBe(BotNotice::ERASING)->redaction_cause->toBe(RedactionCause::Pruned)
+        ->and($notice->redaction_started_at)->not->toBeNull()->and($notice->redacted_at)->toBeNull();
+    if ($erasedFirst) {
+        app(ErasureService::class)->erase($request->seeker, 'bot');
+        expect($notice->refresh()->redaction_cause)->toBe(RedactionCause::Erased);
+    }
 
-    $this->travel(4)->days();
-    $this->artisan('model:prune', ['--model' => [BotNotice::class]])->assertSuccessful();
-    app(ErasureService::class)->erase($request->seeker, 'bot');
-    expect(Queue::pushed(EraseBotNotice::class)->sole()->noticeId)->toBe($notice->id);
-    runNoticeErasure(Queue::pushed(EraseBotNotice::class)->sole());
-    expect($bot->calls()[2][1]['text'])->toBe('Отклик удалён по просьбе пользователя');
-});
+    $this->travel(1)->seconds();
+    runNoticeErasure(Queue::pushed(EraseBotNotice::class)->last());
+    expect($bot->calls()[1][0])->toBe('editMessageText')
+        ->and($bot->calls()[1][1]['text'])->toBe($erasedFirst ? 'Отклик удалён по просьбе пользователя' : 'Имя и сообщение удалены по сроку хранения.')
+        ->and($bot->calls()[1][1]['reply_markup']['inline_keyboard'])->toBe([])
+        ->and($notice->fresh())->toBeNull();
+})->with(['pruned' => false, 'erased before the edit' => true]);
 
 it('prunes an owner notice seven days after text pruning or when its request is missing', function (): void {
     $request = NoticeFixtures::request();

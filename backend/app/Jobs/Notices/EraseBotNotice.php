@@ -3,6 +3,7 @@
 namespace App\Jobs\Notices;
 
 use App\Enums\NoticeKind;
+use App\Enums\RedactionCause;
 use App\Jobs\Middleware\PaceTelegramSends;
 use App\Models\BotNotice;
 use App\Models\User;
@@ -20,9 +21,18 @@ use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 
+/**
+ * Redacts a seeker's text in an owner's chat (P6, P17–P19). It works from the `erasing` row alone — its chat id,
+ * message id and `redaction_cause` — because the request and both users may be gone (P18). The text is the cause's
+ * (`RedactionCause::textKey()`) in the owner's locale, else `app.locale`. Once Telegram accepts the edit, or answers
+ * that the message is unchanged, cannot be edited or is not found, `redacted_at` is set and the row is deleted.
+ * `$userId` is the pacer's key only (`BotNotice::pacingKey()`), never a chat id.
+ */
 final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
 {
     use Queueable;
@@ -60,13 +70,14 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
 
     public function handle(): void
     {
-        $notice = BotNotice::query()->where('user_id', $this->userId)->where('status', BotNotice::ERASING)->find($this->noticeId);
-        $user = User::query()->find($this->userId);
-        if ($notice === null || $user === null || $notice->chat_id === null || $notice->message_id === null || $notice->kind !== NoticeKind::RequestNew) {
+        $notice = BotNotice::query()->where('status', BotNotice::ERASING)->find($this->noticeId);
+        if ($notice === null || $notice->chat_id === null || $notice->message_id === null || $notice->kind !== NoticeKind::RequestNew) {
             return;
         }
 
-        $text = BotText::get('requests.owner.erased', [], BotLocale::for($user, null));
+        $owner = $notice->user_id === null ? null : User::query()->find($notice->user_id);
+        $locale = $owner === null ? Config::string('app.locale') : BotLocale::for($owner, null);
+        $text = BotText::get(($notice->redaction_cause ?? RedactionCause::Erased)->textKey(), [], $locale);
         $bot = $this->bot ?? throw new LogicException('A paced Telegram bot is required.');
         try {
             $bot->editMessageText([
@@ -76,7 +87,11 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
             // Telegram has no remaining edit to apply to this copy.
         }
 
-        PersonalWrites::run(fn (): ?bool => $notice->delete());
+        PersonalWrites::run(fn (): bool => DB::transaction(function () use ($notice): bool {
+            $notice->forceFill(['redacted_at' => now()])->save();
+
+            return (bool) $notice->delete();
+        }));
     }
 
     /** @param array<string, mixed> $payload */

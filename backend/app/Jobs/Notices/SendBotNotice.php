@@ -3,6 +3,7 @@
 namespace App\Jobs\Notices;
 
 use App\Enums\NoticeKind;
+use App\Enums\RedactionCause;
 use App\Exceptions\Delivery\SendDeferred;
 use App\Jobs\Middleware\PaceTelegramSends;
 use App\Models\BotNotice;
@@ -182,7 +183,7 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
                 if ($reserved >= 3) {
                     $sent = NoticeRenderer::sentGiveToRefresh($request);
                     if ($sent !== null) {
-                        EditBotNotice::dispatch($sent->id, $sent->user_id)->afterCommit();
+                        EditBotNotice::dispatch($sent->id, $sent->pacingKey())->afterCommit();
                     }
 
                     return 0;
@@ -219,12 +220,11 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         $target = ['chat_id' => $chatId, 'message_id' => $messageId, 'sent_at' => now()];
         $sent = PersonalWrites::run(fn (): bool => $this->kind === NoticeKind::RequestNew
             ? DB::transaction(function () use ($id, $target): bool {
-                if (User::query()->whereKey($this->userId)->sharedLock()->first(['id']) === null) {
-                    return false;
-                }
+                $owner = User::query()->whereKey($this->userId)->sharedLock()->first(['id']) !== null;
+                $request = ContactRequest::query()->whereKey($this->subject)->sharedLock()->first(['id', 'texts_erased_at']);
 
-                if (ContactRequest::query()->whereKey($this->subject)->sharedLock()->first(['id']) === null) {
-                    $this->recordErasing($id, $target);
+                if (! $owner || $request === null || $request->texts_erased_at !== null) {
+                    $this->recordErasing($id, $target, $owner, $request === null || ! $owner ? RedactionCause::Erased : RedactionCause::Pruned);
 
                     return false;
                 }
@@ -241,17 +241,23 @@ final class SendBotNotice implements PacedTelegramJob, ShouldBeUniqueUntilProces
         }
     }
 
-    /** @param array<string, mixed> $target */
-    private function recordErasing(string $id, #[SensitiveParameter] array $target): void
+    /**
+     * A message that landed while its request was erased or pruned, or its owner erased (P9, P18): it is recorded as an
+     * `erasing` tombstone, not dropped, so `EraseBotNotice` redacts it. The claim may be gone (pruning, or the owner's
+     * erasure deleted it); the row is then inserted again, without a user when the owner is gone.
+     *
+     * @param  array<string, mixed>  $target
+     */
+    private function recordErasing(string $id, #[SensitiveParameter] array $target, bool $owner, RedactionCause $cause): void
     {
+        $redaction = ['status' => BotNotice::ERASING, 'redaction_cause' => $cause->value, 'redaction_started_at' => now()];
         $written = BotNotice::query()->whereKey($id)->whereIn('status', ['claimed', 'unknown'])
-            ->update(['status' => BotNotice::ERASING, 'fail_reason' => null, ...$target]);
+            ->update([...$redaction, 'fail_reason' => null, ...$target]);
 
-        // Pruning can have removed the original claim once the subject disappeared.
         if ($written === 0) {
             BotNotice::query()->insertOrIgnore([
                 'id' => $id, 'kind' => $this->kind->value, 'subject' => $this->subject, 'occasion' => $this->occasion,
-                'user_id' => $this->userId, 'status' => BotNotice::ERASING, 'created_at' => now(), 'updated_at' => now(), ...$target,
+                'user_id' => $owner ? $this->userId : null, 'created_at' => now(), 'updated_at' => now(), ...$redaction, ...$target,
             ]);
         }
 

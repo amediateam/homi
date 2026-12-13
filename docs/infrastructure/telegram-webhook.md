@@ -577,10 +577,21 @@ logged.
 
 ### `notices:sweep-erasing`
 
-The daily sweep runs at 05:20 Tashkent on one server and requeues owner notice redactions that have been pending
-for more than an hour. The notice row remains `erasing` until Telegram accepts the edit or confirms the copy is
-unchanged, missing or no longer editable. An `unknown` send without a message ID cannot be redacted. A callback
-from the owner's delivered copy can supply that ID while its request still exists.
+Every path that removes a seeker's text — the seeker's or the owner's erasure, `requests:prune-texts` (04:30, before
+`owner:purge` at 04:45), `owner:purge` and the deletion of an owner listing — first turns the owner's sent
+`request_new` notice into an `erasing` tombstone with its cause (`erased` or `pruned`) and `redaction_started_at`
+(`OwnerNoticeRedactor`, WP-89 P17). The tombstone keeps the chat and message ids and outlives both users: its
+`user_id` becomes null when a user is erased (P18). `EraseBotNotice` edits the message to «Отклик удалён по просьбе
+пользователя» (`erased`) or «Имя и сообщение удалены по сроку хранения.» (`pruned`) and deletes the row once Telegram
+accepts the edit or answers that the message is unchanged, missing or no longer editable; `model:prune` never deletes
+a notice whose redaction has not landed (P19).
+
+The daily sweep runs at 05:20 Tashkent on one server. It requeues every tombstone whose redaction started more than an
+hour ago, and deletes the tombstones whose redaction started more than 30 days ago: one warning
+`bot.notice.redaction_gave_up` with the count and the counter `notice_redaction_gave_up_total`, no ids (P20). A chat
+that blocked the bot cannot be edited, so its message keeps the text; the 30 days bound how long its chat id is kept.
+An `unknown` send without a message ID cannot be redacted. A callback from the owner's delivered copy can supply that
+ID while its request still exists.
 
 ## Secret rotation
 

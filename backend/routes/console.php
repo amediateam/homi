@@ -54,7 +54,8 @@ Schedule::command('privacy:retry-posthog')->hourly()->withoutOverlapping(30)->on
 Schedule::command('owner:remind-holds')->hourly()->withoutOverlapping(30)->onOneServer();
 
 // Owner retention (WP-84 part B): listings 90 days after they left the feed, drafts unchanged for 180 days and
-// deny-list entries three years after their last hit, at 04:45 in Tashkent after the operational purge (04:30).
+// deny-list entries three years after their last hit, at 04:45 in Tashkent after the operational purge and the request
+// texts (04:30).
 Schedule::command('owner:purge')->dailyAt('04:45')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
 
 // Owner prices (WP-84 part B): owner:reprice recomputes price_usd of the UZS-priced owner listings from the day's
@@ -66,8 +67,12 @@ Schedule::command('owner:reprice')->dailyAt('05:00')->timezone('Asia/Tashkent')-
 Schedule::command('requests:expire')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 
 // Request texts (WP-85): the seeker's name, message and move-in of a request closed 90 days ago are erased, daily at
-// 05:10 Asia/Tashkent on one server, after the owner purge (04:45). Its overlap mutex expires after 30 minutes.
-Schedule::command('requests:prune-texts')->dailyAt('05:10')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+// 04:30 Asia/Tashkent on one server, before the owner purge (04:45), so the owners' notices of a request are redacted
+// as `pruned` before the purge can delete it (WP-89, P17). Its overlap mutex expires after 30 minutes.
+Schedule::command('requests:prune-texts')->dailyAt('04:30')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// Owner notice redactions (WP-89, P20): tombstones pending for more than an hour are retried, those older than 30 days
+// are given up, daily at 05:20 Asia/Tashkent on one server.
 Schedule::command('notices:sweep-erasing')->dailyAt('05:20')->timezone('Asia/Tashkent')->onOneServer();
 
 // Prune the Telegram update ledger and bot notices at 03:30 Tashkent on one server. Each model applies its own

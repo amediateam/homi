@@ -1148,3 +1148,98 @@ cases write directly to protected `backend/storage`. The SQLite command excluded
 - The Pgsql test was not run because PostgreSQL is unavailable in the sandbox. It needs the lead’s PostgreSQL test database.
 - Git metadata was unavailable for the origin comparison and worktree status. The Vite+ gate also needs a successful run.
 - The `texts_pruned` translations remain drafts for product approval.
+
+### Part A, second fix round (executor)
+
+Built on `0d418de8` in this worktree; no commit. The migration `2026_12_13_120000_create_bot_notices_table.php` is
+edited in place (not deployed).
+
+| Decision | Result and regression coverage |
+| --- | --- |
+| P17 | Done. `App\Services\Notices\OwnerNoticeRedactor::forRequests(list<string>, RedactionCause)` (enum `App\Enums\RedactionCause`: `Erased`, `Pruned`) runs in the caller's transaction: each owner's `request_new` row that is `sent` or `erasing` becomes `erasing` with `redaction_cause` and `redaction_started_at` (kept when set), and `EraseBotNotice` is dispatched after commit. Callers: `SeekerNoticeEraser` (`erased`), `PruneRequestTexts` (`pruned`, in place of `FollowOwnerAnswer::refreshOwners`), `OwnerRetention::purge` and `::deleteStale` (`pruned`), `OwnerListingService::destroy` and `OwnerListingEraser` (`erased`), and the owner's erasure through `BotNoticeEraser` (P18). `EraseBotNotice` renders `RedactionCause::textKey()` read from the row. `requests:prune-texts` runs at 04:30, before `owner:purge` (04:45). Tests: `NoticeRedactionTest` 'leaves an erasing pruned tombstone when owner:purge deletes the requests on day 90, then renders texts_pruned' and 'runs requests:prune-texts before owner:purge, and the bot_notices eraser before every request and listing delete'; `NoticeErasureTest` 'redacts the owner copy as pruned on day 91, and an erasure before the edit lands keeps the erasure wording' (replaces the day 91/95 test of P5); the guard `tests/Arch/RequestDeleteRedactionTest.php` ('finds an unguarded delete and accepts a guarded one', 'calls the owner notice redactor before every delete of contact requests or owner listings in app'). Removing the redactor call from `OwnerRetention::purge` turns the guard red (checked). |
+| P18 | Done. `bot_notices.user_id` is nullable with `nullOnDelete()`. The registry entry `bot_notices` is the custom `App\Services\Privacy\Erasers\BotNoticeEraser`, still before `contact_requests`: it redacts the user's requests as owner (`erased`), then deletes his rows except `erasing` ones and counts them. `EraseBotNotice` finds the row by id and status only and uses its chat id, message id and cause; the locale is the owner's when he exists, else `app.locale`. `SendBotNotice::recordSend` records a `request_new` message that lands after its request was deleted or its owner erased as `erasing`/`erased` (re-inserted with a null `user_id` when the owner is gone, since his eraser deleted the claim), and one whose request texts were pruned meanwhile as `erasing`/`pruned`. Tests (`NoticeRedactionTest`): 'still edits the owner message when the seeker and then the owner erase before the queue runs', 'redacts every seeker text in the owner chat when the owner erases first', 'redacts a message that lands during the owner erasure'. |
+| P19 | Done. New columns `redaction_cause`, `redaction_started_at`, `redacted_at`. `EraseBotNotice` sets `redacted_at` and deletes the row in one transaction after a successful edit or «not modified» / «can't be edited» / «not found». `BotNotice::prunable()` skips `erasing` rows and every row with `redaction_started_at` set and `redacted_at` null. Test: `NoticeRedactionTest` 'never prunes a notice whose redaction started and did not land'. |
+| P20 | Done. `notices:sweep-erasing` (daily 05:20) deletes tombstones whose `redaction_started_at` is more than 30 days old (`SweepErasingNotices::GIVE_UP_DAYS`), logs one warning `bot.notice.redaction_gave_up` with the count and counts `notice_redaction_gave_up_total` (no labels, no ids), then re-dispatches tombstones whose redaction started more than an hour ago. The runbook section `notices:sweep-erasing` of `docs/infrastructure/telegram-webhook.md` describes the redactor, the tombstones, the give-up and that a chat which blocked the bot cannot be edited. Test: `NoticeRedactionTest` 'gives up a redaction after 30 days with one counted log line and retries the others older than an hour'. |
+| P21 | Done. `RequestGivenContactTest` 'discloses nothing to another user who presses a seeker's given button, even with the request given' now sends the seeker's real `request_given` notice and presses its own button with its `message_id`, asserts the answer is `stale.alert` and not `card.phone_unavailable`, and counts resolutions of `ContactService` (it is `final readonly`, so Mockery cannot spy on it; not resolved means `disclose` is never called). It runs for a `request`-mode and a `phone`-mode listing. With the lead's mutation (the `seeker_id` filter removed from `CardCallback`) both cases fail: request mode on the resolution count (the reply is still the stale text, because the stranger's card has no phone), phone mode on the phone reply that leaks. |
+
+#### Decisions
+
+- The cause never goes from `erased` back to `pruned`: an erasure keeps its wording when retention meets the same row.
+- `BotNotice::pacingKey()` (`user_id ?? 0`) is the pacer key of `EditBotNotice` and `EraseBotNotice`; a tombstone
+  without a user shares key `0`. It is never a chat id. `ChatUnreachable` with a missing user is skipped by both
+  listeners.
+- `OwnerListingService::destroy` (the owner deletes a draft or a rejected listing) redacts as `erased`;
+  `OwnerRetention::deleteStale` as `pruned`. Both, and `OwnerListingEraser`, call the redactor although such listings
+  rarely hold requests, so the guard test has no exceptions.
+- `SendBotNotice::recordSend` also catches a request whose texts were pruned during the send (`pruned`); the claim was
+  not yet `sent`, so the redactor could not see it.
+- The guard is an Arch test over `php_strip_whitespace()` of `app/`; the `users` cascade is covered by the registry
+  order assertion in `NoticeRedactionTest`.
+
+#### Tests of earlier packages changed
+
+- `tests/Feature/Requests/ExpiryTest.php`: the `requests:prune-texts` schedule expectation is `30 4 * * *`.
+- `tests/Feature/Notices/NoticeErasureTest.php`: the day 91/95 test of P5 is replaced (P17 overrides it).
+- `tests/Feature/Notices/RequestGivenContactTest.php`: the stranger test (P21). It counts container resolutions of
+  `ContactService` instead of a Mockery spy (`final readonly`), which is stricter than "never called".
+
+#### Files changed
+
+- Added: `backend/app/Enums/RedactionCause.php`, `backend/app/Services/Notices/OwnerNoticeRedactor.php`,
+  `backend/app/Services/Privacy/Erasers/BotNoticeEraser.php`, `backend/tests/Arch/RequestDeleteRedactionTest.php`,
+  `backend/tests/Feature/Notices/NoticeRedactionTest.php`.
+- Changed: `backend/app/Console/Commands/Notices/SweepErasingNotices.php`,
+  `backend/app/Console/Commands/Requests/PruneRequestTexts.php`,
+  `backend/app/Jobs/Notices/{EraseBotNotice,SendBotNotice}.php`,
+  `backend/app/Listeners/Notices/{FollowOwnerAnswer,SendRequestNotices}.php`, `backend/app/Models/BotNotice.php`,
+  `backend/app/Services/Notices/SeekerNoticeEraser.php`,
+  `backend/app/Services/Owner/{OwnerListingService,OwnerRetention}.php`,
+  `backend/app/Services/Privacy/Erasers/{ContactRequestEraser,OwnerListingEraser}.php`,
+  `backend/config/{erasure,retention}.php`,
+  `backend/database/migrations/2026_12_13_120000_create_bot_notices_table.php`, `backend/routes/console.php`,
+  `backend/tests/Feature/Notices/{NoticeErasure,RequestGivenContact}Test.php`,
+  `backend/tests/Feature/Requests/ExpiryTest.php`, `docs/infrastructure/telegram-webhook.md` and this Handoff.
+
+#### Checks
+
+Run from `backend/`.
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact`
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9445,"passed":9296,"assertions":89174,"duration_ms":160251,"skipped":149}
+  ```
+
+- `DB_CONNECTION=pgsql DB_DATABASE=homi_test … php artisan test --compact --testsuite=Pgsql --fail-on-skipped`
+
+  ```json
+  {"tool":"pest","result":"passed","tests":116,"passed":116,"assertions":487,"duration_ms":390085}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G`
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --test`
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- `npm run check`
+
+  ```text
+  pass: All 161 files are correctly formatted (428ms, 10 threads)
+  pass: Found no warnings or lint errors in 8 files (694ms, 10 threads)
+  ```
+
+- Mutations, restored afterwards: without the redactor call in `OwnerRetention::purge` the guard test fails; without
+  the `seeker_id` filter in `CardCallback` both datasets of the P21 test fail.
+
+#### Open
+
+- `docs/migration/wave-1/WP-85-contact-requests.md:549` still says `requests:prune-texts` runs at 05:10 after
+  `owner:purge`; it is another package's specification, left for the lead.
+- The `texts_pruned` translations remain drafts for product approval.

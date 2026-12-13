@@ -49,7 +49,7 @@ final readonly class SendRequestNotices
 
         $sent = NoticeRenderer::sentGiveToRefresh($request);
         if ($sent !== null) {
-            EditBotNotice::dispatch($sent->id, $sent->user_id)->afterCommit();
+            EditBotNotice::dispatch($sent->id, $sent->pacingKey())->afterCommit();
 
             return;
         }

@@ -3,6 +3,7 @@
 namespace App\Services\Owner;
 
 use App\Enums\OwnerListingStatus;
+use App\Enums\RedactionCause;
 use App\Events\Owner\OwnerListingErased;
 use App\Exceptions\Privacy\ErasureKeyMissing;
 use App\Exceptions\Sources\SourceUnavailable;
@@ -10,6 +11,7 @@ use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerPhoneDenial;
 use App\Services\Listings\ListingRefs;
+use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
@@ -22,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - a listing that left the feed for good (`left_feed_at`) more than `owner.retention_days` ago is purged: its phone
  *   with the consent and the author key, texts, points, paused edits and photos (the originals with their last
- *   reference) go, `purged_at` is set; price, city, district, rooms and area stay for statistics. A numbered listing's
+ *   reference) go, `purged_at` is set, and its requests are deleted after their owner notices are redacted as `pruned`
+ *   (`OwnerNoticeRedactor`, WP-89 P17); price, city, district, rooms and area stay for statistics. A numbered listing's
  *   row of `listing_refs` is retired in the same transaction (`ListingRefs::forgetNative()`, WP-86), a replay
  *   included, and the listing raises `OwnerListingErased` (`purged`) after the commit;
  * - a draft or a `rejected` listing unchanged for `owner.drafts.max_age_days` is deleted with its photo references
@@ -36,7 +39,12 @@ use Illuminate\Support\Facades\DB;
  */
 final class OwnerRetention
 {
-    public function __construct(private readonly OwnerPhotoService $photos, private readonly ErasureLedger $ledger, private readonly ListingRefs $refs) {}
+    public function __construct(
+        private readonly OwnerPhotoService $photos,
+        private readonly ErasureLedger $ledger,
+        private readonly ListingRefs $refs,
+        private readonly OwnerNoticeRedactor $redactor,
+    ) {}
 
     /** The ledger hash of a listing; outside `local` and `testing` without `ERASURE_SUBJECT_KEY` → `503`. */
     public static function hashOf(string $listingId): string
@@ -94,6 +102,7 @@ final class OwnerRetention
             }
 
             $this->photos->forget($listing);
+            $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
             ContactRequest::query()->where('owner_listing_id', $listing->id)->delete();
             $listing->forceFill([
                 'phone' => null, 'phone_author_key' => null, 'phone_error' => null, 'phone_window_until' => null,
@@ -137,6 +146,7 @@ final class OwnerRetention
             }
 
             $this->photos->forget($listing);
+            $this->redactor->forRequests(self::requestIds($listing->id), RedactionCause::Pruned);
             $listing->delete();
 
             if (! $replay) {
@@ -145,5 +155,16 @@ final class OwnerRetention
 
             return true;
         }));
+    }
+
+    /**
+     * The ids of the listing's requests, locked: their owner notices are redacted before the requests go (P17).
+     *
+     * @return list<string>
+     */
+    public static function requestIds(string $listingId): array
+    {
+        /** @var list<string> */
+        return ContactRequest::query()->where('owner_listing_id', $listingId)->orderBy('id')->lockForUpdate()->pluck('id')->all();
     }
 }

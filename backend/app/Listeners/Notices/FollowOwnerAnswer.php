@@ -44,7 +44,7 @@ final class FollowOwnerAnswer
             ->when($userId !== null, fn ($query) => $query->where('user_id', $userId))
             ->when($messageId !== null, fn ($query) => $query->where('message_id', $messageId))
             ->eachById(static function (BotNotice $notice): void {
-                EditBotNotice::dispatch($notice->id, $notice->user_id)->afterCommit();
+                EditBotNotice::dispatch($notice->id, $notice->pacingKey())->afterCommit();
             });
     }
 }

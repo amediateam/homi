@@ -9,11 +9,13 @@ use App\Jobs\Notices\SendBotNotice;
 use App\Models\BotListingMessage;
 use App\Models\BotNotice;
 use App\Models\ContactRequest;
+use App\Services\Listings\ContactService;
 use App\Services\Listings\ListingOpens;
 use App\Services\Requests\RequestAnswers;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramClient;
+use App\Telegram\Rendering\BotText;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Pennant\Feature;
@@ -142,7 +144,7 @@ it('leaves a notice alone when its listing is withdrawn and the card path would 
         ->and(RateLimiter::attempts(ListingOpens::counter($seeker)))->toBe(0);
 })->with(['current button after ledger pruning' => false, 'legacy button with its ledger' => true]);
 
-it('discloses nothing to another user who presses a seeker\'s given button, even with the request given', function (): void {
+it('discloses nothing to another user who presses a seeker\'s given button, even with the request given', function (ContactMode $mode): void {
     config(['owner.public' => true, 'logging.default' => 'null']);
     Feature::globally()->activate('source.listings.card', ['everyone' => 'legacy']);
     Queue::fake([EditBotNotice::class, SendBotNotice::class]);
@@ -151,13 +153,24 @@ it('discloses nothing to another user who presses a seeker\'s given button, even
     $stranger = RequestFixtures::seeker(['telegram_user_id' => UpdateFactory::FIRST_USER_ID + 1]);
     $listing = RequestFixtures::listing();
     $request = ContactRequest::factory()->on($listing)->for($seeker, 'seeker')->create();
-    app(RequestAnswers::class)->answer($listing->user, $request->id, OwnerRequestAction::Give);
-    $data = CallbackCodec::encode('cd', CallbackCodec::toBase36($request->listing_number), 'ct', $request->id);
+    $given = app(RequestAnswers::class)->answer($listing->user, $request->id, OwnerRequestAction::Give);
+    NoticeFixtures::send($request->id, $seeker->id, NoticeKind::RequestGiven, (string) $given->answered_at->timestamp);
+    $listing->update(['contact_mode' => $mode]);
+    $notice = BotNotice::query()->sole();
+    $data = $bot->calls()[0][1]['reply_markup']['inline_keyboard'][0][0]['callback_data'];
+    $contacts = 0;
+    app()->resolving(ContactService::class, function () use (&$contacts): void {
+        $contacts++;
+    });
     $factory = (new UpdateFactory)->fromUser($stranger->telegram_user_id);
 
-    $factory->post($factory->callback($data, 4242))->assertOk();
+    expect($data)->toBe(CallbackCodec::encode('cd', CallbackCodec::toBase36($request->listing_number), 'ct', $request->id));
+    $factory->post($factory->callback($data, $notice->message_id))->assertOk();
 
-    expect($bot->methods())->toBe(['answerCallbackQuery'])
+    expect($bot->methods())->toBe(['sendMessage', 'answerCallbackQuery'])
+        ->and($bot->calls()[1][1]['text'])->toBe(BotText::plain('stale.alert', [], 'ru'))
+        ->and($bot->calls()[1][1]['text'])->not->toBe(BotText::plain('card.phone_unavailable', [], 'ru'))
+        ->and($contacts)->toBe(0)
         ->and((string) json_encode($bot->calls()))->not->toContain('234567')
         ->and(BotListingMessage::query()->count())->toBe(0);
-});
+})->with(['request mode' => ContactMode::Request, 'phone mode, where the card has a phone' => ContactMode::Phone]);

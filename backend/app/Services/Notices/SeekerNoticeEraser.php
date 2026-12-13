@@ -2,26 +2,24 @@
 
 namespace App\Services\Notices;
 
-use App\Enums\NoticeKind;
-use App\Jobs\Notices\EraseBotNotice;
-use App\Models\BotNotice;
+use App\Enums\RedactionCause;
 use App\Models\ContactRequest;
 use App\Models\User;
 
-final class SeekerNoticeEraser
+/**
+ * The seeker's side of a user's erasure (N9, P17): runs in the erasure transaction, inside `ContactRequestEraser`
+ * before it deletes the requests, and redacts every owner's notice of the seeker's requests with the cause `erased`.
+ * The owner's side runs earlier, in `BotNoticeEraser`.
+ */
+final readonly class SeekerNoticeEraser
 {
-    /** Runs in the erasure transaction, before ContactRequestEraser deletes the subjects. */
+    public function __construct(private OwnerNoticeRedactor $redactor) {}
+
     public function erase(User $seeker): void
     {
-        $requests = ContactRequest::query()->where('seeker_id', $seeker->id)->orderBy('id')->lockForUpdate()->pluck('id');
+        /** @var list<string> $requests */
+        $requests = ContactRequest::query()->where('seeker_id', $seeker->id)->orderBy('id')->lockForUpdate()->pluck('id')->all();
 
-        foreach ($requests->chunk(500) as $ids) {
-            $notices = BotNotice::query()->where('kind', NoticeKind::RequestNew)->whereIn('subject', $ids)
-                ->where('status', 'sent')->whereNotNull('message_id')->lockForUpdate()->get();
-            foreach ($notices as $notice) {
-                $notice->update(['status' => BotNotice::ERASING]);
-                EraseBotNotice::dispatch($notice->id, $notice->user_id)->afterCommit();
-            }
-        }
+        $this->redactor->forRequests($requests, RedactionCause::Erased);
     }
 }
