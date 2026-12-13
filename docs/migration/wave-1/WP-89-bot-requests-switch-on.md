@@ -702,6 +702,80 @@ notice", the `owner_*` rows of the notice table, `mo` in the handler registry) b
   - A leak test: no owner number, Telegram id, name or point in the text, caption, logs or job payloads of any `owner_*`
     notice.
 
+## Part B2 fix round decided by the lead (2026-12-13)
+
+Two reviews of the build (`7f6c1660..9edf90f7`) ran. The security review found no High and one Medium (M1). The
+spec review found every S-item built, but two tests weak in a way that matters: a leak test that cannot fail, and a
+Pgsql case broken by the lead's gate fix. These decisions bind the round.
+
+- **T1. An erased operator's own copies are redacted, not deleted (M1).**
+  - The lead's narrowing in `9edf90f7` is reverted. In the erasure, `OwnerNoticeRedactor` also tombstones every
+    `sent`, `unknown` or `erasing` moderation copy whose recipient is the erased user, with cause `Erased`. Those rows
+    are already locked in the sorted set through `alsoLockNoticesFor`, so the lock order is unchanged.
+  - Tests:
+    - B1's `NoticeRedactionTest` case "…when the owner erases first" changes only in the `owner_published` row: it
+      becomes a tombstone, so the deleted count is 0.
+    - A new test: erase an operator who holds a `sent` copy, and the copy is edited to `moderation.erased`.
+    - The Pgsql case (`ErasureLockOrderRaceTest`) keeps asserting `ERASING`.
+- **T2. Leak tests that can fail.**
+  - Every negated multi-needle `toContain` in the B2 tests becomes one `not->toContain` per needle.
+  - `NoticeLeakTest` (Design test 10) gains the `owner_*` scenarios. Its checks cover:
+    - text and caption;
+    - logs;
+    - job payloads;
+    - `failed_jobs`;
+    - `telescope_entries`;
+    - `bot_notices`.
+- **T3. Every release sends (L3).** The release occasion is `r` and the Tashkent `YmdHis` of the event. Test: two
+  releases in one hour give two notices.
+- **T4. The cabinet switch fails closed (L1).**
+  - `owner.enabled` is true only for a value that `filter_var(…, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)` reads
+    as true. `off`, `no`, `0`, a blank and garbage all give false.
+  - Tests: the env parsing, and `owner.enabled=false` with the user on the allow-list still answers `403`.
+- **T5. A cover that cannot be read sends text (L2).** `moderationCover()` catches a missing original, a read error
+  and a decode error. It returns null, so the notice goes as text, and counts `moderation_cover_failed_total`. Test: a
+  corrupt original sends the text and claims once.
+- **T6. A tombstone with nothing to edit is dropped quietly (L4).** `EraseBotNotice` deletes a moderation tombstone
+  that has no `message_id` and whose `redaction_started_at` is more than an hour old, without counting
+  `notice_redaction_gave_up_total`. A send still in flight fills the message id within that hour. Test.
+- **T7. One masking helper (L7).** `RequestMessageRenderer::safe()` moves into a shared helper: Cf, Co and Cs
+  characters stripped, runs of seven or more digits masked, then `PhoneMasker`. `ModerationNoticeRenderer` uses it.
+  Test: a number hidden with zero-width characters does not reach the caption.
+- **T8. `notices:test-moderators` says what it read (L6).** It first prints how many ids are configured; an empty
+  list prints a line naming `OWNER_MODERATOR_IDS` and exits 1.
+- **T9. A lock that looks unused is named (I1).** `OwnerModeration::withdraw()`'s discarded
+  `OwnerRetention::requestIds()` call becomes a named lock of the listing's requests, with a PHPDoc line saying it
+  keeps `contact_requests` before `bot_notices`.
+- **T10. The tests the spec review found missing.** Each of these must fail when its line is removed:
+  - no `owner_held` while the listing is not held;
+  - the pre-send check of a withdrawn or purged listing;
+  - no `owner_published` or `owner_edited` for a listing that is not `active`;
+  - the redactor queues `EraseBotNotice` after commit;
+  - `moderation_hold_total`;
+  - `notice_moderator_unreachable_total`;
+  - an `owner_held` for `check_agent` is sent and asserted.
+
+  In `OwnerCabinetSwitchTest`:
+  - while switched off, `/start owner_new` sends exactly what the switch-off path sends, and the test counts every
+    call;
+  - `POST /listings/{n}/contact-request` stays open through HTTP;
+  - an unlisted user on `phone-request` and on `publish` gets `403 owner_disabled`;
+  - a malformed `OWNER_CABINET_ALLOWED_IDS` refuses everyone.
+
+  In `ModerationCallbackTest`:
+  - an operator removed from the config after the notice was sent is refused;
+  - `hdy` on a purged listing answers `erased`.
+- **T11. Docs.** `telegram-webhook.md` gets:
+  - offboarding an operator: change the key, `config:cache`, `horizon:terminate` (L5);
+  - T6's quiet drop of a moderation tombstone with nothing to edit;
+  - `moderation_cover_failed_total`.
+- **T12. Accepted as built.** None of these needs a change:
+  - `owner_held` shows `hold_reason` with the check row's counts;
+  - `recordErasing` also fills an `erasing` row and keeps an `Erased` cause;
+  - request-copy edits send an explicit empty `reply_markup`;
+  - `deleteStale()` also redacts;
+  - the reminder carries the title, description and photo count, no more than `owner_held`.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
