@@ -10,6 +10,7 @@ use App\Jobs\Notices\EraseBotNotice;
 use App\Models\BotNotice;
 use App\Models\ContactRequest;
 use App\Models\User;
+use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Privacy\ErasureService;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Rendering\BotText;
@@ -195,4 +196,21 @@ it('gives up a redaction after 30 days with one counted log line and retries the
         ->toBe([[$rows['due']->id, 0]])
         ->and(SweepErasingNotices::GIVE_UP_DAYS)->toBe(30);
     Log::shouldHaveReceived('warning')->once()->with('bot.notice.redaction_gave_up', ['count' => 1]);
+});
+
+it('never turns an erasure into a retention redaction when both reach the same owner message', function (): void {
+    FakeBotApi::install();
+    $request = NoticeFixtures::request();
+    NoticeFixtures::send($request->id, $request->owner_id);
+    $redactor = app(OwnerNoticeRedactor::class);
+
+    $redactor->forRequests([$request->id], RedactionCause::Erased);
+    $started = BotNotice::query()->sole()->redaction_started_at;
+    $this->travel(1)->minutes();
+    $redactor->forRequests([$request->id], RedactionCause::Pruned);
+
+    $notice = BotNotice::query()->sole();
+    expect($notice->status)->toBe(BotNotice::ERASING)
+        ->and($notice->redaction_cause)->toBe(RedactionCause::Erased)
+        ->and($notice->redaction_started_at?->equalTo($started))->toBeTrue();
 });
