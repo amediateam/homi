@@ -48,11 +48,16 @@ function onRefresh(path: string, handler: () => Promise<unknown> = () => Promise
   return spy;
 }
 
-/** A touch event on the page with one finger per `y` (jsdom has no `Touch` constructor, so the points are plain). */
-function touch(type: "touchstart" | "touchmove" | "touchend" | "touchcancel", ...ys: number[]) {
-  const points = ys.map((y, identifier) => ({ identifier, target: document.body, clientX: 100, clientY: y }) as unknown as Touch);
-  document.body.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: points, changedTouches: points }));
+type TouchType = "touchstart" | "touchmove" | "touchend" | "touchcancel";
+
+/** A touch event on `target` with one finger per `y` (jsdom has no `Touch` constructor, so the points are plain). */
+function touchOn(target: Element, type: TouchType, ...ys: number[]) {
+  const points = ys.map((y, identifier) => ({ identifier, target, clientX: 100, clientY: y }) as unknown as Touch);
+  target.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: points, changedTouches: points }));
 }
+
+/** A touch event on the page. */
+const touch = (type: TouchType, ...ys: number[]) => touchOn(document.body, type, ...ys);
 
 /** A one-finger pull from y = 100 down by `distance` px; the indicator follows at half of it. */
 function pull(distance: number) {
@@ -444,6 +449,40 @@ describe("PullToRefresh", () => {
 
     touch("touchstart", 100);
     expect(indicator().style.top).toBe("96px");
+  });
+
+  it("follows a pull whose element leaves the page under the finger, as a card photo that fails to load", async () => {
+    const handler = onRefresh("/");
+    render(<PullToRefresh />);
+    const photo = document.body.appendChild(document.createElement("img"));
+
+    touchOn(photo, "touchstart", 100);
+    touchOn(photo, "touchmove", 140);
+    expect(phase()).toBe("pulling");
+    // The browser keeps sending the touch to the element it started on; detached, its events no longer reach `window`.
+    photo.remove();
+    touchOn(photo, "touchmove", 300);
+    expect(phase()).toBe("armed");
+    expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
+
+    const removed = vi.spyOn(photo, "removeEventListener");
+    touchOn(photo, "touchend");
+    expect(phase()).toBe("refreshing");
+    expect(touchListeners(removed).map(([type]) => type)).toEqual(["touchmove", "touchend", "touchcancel"]);
+    await frames();
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets go of the touched element when it unmounts in the middle of a pull", () => {
+    onRefresh("/");
+    const { unmount } = render(<PullToRefresh />);
+    const photo = document.body.appendChild(document.createElement("img"));
+    const removed = vi.spyOn(photo, "removeEventListener");
+
+    touchOn(photo, "touchstart", 100);
+    touchOn(photo, "touchmove", 300);
+    unmount();
+    expect(touchListeners(removed).map(([type]) => type)).toEqual(["touchmove", "touchend", "touchcancel"]);
   });
 
   it("stops listening when the address leaves the tab", () => {
