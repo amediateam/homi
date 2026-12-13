@@ -21,7 +21,13 @@ final readonly class OutboxItem
         public OutboxKind $kind,
         public CarbonImmutable $matchedAt,
         public CarbonImmutable $releaseAt,
+        public ?CarbonImmutable $claimedAt = null,
     ) {}
+
+    public function withClaimedAt(CarbonImmutable $claimedAt): self
+    {
+        return clone ($this, ['claimedAt' => $claimedAt]);
+    }
 
     public static function fromModel(RadarOutboxItem $row): self
     {
@@ -33,6 +39,7 @@ final readonly class OutboxItem
             kind: $row->kind,
             matchedAt: $row->matched_at,
             releaseAt: $row->release_at,
+            claimedAt: $row->claimed_at,
         );
     }
 }

@@ -4,16 +4,17 @@ use App\Enums\Delivery\CardOrigin;
 use App\Enums\Identity\BotChatState;
 use App\Enums\RadarMode;
 use App\Events\Delivery\DeliveryDue;
-use App\Exceptions\Delivery\SendFailed;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Jobs\Radar\DeliverRadarItems;
 use App\Models\BotListingMessage;
 use App\Models\RadarDelivery;
 use App\Models\RadarOutboxItem;
 use App\Services\Delivery\DeliveryPause;
+use App\Services\Sources\Data\ListingDetails;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Rendering\BotText;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Bot\RadarSending;
@@ -84,7 +85,7 @@ it('drops pending rows after a 403 and files no delivered claim for the failed c
     expect($row->fresh()->fail_reason)->toBe('chat_unreachable')
         ->and($this->user->fresh()->bot_chat_state)->toBe(BotChatState::Blocked)
         ->and(RadarDelivery::query()->count())->toBe(0);
-    Log::shouldHaveReceived('info')->once()->with('bot.chat.state', ['count' => 1, 'state' => 'blocked', 'reason' => 'send_403']);
+    Log::shouldHaveReceived('info')->once()->with('bot.chat.state', ['user_id' => $this->user->id, 'state' => 'blocked', 'reason' => 'send_403']);
     expect(RadarOutboxItem::query()->whereNull('failed_at')->count())->toBe(0);
     RadarSending::deliver($this->user);
     expect($this->bot->methods())->toBe(['sendPhoto']);
@@ -92,11 +93,22 @@ it('drops pending rows after a 403 and files no delivered claim for the failed c
 
 it('does not resend after the Bot API accepted the card and logging the copy threw', function (): void {
     $row = RadarSending::plan($this->radar, 100001);
-    Event::listen('eloquent.creating: '.BotListingMessage::class, static function (): never {
-        throw new SendFailed('source_unavailable', false);
+    $connection = DB::connection();
+    $connection->beforeExecuting(static function (string $sql, array $bindings, Connection $connection): void {
+        $schema = $connection->getSchemaBuilder();
+
+        if (! str_starts_with($sql, 'insert') || ! str_contains($sql, '"bot_listing_messages"') || ! $schema->hasTable('bot_listing_messages')) {
+            return;
+        }
+
+        $connection->transaction(static function () use ($connection, $schema, $sql, $bindings): void {
+            $schema->drop('bot_listing_messages');
+            $connection->insert($sql, $bindings);
+        });
     });
 
-    expect(fn () => RadarSending::deliver($this->user))->toThrow(RuntimeException::class, 'The Telegram radar send outcome is unknown.');
+    $state = $connection->getDriverName() === 'pgsql' ? '42P01' : 'HY000';
+    expect(fn () => RadarSending::deliver($this->user))->toThrow(RuntimeException::class, "The radar delivery database operation failed (SQLSTATE {$state}).");
     expect($row->fresh()->fail_reason)->toBe('unknown_outcome')
         ->and(RadarDelivery::query()->count())->toBe(1);
     RadarSending::deliver($this->user);
@@ -139,7 +151,7 @@ it('does not send for an erased user', function (): void {
 });
 
 it('backs off a source refusal and gives up after the fifth attempt', function (): void {
-    FakeListingSource::bind()->failure = new SourceUnavailable;
+    FakeListingSource::bind()->details = static fn (): ListingDetails => throw new SourceUnavailable;
     $row = RadarSending::plan($this->radar, 100001);
 
     foreach ([1, 5, 15, 15, null] as $index => $delay) {
@@ -162,7 +174,7 @@ it('backs off a source refusal and gives up after the fifth attempt', function (
 
 it('expires an overdue match without sending it when delivery resumes', function (): void {
     $row = RadarSending::plan($this->radar, 100001);
-    $this->travel(37)->hours();
+    $this->travel(44)->hours();
 
     RadarSending::deliver($this->user);
 

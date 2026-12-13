@@ -95,7 +95,7 @@ final readonly class DeliveryEligibility
      * know it), `unavailable` (contention or an outage: any `ApiException` but a contract error — `LegacyBusy`, an open
      * breaker, legacy's pause or daily limit) or `unreadable` (a refusal of the card's own: a `LegacyContractError`,
      * which the legacy client logs, or any other throwable — a cache or database failure, a card that does not read —
-     * logged here at `error` with the exception class).
+     * logged here at `error` with the user id, the listing number and the exception's class, never its message).
      */
     public function fileAuthor(User $user, int $number): ?string
     {
@@ -122,7 +122,7 @@ final readonly class DeliveryEligibility
         } catch (ApiException) {
             return 'unavailable';
         } catch (Throwable $failure) {
-            Log::error('A card read of the radar author check failed; the item waits.', ['count' => 1, 'reason' => 'author_read', 'exception' => $failure::class]);
+            Log::error('A card read of the radar author check failed; the item waits.', ['user' => $user->id, 'listing' => $number, 'exception' => $failure::class]);
 
             return 'unreadable';
         }

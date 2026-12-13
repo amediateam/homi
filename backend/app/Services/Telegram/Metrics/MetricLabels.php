@@ -18,10 +18,19 @@ final class MetricLabels
     /** The label names any bot metric may use. */
     public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason'];
 
+    private const array CAUSES = ['breaker', 'busy', 'chat', 'deferred', 'global', 'not_configured', 'paused', 'quiet_hours', 'retry_after', 'source_busy', 'telegram_refused'];
+
+    private const array REASONS = ['bad_request', 'chat_unreachable', 'empty', 'expired', 'internal', 'listing_gone', 'other', 'source_unavailable', 'unknown_outcome', 'user_gone'];
+
     /** A metric name: lower-case words joined by `_`. */
     private const string METRIC_FORMAT = '/^[a-z][a-z0-9_]{0,63}$/D';
 
     private const string VALUE_FORMAT = '/^[A-Za-z0-9_.-]{1,64}$/D';
+
+    public static function deliveryFailureReason(string $reason): string
+    {
+        return in_array($reason, self::REASONS, true) ? $reason : 'other';
+    }
 
     /** The Redis key of a metric's hash, without the connection's prefix. */
     public static function key(string $name): string
@@ -53,6 +62,11 @@ final class MetricLabels
 
             if (preg_match(self::VALUE_FORMAT, $value) !== 1 || preg_match('/\d{4,}/', $value) === 1) {
                 throw new InvalidArgumentException("The value of the label {$label} is not a bounded name: an id or a free text is never a metric label.");
+            }
+
+            if (($label === 'cause' && ! in_array($value, self::CAUSES, true))
+                || ($label === 'reason' && ! in_array($value, self::REASONS, true))) {
+                throw new InvalidArgumentException("The value of the label {$label} is outside its allow-list.");
             }
 
             $pairs[$label] = "{$label}={$value}";

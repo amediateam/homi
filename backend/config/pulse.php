@@ -158,7 +158,7 @@ return [
                 // (`bot:<user id>:…`), the verdict and reply count of an update (`bot:limits:row:…`, `bot:replies:…`)
                 // — and the sticker ids, which need no record either.
                 '/^bot:/',
-                '/^tg:pace:chat:/',
+                '/^tg:pace:(?:chat|user):/',
                 '/^radar:deliver:/',
                 '/^laravel_unique_job:\S*DeliverRadarItems:/',
             ],

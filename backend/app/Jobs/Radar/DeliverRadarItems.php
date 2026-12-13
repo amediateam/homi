@@ -10,7 +10,9 @@ use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
+use App\Services\Delivery\SqlState;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -44,9 +46,10 @@ use Throwable;
  *   item of the send is failed as `unknown_outcome` with its ledger row kept, so it never leaves twice (at most once,
  *   DEC-114), and the exception fails the job (one try) for the failed-jobs record.
  *
- * A run is bounded: at most `delivery.sends_per_run` (20) sends, each one card or the digest of a release slot,
- * the oldest matches first, and no send is started once the run is 30 s old (of its 50). When more sends are due
- * than one run takes, the job dispatches itself again with a delay of a second. The bounds keep the run under its timeout
+ * A run is bounded: at most `delivery.sends_per_run` (20) sends, each one card or one digest of at most
+ * `delivery.digest_max_items` (50) items, the oldest matches first, and no send is started once the run is 30 s old
+ * (of its 50). When more is due than one run takes — further sends, or the rest of a large slot, which stays due as it
+ * is — the job dispatches itself again with a delay of a second. The bounds keep a user's backlog short of the timeout
  * as a rule, not always: a send started just before 30 s whose claims each read a card can still reach it. A run
  * killed there leaves stale claims, which the next claims settle — the stamped ones as unknown outcomes, the others
  * claimed again — so nothing leaves twice (DEC-114).
@@ -56,7 +59,7 @@ use Throwable;
  * without the stamp, which a later run claims again; one that dies during or after the send (killed, or `markSent()`
  * failing) leaves them stamped, and the next claim fails them as `unknown_outcome`. A claim that waits past
  * `delivery.claim_lock_timeout_ms` for a lock (`ClaimBlocked`; the send's claims are given back) ends the run with a
- * warning with a reason and dispatches the job again 5 s later — no failed job.
+ * warning of ids only and dispatches the job again 5 s later — no failed job.
  *
  * While `radar.matching_enabled` is off (the one switch that stops the radars, their delivery included) or
  * `NullRadarSender` is bound (until WP-57) it returns before reading anything, so nothing is claimed and the items wait
@@ -122,8 +125,10 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         try {
             $this->deliver($outbox, $sender);
-        } catch (QueryException) {
-            throw new RuntimeException('The radar delivery database operation failed.');
+        } catch (QueryException $failure) {
+            $state = SqlState::of($failure) ?? 'unknown';
+
+            throw new RuntimeException("The radar delivery database operation failed (SQLSTATE {$state}).");
         } finally {
             $lock->release();
         }
@@ -139,12 +144,16 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         $started = CarbonImmutable::now();
-        $sends = self::sends($outbox->dueFor($user, $started));
+        ['sends' => $sends, 'more' => $more] = self::sends($outbox->dueFor($user, $started), max(1, Config::integer('delivery.digest_max_items')));
         $budget = max(1, Config::integer('delivery.sends_per_run'));
-        $more = count($sends) > $budget;
         $metrics = app(BotMetrics::class);
 
-        foreach (array_slice($sends, 0, $budget) as $items) {
+        if (count($sends) > $budget) {
+            $sends = array_slice($sends, 0, $budget);
+            $more = true;
+        }
+
+        foreach ($sends as $items) {
             if ($started->diffInSeconds(CarbonImmutable::now()) >= self::TIME_BUDGET_SECONDS) {
                 $more = true;
 
@@ -155,8 +164,8 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
             try {
                 $claimed = $outbox->claimSend($items, $moment);
-            } catch (ClaimBlocked) {
-                Log::warning('A radar claim reached its lock timeout.', ['count' => 1, 'reason' => 'claim_lock_timeout']);
+            } catch (ClaimBlocked $blocked) {
+                Log::warning('A radar claim waited past delivery.claim_lock_timeout_ms; the delivery run ends and runs again.', ['user' => $this->userId, 'item' => $blocked->itemId]);
                 self::dispatch($this->userId)->delay(self::BLOCKED_RETRY_SECONDS);
 
                 return;
@@ -164,14 +173,18 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
             $cutoff = $moment->subHours(Config::integer('delivery.max_age_hours'));
             $fresh = [];
+            $expired = 0;
 
             foreach ($claimed as $item) {
                 if ($item->matchedAt->lessThan($cutoff)) {
-                    $outbox->markFailed($item, 'expired', true, $moment);
-                    $metrics->increment('delivery_failed_total', ['reason' => 'expired']);
+                    $expired += (int) $outbox->markFailed($item, 'expired', true, $moment);
                 } else {
                     $fresh[] = $item;
                 }
+            }
+
+            if ($expired > 0) {
+                $metrics->increment('delivery_failed_total', ['reason' => 'expired'], $expired);
             }
 
             $claimed = $fresh;
@@ -196,22 +209,28 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 return;
             } catch (SendFailed $failed) {
                 $now = CarbonImmutable::now();
+                $failures = 0;
 
                 foreach ($claimed as $item) {
-                    $outbox->markFailed($item, $failed->reason, $failed->permanent, $moment, $now);
+                    $failures += (int) $outbox->markFailed($item, $failed->reason, $failed->permanent, $moment, $now);
                 }
 
-                $metrics->increment('delivery_failed_total', ['reason' => $failed->reason], count($claimed));
+                if ($failures > 0) {
+                    $metrics->increment('delivery_failed_total', ['reason' => MetricLabels::deliveryFailureReason($failed->reason)], $failures);
+                }
 
                 continue;
             } catch (Throwable $unknown) {
                 $now = CarbonImmutable::now();
+                $failures = 0;
 
                 foreach ($claimed as $item) {
-                    $outbox->markUnknownOutcome($item, $moment, $now);
+                    $failures += (int) $outbox->markUnknownOutcome($item, $moment, $now);
                 }
 
-                $metrics->increment('delivery_failed_total', ['reason' => 'unknown_outcome'], count($claimed));
+                if ($failures > 0) {
+                    $metrics->increment('delivery_failed_total', ['reason' => 'unknown_outcome'], $failures);
+                }
 
                 throw $unknown;
             }
@@ -228,15 +247,16 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /**
      * The sends of the due items, in the order of their first match: one per instant item, one per release time of the
-     * held and digest items. The sender limits the displayed rows while the job settles the entire slot.
+     * held and digest items with at most `$digestMax` of them; `more` when a slot had more items than that.
      *
      * @param  Collection<int, OutboxItem>  $items  in the order of their match
-     * @return list<list<OutboxItem>>
+     * @return array{sends: list<list<OutboxItem>>, more: bool}
      */
-    private static function sends(Collection $items): array
+    private static function sends(Collection $items, int $digestMax): array
     {
         $sends = [];
         $slots = [];
+        $more = false;
 
         foreach ($items as $item) {
             if (! $item->kind->isHeld()) {
@@ -252,9 +272,15 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $sends[] = [];
             }
 
+            if (count($sends[$slots[$slot]]) >= $digestMax) {
+                $more = true;
+
+                continue;
+            }
+
             $sends[$slots[$slot]][] = $item;
         }
 
-        return $sends;
+        return ['sends' => $sends, 'more' => $more];
     }
 }

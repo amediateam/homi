@@ -105,7 +105,7 @@ it('keeps no cache event and no Redis command on a conversation or request-times
     'poll marks' => ['bot:fp:marks:42'],
     'poll open' => ['bot:fp:open:42'],
     'poll row' => ['bot:fp:row:9101'],
-    'paced chat' => ['tg:pace:chat:123456789:42'],
+    'paced user' => ['tg:pace:user:123456789:42'],
     'paced global' => ['tg:pace:global:123456789'],
     'paced waiting' => ['tg:pace:waiting:123456789'],
     'paced lock' => ['tg:pace:lock:123456789'],
@@ -133,4 +133,4 @@ it('records no bot key in Pulse', function (string $key): void {
     $ignore = config('pulse.recorders.'.CacheInteractions::class.'.ignore');
 
     expect(collect($ignore)->contains(fn (string $pattern): bool => preg_match($pattern, $key) === 1))->toBeTrue();
-})->with(['bot:conv:123456789:42', 'bot:42:interactive', 'bot:limits:row:7', 'bot:replies:7', 'bot:asset:123456789:welcome', 'tg:pace:chat:123456789:42', 'radar:deliver:42', 'laravel_unique_job:App\\Jobs\\Radar\\DeliverRadarItems:42']);
+})->with(['bot:conv:123456789:42', 'bot:42:interactive', 'bot:limits:row:7', 'bot:replies:7', 'bot:asset:123456789:welcome', 'tg:pace:user:123456789:42', 'radar:deliver:42', 'laravel_unique_job:App\\Jobs\\Radar\\DeliverRadarItems:42']);

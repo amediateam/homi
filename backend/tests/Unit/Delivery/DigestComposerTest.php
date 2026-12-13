@@ -65,9 +65,30 @@ it('caps 30 rows, makes five buttons per row, and links the overflow to the righ
     $keyboard = $result['keyboard']['inline_keyboard'];
 
     expect($result['listed'])->toHaveCount(30)
-        ->and($result['text'])->toContain(BotText::get('digest.header', ['n' => 30]), BotText::get('digest.more', ['n' => 10]))
+        ->and($result['text'])->toContain(BotText::get('digest.header', ['n' => 40]), BotText::get('digest.more', ['n' => 10]))
         ->and(Html::length($result['text']))->toBeLessThan(4096)
         ->and(array_map(count(...), $keyboard))->toBe([5, 5, 5, 5, 5, 5, 1])
         ->and($keyboard[0][0]['callback_data'])->toBe('k1:ln:'.CallbackCodec::toBase36(40).':n')
         ->and($keyboard[6][0]['web_app']['url'])->toBe('https://app.homi.test/'.($single ? '?radar='.DIGEST_RADAR_A : ''));
 })->with([true, false]);
+
+it('cuts the digest at the text limit even when the row cap has room', function (): void {
+    $items = $previews = $titles = [];
+
+    foreach (range(1, 30) as $number) {
+        $radar = str_pad((string) $number, 26, '0', STR_PAD_LEFT);
+        $items[] = digestItem($number, $radar);
+        $previews[$number] = ListingSummary::fromArray(ListingArrays::preview([
+            'number' => $number,
+            'title' => str_repeat('&', 80),
+        ]));
+        $titles[$radar] = str_repeat('&', 80);
+    }
+
+    $result = (new DigestComposer)->compose($items, $previews, $titles, 'ru', false);
+    $count = count($result['listed']);
+
+    expect($count)->toBeGreaterThan(0)->toBeLessThan(30)
+        ->and(Html::length($result['text']))->toBeLessThan(Html::TEXT_LIMIT)
+        ->and($result['text'])->toContain(BotText::get('digest.header', ['n' => 30]), BotText::get('digest.more', ['n' => 30 - $count]));
+});

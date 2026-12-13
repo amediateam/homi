@@ -18,11 +18,14 @@ it('counts only old radar claims without message ids and makes no send', functio
     RadarDelivery::factory()->create(['delivered_at' => $old, 'origin' => DeliveryOrigin::Starter]);
     RadarDelivery::factory()->create(['delivered_at' => $old, 'message_id' => 1]);
     RadarDelivery::factory()->create(['delivered_at' => now()->subMinutes(10)]);
+    $cutoff = now()->subDays(config('delivery.outbox_retention_days'));
+    RadarDelivery::factory()->create(['delivered_at' => $cutoff->copy()->subSecond()]);
+    RadarDelivery::factory()->create(['delivered_at' => $cutoff]);
 
-    $this->artisan('delivery:reconcile')->expectsOutput('2')->assertSuccessful();
+    $this->artisan('delivery:reconcile')->expectsOutput('3')->assertSuccessful();
 
-    expect(app(BotMetrics::class)->read('delivery_unlogged_claims'))->toBe(['_' => 2]);
-    Log::shouldHaveReceived('info')->once()->with('delivery.unlogged_claims', ['count' => 2]);
+    expect(app(BotMetrics::class)->read('delivery_unlogged_claims'))->toBe(['_' => 3]);
+    Log::shouldHaveReceived('info')->once()->with('delivery.unlogged_claims', ['count' => 3]);
     Queue::assertNothingPushed();
     $bot->assertNothingSent();
 });

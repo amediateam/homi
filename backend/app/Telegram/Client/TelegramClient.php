@@ -78,7 +78,8 @@ final readonly class TelegramClient
 
     /**
      * @param  (Closure(): void)|null  $beforeCall
-     * @param  (Closure(): void)|null  $onAccepted
+     * @param  (Closure(mixed): void)|null  $onAccepted
+     * @param  (Closure(BadRequest): void)|null  $onBadRequest
      */
     public function __construct(
         private Factory $http,
@@ -86,21 +87,23 @@ final readonly class TelegramClient
         private ?int $retries = null,
         private ?Closure $beforeCall = null,
         private ?Closure $onAccepted = null,
+        private ?Closure $onBadRequest = null,
     ) {}
 
     /** The same client, sending each call once whatever `telegram.http.retries` says. */
     public function withoutRetries(): self
     {
-        return new self($this->http, $this->metrics, 0, $this->beforeCall, $this->onAccepted);
+        return new self($this->http, $this->metrics, 0, $this->beforeCall, $this->onAccepted, $this->onBadRequest);
     }
 
     /**
      * @param  Closure(): void  $reserve  A send-time guard for this local client, after the body is prepared.
-     * @param  (Closure(): void)|null  $onAccepted  Runs before message bookkeeping after a successful response.
+     * @param  (Closure(mixed): void)|null  $onAccepted  Runs before message bookkeeping after a successful response.
+     * @param  (Closure(BadRequest): void)|null  $onBadRequest  Records a definite refusal before a caller handles it.
      */
-    public function forPacedSend(Closure $reserve, ?Closure $onAccepted = null): self
+    public function forPacedSend(Closure $reserve, ?Closure $onAccepted = null, ?Closure $onBadRequest = null): self
     {
-        return new self($this->http, $this->metrics, 0, $reserve, $onAccepted);
+        return new self($this->http, $this->metrics, 0, $reserve, $onAccepted, $onBadRequest);
     }
 
     /**
@@ -151,12 +154,16 @@ final readonly class TelegramClient
         try {
             $result = $this->result($response, $method, $token);
         } catch (TelegramException $failure) {
+            if ($failure instanceof BadRequest) {
+                ($this->onBadRequest)?->__invoke($failure);
+            }
+
             $this->count($method, $failure->metricResult());
 
             throw $failure;
         }
 
-        ($this->onAccepted)?->__invoke();
+        ($this->onAccepted)?->__invoke($result);
         $this->count($method, 'ok');
 
         return $result;
@@ -321,6 +328,7 @@ final readonly class TelegramClient
         $this->retries = is_int($data['retries'] ?? null) ? $data['retries'] : null;
         $this->beforeCall = null;
         $this->onAccepted = null;
+        $this->onBadRequest = null;
     }
 
     /**

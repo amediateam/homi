@@ -2,11 +2,14 @@
 
 use App\Enums\Delivery\CardOrigin;
 use App\Enums\RadarMode;
+use App\Jobs\Radar\DeliverRadarItems;
+use App\Jobs\Telegram\SyncChatCommands;
 use App\Models\BotListingMessage;
 use App\Models\RadarDelivery;
 use App\Models\RadarOutboxItem;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\Html;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\RadarSending;
@@ -54,11 +57,12 @@ it('settles all 45 claims but shows 30 listings and links to the radar', functio
         ->and(RadarOutboxItem::query()->whereNotNull('sent_at')->count())->toBe(45)
         ->and(BotListingMessage::query()->count())->toBe(30);
     $params = $this->bot->calls()[0][1];
-    expect($params['text'])->toContain(BotText::get('digest.more', ['n' => 15]))
+    expect($params['text'])->toContain(BotText::get('digest.header', ['n' => 45]), BotText::get('digest.more', ['n' => 15]))
         ->and($params['reply_markup']['inline_keyboard'][6][0]['web_app']['url'])->toContain('radar='.$this->radar->id);
 });
 
-it('sends even the longest localized digest in one API call under the text limit', function (string $locale): void {
+it('sends large localized slots in bounded digests on successive runs', function (string $locale): void {
+    Queue::fake([SyncChatCommands::class, DeliverRadarItems::class]);
     RadarSending::settings($this->user, ['locale' => $locale, 'currency' => 'UZS', 'quiet_hours' => ['from' => 17, 'to' => 19]]);
     $source = FakeListingSource::bind()->withItems(array_fill_keys(range(100001, 100055), [
         'title' => str_repeat('🏠&', 55),
@@ -75,16 +79,20 @@ it('sends even the longest localized digest in one API call under the text limit
 
     $this->travelTo(RadarSending::at('19:00:00'));
     RadarSending::deliver($this->user);
+    expect($this->bot->methods())->toBe(['sendMessage'])
+        ->and(RadarOutboxItem::query()->whereNotNull('sent_at')->count())->toBe(50);
+
     $this->travel(1)->seconds();
     RadarSending::deliver($this->user);
 
-    expect($this->bot->methods())->toBe(['sendMessage']);
+    expect($this->bot->methods())->toBe(['sendMessage', 'sendMessage']);
     $this->bot->assertNoViolations();
     $params = $this->bot->calls()[0][1];
     $keyboard = $params['reply_markup']['inline_keyboard'];
     expect(Html::length($params['text']))->toBeLessThan(4096)
         ->and(mb_strlen($params['text']))->toBeLessThan(4096)
-        ->and($params['text'])->toContain('soʻm', '&lt;')
+        ->and($params['text'])->toContain('soʻm', '&lt;', BotText::get('digest.header_morning', ['n' => 50], $locale))
+        ->and($this->bot->calls()[1][1]['text'])->toContain(BotText::get('digest.header_morning', ['n' => 5], $locale))
         ->and($keyboard[array_key_last($keyboard)][0]['web_app']['url'])->toBe('https://app.homi.test/')
         ->and(RadarOutboxItem::query()->whereNotNull('sent_at')->count())->toBe(55);
 })->with(['ru', 'uz', 'en']);
@@ -148,6 +156,45 @@ it('sends nothing for an empty slot or one whose listings all went away', functi
     RadarSending::deliver($this->user);
 
     $this->bot->assertNothingSent();
-    expect(RadarOutboxItem::query()->where('fail_reason', 'empty')->count())->toBe(2)
+    expect(RadarOutboxItem::query()->where('fail_reason', 'listing_gone')->count())->toBe(2)
         ->and(RadarDelivery::query()->count())->toBe(0);
+});
+
+it('fails missing and withdrawn items in a mixed digest before a deferred send', function (): void {
+    $source = FakeListingSource::bind()->withItems([100001 => [], 100002 => ['status_text' => 'withdrawn']]);
+    $source->previewsFromItems = true;
+    $ready = RadarSending::plan($this->radar, 100001);
+    $withdrawn = RadarSending::plan($this->radar, 100002);
+    $missing = RadarSending::plan($this->radar, 100003);
+    $this->bot->answer('sendMessage', FakeBotApi::tooManyRequests(3));
+    $this->travelTo(RadarSending::at('19:00:00'));
+
+    RadarSending::deliver($this->user);
+
+    expect($withdrawn->fresh()->fail_reason)->toBe('listing_gone')
+        ->and($missing->fresh()->fail_reason)->toBe('listing_gone')
+        ->and($ready->fresh()->attempts)->toBe(0)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+
+    $this->travel(3)->seconds();
+    RadarSending::deliver($this->user);
+
+    expect($ready->fresh()->sent_at)->not->toBeNull()
+        ->and($withdrawn->fresh()->sent_at)->toBeNull()
+        ->and($missing->fresh()->sent_at)->toBeNull()
+        ->and(RadarDelivery::query()->sole()->listing_number)->toBe(100001)
+        ->and($this->bot->calls()[1][1]['text'])->toContain(BotText::get('digest.header', ['n' => 1]));
+});
+
+it('expires a stale item while delivering its fresh slot mate', function (): void {
+    $stale = RadarSending::plan($this->radar, 100001);
+    $fresh = RadarSending::plan($this->radar, 100002);
+    $stale->update(['matched_at' => RadarSending::at('19:00:00')->subHours(37)->utc()]);
+    $this->travelTo(RadarSending::at('19:00:00'));
+
+    RadarSending::deliver($this->user);
+
+    expect($stale->fresh()->fail_reason)->toBe('expired')
+        ->and($fresh->fresh()->sent_at)->not->toBeNull()
+        ->and(RadarDelivery::query()->sole()->listing_number)->toBe(100002);
 });

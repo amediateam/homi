@@ -6,6 +6,8 @@ use App\Events\Telegram\ChatUnreachable;
 use App\Exceptions\Delivery\SendDeferred;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
 use App\Services\Delivery\TelegramPacer;
+use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
 use App\Telegram\Client\Exceptions\ServerError;
 use App\Telegram\Client\Exceptions\TooManyRequests;
 use App\Telegram\Client\Exceptions\TransportError;
@@ -20,11 +22,11 @@ use Throwable;
 
 /**
  * A notification job that creates a message owns its durable claim. An ambiguous result can be repeated only
- * for an idempotent Bot API method.
+ * for an idempotent Bot API method. The job constructs this middleware from the internal user id in middleware().
  */
 final readonly class PaceTelegramSends
 {
-    public function __construct(private int $userId, private int $chatId) {}
+    public function __construct(private int $userId) {}
 
     /**
      * @template TJob of PacedTelegramJob
@@ -48,7 +50,7 @@ final readonly class PaceTelegramSends
                 throw new LogicException('A paced notification can make one Bot API call.');
             }
 
-            $decision = $pacer->reserve($this->chatId);
+            $decision = $pacer->reserve($this->userId);
 
             if (! $decision->allowed) {
                 throw new SendDeferred($decision->retryIn);
@@ -67,6 +69,10 @@ final readonly class PaceTelegramSends
             }
         } catch (Throwable $failure) {
             if ($accepted) {
+                if ($decision !== null) {
+                    $pacer->succeeded($decision);
+                }
+
                 $queue->fail(new RuntimeException('The paced Telegram call succeeded before the job failed.'));
 
                 return;
@@ -96,8 +102,32 @@ final readonly class PaceTelegramSends
                 }
             }
 
-            if ($failure instanceof TelegramException && $failure->errorCode === 403) {
+            if ($failure instanceof TelegramException && $failure->configurationMissing) {
+                $queue->release(300);
+
+                return;
+            }
+
+            if ($failure instanceof ChatUnreachableException) {
+                if ($decision !== null) {
+                    $pacer->succeeded($decision);
+                }
+
                 ChatUnreachable::dispatch($this->userId);
+
+                return;
+            }
+
+            if ($failure instanceof BadRequest && $decision !== null) {
+                $pacer->succeeded($decision);
+            } elseif ($failure instanceof TelegramException && $failure->errorCode >= 400 && $failure->errorCode < 500) {
+                if ($decision?->probe === null) {
+                    $pacer->recordFailure();
+                } else {
+                    $pacer->succeeded($decision);
+                }
+
+                $queue->release(60);
 
                 return;
             }

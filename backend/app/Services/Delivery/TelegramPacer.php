@@ -27,11 +27,16 @@ final readonly class TelegramPacer
         private RateLimiter $limiter,
     ) {}
 
-    public function reserve(int $chatId): PaceDecision
+    public function blocked(): ?PaceDecision
+    {
+        return $this->blockedAt($this->bot->id(), now()->getTimestampMs());
+    }
+
+    public function reserve(int $userId, bool $followUp = false): PaceDecision
     {
         $botId = $this->bot->id();
         $lock = Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS);
-        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $chatId));
+        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $userId, $followUp));
 
         if (! $decision instanceof PaceDecision) {
             $decision = PaceDecision::defer(1, 'busy');
@@ -44,18 +49,13 @@ final readonly class TelegramPacer
         return $decision;
     }
 
-    /** Admit against a rolling second so the wall-clock boundary cannot double the rate. */
-    private function reserveLocked(int $botId, int $chatId): PaceDecision
+    private function blockedAt(int $botId, int $now): ?PaceDecision
     {
         if ($this->pause->isOn()) {
             return PaceDecision::defer(60, 'paused');
         }
 
-        $now = now()->getTimestampMs();
-        $until = max(
-            (int) Cache::get("tg:pause_until:{$botId}", 0),
-            (int) Cache::get("tg:pause_until:{$botId}:contention", 0),
-        );
+        $until = (int) Cache::get("tg:pause_until:{$botId}", 0);
 
         if ($until > $now) {
             return PaceDecision::defer(self::secondsUntil($until, $now), 'retry_after');
@@ -68,6 +68,20 @@ final readonly class TelegramPacer
             return PaceDecision::defer(self::secondsUntil($until, $now), 'breaker');
         }
 
+        return null;
+    }
+
+    /** Admit against a rolling second so the wall-clock boundary cannot double the rate. */
+    private function reserveLocked(int $botId, int $userId, bool $followUp): PaceDecision
+    {
+        $now = now()->getTimestampMs();
+        $blocked = $this->blockedAt($botId, $now);
+
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        $breaker = $this->breaker($botId);
         $contended = $this->limiter->attempts("tg:breaker:{$botId}:contended");
 
         if ($breaker['openUntil'] === 0 && $contended > 0) {
@@ -81,9 +95,9 @@ final readonly class TelegramPacer
             }
         }
 
-        $chat = "tg:pace:chat:{$botId}:{$chatId}";
+        $user = "tg:pace:user:{$botId}:{$userId}";
 
-        if (Config::integer('telegram.pacing.per_chat_per_second') < 1 || (int) Cache::get($chat, 0) > $now) {
+        if (! $followUp && (int) Cache::get($user, 0) > $now) {
             return PaceDecision::defer(1, 'chat');
         }
 
@@ -111,7 +125,7 @@ final readonly class TelegramPacer
             $this->saveBreaker($botId, $breaker);
         }
 
-        if (! Cache::put($global, [...$recent, $now], 2) || ! Cache::put($chat, $now + self::SECOND_MS, 2)) {
+        if (! Cache::put($global, [...$recent, $now], 2) || ! Cache::put($user, $now + self::SECOND_MS, 2)) {
             return PaceDecision::defer(1, 'busy');
         }
 
@@ -141,11 +155,7 @@ final readonly class TelegramPacer
         $opened = $lock->get(fn (): int => $this->failureLocked($botId, $retryAfter, $decision));
 
         if ($opened === false) {
-            if ($retryAfter !== null) {
-                // A contended lock must not lose a 429 or overwrite another worker's longer pause.
-                Cache::put("tg:pause_until:{$botId}:contention", now()->getTimestampMs() + 3600 * self::SECOND_MS, 3601);
-            }
-
+            $this->extendPause($botId, $retryAfter, now()->getTimestampMs());
             $this->limiter->hit("tg:breaker:{$botId}:contended", self::FAILURE_WINDOW_SECONDS);
         }
 
@@ -157,11 +167,7 @@ final readonly class TelegramPacer
     private function failureLocked(int $botId, ?int $retryAfter, ?PaceDecision $decision): int
     {
         $now = now()->getTimestampMs();
-        $pauseKey = "tg:pause_until:{$botId}";
-
-        if ($retryAfter !== null && $now + $retryAfter * self::SECOND_MS > (int) Cache::get($pauseKey, 0)) {
-            Cache::put($pauseKey, $now + $retryAfter * self::SECOND_MS, $retryAfter + 1);
-        }
+        $this->extendPause($botId, $retryAfter, $now);
 
         $breaker = $this->breaker($botId);
         $probeFailed = $decision?->probe !== null && $breaker['probe'] === $decision->probe;
@@ -182,6 +188,20 @@ final readonly class TelegramPacer
         $this->open($botId, $now);
 
         return $count;
+    }
+
+    private function extendPause(int $botId, ?int $retryAfter, int $now): void
+    {
+        if ($retryAfter === null) {
+            return;
+        }
+
+        $key = "tg:pause_until:{$botId}";
+        $until = $now + $retryAfter * self::SECOND_MS;
+
+        if ($until > (int) Cache::get($key, 0)) {
+            Cache::put($key, $until, $retryAfter + 1);
+        }
     }
 
     private function open(int $botId, int $now): void

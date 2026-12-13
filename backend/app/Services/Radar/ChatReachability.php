@@ -30,7 +30,7 @@ final readonly class ChatReachability
         $this->mark($user, BotChatState::Active, null);
     }
 
-    /** @param  string  $reason  `user_blocked` (a kick) or `send_403` (a refused send) */
+    /** @param  string  $reason  `user_blocked` (a kick) or `send_403` (a refused send); logged with the internal id only */
     public function markBlocked(User $user, string $reason): void
     {
         $this->mark($user, BotChatState::Blocked, $reason);
@@ -50,7 +50,7 @@ final readonly class ChatReachability
             return;
         }
 
-        Log::info('bot.chat.state', ['count' => $changed, 'state' => $state->value, 'reason' => $reason]);
+        Log::info('bot.chat.state', ['user_id' => $user->id, 'state' => $state->value, 'reason' => $reason]);
         ChatReachabilityChanged::dispatch($user->id, $state, $reason);
     }
 }

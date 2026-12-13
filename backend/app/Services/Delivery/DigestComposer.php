@@ -21,13 +21,7 @@ final class DigestComposer
      */
     public function compose(array $items, array $previews, array $radarTitles, string $locale, bool $demo): ?array
     {
-        $rows = array_values(array_filter($items, static function (OutboxItem $item) use ($previews): bool {
-            $number = $item->listing->number;
-
-            $preview = $previews[$number] ?? null;
-
-            return $preview !== null && $preview->number === $number && $preview->statusText === null;
-        }));
+        $rows = array_values(array_filter($items, static fn (OutboxItem $item): bool => self::hasPreview($item, $previews)));
 
         if ($rows === []) {
             return null;
@@ -71,6 +65,15 @@ final class DigestComposer
         return ['text' => $text, 'keyboard' => $keyboard->toArray(), 'listed' => $listed];
     }
 
+    /** @param array<int, ListingSummary> $previews */
+    public static function hasPreview(OutboxItem $item, array $previews): bool
+    {
+        $number = $item->listing->number;
+        $preview = $previews[$number] ?? null;
+
+        return $preview !== null && $preview->number === $number && $preview->statusText === null;
+    }
+
     /**
      * @param  list<OutboxItem>  $rows
      * @param  array<int, ListingSummary>  $previews
@@ -85,7 +88,7 @@ final class DigestComposer
             $groups[$item->radarId ?? ''][] = $item;
         }
 
-        $text = [BotText::get($morning ? 'digest.header_morning' : 'digest.header', ['n' => count($rows)], $locale)];
+        $text = [BotText::get($morning ? 'digest.header_morning' : 'digest.header', ['n' => count($rows) + $hidden], $locale)];
         $index = 1;
 
         if ($demo) {

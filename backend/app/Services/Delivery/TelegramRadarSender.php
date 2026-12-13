@@ -14,15 +14,16 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\BotListingMessage;
 use App\Models\Radar;
 use App\Models\User;
+use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Identity\SettingsService;
 use App\Services\Radar\ChatReachability;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use App\Services\Telegram\Metrics\BotMetrics;
-use App\Telegram\Client\Exceptions\ServerError;
+use App\Telegram\Client\Exceptions\BadRequest;
+use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
 use App\Telegram\Client\Exceptions\TooManyRequests;
-use App\Telegram\Client\Exceptions\TransportError;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramClient;
 use App\Telegram\Client\TelegramException;
@@ -32,6 +33,7 @@ use App\Telegram\Rendering\RadarTitle;
 use App\Telegram\Rendering\StarterListRenderer;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Config;
 use RuntimeException;
 use SensitiveParameter;
@@ -42,12 +44,12 @@ final readonly class TelegramRadarSender implements RadarSender
     public function __construct(
         private TelegramClient $client,
         private TelegramPacer $pacer,
-        private DeliveryPause $pause,
         private ChatReachability $chat,
         private SettingsService $settings,
         private SourceManager $sources,
         private DigestComposer $digests,
         private BotMetrics $metrics,
+        private RadarOutbox $outbox,
     ) {}
 
     public function sendCard(#[SensitiveParameter] User $user, #[SensitiveParameter] OutboxItem $item): SentMessage
@@ -82,9 +84,36 @@ final readonly class TelegramRadarSender implements RadarSender
             $numbers = array_map(static fn (OutboxItem $item): int => $item->listing->number, $items);
             $resolved = $this->sources->listings('source.listings.card', $context);
             $previews = $resolved->source->previews($numbers, $context);
+            $available = [];
+            $gone = [];
+
+            foreach ($items as $item) {
+                if (DigestComposer::hasPreview($item, $previews)) {
+                    $available[] = $item;
+                } else {
+                    $gone[] = $item;
+                }
+            }
+
+            if ($available === []) {
+                throw new SendFailed('listing_gone', true);
+            }
+
+            $failures = 0;
+            foreach ($gone as $item) {
+                if ($item->claimedAt !== null) {
+                    $failures += (int) $this->outbox->markFailed($item, 'listing_gone', true, $item->claimedAt);
+                }
+            }
+
+            if ($failures > 0) {
+                $this->metrics->increment('delivery_failed_total', ['reason' => 'listing_gone'], $failures);
+            }
+
+            $items = $available;
             $radarIds = array_unique(array_map(static fn (OutboxItem $item): ?string => $item->radarId, $items), SORT_REGULAR);
             $titles = count($radarIds) > 1
-                ? RadarTitle::many($recipient->radars()->whereIn('id', array_filter($radarIds))->get()->all(), $locale, noWait: true)
+                ? RadarTitle::many(array_values($recipient->radars()->whereIn('id', array_filter($radarIds))->get()->all()), $locale, noWait: true)
                 : [];
             $digest = $this->digests->compose($items, $previews, $titles, $locale, $resolved->driver === SourceDriver::Stub);
 
@@ -104,7 +133,6 @@ final readonly class TelegramRadarSender implements RadarSender
             $copies = [];
 
             foreach ($digest['listed'] as $item) {
-                $preview = $previews[$item->listing->number];
                 $copies[] = [
                     'user_id' => $recipient->id,
                     'chat_id' => $chatId,
@@ -136,107 +164,149 @@ final readonly class TelegramRadarSender implements RadarSender
      */
     private function send(#[SensitiveParameter] User $user, #[SensitiveParameter] array $items, Closure $send): SentMessage
     {
-        $decision = null;
-        $accepted = false;
+        $attempt = new class
+        {
+            public ?PaceDecision $decision = null;
+
+            public int $calls = 0;
+
+            public ?BadRequest $refusal = null;
+
+            public bool $accepted = false;
+
+            public bool $hasMessageId = false;
+        };
 
         try {
             if ($items === []) {
                 throw new SendFailed('empty', true);
             }
 
-            $recipient = $this->recipient($user->id, $items);
+            $cutoff = CarbonImmutable::now()->subHours(Config::integer('delivery.max_age_hours'));
+
+            if (array_any($items, static fn (OutboxItem $item): bool => $item->matchedAt->lessThan($cutoff))) {
+                throw new SendFailed('expired', true);
+            }
+
+            if (($blocked = $this->pacer->blocked()) !== null) {
+                $this->defer($blocked->retryIn, $blocked->cause ?? 'deferred');
+            }
+
+            $recipient = $this->recipient($user->id);
             $chatId = (int) $recipient->telegram_user_id;
-            $bot = new TelegramBot($this->client->forPacedSend(function () use (&$decision, $items, $recipient, $chatId): void {
-                if ($decision !== null) {
-                    // CardSender can fall back after a definitive photo refusal. This send gets one call.
+            $bot = new TelegramBot($this->client->forPacedSend(function () use ($attempt, $recipient): void {
+                if ($attempt->accepted || $attempt->calls >= 3 || ($attempt->calls > 0 && $attempt->refusal === null)) {
                     throw new SendFailed('bad_request', true);
                 }
 
-                if ($this->recipient($recipient->id, $items)->telegram_user_id !== $recipient->telegram_user_id) {
+                if ($this->recipient($recipient->id)->telegram_user_id !== $recipient->telegram_user_id) {
                     throw new SendFailed('chat_unreachable', true);
                 }
 
-                $decision = $this->pacer->reserve($chatId);
+                $decision = $this->pacer->reserve($recipient->id, followUp: $attempt->calls > 0);
 
                 if (! $decision->allowed) {
                     throw new SendDeferred($decision->retryIn, $decision->cause ?? 'deferred');
                 }
-            }, function () use (&$accepted): void {
-                $accepted = true;
+
+                $attempt->decision = $decision;
+                $attempt->refusal = null;
+                $attempt->calls++;
+            }, static function (mixed $result) use ($attempt): void {
+                $messageId = is_array($result) ? $result['message_id'] ?? null : null;
+                $attempt->accepted = true;
+                $attempt->hasMessageId = is_int($messageId) && $messageId > 0;
+            }, function (BadRequest $failure) use ($attempt): void {
+                $attempt->refusal = $failure;
+
+                if ($attempt->decision !== null) {
+                    $this->pacer->succeeded($attempt->decision);
+                }
             }));
 
             $message = $send($recipient, $chatId, $bot);
+
+            if ($attempt->decision !== null) {
+                $this->pacer->succeeded($attempt->decision);
+            }
+
             $this->metrics->gauge('delivery_release_lag_seconds', max(0, CarbonImmutable::now()->getTimestamp() - $items[0]->releaseAt->getTimestamp()));
 
             return $message;
         } catch (Throwable $failure) {
-            if ($accepted) {
+            if ($attempt->accepted) {
+                if ($attempt->hasMessageId && $attempt->decision !== null) {
+                    $this->pacer->succeeded($attempt->decision);
+                } else {
+                    $this->pacer->recordFailure(decision: $attempt->decision);
+                }
+
+                if ($failure instanceof QueryException) {
+                    throw $failure;
+                }
+
                 throw self::unknown();
             }
 
-            $this->fail($user, $failure, $decision);
-        } finally {
-            if (isset($message) && $decision !== null) {
-                $this->pacer->succeeded($decision);
+            if ($failure instanceof BadRequest && $failure === $attempt->refusal) {
+                throw new SendFailed('bad_request', true);
             }
+
+            $this->fail($user, $failure, $attempt->refusal === null ? $attempt->decision : null);
         }
     }
 
     private function fail(#[SensitiveParameter] User $user, #[SensitiveParameter] Throwable $failure, ?PaceDecision $decision): never
     {
+        if ($failure instanceof SendFailed) {
+            if ($failure->reason === 'chat_unreachable' && $decision !== null) {
+                $this->pacer->succeeded($decision);
+            }
+
+            throw $failure;
+        }
+
+        if ($decision === null) {
+            match (true) {
+                $failure instanceof TelegramException && $failure->configurationMissing => $this->defer(300, 'not_configured'),
+                $failure instanceof LegacyBusy => $this->defer(10 + random_int(0, 5), 'source_busy'),
+                $failure instanceof SourceUnavailable, $failure instanceof DailyLimitReached => throw new SendFailed('source_unavailable', false),
+                default => throw new SendFailed('internal', false),
+            };
+        }
+
         if ($failure instanceof TooManyRequests) {
             $this->pacer->recordFailure($failure->retryAfter(), $decision);
-            throw new SendDeferred($failure->retryAfter(), 'retry_after');
+            $this->defer($failure->retryAfter(), 'retry_after');
         }
 
-        if ($failure instanceof ServerError || $failure instanceof TransportError) {
-            $this->pacer->recordFailure(decision: $decision);
-            throw self::unknown();
-        }
-
-        if ($failure instanceof TelegramException && $failure->errorCode === 403) {
+        if ($failure instanceof ChatUnreachableException) {
+            $this->pacer->succeeded($decision);
             ChatUnreachable::dispatch($user->id);
 
             throw new SendFailed('chat_unreachable', true);
         }
 
-        if ($failure instanceof TelegramException && $failure->errorCode === 400) {
-            throw new SendFailed('bad_request', true);
+        if ($failure instanceof TelegramException && $failure->errorCode >= 400 && $failure->errorCode < 500) {
+            $decision->probe === null ? $this->pacer->recordFailure() : $this->pacer->succeeded($decision);
+
+            $this->defer(60, 'telegram_refused');
         }
 
-        if ($failure instanceof LegacyBusy) {
-            $this->metrics->increment('telegram_send_deferred_total', ['cause' => 'source_busy']);
-
-            throw new SendDeferred(1, 'source_busy');
-        }
-
-        if ($failure instanceof SourceUnavailable || $failure instanceof DailyLimitReached) {
-            throw new SendFailed('source_unavailable', false);
-        }
-
-        if ($failure instanceof SendFailed) {
-            throw $failure;
-        }
+        $this->pacer->recordFailure(decision: $decision);
 
         throw self::unknown();
     }
 
-    /** @param list<OutboxItem> $items */
-    private function recipient(int $userId, array $items): User
+    private function defer(int $seconds, string $cause): never
     {
-        $now = CarbonImmutable::now();
-        $cutoff = $now->subHours(Config::integer('delivery.max_age_hours'));
+        $this->metrics->increment('telegram_send_deferred_total', ['cause' => $cause]);
 
-        if (array_any($items, static fn (OutboxItem $item): bool => $item->matchedAt->lessThan($cutoff))) {
-            throw new SendFailed('expired', true);
-        }
+        throw new SendDeferred($seconds, $cause);
+    }
 
-        if ($this->pause->isOn()) {
-            $this->metrics->increment('telegram_send_deferred_total', ['cause' => 'paused']);
-
-            throw new SendDeferred(60, 'paused');
-        }
-
+    private function recipient(int $userId): User
+    {
         if (! Config::boolean('radar.matching_enabled')) {
             throw new SendDeferred(60, 'matching_off');
         }
@@ -247,13 +317,12 @@ final readonly class TelegramRadarSender implements RadarSender
             throw new SendFailed('chat_unreachable', true);
         }
 
+        $now = CarbonImmutable::now();
         $quiet = $this->settings->get($user)->quietHours;
         $end = $quiet->contains($now) ? $quiet->endAfter($now) : null;
 
         if ($end !== null) {
-            $this->metrics->increment('telegram_send_deferred_total', ['cause' => 'quiet_hours']);
-
-            throw new SendDeferred((int) ceil($now->diffInSeconds($end)), 'quiet_hours');
+            $this->defer((int) ceil($now->diffInSeconds($end)), 'quiet_hours');
         }
 
         return $user;

@@ -19,8 +19,10 @@ $maxConnections = is_string($maxConnections)
     ? filter_var($maxConnections, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]])
     : false;
 $maxConnections = is_int($maxConnections) ? $maxConnections : 40;
-$globalSendRate = filter_var(env('TELEGRAM_SEND_RATE_GLOBAL', 25), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-$perChatSendRate = filter_var(env('TELEGRAM_SEND_RATE_PER_CHAT', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+$globalSendRate = env('TELEGRAM_SEND_RATE_GLOBAL');
+$globalSendRate = is_string($globalSendRate) && preg_match('/^[+-]?\d+$/D', trim($globalSendRate)) === 1
+    ? max(1, min(28, (int) $globalSendRate))
+    : 25;
 
 return [
 
@@ -95,12 +97,15 @@ return [
     ],
 
     'pacing' => [
-        'global_per_second' => $globalSendRate === false ? 25 : $globalSendRate,
-        'per_chat_per_second' => $perChatSendRate === 0 ? 0 : 1,
+        'global_per_second' => $globalSendRate,
+        // The private-chat limit is one message per rolling second. Ignore other requested rates.
+        'per_chat_per_second' => filter_var(env('TELEGRAM_SEND_RATE_PER_CHAT'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1]]) ?: 1,
         'breaker_threshold' => 20,
         'breaker_open_seconds' => 60,
         'max_release_seconds' => 60,
     ],
+
+    'broadcast_enabled' => filter_var(env('TELEGRAM_BROADCAST_ENABLED', false), FILTER_VALIDATE_BOOL),
 
     'queue' => 'telegram',
 

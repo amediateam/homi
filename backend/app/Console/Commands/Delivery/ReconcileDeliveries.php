@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 
 #[Signature('delivery:reconcile')]
@@ -17,10 +18,12 @@ final class ReconcileDeliveries extends Command
 {
     public function handle(BotMetrics $metrics): int
     {
+        $now = CarbonImmutable::now()->utc();
         $count = RadarDelivery::query()
             ->whereIn('origin', [DeliveryOrigin::Instant->value, DeliveryOrigin::Digest->value])
             ->whereNull('message_id')
-            ->where('delivered_at', '<', CarbonImmutable::now()->subMinutes(10))
+            ->where('delivered_at', '>=', $now->subDays(Config::integer('delivery.outbox_retention_days')))
+            ->where('delivered_at', '<', $now->subMinutes(10))
             ->count();
 
         $metrics->gauge('delivery_unlogged_claims', $count);

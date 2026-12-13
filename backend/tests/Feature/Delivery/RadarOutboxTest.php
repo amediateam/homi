@@ -608,6 +608,9 @@ it('never counts a card read that contention or an outage refused, however often
     expect($row->fresh()?->author_checks)->toBe(0)
         ->and($row->fresh()?->failed_at)->toBeNull()
         ->and($source->callsOf('details'))->toHaveCount(15);
+    foreach ($source->callsOf('details') as [, , $context]) {
+        expect($context->noWait)->toBeTrue();
+    }
 })->with([
     'the limiter full' => [fn (): Throwable => new LegacyBusy],
     'source unavailable' => [fn (): Throwable => new SourceUnavailable],
@@ -636,7 +639,10 @@ it('counts a card read refused for a reason of its own and fails the item as aut
     if ($logged === 0) {
         Log::shouldNotHaveReceived('error');
     } else {
-        Log::shouldHaveReceived('error')->times($logged)->withArgs(fn (string $message, array $context): bool => array_keys($context) === ['count', 'reason', 'exception'] && $context['count'] === 1 && $context['reason'] === 'author_read');
+        Log::shouldHaveReceived('error')->times($logged)->with(
+            'A card read of the radar author check failed; the item waits.',
+            ['user' => $this->user->id, 'listing' => $row->listing_number, 'exception' => LogicException::class],
+        );
     }
 })->with([
     'a contract error, which the legacy client logs' => [fn (): Throwable => LegacyContractError::key('/ads/{id}', 'author'), 0],
