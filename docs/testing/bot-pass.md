@@ -48,7 +48,7 @@ required client across `ru`, `uz` and `en` (switching language in the bot or cli
 | ----- | --------------- | ---------------- | ------- |
 | Profile | Name, description, picture, bio, menu button, command menu in three languages, Main Mini App, privacy link, inline mode off, groups off, avatar | [`WP-58`](../migration/wave-1/WP-58-bot-profile-tests.md#acceptance-checklist) & [`telegram-webhook.md#bot-profile`](../infrastructure/telegram-webhook.md#bot-profile) | iOS, Android, Desktop, Web |
 | Start and commands | `/start`, payloads, hand-off, language switch and per-chat command menu sync, `/app`, `/help`, `/ping`, unknown input | [`WP-52`](../migration/wave-1/WP-52-bot-start-commands.md#acceptance-checklist) | iOS, Android, Desktop, Web (payloads on one) |
-| Cards and `/fav` | Cards, card buttons, `📞 Показать номер` (on production, only on a native listing owned by a test owner account), `/fav` | [`WP-53`](../migration/wave-1/WP-53-bot-cards.md#acceptance-checklist) | iOS, Android, Desktop, Web (photo cards and `web_app` buttons differ per client) |
+| Cards and `/fav` | Cards, card buttons, `📞 Показать номер`, `/fav`. On production, every button that writes (`📞 Показать номер`, «Уже сдано», «Это риелтор», the hide rules) runs only on a native listing owned by a test owner account | [`WP-53`](../migration/wave-1/WP-53-bot-cards.md#acceptance-checklist) | iOS, Android, Desktop, Web (photo cards and `web_app` buttons differ per client) |
 | Radar wizard | Wizard, three deal branches, review, save, starter list, first-radar tip | [`WP-54`](../migration/wave-1/WP-54-bot-radar-wizard.md#acceptance-checklist) | iOS and Android in full; Desktop and Web: one branch |
 | Free text, voice and `/subs` | Free text, voice, `/subs`, radar card, found poll, edit | [`WP-55`](../migration/wave-1/WP-55-bot-radar-screens.md#acceptance-checklist) | iOS, Android, Desktop, Web (voice on a phone) |
 | Settings, owner and privacy | `/settings`, `/owner`, `/privacy`, data deletion | [`WP-56`](../migration/wave-1/WP-56-bot-settings-owner-privacy.md#acceptance-checklist) | iOS, Android, Desktop, Web (contact share on a phone; Desktop and Web cannot share a contact the same way) |
@@ -61,21 +61,25 @@ required client across `ru`, `uz` and `en` (switching language in the bot or cli
 1. **Order:** staging first, then production on the same deployed commit. The developer who holds the relay runs the
    pass with their own test accounts after the production track deployed and synced the profile.
 2. **Production safety rules (V17, V18):**
-   - On production, run the `📞 Показать номер` line **only on a native listing owned by a test owner account** — never
-     disclose a third-party phone number on production.
+   - On production, run every card button that writes — `📞 Показать номер`, «Уже сдано», «Это риелтор» and the hide
+     rules — **only on a native listing owned by a test owner account**. Never disclose a third-party phone number,
+     and never mark or vote on a third party's listing on production. With no such listing, mark those lines
+     `n/a — skipped on production` and say so in the production sign-off.
    - On production, run the data-deletion line (`/privacy` → delete my data) only with a throw-away account.
    - **Broadcasts are staging only, and sent only to test accounts.** Do not send a service-news broadcast on
      production (mark the broadcast line `n/a — skipped on production` in notes).
 3. **Screenshots and retention (V17):**
-   - Redact every phone number and name from every screenshot before upload.
-   - Store screenshots in the run's private folder of the team drive and delete them **90 days after the reviewer's
-     sign-off**.
+   - Before upload, redact from every screenshot each phone number, name, Telegram ID, username and token, and every
+     listing photo that shows a person or a document.
+   - Store screenshots only in the run's private folder of the team drive. The reviewer deletes them **90 days after
+     their sign-off**.
 4. **Action-log verification (staging):** after the staging pass, inspect a sample of `user_action_log` rows for the
    pass accounts and confirm that all bot event groups (`bot_started`, `bot_command`, `bot_callback`, `bot_radar_*`,
    `bot_card_opened`, `bot_card_action`, `bot_alert_*`, `bot_language_switched`, `bot_owner_*`, `bot_found_answered`,
    `bot_text_parsed`, `bot_request_answered`, plus `contact_disclosed` for shown numbers) appear with no user text,
    phone, name or Telegram ID in any property.
-5. **Failures:** log an issue with the screenshot for every failed line. Fix it in the owning package (a small PR with
+5. **Failures:** log an issue for every failed line. The issue links to the screenshot in the drive folder and never
+   attaches the image. Fix it in the owning package (a small PR with
    its transcript) and re-run that block. WP-58 is not `DONE` with an open failed line unless the reviewer accepts it
    in writing as a visual difference (DEC-46).
 6. **Sign-off:** tick and sign the acceptance checklists of WP-52 … WP-58 (and WP-88, WP-89 for the cabinet blocks)

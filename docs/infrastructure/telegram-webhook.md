@@ -518,7 +518,8 @@ Telegram. Set `TELEGRAM_SUPPORT_USERNAME` before the first comparison or sync ou
 
 The production track runs `diff`, then `sync --approved --by=<operator>`, then `diff` on staging and again
 on production. Every environment outside `local` and `testing` requires `--approved`, `--by` and
-`TELEGRAM_PROFILE_SYNC_ALLOWED=true` for sync. On local and testing runs, the command refuses a bot whose
+`TELEGRAM_PROFILE_SYNC_ALLOWED=true` for sync. The switch is set to `true` in the environment's vault for the run only
+and back to `false` right after, and both vault changes are recorded. On local and testing runs, the command refuses a bot whose
 username appears in `telegram.profile_protected_usernames`. The production track supplies those usernames.
 The `telegram.profile.synced` log records the operator, environment, bot username, applied setting names
 and whether the sync stopped partway.

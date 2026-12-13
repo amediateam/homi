@@ -7,7 +7,7 @@
 | Depends on | WP-52 … WP-57, WP-88, WP-89 (*added by the owner-cabinet plan*) |
 | Size | about 2 200 changed lines, M; half of it is transcripts and fixtures |
 | Behaviour reference | `04` §1 (identity table), §2 (rows BOT-001 … BOT-008), §4.2 (TXT-BOT-001 … TXT-BOT-005), §8 (BR-BOT-085, BR-BOT-086, BR-BOT-090); `11b` §2.1 (exit criteria of the bot milestone), §6.3; `25` §9 (rows "Bot" and "In Telegram"); task files KV-TG-056, KV-TG-061, KV-QA-009, KV-QA-003, KV-QA-022; the catalogue rule of WP-47 |
-| Needs from the production track | (1) Set `TELEGRAM_SUPPORT_USERNAME` before the first run on staging and production (U8). After deploy, on staging and then production, set `TELEGRAM_PROFILE_SYNC_ALLOWED=true` for the run. Run `php artisan telegram:profile diff`, then `php artisan telegram:profile sync --approved --by=<operator>`, then `diff` again (must exit 0). (2) In @BotFather, set the avatar, description picture, Main Mini App address (`https://app.staging.homi.uz/`, `https://app.homi.uz/`) and privacy policy address (the landing privacy page of WP-61). The two image files come from the product owner through the development track. (3) The developer who runs the pass needs the staging bot and the production bot to be reachable from four Telegram clients with their own accounts. (4) Proposed alerts (V20): an alert on `bot_callback` `outcome=stale` per user per hour above a threshold; a check for `contact_disclosed` rows that have no `Given` request for that seeker. |
+| Needs from the production track | (1) Set `TELEGRAM_SUPPORT_USERNAME` before the first run on staging and production (U8). After deploy, on staging and then production, set `TELEGRAM_PROFILE_SYNC_ALLOWED=true` in that environment's vault for the run only, and set it back to `false` right after (record both vault changes; V18). Run `php artisan telegram:profile diff`, then `php artisan telegram:profile sync --approved --by=<operator>`, then `diff` again (must exit 0). (2) In @BotFather, set the avatar, description picture, Main Mini App address (`https://app.staging.homi.uz/`, `https://app.homi.uz/`) and privacy policy address (the landing privacy page of WP-61). The two image files come from the product owner through the development track. (3) The developer who runs the pass needs the staging bot and the production bot to be reachable from four Telegram clients with their own accounts. (4) Proposed alerts (V20): an alert on `bot_callback` `outcome=stale` per user per hour above a threshold; a check for `contact_disclosed` rows that have no `Given` request for that seeker. |
 
 ## Goal
 
@@ -983,8 +983,8 @@ these in `47bd33bb`:
 **Production track**
 - Nothing at deploy: no migration, no queue, no cron.
 - Before the first `sync` on an environment: set `TELEGRAM_SUPPORT_USERNAME`. Then run `telegram:profile diff`,
-  `TELEGRAM_PROFILE_SYNC_ALLOWED=true` for the run, `telegram:profile sync --approved --by=<who>`, and `diff` again,
-  which must exit 0.
+  `TELEGRAM_PROFILE_SYNC_ALLOWED=true` in the vault, `telegram:profile sync --approved --by=<who>`, set the switch back
+  to `false` (record both vault changes), and `diff` again, which must exit 0.
 - The BotFather lines in `docs/infrastructure/telegram-webhook.md`, section "Bot profile".
 - An alert on `bot_events_write_failed_total`.
 
