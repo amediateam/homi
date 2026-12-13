@@ -144,6 +144,7 @@ it('keeps an id that a new erasure of the subject added while the job asked', fu
 });
 
 it('marks the row failed once when the worker gives up', function (): void {
+    $this->freezeSecond();
     $critical = criticalLines();
     $row = pendingErasure();
     $job = new RequestPostHogPersonDeletion($row->subject_hash);
