@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1–8) in its branch, decisions N1–N16 |
+| Status | IN PROGRESS: part A (steps 1–8) in its PR; part B next. Production track: approve `bot_notices` at deploy |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
@@ -728,6 +728,102 @@ approval; the checks are about behaviour, not about parity with legacy.
       is recorded in the PR.
 - [ ] Production: the switch-on is recorded only after the gates are closed, by the production track, with the
       product owner's go; the checks above are repeated there with real accounts the product owner names.
+
+## As built (part A, 2026-12-13)
+
+### How it was built
+
+1. **Research.** A Codex research run (8.5 minutes) compared this specification with the code as built. The lead
+   then wrote decisions N1–N16.
+2. **Build.** Codex built steps 1–7 in 29 minutes.
+3. **Reviews.** Two Claude agents reviewed the build:
+   - security review: no High finding; two Medium findings (the seeker's texts left in the owner's chat after
+     retention and after erasure) and six Low findings;
+   - spec review: one High finding (a `401` failed every notice for good), three Medium findings and test gaps.
+4. **Decisions.** From both reviews the lead wrote decisions P1–P16.
+5. **Fix round.** Codex built the fix round in 24 minutes.
+6. **Lead's work.**
+   - Merged `main` with WP-57 part B (#219).
+   - Ran the gate and the mutations.
+   - Added one test: another user's press on a seeker's «📞 Показать номер» discloses nothing.
+
+### Checks on the final tree
+
+- `php artisan test --compact`: 9 433 tests; 9 284 passed, 149 skipped, 0 failed.
+- PostgreSQL (`--testsuite=Pgsql --fail-on-skipped`): 116 of 116, including `Notices/NoticeClaimTest`.
+- PHPStan: 0 errors. `pint --test` and `npm run check`: passed.
+- `openapi:check`: exit 0. The API contract is unchanged.
+
+### Mutations
+
+The lead ran 16 mutations; 15 are caught.
+
+| # | Mutation | Caught by |
+| - | -------- | --------- |
+| 1 | A `401` is recorded as `failed` | `SendBotNoticeTest` |
+| 2 | A `5xx` drops the claim, so the notice would be sent again | `SendBotNoticeTest` (error) |
+| 3 | A stale claim never becomes `unknown` | `SendBotNoticeTest` (2) |
+| 4 | An answer without a `message_id` counts as sent | `SendBotNoticeTest` |
+| 5 | Quiet hours are ignored | `SendBotNoticeTest` |
+| 6 | The burst has no limit | `RequestBurstTest` (2) |
+| 7 | `request_more` counts answered requests too | `RequestBurstTest` |
+| 8 | The seeker's line breaks are kept | `NoticeRendererTest` |
+| 9 | Erasure deletes the tombstone instead of keeping it | `NoticeErasureTest` and others (4) |
+| 10 | Retention prunes the owner's copies by age | `NoticeErasureTest` (error) |
+| 11 | There is no cap of three `request_given` messages | `RequestGivenContactTest` |
+| 12 | A give in the same second is not refreshed | `RequestGivenContactTest`, `NoticeLeakTest` (5) |
+| 13 | A press does not promote an `unknown` row | `RequestAnswerCallbackTest` (2) |
+| 14 | An undone request still discloses | `RequestGivenContactTest` |
+| 15 | `finish()` runs outside `PersonalWrites` | 31 tests |
+| 16 | `CardCallback` does not bind the request to the presser | not caught: an equivalent mutant |
+
+Mutant 16 changes nothing a user can see. The card's `hasPhone` is computed for each viewer, and
+`NativeContact::forCaller()` checks the presser's own request, so a stranger is refused at both. The added test
+pins down that behaviour.
+
+### The migration
+
+One additive migration, `2026_12_13_120000_create_bot_notices_table`. The production track approves it at deploy.
+
+### Code of earlier packages changed
+
+- WP-53: `CardCallback` and `ShowContact`. A `ct` button may carry a request id, and it then only discloses (P10).
+- WP-85: `PruneRequestTexts` dispatches the edit of P5. `ContactRequestEraser` runs `SeekerNoticeEraser` (P16).
+  `RequestAnswers` is unchanged.
+- WP-86: `NativeListingSource::noticeSummary`.
+- Shared files: `PersonalWrites::TABLES`, `TelescopeServiceProvider`, `MetricLabels`, `TelegramServiceProvider`,
+  and `routes/console.php`, which gains `BotNotice` in `model:prune` and `notices:sweep-erasing`.
+
+### Tests of earlier packages changed
+
+- `TranscriptTest`: its list of transcripts.
+- `ErasureServiceTest` and `RequestErasureTest`: their receipts gain `bot_notices` (P4).
+- `txt-keys.json` and `translation-status.json`: the new texts.
+- `tests/Support/Bot/Conversation.php`:
+  - new helpers for notice scenes;
+  - `expectEdit` takes a nullable text in its signature but still asserts it is not null (P14).
+
+### Recorded, not fixed
+
+- **P11.** A number the seeker got before an undo stays in his chat.
+- **`unknown` rows.** They have no `message_id`, so they cannot be redacted.
+- **Similar listings.** They come from the feed at send time. A listing hidden after that can still appear in a sent
+  refusal.
+
+### Waiting
+
+1. **Production track.**
+   - Approve the migration and deploy with the cabinet off.
+   - The scheduler gains `notices:sweep-erasing`, daily at 05:20 Tashkent time.
+   - Nothing is sent until requests exist, and they exist only for native listings.
+2. **Product owner.** Approve the texts `requests.*` in ru, uz and en; all are drafts.
+3. **Part B** of this package, decided before its build:
+   - the native cards;
+   - the native withdrawal bridge with the takedown mark;
+   - the moderators' notices and `mo`;
+   - `notices:test-moderators`;
+   - WP-56's queued `pv:dly` erasure;
+   - the switch-on.
 
 ## Handoff
 
