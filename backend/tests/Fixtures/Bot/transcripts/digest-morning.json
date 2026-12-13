@@ -1,8 +1,8 @@
 {
     "name": "digest-morning",
     "covers": {
-        "handlers": ["BOT-083"],
-        "buttons": [],
+        "handlers": ["BOT-082", "BOT-083"],
+        "buttons": ["BTN-031"],
         "texts": ["TXT-BOT-087"]
     },
     "oracle": "spec",

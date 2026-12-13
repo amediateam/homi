@@ -1,7 +1,7 @@
 {
     "name": "help",
     "covers": {
-        "handlers": ["BOT-019", "BOT-011"],
+        "handlers": ["BOT-011", "BOT-019"],
         "buttons": ["BTN-034"],
         "texts": ["TXT-BOT-082"]
     },

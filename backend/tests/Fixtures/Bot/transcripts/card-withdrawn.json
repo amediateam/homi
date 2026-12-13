@@ -1,9 +1,9 @@
 {
     "name": "card-withdrawn",
     "covers": {
-        "handlers": ["BOT-062"],
+        "handlers": ["BOT-059", "BOT-062", "BOT-081"],
         "buttons": [],
-        "texts": ["TXT-BOT-047"]
+        "texts": ["TXT-BOT-044", "TXT-BOT-047", "TXT-BOT-086"]
     },
     "oracle": "spec",
     "user": "A",

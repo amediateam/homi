@@ -1,9 +1,9 @@
 {
     "name": "owner-phone-closed",
     "covers": {
-        "handlers": ["BOT-086"],
-        "buttons": ["BTN-005"],
-        "texts": []
+        "handlers": ["BOT-010", "BOT-086"],
+        "buttons": ["BTN-001", "BTN-002", "BTN-003", "BTN-005"],
+        "texts": ["TXT-BOT-006", "TXT-BOT-007"]
     },
     "oracle": "spec",
     "user": "A",

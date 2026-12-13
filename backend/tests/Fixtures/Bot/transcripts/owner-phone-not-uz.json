@@ -2,7 +2,7 @@
     "name": "owner-phone-not-uz",
     "covers": {
         "handlers": ["BOT-086"],
-        "buttons": ["BTN-073", "BTN-074"],
+        "buttons": [],
         "texts": []
     },
     "oracle": "spec",

@@ -1,9 +1,9 @@
 {
     "name": "owner-new",
     "covers": {
-        "handlers": ["BOT-012"],
-        "buttons": [],
-        "texts": []
+        "handlers": ["BOT-010"],
+        "buttons": ["BTN-001", "BTN-002", "BTN-003"],
+        "texts": ["TXT-BOT-006", "TXT-BOT-007"]
     },
     "oracle": "spec",
     "user": "A",

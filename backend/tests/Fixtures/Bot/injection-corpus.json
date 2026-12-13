@@ -1,0 +1,7 @@
+{
+    "bold tag": "<b>bold</b>",
+    "ampersand": "a&b",
+    "closing quote tag": "a</blockquote>b",
+    "unclosed tag": "a<i>b",
+    "Telegram link": "<a href=\"tg://x\">x</a>"
+}

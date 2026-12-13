@@ -2,7 +2,7 @@
     "name": "card-phone",
     "covers": {
         "handlers": ["BOT-059"],
-        "buttons": ["BTN-035", "BTN-036", "BTN-037", "BTN-038"],
+        "buttons": ["BTN-035", "BTN-036", "BTN-037", "BTN-038", "BTN-039", "BTN-041", "BTN-042", "BTN-044"],
         "texts": ["TXT-BOT-044"]
     },
     "oracle": "spec",

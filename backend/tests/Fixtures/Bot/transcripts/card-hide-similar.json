@@ -1,9 +1,21 @@
 {
     "name": "card-hide-similar",
     "covers": {
-        "handlers": ["BOT-061"],
-        "buttons": ["BTN-044", "BTN-045", "BTN-046", "BTN-048"],
-        "texts": ["TXT-BOT-051", "TXT-BOT-052"]
+        "handlers": ["BOT-059", "BOT-061"],
+        "buttons": [
+            "BTN-035",
+            "BTN-036",
+            "BTN-037",
+            "BTN-038",
+            "BTN-039",
+            "BTN-041",
+            "BTN-042",
+            "BTN-044",
+            "BTN-045",
+            "BTN-046",
+            "BTN-048"
+        ],
+        "texts": ["TXT-BOT-044", "TXT-BOT-051", "TXT-BOT-052", "TXT-BOT-059"]
     },
     "oracle": "spec",
     "user": "A",

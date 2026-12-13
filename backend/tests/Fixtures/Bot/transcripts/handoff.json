@@ -1,9 +1,9 @@
 {
     "name": "handoff",
     "covers": {
-        "handlers": ["BOT-031"],
-        "buttons": ["BTN-004"],
-        "texts": ["TXT-BOT-008"]
+        "handlers": ["BOT-010", "BOT-012", "BOT-031"],
+        "buttons": ["BTN-001", "BTN-002", "BTN-003", "BTN-004"],
+        "texts": ["TXT-BOT-006", "TXT-BOT-007", "TXT-BOT-008"]
     },
     "oracle": "audit",
     "user": "A",
