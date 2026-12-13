@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS: part A (steps 1–8) in its branch, decisions N1–N16 |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
@@ -100,6 +100,118 @@ Out:
   message inside the recipient's quiet hours is sent silently, not held; «Снять» asks for a confirmation; each id of
   `OWNER_MODERATOR_IDS` confirms a test message before the switch-on; a `paused` listing leaves its sent cards
   untouched; on erasure the sent messages lose the erased content; the seeker's name is shown as «Имя в Telegram: …».
+
+## Part A decided by the lead (2026-12-13)
+
+This specification was written before the packages it reads were built. A Codex research run compared it with
+the code (WP-52, WP-53, WP-56, WP-57 parts A and B, WP-84, WP-85, WP-86, WP-88). The decisions below bind part A and
+override the Design where they differ. Part B is decided before its own build.
+
+- **N1. The names as built.** Step 1 records these in Handoff:
+  - Requests (WP-85):
+    - events `ContactRequested(requestId)`, `RequestAnswered(requestId, OwnerRequestAction)`,
+      `RequestDeclined(requestId, ?reason)`, `RequestsCancelledByRent(?listingId, requestIds)` and
+      `RequestExpired(requestId)`, all dispatched after commit; their payloads carry ids only;
+    - the service `RequestAnswers::answer(User $owner, string $requestId, OwnerRequestAction $action)` and its
+      exception `RequestAnswerClosed`;
+    - the flags `can_undo`, `can_reason` and `can_late` of `OwnerRequestList`;
+    - the reasons are the model's constants `found`, `agent` and `late`; there is no reasons enum.
+  - Bot plumbing:
+    - the callback codec `CallbackCodec` (`k1:<action>[:<arg>]…`), registered through `HandlerRegistry::callback()`;
+      `rq` and `mo` are reserved for this package in `docs/infrastructure/telegram-webhook.md`;
+    - quiet hours: `SettingsService::get($user)->quietHours` (`QuietWindow::contains()`);
+    - `ChatReachability::canWrite()`, `MarkChatBlocked`, and the pacer `PaceTelegramSends` with the contract
+      `PacedTelegramJob` (WP-57).
+  - The cabinet's middleware is `EnsureOwnerCabinetEnabled` (not `EnsureOwnerEnabled`).
+- **N2. Every notice goes to a HOMI user.** WP-57's pacer reserves by the internal user id and keeps chat ids out of
+  job payloads, so:
+  - `bot_notices.user_id` is required (a foreign key to `users`, cascade on delete);
+  - the unique key is (`kind`, `subject`, `occasion`, `user_id`);
+  - `chat_id` and `message_id` are written at send as the edit target;
+  - a job carries the kind, the subject, the occasion and the user id, never a chat id.
+
+  Part B resolves each id of `owner.moderator_ids` to the HOMI user with that Telegram id and a writable chat before
+  dispatching. An id without one gets no notice and a warning that carries only a count.
+- **N3. At most once, as in WP-57 A1.** `SendBotNotice` implements `PacedTelegramJob`, runs behind
+  `PaceTelegramSends` and makes one creation call per job. The statuses are `claimed`, `sent`, `failed` and
+  `unknown`; `SendBroadcastMessage` is the sample.
+  - **Claim.** The job inserts the row as `claimed` with `claimed_at`. A `sent`, `failed` or `unknown` row is final.
+    A `claimed` row younger than five minutes releases the job; an older one becomes `unknown`.
+  - **The claim is deleted only when nothing was sent:** a pacer deferral, `DeliveryPause`, a `429`, a missing
+    configuration, or a failure before the call. Then the retry can claim again.
+  - **Outcomes:**
+    - `403` → `failed` with `blocked`; the existing `ChatUnreachable` path marks the chat.
+    - Any other `BadRequest` → `failed` with its reason.
+    - A `5xx`, a transport error or an answer without a `message_id` → `unknown`. It is counted as
+      `notice_unknown_total` and never sent again.
+    - Success → `sent` with `chat_id`, `message_id` and `sent_at`.
+  - **Edit jobs.** `EditBotNotice` and `EraseBotNotice` are repeatable edits (`repeatableEdit` of the middleware).
+- **N4. Occasions.** `occasion` is a string of 16, so part B's per-hold and per-publication occasions fit.
+  - `request_given`: the request's `answered_at` as Unix seconds. A give after an undo has a new `answered_at`, so
+    it is a new occasion and a new message. The earlier message stays `requests.seeker.given_undone` (Design).
+  - `request_more`: the Tashkent clock hour `YYYYMMDDHH`.
+  - Every other kind of part A: empty.
+- **N5. The owner's message follows every change of the request, not only answers.** `EditBotNotice` re-renders
+  `request_new` on:
+  - `RequestAnswered`, whichever action and whether it came from the bot or the Mini App;
+  - `RequestExpired`;
+  - `RequestsCancelledByRent`.
+
+  It always renders from the request's current state, never from the event, so a late edit cannot overwrite a newer
+  answer. An undo on a rented flat raises both the cancellation and the answer. The ledger keys give the seeker one
+  message per transition.
+- **N6. The soft refusal.** A **queued** listener of `RequestDeclined` handles it. WP-85's `FinalizeDecline` has
+  already waited out the undo window and claimed `refusal_sent_at`, so no second delay is added. A `late` mark after a
+  give sends the seeker nothing (WP-85).
+- **N7. Similar listings: a small service of this package.** WP-86 has none.
+  - `App\Services\Notices\SimilarListings` reads `SourceManager::listings('source.listings.feed', …)` in the
+    seeker's context (user, locale, currency) and applies `ListingOverlay::feed()`, as `StarterSelector` does.
+  - The query is the Design's. The declined number is left out explicitly as well as by the overlay; the result is
+    capped at `notices.similar_count`.
+  - `SourceUnavailable`, or any other source failure, gives the `…_none` text.
+- **N8. «📞 Показать номер» works from the notice.**
+  - The button is `cd:<base36 number>:ct`, encoded with the helper `CardCallback` uses. The press goes to WP-53's
+    `ShowContact`, which checks the presser's `given` state through `NativeContact`.
+  - If `ShowContact` needs a card copy of the presser, the builder makes the `request_given` notice count as one
+    without changing what it discloses. The test `RequestGivenContactTest` covers both a given and an undone request.
+  - The phone reply is logged as WP-57 G1's `phone` copy, with no digits.
+- **N9. Erasure.**
+  - `bot_notices` is deleted by `user_id`.
+  - Before WP-85's `contact_requests` entry, `SeekerNoticeEraser` collects the sent `request_new` notices about the
+    seeker's requests and dispatches `EraseBotNotice` after commit. These notices sit in the **owner's** chat.
+  - `EraseBotNotice` carries the owner's user id, the message id and the kind. It reads the chat id from the owner's
+    chat state at handle time.
+  - The seeker's own messages in his chat are left alone; their rows go with him.
+- **N10. Retention.**
+  - Every row is deleted `notices.retention_days` (90) after `created_at`, sent or not.
+  - `BotNotice` is `Prunable`. It is added to the explicit `model:prune` list in `routes/console.php`, which today
+    names only `TelegramUpdate`.
+  - `RetentionRegistryTest` stays green.
+- **N11. Bounded metrics.** `MetricLabels` gets the label `kind` with the values of a `NoticeKind` enum only.
+  - Every other value is refused.
+  - `result` takes the four statuses.
+  - Logs carry the kind and counts. They never carry a subject id, a chat id, a name or a text.
+- **N12. Telescope.** `App\Jobs\Notices` is added to the cabinet's excluded job namespaces in
+  `TelescopeServiceProvider`. `NoticeLeakTest` checks `telescope_entries`.
+- **N13. Native requests only.** `contact_requests` requires `owner_id` and `owner_listing_id`; WP-87 brings relayed
+  rows. The listeners skip a request without an owner listing, so a relayed request gets no `request_new`.
+- **N14. Callbacks while the cabinet is off.** `rq` presses work whatever `OWNER_CABINET_ENABLED` says: answers stay
+  available (DEC-81).
+  - A press is scoped to the presser's own listings through `RequestAnswers`.
+  - A forged id gets WP-51's stale alert.
+  - `RequestAnswerClosed` gets the "window closed" alert and a re-render.
+- **N15. Part A stays as in the Size line (steps 1–8), deployed with the cabinet off.** Native listings are not
+  public then, so the native withdrawal bridge waits for part B. Part B adds:
+  - The native withdrawal bridge. An operator withdrawal writes the takedown mark that `TakedownListingSource`
+    reads before it raises `takedown` (WP-57 G4). `paused` leaves cards alone; `held`, `removed` and `rented` raise
+    `source`; there is one dispatcher.
+  - Moderator users (N2).
+  - Occasions per publication and per hold instead of the clock hour.
+  - The photo of a held listing, read from its private copy.
+  - `notices:test-moderators`.
+  - WP-56's queued `pv:dly` erasure, which WP-56 requires before the switch-on (`WP-56` "Handoff").
+- **N16. Texts.** Every new key is a draft in ru, uz and en for the product owner to approve. Each is marked in
+  `translation-status.json` as the Design says.
 
 ## Design
 
