@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS: lead decisions L1–L10 (2026-12-13); part A (profile, events) in build |
 | Depends on | WP-52 … WP-57, WP-88, WP-89 (*added by the owner-cabinet plan*) |
 | Size | about 2 200 changed lines, M; half of it is transcripts and fixtures |
 | Behaviour reference | `04` §1 (identity table), §2 (rows BOT-001 … BOT-008), §4.2 (TXT-BOT-001 … TXT-BOT-005), §8 (BR-BOT-085, BR-BOT-086, BR-BOT-090); `11b` §2.1 (exit criteria of the bot milestone), §6.3; `25` §9 (rows "Bot" and "In Telegram"); task files KV-TG-056, KV-TG-061, KV-QA-009, KV-QA-003, KV-QA-022; the catalogue rule of WP-47 |
@@ -53,6 +53,124 @@ Out:
 | 5 | DEC-47, WP-47 | Bot events are written through `ActionLogger` with channel `Bot`, names prefixed `bot_`, properties from closed sets only |
 | 6 | `25` §2 rule 7, SEC-REQ-047 | No event, dump file or test fixture holds a text a user typed, a phone, a name, a username, a Telegram id or the bot token |
 | 7 | `docs/handoff/parallel-work.md` §7 | The development track never runs `sync` against the staging or the production bot; the command refuses without the switch that only the production track sets |
+
+## Decided by the lead (2026-12-13)
+
+This specification was written before WP-47 and WP-50 … WP-57, WP-88 and WP-89 were built. A Codex read-only pass
+compared it with the code on `main` `42967b67`, and the lead read the current Bot API page: version 10.5,
+2026-11-22. These decisions bind where they differ from the text below.
+
+- **L1. Two PRs.**
+  - **Part A**: steps 1–4, the profile and the action-log events.
+  - **Part B**: steps 5–9, the coverage fixture and test, the missing `covers` and transcripts, the injection,
+    forgery, locale, interim and radar-switch tests, and `docs/testing/bot-pass.md`.
+  - **Separately**: the `.env.example` line is a separate shared-file PR. Step 10, the pass inside Telegram, follows
+    the deploy and the production track's gates of WP-57 and WP-89 (radars on, the cabinet switch). It is not in
+    either PR.
+- **L2. The Bot API as read.**
+  - The five getter and setter pairs exist on `TelegramBot`. The limits hold:
+    - name 0–64;
+    - description 0–512;
+    - short description 0–120;
+    - command 1–32, lowercase letters, digits and `_`;
+    - command description 1–256;
+    - at most 100 commands.
+  - An empty `language_code` means every user without a dedicated value.
+  - Bot API 10.5 adds `setMySettings`, which sets inline mode and joining groups; `getMe` reports both. The profile
+    therefore includes `supports_inline_queries=false` and `can_join_groups=false`: `diff` reads them from `getMe`,
+    and `sync` sets them with `setMySettings`. Add that method to the client and to `FakeBotApi`. BOT-008 and the
+    groups line become `spec`.
+  - `setMyProfilePhoto` exists, but the avatar file comes from the product owner later, so the avatar stays a manual
+    BotFather line: BOT-009 is an `exception`, checked in the pass.
+  - The description picture, the Main Mini App and the privacy link have no Bot API setter. They stay manual, so
+    TXT-BOT-002 is an `exception`.
+  - **What the fake is built from.** The lead's second read of the page gives `setMySettings`'s fifteen optional
+    parameters, including `supports_inline_queries` and `can_join_groups` (Boolean); it returns `True`. `getMe`
+    returns `BotFullInfo` with both fields required. The fake models only these two settings.
+- **L3. Profile texts.**
+  - No new copy in this package. Each language's description is the existing trilingual
+    `profile.description`, and the default is the same text. Single-language descriptions wait for the product owner.
+  - The name, short description and menu label are the existing localized keys. The menu button is one default
+    `web_app` button with the `ru` label.
+  - Lengths are checked before any call; a text over its limit fails the command before it writes.
+  - `MiniAppUrl::home()` is null when the address is unset or invalid. Then `diff` and `sync` stop with a message and
+    never write a `default` button over a `web_app` one.
+- **L4. Sync guards, as the spec says.**
+  - The new config keys:
+    - `telegram.profile_sync_allowed`, from `TELEGRAM_PROFILE_SYNC_ALLOWED`, default false;
+    - `telegram.profile_protected_usernames`, a list in config with no env, empty until the production track
+      names the bots.
+  - On `staging` or `production`, `sync` needs `--approved` and the switch.
+  - Locally it refuses a protected username. `getMe` gives the identity, as `telegram:health` reads it.
+  - `dump` writes no token.
+  - Writes are spaced at least one second apart.
+- **L5. Events.** `App\Telegram\Analytics\BotEvents` buffers per update, or per job, and writes once after the
+  replies with `ActionLogger::recordMany($user, ActionChannel::Bot, …)`.
+  - **Who owns the buffer.** It is bound to one user. It opens at the start of the update, or of the job, and is
+    cleared in a `finally` whether or not it was written, so a long-lived Horizon worker never writes one job's
+    leftovers under the next job's user.
+    - Test: job A throws after buffering; job B in the same container writes only its own rows.
+  - **The flush never changes the outcome.** A throw inside it is caught, logged by class only, and counted
+    (`bot_events_write_failed_total`). The webhook still answers OK, and a delivery job writes after its outbox
+    state is saved, so it is never failed or retried.
+    - Test: `recordMany` throws; the update answers OK, the card is not sent again, and the outbox row stays
+      delivered.
+  - If the user row is gone (erased), the buffer is discarded. The erasure is a job since WP-89 (`EraseUserFromBot`).
+    - Test: after the `dly` update, the job and the late-write sweep, no `bot_*` row of that user remains.
+  - The names go into `config/analytics.php` `events` and `server_only`. A client cannot post them, and
+    `ServerEvents` does not forward a server-only name to PostHog; they stay in the action log only.
+    - The catalogue is not part of the API contract: no `openapi.json` or frontend change.
+    - `ActionLoggerCatalogueTest`'s pinned `server_only` list is updated by this package.
+  - The existing `contact_disclosed` path of WP-47 is unchanged; it writes before the reply, as built.
+  - **Closed sets that differ from the table:**
+    - `bot_callback.outcome`: `ok` when the router dispatches; `stale` when the router itself rejects the
+      callback (codec failure, unknown action, `accepts()` false). A handler's own stale reply is not tracked.
+    - The radar events' `via`: `wizard`, `query` (free text or voice: they are not told apart at save), `subs` (the
+      radar screen) and `tip` (`FirstRadarTip`).
+    - `bot_owner_verified.outcome`: the values of `OwnerOutcome`. `bot_owner_removed` has no property.
+    - `bot_started.source`: the payload kinds, including `owner_new` and `owner_phone`.
+  - **Added for the cabinet:** `bot_request_answered` with `answer` from the `rq` verbs.
+  - **Not added:** moderation, erasure, broadcast and notice outcomes. They are staff actions or system work, and
+    already have their audit rows and metrics. `mo` is seen as `bot_callback` `action=mo`.
+  - **Emitters (real classes):**
+    - `StartCommand`; `UpdateRouter`;
+    - `SaveRadar`, `RadarEdit`, `RadarDelete`, `RadarStateActions`, `FirstRadarTip`;
+    - `CardSender`; the `CardCallback` targets; `TelegramRadarSender`;
+    - `LanguageSwitcher`;
+    - `ContactMessage` with `OwnerVerificationService`; `OwnerRemoveCallback`;
+    - `FoundPoll`;
+    - `ParseUserQuery` and `TranscribeVoiceQuery`;
+    - `RequestAnswerCallback`.
+  - An architecture test (`BotAnalyticsTest`) allows `ActionLogger` only inside `BotEvents` under `app/Telegram`,
+    `app/Services/Telegram`, `app/Services/Delivery`, `app/Jobs/Telegram` and `app/Jobs/Delivery`.
+- **L6. Totals and exceptions.**
+  - The universe is 91 handlers (BOT-001 … BOT-091, the cabinet's included), 76 buttons and 88 texts.
+    `BotCoverageTest` prints `91/91 handlers, 76/76 buttons, 88/88 texts`.
+  - **Exceptions, exactly five:**
+    - BOT-009, the avatar (manual, L2);
+    - BOT-035, the support bot's payload;
+    - BOT-091, a later broadcast;
+    - TXT-BOT-002, the description picture (manual);
+    - TXT-BOT-088, the broadcast content.
+  - **`spec`, not exceptions:**
+    - BTN-047, which has its flag-on and flag-off tests;
+    - BOT-084, `BroadcastTest`;
+    - BOT-085, `CardSampleTest`;
+    - BOT-025, the `PATCH /settings` menu sync;
+    - BOT-057, the owner check of an own contact;
+    - text and voice, whose WP-55 feature tests stand in for the transcripts the runner cannot fake.
+- **L7. Fill `covers` before writing transcripts.** Where an existing transcript already asserts an id, part B adds
+  the id to its `covers`; for example BOT-010 in `start.json` and `starter-tip.json`, the wizard buttons, and the
+  poll buttons. A new transcript is written only where nothing asserts the id. Each new file joins the runner's
+  pinned list. The three moderation transcripts keep empty `covers`: moderation has no legacy id.
+- **L8. Interim.** `InterimHandler`, its `CommandFallback` branch and `bot.interim_commands` are deleted.
+  `InterimListTest` asserts that the class and the key are gone. `interim.json` keeps its name.
+- **L9. Radar switch.** `RadarSwitchSweepTest` covers the ten radar-marked registrations: `amount` counts once for
+  `WizardNew` and once for `WizardEdit`. Known and accepted:
+  - a forged or stale radar callback gets the stale alert before any `radar.soon`;
+  - a conversation opened before the switch stays, unused, until it expires.
+- **L10. The pass document.** `docs/testing/bot-pass.md` is new; WP-33's `wave-1-telegram-pass.md` stays its own.
+  The pass waits for WP-57's and WP-89's production gates, recorded as its precondition.
 
 ## Design
 
