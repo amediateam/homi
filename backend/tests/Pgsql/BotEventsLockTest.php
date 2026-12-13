@@ -25,7 +25,9 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    File::deleteDirectory($this->rendezvous);
+    if (isset($this->rendezvous)) {
+        File::deleteDirectory($this->rendezvous);
+    }
 });
 
 it('bounds the action-log lock wait and still seals the update', function (): void {
