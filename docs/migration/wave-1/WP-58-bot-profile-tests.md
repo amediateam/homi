@@ -1300,3 +1300,57 @@ Checks (run from `backend/`; disposable `/tmp/homi-test-storage` used because sa
   `pass: All 167 files are correctly formatted (328ms, 10 threads)`
   `pass: Found no warnings or lint errors in 8 files (617ms, 10 threads)`
 - Not run in sandbox: `Pgsql` suite (no PostgreSQL), unrestricted `php artisan test` on `backend/storage` (`PrivateMediaAccessTest` ×3, `StickerRegistryTest` ×1), parallel PHPStan (loopback TCP `EPERM`), `vendor/bin/pint --dirty` (worktree `.git` target outside sandbox).
+
+### Part B second fix round
+
+Applied decisions W1–W9 on branch `feat/wp-58-bot-coverage` (tests only; no production code changed). Paths below are relative to `backend/` unless starting with `docs/`.
+
+Files changed
+
+- `tests/Feature/Bot/BotForgeryTest.php` (W1–W6)
+- `tests/Feature/Bot/BotInjectionTest.php` (W7, W8)
+- `tests/Feature/Delivery/TelegramRadarSenderTest.php` (W9)
+- `docs/migration/wave-1/WP-58-bot-profile-tests.md` (this handoff section)
+
+Status by decision
+
+| Decision | Status and location |
+| -------- | ------------------- |
+| W1 (F4) | Done in `tests/Feature/Bot/BotForgeryTest.php`: `forgerySingleAnswer()` requires `chat_id === UpdateFactory::FIRST_USER_ID` on every non-answer call; `forgeryAssertStandardForeignCalls()` restricts rejected foreign presses (and V10) to `answerCallbackQuery` plus at most one empty `editMessageReplyMarkup`; `cd:hc|hd|ha` asserts the exact `HideSimilar` card keyboard; `sb:dly` asserts one `editMessageText` free of victim radar title and id in both text and payload. |
+| W2 (F5) | Done in `tests/Feature/Bot/BotForgeryTest.php`: parametric `ln:s` presses the known listing `100001` with `$victimRadar->id`, checks silent answer + single card send + `forgeryAssertOnlyAddedListingMessage()` (`radar_id === null`, rest of schema unchanged); standalone `ln:s` test adds an own-radar control setting `radar_id`, whole-schema snapshot, and silent-answer + call checks. |
+| W3 (F6) | Done with departure noted below in `tests/Feature/Bot/BotForgeryTest.php`: added standalone test `does not delete another user's hide rule through the actor's own radar (W3)` with an own-rule delete positive control, whole-schema snapshot, victim rule retention check, and idempotent reply / victim-leakage checks on `sb:<own radar>:rr:<victim rule id>`. |
+| W4 (F7) | Done in `tests/Feature/Bot/BotForgeryTest.php`: all 44 parametric controls (plus V10, W2, W3 standalone controls) assert their expected reply key and/or concrete state change or outgoing message (`editMessageText`, `editMessageReplyMarkup`, `sendVenue`, `sendPhoto`/`sendMediaGroup`, `sendMessage`, DB row change, draft transition, or `EraseUserFromBot` dispatch). |
+| W5 (F8) | Done in `tests/Feature/Bot/BotForgeryTest.php`: `forgerySchemaSnapshot()` asserts presence of `radars`, `radar_hide_rules`, `contact_requests`, `owner_listings`, `bot_notices`, and `user_action_log`; every foreign case (parametric, V10, W2, W3) compares both actor and victim drafts; `pv:dly` asserts `EraseUserFromBot` is dispatched once by the control only and `pv:dln` asserts zero dispatches. |
+| W6 (F9) | Done in `tests/Feature/Bot/BotForgeryTest.php`: completeness test asserts `callbackActions()` minus `['lg', 'nw', 'nop', 'fp', 'fl', 'st', 'ow']` equals the sorted set of actions in `forgeryForeignOpCases()`, and verifies every no-id action is registered. |
+| W7 (F10) | Done with departure noted below in `tests/Feature/Bot/BotInjectionTest.php`: asserted escaped `$longQuote` (`originalText`) in the text card and escaped `$originalValue` in both the end-to-end photo caption and an end-to-end text-only card; `assertNoTgHref()` checks every rendered HTML tag (`<[^>]+>`) for `tg:` href attributes across all renderers and e2e sends. |
+| W8 (F11) | Done in `tests/Feature/Bot/BotInjectionTest.php`: `assertInjectionKeyboard()` tracks `$foundWebApp` (`expectWebApp`) so `web_app` prefix checks are non-vacuous, allows the bot's own `https://t.me/<bot username>?startapp=<payload>` URL alongside validated post URLs, and renders corpus data through `HiddenRulesKeyboard`, `FavListKeyboard`, `AreaKeyboard`, `NoticeRenderer` (`RequestNew`, `RequestGiven`, `RequestExpired`), and `CabinetContactReply` (`for` valid ULID, `for` corpus `listing_id`, `windowClosed`). |
+| W9 (F12) | Done in `tests/Feature/Delivery/TelegramRadarSenderTest.php`: binds `WizardReferenceFixture` with district name `Центр <& Парк` on `$this->radar`, computes expected heading via `Html::escape(BotText::plain(...))`, and asserts `substr_count($body, $escaped) === 1` and absence of `&amp;lt;` and `&amp;amp;` when `delivery.show_radar_title` is on. |
+
+Mutation checks (all 4 caught and restored)
+
+- **W2** (`OpenListingByNumber::handle()` line 85: changed `$ctx->user->radars()->whereKey(...)` to `Radar::query()->whereKey(...)`): `BotForgeryTest.php` exited 1 (`"tests":64,"passed":62,"assertions":3413,"failed":2` — both parametric `ln:s` and standalone W2 failed with `foreign radar id leaked into bot_listing_messages.radar_id`); restored → 64/64 passed.
+- **W3** (`RadarHideRuleService::removeOne()` line 122: changed `$radar->hideRules()->whereKey($ruleId)->delete()` to `RadarHideRule::query()->whereKey($ruleId)->delete()`): `BotForgeryTest.php` exited 1 (`"tests":64,"passed":63,"assertions":3416,"failed":1` — standalone W3 failed with `W3 foreign changed database rows` showing `victim_channel` deleted from `radar_hide_rules`); restored → 64/64 passed.
+- **W7** (`ListingCardRenderer::body()` line 97: changed `Html::expandableQuote($quote)->toHtml()` to `'<blockquote expandable>'.$quote.'</blockquote>'`): `BotInjectionTest.php` exited 1 (`"tests":12,"passed":5,"assertions":690,"failed":7` — `bold tag` failed with `text card: missing escaped value`, `Telegram link` failed with `text card: rendered HTML tag contains a tg: href: <a href="tg://x">`, `ampersand`/`closing quote tag`/`unclosed tag`/`long trailing ampersand` and e2e failed on HTML validation); restored → 12/12 passed.
+- **W9** (`TelegramRadarSender::sendCard()` line 66: changed `BotText::plain('card.radar_line', ...)` to `BotText::get('card.radar_line', ...)`): `TelegramRadarSenderTest.php` exited 1 (`"tests":26,"passed":25,"assertions":119,"failed":1` — `on` dataset failed: `Failed asserting that 0 is identical to 1` on `substr_count($body, $escaped)`); restored → 26/26 passed.
+
+Departures
+
+- **W3 reply wording (`sb:<own radar>:rr:<victim rule id>`):** W3 says "The press is refused and the snapshot is unchanged." By WP-55 design (`RadarHiddenRules.php:37,72-77`, `RadarHideRuleService.php:104-106`, `RadarHiddenRulesDeleteTest.php:222-238`), `removeOne()` is intentionally idempotent (like `sb:dly`): a rule not owned by the radar deletes 0 rows and answers the `subs.rule_removed` toast plus an edit of the actor's own radar view rather than `stale.alert`. The W3 test asserts that idempotent answer, verifies the single actor-chat edit leaks no victim data, and asserts the whole-schema snapshot is unchanged (catching the W3 global-delete mutation).
+- **W7 `href="tg:` check:** W7 says "No rendered HTML may contain `href="tg:`." Because `Html::escape()` uses `ENT_NOQUOTES` (`Html.php:30`, pinned by `HtmlTest.php:30`), the properly escaped corpus payload `&lt;a href="tg://x"&gt;x&lt;/a&gt;` still contains the literal substring `href="tg:` outside any HTML tag. `assertNoTgHref()` therefore extracts every real HTML tag (`<[^>]+>`) and asserts none matches `/\bhref\s*=\s*["']?tg:/i`, while `assertEscapedHtml()` also asserts the raw `<a href="tg://x">x</a>` never appears unescaped.
+- **W1 / W2 `ln:s` calls:** pressing `ln:s` with a known listing and a foreign radar intentionally opens the public listing with `radar_id = null` (`OpenListingByNumber.php:26-27`), so `ln:s` asserts a silent answer, one card send to the actor's chat free of victim radar data, and an unchanged whole-schema snapshot aside from the single new `bot_listing_messages` row with `radar_id = null`.
+
+Checks (run from `backend/` using disposable `/tmp/homi-wp58b-storage` because the sandbox denies `backend/storage`)
+
+- `LARAVEL_STORAGE_PATH=/tmp/homi-wp58b-storage VIEW_COMPILED_PATH=/tmp/homi-wp58b-storage/framework/views APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')" php artisan test --compact tests/Feature/Bot/BotForgeryTest.php tests/Feature/Bot/BotInjectionTest.php tests/Feature/Delivery/TelegramRadarSenderTest.php` — exited 0:
+  `{"tool":"pest","result":"passed","tests":102,"passed":102,"assertions":5153,"duration_ms":3041}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-wp58b-storage VIEW_COMPILED_PATH=/tmp/homi-wp58b-storage/framework/views APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')" php artisan test --compact tests/Feature/Bot` — exited 0:
+  `{"tool":"pest","result":"passed","tests":2258,"passed":2231,"assertions":75802,"duration_ms":48050,"skipped":27,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 \u2014 The avatar is set in BotFather and checked during the Telegram pass.","BOT-035 \u2014 The payload belongs to the separate support bot.","BOT-091 \u2014 The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 \u2014 The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 \u2014 The team supplies the content for each service-news broadcast."]}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-wp58b-storage VIEW_COMPILED_PATH=/tmp/homi-wp58b-storage/framework/views LOG_CHANNEL=null vendor/bin/phpstan analyse --memory-limit=2G` — exited 0:
+  `{"tool":"phpstan","result":"passed","errors":0}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-wp58b-storage VIEW_COMPILED_PATH=/tmp/homi-wp58b-storage/framework/views LOG_CHANNEL=null vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress --error-format=table` — exited 0:
+  `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint tests/Feature/Bot/BotForgeryTest.php tests/Feature/Bot/BotInjectionTest.php tests/Feature/Delivery/TelegramRadarSenderTest.php --format agent` — exited 0:
+  `{"tool":"pint","result":"passed"}`
+- `vendor/bin/pint --test` — exited 0:
+  `{"tool":"pint","result":"passed"}`
+- Not run / failed without disposable storage: `php artisan test` and `vendor/bin/phpstan` against default `backend/storage` (`Operation not permitted` / `Please provide a valid cache path`); `vendor/bin/pint --dirty` and `git status` (worktree `.git` target is outside the sandbox); PostgreSQL/Redis/live Telegram checks (unavailable in sandbox).
