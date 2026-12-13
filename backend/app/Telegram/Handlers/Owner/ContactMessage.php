@@ -4,6 +4,7 @@ namespace App\Telegram\Handlers\Owner;
 
 use App\Enums\Telegram\ConversationKind;
 use App\Services\Owner\OwnerVerificationService;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\Contracts\MessageHandler;
 use App\Telegram\Keyboards\ReplyKeyboard;
 use App\Telegram\Rendering\OwnerText;
@@ -88,6 +89,7 @@ final readonly class ContactMessage implements MessageHandler
         }
 
         $outcome = $this->owners->verify($ctx->user, $hash);
+        app(BotEvents::class)->add($ctx->user, 'bot_owner_verified', ['outcome' => $outcome->value]);
         $store = $ctx->conversation();
 
         if ($store->current()?->kind === ConversationKind::Owner) {

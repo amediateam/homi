@@ -8,6 +8,7 @@ use App\Events\Telegram\ChatUnreachable;
 use App\Models\BotListingMessage;
 use App\Models\Radar;
 use App\Models\User;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable as ChatUnreachableException;
 use App\Telegram\Client\Exceptions\MessageNotModified;
@@ -86,6 +87,10 @@ final readonly class CardSender
 
         $messageId = is_int($sent['message_id'] ?? null) ? $sent['message_id'] : null;
         $this->log($user, $chatId, $messageId, $card, $radar, $origin, $isPhoto, $messageId === null ? CardMessageState::Failed : CardMessageState::Sent);
+
+        if ($messageId !== null) {
+            app(BotEvents::class)->add($user, 'bot_card_opened', ['origin' => $origin->value]);
+        }
 
         return new CardSendResult(CardSendResult::SENT, $messageId, $card);
     }

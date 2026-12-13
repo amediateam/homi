@@ -8,6 +8,7 @@ use App\Services\Personal\HiddenService;
 use App\Services\Personal\ListingResolver;
 use App\Services\Personal\ReportQuota;
 use App\Services\Personal\VoteService;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Replies\SilentAnswer;
@@ -67,6 +68,8 @@ final readonly class MarkRented implements CardOperation
         }
 
         $this->sender->rerender($ctx, $card);
+
+        app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $rented ? 'rented' : 'rented_undo']);
 
         return [new Toast(BotText::plain($rented ? 'card.rented.marked' : 'card.rented.undone', [], $ctx->locale))];
     }

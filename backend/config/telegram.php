@@ -25,6 +25,9 @@ $globalSendRate = is_string($globalSendRate) && preg_match('/^[+-]?\d+$/D', trim
     : 25;
 
 return [
+    'profile_sync_allowed' => env('TELEGRAM_PROFILE_SYNC_ALLOWED', false) === true,
+
+    'profile_protected_usernames' => [],
 
     'bot' => [
         'token' => env('TELEGRAM_BOT_TOKEN'),

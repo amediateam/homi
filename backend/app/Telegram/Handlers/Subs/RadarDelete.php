@@ -6,6 +6,7 @@ use App\Enums\Personal\FoundTrigger;
 use App\Models\Radar;
 use App\Services\Radar\FoundAskPolicy;
 use App\Services\Radar\RadarService;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\SubsCommand;
@@ -92,6 +93,8 @@ final readonly class RadarDelete
         } catch (ModelNotFoundException) {
             return false;
         }
+
+        app(BotEvents::class)->radar($ctx->user, 'bot_radar_deleted', $radar, 'subs');
 
         return true;
     }

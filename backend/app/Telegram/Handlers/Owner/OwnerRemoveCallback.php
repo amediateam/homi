@@ -3,6 +3,7 @@
 namespace App\Telegram\Handlers\Owner;
 
 use App\Services\Owner\OwnerVerificationService;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
@@ -53,6 +54,7 @@ final readonly class OwnerRemoveCallback implements CallbackHandler
 
         if ($step !== 'rmn') {
             $this->owners->remove($ctx->user);
+            app(BotEvents::class)->add($ctx->user, 'bot_owner_removed');
         }
 
         return [new SilentAnswer, new EditMessage(OwnerText::text('owner.removed', $ctx->locale))];

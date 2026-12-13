@@ -10,6 +10,7 @@ use App\Services\Personal\ListingResolver;
 use App\Services\Personal\ReportQuota;
 use App\Services\Personal\VoteService;
 use App\Services\Sources\SourceContext;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\OpenListingByNumber;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\ListingCardKeyboard;
@@ -71,6 +72,10 @@ final readonly class VoteRealtor implements CardOperation
 
         if ($dev010 && in_array($outcome, ['voted', 'withdrawn', 'none'], true)) {
             $this->sender->rerender($ctx, $card);
+        }
+
+        if (in_array($outcome, ['voted', 'withdrawn'], true)) {
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $outcome === 'voted' ? 'agent' : 'agent_undo']);
         }
 
         $key = match (true) {

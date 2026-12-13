@@ -9,6 +9,7 @@ use App\Models\BotNotice;
 use App\Models\ContactRequest;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Requests\RequestAnswers;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Handlers\StaleCallbackHandler;
@@ -46,6 +47,8 @@ final readonly class RequestAnswerCallback implements CallbackHandler
 
             return [new Alert(BotText::plain('requests.answer_closed', [], $ctx->locale))];
         }
+
+        app(BotEvents::class)->add($ctx->user, 'bot_request_answered', ['answer' => $action]);
 
         return [new SilentAnswer];
     }

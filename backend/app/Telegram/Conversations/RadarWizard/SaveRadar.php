@@ -18,6 +18,7 @@ use App\Services\Radar\Starter;
 use App\Services\Radar\StarterSelector;
 use App\Services\Search\FilterRejected;
 use App\Support\Telegram\BotRadarWrite;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Conversations\Conversation;
 use App\Telegram\Handlers\Subs\RadarEdit;
@@ -245,6 +246,12 @@ final readonly class SaveRadar
         }
 
         [$existing, $starter] = $this->outcome($mutation, $earlier, $run);
+
+        if ($mutation->kind !== RadarMutationKind::Existing) {
+            $event = $mutation->kind === RadarMutationKind::Reactivated ? 'bot_radar_resumed' : 'bot_radar_created';
+            app(BotEvents::class)->radar($ctx->user, $event, $mutation->radar, $state->freeText ? 'query' : 'wizard');
+        }
+
         $memo = [
             'sid' => $conversation->sid,
             'existing' => $existing,

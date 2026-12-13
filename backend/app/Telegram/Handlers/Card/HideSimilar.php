@@ -7,6 +7,7 @@ use App\Exceptions\Radar\RadarsDisabled;
 use App\Models\Radar;
 use App\Services\Radar\RadarHideRuleService;
 use App\Services\Radar\RadarWriteLimit;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\StaleCallbackHandler;
 use App\Telegram\Keyboards\InlineKeyboard;
 use App\Telegram\Keyboards\ListingCardKeyboard;
@@ -115,6 +116,10 @@ final readonly class HideSimilar implements CardOperation
             'no_radar' => new Toast(BotText::plain('card.hide.no_radar', [], $locale)),
             default => new SilentAnswer,
         };
+
+        if ($outcome === 'saved') {
+            app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'hide_'.$kind->value]);
+        }
 
         return [$answer, new EditKeyboard($this->cardKeyboard($ctx, $card))];
     }

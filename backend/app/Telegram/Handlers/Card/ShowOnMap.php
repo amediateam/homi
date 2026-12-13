@@ -3,6 +3,7 @@
 namespace App\Telegram\Handlers\Card;
 
 use App\Services\Delivery\CardSender;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Replies\SendVenue;
@@ -27,6 +28,8 @@ final readonly class ShowOnMap implements CardOperation
 
             return [new SilentAnswer];
         }
+
+        app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => 'map']);
 
         return [new SilentAnswer, new SendVenue((float) $card->lat, (float) $card->lon, self::title($card), self::address($card), $ctx->messageId)];
     }

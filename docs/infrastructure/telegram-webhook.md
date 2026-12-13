@@ -497,6 +497,38 @@ unknown entry makes no call: the bot sends text only. HOMI's artwork is a produc
 input (Q-BOT-022): until it exists the entries are `null`; asset files enter the repository only with the product
 owner's permission, and the legacy mascot stickers are not copied.
 
+## Bot profile
+
+The desired profile lives in `backend/config/telegram_profile.php`. It uses the existing brand and bot
+catalogues for the default, Russian, Uzbek, and English profile, and the same command lists as the
+per-chat menus. All four descriptions use the existing trilingual copy. The default menu is a
+`web_app` button with the Russian label and the address returned by `MiniAppUrl::home()`.
+
+Run these commands from `backend/` with the target bot's configuration.
+
+| Command | Result |
+| --- | --- |
+| `php artisan telegram:profile dump` | Reads the live profile and writes `storage/app/telegram-profile-<username>-<date>.json` with the bot token redacted. |
+| `php artisan telegram:profile diff` | Prints the needed changes and the manual checklist. Exits `0` when the desired profile is already live and `1` on drift or a refusal. |
+| `php artisan telegram:profile sync` | Applies only the differences, with at least one second between writes. Run `diff` afterward to verify the result. |
+
+`diff` and `sync` require a valid HTTPS Mini App address and validate the desired texts before calling
+Telegram. The production track runs `diff`, then `sync --approved`, then `diff` on staging and again
+on production. On those environments both `--approved` and `TELEGRAM_PROFILE_SYNC_ALLOWED=true`
+are required for sync. In local runs the command refuses the username returned by `getMe` if it is
+listed in `telegram.profile_protected_usernames`. The production track supplies those usernames.
+
+The Bot API 10.5 lets the command read inline mode and group joining through `getMe` and switch both
+off through `setMySettings`. Complete the following items in BotFather or check them on the live profile.
+
+| Item | What to check |
+| --- | --- |
+| Avatar | Use the approved HOMI logo once the product owner supplies it. |
+| Description picture | Use the approved HOMI banner once the product owner supplies it. |
+| Main Mini App | Set the Mini App address for the environment. |
+| Privacy policy | Set the HOMI landing privacy page from WP-61. |
+| Username | Verify it matches `TELEGRAM_BOT_USERNAME` and the username returned by `GET /api/v1/reference`. |
+
 ## Commands
 
 ### `telegram:webhook {set|info|delete} {--drop-pending}`

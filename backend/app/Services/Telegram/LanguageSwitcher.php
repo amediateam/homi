@@ -4,6 +4,8 @@ namespace App\Services\Telegram;
 
 use App\Models\User;
 use App\Services\Identity\SettingsService;
+use App\Telegram\Analytics\BotEvents;
+use App\Telegram\Rendering\BotLocale;
 use InvalidArgumentException;
 
 /**
@@ -24,7 +26,12 @@ final readonly class LanguageSwitcher
             throw new InvalidArgumentException('The bot knows the locales ru, uz and en only.');
         }
 
+        $from = BotLocale::for($user, null);
         $this->settings->patch($user, ['locale' => $locale]);
         $this->commands->syncChat($user);
+
+        if ($from !== $locale) {
+            app(BotEvents::class)->add($user, 'bot_language_switched', ['from' => $from, 'to' => $locale]);
+        }
     }
 }

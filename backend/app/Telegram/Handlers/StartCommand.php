@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Models\UserAttribution;
 use App\Services\Telegram\AttributionRecorder;
 use App\Services\Telegram\BotCommandList;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\DeepLinks\StartPayloadParser;
 use App\Telegram\Handlers\Contracts\CommandHandler;
 use App\Telegram\Handlers\Owner\OwnerNewStart;
@@ -45,6 +46,12 @@ final readonly class StartCommand implements CommandHandler
     public function handle(BotContext $ctx, string $payload): array
     {
         $parsed = $payload === '' ? null : StartPayloadParser::parse($payload);
+        app(BotEvents::class)->add($ctx->user, 'bot_started', [
+            'source' => ($parsed->kind ?? StartPayloadKind::Unknown)->value,
+            'has_tag' => $parsed?->tag === null ? 'no' : 'yes',
+            'has_visit' => $parsed?->visitId === null ? 'no' : 'yes',
+            'has_listing' => $parsed?->listingNumber === null ? 'no' : 'yes',
+        ]);
         $row = $parsed === null ? null : $this->safely(fn (): ?UserAttribution => $this->attribution->record($ctx->user, $parsed, ledgerRowId: $ctx->ledgerRowId));
         $this->commands->syncChat($ctx->user);
         $replies = [new SendSticker('welcome'), $this->welcome->message($ctx->user, $ctx->locale)];

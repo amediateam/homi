@@ -7,6 +7,7 @@ use App\Enums\Personal\FoundPlace;
 use App\Enums\Personal\FoundTrigger;
 use App\Models\User;
 use App\Services\Personal\FoundSurveyService;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackPayload;
 use App\Telegram\Handlers\Contracts\CallbackHandler;
 use App\Telegram\Keyboards\FoundPollKeyboard;
@@ -132,6 +133,14 @@ final readonly class FoundPoll implements CallbackHandler
 
         if ($stage === null) {
             return [new SilentAnswer];
+        }
+
+        if ($stage !== 'stale') {
+            [$kind, $code] = $payload->args;
+            $props = $kind === 'w'
+                ? ['place' => self::PLACES[$code]->value]
+                : ['answer' => self::ANSWERS[$code]->value, 'trigger' => ($kind === 'd' ? FoundTrigger::Delete : FoundTrigger::Pause)->value];
+            app(BotEvents::class)->add($ctx->user, 'bot_found_answered', $props);
         }
 
         if ($ctx->ledgerRowId !== null) {

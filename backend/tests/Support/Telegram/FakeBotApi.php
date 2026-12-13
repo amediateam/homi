@@ -66,6 +66,20 @@ final class FakeBotApi
 
     private const string CONNECTION = 'connection';
 
+    private const array PROFILE_FIELDS = [
+        'MyCommands' => 'commands',
+        'MyName' => 'name',
+        'MyDescription' => 'description',
+        'MyShortDescription' => 'short_description',
+        'ChatMenuButton' => 'menu_button',
+    ];
+
+    /** @var array<string, array<string, mixed>> */
+    private array $profile = [];
+
+    /** @var array{supports_inline_queries: bool, can_join_groups: bool} */
+    private array $settings = ['supports_inline_queries' => true, 'can_join_groups' => true];
+
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $calls = [];
 
@@ -342,6 +356,10 @@ final class FakeBotApi
 
         if (is_array($answer) && is_array($answer['body']) && ($answer['body']['ok'] ?? false) === true) {
             $this->results[count($this->calls) - 1] = $answer['body']['result'] ?? null;
+
+            if (($answer['body']['result'] ?? null) === true) {
+                $this->storeProfile($method, $params);
+            }
         }
 
         return $this->respond($method, $answer);
@@ -386,7 +404,7 @@ final class FakeBotApi
         ], fn (mixed $value): bool => $value !== null);
 
         return match ($method) {
-            'getMe' => ['id' => app(TelegramBotIdentity::class)->id(), 'is_bot' => true, 'first_name' => 'HOMI test', 'username' => app(TelegramBotIdentity::class)->username()],
+            'getMe' => ['id' => app(TelegramBotIdentity::class)->id(), 'is_bot' => true, 'first_name' => 'HOMI test', 'username' => app(TelegramBotIdentity::class)->username(), ...$this->settings],
             'getWebhookInfo' => [
                 'url' => (string) Config::get('telegram.webhook.url'),
                 'has_custom_certificate' => false,
@@ -401,14 +419,47 @@ final class FakeBotApi
             'sendMediaGroup' => array_map(fn (): array => self::withPhoto($message()), is_array($params['media'] ?? null) ? $params['media'] : []),
             'getFile' => ['file_id' => $params['file_id'] ?? 'file', 'file_unique_id' => 'unique', 'file_size' => 1024, 'file_path' => 'voice/file_1.oga'],
             'getStickerSet' => ['name' => $params['name'] ?? 'set', 'title' => 'Synthetic', 'sticker_type' => 'regular', 'stickers' => []],
-            'getMyCommands' => [],
-            'getChatMenuButton' => ['type' => 'default'],
-            'getMyName' => ['name' => 'HOMI test'],
-            'getMyDescription' => ['description' => ''],
-            'getMyShortDescription' => ['short_description' => ''],
+            'getMyCommands' => self::defaultProfileScope($params) ? ($this->profile['MyCommands'][self::profileScope($params)] ?? []) : [],
+            'getChatMenuButton' => isset($params['chat_id']) ? ['type' => 'default'] : ($this->profile['ChatMenuButton'][''] ?? ['type' => 'default']),
+            'getMyName' => ['name' => $this->profile['MyName'][self::profileScope($params)] ?? 'HOMI test'],
+            'getMyDescription' => ['description' => $this->profile['MyDescription'][self::profileScope($params)] ?? ''],
+            'getMyShortDescription' => ['short_description' => $this->profile['MyShortDescription'][self::profileScope($params)] ?? ''],
             'savePreparedInlineMessage' => ['id' => 'prepared-'.(++$this->messageId), 'expiration_date' => now()->addHour()->getTimestamp()],
             default => true,
         };
+    }
+
+    /** @param array<string, mixed> $params */
+    private function storeProfile(string $method, array $params): void
+    {
+        if ($method === 'setMySettings') {
+            foreach (array_keys($this->settings) as $key) {
+                if (is_bool($params[$key] ?? null)) {
+                    $this->settings[$key] = $params[$key];
+                }
+            }
+
+            return;
+        }
+
+        $setting = substr($method, 3);
+        $field = self::PROFILE_FIELDS[$setting] ?? null;
+
+        if (str_starts_with($method, 'set') && $field !== null && isset($params[$field]) && self::defaultProfileScope($params)) {
+            $this->profile[$setting][self::profileScope($params)] = $params[$field];
+        }
+    }
+
+    /** @param array<string, mixed> $params */
+    private static function profileScope(array $params): string
+    {
+        return is_string($params['language_code'] ?? null) ? $params['language_code'] : '';
+    }
+
+    /** @param array<string, mixed> $params */
+    private static function defaultProfileScope(array $params): bool
+    {
+        return ! isset($params['chat_id']) && ($params['scope'] ?? ['type' => 'default']) === ['type' => 'default'];
     }
 
     /**
@@ -500,6 +551,14 @@ final class FakeBotApi
 
         if ($method === 'answerCallbackQuery') {
             $found = self::textViolations('text', $params['text'] ?? null, 200, false);
+        } elseif ($method === 'setMyName') {
+            $found = array_values(array_filter([$long('name', 64)]));
+        } elseif ($method === 'setMySettings') {
+            foreach (['supports_inline_queries', 'can_join_groups'] as $setting) {
+                if (array_key_exists($setting, $params) && ! is_bool($params[$setting])) {
+                    $found[] = "{$setting} must be a boolean";
+                }
+            }
         } elseif ($method === 'setMyDescription') {
             $found = array_values(array_filter([$long('description', 512)]));
         } elseif ($method === 'setMyShortDescription') {

@@ -8,6 +8,7 @@ use App\Services\Parsing\LlmGateway;
 use App\Services\Parsing\LlmTask;
 use App\Services\Parsing\QueryParser;
 use App\Services\Telegram\OggOpusDuration;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Handlers\UserQueryAnswer;
@@ -64,19 +65,30 @@ final class TranscribeVoiceQuery implements ShouldBeEncrypted, ShouldQueue
         $this->onQueue(ParseUserQuery::QUEUE);
     }
 
-    public function handle(UserQueryAnswer $answer, LlmGateway $gateway, TelegramBot $bot): void
+    public function handle(UserQueryAnswer $answer, LlmGateway $gateway, TelegramBot $bot, BotEvents $events): void
     {
         if (! ParseUserQuery::firstRun($this->user, $this->messageId) || Config::get('radar.creation_enabled') !== true || ! UserQueryAnswer::ownChat($this->user, $this->chatId, self::class)) {
             return;
         }
 
+        $events->scope($this->user, function () use ($answer, $gateway, $bot, $events): void {
+            $understood = $this->transcribe($answer, $gateway, $bot);
+
+            if ($understood !== null) {
+                $events->add($this->user, 'bot_text_parsed', ['understood' => $understood ? 'yes' : 'no', 'kind' => 'voice']);
+            }
+        });
+    }
+
+    private function transcribe(UserQueryAnswer $answer, LlmGateway $gateway, TelegramBot $bot): ?bool
+    {
         $ctx = $answer->context($this->user, $this->chatId, $this->messageId, $this->locale);
         $log = ['seconds' => $this->seconds];
 
         if ($this->seconds <= 0 || $this->seconds > VoiceQuery::maxSeconds()) {
             $answer->reply($ctx, VoiceQuery::tooLong($ctx->locale), 'voice', 'too_long', $log);
 
-            return;
+            return null;
         }
 
         $refusal = $gateway->refusal(LlmTask::voice(), 'transcription') ?? $gateway->refusal(QueryParser::task());
@@ -84,11 +96,11 @@ final class TranscribeVoiceQuery implements ShouldBeEncrypted, ShouldQueue
         if ($refusal !== null) {
             $answer->notUnderstood($ctx, 'voice', $refusal, $log);
 
-            return;
+            return false;
         }
 
         if ($answer->overDailyLimit($ctx, 'voice', $log)) {
-            return;
+            return null;
         }
 
         try {
@@ -99,13 +111,13 @@ final class TranscribeVoiceQuery implements ShouldBeEncrypted, ShouldQueue
             if ($size === null || $size > VoiceQuery::maxBytes()) {
                 $answer->reply($ctx, VoiceQuery::tooLong($ctx->locale), 'voice', 'too_long', $log);
 
-                return;
+                return null;
             }
 
             if ($path === null) {
                 $answer->notUnderstood($ctx, 'voice', 'file_unavailable', $log);
 
-                return;
+                return false;
             }
 
             $bytes = $bot->downloadFile($path, VoiceQuery::maxBytes());
@@ -114,7 +126,7 @@ final class TranscribeVoiceQuery implements ShouldBeEncrypted, ShouldQueue
             if (strlen($bytes) > VoiceQuery::maxBytes() || $length === null || $length > VoiceQuery::maxSeconds()) {
                 $answer->reply($ctx, VoiceQuery::tooLong($ctx->locale), 'voice', 'too_long', $log);
 
-                return;
+                return null;
             }
 
             UserQueryAnswer::countQuery($this->user);
@@ -123,15 +135,15 @@ final class TranscribeVoiceQuery implements ShouldBeEncrypted, ShouldQueue
         } catch (LlmUnavailable $unavailable) {
             $answer->notUnderstood($ctx, 'voice', $unavailable->reason, $log);
 
-            return;
+            return false;
         } catch (Throwable $failure) {
             $reason = $failure instanceof TelegramException ? 'file_unavailable' : 'error';
             $answer->notUnderstood($ctx, 'voice', $reason, [...$log, 'exception_class' => $failure::class]);
 
-            return;
+            return false;
         }
 
-        $answer->answer($ctx, $transcript, 'voice', $log);
+        return $answer->answer($ctx, $transcript, 'voice', $log);
     }
 
     public function failed(?Throwable $exception): void

@@ -13,6 +13,7 @@ use App\Services\Search\FilterRejected;
 use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Support\Telegram\BotRadarWrite;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Conversations\Conversation;
 use App\Telegram\Conversations\RadarWizard\EditScreenStep;
@@ -164,6 +165,10 @@ final readonly class RadarEdit
         }
 
         $saved = $mutation->radar;
+
+        if ($mutation->changed) {
+            app(BotEvents::class)->radar($ctx->user, 'bot_radar_updated', $saved, 'subs');
+        }
 
         return [
             ...$base,

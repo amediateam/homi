@@ -680,4 +680,55 @@ from.
 
 ## Handoff
 
-Empty — nobody has started this package.
+### Part A (Codex build)
+
+Implemented steps 1–4. There were no departures from L1–L10. A router rejection with no registered
+action stores `outcome=stale` with the action omitted. A bare or unrecognized start uses the catalogue's
+`unknown` source. A confirmed contact reply keeps WP-47's `contact_disclosed` before the reply and adds
+the bot action in the batch afterward. Delivery flushes the batch after saving the outbox outcome.
+
+Files changed, relative to `backend/` except the two documentation files
+
+- `config/{telegram_profile,telegram,analytics}.php`
+- `app/Console/Commands/Telegram/ProfileCommand.php`, `app/Telegram/Profile/{BotProfile,BotProfileSync,ProfileChange}.php`,
+  `app/Telegram/Client/TelegramBot.php`, `tests/Support/Telegram/FakeBotApi.php`
+- `app/Telegram/Analytics/BotEvents.php`, `app/Telegram/Updates/UpdateRouter.php`,
+  `app/Jobs/Radar/DeliverRadarItems.php`, `app/Jobs/Telegram/{ParseUserQuery,TranscribeVoiceQuery}.php`
+- `app/Services/Delivery/{CardSender,TelegramRadarSender}.php`, `app/Services/Telegram/LanguageSwitcher.php`
+- `app/Telegram/Conversations/RadarWizard/SaveRadar.php`,
+  `app/Telegram/Handlers/{StartCommand,FirstRadarTip,FoundPoll,UserQueryAnswer}.php`
+- `app/Telegram/Handlers/Card/{ToggleFavourite,MarkRented,VoteRealtor,HideSimilar,ShowOnMap,ShowPhotos,ShowContact}.php`
+- `app/Telegram/Handlers/Subs/{RadarEdit,RadarDelete,RadarStateActions}.php`,
+  `app/Telegram/Handlers/Owner/{ContactMessage,OwnerRemoveCallback}.php`,
+  `app/Telegram/Handlers/Requests/RequestAnswerCallback.php`
+- `tests/Feature/Bot/{ProfileSyncTest,ActionLogEventsTest}.php`, `tests/Arch/BotAnalyticsTest.php`,
+  `tests/Feature/Analytics/ActionLoggerCatalogueTest.php`
+- `docs/infrastructure/telegram-webhook.md` and this handoff
+
+Checks ran from `backend/`. Pest used the checked-in SQLite test environment, a generated `APP_KEY`,
+and disposable Laravel storage. Telegram calls used `FakeBotApi`.
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` exited 2.
+  Pest reported `"result":"failed","tests":9640,"passed":9463,"assertions":90846,"duration_ms":137472,"failed":21`,
+  `"errors":4`, and `"skipped":152`. Twenty assertions in `StaleCallbackTest` and one in
+  `UpdateRouterTest` expect zero database writes and now see the required `insert into "user_action_log"`.
+  Three `PrivateMediaAccessTest` cases and the sticker file-upload case in `StickerRegistryTest` hit
+  `Operation not permitted` on their hard-coded `backend/storage` paths. The earlier test assertions were kept
+  as directed. The lead needs to approve adjusting their write checks and rerun the unrestricted suite.
+- The full-suite rerun on the final files excluded the three private-media cases. The sticker case still
+  matched the filter and hit the same sandbox restriction. Pest reported
+  `"result":"failed","tests":9637,"passed":9463,"assertions":90851,"duration_ms":131995,"failed":21`,
+  `"errors":1`, and `"skipped":152` with the same router assertion failures.
+- `vendor/bin/phpstan analyse --memory-limit=2G` exited 1 with
+  `Failed to listen on "tcp://127.0.0.1:0": Operation not permitted (EPERM)`.
+  Serial retry with `--debug --no-progress --error-format=table` exited 0.
+  `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test` exited 0. `{"tool":"pint","result":"passed"}`
+- The focused Pest run of `ProfileSyncTest`, `ActionLogEventsTest`, `ActionLoggerCatalogueTest`, and
+  `BotAnalyticsTest` exited 0.
+  `{"tool":"pest","result":"passed","tests":64,"passed":64,"assertions":457,"duration_ms":2251}`
+- `vendor/bin/pint --dirty --format agent` exited 1 with
+  `The [--dirty] option is only available when using Git.` Pint ran on all edited PHP files.
+  Git reported `fatal: gitfile does not point to a valid repository`, so branch and diff verification were unavailable.
+- `make ci-backend` — not run because its OpenAPI step writes the protected contract file.
+  PostgreSQL, Redis, and live Bot API checks — not run in this sandbox.

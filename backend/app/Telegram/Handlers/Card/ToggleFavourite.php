@@ -4,6 +4,7 @@ namespace App\Telegram\Handlers\Card;
 
 use App\Services\Delivery\CardSender;
 use App\Services\Personal\FavoriteService;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Replies\SilentAnswer;
@@ -37,6 +38,8 @@ final readonly class ToggleFavourite implements CardOperation
         }
 
         $this->sender->rerender($ctx, $card);
+
+        app(BotEvents::class)->add($ctx->user, 'bot_card_action', ['op' => $on ? 'fav_on' : 'fav_off']);
 
         return [new Toast(BotText::plain($on ? 'card.fav.added' : 'card.fav.removed', [], $ctx->locale))];
     }

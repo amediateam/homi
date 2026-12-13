@@ -1,5 +1,17 @@
 <?php
 
+use App\Enums\Deal;
+use App\Enums\Delivery\CardOrigin;
+use App\Enums\Owner\OwnerOutcome;
+use App\Enums\Personal\FoundAnswerType;
+use App\Enums\Personal\FoundPlace;
+use App\Enums\Personal\FoundTrigger;
+use App\Enums\RadarMode;
+use App\Enums\Telegram\StartPayloadKind;
+use App\Services\Telegram\BotCommandList;
+use App\Services\Telegram\LanguageSwitcher;
+use App\Telegram\Rendering\RequestMessageRenderer;
+
 /*
 |--------------------------------------------------------------------------
 | Product analytics (WP-40, WP-47)
@@ -42,6 +54,49 @@ $enum = static fn (string ...$values): array => ['type' => 'enum', 'values' => $
 $int = ['type' => 'int'];
 $bool = ['type' => 'bool'];
 
+$yesNo = $enum('yes', 'no');
+$radar = [
+    'deal' => $enum(...array_column(Deal::cases(), 'value')),
+    'mode' => $enum(...array_column(RadarMode::cases(), 'value')),
+    'via' => $enum('wizard', 'query', 'subs', 'tip'),
+];
+$alert = ['kind' => $enum('instant', 'digest')];
+$locale = $enum(...LanguageSwitcher::LOCALES);
+$botEvents = [
+    'bot_started' => [
+        'source' => $enum(...array_column(StartPayloadKind::cases(), 'value')),
+        'has_tag' => $yesNo,
+        'has_visit' => $yesNo,
+        'has_listing' => $yesNo,
+    ],
+    'bot_command' => ['command' => $enum(...[...BotCommandList::COMMANDS, 'unknown'])],
+    'bot_callback' => [
+        'action' => $enum('lg', 'nw', 'wz', 'sb', 'fp', 'tp', 'cd', 'rq', 'mo', 'ln', 'fl', 'st', 'nop', 'ow', 'pv'),
+        'outcome' => $enum('ok', 'stale'),
+    ],
+    'bot_radar_created' => $radar,
+    'bot_radar_updated' => $radar,
+    'bot_radar_deleted' => $radar,
+    'bot_radar_paused' => $radar,
+    'bot_radar_resumed' => $radar,
+    'bot_card_opened' => ['origin' => $enum(...array_column(CardOrigin::cases(), 'value'))],
+    'bot_card_action' => [
+        'op' => $enum('fav_on', 'fav_off', 'rented', 'rented_undo', 'agent', 'agent_undo', 'hide_channel', 'hide_district', 'hide_author', 'map', 'photos', 'phone'),
+    ],
+    'bot_alert_sent' => $alert,
+    'bot_alert_blocked' => $alert,
+    'bot_language_switched' => ['from' => $locale, 'to' => $locale],
+    'bot_owner_verified' => ['outcome' => $enum(...array_column(OwnerOutcome::cases(), 'value'))],
+    'bot_owner_removed' => [],
+    'bot_found_answered' => [
+        'answer' => $enum(...array_column(FoundAnswerType::cases(), 'value')),
+        'place' => $enum(...array_column(FoundPlace::cases(), 'value')),
+        'trigger' => $enum(...array_column(FoundTrigger::cases(), 'value')),
+    ],
+    'bot_text_parsed' => ['understood' => $yesNo, 'kind' => $enum('text', 'voice')],
+    'bot_request_answered' => ['answer' => $enum(...array_keys(RequestMessageRenderer::ACTIONS))],
+];
+
 return [
     'client' => [
         'autocapture' => true,
@@ -50,6 +105,7 @@ return [
     ],
 
     'events' => [
+        ...$botEvents,
         'app_launch' => [
             'entry' => $enum('link', 'news', 'menu'),
             'ms' => $int,
@@ -108,7 +164,7 @@ return [
         ],
     ],
 
-    'server_only' => ['contact_disclosed', 'no_access'],
+    'server_only' => ['contact_disclosed', 'no_access', ...array_keys($botEvents)],
 
     'forward_to_posthog' => filter_var($value('ANALYTICS_FORWARD_TO_POSTHOG', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? false,
 

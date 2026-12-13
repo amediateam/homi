@@ -5,6 +5,7 @@ namespace App\Jobs\Telegram;
 use App\Models\User;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Parsing\QueryParser;
+use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Handlers\UserQueryAnswer;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -53,27 +54,39 @@ final class ParseUserQuery implements ShouldBeEncrypted, ShouldQueue
         $this->onQueue(self::QUEUE);
     }
 
-    public function handle(UserQueryAnswer $answer, LlmGateway $gateway): void
+    public function handle(UserQueryAnswer $answer, LlmGateway $gateway, BotEvents $events): void
     {
         if (! self::firstRun($this->user, $this->messageId) || Config::get('radar.creation_enabled') !== true || ! UserQueryAnswer::ownChat($this->user, $this->chatId, self::class)) {
             return;
         }
 
+        $events->scope($this->user, function () use ($answer, $gateway, $events): void {
+            $understood = $this->parse($answer, $gateway);
+
+            if ($understood !== null) {
+                $events->add($this->user, 'bot_text_parsed', ['understood' => $understood ? 'yes' : 'no', 'kind' => 'text']);
+            }
+        });
+    }
+
+    private function parse(UserQueryAnswer $answer, LlmGateway $gateway): ?bool
+    {
         $ctx = $answer->context($this->user, $this->chatId, $this->messageId, $this->locale);
         $refusal = $gateway->refusal(QueryParser::task());
 
         if ($refusal !== null) {
             $answer->notUnderstood($ctx, 'text', $refusal);
 
-            return;
+            return false;
         }
 
         if ($answer->overDailyLimit($ctx, 'text')) {
-            return;
+            return null;
         }
 
         UserQueryAnswer::countQuery($this->user);
-        $answer->answer($ctx, $this->text, 'text');
+
+        return $answer->answer($ctx, $this->text, 'text');
     }
 
     public function failed(?Throwable $exception): void

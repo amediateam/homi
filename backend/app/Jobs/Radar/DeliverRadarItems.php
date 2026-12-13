@@ -13,6 +13,7 @@ use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\SqlState;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricLabels;
+use App\Telegram\Analytics\BotEvents;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -143,6 +144,11 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
+        app(BotEvents::class)->scope($user, fn () => $this->deliverFor($user, $outbox, $sender));
+    }
+
+    private function deliverFor(User $user, RadarOutbox $outbox, RadarSender $sender): void
+    {
         $started = CarbonImmutable::now();
         ['sends' => $sends, 'more' => $more] = self::sends($outbox->dueFor($user, $started), max(1, Config::integer('delivery.digest_max_items')));
         $budget = max(1, Config::integer('delivery.sends_per_run'));

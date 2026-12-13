@@ -143,11 +143,11 @@ final readonly class UserQueryAnswer
     }
 
     /**
-     * Parses the text and answers it.
+     * Parses the text and answers it, returning whether it was understood.
      *
      * @param  array<string, int|string>  $log  more fields of the log line (a voice's `seconds`)
      */
-    public function answer(BotContext $ctx, #[\SensitiveParameter] string $text, string $kind, array $log = []): void
+    public function answer(BotContext $ctx, #[\SensitiveParameter] string $text, string $kind, array $log = []): bool
     {
         $replies = null;
         $reason = null;
@@ -172,7 +172,7 @@ final readonly class UserQueryAnswer
         if ($replies === null) {
             $this->notUnderstood($ctx, $kind, $reason ?? 'not_understood', $log);
 
-            return;
+            return false;
         }
 
         self::log($ctx, $kind, 'understood', null, $log);
@@ -180,6 +180,8 @@ final readonly class UserQueryAnswer
         if ($this->react($ctx)) {
             $this->send($ctx, $replies);
         }
+
+        return true;
     }
 
     /**
