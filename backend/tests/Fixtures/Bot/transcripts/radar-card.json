@@ -1,7 +1,14 @@
 {
     "name": "radar-card",
     "covers": {
-        "handlers": ["BOT-015", "BOT-063", "BOT-064", "BOT-065", "BOT-068", "BOT-069"],
+        "handlers": [
+            "BOT-015",
+            "BOT-063",
+            "BOT-064",
+            "BOT-065",
+            "BOT-068",
+            "BOT-069"
+        ],
         "buttons": [
             "BTN-030",
             "BTN-049",
@@ -87,7 +94,13 @@
                     [
                         "bot.subs.row_active",
                         {
-                            "title": {"by_locale": {"ru": "Аренда · квартира · Ташкент · до $800/мес", "uz": "Ijara · kvartira · Toshkent · $800/oy gacha", "en": "Rent · flat · Tashkent · up to $800/month"}}
+                            "title": {
+                                "by_locale": {
+                                    "ru": "Аренда · квартира · Ташкент · до $800/мес",
+                                    "uz": "Ijara · kvartira · Toshkent · $800/oy gacha",
+                                    "en": "Rent · flat · Tashkent · up to $800/month"
+                                }
+                            }
                         }
                     ]
                 ]

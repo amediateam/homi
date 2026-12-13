@@ -1,7 +1,16 @@
 {
     "name": "radar-edit",
     "covers": {
-        "handlers": ["BOT-015", "BOT-039", "BOT-048", "BOT-050", "BOT-064", "BOT-065", "BOT-066", "BOT-067"],
+        "handlers": [
+            "BOT-015",
+            "BOT-039",
+            "BOT-048",
+            "BOT-050",
+            "BOT-064",
+            "BOT-065",
+            "BOT-066",
+            "BOT-067"
+        ],
         "buttons": [
             "BTN-010",
             "BTN-024",
@@ -85,7 +94,13 @@
                     [
                         "bot.subs.row_active",
                         {
-                            "title": {"by_locale": {"ru": "Аренда · квартира · 2 комн. · Ташкент · до $800/мес", "uz": "Ijara · kvartira · 2 xonali · Toshkent · $800/oy gacha", "en": "Rent · flat · 2 rooms · Tashkent · up to $800/month"}}
+                            "title": {
+                                "by_locale": {
+                                    "ru": "Аренда · квартира · 2 комн. · Ташкент · до $800/мес",
+                                    "uz": "Ijara · kvartira · 2 xonali · Toshkent · $800/oy gacha",
+                                    "en": "Rent · flat · 2 rooms · Tashkent · up to $800/month"
+                                }
+                            }
                         }
                     ]
                 ]
@@ -271,7 +286,13 @@
                     [
                         "bot.subs.row_active",
                         {
-                            "title": {"by_locale": {"ru": "Аренда · квартира · 2–3 комн. · Ташкент · до $800/мес", "uz": "Ijara · kvartira · 2–3 xonali · Toshkent · $800/oy gacha", "en": "Rent · flat · 2–3 rooms · Tashkent · up to $800/month"}}
+                            "title": {
+                                "by_locale": {
+                                    "ru": "Аренда · квартира · 2–3 комн. · Ташкент · до $800/мес",
+                                    "uz": "Ijara · kvartira · 2–3 xonali · Toshkent · $800/oy gacha",
+                                    "en": "Rent · flat · 2–3 rooms · Tashkent · up to $800/month"
+                                }
+                            }
                         }
                     ]
                 ]

@@ -1,7 +1,16 @@
 {
     "name": "wizard-area",
     "covers": {
-        "handlers": ["BOT-014", "BOT-036", "BOT-037", "BOT-038", "BOT-039", "BOT-040", "BOT-041", "BOT-050"],
+        "handlers": [
+            "BOT-014",
+            "BOT-036",
+            "BOT-037",
+            "BOT-038",
+            "BOT-039",
+            "BOT-040",
+            "BOT-041",
+            "BOT-050"
+        ],
         "buttons": [
             "BTN-006",
             "BTN-007",
@@ -112,7 +121,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.rooms.any"}]
+                "press": [{ "selected": "bot.wizard.rooms.any" }]
             },
             "out": [
                 {
@@ -153,7 +162,15 @@
         },
         {
             "in": {
-                "press": [{"by_locale": {"ru": "Чиланзар", "uz": "Chilonzor", "en": "Chilanzar"}}]
+                "press": [
+                    {
+                        "by_locale": {
+                            "ru": "Чиланзар",
+                            "uz": "Chilonzor",
+                            "en": "Chilanzar"
+                        }
+                    }
+                ]
             },
             "out": [
                 {
@@ -194,7 +211,15 @@
         },
         {
             "in": {
-                "press": [{"by_locale": {"ru": "Юнусабад", "uz": "Yunusobod", "en": "Yunusabad"}}]
+                "press": [
+                    {
+                        "by_locale": {
+                            "ru": "Юнусабад",
+                            "uz": "Yunusobod",
+                            "en": "Yunusabad"
+                        }
+                    }
+                ]
             },
             "out": [
                 {
@@ -235,7 +260,7 @@
         },
         {
             "in": {
-                "press": [["bot.wizard.area.done", {"n": "2"}]]
+                "press": [["bot.wizard.area.done", { "n": "2" }]]
             },
             "out": [
                 {
@@ -385,7 +410,12 @@
         },
         {
             "in": {
-                "press": [["bot.wizard.area.whole_city", {"city": {"key": "bot.city_names.tashkent"}}]]
+                "press": [
+                    [
+                        "bot.wizard.area.whole_city",
+                        { "city": { "key": "bot.city_names.tashkent" } }
+                    ]
+                ]
             },
             "out": [
                 {

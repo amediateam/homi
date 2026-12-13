@@ -1,7 +1,16 @@
 {
     "name": "start-payloads",
     "covers": {
-        "handlers": ["BOT-027", "BOT-028", "BOT-029", "BOT-030", "BOT-031", "BOT-032", "BOT-033", "BOT-034"],
+        "handlers": [
+            "BOT-027",
+            "BOT-028",
+            "BOT-029",
+            "BOT-030",
+            "BOT-031",
+            "BOT-032",
+            "BOT-033",
+            "BOT-034"
+        ],
         "buttons": ["BTN-001", "BTN-002", "BTN-003"],
         "texts": ["TXT-BOT-006", "TXT-BOT-007"]
     },

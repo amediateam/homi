@@ -75,7 +75,12 @@
                 "press": "bot.buttons.lang_uz"
             },
             "locale": "uz",
-            "sweep": {"uz": {"in": {"press": "bot.buttons.lang_en"}, "locale": "en"}},
+            "sweep": {
+                "uz": {
+                    "in": { "press": "bot.buttons.lang_en" },
+                    "locale": "en"
+                }
+            },
             "out": [
                 {
                     "call": "setMyCommands"

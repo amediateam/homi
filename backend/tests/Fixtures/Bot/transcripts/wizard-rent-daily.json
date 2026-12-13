@@ -140,7 +140,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.rooms.any"}]
+                "press": [{ "selected": "bot.wizard.rooms.any" }]
             },
             "out": [
                 {
@@ -167,7 +167,7 @@
         },
         {
             "in": {
-                "press": [["bot.wizard.area.done", {"n": "0"}]]
+                "press": [["bot.wizard.area.done", { "n": "0" }]]
             },
             "out": [
                 {
@@ -193,7 +193,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.budget.any"}]
+                "press": [{ "selected": "bot.wizard.budget.any" }]
             },
             "out": [
                 {
@@ -220,7 +220,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.owner.any"}]
+                "press": [{ "selected": "bot.wizard.owner.any" }]
             },
             "out": [
                 {

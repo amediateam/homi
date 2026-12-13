@@ -2,7 +2,15 @@
     "name": "settings",
     "covers": {
         "handlers": ["BOT-017", "BOT-025", "BOT-074"],
-        "buttons": ["BTN-003", "BTN-067", "BTN-068", "BTN-069", "BTN-070", "BTN-071", "BTN-072"],
+        "buttons": [
+            "BTN-003",
+            "BTN-067",
+            "BTN-068",
+            "BTN-069",
+            "BTN-070",
+            "BTN-071",
+            "BTN-072"
+        ],
         "texts": ["TXT-BOT-074", "TXT-BOT-075"]
     },
     "oracle": "audit",

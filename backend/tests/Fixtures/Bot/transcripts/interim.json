@@ -2,7 +2,15 @@
     "name": "interim",
     "covers": {
         "handlers": ["BOT-012", "BOT-022", "BOT-036", "BOT-037"],
-        "buttons": ["BTN-001", "BTN-002", "BTN-003", "BTN-006", "BTN-007", "BTN-008", "BTN-025"],
+        "buttons": [
+            "BTN-001",
+            "BTN-002",
+            "BTN-003",
+            "BTN-006",
+            "BTN-007",
+            "BTN-008",
+            "BTN-025"
+        ],
         "texts": ["TXT-BOT-006", "TXT-BOT-007", "TXT-BOT-010", "TXT-BOT-012"]
     },
     "oracle": "spec",

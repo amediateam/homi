@@ -164,7 +164,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.rooms.any"}]
+                "press": [{ "selected": "bot.wizard.rooms.any" }]
             },
             "out": [
                 {
@@ -218,7 +218,7 @@
         },
         {
             "in": {
-                "press": [["bot.wizard.area.done", {"n": "0"}]]
+                "press": [["bot.wizard.area.done", { "n": "0" }]]
             },
             "out": [
                 {
@@ -248,7 +248,7 @@
         },
         {
             "in": {
-                "press": [["bot.wizard.budget.preset", {"price": "$600"}]]
+                "press": [["bot.wizard.budget.preset", { "price": "$600" }]]
             },
             "out": [
                 {
@@ -330,7 +330,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.pets.any"}]
+                "press": [{ "selected": "bot.wizard.pets.any" }]
             },
             "out": [
                 {

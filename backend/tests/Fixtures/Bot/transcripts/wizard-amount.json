@@ -136,7 +136,7 @@
         },
         {
             "in": {
-                "press": [{"selected": "bot.wizard.rooms.any"}]
+                "press": [{ "selected": "bot.wizard.rooms.any" }]
             },
             "out": [
                 {
@@ -190,7 +190,7 @@
         },
         {
             "in": {
-                "press": [["bot.wizard.area.done", {"n": "0"}]]
+                "press": [["bot.wizard.area.done", { "n": "0" }]]
             },
             "out": [
                 {
