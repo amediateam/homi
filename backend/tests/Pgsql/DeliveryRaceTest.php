@@ -269,7 +269,7 @@ it('ends a delivery run whose claim waits past the lock timeout within that time
         ->and($run['seconds'])->toBeLessThan(1.5)
         ->and($run['calls'])->toBe([])
         ->and($run['delays'])->toBe([5])
-        ->and($run['warnings'])->toBe([['count' => 1, 'reason' => 'claim_lock_timeout']])
+        ->and($run['warnings'])->toBe([['user' => $user->id, 'item' => $second->id]])
         ->and(RadarOutboxItem::query()->whereNotNull('claimed_at')->count())->toBe(0)
         ->and(RadarOutboxItem::query()->pluck('release_at')->map(fn (CarbonImmutable $at): string => $at->toDateTimeString())->unique()->values()->all())->toBe([$release->toDateTimeString()])
         ->and(RadarDelivery::query()->count())->toBe(0);
