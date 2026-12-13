@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS: part A (steps 1, 3–7) in its PR; part B (steps 8–12, the Mini App link reader, `card_style`, the native card sample) next |
 | Depends on | WP-53, WP-46 |
 | Size | about 3 000 changed lines, L, plus about 150 for the launch link `?radar=<id>` in the Mini App (DEC-61, added by the intake of `index-CIa0Ldj2.js`). If it grows: two PRs. Part A = steps 1–7 (pacer, the sender for cards and digests, the changes in the outbox job). Part B = steps 8–12 (withdrawn edits, recheck, broadcasts). Production works after either part |
 | Behaviour reference | `04` §2 (rows BOT-062, BOT-081 … BOT-084), §5, §4.2 (TXT-BOT-047, TXT-BOT-086 … TXT-BOT-088), §8 (BR-BOT-007, BR-BOT-073 … BR-BOT-080, BR-BOT-092, BR-BOT-100, BR-BOT-101); `11b` §2.3 row 9; `16` (SEC-REQ-029, SEC-REQ-040, SEC-REQ-046, SEC-REQ-047); `25` §5 row "Matching and delivery planning", §14 item 5; task files KV-TG-050 … KV-TG-055; the specification of WP-46 ("Outbox — the seam for the bot") |
@@ -66,6 +66,104 @@ Out:
 | 9 | `25` §14 item 5 | The wave is done only when an instant card, a digest and a quiet-hours release were each observed on production; the checklist has a line for each |
 | 10 | DEC-45, DEC-46 | Checked inside Telegram on staging and production |
 | 11 | DEC-61 — the launch link `?radar=<id>` is built with the bot | This package builds both halves: the `web_app` button that carries the link and the Mini App's reading of it. Whether the legacy bot sends such links, and from which message, is open (`04` Q-BOT-050) |
+
+### Decided by the lead before the build (2026-12-13)
+
+WP-46, WP-53, WP-55, WP-56 and WP-88 were merged after this specification was written. A read of the code as built
+(Codex, research role) found the differences below. These decisions reconcile them and win over older lines.
+
+- **A0. Split.**
+  - **Part A** is this PR: steps 1 and 3–7. It covers the pacer, `DeliveryPause`, `PaceTelegramSends`, the sender
+    for cards and digests, `DigestComposer` with the bot half of the launch link (`digest.more` →
+    `MiniAppUrl::radar()` / `home()`), the binding, `delivery:reconcile` and `RadarSwitchOnTest`.
+  - **Part B** is a second PR: steps 8–12, plus `card_style` in rendering, the native `POST /settings/card-sample`
+    and the Mini App's reader of `?radar=<id>`.
+  - Step 2 is the shared-file PRs #213 (`supervisor-delivery`) and #214 (the three env keys).
+  - Pushes and digests of part A render the card as WP-53 does today. `card_style` is not applied anywhere yet, and
+    applying it is part B.
+- **A1. Send at most once** (WP-46, DEC-114, "after a rare crash a card may not arrive, but none arrives twice"). The
+  Goal's "exactly once" means at most once.
+  - An outcome that is not a definite refusal is not a `SendFailed`: it propagates as any other exception, and WP-46
+    records `unknown_outcome`, keeps the ledger row and never re-sends. That covers a timeout, a `5xx`, and a
+    connection dropped after the request was written.
+  - Such an outcome still counts one breaker failure in the pacer before it propagates.
+  - The outcome table's row "`5xx`, transport error → `SendFailed('telegram_unavailable', false)`" is replaced by
+    this rule.
+  - The client's `ServerError` and `TransportError` do not say whether the request reached Telegram, so both are
+    ambiguous. No transport failure is turned into a `SendFailed`.
+- **A2. One attempt per paced send; `CardSender` is not changed.**
+  - A paced send calls the Bot API without the client's own retries, so no paced send sleeps.
+  - `TelegramRadarSender` builds its own `CardSender` over `new TelegramBot($client->withoutRetries())`, using the
+    seam of WP-50 that `ShareService` already uses. Its digest goes through the same bot. `CardSender.php` and the
+    container binding of `TelegramBot` stay as they are.
+  - `CardSender::send()` catches only `ChatUnreachable`: a `TooManyRequests`, a `ServerError` and a `TransportError`
+    reach the sender.
+  - A `429` goes to the pacer: `tg:pause_until`, then `SendDeferred(retry_after)`.
+  - `CardSender`'s own second calls are taken as they are: a `file_id` refused with `400` sent again from the address,
+    and a cover refused with `400` sent as text. Each follows a definite refusal, so nothing is delivered twice. A
+    refused call delivers no message, so the per-chat rule still holds.
+- **A3. `CardSender` returns `CardSendResult`, and the sender adapts it:**
+
+  | `CardSendResult` | Signal |
+  |---|---|
+  | `sent` with a message id | `SentMessage(chatId, messageId)` |
+  | `sent` without a message id | an exception that is not a `SendFailed` (A1: the outcome is unknown) |
+  | `blocked` | `SendFailed('chat_unreachable', true)`; `CardSender` already logged the copy as failed and raised `ChatUnreachable`, so the sender does not raise it again |
+  | `not_found` | `SendFailed('listing_gone', true)` |
+  | `source_unavailable` | `SendFailed('source_unavailable', false)` |
+
+  `source_unavailable` and `not_found` come only from the card lookup, before any Bot API call, so retrying them never
+  sends twice.
+- **A4. Digest size.** WP-46 already claims at most `delivery.digest_max_items` (50) items per digest send and sends
+  the rest in the next run; that is unchanged.
+  - `DigestComposer` shows at most `delivery.digest_max_rows` (30) rows that fit within 4 096 characters.
+  - The claimed items it does not show count as delivered: they are in the ledger, and the Mini App's radar feed
+    shows them. A `digest.more` line «ещё N — в приложении» with the `web_app` button says so.
+  - Only the shown rows get a `bot_listing_messages` row.
+  - Test 7 ("45 items → 30 rows, 45 outbox rows sent") stands.
+- **A5. Metrics.** `MetricLabels` allows only `method`, `result`, `status` and `type`.
+  - Add the labels `cause` and `reason` to its allow-list, each with a fixed list of values. No user id, chat id or
+    listing id is ever a label.
+  - `delivery_lag_seconds` and `delivery_release_lag_seconds` are gauges (last value), because `BotMetrics` has no
+    histogram (as WP-88); write this into Handoff.
+- **A6. `RadarSwitchOnTest`.**
+  - `radar:poll` and `PollFilterSet` refuse the stub and `legacy.fake` feeds (WP-46), so the test does not poll. It
+    plans the item through WP-46's planner (`DeliveryPlanner` or the outbox it fills) for a radar created through
+    `POST /radars`, and delivers it through the real `DeliverRadarItems`.
+  - With both switches off it checks the rest of the row: `POST /radars` → `403 radars_disabled`, `radar:poll` and
+    `radar:release` dispatch nothing, nothing is sent, and `GET /reference` reports `radars_enabled`.
+- **A7. Switching off.** "writes are refused again" excludes `DELETE /api/v1/radars/{id}`, which the switch does not
+  guard (WP-55). The text of "Switching radars on" is read with that exception.
+- **A8. Age guard.** WP-46 has no 36-hour guard, so the sender's guard 1 adds it with `delivery.max_age_hours` (36).
+  For a digest the age is the oldest item's.
+- **A9. Quiet hours.** WP-46's claim already turns an instant item that falls inside quiet hours into `quiet_hold`. The
+  sender's guard 3 stays as a defence. It must never defer the morning digest, whose `release_at` is the end of the
+  window.
+- **A10. Names.**
+  - `ChatReachability::markBlocked(User, string $reason)` lives in `App\Services\Radar`.
+  - `ChatUnreachable(int $userId)` already drops the outbox (WP-46's listener).
+  - `ListingSource::previews(array $numbers, SourceContext $context)` returns summaries keyed by number; unknown
+    numbers are absent.
+  - The number buttons of a digest use WP-53's `OpenListingByNumber` callback with the number in base 36, as that
+    handler reads it.
+- **A11. Config.** `config/telegram.php` gains `pacing` (`global_per_second` from `TELEGRAM_SEND_RATE_GLOBAL`, blank =
+  25; `per_chat_per_second` from `TELEGRAM_SEND_RATE_PER_CHAT`, blank = 1; and the breaker and release keys) and
+  `broadcast_enabled` (`TELEGRAM_BROADCAST_ENABLED`, false, read by part B). `config/delivery.php` gains part A's
+  keys: `max_age_hours`, `show_radar_title` and `digest_max_rows`.
+- **A13. The digest's copies.**
+  - `sendDigest` sends one `sendMessage` and never a second part. `DigestComposer` measures the text in all three
+    locales the way `Html::TEXT_LIMIT` (4 096) is measured, and stops adding rows before it.
+  - The sender writes one `bot_listing_messages` row per shown row: origin `digest`, the digest's `message_id`,
+    `is_photo` false. `CardSender` writes the rows of cards only.
+- **A14. Pacer keys stay out of Telescope.**
+  - The pacer's keys (`tg:pace:*`, `tg:pause_until`, the breaker's keys) carry a chat id, so they join the
+    `SENSITIVE_KEYS` of `TelescopeServiceProvider` for the cache and Redis watchers, with a test.
+  - No log line, metric label or job tag carries a chat id or user id.
+- **A12. Part B decides later:**
+  - the wording of `delivery:withdraw` against WP-56's public promise ("a request is passed to the service the
+    listing comes from");
+  - the owner-listing bridge (`OwnerListingWithdrawn` also fires for a pause);
+  - the digest re-render for withdrawals: `bot_listing_messages` has no row order or content snapshot.
 
 ## Design
 
@@ -463,6 +561,218 @@ the withdrawn card. Attach screenshots to the PR.
 - [ ] Tests of this package and of WP-46 are green; `make ci-backend` is green; the security review is recorded in
       the PR.
 
+## Fix round decided by the lead (2026-12-13)
+
+The external build (commit `2462abc8`) was written in a copy of the repository whose specification did not yet
+contain A0–A14. Two Claude reviews checked it: a security review and a spec review. Neither found a path that sends
+twice. These decisions bind the fix round and win over the build where they differ.
+
+- **F1. Digest size (A4 restored).**
+  - `delivery.digest_max_items` (50) and WP-46's cap in `DeliverRadarItems::sends()` come back exactly as on
+    `main`, including the WP-46 tests the build deleted or rewrote.
+  - A slot with more than 50 items leaves as a second digest in the next run. This is accepted; Handoff says so.
+  - The digest header's N is the number of items in this send (shown plus overflow). «ещё N» is the items not shown.
+- **F2. `CardSender`'s follow-up calls (A2).**
+  - Within one send, the hook allows up to three calls while nothing has been accepted. A follow-up is only reachable
+    after a definite `BadRequest`.
+  - A follow-up counts against the global rate, the pause and the breaker, but not against the per-chat slot: a
+    refused call delivered nothing.
+  - A cached `file_id` refused with `400` is sent again from the address. A cover refused with `400` is sent as text.
+    Each is delivered once.
+- **F3. A `429` under lock contention** pauses for `retry_after`, never longer.
+  - With the lock taken by another worker, the pause is written without it: read, then write only a later value.
+  - The race this leaves can only shorten one pause by the difference of two concurrent `retry_after`s, and the next
+    `429` pauses again. The `:contention` hour and its key are removed.
+- **F4. Failures before the request; refusals after it.**
+  - A flag is set in the hook right after an allowed reservation, before the HTTP request.
+  - **Before the request:**
+    - `TelegramException::notConfigured` → `SendDeferred(300, 'not_configured')`, which counts no attempt.
+    - Any other throwable (a cache or database failure, a lookup error) → `SendFailed('internal', false)`.
+  - **After the request:**
+    - `ChatUnreachable` (the exception class) → `SendFailed('chat_unreachable', true)` and one `ChatUnreachable`
+      event.
+    - Any other `400` → `SendFailed('bad_request', true)`.
+    - Any other `4xx`, including a `401`, a `404` and a `403` that is not `ChatUnreachable` (a proxy page) →
+      `SendDeferred(60)`, with one breaker failure.
+    - `5xx`, a transport error, or a missing message id → unknown (A1).
+- **F5. Only the `ChatUnreachable` class marks a chat blocked**, in the sender and in `PaceTelegramSends`. A
+  generic `403` never raises the event.
+- **F6. Cheap guard first.** `TelegramPacer::blocked(): ?PaceDecision` reads the pause and the breaker. The sender
+  calls it before the card lookup, so a paused or broken Telegram costs no claim reads.
+- **F7. Reconcile window.** `delivery:reconcile` counts only claims inside the window where `message_id` still
+  exists, using the cut-off that `radar:prune` uses.
+- **F8. A busy legacy source defers longer.** `LegacyBusy` → `SendDeferred` of 10 s plus up to 5 s of jitter, not
+  1 s. The `noWait` mode of WP-42 and its use by `DeliveryEligibility::fileAuthor` are accepted, with a test.
+- **F9. Config.**
+  - `pacing.global_per_second` is a whole number clamped to 1–28; blank or invalid gives 25.
+  - `pacing.per_chat_per_second` is always 1. The env key is read, but any value other than blank or 1 is ignored,
+    and the config comment says why.
+  - `telegram.broadcast_enabled` comes from `TELEGRAM_BROADCAST_ENABLED`, default false (A11).
+- **F10. Earlier packages' log lines.** The log contexts of `ChatReachability`, `DeliveryEligibility` and the
+  `ClaimBlocked` warning of `DeliverRadarItems` are restored as on `main`, with their tests. A14 applies to new
+  code only. The `QueryException` rewrap stays, and its message names the SQLSTATE code.
+- **F11. A breaker probe** that gets a definite non-`429` answer counts as a success.
+- **F12. `PaceTelegramSends`** releases through `retryUntil`, so a deferral uses no attempt. It is built in
+  `middleware()` from the user id, so no chat id is stored in a job payload.
+- **F13. A digest item without a preview** (gone, or a merged number) fails as `listing_gone`. It is not marked
+  sent.
+- **F14. Pacer keys** use the internal user id, not the chat id (security L5).
+- **F15. Metric labels.** `MetricLabels` keeps a fixed allow-list of values for `cause` and `reason` (A5).
+- **F16. `DeliveryPause` stays a cache key.** Handoff and the runbook note say that `cache:clear` lifts it.
+- **F17. Tests.**
+  - The eight red tests and the phpstan error are fixed at their cause.
+  - "Accepted, then the copy log fails" is tested by making the insert really fail, for example by dropping
+    `bot_listing_messages` before the send.
+  - The `source_unavailable` path is tested with a source that answers unavailable, not one that throws a
+    `LogicException`.
+  - The expiry test leaves quiet hours.
+  - `RadarSwitchOnTest` compares the right keys, and its "off" case also runs `radar:release`.
+  - New tests:
+    - for F2, F3, F4 and F5, and for F7 with an old row;
+    - "sent without a message id";
+    - newest first in the morning digest;
+    - three cards for one chat paced at one per second;
+    - the 4 096 cut forced in the `DigestComposer` unit test.
+
+## As built (part A, 2026-12-13)
+
+**How it was built.**
+1. The lead wrote decisions A0–A14 into this file before the build.
+2. Codex (`gpt-6.2-sol`, through `scripts/ai/run.py`) built part A. Two incidents during that run:
+   - It was started with the main checkout's dispatcher, so it wrote into the main checkout and worked from a copy
+     of this file without A0–A14. The lead moved its changes into the branch unchanged as one patch (`2462abc8`)
+     and restored the main checkout.
+   - An unquoted `>` in one of its shell commands emptied `config/radar.php`. The lead restored it in `2ac0795d`.
+3. Two Claude reviews followed: a security review and a spec review. Neither found a path that sends twice.
+4. The lead wrote decisions F1–F17 (`f4c2029c`). Codex built the fix round from the branch's own dispatcher
+   (`c0e3ec44`).
+
+**The lead's changes on top of Codex:**
+- `StickerRegistryTest` reverted to `main`: Codex had moved its scratch file into `tests/Fixtures` to suit its
+  sandbox.
+- `tests/Pgsql/DeliveryRaceTest.php` reverted to `main`: it expects WP-46's `ClaimBlocked` warning again (F10).
+  Codex cannot run PostgreSQL.
+
+**Changes to earlier packages, accepted:**
+- **WP-50 `TelegramClient`:** `forPacedSend()`, a hook before each call, after acceptance and after a definite `400`.
+  `TelegramException::notConfigured()` now carries `configurationMissing`.
+- **WP-42 legacy client:** `noWait`, opt-in and default off: `LegacyCall`, `SourceContext`, `LegacyClient`,
+  `LegacyListingSource`, `LegacyReferenceSource` and `RadarTitle`.
+- **WP-53:** `ListingCardDataFactory`'s `deliverableOnly`; `StarterListRenderer::row()` / `publication()`, shared
+  with `DigestComposer`.
+- **WP-46:**
+  - `RadarOutbox::markFailed()` and `markUnknownOutcome()` answer whether they changed the row;
+    `OutboxItem::$claimedAt`;
+  - `DeliveryEligibility::fileAuthor()` reads with `noWait`;
+  - `DeliverRadarItems` adds the per-item age check, `delivery_failed_total` and the `QueryException` rewrap with
+    its SQLSTATE;
+  - `MetricLabels` allows `cause` and `reason` from fixed lists.
+
+**Checks of the lead on the final tree** (worktree, `backend/`):
+- `APP_KEY=… php artisan test --compact` → `{"result":"passed","tests":9163,"passed":9016,"skipped":147}`.
+- PostgreSQL suite: `DB_CONNECTION=pgsql DB_DATABASE=homi_test … php artisan test --compact --testsuite=Pgsql
+  --fail-on-skipped` → `{"result":"passed","tests":113,"passed":113}`.
+- `vendor/bin/phpstan analyse --memory-limit=2G` → `{"result":"passed","errors":0}`.
+- `vendor/bin/pint --test` → passed. `npm run check` → no warnings or lint errors.
+- `composer openapi:check` on a migrated scratch SQLite with `APP_NAME=HOMI` → `docs/api/openapi.json` unchanged;
+  `npm run types:check` → exit 0.
+- Read by the lead against `main`:
+  - every new path of `TelegramClient` is gated on the paced hooks, so unpaced callers are unchanged;
+  - `DatabaseRadarOutbox` skips a row already failed, so a digest item failed as `listing_gone` stays failed
+    whatever the job does next;
+  - every metric value in use is in the allow-lists.
+
+**The lead's mutations.** Each was applied alone and the named tests run; all nine are caught.
+
+| # | Mutation | Result |
+|---|---|---|
+| M1 | follow-up calls take the per-chat slot (F2) | 2 failed |
+| M2 | any `403` marks the chat blocked (F5) | 1 failed |
+| M3 | a failure before the request is treated as one after it (F4) | 3 errors |
+| M4 | an accepted send whose copy log fails is not treated as unknown (A1) | 1 failed |
+| M5 | the digest slot is uncapped (F1) | 5 failed |
+| M6 | reconcile without its window (F7) | 1 failed |
+| M7 | the pacer keys leave Telescope's filter (A14) | 8 failed |
+| M8 | the per-chat slot is ignored | 2 failed |
+| M9 | a digest item without a preview is kept (F13) | 2 failed |
+| M10 | a `5xx` or transport error retried as a transient `SendFailed` (A1, never twice) | 4 failed |
+| M11 | the pacer ignores `tg:pause_until` | 2 failed |
+| M12 | the pacer ignores `DeliveryPause` | 6 failed |
+| M13 | a `429` under lock contention writes no pause (F3) | 1 failed |
+| M14 | a `429` under lock contention pauses an hour (F3) | 2 failed |
+
+**Waiting for the production track** (part A changes nothing on the servers until the switches are on):
+1. Deploy with #213 and #214. Restart Horizon for `supervisor-delivery`. Set the three keys; blank or `false` is
+   right.
+2. Follow "Switching radars on" on staging, then on production. Turn on `RADAR_CREATION_ENABLED` and
+   `RADAR_MATCHING_ENABLED` together, after `radar:status` and with the real feed. Then do the delivery checks of
+   step 7.
+3. Alerts as in the security review:
+   - `delivery_failed_total{reason=unknown_outcome}` above its baseline;
+   - the rate of `bot.chat.state` lines with `reason=send_403`;
+   - how long `tg:pause_until:*` stays set;
+   - `delivery_unlogged_claims` above 0.
+
+**Staging checks** (the tests run on the `array` cache):
+- the pacer's lock and counters on real Redis;
+- `reserve()` keeps a non-blocking lock: a contended reservation defers for one second and takes no attempt. The
+  security review's `block(1)` was not taken, so that no paced send waits.
+
+**Follow-up shared-file PR.** `.env.example` and `environments.md` (#214) still describe `TELEGRAM_SEND_RATE_PER_CHAT`
+as a tunable rate. F9 fixes it at 1 and clamps the global rate to 1–28.
+
+**For the product owner:**
+- The `digest.*` texts are drafts in ru, uz and en: the header «📬 Подборка: N», the morning header and «И ещё N — в
+  приложении».
+- A slot with more than 50 items leaves as more than one digest (F1).
+
 ## Handoff
 
-Empty — nobody has started this package.
+### Part A, step 1
+
+| Assumed in this spec | Name or contract in the working copy |
+| --- | --- |
+| `DatabaseRadarOutbox`, `DeliveryLedger` alongside the job | They are in `App\Services\Delivery`. The job is `App\Jobs\Radar\DeliverRadarItems`. `radar:release` is `App\Console\Commands\Radar\ReleaseRadars`. |
+| `dueUsers`, `dueFor`, `claim`, `markSent`, `markFailed`, `defer(item, seconds)` | The outbox also provides `claimSend()`, `markSending()` and `markUnknownOutcome()`. Its marks and `defer()` take the claim time. Failure and deferral accept a shared `now` for the group. |
+| The send's ledger row is marked sent | `DatabaseRadarOutbox::markSent()` calls `DeliveryLedger::attachMessage()` on `radar_deliveries`. `BotListingMessage` holds the separately logged Telegram copy. |
+| A raw listing number or kind in the item | `OutboxItem::listing` is a `ListingPointer` with `number`, `channel` and `postId`. Its kind is `OutboxKind::Instant`, `QuietHold` or `Digest`. The `RadarSender` and `SentMessage` signatures match. |
+| `SendFailed(reason, permanent)` and `SendDeferred(retryIn)` | Those names match. `SendDeferred` also accepts a reason and inherits `permanent = false`. `ClaimBlocked` is a separate claim-time exception. |
+| `CardSender::send()` yields the sent message | It takes optional `radar`, `replyTo`, `heading` and `locale`, and returns `CardSendResult` with `status`, nullable `messageId` and nullable `card`. Status constants are `SENT`, `BLOCKED`, `NOT_FOUND`, `SOURCE_UNAVAILABLE`. |
+| Card and outbox origin share the same names | `bot_listing_messages` uses `CardOrigin` and `CardMessageState`. `radar_deliveries` uses `DeliveryOrigin`. A blocked card send writes its own `CardMessageState::Failed` copy and dispatches `ChatUnreachable` through WP-53. |
+| Number button `k1:ln:<n>:n` | `NumberGridKeyboard::for(numbers, 'n', null)` encodes the listing number in base 36. `OpenListingByNumber` recognizes origin `n` as `CardOrigin::Number`. |
+| `ListingSource::previews()`, quiet settings and title | `SourceManager::listings('source.listings.card', context)` picks the viewer's driver and the previews are keyed by requested number. `SettingsService::get()` exposes `quietHours`, `digestHours` and `currency`. `QuietWindow::endAfter()` also returns the next end outside the window, so the guard first calls `contains()`. WP-55 exposes `RadarTitle::of()` and `many()`. |
+| Telegram API refusal and pacing metrics | `TooManyRequests::retryAfter()` supplies the bounded duration, with 30 seconds when Telegram omits it. `TelegramClient` already counts `telegram_send_total`. `BotMetrics` supplies counters and gauges, and `MetricLabels` controls allowed labels. |
+
+### Part A after the fix round
+
+- A0–A14 were already recorded in this working copy. They were missing from the copy used for the external build.
+- WP-46 caps each digest at 50 outbox items. A slot with more than 50 items produces a second digest in the next
+  run. Each message's header counts the items in that send, including its overflow. Only shown rows get copy logs.
+  Each expired item fails individually. Missing, merged and withdrawn previews fail as `listing_gone`.
+- WP-46's claim, deferral, queue, warning and tests are restored from the supplied baseline. `ChatReachability`
+  and `DeliveryEligibility` retain the earlier log contexts. The author check uses the opt-in `noWait` context.
+  Query failures reaching the job are reported with the SQLSTATE. A busy legacy source defers a send by 10–15 seconds.
+- The local paced client reserves global capacity before every call. WP-53's fallbacks after a definite `400`
+  reuse the same per-user slot. Ambiguous responses and failures recording a Telegram-accepted send retain the
+  ledger claim as `unknown_outcome`. Reconciliation counts only claims inside the message-id retention window.
+- `delivery_lag_seconds` and `delivery_release_lag_seconds` are gauges holding the latest observed values.
+  `BotMetrics` has no histogram. Failure reasons and deferral causes use fixed metric label values.
+- The incident pause is a shared cache key. `php artisan cache:clear` lifts it. If the incident is still active,
+  run `delivery:pause on` again and confirm with `delivery:pause status`.
+- `RadarSwitchOnTest` creates a radar through the API, verifies its filter set, plans the match through the WP-46
+  planner and sends through the real outbox job. With both switches off it also runs `radar:release`.
+
+### Open for the lead
+
+- The lead owns PostgreSQL and Redis verification, backend CI, PR A, and the staging and production switch-on.
+- Part B covers the Mini App link reader, `card_style`, the native sample endpoint and steps 8–12.
+
+### Part A verification
+
+- `php artisan test --compact tests/Feature/Delivery tests/Unit/Delivery tests/Unit/Telegram tests/Arch tests/Feature/Bot tests/Feature/Radar tests/Feature/Sources tests/Feature/Telegram`
+  with a generated `APP_KEY` and temporary Laravel runtime storage passed with 3,978 tests, 57,470 assertions and
+  34 skips.
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug` passed with zero errors. The parallel run could not open
+  its loopback socket in the sandbox.
+- `vendor/bin/pint --format agent <changed PHP files>` completed successfully.
+- PostgreSQL and live Redis were unavailable in the delegate sandbox. Backend CI and Pint dirty mode require git.

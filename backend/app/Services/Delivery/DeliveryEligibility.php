@@ -107,7 +107,7 @@ final readonly class DeliveryEligibility
             return null;
         }
 
-        $context = SourceContext::system();
+        $context = SourceContext::system(noWait: true);
 
         try {
             $card = $this->sources->listings('source.listings.card', $context);

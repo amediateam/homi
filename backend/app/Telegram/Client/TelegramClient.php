@@ -76,12 +76,34 @@ final readonly class TelegramClient
     /** The whitespace trimmed from both ends of the configured address: ASCII only (PHP's `trim()` default). */
     private const string ASCII_WHITESPACE = " \t\n\r\0\x0B";
 
-    public function __construct(private Factory $http, private BotMetrics $metrics, private ?int $retries = null) {}
+    /**
+     * @param  (Closure(): void)|null  $beforeCall
+     * @param  (Closure(mixed): void)|null  $onAccepted
+     * @param  (Closure(BadRequest): void)|null  $onBadRequest
+     */
+    public function __construct(
+        private Factory $http,
+        private BotMetrics $metrics,
+        private ?int $retries = null,
+        private ?Closure $beforeCall = null,
+        private ?Closure $onAccepted = null,
+        private ?Closure $onBadRequest = null,
+    ) {}
 
     /** The same client, sending each call once whatever `telegram.http.retries` says. */
     public function withoutRetries(): self
     {
-        return new self($this->http, $this->metrics, 0);
+        return new self($this->http, $this->metrics, 0, $this->beforeCall, $this->onAccepted, $this->onBadRequest);
+    }
+
+    /**
+     * @param  Closure(): void  $reserve  A send-time guard for this local client, after the body is prepared.
+     * @param  (Closure(mixed): void)|null  $onAccepted  Runs before message bookkeeping after a successful response.
+     * @param  (Closure(BadRequest): void)|null  $onBadRequest  Records a definite refusal before a caller handles it.
+     */
+    public function forPacedSend(Closure $reserve, ?Closure $onAccepted = null, ?Closure $onBadRequest = null): self
+    {
+        return new self($this->http, $this->metrics, 0, $reserve, $onAccepted, $onBadRequest);
     }
 
     /**
@@ -113,6 +135,8 @@ final readonly class TelegramClient
         $token = self::configuredToken();
         $path = self::path($token, $method);
 
+        ($this->beforeCall)?->__invoke();
+
         $response = $this->send($method, function (PendingRequest $request) use ($json, $fields, $files, $path): Response {
             if ($json !== null) {
                 return $request->withBody($json, 'application/json')->post($path);
@@ -130,11 +154,16 @@ final readonly class TelegramClient
         try {
             $result = $this->result($response, $method, $token);
         } catch (TelegramException $failure) {
+            if ($failure instanceof BadRequest) {
+                ($this->onBadRequest)?->__invoke($failure);
+            }
+
             $this->count($method, $failure->metricResult());
 
             throw $failure;
         }
 
+        ($this->onAccepted)?->__invoke($result);
         $this->count($method, 'ok');
 
         return $result;
@@ -248,7 +277,9 @@ final readonly class TelegramClient
         throw TelegramException::fromAnswer(
             $method,
             str_replace($token, '***', $description),
-            is_int($answer['error_code'] ?? null) ? $answer['error_code'] : $response->status(),
+            $this->beforeCall !== null && $response->serverError()
+                ? $response->status()
+                : (is_int($answer['error_code'] ?? null) ? $answer['error_code'] : $response->status()),
             is_int($parameters['retry_after'] ?? null) ? $parameters['retry_after'] : null,
         );
     }
@@ -282,6 +313,10 @@ final readonly class TelegramClient
     /** @return array<string, mixed> nothing: the HTTP factory and the metrics are resolved again, the token is never held */
     public function __serialize(): array
     {
+        if ($this->beforeCall !== null) {
+            throw new LogicException('A paced Telegram client belongs to one send.');
+        }
+
         return ['retries' => $this->retries];
     }
 
@@ -291,6 +326,9 @@ final readonly class TelegramClient
         $this->http = app(Factory::class);
         $this->metrics = app(BotMetrics::class);
         $this->retries = is_int($data['retries'] ?? null) ? $data['retries'] : null;
+        $this->beforeCall = null;
+        $this->onAccepted = null;
+        $this->onBadRequest = null;
     }
 
     /**

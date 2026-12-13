@@ -4,11 +4,13 @@ use App\Enums\AccessReason;
 use App\Exceptions\AccessDenied;
 use App\Exceptions\ApiException;
 use App\Exceptions\Listings\DailyLimitReached;
+use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Sources\Legacy\LegacyCall;
 use App\Services\Sources\Legacy\LegacyClient;
+use App\Services\Sources\Legacy\LegacyWaitBudget;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Psr7\Response;
@@ -417,4 +419,33 @@ it('tells legacy:ping what the last call ended with', function (): void {
     config(['legacy.service_key' => '']);
     legacyFailure(fn () => $client->get('/api/cities'));
     expect($client->lastOutcome())->toBe('refused before sending: no service key is configured');
+});
+
+it('does not retry a paced delivery read or wait for its next legacy rate slot', function (): void {
+    config(['legacy.retry.times' => 2, 'legacy.rate.per_second' => 1]);
+    $this->freezeSecond();
+    Http::fake(['legacy.test/*' => Http::response([], 500)]);
+    $call = new LegacyCall(noWait: true);
+
+    expect(fn (): array => legacyClient()->get('/api/meta', [], $call))->toThrow(SourceUnavailable::class);
+    expect(fn (): array => legacyClient()->get('/api/meta', [], $call))->toThrow(LegacyBusy::class);
+
+    Http::assertSentCount(1);
+    Sleep::assertNeverSlept();
+});
+
+it('does not wait or retry a paced preview batch with a wait budget from its caller', function (): void {
+    config(['legacy.retry.times' => 2, 'legacy.rate.per_second' => 1]);
+    $this->freezeSecond();
+    Http::fake(['legacy.test/*' => Http::response([], 500)]);
+
+    $results = legacyClient()->pool([
+        100001 => ['/api/listings/100001', ['preview' => 1]],
+        100002 => ['/api/listings/100002', ['preview' => 1]],
+    ], new LegacyCall(noWait: true), new LegacyWaitBudget(1_000));
+
+    expect($results[100001])->toBeInstanceOf(SourceUnavailable::class)
+        ->and($results[100002])->toBeInstanceOf(LegacyBusy::class);
+    Http::assertSentCount(1);
+    Sleep::assertNeverSlept();
 });

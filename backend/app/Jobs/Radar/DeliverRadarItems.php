@@ -10,14 +10,19 @@ use App\Services\Delivery\Contracts\RadarOutbox;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Delivery\OutboxItem;
+use App\Services\Delivery\SqlState;
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -120,6 +125,10 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         try {
             $this->deliver($outbox, $sender);
+        } catch (QueryException $failure) {
+            $state = SqlState::of($failure) ?? 'unknown';
+
+            throw new RuntimeException("The radar delivery database operation failed (SQLSTATE {$state}).");
         } finally {
             $lock->release();
         }
@@ -137,6 +146,7 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $started = CarbonImmutable::now();
         ['sends' => $sends, 'more' => $more] = self::sends($outbox->dueFor($user, $started), max(1, Config::integer('delivery.digest_max_items')));
         $budget = max(1, Config::integer('delivery.sends_per_run'));
+        $metrics = app(BotMetrics::class);
 
         if (count($sends) > $budget) {
             $sends = array_slice($sends, 0, $budget);
@@ -161,6 +171,23 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 return;
             }
 
+            $cutoff = $moment->subHours(Config::integer('delivery.max_age_hours'));
+            $fresh = [];
+            $expired = 0;
+
+            foreach ($claimed as $item) {
+                if ($item->matchedAt->lessThan($cutoff)) {
+                    $expired += (int) $outbox->markFailed($item, 'expired', true, $moment);
+                } else {
+                    $fresh[] = $item;
+                }
+            }
+
+            if ($expired > 0) {
+                $metrics->increment('delivery_failed_total', ['reason' => 'expired'], $expired);
+            }
+
+            $claimed = $fresh;
             $stamped = $claimed === [] ? [] : $outbox->markSending($claimed, $moment);
             $claimed = array_values(array_filter($claimed, fn (OutboxItem $item): bool => in_array($item->id, $stamped, true)));
 
@@ -182,17 +209,27 @@ class DeliverRadarItems implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 return;
             } catch (SendFailed $failed) {
                 $now = CarbonImmutable::now();
+                $failures = 0;
 
                 foreach ($claimed as $item) {
-                    $outbox->markFailed($item, $failed->reason, $failed->permanent, $moment, $now);
+                    $failures += (int) $outbox->markFailed($item, $failed->reason, $failed->permanent, $moment, $now);
+                }
+
+                if ($failures > 0) {
+                    $metrics->increment('delivery_failed_total', ['reason' => MetricLabels::deliveryFailureReason($failed->reason)], $failures);
                 }
 
                 continue;
             } catch (Throwable $unknown) {
                 $now = CarbonImmutable::now();
+                $failures = 0;
 
                 foreach ($claimed as $item) {
-                    $outbox->markUnknownOutcome($item, $moment, $now);
+                    $failures += (int) $outbox->markUnknownOutcome($item, $moment, $now);
+                }
+
+                if ($failures > 0) {
+                    $metrics->increment('delivery_failed_total', ['reason' => 'unknown_outcome'], $failures);
                 }
 
                 throw $unknown;

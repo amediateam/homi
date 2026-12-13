@@ -4,6 +4,7 @@ namespace App\Telegram\Rendering;
 
 use App\Enums\Personal\ReportReason;
 use App\Exceptions\Listings\DailyLimitReached;
+use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\User;
@@ -32,6 +33,7 @@ final readonly class ListingCardDataFactory
         private SourceManager $sources,
         private VoteService $votes,
         private ListingResolver $resolver,
+        private bool $deliverableOnly = false,
     ) {}
 
     public function for(User $viewer, int $number, string $locale): CardLookup
@@ -41,18 +43,29 @@ final readonly class ListingCardDataFactory
         }
 
         $currency = $viewer->settings?->currency->value ?? 'USD';
-        $context = new SourceContext($locale, $currency, $viewer);
+        $context = new SourceContext($locale, $currency, $viewer, noWait: $this->deliverableOnly);
 
         try {
             $resolved = $this->sources->listings('source.listings.card', $context);
             $details = app(ListingOverlay::class)->card($resolved->source->details($number, $context), $context);
         } catch (SourceNotFound) {
             return CardLookup::notFound();
+        } catch (LegacyBusy $busy) {
+            if ($this->deliverableOnly) {
+                throw $busy;
+            }
+
+            return CardLookup::unavailable();
         } catch (SourceUnavailable|DailyLimitReached) {
             return CardLookup::unavailable();
         }
 
         $answered = $details->preview->number;
+
+        if ($this->deliverableOnly && ($details->preview->statusText !== null || $answered !== $number)) {
+            return CardLookup::notFound();
+        }
+
         $aliases = $this->resolver->numbersOf($number, new ListingPointer($answered, null, null), $viewer->listingVotes()->toBase());
         $reasons = $this->votes->activeReasons($viewer, new ListingPointer($answered, null, null), $aliases);
 

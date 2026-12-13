@@ -103,6 +103,9 @@ it('has every key of the delivery design with its value (WP-46)', function (): v
     $config = require config_path('delivery.php');
 
     expect($config)->toBe([
+        'max_age_hours' => 36,
+        'show_radar_title' => false,
+        'digest_max_rows' => 30,
         'default_digest_hours' => [9],
         'instant_cap_per_radar_per_hour' => null,
         'claim_timeout' => 300,

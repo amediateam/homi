@@ -169,7 +169,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         foreach ($items as $item) {
             try {
                 if ($this->claimRow($item, $user, $quiet, $wait, $authors['items'][$item->id] ?? null, $authors['wait'], $now)) {
-                    $claimed[] = $item;
+                    $claimed[] = $item->withClaimedAt($now);
                 }
             } catch (PDOException $failure) {
                 if (SqlState::of($failure) !== self::LOCK_TIMEOUT) {
@@ -312,9 +312,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
-    public function markUnknownOutcome(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void
+    public function markUnknownOutcome(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): bool
     {
-        $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now): void {
+        return $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now): void {
             $this->failUnknown($row, $now);
         });
     }
@@ -327,9 +327,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
-    public function markFailed(OutboxItem $item, string $reason, bool $permanent, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): bool
     {
-        $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($reason, $permanent): void {
+        return $this->whileClaimed($item, $claimedAt, $now, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($reason, $permanent): void {
             $attempts = $row->attempts + 1;
             $reason = mb_substr($reason, 0, self::MAX_REASON);
 
@@ -363,22 +363,26 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
      *
      * @param  callable(RadarOutboxItem, User, CarbonImmutable): void  $change
      */
-    private function whileClaimed(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now, callable $change): void
+    private function whileClaimed(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now, callable $change): bool
     {
         $now = ($now ?? CarbonImmutable::now())->utc();
 
-        DB::transaction(function () use ($item, $claimedAt, $change, $now): void {
+        return DB::transaction(function () use ($item, $claimedAt, $change, $now): bool {
             $row = RadarOutboxItem::query()->whereKey($item->id)->where('claimed_at', self::token($claimedAt))->lockForUpdate()->first();
 
             if ($row === null || $row->sent_at !== null || $row->failed_at !== null) {
-                return;
+                return false;
             }
 
             $user = User::query()->find($row->user_id);
 
-            if ($user !== null) {
-                $change($row, $user, $now);
+            if ($user === null) {
+                return false;
             }
+
+            $change($row, $user, $now);
+
+            return true;
         });
     }
 

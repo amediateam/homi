@@ -65,6 +65,7 @@ class TelegramException extends RuntimeException
         #[\SensitiveParameter] string $description,
         public readonly ?int $errorCode = null,
         private readonly ?int $retryAfter = null,
+        public readonly bool $configurationMissing = false,
     ) {
         $this->description = mb_substr(self::scrub($description), 0, self::MAX_DESCRIPTION);
 
@@ -132,7 +133,7 @@ class TelegramException extends RuntimeException
     /** The call was not sent: no usable bot token or Bot API address is configured. */
     public static function notConfigured(string $method, string $what): self
     {
-        return new self($method, "not sent: {$what}");
+        return new self($method, "not sent: {$what}", configurationMissing: true);
     }
 
     /**

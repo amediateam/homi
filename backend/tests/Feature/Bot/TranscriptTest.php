@@ -165,7 +165,7 @@ beforeEach(function (): void {
         ->callback('to', TranscriptButtons::class));
 });
 
-it('has the transcripts of WP-51 … WP-56 and WP-88 in the format of the specification', function (): void {
+it('has the transcripts of WP-51 … WP-57 and WP-88 in the format of the specification', function (): void {
     $names = array_map(fn (string $path): string => basename($path, '.json'), glob(dirname(__DIR__, 2).'/Fixtures/Bot/transcripts/*.json') ?: []);
 
     expect($names)->toEqualCanonicalizing([
@@ -176,6 +176,7 @@ it('has the transcripts of WP-51 … WP-56 and WP-88 in the format of the specif
         'wizard-amount', 'wizard-review', 'wizard-save', 'starter-tip',
         'subs', 'radar-card', 'found-poll', 'radar-edit',
         'settings', 'owner-verify', 'owner-remove', 'privacy', 'privacy-delete',
+        'push', 'digest', 'digest-morning',
         'owner-phone-set', 'owner-phone-not-own', 'owner-phone-not-uz', 'owner-phone-rejected',
         'owner-phone-old-client', 'owner-phone-closed', 'owner-new',
     ]);

@@ -223,7 +223,8 @@ start of its window.
 
 `BotMetrics` (`App\Services\Telegram\Metrics`): one Redis hash per metric on the default connection, key
 `<redis prefix>ops:metrics:<metric>`, field = the sorted `label=value` pairs joined by commas (`_` without labels).
-Label names are limited to `method`, `result`, `status`, `type`; a value is at most 64 characters of
+Label names are limited to `method`, `result`, `status`, `type`, `cause` and `reason`. The `cause` and `reason`
+values come from fixed lists. A value is at most 64 characters of
 `A-Z a-z 0-9 _ . -` with no run of four digits, so a chat id, a user id or a phone can never become a label (the
 code throws). A Redis error loses the metric and logs `telegram.metrics.unavailable` with the exception class.
 
@@ -521,6 +522,12 @@ reached (`TransportError`, `ServerError`, not configured) `telegram_health_last_
 monitor sees it age; a `401` still updates it (Telegram answered) and the error record raises the alert.
 `--json` prints `ok`, `checks` (`ok` and `detail` per check), `failed`, `pending_update_count`,
 `last_error_age_seconds`, `stuck_updates` and `checked_at`.
+
+### `delivery:pause {on|off|status}`
+
+`on` pauses outbound radar delivery and other paced sends. The switch is a shared cache key.
+`php artisan cache:clear` lifts the pause. If the incident is still active, reapply `delivery:pause on` after clearing
+the cache and verify it with `delivery:pause status`.
 
 ## Secret rotation
 

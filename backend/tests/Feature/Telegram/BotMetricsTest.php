@@ -94,7 +94,9 @@ it('sorts the labels whatever order they are given in', function (): void {
     expect(MetricLabels::field(['type' => 'message', 'result' => 'done']))->toBe('result=done,type=message')
         ->and(MetricLabels::field(['result' => 'done', 'type' => 'message']))->toBe('result=done,type=message')
         ->and(MetricLabels::field([]))->toBe('_')
-        ->and(MetricLabels::field(['method' => 'sendMessage', 'result' => '5xx']))->toBe('method=sendMessage,result=5xx');
+        ->and(MetricLabels::field(['method' => 'sendMessage', 'result' => '5xx']))->toBe('method=sendMessage,result=5xx')
+        ->and(MetricLabels::field(['cause' => 'source_busy']))->toBe('cause=source_busy')
+        ->and(MetricLabels::field(['reason' => 'listing_gone']))->toBe('reason=listing_gone');
 });
 
 it('refuses an id, a phone, a free text or an unknown label name as a label, in both drivers', function (array $labels): void {
@@ -111,6 +113,8 @@ it('refuses an id, a phone, a free text or an unknown label name as a label, in 
     'a phone as a value' => [['result' => '+998000000001']],
     'free text' => [['result' => 'bot was blocked']],
     'a separator' => [['type' => 'a,b=c']],
+    'a cause outside the allow-list' => [['cause' => 'unexpected-cause']],
+    'a reason outside the allow-list' => [['reason' => 'unexpected-reason']],
 ]);
 
 it('loses a metric, and logs its class only, when Redis does not answer', function (): void {

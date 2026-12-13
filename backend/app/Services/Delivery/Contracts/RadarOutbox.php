@@ -75,9 +75,9 @@ interface RadarOutbox
     /**
      * The send of the claimed item ended in a way that does not say whether the message left (an exception other than
      * `SendFailed`): it fails for good as `unknown_outcome` and keeps its claim in the ledger, so it never leaves twice.
-     * Like every mark below, it acts only on a row still claimed at `$claimedAt`.
+     * Like every mark below, it acts only on a row still claimed at `$claimedAt`. Returns whether it changed the row.
      */
-    public function markUnknownOutcome(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void;
+    public function markUnknownOutcome(OutboxItem $item, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): bool;
 
     /** The claimed item was sent as the message. */
     public function markSent(OutboxItem $item, int $chatId, int $messageId, CarbonImmutable $claimedAt): void;
@@ -85,8 +85,9 @@ interface RadarOutbox
     /**
      * The send of the claimed item failed: for good, or for now, with a back-off and an attempt counted. `$now` is the
      * moment of the failure, now by default; the items of one digest pass one moment, so they keep one release time.
+     * Returns whether it changed the row.
      */
-    public function markFailed(OutboxItem $item, string $reason, bool $permanent, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): void;
+    public function markFailed(OutboxItem $item, string $reason, bool $permanent, CarbonImmutable $claimedAt, ?CarbonImmutable $now = null): bool;
 
     /**
      * Pacing: release the claimed item again `$seconds` after `$now` (now by default); no attempt is counted. The items

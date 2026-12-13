@@ -2,6 +2,8 @@
 
 namespace Tests\Support\Bot;
 
+use App\Enums\Identity\BotChatState;
+use App\Enums\RadarMode;
 use App\Models\Favorite;
 use App\Models\User;
 use App\Services\Delivery\CardPhotoSource;
@@ -64,9 +66,9 @@ final class Conversation
     /** @var array<string, list<string>>|null */
     private static ?array $txtKeys = null;
 
-    public function __construct(string $user = 'A', string $locale = 'ru')
+    public function __construct(string $user = 'A', string $locale = 'ru', ?FakeBotApi $api = null)
     {
-        $this->api = FakeBotApi::install();
+        $this->api = $api ?? FakeBotApi::install();
         $this->factory = new UpdateFactory;
         $this->locale = $locale;
         $this->languageCode = $locale;
@@ -215,6 +217,40 @@ final class Conversation
         return $this;
     }
 
+    /**
+     * @param  list<int>  $numbers
+     * @param  array<string, mixed>  $settings
+     */
+    public function planRadarDelivery(string $mode, array $numbers, string $at, array $settings = []): self
+    {
+        RadarSending::configure();
+        test()->travelTo(RadarSending::at($at));
+        $user = $this->factory->known();
+        $user->forceFill(['bot_chat_state' => BotChatState::Active])->save();
+        RadarSending::settings($user, $settings);
+        $radar = RadarSending::radar($user, RadarMode::from($mode));
+
+        foreach ($numbers as $number) {
+            RadarSending::plan($radar, $number);
+        }
+
+        return $this;
+    }
+
+    public function releaseRadarDelivery(): self
+    {
+        $this->expectNothing();
+        $before = count($this->api->calls());
+        RadarSending::deliver($this->factory->known());
+        $this->api->assertNoViolations();
+
+        foreach (array_slice($this->api->calls(), $before, null, true) as $index => [$method, $params]) {
+            $this->capture($index, $method, $params);
+        }
+
+        return $this;
+    }
+
     /** From now on expectations are rendered in this locale (the user switched the bot's language); the client stays. */
     public function expectLocale(string $locale): self
     {
@@ -239,11 +275,19 @@ final class Conversation
 
     // Expectations.
 
-    /** @param  string|array{0: string, 1: array<string, mixed>}  $text */
-    public function expectNew(string|array $text, ?array $keyboard = null): self
+    /**
+     * @param  string|array{0: string, 1: array<string, mixed>}|null  $text
+     * @param  list<string|array<array-key, mixed>>  $contains
+     */
+    public function expectNew(string|array|null $text, ?array $keyboard = null, array $contains = []): self
     {
         $params = $this->next('sendMessage');
-        $this->assertText($text, $params['text'] ?? null, false);
+
+        if ($text !== null) {
+            $this->assertText($text, $params['text'] ?? null, false);
+        }
+
+        $this->assertCaptionHolds((string) ($params['text'] ?? ''), $contains, []);
         $this->assertKeyboard($keyboard, $params['reply_markup'] ?? null);
 
         return $this;
@@ -482,7 +526,7 @@ final class Conversation
         $keyboard = array_key_exists('keyboard', $out) ? $out['keyboard'] : null;
 
         return match ($out['call'] ?? null) {
-            'sendMessage' => array_key_exists('reply_keyboard', $out) ? $this->expectNewWithReplyKeyboard($text, $out['reply_keyboard']) : $this->expectNew($text, $keyboard),
+            'sendMessage' => array_key_exists('reply_keyboard', $out) ? $this->expectNewWithReplyKeyboard($text, $out['reply_keyboard']) : $this->expectNew($text, $keyboard, $out['text_contains'] ?? []),
             'sendPhoto' => $this->expectPhoto($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),
             'editMessageText' => $this->expectEdit($text, $keyboard),
             'editMessageCaption' => $this->expectCaptionEdit($text, $keyboard, $out['caption_contains'] ?? [], $out['caption_excludes'] ?? []),

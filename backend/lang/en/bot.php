@@ -661,7 +661,9 @@ You can delete everything about yourself with the button below: from the databas
         // spec — Q-BOT-003
         'header_morning' => '📬 Morning digest: :n — everything that appeared overnight',
         // spec — Q-BOT-003
-        'row' => ':i. :title · :time',
+        'row' => ':i. :title · :channel · :time',
+        // spec — Q-BOT-003
+        'row_no_channel' => ':i. :title · :time',
         // spec — Q-BOT-003
         'more' => 'And :n more — in the app.',
     ],

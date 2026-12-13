@@ -32,9 +32,9 @@ final class RadarTitle
     /** The budget's wording by deal. */
     private const array BUDGETS = ['rent_long' => 'budget_month', 'rent_daily' => 'budget_day', 'sale' => 'budget_total'];
 
-    public static function of(Radar $radar, string $locale): string
+    public static function of(Radar $radar, string $locale, bool $noWait = false): string
     {
-        return self::many([$radar], $locale)[$radar->id];
+        return self::many([$radar], $locale, $noWait)[$radar->id];
     }
 
     /** The title of a filter object (TXT-BOT-059), as `of()` words a radar stored with it. */
@@ -53,9 +53,9 @@ final class RadarTitle
      * @param  list<Radar>  $radars
      * @return array<string, string> radar id => title
      */
-    public static function many(array $radars, string $locale): array
+    public static function many(array $radars, string $locale, bool $noWait = false): array
     {
-        $reference = self::reference($locale);
+        $reference = self::reference($locale, $noWait);
         $titles = [];
 
         foreach ($radars as $radar) {
@@ -145,9 +145,9 @@ final class RadarTitle
             : null;
     }
 
-    private static function reference(string $locale): ?ReferenceData
+    private static function reference(string $locale, bool $noWait = false): ?ReferenceData
     {
-        $context = SourceContext::system($locale);
+        $context = SourceContext::system($locale, $noWait);
 
         try {
             return app(SourceManager::class)->reference('source.reference', $context)->source->reference($context);

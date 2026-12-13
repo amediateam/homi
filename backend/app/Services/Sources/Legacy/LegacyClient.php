@@ -6,6 +6,7 @@ use App\Enums\AccessReason;
 use App\Exceptions\AccessDenied;
 use App\Exceptions\ApiException;
 use App\Exceptions\Listings\DailyLimitReached;
+use App\Exceptions\Sources\LegacyBusy;
 use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
@@ -175,7 +176,7 @@ final class LegacyClient
         }
 
         $call ??= new LegacyCall;
-        $wait ??= new LegacyWaitBudget($call->background ? 0 : Config::integer('legacy.rate.max_wait_ms'));
+        $wait = $call->noWait ? new LegacyWaitBudget(0) : ($wait ?? new LegacyWaitBudget($call->background ? 0 : Config::integer('legacy.rate.max_wait_ms')));
 
         foreach ($reads as [$path]) {
             if (! str_starts_with($path, '/') || str_starts_with($path, '//')) {
@@ -241,7 +242,7 @@ final class LegacyClient
      */
     private function poolAttempts(array $reads, array $admitted, LegacyCall $call, #[\SensitiveParameter] string $key, array &$refused, LegacyWaitBudget $wait, ?LegacyDeadline $deadline): array
     {
-        $attempts = 1 + max(0, Config::integer('legacy.retry.times'));
+        $attempts = $call->noWait ? 1 : 1 + max(0, Config::integer('legacy.retry.times'));
         $responses = [];
         $pending = $admitted;
 
@@ -261,7 +262,9 @@ final class LegacyClient
             foreach ([...$unsent, ...$cut] as $id) {
                 // A retry that found no place or ran out of time: the first outcome stands.
                 if (! isset($responses[$id])) {
-                    $refused[$id] = new SourceUnavailable;
+                    $refused[$id] = $call->noWait && in_array($id, $unsent, true) && $deadline?->passed() !== true
+                        ? new LegacyBusy
+                        : new SourceUnavailable;
                 }
             }
 
@@ -383,7 +386,7 @@ final class LegacyClient
      */
     private function attempts(string $method, string $path, array $query, array $body, LegacyCall $call, #[\SensitiveParameter] string $key): Response|string
     {
-        $attempts = $method === 'GET' ? 1 + max(0, Config::integer('legacy.retry.times')) : 1;
+        $attempts = $method === 'GET' && ! $call->noWait ? 1 + max(0, Config::integer('legacy.retry.times')) : 1;
         $response = null;
 
         for ($attempt = 1; $attempt <= $attempts; $attempt++) {
@@ -392,7 +395,7 @@ final class LegacyClient
             }
 
             try {
-                $this->limiter->acquire($call->background);
+                $this->limiter->acquire($call->background, $call->noWait ? new LegacyWaitBudget(0) : null);
             } catch (SourceUnavailable $limited) {
                 if ($response !== null) {
                     return $response;
