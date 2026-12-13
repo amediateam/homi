@@ -26,6 +26,8 @@ Applied 2026-12-12 (developer: «после слияния начинай WP-88 
 
 Applied 2026-12-13: WP-57 part A was run the same way. The lead read the code with a Codex research run and wrote decisions A0–A14; Codex built; `security-reviewer` and `executor` reviewed; the lead wrote F1–F17; Codex built the fix round; the lead gated it (9 163 tests, Pgsql 113, 14 mutations). Two incidents set a rule: start the dispatcher of the worktree itself, from the worktree root (`python3 scripts/ai/run.py` there), since the dispatcher resolves the repository from its own path and wrote into the main checkout once; and an external model's unquoted `>` in a shell command emptied a config file, so the lead diffs every file and checks for emptied ones after each run.
 
+Applied 2026-12-13: WP-57 part B the same way (Codex research and build, three Claude reviews, decisions G1–G25, two Claude fixers in parallel worktrees, the lead's G26 and the `operator_actions` trigger; 29 mutations, each caught; merged as #219). WP-89 part A followed (Codex research, N1–N16; Codex build; `security-reviewer` and an `executor` spec review, which found a High the gate and 13 mutations had missed; P1–P16; Codex fix round; the lead's gate and 16 mutations; PR #220). The lead now has the fix round reviewed again before merging.
+
 Still not applied (waiting for the developer's go; now tracked as `HANDOFF.md` T9–T11): §3 / D5 plugins (user-level), the rest of D6 (`GEMINI.md`, Grok, `boost:install --mcp`, hook adapters for Codex, smoke tests), D8 remaining `coreyhaines31/marketingskills`, `.ai/rules` + `boost:index-rules`, `.ai/tasks`, §7 steps 5–8.
 
 ## 1. What exists today
