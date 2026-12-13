@@ -61,6 +61,7 @@ return [
         'radars' => ['strategy' => 'delete', 'column' => 'user_id'],
         'user_attributions' => ['strategy' => 'delete', 'column' => 'user_id'],
         'bot_digest_snapshots' => ['strategy' => 'delete', 'column' => 'user_id'],
+        'broadcast_recipients' => ['strategy' => 'delete', 'column' => 'user_id'],
         'bot_listing_messages' => ['strategy' => 'delete', 'column' => 'user_id'],
         'user_settings' => ['strategy' => 'delete', 'column' => 'user_id'],
         'owner_verifications' => ['strategy' => 'delete', 'column' => 'user_id'],

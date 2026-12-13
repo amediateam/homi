@@ -75,6 +75,8 @@ return [
         'erasure_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_marks'], 'column' => 'db_erased_at', 'days' => 30, 'key' => 'id', 'executor' => $own, 'condition' => 'Only the carried number of marks; the row and its block marks are kept.']],
         'listing_marks' => ['kept' => 'An aggregate per listing number (rented or taken down), no user.'],
         'source_flag_changes' => ['kept' => 'Audit of the source driver switches: an operator name, no user data.'],
+        'broadcasts' => ['kept' => 'Audit of what was sent, with operator-written copy only.'],
+        'broadcast_recipients' => ['kept' => 'Audit of broadcast delivery, with no user text. Erasure deletes the user\'s rows.'],
 
         // Media (WP-00).
         'media_files' => ['kept' => 'Kept while a reference holds the file; the last reference\'s delete removes the row and its objects (WP-00).'],

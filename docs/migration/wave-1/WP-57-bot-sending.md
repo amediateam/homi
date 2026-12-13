@@ -854,6 +854,39 @@ Run 1 verification used SQLite in memory, an array cache and fake Telegram calls
 - PostgreSQL, live Redis and the full backend CI gate were not run in the delegate sandbox. The CI gate also runs
   the OpenAPI export, which this run leaves to the lead.
 
+### Part B, run 2
+
+- B9 supersedes the earlier batch-as-sender design and adds `sending` and `unknown` to the recipient states.
+  `SendBroadcastBatch` dispatches up to 100 individual jobs per window and waits for that window to drain before
+  dispatching the next. The cursor and dispatch generation stop an old chain after pause and resume.
+  `SendBroadcastMessage` claims one pending row, rechecks current eligibility and uses the paced client. A pacing
+  deferral, missing bot configuration or a definite 429 returns the claim to pending. An ambiguous response
+  becomes unknown. A worker lost after claiming leaves a sending row for the audit. After two minutes that claim
+  no longer holds open the batch window, and resume only dispatches pending rows. A call in flight may finish
+  during a pause.
+- B10 uses `tg:pace:broadcast:<bot id>` inside the existing reservation lock and Telescope key filter. With defaults
+  the rolling broadcast share is 10 of the 25 global slots. The batch delay uses the same clamped rate, with no
+  environment or Horizon change.
+- B11 requires a stored `service_news=true`, an active Telegram chat and a granted `AccessGate::peek()` decision.
+  `BroadcastService` counts again at confirmation when it materialises recipients. `BroadcastCommand` prints both
+  counts and requires the operator handle when drafting. The token is valid for 30 minutes and the hash is cleared
+  when consumed. `BroadcastHtml` measures after decoding entities in UTF-16 because `Html::length()` gives a numeric
+  entity one unit even when it represents a supplementary character. The HTML attributes are limited to the link's
+  `href`. Telescope excludes the broadcast command options, queries and the Telegram request. Both tables are kept for
+  audit, and user erasure deletes the recipient rows.
+- B0 leaves the shared outbound documentation to run 4. This run adds the broadcast migration only.
+
+Run 2 verification used in-memory SQLite, array cache and fake Telegram calls.
+
+- `php artisan test --compact tests/Feature/Delivery tests/Unit/Delivery tests/Feature/Privacy/RetentionRegistryTest.php tests/Feature/Privacy/ErasureRegistryTest.php tests/Feature/Bot/BotTelescopeTest.php`
+  passed with 650 tests and 2,658 assertions.
+- `vendor/bin/phpstan analyse --memory-limit=2G --debug` passed with zero errors.
+- `vendor/bin/pint --format agent <changed PHP files>` passed. `vendor/bin/pint --dirty --format agent` returned
+  “The [--dirty] option is only available when using Git.” `git diff --stat` returned “gitfile does not point
+  to a valid repository.” The explicit file check found all 21 run 2 files nonempty.
+- PostgreSQL and live Redis were not run in the delegate sandbox. `make ci-backend` was not run because its
+  OpenAPI step exports against the database and writes the OpenAPI file.
+
 ### Part A, step 1
 
 | Assumed in this spec | Name or contract in the working copy |

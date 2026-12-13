@@ -34,6 +34,7 @@ return [
     'recheck_max_withdrawals' => 200,
     'show_radar_title' => false,
     'digest_max_rows' => 30,
+    'broadcast_rate' => 10,
     'default_digest_hours' => [9],
     'instant_cap_per_radar_per_hour' => null,
     'claim_timeout' => 300,

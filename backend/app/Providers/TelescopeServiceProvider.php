@@ -50,7 +50,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
         // the provider would keep its whole application alive — in the single-process test run, one per test.
         Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry)) {
                 return false;
             }
 
@@ -252,6 +252,12 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             && in_array(ltrim($name, '\\'), [ParseUserQuery::class, TranscribeVoiceQuery::class, EditDigestWithdrawn::class], true);
     }
 
+    /** The console watcher records options, including broadcast copy and the plaintext confirmation token. */
+    private static function isBroadcastCommand(IncomingEntry $entry): bool
+    {
+        return $entry->type === EntryType::COMMAND && ($entry->content['command'] ?? null) === 'telegram:broadcast';
+    }
+
     /**
      * A query, or an exception, that names `telegram_user_id` (WP-51, security review F6), a `chat_id` column or the
      * delivered-card log `bot_listing_messages` (WP-53, security review F6: a private chat's id is the user's Telegram
@@ -263,7 +269,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * key of an `agent` vote), which are personal data. So are queries on `owner_verifications` (WP-56, decision L5):
      * their bindings hold the keyed hash of a user's own number, which is kept in that table only. WP-88 also drops
      * statements for author keys, the phone deny list and advisory locks, which can bind a phone author key.
-     * WP-57 also drops queries that bind a digest's rendered body.
+     * WP-57 also drops queries that bind rendered digest or broadcast copy, and the broadcast recipient queries.
      */
     private static function isTelegramIdQuery(IncomingEntry $entry): bool
     {
@@ -273,7 +279,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|bot_digest_snapshots|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|bot_digest_snapshots|broadcasts|broadcast_recipients|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

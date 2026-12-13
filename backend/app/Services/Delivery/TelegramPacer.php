@@ -32,11 +32,16 @@ final readonly class TelegramPacer
         return $this->blockedAt($this->bot->id(), now()->getTimestampMs());
     }
 
-    public function reserve(int $userId, bool $followUp = false): PaceDecision
+    public static function broadcastRate(): int
+    {
+        return min(20, max(1, Config::integer('delivery.broadcast_rate')));
+    }
+
+    public function reserve(int $userId, bool $followUp = false, bool $broadcast = false): PaceDecision
     {
         $botId = $this->bot->id();
         $lock = Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS);
-        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $userId, $followUp));
+        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $userId, $followUp, $broadcast));
 
         if (! $decision instanceof PaceDecision) {
             $decision = PaceDecision::defer(1, 'busy');
@@ -72,7 +77,7 @@ final readonly class TelegramPacer
     }
 
     /** Admit against a rolling second so the wall-clock boundary cannot double the rate. */
-    private function reserveLocked(int $botId, int $userId, bool $followUp): PaceDecision
+    private function reserveLocked(int $botId, int $userId, bool $followUp, bool $broadcast): PaceDecision
     {
         $now = now()->getTimestampMs();
         $blocked = $this->blockedAt($botId, $now);
@@ -101,6 +106,13 @@ final readonly class TelegramPacer
             return PaceDecision::defer(1, 'chat');
         }
 
+        $broadcastKey = "tg:pace:broadcast:{$botId}";
+        $broadcastRecent = $broadcast ? $this->recent($broadcastKey, $now - self::SECOND_MS) : [];
+
+        if ($broadcast && count($broadcastRecent) >= self::broadcastRate()) {
+            return PaceDecision::defer(1, 'broadcast');
+        }
+
         $global = "tg:pace:global:{$botId}";
         $recent = $this->recent($global, $now - self::SECOND_MS);
         $limit = Config::integer('telegram.pacing.global_per_second');
@@ -126,6 +138,10 @@ final readonly class TelegramPacer
         }
 
         if (! Cache::put($global, [...$recent, $now], 2) || ! Cache::put($user, $now + self::SECOND_MS, 2)) {
+            return PaceDecision::defer(1, 'busy');
+        }
+
+        if ($broadcast && ! Cache::put($broadcastKey, [...$broadcastRecent, $now], 2)) {
             return PaceDecision::defer(1, 'busy');
         }
 

@@ -27,7 +27,7 @@ use Throwable;
  */
 final readonly class PaceTelegramSends
 {
-    public function __construct(private int $userId, private bool $repeatableEdit = false) {}
+    public function __construct(private int $userId, private bool $repeatableEdit = false, private bool $broadcast = false) {}
 
     /**
      * @template TJob of PacedTelegramJob
@@ -60,7 +60,7 @@ final readonly class PaceTelegramSends
                 throw new LogicException('A paced notification can only follow up a definite refusal.');
             }
 
-            $attempt->decision = $pacer->reserve($this->userId, followUp: $attempt->calls > 0);
+            $attempt->decision = $pacer->reserve($this->userId, followUp: $attempt->calls > 0, broadcast: $this->broadcast);
 
             if (! $attempt->decision->allowed) {
                 throw new SendDeferred($attempt->decision->retryIn);
@@ -121,7 +121,8 @@ final readonly class PaceTelegramSends
             }
 
             if ($failure instanceof ServerError || $failure instanceof TransportError
-                || ($this->repeatableEdit && $failure instanceof TelegramException && ($failure->errorCode ?? 0) < 400)) {
+                || (($this->repeatableEdit || $this->broadcast) && $failure instanceof TelegramException && ($failure->errorCode ?? 0) < 400)
+                || ($this->broadcast && $failure instanceof TelegramException && $failure->errorCode === 408)) {
                 $pacer->recordFailure(decision: $attempt->decision);
 
                 if (TelegramClient::repeatable($failure->method)) {
@@ -142,14 +143,17 @@ final readonly class PaceTelegramSends
                 return;
             }
 
-            if ($failure instanceof TelegramException && ! $failure instanceof BadRequest && $failure->errorCode >= 400 && $failure->errorCode < 500) {
+            if ($failure instanceof TelegramException && ! $failure instanceof BadRequest && $failure->errorCode >= 400
+                && $failure->errorCode < 500 && (! $this->broadcast || $failure->errorCode !== 408)) {
                 if ($attempt->decision?->probe === null) {
                     $pacer->recordFailure();
                 } else {
                     $pacer->succeeded($attempt->decision);
                 }
 
-                $queue->release(60);
+                if (! $this->broadcast) {
+                    $queue->release(60);
+                }
 
                 return;
             }
