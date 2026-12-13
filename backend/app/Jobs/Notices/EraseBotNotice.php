@@ -69,13 +69,25 @@ final class EraseBotNotice implements PacedTelegramJob, ShouldQueue
     public function handle(): void
     {
         $notice = BotNotice::query()->where('status', BotNotice::ERASING)->find($this->noticeId);
-        if ($notice === null || $notice->chat_id === null || $notice->message_id === null || ($notice->kind !== NoticeKind::RequestNew && ! $notice->kind->isModeration())) {
+        if ($notice === null) {
+            return;
+        }
+
+        $moderation = $notice->kind->isModeration();
+        if ($moderation && $notice->message_id === null && $notice->redaction_started_at?->lessThan(now()->subHour())) {
+            PersonalWrites::run(fn (): int => BotNotice::query()->whereKey($notice->id)->where('status', BotNotice::ERASING)
+                ->whereNull('message_id')->where('redaction_started_at', '<', now()->subHour())->delete());
+
+            return;
+        }
+
+        if ($notice->chat_id === null || $notice->message_id === null || ($notice->kind !== NoticeKind::RequestNew && ! $moderation)) {
             return;
         }
 
         $owner = $notice->user_id === null ? null : User::query()->find($notice->user_id);
         $locale = $owner === null ? BotLocale::fromLanguageCode(null) : BotLocale::for($owner, null);
-        $text = BotText::get($notice->kind->isModeration() ? 'moderation.erased' : ($notice->redaction_cause ?? RedactionCause::Erased)->textKey(), [], $locale);
+        $text = BotText::get($moderation ? 'moderation.erased' : ($notice->redaction_cause ?? RedactionCause::Erased)->textKey(), [], $locale);
         $bot = $this->bot ?? throw new LogicException('A paced Telegram bot is required.');
         try {
             $target = [

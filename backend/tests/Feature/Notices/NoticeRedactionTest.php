@@ -121,13 +121,17 @@ it('redacts every seeker text in the owner chat when the owner erases first', fu
     NoticeFixtures::send($request->id, $request->owner_id);
     $this->travel(1)->seconds();
     NoticeFixtures::send($second->id, $request->owner_id);
-    BotNotice::factory()->create(['user_id' => $request->owner_id, 'kind' => NoticeKind::OwnerPublished, 'status' => 'sent']);
+    $moderation = BotNotice::factory()->create([
+        'user_id' => $request->owner_id, 'kind' => NoticeKind::OwnerPublished, 'status' => 'sent',
+        'chat_id' => $chat, 'message_id' => 7021,
+    ]);
 
     $receipt = app(ErasureService::class)->erase($request->owner, 'bot');
 
-    expect($receipt->tables['bot_notices'])->toBe(1)
+    expect($receipt->tables['bot_notices'])->toBe(0)
         ->and(ContactRequest::query()->count())->toBe(0)
-        ->and(BotNotice::query()->pluck('status')->all())->toBe([BotNotice::ERASING, BotNotice::ERASING])
+        ->and(BotNotice::query()->pluck('status')->all())->toBe([BotNotice::ERASING, BotNotice::ERASING, BotNotice::ERASING])
+        ->and($moderation->refresh()->redaction_cause)->toBe(RedactionCause::Erased)
         ->and(BotNotice::query()->whereNotNull('user_id')->count())->toBe(0);
 
     foreach (Queue::pushed(EraseBotNotice::class) as $job) {
@@ -136,9 +140,10 @@ it('redacts every seeker text in the owner chat when the owner erases first', fu
     }
 
     $text = BotText::get('requests.owner.erased', [], BotLocale::fromLanguageCode(null));
-    expect([redactionEdit($bot, 2), redactionEdit($bot, 3)])->toEqualCanonicalizing([
+    expect([redactionEdit($bot, 2), redactionEdit($bot, 3), redactionEdit($bot, 4)])->toEqualCanonicalizing([
         ['text' => $text, 'chat_id' => $chat, 'message_id' => 1001],
         ['text' => $text, 'chat_id' => $chat, 'message_id' => 1002],
+        ['text' => 'Объявление удалено', 'chat_id' => $chat, 'message_id' => 7021],
     ])->and(BotNotice::query()->count())->toBe(0);
 });
 

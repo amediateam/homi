@@ -121,7 +121,7 @@ final class OwnerModeration
             WritePublicPhotos::dispatch($id);
             DB::afterCommit(fn () => OwnerListingWithdrawn::dispatch($id, $number, 'withdrawn'));
             $this->record($id, 'withdraw', $reason, $by);
-            OwnerRetention::requestIds($id);
+            OwnerRetention::lockRequests($id);
             $this->redactor->forListing($id, RedactionCause::Erased);
 
             return $locked;

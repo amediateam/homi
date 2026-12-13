@@ -2057,12 +2057,11 @@ The PostgreSQL purge-versus-operator-erasure case is written and awaits a run.
 
 - S2 fixes the release occasion to `rYmdH` while also saying every release sends a fresh notice. The required
   first-publication-to-release sequences use different keys. A second release of the same listing to the same
-  operator in that hour shares the already-used release key. A distinct occasion for that case needs the lead's
-  decision.
+  operator in that hour shared the already-used release key in the build. T3 superseded that key with `rYmdHis`.
 - S5 keeps the R17 registry order. `BotNoticeEraser` takes the `contact_requests` row locks first, then locks the
-  combined request and moderation notice rows in ID order, before the registry deletes the requests. Moderation
-  copies addressed to an erased operator also become tombstones, so the account delete preserves their edit targets.
-  Replay deletion uses the same listing redactor.
+  combined request and moderation notice rows in ID order, before the registry deletes the requests. The lead's
+  gate fix briefly deleted recipient-only operator copies. T1 restored tombstoning of the erased operator's
+  `sent`, `unknown` and `erasing` moderation copies with cause `Erased`. Replay deletion uses the same listing redactor.
 - The command numbers the normalized configuration in order. Malformed, non-positive and duplicate entries do not
   occupy positions.
 - Execution of the PostgreSQL race and the feature suite remains pending. Git could not resolve this worktree's
@@ -2093,3 +2092,81 @@ The PostgreSQL purge-versus-operator-erasure case is written and awaits a run.
   `JPEG smoke check: 1280 x 768, no EXIF or synthetic GPS marker.` The first two invocations exited 255 with
   undefined ImageManager methods (`gd()` and `create()`). The rerun uses the driver's constructor and `createImage()`,
   which also corrected the feature test fixture.
+
+### Part B2, fix round (Codex)
+
+Implemented T1–T11. The SQLite suite passed, including the strengthened leak test and the HTTP cabinet switch cases.
+The PostgreSQL operator-erasure versus purge test still asserts `ERASING` and awaits the lead's run.
+
+#### Files changed
+
+- `backend/app/Services/Notices/OwnerNoticeRedactor.php`, `backend/app/Jobs/Notices/EraseBotNotice.php` and
+  `backend/app/Services/Owner/{OwnerModeration,OwnerRetention}.php` restore recipient tombstones, name the request
+  lock used by withdrawal and drop old moderation tombstones without a message target.
+- `backend/app/Listeners/Notices/SendModerationNotice.php` gives each release second its own occasion.
+- `backend/app/Services/Owner/{OwnerOriginals,PublicPhotoWriter}.php` use text when a cover original cannot be read
+  or decoded and count `moderation_cover_failed_total`.
+- `backend/app/Telegram/Rendering/{NoticeText,RequestMessageRenderer}.php` and
+  `backend/app/Services/Notices/ModerationNoticeRenderer.php` share the notice text masker.
+- `backend/config/owner.php` validates the cabinet switch. `backend/app/Console/Commands/Notices/TestModerators.php`
+  prints the configured count and identifies the key to set for an empty list.
+- `backend/tests/Feature/Notices/{ModerationNoticeTest,NoticeLeakTest,NoticeRedactionTest}.php`,
+  `backend/tests/Feature/Bot/ModerationCallbackTest.php` and `backend/tests/Feature/Owner/OwnerCabinetSwitchTest.php`
+  cover the named regressions, with a separate negative assertion for every private value.
+- `docs/infrastructure/telegram-webhook.md` records operator offboarding, the new metric and tombstone cleanup.
+  This handoff also corrects the earlier B2 entry on recipient copies.
+
+#### Departures from S1–S11
+
+- S2 uses the Tashkent second (`rYmdHis`) for releases, per T3. Two releases in distinct seconds of one hour now
+  have separate notices. Two releases of the same listing in the same second share the specified occasion.
+- S3 uses the shared request masker before rendering moderation descriptions, per T7. It strips format,
+  private-use and surrogate characters, masks digit runs of seven or more, then applies `PhoneMasker`.
+- S4 treats a missing or unreadable original or a corrupt image as a text send and counts the fallback, per T5.
+- S5 includes copies addressed to an erased operator and gives moderation tombstones without a message ID an hour
+  for an in-flight send to record it, per T1 and T6. The redaction job drops an untargetable row after that hour
+  without an edit failure count. T9 names the existing request lock at withdrawal.
+- S7 adds the configured count and the empty-list guidance, per T8. S8 validates the switch as a boolean, per T4.
+- T11 extends the S9 runbook. T2 and T10 strengthen the S8 switch tests and the S11 moderation tests.
+
+#### Checks
+
+- `APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));') php artisan test --compact` — not run as
+  written. Used `php artisan test --compact --exclude-group=pgsql --exclude-filter='PrivateMediaAccessTest|StickerRegistryTest'`
+  with a throwaway `APP_KEY`, temporary `LARAVEL_STORAGE_PATH` and a temporary `APP_CONFIG_CACHE` built from the
+  `phpunit.xml` environment and the regular providers. The cached config makes Laravel skip dotenv and uses
+  in-memory SQLite, array cache and sync queues by default. The two excluded test files access protected checkout
+  storage directly. Exit 0:
+
+  ```json
+  {"tool":"pest","result":"passed","tests":9470,"passed":9438,"assertions":90552,"duration_ms":128524,"skipped":32}
+  ```
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` — not run as written. The parallel runner needs a loopback
+  listener. With the same isolated config, `vendor/bin/phpstan analyse --memory-limit=2G --debug --no-progress --error-format=agent`
+  exited 0:
+
+  ```json
+  {"tool":"phpstan","result":"passed","errors":0}
+  ```
+
+- `vendor/bin/pint --test` exited 0:
+
+  ```json
+  {"tool":"pint","result":"passed"}
+  ```
+
+- The five changed test files, plus `MissingKeyFallbackTest.php` and `CallLinkServiceTest.php`, exited 0:
+  `{"tool":"pest","result":"passed","tests":105,"passed":105,"assertions":714,"duration_ms":2669}`.
+  The tests-first run exited 2 with 14 failures and 2 errors before implementation. The first full attempt
+  exited 2 with five warnings-count assertions failing under the temporary log configuration and one leak-test
+  harness error. Restoring the default log channel and processing the queued delivered-card fan-out fixed the harness.
+- Nine isolated mutations were caught. They removed the held, withdrawn, purged and active checks, the
+  after-commit dispatch, each of the two moderation counters, the `check_agent` dispatch and caption masking.
+  The active-state mutation failed both the publication and edit cases.
+- `vendor/bin/pint --dirty --format agent` exited 1 with `The [--dirty] option is only available when using Git.`
+  Pint passed by explicit path after each PHP edit. `git status --short` and `git log -1 --oneline` exited 128
+  with `fatal: gitfile does not point to a valid repository`. Branch and HEAD could not be verified. The generated
+  `backend/AGENTS.md` was unavailable.
+- `make test-pgsql` — not run. PostgreSQL is unavailable. `make ci-backend` — not run. Its test script clears the
+  temporary config before boot, and the OpenAPI check requires working Git metadata.

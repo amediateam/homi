@@ -19,7 +19,14 @@ final class TestModerators extends Command
     public function handle(ModeratorRecipients $recipients, TelegramBot $bot): int
     {
         $users = $recipients->resolve();
-        $ok = $users !== [];
+        $this->line('Configured moderators: '.count($users));
+        if ($users === []) {
+            $this->line('Set OWNER_MODERATOR_IDS to configure moderators.');
+
+            return self::FAILURE;
+        }
+
+        $ok = true;
 
         foreach ($users as $index => $user) {
             $position = $index + 1;

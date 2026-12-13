@@ -9,7 +9,6 @@ use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Identity\SettingsService;
-use App\Services\Listings\PhoneMasker;
 use App\Services\Owner\PublicPhotoWriter;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\DeepLinks\MiniAppUrl;
@@ -19,6 +18,7 @@ use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\CaptionLimiter;
 use App\Telegram\Rendering\Html;
+use App\Telegram\Rendering\NoticeText;
 use App\Telegram\Rendering\RequestMessageRenderer;
 use Illuminate\Support\Facades\Cache;
 
@@ -94,7 +94,7 @@ final readonly class ModerationNoticeRenderer
 
         $text = CaptionLimiter::fit(
             static fn (?string $description): string => implode("\n", [...$lines, ...($description === null ? [] : [Html::escape($description)]), ...$tail]),
-            $listing->description === null ? null : PhoneMasker::mask($listing->description),
+            $listing->description === null ? null : NoticeText::mask($listing->description),
             null,
             Html::CAPTION_LIMIT,
         );

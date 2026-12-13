@@ -7,7 +7,6 @@ use App\Enums\OwnerRequestAction;
 use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Services\Listings\Native\NativeListingSource;
-use App\Services\Listings\PhoneMasker;
 use App\Services\Requests\OwnerRequestList;
 use App\Services\Requests\SeekerFirstName;
 use App\Services\Sources\SourceContext;
@@ -42,7 +41,7 @@ final readonly class RequestMessageRenderer
         $details = [
             $name === null
                 ? BotText::get('requests.owner.no_name', [], $locale)
-                : BotText::get('requests.owner.name', ['name' => self::safe($name)], $locale),
+                : BotText::get('requests.owner.name', ['name' => NoticeText::mask($name)], $locale),
             BotText::get('requests.who.'.$view->who->value, [], $locale),
         ];
 
@@ -51,12 +50,12 @@ final readonly class RequestMessageRenderer
         }
 
         if ($view->moveIn !== null && $view->moveIn !== '') {
-            $details[] = BotText::get('requests.owner.move_in', ['when' => self::safe($view->moveIn)], $locale);
+            $details[] = BotText::get('requests.owner.move_in', ['when' => NoticeText::mask($view->moveIn)], $locale);
         }
 
         $lines = [BotText::get('requests.owner.new', ['title' => $title], $locale), implode(' · ', $details)];
         if ($view->message !== null && $view->message !== '') {
-            $lines[] = BotText::get('requests.owner.quote', ['message' => self::safe((string) preg_replace('/\R+/u', ' ', $view->message))], $locale);
+            $lines[] = BotText::get('requests.owner.quote', ['message' => NoticeText::mask((string) preg_replace('/\R+/u', ' ', $view->message))], $locale);
         }
 
         $keyboard = InlineKeyboard::make();
@@ -122,12 +121,5 @@ final readonly class RequestMessageRenderer
     private static function button(InlineKeyboard $keyboard, string $requestId, string $code, string $locale): void
     {
         $keyboard->callback(BotText::plain('requests.action.'.self::ACTIONS[$code]->value, [], $locale), CallbackCodec::encode('rq', $requestId, $code));
-    }
-
-    private static function safe(#[\SensitiveParameter] string $text): string
-    {
-        $clean = (string) preg_replace('/[\p{Cf}\p{Co}\p{Cs}]/u', '', $text);
-
-        return (string) preg_replace('/\p{Nd}{7,}/u', '***', PhoneMasker::mask($clean));
     }
 }

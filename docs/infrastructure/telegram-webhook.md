@@ -235,6 +235,7 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 | `telegram_send_total{method,result}` | counter | `TelegramClient`, once per call that was sent |
 | `notice_moderator_unreachable_total` | counter | Configured moderators skipped at dispatch because they have no reachable HOMI chat. The warning contains only the count. |
 | `moderation_hold_total` | counter | A confirmed `mo` callback that changed a listing to held. |
+| `moderation_cover_failed_total` | counter | A moderation cover original could not be read or decoded. The notice was rendered as text. |
 | `bot_notice_total{kind,result="stale"}` | counter | A moderation notice dropped because the listing no longer fits its occasion. Its claim is removed. |
 | `telegram_webhook_pending_updates`, `telegram_webhook_last_error_age_seconds` (`-1` without an error), `telegram_webhook_url_ok`, `telegram_webhook_allowed_updates_ok`, `telegram_updates_stuck`, `telegram_health_last_run_timestamp` | gauges | `telegram:health` |
 
@@ -620,10 +621,15 @@ logged.
 ### `notices:test-moderators`
 
 The production track runs `php artisan notices:test-moderators` before enabling the cabinet. The command takes the
-positive, distinct entries of `OWNER_MODERATOR_IDS` in their configured order. It sends one test message directly to
-each reachable HOMI chat, outside the notice ledger. Each line identifies a 1-based position and reports `sent`,
-`no HOMI user or chat closed: the operator must press Start`, or `refused`. An empty list or a position without
-`sent` exits with status 1. Ask each intended operator to confirm receipt.
+positive, distinct entries of `OWNER_MODERATOR_IDS` in their configured order and first prints their count. It sends
+one test message directly to each reachable HOMI chat, outside the notice ledger. The following lines identify
+1-based positions and report `sent`, `no HOMI user or chat closed: the operator must press Start`, or `refused`.
+An empty list prints the name of the configuration key. An empty list or a position without `sent` exits with
+status 1. Ask each intended operator to confirm receipt.
+
+To offboard an operator, remove their ID from `OWNER_MODERATOR_IDS`, run `php artisan config:cache`, then run
+`php artisan horizon:terminate` so the supervisor starts workers with the updated allow-list. The callback checks
+this list on every press, including presses from messages the operator had already received.
 
 ### Switching on the owner cabinet
 
@@ -662,12 +668,14 @@ hour ago, and deletes the tombstones whose redaction started more than 30 days a
 `bot.notice.redaction_gave_up` with the count and the counter `notice_redaction_gave_up_total`, no ids (P20). A chat
 that blocked the bot cannot be edited, so its message keeps the text; the 30 days bound how long its chat id is kept.
 For operator copies, withdrawal, purge and account erasure record tombstones before commit, after locking the
-listing's requests. The edit removes the keyboard and writes «Объявление удалено». For a photo copy, it first tries
+listing's requests. Erasing an operator also records tombstones for moderation copies they received. The edit
+removes the keyboard and writes «Объявление удалено». For a photo copy, it first tries
 the cached neutral placeholder and then an upload. If Telegram accepts only the replacement caption, the tombstone
 stays available to the sweep. A send that finishes after withdrawal, purge or erasure also enters the sweep.
 
-An `unknown` send without a message ID cannot be redacted. A callback from the owner's delivered request copy can
-supply that ID while its request still exists.
+A moderation tombstone without a message ID waits an hour for any in-flight send to record its ID. After that hour,
+`EraseBotNotice` drops a tombstone that still has no ID without incrementing `notice_redaction_gave_up_total`.
+A callback from the owner's delivered request copy can supply the message ID while its request still exists.
 
 ## Secret rotation
 

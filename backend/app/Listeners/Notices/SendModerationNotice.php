@@ -11,6 +11,7 @@ use App\Events\Owner\OwnerListingHeld;
 use App\Events\Owner\OwnerListingPublished;
 use App\Models\BotNotice;
 use App\Models\OwnerListing;
+use App\Services\Identity\QuietWindow;
 use App\Services\Notices\ModerationNoticeRenderer;
 use App\Services\Notices\ModeratorRecipients;
 use App\Services\Notices\NoticeDispatcher;
@@ -26,7 +27,8 @@ final readonly class SendModerationNotice
 
     public function handle(OwnerListingPublished|OwnerListingEdited|OwnerListingHeld|OwnerHoldOverdue $event): void
     {
-        $hour = RequestBurst::hour(now()->toImmutable());
+        $at = now()->toImmutable();
+        $hour = RequestBurst::hour($at);
         $occasion = $hour->format('YmdH');
 
         if ($event instanceof OwnerListingEdited || ($event instanceof OwnerListingPublished && $event->reason === 'resumed')) {
@@ -36,7 +38,11 @@ final readonly class SendModerationNotice
         }
 
         if ($event instanceof OwnerListingPublished) {
-            $this->dispatch(NoticeKind::OwnerPublished, $event->listingId, $event->reason === 'released' ? 'r'.$occasion : $occasion);
+            $this->dispatch(
+                NoticeKind::OwnerPublished,
+                $event->listingId,
+                $event->reason === 'released' ? 'r'.$at->setTimezone(QuietWindow::ZONE)->format('YmdHis') : $occasion,
+            );
         } elseif ($event instanceof OwnerListingHeld && self::automatic($event->reason)) {
             $this->dispatch(NoticeKind::OwnerHeld, $event->listingId, $occasion);
         } elseif ($event instanceof OwnerHoldOverdue && self::automatic($event->holdReason)) {

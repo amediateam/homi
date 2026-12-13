@@ -203,6 +203,12 @@ final class OwnerRetention
         });
     }
 
+    /** Locks the listing's requests to keep contact_requests before bot_notices. */
+    public static function lockRequests(string $listingId): void
+    {
+        self::requestIds($listingId);
+    }
+
     /**
      * The ids of the listing's requests, locked: their owner notices are redacted before the requests go (P17).
      *
