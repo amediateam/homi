@@ -141,3 +141,23 @@ it('leaves a notice alone when its listing is withdrawn and the card path would 
     expect($bot->methods())->toBe(['sendMessage', 'answerCallbackQuery'])
         ->and(RateLimiter::attempts(ListingOpens::counter($seeker)))->toBe(0);
 })->with(['current button after ledger pruning' => false, 'legacy button with its ledger' => true]);
+
+it('discloses nothing to another user who presses a seeker\'s given button, even with the request given', function (): void {
+    config(['owner.public' => true, 'logging.default' => 'null']);
+    Feature::globally()->activate('source.listings.card', ['everyone' => 'legacy']);
+    Queue::fake([EditBotNotice::class, SendBotNotice::class]);
+    $bot = FakeBotApi::install();
+    $seeker = RequestFixtures::seeker(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $stranger = RequestFixtures::seeker(['telegram_user_id' => UpdateFactory::FIRST_USER_ID + 1]);
+    $listing = RequestFixtures::listing();
+    $request = ContactRequest::factory()->on($listing)->for($seeker, 'seeker')->create();
+    app(RequestAnswers::class)->answer($listing->user, $request->id, OwnerRequestAction::Give);
+    $data = CallbackCodec::encode('cd', CallbackCodec::toBase36($request->listing_number), 'ct', $request->id);
+    $factory = (new UpdateFactory)->fromUser($stranger->telegram_user_id);
+
+    $factory->post($factory->callback($data, 4242))->assertOk();
+
+    expect($bot->methods())->toBe(['answerCallbackQuery'])
+        ->and((string) json_encode($bot->calls()))->not->toContain('234567')
+        ->and(BotListingMessage::query()->count())->toBe(0);
+});
