@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (steps 1–8) merged as #220 (2026-12-13); part B split into B1 and B2 (R1), B1 in its PR. Production track: approve `bot_notices` at deploy |
+| Status | WAITING: part A (steps 1–8) merged as #220, part B1 (steps 9–10) as #224, part B2 (steps 11–12) merged (2026-12-13). Production track: the migrations `bot_notices` and `bot_notices.is_photo` at deploy, then the switch-on ("Switching the cabinet on", DEC-81) |
 | Depends on | WP-57, WP-85, WP-88, WP-53, WP-86 (the merged feed: similar listings and native cards) |
 | Size | about 2 600 changed lines with tests, L. If it grows: two PRs. Part A = steps 1–8 (notices, the request messages, the answer buttons, the seeker's messages). Part B = steps 9–13 (native cards, withdrawn edits, the operators' notice, the switch-on). Production works after either part, with the cabinet switched off |
 | Behaviour reference | `04` BOT-087 … BOT-091, §3.18, §5, Q-BOT-048, Q-BOT-049; `02` BR-API-176, BR-API-177, BR-API-181, BR-API-186; `03` SCR-058, BR-APP-090, BR-APP-098; `16` SEC-039, SEC-REQ-045, SEC-REQ-046, SEC-REQ-051, SEC-REQ-053; `25` §5 (the owner cabinet before real owners: the gates) |
@@ -1426,6 +1426,107 @@ Each applied alone, the named tests run, the file restored.
 3. A restore path for an operator's mistaken native takedown (R30, F8), decided with WP-70's contest channel.
 4. Part B2 (steps 11 and 12), decided before its build.
 4. R30 F8: decide the operator's native-takedown restore path with WP-70's contest channel.
+
+## As built (part B2, 2026-12-13)
+
+### How it was built
+
+1. **Decisions.** Codex checked the lead's draft against B1's head (read-only). The lead wrote S1–S11 (`d60ecbbb`),
+   then corrected four of them before the build (`7f6c1660`):
+   - the lock order of the tombstones, after `contact_requests`;
+   - a stale claim is deleted, not kept;
+   - every release gets its own occasion;
+   - the photo refusal is recorded on the row.
+2. **Build.** Codex built B2 (`f3cd9174`, 40 files). It could not boot Laravel in its sandbox, so the lead ran the
+   gate.
+3. **Gate fixes** (`9edf90f7`): the catalogue map, the command test that asserted before the command ran, phpstan, and
+   the format. That commit also narrowed the redactor; T1 reverted the narrowing.
+4. **Reviews.**
+   - Security: no High; M1 (an erased operator's copies deleted, not redacted); L1–L7; I1.
+   - Spec: S1–S10 built, but S11's leak test could not fail; the Pgsql case was broken by the gate fix; seven missing
+     tests (mutations survived).
+5. **Fix round.** The lead wrote T1–T12 (`1cef5fa7`), and Codex built them (`02309d81`). Codex ran the suite on an
+   isolated SQLite configuration: 9 470 tests, 9 438 passed (reported, not re-run).
+
+### Checks on the final tree (`02309d81`, the lead)
+
+- `php artisan test --compact --parallel` (random `APP_KEY`): 9 606 tests, 9 454 passed, 152 skipped, 0 failed.
+- Pgsql suite (`--testsuite=Pgsql --fail-on-skipped`, `homi_test`, run alone): 120 of 120 passed. This includes the
+  new case where an operator is erased while the listing is purged.
+- `phpstan analyse` 0 errors; `pint --test` passed; `npm run check` passed.
+
+### Mutations
+
+The lead's mutations of the fix round. Each was caught.
+
+| # | Mutation | Caught by |
+|---|---|---|
+| T1 | the erased recipient's moderation copies are not redacted | `NoticeRedactionTest`, the erased-operator test |
+| T2 | the description is not masked | the held and reminder leak test, the zero-width test |
+| T3 | the release occasion is the plain hour | the two-releases test, `ModerationCallbackTest` |
+| T4 | `OWNER_CABINET_ENABLED` fails open | the switch parsing dataset |
+| T5 | an unreadable cover is not caught | the corrupt and missing original cases |
+| T6 | no quiet drop of a tombstone with nothing to edit | the hour-old tombstone test |
+| T7 | zero-width characters are not stripped | the zero-width test |
+
+The spec reviewer's mutations of the build:
+- **Caught:**
+  - the `r` prefix;
+  - the allow-list at the press;
+  - the late send and the `unknown` tombstone;
+  - the purge, withdrawal and erasure redaction;
+  - the next-hour fold and the resumed routing;
+  - the moderator hold and the reminder occasion;
+  - the caption-only edit and the image size;
+  - the allow-list middleware.
+- **Survived, and given tests by T10:** M11–M13, M17, M20–M22. Codex reports its nine targeted mutations of T10 as
+  caught (reported, not re-run).
+
+### Code of earlier packages changed
+
+- `OwnerNoticeRedactor`: `forListing()`, and moderation copies by listing and by erased recipient.
+- `BotNoticeEraser`: passes the erased owner's listings.
+- `EraseBotNotice`:
+  - the `owner_*` edits;
+  - the quiet drop of a tombstone with nothing to edit;
+  - an explicit empty `reply_markup` on request copies.
+- `SendBotNotice`:
+  - the moderation renderer, the photo and its text retry, the stale drop, the late send;
+  - `recordErasing` also fills an `erasing` row.
+- `OwnerModeration`:
+  - `record()` no longer logs `by`;
+  - `withdraw()` locks the requests by name and redacts.
+- `OwnerRetention`: `purge()` and `deleteStale()` redact.
+- `CardEditor::replacePhoto` is public, and `CardSender::refusesPhotoBytes` is extracted.
+- `RequestMessageRenderer` uses `NoticeText`.
+- `BotNotice::prunable` keeps the `owner_*` rows of a living listing.
+- **`config/owner.php`:** `OWNER_CABINET_ENABLED` is on only for a value PHP reads as true (`true`, `1`, `yes`, `on`).
+  Before, `off`, `no` and other words turned it on (T4).
+
+### Recorded, not fixed
+
+- Two releases of one listing within the same second share their occasion.
+- `owner_held` shows `hold_reason` with the latest check row's counts (T12).
+- The three moderation transcripts carry no cover.
+- The "Files" list names differ from the build: `TestModerators.php`, `ModerationNoticeRenderer` in
+  `Services/Notices`, and `OwnerCabinetSwitchTest` in `Feature/Owner`.
+
+### Waiting
+
+1. **Production track, at deploy:**
+   - the additive migration `bot_notices.is_photo`, beside part A's `bot_notices`;
+   - `OWNER_MODERATOR_IDS`, and each operator presses Start in the bot;
+   - `php artisan notices:test-moderators` prints `sent` for every position;
+   - alerts:
+     - `notice_moderator_unreachable_total` > 0;
+     - `moderation_cover_failed_total` > 0;
+     - `notice_redaction_gave_up_total` > 0;
+     - a daily query of `owner_moderation_actions` holds by `user:*`;
+   - offboarding an operator: change the key, run `config:cache`, then `horizon:terminate`.
+2. **The switch-on** ("Switching the cabinet on", DEC-81): staging first, with staff on `OWNER_CABINET_ALLOWED_IDS`.
+   Production only after the lawyer-approved consent text (WP-70).
+3. **Product owner:** the `moderation.*` drafts in ru, uz and en.
+4. **Later:** the restore path of a mistaken native takedown (R30).
 
 ## Handoff
 
