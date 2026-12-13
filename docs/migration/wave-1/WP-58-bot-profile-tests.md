@@ -172,6 +172,113 @@ compared it with the code on `main` `42967b67`, and the lead read the current Bo
 - **L10. The pass document.** `docs/testing/bot-pass.md` is new; WP-33's `wave-1-telegram-pass.md` stays its own.
   The pass waits for WP-57's and WP-89's production gates, recorded as its precondition.
 
+## Part A fix round decided by the lead (2026-12-13)
+
+Two Claude reviews of the Codex build (`6fcbf12e`, gate fixes `70309a7e`):
+- security: no High or Medium; Low L-1 … L-5 and Info I-1 … I-4;
+- specification: L2–L5 built; Medium findings on no-op emits, untested emitters, the `dly` test and the lead's
+  wide exclusion.
+
+These decisions bind the fix round.
+
+**Flush and locking**
+- **U1. The flush never waits long.**
+  - It locks the user row with `->lock('for key share')`, as `RadarMatcher` does. It still conflicts with the
+    erasure's `FOR UPDATE` and `DELETE`, but not with ordinary `UPDATE users` or the owner services' row locks.
+  - On PostgreSQL the flush transaction first runs `SET LOCAL lock_timeout = '2s'`, so a timeout lands in the
+    existing `catch` and is counted.
+  - Test (`tests/Pgsql`): another connection holds `FOR UPDATE` on the user. The flush gives up within a few seconds,
+    the update is still sealed `Done`, and the counter has risen.
+- **U2. No flush inside a transaction.** When `DB::transactionLevel() > 0` at flush time, the buffer is discarded, the
+  failure counter rises, and one log line `bot.events.in_transaction` is written with no context beyond the event
+  count. A caller's transaction is never aborted by the flush. Document this on `scope()`.
+- **U3. Nothing outside a scope.** `add()` with no open scope returns at once. Nothing is buffered, so a
+  long-lived worker never accumulates rows. Write it down for part B: events emitted outside a scope are dropped by
+  design. This affects `CardSampleSender` (API), `SendBotNotice`, and `LanguageSwitcher` called from the API.
+- **U4. Erasure race on PostgreSQL.** A `tests/Pgsql` test with `concurrently()` runs it in both orders: the flush's
+  transaction holds the user while `ErasureService::erase()` runs, and the reverse. In both, no `user_action_log` row
+  of that user remains afterwards.
+
+**Architecture test**
+- **U5. `BotAnalyticsTest` closes the bypasses.**
+  - **The bot directories** (`app/Telegram`, `app/Services/Telegram`, `app/Services/Delivery`, `app/Jobs/Telegram`,
+    `app/Jobs/Delivery`, `app/Jobs/Radar`) must not use `ActionLogger`, `ActionLogEntry`, `EventIngest` or
+    `ServerEvents`. The only exception is `App\Telegram\Analytics\BotEvents`, matched exactly, not by prefix.
+  - **An app-wide rule** applies to every other class: `ActionLogger` and `ActionLogEntry` are used only by this
+    explicit allowlist: `BotEvents`, `EventIngest`, `ServerEvents`, `RecordContactDisclosure`, `NoAccessController`,
+    `ErasureService`, `PartitionManager`, and `ActionLogger` and `ActionLogEntry` themselves.
+  - **A plain test** reads every PHP file under `app/` and fails on the string literal `user_action_log` or
+    `Analytics\ActionLogger` outside the files of that allowlist and the migrations.
+
+**Profile command**
+- **U6. The environment guard is an allowlist.** `sync` writes without approval only when
+  `app()->environment('local', 'testing')`. Every other `APP_ENV`, including `prod`, a typo or an empty value, needs
+  `--approved` and `telegram.profile_sync_allowed`. The test dataset adds `prod`, and staging with the switch on but
+  no `--approved`.
+- **U7. An audit line for every sync.**
+  - Outside local and testing, `sync` also requires `--by=<who>`.
+  - Every successful or partial `sync` writes one log line `telegram.profile.synced` with: the bot username, `by`,
+    the environment, the names of the settings changed (never their values), and whether it stopped partway.
+- **U8. The support contact.** When `telegram.support.username` is empty:
+  - outside local and testing, `diff` and `sync` stop with a message, the same way as for an unset Mini App
+    address;
+  - locally they print a warning and continue.
+
+  The production track sets `TELEGRAM_SUPPORT_USERNAME` before the first sync. Add this to "Needs from the
+  production track".
+- **U9. Limit tests.** For each limit, a value exactly at the limit is accepted and one over it is refused, and the
+  error names the setting.
+
+**Events**
+- **U10. Personal labels.** `bot_owner_verified.outcome` becomes `verified` or `refused`. `refused_realtor` and
+  `refused_many_flats` are not copied into analytics; the owner tables keep them.
+- **U11. An event only when something changed.**
+  - Written only when the state changed: `bot_radar_paused`, `_resumed`, `_updated`, `_deleted`,
+    `bot_owner_removed`, and `bot_card_action` for `fav_on`, `fav_off`, `rented`, `rented_undo`, `agent`,
+    `agent_undo` and the `hide_*` ops.
+    - A mode press that keeps the mode writes nothing: use `wasChanged('mode')`.
+    - The same holds for a favourite that is already set, or a removal with no verification.
+  - Written when the reply was delivered: the view ops `map`, `photos` and `phone`.
+- **U12. Radar-switch callbacks.** A valid callback that the radar switch answers with `radar.soon` writes
+  `bot_callback` with its action and `outcome: ok`, just as a refused command writes `bot_command`. The outcome
+  records whether the router accepted the press, not whether the radar ran.
+- **U13. Small closed-set rules, recorded.**
+  - A bare `/start` writes `source: none`; `unknown` stays for an unreadable payload.
+  - A radar the wizard reactivates writes `bot_radar_resumed`.
+  - A voice that is too long, or a query over the daily limit, writes no `bot_text_parsed`: nothing was parsed.
+  - `FoundPoll` writes one row per press: answer and trigger, then the place.
+  - One instant push writes `bot_card_opened` and `bot_alert_sent`.
+  - A delivery run that throws discards its buffer, so the `bot_alert_sent` rows of sends already made in that run
+    are lost. This is accepted: never a resend.
+- **U14. The action set is tied to the registry.** A test builds the set of callback action codes from the handler
+  registry (`TelegramServiceProvider::handlers()`) and asserts that it equals the closed set of `bot_callback.action`
+  in `config/analytics.php`.
+
+**Tests**
+- **U15. One case per emitter.** `ActionLogEventsTest` gets a press-and-assert case for every emitter in L5:
+  - `bot_radar_paused`, `_resumed`, `_updated` (also: a `dg` press on a radar already in digest writes nothing),
+    `_deleted`;
+  - `bot_language_switched`;
+  - `bot_found_answered`;
+  - `bot_owner_verified` and `bot_owner_removed`;
+  - `bot_request_answered` for each `rq` verb;
+  - `bot_alert_sent` and `bot_alert_blocked` for `instant` and `digest`;
+  - every `bot_card_action` op;
+  - `bot_text_parsed` for text and voice;
+  - `bot_started` for each source.
+
+  Each asserts the exact name and props.
+- **U16. The erasure test exercises `BotEvents`.** It runs `pv:dly` with `EraseUserFromBot` not faked (sync queue)
+  and asserts that no `bot_*` row remains and that `bot_events_write_failed_total` is unset. Removing the
+  `$live === null` guard in `BotEvents::flush` must fail it: the lead checks this by mutation.
+- **U17. The flush-throws test proves more.** It also asserts that the ledger row is `Done` and that the planted
+  exception text appears in no log line.
+- **U18. Exact exclusions.**
+  - `StaleCallbackTest` and `UpdateRouterTest` exclude only `^insert into "user_action_log"`, anchored.
+  - Every case of `StaleCallbackTest` asserts its exact action-log rows: `bot_callback` with the action and `stale`
+    for rows 1–3 and 5 (no action where the codec failed), and `ok` for the control case.
+- **U19. The query test.** The test named "without … voice file id" asserts that the voice file id is in no row.
+
 ## Design
 
 ### Profile as code
