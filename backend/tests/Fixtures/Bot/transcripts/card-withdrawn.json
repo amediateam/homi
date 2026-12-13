@@ -44,8 +44,8 @@
                     "text": [
                         "bot.card.body.title",
                         {
-                            "title": {"b": "2-комн. квартира"},
-                            "deal": {"key": "bot.card.body.deal.rent_long"}
+                            "title": { "b": "2-комн. квартира" },
+                            "deal": { "key": "bot.card.body.deal.rent_long" }
                         }
                     ],
                     "caption_contains": ["bot.card.withdrawn"],
