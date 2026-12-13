@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (profile, events) in #229 (2026-12-14); part B (coverage and tests) next (L1) |
+| Status | WAITING: part A (#229) and part B (coverage and tests) built; step 10, the pass inside Telegram, waits for the deploy and the production gates of WP-57, WP-58 and WP-89 (L10) |
 | Depends on | WP-52 … WP-57, WP-88, WP-89 (*added by the owner-cabinet plan*) |
 | Size | about 2 200 changed lines, M; half of it is transcripts and fixtures |
 | Behaviour reference | `04` §1 (identity table), §2 (rows BOT-001 … BOT-008), §4.2 (TXT-BOT-001 … TXT-BOT-005), §8 (BR-BOT-085, BR-BOT-086, BR-BOT-090); `11b` §2.1 (exit criteria of the bot milestone), §6.3; `25` §9 (rows "Bot" and "In Telegram"); task files KV-TG-056, KV-TG-061, KV-QA-009, KV-QA-003, KV-QA-022; the catalogue rule of WP-47 |
@@ -1033,6 +1033,73 @@ these in `47bd33bb`:
   to `false` (record both vault changes), and `diff` again, which must exit 0.
 - The BotFather lines in `docs/infrastructure/telegram-webhook.md`, section "Bot profile".
 - An alert on `bot_events_write_failed_total`.
+
+## As built (part B, 2026-12-14)
+
+**The gate.**
+- `tests/Fixtures/Bot/coverage.json` and `BotCoverageTest` check that every legacy id has exactly one source: a
+  transcript, a named `spec` test or one of the five L6 exceptions.
+- The test prints `91/91 handlers, 76/76 buttons, 88/88 texts` and fails when:
+  - an id is missing, or claimed by a transcript that does not assert it (V1, V3);
+  - an owner is unknown (V4);
+  - a `spec` test is absent, marked `skip` or `todo`, or does not match by its exact name (V4).
+- Six `spec` ids that L6 does not name are accepted (V6).
+
+**The remaining tests.**
+- `BotInjectionTest` (SEC-REQ-020):
+  - five corpus values plus handles with `/`, `?`, `#` and `+x`, and a value of about 120 characters;
+  - run through the card (text, photo caption, withdrawn), the starter list, the digest, the radar card, every
+    data-carrying keyboard and one end-to-end send.
+- `BotForgeryTest` (SEC-REQ-011, SEC-REQ-014):
+  - every op of every callback action that carries an id, with a positive control that proves its effect;
+  - after each press, the allowed calls only, and an unchanged snapshot of the whole schema;
+  - another user's contact request never discloses the phone (V10).
+- `BotLocaleSweepTest`: all 64 transcripts are replayed in `uz` and `en` and scanned for raw keys, unfilled or glued
+  placeholders and legacy brand words.
+- `RadarSwitchSweepTest`: the ten `radarMarked()` registrations, plus every transcript placed in exactly one of three
+  lists, with radars off.
+- `InterimListTest`: L8. `InterimHandler`, its fallback branch and `bot.interim_commands` are gone.
+- `ListingCardDataTest`: the post link (V12).
+
+**Production changes.**
+- `ListingCardData::postUrl()` (V12): it returns null unless the channel handle matches
+  `^[A-Za-z][A-Za-z0-9_]{3,31}$` and the post id is positive. A malformed source gets no «Оригинал» button.
+- The push heading is `card.radar_line` (V21). It sits behind `delivery.show_radar_title`, which is off.
+- The dead key `interim.use_app` and the interim branch of `CommandFallback` are removed (L8, V19).
+
+**`docs/testing/bot-pass.md`.** The empty pass record, with preconditions L10. On production, every button that writes
+runs only on a test owner's native listing. It also sets the screenshot redaction, storage and deletion rules (V17,
+F1, F2) and the sync-switch procedure (V18, F3).
+
+**How it was built.**
+- **Codex** started the build (`50cdcc58`) and ran out of quota.
+- **Gemini** finished it (`5ccd2ec9`) and ran both fix rounds (V1–V20 in `4fda1e19`; W1–W9 in `1bb660dd`).
+- **The lead** added V21 and made the F1–F3 document fixes.
+- **Reviews:** a specification review and two security reviews, none with a High. The only Medium after the first
+  round was in the pass document, and it is fixed.
+
+**Checks on `1bb660dd`:**
+
+| Check | Result |
+| ----- | ------ |
+| `php artisan test --compact --parallel` | 10 009 tests: 9 853 passed, 156 skipped, 0 failed |
+| `phpstan` | 0 errors |
+| Pint | passed |
+| `npm run check` | passed |
+| Pgsql suite, run alone | 124/124 (on `4fda1e19`; this round changed no Pgsql test) |
+
+**Mutations.** All were caught except two equivalent mutants and two cases outside the sweep:
+- **Gemini (eight):**
+  - V12, V10, V9, V3;
+  - W2, W3, W7, W9.
+- **The lead:**
+  - raw heading, two radar marks, an unfilled and a glued placeholder in `en`;
+  - title escaping, which the renderer tests catch;
+  - V21's revert.
+
+Unfilled placeholders in `card.radar_line` and in the digest's "more" line survive, because no transcript renders
+those texts in `en`. One sits behind a switch that is off; the other shows only after 30 rows. This is a known limit
+of the sweep, not of the test.
 
 ## Handoff
 
