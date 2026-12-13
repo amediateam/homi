@@ -674,6 +674,13 @@ twice. These decisions bind the fix round and win over the build where they diff
   --fail-on-skipped` → `{"result":"passed","tests":113,"passed":113}`.
 - `vendor/bin/phpstan analyse --memory-limit=2G` → `{"result":"passed","errors":0}`.
 - `vendor/bin/pint --test` → passed. `npm run check` → no warnings or lint errors.
+- `composer openapi:check` on a migrated scratch SQLite with `APP_NAME=HOMI` → `docs/api/openapi.json` unchanged;
+  `npm run types:check` → exit 0.
+- Read by the lead against `main`:
+  - every new path of `TelegramClient` is gated on the paced hooks, so unpaced callers are unchanged;
+  - `DatabaseRadarOutbox` skips a row already failed, so a digest item failed as `listing_gone` stays failed
+    whatever the job does next;
+  - every metric value in use is in the allow-lists.
 
 **The lead's mutations.** Each was applied alone and the named tests run; all nine are caught.
 
@@ -688,6 +695,11 @@ twice. These decisions bind the fix round and win over the build where they diff
 | M7 | the pacer keys leave Telescope's filter (A14) | 8 failed |
 | M8 | the per-chat slot is ignored | 2 failed |
 | M9 | a digest item without a preview is kept (F13) | 2 failed |
+| M10 | a `5xx` or transport error retried as a transient `SendFailed` (A1, never twice) | 4 failed |
+| M11 | the pacer ignores `tg:pause_until` | 2 failed |
+| M12 | the pacer ignores `DeliveryPause` | 6 failed |
+| M13 | a `429` under lock contention writes no pause (F3) | 1 failed |
+| M14 | a `429` under lock contention pauses an hour (F3) | 2 failed |
 
 **Waiting for the production track** (part A changes nothing on the servers until the switches are on):
 1. Deploy with #213 and #214. Restart Horizon for `supervisor-delivery`. Set the three keys; blank or `false` is
@@ -700,6 +712,14 @@ twice. These decisions bind the fix round and win over the build where they diff
    - the rate of `bot.chat.state` lines with `reason=send_403`;
    - how long `tg:pause_until:*` stays set;
    - `delivery_unlogged_claims` above 0.
+
+**Staging checks** (the tests run on the `array` cache):
+- the pacer's lock and counters on real Redis;
+- `reserve()` keeps a non-blocking lock: a contended reservation defers for one second and takes no attempt. The
+  security review's `block(1)` was not taken, so that no paced send waits.
+
+**Follow-up shared-file PR.** `.env.example` and `environments.md` (#214) still describe `TELEGRAM_SEND_RATE_PER_CHAT`
+as a tunable rate. F9 fixes it at 1 and clamps the global rate to 1–28.
 
 **For the product owner:**
 - The `digest.*` texts are drafts in ru, uz and en: the header «📬 Подборка: N», the morning header and «И ещё N — в
