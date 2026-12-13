@@ -11,9 +11,8 @@ use Tests\Support\NativeListings;
  * WP-48 part A, `SourceHonestyTest`: `meta.source` tells the truth, and once stubs are forbidden on a server
  * (`SOURCES_ALLOW_STUB=false`) no answer comes from a stub.
  *
- * - Native methods answer `native`. The one exception is `POST /settings/card-sample` (intake of `index-BnFvC-Ft.js`):
- *   it has no native code before the bot can send the card (WP-53, WP-57), so it answers `stub` where stubs are
- *   allowed and `503 source_unavailable` where they are not. A listing method under the legacy driver may carry
+ * - Native methods answer `native`, `POST /settings/card-sample` too since WP-57 sends the card (B12): where stubs are
+ *   forbidden it gives the native answer, not `503`. A listing method under the legacy driver may carry
  *   `origin: native` items (WP-86) and still answers `legacy`.
  * - With stubs forbidden, `sources:set … stub` is refused, a `stub` default and a stored rule naming `stub` both answer
  *   `503 source_unavailable`, and a walk over every `GET` method with the ten features on `legacy` finds no stub answer.
@@ -53,7 +52,7 @@ it('answers native from every native method that names its source', function (st
         return;
     }
 
-    $response->assertJsonPath('meta.source', $operation === 'POST /settings/card-sample' ? 'stub' : 'native');
+    $response->assertJsonPath('meta.source', 'native');
 })->with(ContractSamples::native());
 
 it('answers legacy for a page that holds owner listings', function (): void {
@@ -89,10 +88,10 @@ describe('with stubs forbidden', function (): void {
         expect(ContractSamples::contractErrors($operation, $response))->toBe([]);
     })->with(ContractSamples::flagged());
 
-    it('answers the card sample with 503 source_unavailable before the bot can send it, without an error report', function (): void {
+    it('answers the card sample natively, without an error report', function (): void {
         Exceptions::fake();
 
-        $response = test()->postJson('/api/v1/settings/card-sample')->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
+        $response = test()->postJson('/api/v1/settings/card-sample')->assertOk()->assertJsonPath('meta.source', 'native');
 
         expect(ContractSamples::contractErrors('POST /settings/card-sample', $response))->toBe([]);
         Exceptions::assertNothingReported();

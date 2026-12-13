@@ -6,8 +6,7 @@ use App\Providers\SourceServiceProvider;
  * WP-48 part A, `StubIsolationTest`: stub answers cannot leak into real code.
  *
  * - `StubResponder` (the stub bodies, scenarios and `access_*` refusals) is named in code only by the stub drivers and
- *   the native stubs (`app/Services/Sources/Stub/`), and by `CardSampleController`, the one native method without
- *   native code before WP-57 — which answers `503` where stubs are off (`SourceHonestyTest`). Any other class of the
+ *   the native stubs (`app/Services/Sources/Stub/`); since WP-57 the card sample is native too. Any other class of the
  *   stub folder is named outside it only by the boot, the native-stub switch and the stub-photo command.
  * - The boot check refuses `SOURCES_NATIVE_STUBS` outside `local` and `testing`, and `LEGACY_FAKE` in production.
  * - No controller names a stub fixture or reads the fixture store.
@@ -61,10 +60,9 @@ function isolationNames(string $file, string $class): bool
     return false;
 }
 
-it('names StubResponder only in the stub drivers, the native stubs and the card sample', function (): void {
+it('names StubResponder only in the stub drivers and the native stubs', function (): void {
     $naming = array_values(array_filter(isolationFiles(''), fn (string $file): bool => isolationNames($file, 'StubResponder')));
-    $allowed = fn (string $file): bool => str_starts_with($file, 'Services/Sources/Stub/')
-        || $file === 'Http/Controllers/Api/V1/CardSampleController.php';
+    $allowed = fn (string $file): bool => str_starts_with($file, 'Services/Sources/Stub/');
 
     expect($naming)->toContain('Services/Sources/Stub/NativeStubs.php')
         ->and(array_values(array_filter($naming, fn (string $file): bool => ! $allowed($file))))->toBe([]);
@@ -87,11 +85,10 @@ it('names a stub class outside the stub folder only where stubs are switched, bo
     }
 
     // The boot binds the fixture store and refuses the native stubs on a server; the middleware is the switch of the
-    // native stubs; the card sample has no native code before WP-57; the operator command publishes the stub photos.
+    // native stubs; the operator command publishes the stub photos.
     expect($stubClasses)->toContain('StubResponder', 'NativeStubs', 'FixtureStore', 'StubUser')
         ->and($found)->toBe([
             'Console/Commands/Sources/PublishStubMedia.php' => ['StubListingSource'],
-            'Http/Controllers/Api/V1/CardSampleController.php' => ['StubResponder'],
             'Http/Middleware/AnswerNativeStubs.php' => ['NativeStubs'],
             'Providers/SourceServiceProvider.php' => ['FixtureStore'],
         ]);
@@ -101,7 +98,7 @@ it('keeps the scan honest: a name in a docblock does not count, a name in code d
     // `MeController` names `NativeStubs` in its docblock only.
     expect(str_contains((string) file_get_contents(app_path('Http/Controllers/Api/V1/MeController.php')), 'NativeStubs'))->toBeTrue()
         ->and(isolationNames('Http/Controllers/Api/V1/MeController.php', 'NativeStubs'))->toBeFalse()
-        ->and(isolationNames('Http/Controllers/Api/V1/CardSampleController.php', 'StubResponder'))->toBeTrue();
+        ->and(isolationNames('Http/Middleware/AnswerNativeStubs.php', 'NativeStubs'))->toBeTrue();
 });
 
 it('names no stub fixture and no fixture store in a controller', function (): void {

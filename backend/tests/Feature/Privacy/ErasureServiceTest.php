@@ -247,14 +247,21 @@ it('forgets the cache keys and limiter buckets of the user', function (): void {
     }
 
     Cache::lock('radar:deliver:'.ERASED_ID, 60)->get();
-    Sanctum::actingAs($user, ['app:read']);
+    config(['sources.native_stubs' => false]);
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
     $this->getJson('/api/v1/me');
-    $routeBucket = md5('v1-me'.'user:'.ERASED_ID);
-    expect(RateLimiter::attempts($routeBucket))->toBeGreaterThan(0);
+    $this->postJson('/api/v1/settings/card-sample');
+    $routeBuckets = [md5('v1-me'.'user:'.ERASED_ID), md5('v1-card-sample'.'user:'.ERASED_ID.'|short'), md5('v1-card-sample'.'user:'.ERASED_ID.'|daily')];
+
+    foreach ($routeBuckets as $routeBucket) {
+        expect(RateLimiter::attempts($routeBucket))->toBeGreaterThan(0);
+    }
 
     app(ErasureService::class)->erase($user, 'bot');
 
-    expect(RateLimiter::attempts($routeBucket))->toBe(0);
+    foreach ($routeBuckets as $routeBucket) {
+        expect(RateLimiter::attempts($routeBucket))->toBe(0);
+    }
 
     expect(array_filter($keys, fn (string $key): bool => Cache::has($key)))->toBe([])
         ->and(array_filter($buckets, fn (string $bucket): bool => RateLimiter::attempts($bucket) > 0))->toBe([])
@@ -275,7 +282,9 @@ it('names every per-user route limiter, and every named route limiter is per use
 
     $byAddress = ['v1-auth', 'v1-no-access', 'v1-public', 'call-page', 'telegram-webhook', 'intake'];
 
-    expect(array_values(array_diff(array_unique($names), [...ErasureService::USER_LIMITERS, ErasureService::PER_ROUTE_LIMITER, ...$byAddress])))->toBe([])
+    $perUser = [...ErasureService::USER_LIMITERS, ...array_keys(ErasureService::SUFFIXED_USER_LIMITERS), ErasureService::PER_ROUTE_LIMITER];
+
+    expect(array_values(array_diff(array_unique($names), [...$perUser, ...$byAddress])))->toBe([])
         ->and(ErasureService::perRouteLimiterRoutes())->not->toBe([]);
 });
 

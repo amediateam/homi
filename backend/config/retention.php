@@ -37,6 +37,8 @@ return [
         'author_marks' => ['rule' => ['action' => 'delete', 'column' => ['realtor_marked_at', 'created_at'], 'days' => 1095, 'key' => 'author_key', 'prefix' => ['column' => 'author_key', 'value' => 'phone:'], 'executor' => $own, 'condition' => 'Only phone: keys; legacy: and source: keys are kept.']],
         // WP-55: the language-model gateway's call log (no text, no user link), 180 days.
         'llm_calls' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 180, 'key' => 'id', 'executor' => $own]],
+        // WP-57 G18: a broadcast's delivery rows (data minimisation, ЗРУ-547), 90 days; `broadcasts` stays kept.
+        'broadcast_recipients' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 90, 'key' => 'id', 'executor' => $own, 'condition' => 'Erasure deletes the user\'s rows earlier.']],
 
         // Rules applied by another command.
         'user_action_log' => ['rule' => ['action' => 'drop_partition', 'column' => 'created_at', 'days' => 180, 'executor' => 'partitions:drop-expired', 'condition' => 'A monthly partition goes once wholly older (config/partitions.php).']],
@@ -77,7 +79,6 @@ return [
         'source_flag_changes' => ['kept' => 'Audit of the source driver switches: an operator name, no user data.'],
         'operator_actions' => ['kept' => 'The append-only operator audit (WP-57): takedowns, restores and broadcast actions with an operator name and reason, no user data.'],
         'broadcasts' => ['kept' => 'Audit of what was sent, with operator-written copy only.'],
-        'broadcast_recipients' => ['kept' => 'Audit of broadcast delivery, with no user text. Erasure deletes the user\'s rows.'],
 
         // Media (WP-00).
         'media_files' => ['kept' => 'Kept while a reference holds the file; the last reference\'s delete removes the row and its objects (WP-00).'],

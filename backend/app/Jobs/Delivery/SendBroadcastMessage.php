@@ -13,6 +13,7 @@ use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\Exceptions\TooManyRequests;
+use App\Telegram\Client\Exceptions\Unauthorized;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramException;
 use DateTimeInterface;
@@ -49,9 +50,23 @@ final class SendBroadcastMessage implements PacedTelegramJob, ShouldQueue
         $this->bot = $bot;
     }
 
+    /**
+     * Sends one recipient's copy. With the broadcast switch off the broadcast is paused and the row stays `pending`
+     * (WP-57 G15); a bot-wide `401`/`404` returns the row to `pending` and pauses the broadcast (G17).
+     */
     public function handle(BroadcastService $broadcasts): void
     {
         $bot = $this->bot ?? throw new LogicException('A paced Telegram bot is required.');
+
+        if (BroadcastService::switchedOff()) {
+            $broadcastId = BroadcastRecipient::query()->whereKey($this->recipientId)->value('broadcast_id');
+
+            if (is_string($broadcastId)) {
+                BroadcastService::halt($broadcastId, 'broadcast_switched_off');
+            }
+
+            return;
+        }
 
         if ($this->runningRecipient(RecipientStatus::Pending)->update(['status' => RecipientStatus::Sending, 'attempted_at' => now()]) !== 1) {
             return;
@@ -80,6 +95,11 @@ final class SendBroadcastMessage implements PacedTelegramJob, ShouldQueue
             ]);
         } catch (SendDeferred|TooManyRequests $failure) {
             $this->finish(RecipientStatus::Pending);
+
+            throw $failure;
+        } catch (Unauthorized $failure) {
+            $this->finish(RecipientStatus::Pending);
+            BroadcastService::halt($broadcast->id, 'broadcast_bot_unauthorized');
 
             throw $failure;
         } catch (ChatUnreachable $failure) {

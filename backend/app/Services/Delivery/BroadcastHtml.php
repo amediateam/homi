@@ -13,6 +13,9 @@ final class BroadcastHtml
 
     private const array TAGS = [...self::FORMATTING, 'code', 'pre', 'blockquote', 'a'];
 
+    /** The inline tags a `blockquote` may hold (WP-57 G19): no nested `blockquote` and no `pre`. */
+    private const array INLINE = [...self::FORMATTING, 'code', 'a'];
+
     /** Validate the submitted markup and measure decoded text in UTF-16 code units. */
     public static function validate(#[\SensitiveParameter] string $html, string $locale): void
     {
@@ -82,6 +85,7 @@ final class BroadcastHtml
 
         foreach ($open as $parent) {
             if (($parent === 'pre' && $tag === 'code' && end($open) === 'pre')
+                || ($parent === 'blockquote' && in_array($tag, self::INLINE, true))
                 || (in_array($parent, self::FORMATTING, true) && ! in_array($tag, ['pre', 'code'], true))
                 || (in_array($tag, self::FORMATTING, true) && ! in_array($parent, ['pre', 'code'], true))) {
                 continue;
