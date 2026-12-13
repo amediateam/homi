@@ -213,6 +213,102 @@ override the Design where they differ. Part B is decided before its own build.
 - **N16. Texts.** Every new key is a draft in ru, uz and en for the product owner to approve. Each is marked in
   `translation-status.json` as the Design says.
 
+## Part A fix round decided by the lead (2026-12-13)
+
+Two Claude agents reviewed the build `aba54a44`. The security review found no High; the spec review found one. The
+lead's gate on the same tree was green. These decisions bind the fix round and override N1–N16 where they differ.
+
+- **P1. A `401` is not a refusal.** `Unauthorized` deletes the claim and rethrows, as `SendBroadcastMessage` does.
+  Nothing was sent, so the retry claims again. Test: a 401, then a success, gives exactly one message.
+- **P2. WP-85 stays untouched.** The change to `RequestAnswers.php` is reverted; the file equals its version on
+  `main`.
+  - A give in the same second as an earlier give of the same request finds its `request_given` row already `sent`.
+    It then dispatches `EditBotNotice` for that row, and the renderer draws the current state, so «undone» turns
+    back into «given» with its button.
+  - A give in a later second is a new occasion and a new message (N4).
+  - A request gets at most three `request_given` messages; from the fourth give on, the latest message is
+    re-edited instead.
+  - Tests: give, undo, give in one second gives one message that ends `given`; with one second between them, two
+    messages; the fourth give edits the third.
+- **P3. A press proves delivery.** `RequestAnswerCallback` looks up the presser's `request_new` row of that request.
+  If it is `unknown`, the row becomes `sent` with the pressed message's chat id and message id before the
+  re-render. A press after a closed window re-renders the same way. Test: an `unknown` row, a press, an edit.
+- **P4. The erasure receipt is not changed.** The `report_empty` flag is removed from `ErasureService` and
+  `config/erasure.php`. The receipt expectations in `ErasureServiceTest` and `RequestErasureTest` gain
+  `bot_notices`, a registry-test change the brief allows.
+- **P5. Texts leave the owner's chat when they leave the database.**
+  - Retention of `bot_notices` (`notices.retention_days`, read from config): a `request_new` row is pruned only
+    when its request no longer exists, or seven days after its request's `texts_erased_at`. Every other row is
+    pruned after `created_at`.
+  - `requests:prune-texts` (WP-85) dispatches `EditBotNotice` for every sent `request_new` notice of a request whose
+    texts it erases. That edit renders the new key `requests.owner.texts_pruned`, «Имя и сообщение удалены по сроку
+    хранения.», without buttons. «Отклик удалён по просьбе пользователя» stays for erasure only.
+  - Tests: a request pruned on day 91 edits the owner's message; erasure on day 95 still finds the row.
+- **P6. A redaction keeps a tombstone until it is done.**
+  - `SeekerNoticeEraser` no longer deletes the owner's `request_new` rows. It sets them to the new status
+    `erasing`, still the owner's rows, and dispatches `EraseBotNotice` after commit.
+  - `EraseBotNotice` deletes the row on success, on «message is not modified», «message can't be edited» or
+    «message to edit not found».
+  - A daily command `notices:sweep-erasing` (scheduled with `onOneServer`) re-dispatches every `erasing` row older
+    than an hour.
+  - An `unknown` row has no message id and cannot be redacted; the runbook says so.
+  - Tests: the job's retries are exhausted, then the sweep sends it again; a «not found» answer deletes the row.
+- **P7. Ledger writes run inside `PersonalWrites::run()`.** That covers `claim()`, `finish()` and the send record,
+  so a failed write never stores a chat id in `failed_jobs`. Test: a `QueryException` in `finish()` leaves no chat
+  id in `failed_jobs`.
+- **P8. The seeker's message is one line.** Line breaks (`\R`) collapse to one space before escaping, so a message
+  cannot draw a line of HOMI's own. Test: a message holding «\nНомер дали\n».
+- **P9. A late success is recorded, not erased.**
+  - When a send succeeds but its row was meanwhile marked `unknown`, the row becomes `sent` with its chat and
+    message ids.
+  - `EraseBotNotice` is dispatched only when the subject itself is gone.
+  - Test: the race, ending with the live message intact.
+- **P10. «📞 Показать номер» from a notice only discloses.**
+  - The press discloses through `ShowContact` exactly as from a card, for the seeker whose request is `given`.
+  - It does not redraw the notice as a card, and it does not count against `CardCopyGate`.
+  - Test: a press on the notice gives the phone reply, the notice keeps its text, and the gate's count is unchanged.
+- **P11. Undo leaves the phone reply.** A number the seeker received before an undo stays in his chat: the
+  disclosure was lawful when made, and WP-85 logs it. Recorded in Handoff, not built.
+- **P12. Telescope and queue.**
+  - `App\Listeners\Notices` joins the excluded namespaces.
+  - The queued listener `SendSoftRefusal` runs on `notifications`.
+- **P13. Smaller fixes.**
+  - The dead `403` arm in `SendBotNotice` is removed.
+  - `noticeSummary` logs a counted warning when it falls back, never silently.
+  - The docblock of `ContactRequestEraser` and the comment in `config/erasure.php` say that `SeekerNoticeEraser`
+    runs inside it.
+- **P14. The shared test helper stays strict.** `tests/Support/Bot/Conversation.php::expectEdit` checks the text
+  again; transcripts give the text of every edit.
+- **P15. Tests to add or fix.**
+  - **`RequestNoticesTest`:** a rent cancellation with three request ids gives three notices; the `request_expired`
+    button's URL is `c_<n>` for the listing.
+  - **`RequestAnswerCallbackTest`:** the edit after `ra` («Отмечен как риелтор»); the per-user callback limit.
+  - **`OwnerMessageFollowsTest`:** «message is not modified» counts as success; an undo on a rented flat (both
+    events) gives one seeker outcome per transition; the `needsFollow` re-edit after a send that raced an answer.
+  - **`NoticeLeakTest`:**
+    - It runs the flows new, give, decline (ending in the soft refusal), expired, flat let and erasure, with
+      Telescope recording on.
+    - It scans logs, queued payloads, `failed_jobs` and `telescope_entries` for:
+      - the seeker's name, message and Telegram id;
+      - any chat id;
+      - the owner's phone in any form, digits only included.
+  - **`SoftRefusalTest`:** the owner's phone is seeded so its absence means something; an empty result that is not
+    a source failure gives the `…_none` text.
+  - **`SendBotNoticeTest`:** `notice_unknown_total` is counted; a 401 (P1); an unwritable chat is skipped before
+    any call.
+  - **`NoticeErasureTest`:** two sent notices, both redacted.
+  - **`RequestBurstTest`:** the hour's requests answered before its end gives status `failed` with `stale`.
+  - **`tests/Pgsql/Notices/NoticeClaimTest`:** two concurrent claims of one notice give one send (`concurrently()`).
+- **P16. Accepted as built.**
+  - `NativeListingSource::noticeSummary`.
+  - `SeekerNoticeEraser` inside `ContactRequestEraser`.
+  - The fixed `bad_request` reason.
+  - `NoticeRendererTest` and `SimilarListingsTest` under `tests/Feature`.
+
+Tests of earlier packages the fix round may change: `ErasureServiceTest` and `RequestErasureTest` (P4), the prune
+tests of `requests:prune-texts` (P5), `tests/Support/Bot/Conversation.php` (P14, back to strict), and the catalogue
+fixtures.
+
 ## Design
 
 The specification of the named package is authoritative for names. If it differs, use its name and do not create a
