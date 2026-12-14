@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: part A (two-bot pipeline, support disabled) in review (2026-12-14); part B (threads, relays, operators) next |
+| Status | WAITING: part A (two-bot pipeline, support disabled) merged as #232, part B (threads, relays, operators) as #233 (2026-12-14). Production track: the support tables migration, the support bot and its env per environment, the `telegram-support` queue, then the switch-on ("Production track" of part B and the "Support bot" runbook section); WP-70: the privacy text |
 | Depends on | WP-58 (and through it WP-50, WP-51, WP-47: the webhook pipeline, the text and locale layer, the erasure and retention registries, the profile command) |
 | Size | about 1 800 changed lines, M |
 | Behaviour reference | `24` §8.1 (DEC-56), `25` §6 "Support bot"; answers 50 and 51 of `decisions/2026-11-14-developer-answers.md`; `10` (GAP-026: the legacy support bot was not audited, so there is no legacy behaviour to copy); WP-50 (request path, ledger, redaction, client), WP-51 (locale, texts, limits), WP-47 (registries), WP-58 (profile); `16` §4 (SEC-REQ-008, SEC-REQ-027, SEC-REQ-036, SEC-REQ-047) |
@@ -452,6 +452,12 @@ These decisions bind the last round.
   The recipient is always the right one, and the fan-out stops after that send.
 - **R5 (I-2). The staff action is logged before the reply.** `support.staff_action` is written right after the
   command's transaction commits and before any reply, so a crash between them does not lose the line.
+- **R7 (follow-up check, Low). Accepted: the operator clean-up is best effort.** A header goes to an operator only
+  after `header_gap_minutes`. A thread's later copies can therefore arrive without a header, or below another
+  thread's header, so a clean-up by thread number can miss a copy.
+  - The runbook calls the procedure best effort.
+  - Exact deletion means keeping each relay's operator message ids for a `deleteMessage` after erasure. It is left to a
+    later package, if WP-70's privacy text requires it.
 - **R6. The pacer's claim stays local.** `TelegramPacer::reserve()` documents that `$claim` runs under the pacer lock.
   It may make no network or database call and must not call the pacer again.
 
@@ -1068,3 +1074,75 @@ Have each operator press Start. Verify `telegram:support status` and smoke-test 
 - `vendor/bin/pint --test` → `{"tool":"pint","result":"passed"}`. File-scoped `vendor/bin/pint <files> --format agent` ran after each PHP edit and after each mutation was restored. `--dirty` was not run because it invokes Git.
 - `make test-pgsql`, Redis integration and live Telegram → not run. The services are not available in the sandbox.
 - `make ci-backend` → not run. Its OpenAPI check rewrites the snapshot and invokes Git.
+
+### As built (part B)
+
+**How it was built:**
+- **Codex** built part B (`dda7abbe`).
+- **Claude reviews of the build:** security found H1, M1–M3 and L1–L7; the specification review found test gaps.
+  Both became Y1–Y20 (`915f9966`).
+- **Fix round:**
+  - Gemini started it (`cd15d84d`); its quota ran out with no report.
+  - Codex audited Y1–Y20 against the code and finished the round (`0ecad6cd`).
+- **Claude security re-review of the round:** no High.
+  - H1, M1, M2, L3 and L5–L7 are closed; L1, L2 and L4 stay accepted.
+  - The new findings M-1, L-A, L-B, I-1 and I-2 became R1–R6 (`b13f822b`), which Codex built (`32fc5107`).
+  - Follow-up check of `32fc5107`: M-1, L-A, L-B and I-2 are closed, with no new risk. A Low on the operator clean-up became R7, accepted as best effort.
+
+**The lead's change at the gate:**
+- **G1.** The test of erasure during a fan-out also covers a copy that fails as unreachable or refused while the
+  thread is erased (`af8d3fbd`).
+  - The loop's thread check after a caught failure had survived a mutation.
+  - Without that check, an erased person was sent the "unavailable" notice.
+
+**Checks on the branch** (main with #234 merged, plus the gate fix and R1–R6):
+- full suite: 10 195 tests (10 033 passed, 162 skipped, 0 failed);
+- Pgsql: 130/130 when run alone;
+- `tests/Feature/Support` and `tests/Feature/Privacy` on PostgreSQL: 300/300;
+- phpstan 0, Pint, `npm run check`.
+
+**Mutations: 24 of 24 caught by the lead.**
+
+| Decision | Mutation | Catching test |
+| --- | --- | --- |
+| Y1 | read the send record as `int` only | the string-store retry tests |
+| Y2 | one transaction around the fan-out (PostgreSQL) | `lets a main-bot update of the same user complete while a support relay is in flight` |
+| Y2 | no ledger-row check in the intake (PostgreSQL) | `recreates no thread when erasure commits before the support job takes its first lock` |
+| Y2 | no thread check after a caught send failure | the erasure fan-out test, `unreachable` and `refused` cases (G1) |
+| Y3 | call `leaveChat` for a `left` update | the `left` / `kicked` test |
+| Y3 | let `leaveChat` feed the breaker | `leaves the next breaker probe available after leaveChat is refused` |
+| Y4 | no slot release on a refused send | `leaves pacer counters unchanged when the send record refuses a send` |
+| Y5 | treat an all-copies `BadRequest` as unavailable | the `BadRequest` / every-send-fails test |
+| Y5 | `noOperator` on any undelivered fan-out | the same test and its mixed-failure dataset |
+| Y6 | no `blocked` mark on an unreachable operator | the reachability tests |
+| Y7 | full blocked rows filtered out of `/unblock t_<n>` | `unblocks a full thread blocked for over 90 days …` |
+| Y8 | `support.staff_action` at debug level | the staff command tests |
+| Y10 | a plain `/start` keeps the listing number | `clears the thread listing number on a plain start command …` |
+| Y12 | no `blocked_at` CHECK (PostgreSQL) | `enforces PostgreSQL CHECK constraints …` |
+| Y13 | closed threads purged with no age check | `prunes expired relays, closed threads and inactive threads …` |
+| Y17 | a blocked user's message copied | `… stops blocked user messages` |
+| Y17 | any sender's `t_` argument stored | `stores an unblock thread argument only for a configured operator …` |
+| R1 | no `support.thread_erased` line | the erasure tests |
+| R1 | the line written before the commit | `does not log a support thread erasure that rolls back` |
+| R2 | 429 on `leaveChat` swallowed | the rate-limited `leaveChat` test |
+| R2 | 401 on `leaveChat` swallowed | `fails an unauthorized leaveChat update without feeding the breaker` |
+| R2 | 429 on `leaveChat` feeds the breaker | both `leaveChat` failure tests |
+| R3 | no `support.header_refused` line | the rejected-header datasets |
+| R5 | staff line written after a reply that throws | the throwing-reply staff test |
+
+Codex's Y9 mutation was caught in its own run; the lead did not repeat it.
+
+**Main bot:**
+- `TelegramPacer::reserve()` gained `$claim` and `$feedBreaker`; `recordFloodWait()` is new and only support calls it.
+- With the defaults (`null`, `true`), the main bot's admission, breaker and probe handling is unchanged.
+- Every test under `tests/Feature/{Bot,Telegram,Delivery,Owner}` passes unchanged.
+
+**For the production track:**
+- One additive migration: `support_threads`, `support_relays` and `support_operators`, with PostgreSQL CHECK
+  constraints.
+- Before support is enabled:
+  - a dedicated `telegram-support` queue with its own Horizon supervisor (Y15);
+  - the WP-70 privacy text that names Telegram and the operators' accounts as processors (Y16);
+  - a daily check of `support.thread_erased` by the support lead (R1).
+- Setup, operations and alerts are in the "Support bot" section of `docs/infrastructure/telegram-webhook.md`.
+  The alerts include `support.header_refused`.

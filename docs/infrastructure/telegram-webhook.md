@@ -766,6 +766,10 @@ artisan command. After changing any `TELEGRAM_SUPPORT_*` value, run `php artisan
 - The support lead checks the server log daily for `support.thread_erased`. Use its `thread_id` to find the header
   with that thread number in each operator's support-bot chat. In every operator account, delete that header and
   the copies under it. Those messages remain in Telegram after HOMI erases or prunes the thread.
+  - This is best effort (R7). A header is sent only after a pause of `header_gap_minutes`. Later copies of the same
+    thread can therefore arrive without a header of their own, or below another thread's header.
+  - Delete only the messages that clearly belong to the erased thread.
+  - Exact deletion through `deleteMessage` needs a later package, if WP-70 requires it.
 - `support.staff_action` is written at info level. The Laravel daily channel keeps up to 14 daily files by default and follows
   `LOG_DAILY_DAYS`. Confirm the server's rotation and retention for any other log destination.
 - Alert on increases in `support_breaker_open_total` and `support_updates_processed_total{result="failed"}`.
