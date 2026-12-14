@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | TODO |
+| Status | IN PROGRESS: lead decisions L1–L20 after the spec-vs-code check (2026-12-14); build next |
 | Depends on | WP-41 |
 | Size | about 1 300 changed lines, S–M; a third of it is fixtures |
 | Behaviour reference | `08` (RES-010, RES-011, RES-012, RES-013); `03b` §1.5, LND-032, §3.1 (BR-LND-007 … BR-LND-012, BR-LND-014 … BR-LND-016), §4.1 (LB-LND-004, LB-LND-005, LB-LND-012); `25` §4.2 … §4.5, §7; the contract fixed by WP-13; data shapes and rules of KV-BE-154, KV-BE-155, KV-BE-156 (not their "builder from own database" design, which is Wave 2); the public-read rules of KV-BE-159 |
@@ -49,6 +49,174 @@ Out:
 | 6 | RK-25, `25` §4.5 | A failed fetch serves the last good copy; `503 source_unavailable` only when there is none |
 | 7 | `25` §2 rule 7 | The answers hold no phone, no listing text, no author; the translator drops an item that contains a phone-like string |
 | 8 | `25` §4.6 | OpenAPI and the generated types are regenerated if a header or a nullable changes; CI fails on drift |
+
+## Decided by the lead (2026-12-14)
+
+On 2026-12-14 a Codex read-only check compared this specification with the code it builds on: WP-10, WP-13,
+WP-41, WP-42, WP-48, WP-55 and WP-57. The decisions below come from that check. They bind the build and override
+the sections after them where the two differ.
+
+**Contract and paths**
+
+- **L1. WP-13's entry points stay.**
+  - Kept as they are:
+    - the contract `App\Services\Sources\Contracts\LandingSource`;
+    - the data objects `App\Services\Sources\Data\{LandingLive,LandingPins,LandingPin,…}`;
+    - the stub `App\Services\Sources\Stub\StubLandingSource`;
+    - the controllers `App\Http\Controllers\Api\V1\Landing\{LandingLiveController,LandingPinsController}`;
+    - the resources in `App\Http\Resources\Api\V1`;
+    - the request `LandingPinsRequest`.
+  - "Files" is wrong about where some files live. `docs/…` and `frontend/…` are at the repository root, not under
+    `backend/`. The env template is `backend/.env.example`.
+- **L2. `floors_total` becomes nullable.**
+  - Since 2026-11-24 legacy sends `floors_total: null` on some pins (`baseline.md`, `1f7feec3b575`). A valid pin is
+    kept rather than given an invented floor count.
+  - This is a contract change, made in this PR:
+    - `LandingPin::floorsTotal` becomes `?int`, and the resource follows;
+    - one stub pin gets `floors_total: null`;
+    - `docs/api/openapi.json` and the generated types are regenerated.
+- **L3. Every other field keeps WP-13's shape.**
+  - Nullable fields get an explicit `null`.
+  - A missing `showcase` block or a missing deal gives `{"rent": [], "sale": []}`.
+  - `photo_url` is already nullable.
+
+**Legacy layer**
+
+- **L4. The landing has its own breaker key space.**
+  - `LegacyBreaker` gains an optional key prefix. The default is today's `legacy:breaker`, so the API breaker's keys
+    and behaviour do not change.
+  - The landing instance uses `legacy:landing:breaker`.
+  - Test: landing failures do not open the API breaker, and API failures do not open the landing one.
+- **L5. `LegacyLandingFiles` is its own unauthenticated client.**
+  - It never goes through `LegacyClient` and never sends the `legacy.auth.header` header. A test asserts that the
+    header is absent.
+  - Requests: timeout `legacy.landing.timeout` (10 s) and `Accept: application/json`.
+  - One retry, after any of:
+    - a connection failure;
+    - a 5xx answer;
+    - a 200 whose body is not valid JSON (the file is rewritten while being read).
+
+    A 4xx answer is not retried.
+  - Conditional headers are sent only when a stored body exists. A `304` with a stored body keeps that body. A `304`
+    without one is a `LegacyContractError`.
+- **L6. `LegacyFakeServer` serves the landing origin.**
+  - When `legacy.fake` is true, a request to the host of `legacy.landing.base_url` is answered before the
+    authenticated API branch, without the auth header.
+  - Only `/data/live.json`, `/data/pins-rent.json` and `/data/pins-sale.json` are served, from
+    `resources/fixtures/legacy/landing/`. Any other path on that host answers `404`.
+  - The fake answers whatever origin is configured, the default `https://legacy-landing.invalid` included. This is
+    the rule `legacy.base_url` follows with `https://legacy.invalid` (WP-41).
+- **L7. The landing origin is filtered in Telescope the way `legacy.base_url` is**
+  (`TelescopeServiceProvider`), so recorded landing bodies are never kept.
+
+**Cache and refresh**
+
+- **L8. One entry per file, validated before it is stored.**
+  - Keys: `legacy:landing:live`, `legacy:landing:pins:rent` and `legacy:landing:pins:sale`.
+  - Each entry holds:
+    - `body` (the raw text);
+    - `etag` and `last_modified`;
+    - `fetched_at`, the last `200`;
+    - `checked_at`, the last `200` or `304`.
+  - A body replaces the stored one only after it decodes and passes the translator's shape check. A bad body keeps the
+    previous copy and is logged as `LegacyContractError`.
+  - The pattern follows `LegacyReferenceSource::cached()` / `afterFailure()`:
+    - a refresh lock;
+    - the last good copy when the lock is busy;
+    - a failure cooldown of `legacy.cache.after_failure`;
+    - `503` on a cold start with no copy.
+- **L9. Freshness and staleness are measured from `checked_at`.**
+  - Younger than `landing.fresh_seconds` (900): answered with no network call.
+  - Older: one caller refreshes under `legacy:landing:<file>:refresh`. Its lock lasts the whole fetch budget:
+    2 × (timeout + connect timeout) + 5 s.
+  - Other callers get the stored copy at once while it is younger than `landing.stale_seconds` (86 400). With no
+    usable copy they get `SourceUnavailable`.
+  - One `warning` per file and hour while a stale copy is served.
+- **L10. `generated_at` is the file's `Last-Modified`.** Without one it is `fetched_at`. A `304` does not change it.
+- **L11. `landing:refresh` (`App\Console\Commands\Sources\RefreshLanding`) runs every ten minutes,
+  `withoutOverlapping(10)`, `onOneServer()`.**
+  - It revalidates all three files with conditional requests, whatever their age.
+  - "Unconfigured" means the default host `legacy-landing.invalid` **and** `legacy.fake` off. In that case the
+    command prints one line and exits `0` with no network call. With the fake on, it refreshes from the fixtures.
+  - It exits non-zero only when a file has no usable copy after the run.
+
+**Translation**
+
+- **L12. Tones.** `good`, `high`, `same`, `mixed` and `no_repair` are passed through; anything else becomes `null`.
+  The stub keeps its own fixtures.
+- **L13. District codes are canonicalised to underscores.**
+  - The name comes from `ReferenceSource` in the request's language for every language, `ru` included.
+  - The legacy name is kept when the code is unknown, or when the reference data is unavailable. In that case the
+    answer does not fail.
+- **L14. Typed fields are checked by format; the phone guard runs on free text only.**
+  - Format checks:
+    - `now` and `seen_at` must be ISO 8601;
+    - a district code must match `^[a-z0-9_]{1,64}$` after canonicalising;
+    - `tone` follows L12.
+
+    A value that fails its format check is a `LegacyContractError` for `now`. For an item field, it drops that item.
+  - Only the free text that is kept, `point` and a kept legacy district name, is checked against the phone detection
+    of WP-55 (`PiiMasker` / `PhoneMasker`). If no public predicate exists, a narrow `containsPhone()` is added over the
+    same pattern, with no change to `mask()`.
+  - Test: realistic timestamps and prices drop nothing.
+  - An item that matches is dropped, with one `warning` per answer that names the file and the item number, never the
+    text.
+  - `link` and `photo_url` are rebuilt, never passed through, so they are not checked.
+- **L15. Links come from `MiniAppUrl::startApp('l_<number>-web')`.** When it returns `null` (no bot username), the
+  driver throws `SourceUnavailable` and logs `landing.bot_username_missing`, because `link` is required.
+- **L16. Photos.**
+  - `photo_url` is `<landing.media_public_url>/<id>.webp`, with `<id>` taken from `img/snap/<id>.webp` by the strict
+    pattern `^img/snap/([A-Za-z0-9_-]{1,64})\.webp$`.
+  - Any other value, or an empty prefix, gives `null`.
+- **L17. Withdrawn listings are filtered by one batched query per answer.**
+  - The numbers of `latest` and `pins` are checked against `listing_refs.gone_at IS NOT NULL` and
+    `listing_marks.taken_down_at IS NOT NULL`. Both tables are keyed by `listing_number`.
+  - The filter runs on every answer, so a takedown applies at once. Only the raw file is cached.
+
+**HTTP surface**
+
+- **L18. The routes keep `throttle:v1-public`; there is no `throttle:landing`.**
+  - Both drivers get these headers:
+    - `Cache-Control: public, max-age=300, stale-while-revalidate=1800`;
+    - `ETag`, a quoted SHA-256 of the JSON of `data` and `meta.source`, after localisation and the takedown filter
+      (`sourced()` writes nothing per request today);
+    - `Last-Modified` from `generated_at`;
+    - `Vary: Accept-Language`, which the controllers already append.
+  - **`304` only on an `If-None-Match` match.**
+    - The comparison is weak: `W/` is ignored, because nginx gzip makes a strong ETag weak.
+    - `If-Modified-Since` never gives `304`. `Last-Modified` does not move when a takedown changes the body, so a date
+      match could keep a withdrawn listing. Do not use `isNotModified()`.
+    - Test: a takedown between two requests, then the old ETag and the old `If-Modified-Since`, gives `200` without
+      the item.
+  - A `304` has no body.
+  - A `503` carries `Cache-Control: no-store`.
+  - OpenAPI documents the `304`, the `503` and the headers, through Scramble attributes on the controllers:
+    - `#[Header('ETag', type: 'string')]`, the same for `Cache-Control` and `Last-Modified`;
+    - `#[Response(status: 304, description: …)]`;
+    - `@throws SourceUnavailable` for the `503`.
+  - Accepted: a withdrawn listing can stay up to 35 minutes in a caller's HTTP cache, and its photo up to 24 hours in
+    the media proxy. HOMI's own answers drop it at once (L17).
+
+**Rollout and tests**
+
+- **L19. One implementation PR.**
+  - A separate shared-file PR adds the two env keys to `backend/.env.example` and `docs/infrastructure/environments.md`.
+  - Step 12's defaults PR follows staging and production verification. It adds the landing case to
+    `tests/Feature/Contract/ServerDefaultsTest.php`, creating the file if WP-48 part B has not.
+  - On a server, `sources:check` exits `0` only when the defaults of every feature are usable. That depends on WP-48
+    part B too, not only on this package.
+- **L20. Authorised changes to existing tests:**
+  - `tests/Feature/Api/V1/Landing/*`, for the contract change and so that `LandingContractTest` tests an explicitly
+    unbound driver;
+  - `tests/Feature/Sources/SourceCommandsTest.php`, which now expects both landing drivers;
+  - `tests/Feature/Contract/OpenApiConformanceTest.php` and `tests/Support/ContractSamples.php`, which gain sale and
+    the landing origin;
+  - `tests/Feature/Contract/SourceHonestyTest.php`: the `503` before switch-on stays, and legacy success after the
+    rules is added;
+  - **new** test files only under `tests/Feature/Sources/Legacy/` and `tests/Unit/Sources/Legacy/`. The existing
+    tests there are the regression net for `LegacyBreaker` and `LegacyFakeServer`, and must pass unchanged;
+  - the Telescope filter test, if one exists, extended for the landing origin.
+
 
 ## Design
 
