@@ -52,10 +52,6 @@ return [
         'unknown_command' => 'Bunday buyruqni bilmayman. Yangi radar — /new, roʻyxat — /subs, saralanganlar — /fav, sozlamalar — /settings, yordam — /help.',
     ],
 
-    'interim' => [
-        'use_app' => 'Botning bu boʻlimi hali tayyor emas. Hammasi ilovada allaqachon bor:',
-    ],
-
     'welcome' => [
         'intro' => '👋 Salom! :brand uy-joy eʼlonlarini Telegram-kanallardan bir joyga yigʻadi: :cities.',
         'counters' => 'Hozir faol eʼlonlar — :active, bir kunda yangilari — :new.',

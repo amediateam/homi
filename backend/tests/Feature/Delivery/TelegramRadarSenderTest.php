@@ -13,10 +13,14 @@ use App\Services\Delivery\OutboxItem;
 use App\Services\Delivery\TelegramPacer;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Rendering\BotText;
+use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\ListingCardDataFactory;
+use App\Telegram\Rendering\RadarTitle;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Tests\Support\Bot\RadarSending;
+use Tests\Support\Bot\WizardReferenceFixture;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
 use Tests\Support\Telegram\FakeBotApi;
@@ -119,6 +123,34 @@ it('retries a refused file id from its address and a refused address as text', f
         ->and($sent->messageId)->toBe($this->bot->result(2)['message_id']);
     Sleep::assertNeverSlept();
 });
+
+it('heads a push with the radar line only when the radar title is switched on', function (bool $show): void {
+    config(['delivery.show_radar_title' => $show]);
+    $reference = WizardReferenceFixture::bind();
+    $reference->extra['tashkent'] = [['code' => 'sender_special', 'name' => 'Центр <& Парк']];
+    $this->radar->forceFill(['filters' => [...$this->radar->filters, 'districts' => ['sender_special']]])->save();
+
+    $this->sender->sendCard($this->user, $this->item);
+
+    $sent = $this->bot->calls()[0][1];
+    $body = (string) ($sent['caption'] ?? $sent['text'] ?? '');
+    $title = RadarTitle::of($this->radar->fresh(), 'ru', noWait: true);
+    expect($title)->toContain('<&');
+
+    $line = BotText::plain('card.radar_line', ['title' => $title], 'ru');
+    $escaped = Html::escape($line);
+
+    if ($show) {
+        expect(substr_count($body, $escaped))->toBe(1)
+            ->and($body)->toContain('📡')
+            ->and($body)->not->toContain('&amp;lt;')
+            ->and($body)->not->toContain('&amp;amp;')
+            ->and($this->bot->violations())->toBe([]);
+    } else {
+        expect($body)->not->toContain('📡')
+            ->and($body)->not->toContain($escaped);
+    }
+})->with(['on' => true, 'off' => false]);
 
 it('still applies the global limit before a photo fallback', function (): void {
     config(['telegram.pacing.global_per_second' => 1]);

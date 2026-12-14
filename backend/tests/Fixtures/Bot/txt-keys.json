@@ -411,7 +411,6 @@
         "bot.common.error",
         "bot.common.slow_down",
         "bot.common.unknown_command",
-        "bot.interim.use_app",
         "bot.welcome.demo_notice",
         "bot.card.demo_marker",
         "bot.radar.soon",

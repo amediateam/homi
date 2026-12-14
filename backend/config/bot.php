@@ -19,9 +19,6 @@
 | item into a fix (DEC-52 … DEC-54) gets no flag. WP-51 adds none.
 |
 | WP-52:
-| - `interim_commands` — the commands whose package has not landed: each is answered by `InterimHandler` (a pointer to
-|   the Mini App) instead of silence, so production never shows a dead command. A registered handler always wins over
-|   the list; each package removes its names when it lands (WP-54 `new`, WP-55 `subs`), and WP-58 asserts the list is empty.
 | - `dev027` (a hint for an unknown command), `dev036` (`/ping` out of the command menu), `dev037` (`l_<number>` opens
 |   the listing hand-off): behaviour changes that are built and off.
 | - `welcome` — the two live numbers of the welcome: fresh for `counters_ttl` seconds, the last good value shown for
@@ -67,8 +64,8 @@
 |
 | WP-56 (settings, owner verification, privacy), design decisions built behind a flag and off, the legacy behaviour
 | the default: `dev032` (DEV-032, LB-BOT-023: `🗑 Убрать номер` asks `owner.remove_confirm` first), `dev035` (DEV-035,
-| LB-BOT-026: the `/settings` keyboard without the header buttons that do nothing). It takes `settings`, `owner` and
-| `privacy` from `interim_commands`, which leaves the list empty. `owner_consent_version` names the version of the
+| LB-BOT-026: the `/settings` keyboard without the header buttons that do nothing).
+| `owner_consent_version` names the version of the
 | `/owner` intro (the consent notice) a verification is given under, stored with it (security review S7): a new
 | wording of `bot.owner.intro` gets a new date here.
 |
@@ -85,8 +82,6 @@ return [
         'handoff_per_day' => 50,
         'queries_per_day' => 40,
     ],
-
-    'interim_commands' => [],
 
     'dev027' => false,
     'dev036' => false,

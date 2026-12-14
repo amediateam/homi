@@ -3,6 +3,7 @@
     "covers": {
         "handlers": ["BOT-017", "BOT-074"],
         "buttons": [
+            "BTN-003",
             "BTN-067",
             "BTN-068",
             "BTN-069",

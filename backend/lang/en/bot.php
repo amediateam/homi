@@ -51,10 +51,6 @@ return [
         'unknown_command' => 'I don’t know that command. New radar — /new, list — /subs, favorites — /fav, settings — /settings, help — /help.',
     ],
 
-    'interim' => [
-        'use_app' => 'This part of the bot isn’t ready yet. All of it is already in the app:',
-    ],
-
     'welcome' => [
         'intro' => '👋 Hi! :brand gathers home listings from Telegram channels in one place: :cities.',
         'counters' => 'Active right now: :active, new in the last 24 hours: :new.',

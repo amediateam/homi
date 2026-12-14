@@ -2,8 +2,8 @@
     "name": "owner-remove",
     "covers": {
         "handlers": ["BOT-018", "BOT-077", "BOT-078", "BOT-079"],
-        "buttons": ["BTN-075"],
-        "texts": ["TXT-BOT-078", "TXT-BOT-079", "TXT-BOT-080"]
+        "buttons": ["BTN-073", "BTN-074", "BTN-075"],
+        "texts": ["TXT-BOT-076", "TXT-BOT-078", "TXT-BOT-079", "TXT-BOT-080"]
     },
     "oracle": "audit",
     "user": "A",

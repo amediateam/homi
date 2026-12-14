@@ -260,7 +260,7 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `label('owner.cancel')` | `OwnerCancelInput` | `Отмена` (in any language) after the conversation expired: TXT-BOT-077 with the reply keyboard removed (WP-56, R1) |
 | `message(Contact)` | `ContactMessage` | a cabinet marker takes precedence here and in the `Owner` and `OwnerPhone` awaited inputs and writes no owner verification (WP-88). Outside those conversations, an unmarked own contact opens `/owner`; another person's contact gets `owner.not_own_contact` (WP-56, S6) |
 | `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | both `blockFree` (S2). The policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state and the analytics sentence of `analytics.posthog.host`, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
-| `commandFallback` | `CommandFallback` | a name of `bot.interim_commands` (empty since WP-56) → `InterimHandler`; any other → `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
+| `commandFallback` | `CommandFallback` | delegates to `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
 | `callback('wz')` | `Wizard` | radar mark: every step of the radar wizard, the review and the save (WP-54); the edit screen and the edit save of a saved radar (WP-55) |
 | `callback('fp')` | `FoundPoll` | no radar mark: the answers of the poll «Нашли жильё?», which exists only after a pause or a delete (WP-55) |
@@ -518,7 +518,8 @@ Telegram. Set `TELEGRAM_SUPPORT_USERNAME` before the first comparison or sync ou
 
 The production track runs `diff`, then `sync --approved --by=<operator>`, then `diff` on staging and again
 on production. Every environment outside `local` and `testing` requires `--approved`, `--by` and
-`TELEGRAM_PROFILE_SYNC_ALLOWED=true` for sync. On local and testing runs, the command refuses a bot whose
+`TELEGRAM_PROFILE_SYNC_ALLOWED=true` for sync. The switch is set to `true` in the environment's vault for the run only
+and back to `false` right after, and both vault changes are recorded. On local and testing runs, the command refuses a bot whose
 username appears in `telegram.profile_protected_usernames`. The production track supplies those usernames.
 The `telegram.profile.synced` log records the operator, environment, bot username, applied setting names
 and whether the sync stopped partway.

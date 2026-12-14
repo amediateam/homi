@@ -9,9 +9,9 @@ use App\Telegram\Updates\BotContext;
 use Illuminate\Support\Facades\Config;
 
 /**
- * A command of this bot that nothing handles and that is not interim (WP-52, section 7 row 1; BOT-022): no reply
- * while `bot.dev027` is off (BR-BOT-006, the legacy behaviour); on, one message `bot.common.unknown_command`
- * (DEV-027, the fix of LB-BOT-014). Called by `CommandFallback`.
+ * A command of this bot that nothing handles (WP-52, section 7 row 1; BOT-022): no reply while `bot.dev027` is off
+ * (BR-BOT-006, the legacy behaviour); on, one message `bot.common.unknown_command` (DEV-027, the fix of LB-BOT-014).
+ * Called by `CommandFallback`.
  */
 final class UnknownCommandHandler implements CommandHandler
 {

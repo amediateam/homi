@@ -2,6 +2,7 @@
     "name": "starter-tip",
     "covers": {
         "handlers": [
+            "BOT-010",
             "BOT-014",
             "BOT-036",
             "BOT-037",
@@ -20,16 +21,28 @@
         ],
         "buttons": [
             "BTN-006",
+            "BTN-007",
             "BTN-008",
             "BTN-009",
             "BTN-010",
+            "BTN-012",
+            "BTN-013",
+            "BTN-014",
             "BTN-017",
             "BTN-018",
+            "BTN-019",
+            "BTN-020",
             "BTN-021",
             "BTN-022",
             "BTN-023",
+            "BTN-024",
+            "BTN-025",
+            "BTN-026",
             "BTN-028",
+            "BTN-029",
+            "BTN-030",
             "BTN-031",
+            "BTN-032",
             "BTN-033"
         ],
         "texts": [
@@ -52,6 +65,7 @@
             "TXT-BOT-035",
             "TXT-BOT-036",
             "TXT-BOT-038",
+            "TXT-BOT-044",
             "TXT-BOT-075"
         ]
     },
@@ -144,7 +158,7 @@
         },
         {
             "in": {
-                "press": "✅ Не важно"
+                "press": [{ "selected": "bot.wizard.rooms.any" }]
             },
             "out": [
                 {
@@ -198,7 +212,7 @@
         },
         {
             "in": {
-                "press": "Готово (0)"
+                "press": [["bot.wizard.area.done", { "n": "0" }]]
             },
             "out": [
                 {
@@ -228,7 +242,7 @@
         },
         {
             "in": {
-                "press": "до $600"
+                "press": [["bot.wizard.budget.preset", { "price": "$600" }]]
             },
             "out": [
                 {
@@ -255,7 +269,7 @@
         },
         {
             "in": {
-                "press": "✅ Все объявления"
+                "press": [{ "selected": "bot.wizard.owner.any" }]
             },
             "out": [
                 {
@@ -283,7 +297,7 @@
         },
         {
             "in": {
-                "press": "✅ Не важно"
+                "press": [{ "selected": "bot.wizard.tenant.any" }]
             },
             "out": [
                 {
@@ -310,7 +324,7 @@
         },
         {
             "in": {
-                "press": "✅ Не важно"
+                "press": [{ "selected": "bot.wizard.pets.any" }]
             },
             "out": [
                 {
@@ -562,7 +576,7 @@
         },
         {
             "in": {
-                "press": "Готово (0)"
+                "press": [["bot.wizard.area.done", { "n": "0" }]]
             },
             "out": [
                 {
@@ -591,7 +605,7 @@
         },
         {
             "in": {
-                "press": "✅ Не важно"
+                "press": [{ "selected": "bot.wizard.budget.any" }]
             },
             "out": [
                 {
@@ -618,7 +632,7 @@
         },
         {
             "in": {
-                "press": "✅ Все объявления"
+                "press": [{ "selected": "bot.wizard.owner.any" }]
             },
             "out": [
                 {

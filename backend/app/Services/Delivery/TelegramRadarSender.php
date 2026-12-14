@@ -30,6 +30,7 @@ use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramClient;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Rendering\BotLocale;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardDataFactory;
 use App\Telegram\Rendering\RadarTitle;
 use App\Telegram\Rendering\StarterListRenderer;
@@ -62,7 +63,7 @@ final readonly class TelegramRadarSender implements RadarSender
         return $this->send($user, [$item], 'instant', function (User $recipient, int $chatId, TelegramBot $bot) use ($item): SentMessage {
             $radar = $item->radarId === null ? null : $recipient->radars()->find($item->radarId);
             $locale = BotLocale::for($recipient, null);
-            $heading = $radar instanceof Radar && Config::boolean('delivery.show_radar_title') ? RadarTitle::of($radar, $locale, noWait: true) : null;
+            $heading = $radar instanceof Radar && Config::boolean('delivery.show_radar_title') ? BotText::plain('card.radar_line', ['title' => RadarTitle::of($radar, $locale, noWait: true)], $locale) : null;
             $cards = app()->makeWith(ListingCardDataFactory::class, ['deliverableOnly' => true]);
             $sender = app()->makeWith(CardSender::class, ['bot' => $bot, 'cards' => $cards]);
             $result = $sender->send($recipient, $item->listing->number, CardOrigin::Instant, $radar, heading: $heading, locale: $locale);
