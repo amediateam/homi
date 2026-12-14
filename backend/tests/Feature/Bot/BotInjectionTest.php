@@ -194,7 +194,9 @@ it('renders corpus data literally in text, photo, withdrawn cards, starter, dige
     $user = RadarScreens::user();
     $seeker = RadarScreens::user('B');
     $radar = RadarScreens::radar($user, ['districts' => ['injection_fixture']]);
-    RadarScreens::rule($radar, HideRuleKind::Channel, $channel);
+    /** A stored hide rule's target is at most 96 characters (`radar_hide_rules.target`), so the rule keeps that much. */
+    $ruleChannel = mb_substr($channel, 0, 96);
+    RadarScreens::rule($radar, HideRuleKind::Channel, $ruleChannel);
     RadarScreens::rule($radar, HideRuleKind::District, 'injection_fixture');
     $rules = $radar->hideRules()->orderBy('id')->get();
     $wizardRef = WizardReference::for(SourceContext::system());
@@ -246,7 +248,7 @@ it('renders corpus data literally in text, photo, withdrawn cards, starter, dige
     assertEscapedHtml($withdrawnPhoto->html, [$title], 'withdrawn photo');
     assertEscapedHtml($starter, [injectionStarterCut($title, 80), injectionStarterCut($district, 32), '@'.injectionStarterCut($channel, 32)], 'starter');
     assertEscapedHtml($digest['text'], [injectionStarterCut($title, 80), injectionStarterCut($district, 32), '@'.injectionStarterCut($channel, 32), mb_substr($radarTitle, 0, 80)], 'digest');
-    assertEscapedHtml($radarCard, [$district, '@'.$channel], 'radar card');
+    assertEscapedHtml($radarCard, [$district, '@'.$ruleChannel], 'radar card');
 
     // Button labels carry the raw plain text, never HTML-escaped.
     $hideMarkup = ListingCardKeyboard::hideSubmenu($cardData, false)->toArray();
@@ -277,7 +279,7 @@ it('renders corpus data literally in text, photo, withdrawn cards, starter, dige
     Assert::assertSame([], FakeBotApi::violationsOf('sendMessage', ['text' => 'x', 'reply_markup' => $hiddenRulesMarkup]), 'hidden rules keyboard');
     assertInjectionKeyboard($hiddenRulesMarkup, $miniAppUrl, 'hidden rules keyboard', expectUrl: false, expectWebApp: false, botUsername: $botUsername);
     $hiddenRulesLabels = injectionKeyboardLabels($hiddenRulesMarkup);
-    Assert::assertContains(BotText::plain('subs.buttons.remove_rule', ['rule' => '@'.$channel], 'ru'), $hiddenRulesLabels, 'hidden rules channel label must stay raw');
+    Assert::assertContains(BotText::plain('subs.buttons.remove_rule', ['rule' => '@'.$ruleChannel], 'ru'), $hiddenRulesLabels, 'hidden rules channel label must stay raw');
     Assert::assertContains(BotText::plain('subs.buttons.remove_rule', ['rule' => $district], 'ru'), $hiddenRulesLabels, 'hidden rules district label must stay raw');
 
     // W8: FavListKeyboard with corpus title and district.
@@ -318,16 +320,18 @@ it('renders corpus data literally in text, photo, withdrawn cards, starter, dige
     ]);
     $noticeRenderer = app(NoticeRenderer::class);
 
+    /** `contact_requests.move_in` holds at most 32 characters, so a stored value keeps that much. */
+    $moveIn = mb_substr('move '.$value, 0, 32);
     $newRequest = ContactRequest::factory()->on($ownerListing)->create([
         'seeker_id' => $seeker->id,
-        'move_in' => 'move '.$value,
+        'move_in' => $moveIn,
         'message' => 'msg '.$value,
     ])->refresh()->load('ownerListing');
     $newNotice = $noticeRenderer->forSend(NoticeKind::RequestNew, $newRequest, '1', $user);
     expect($newNotice)->not->toBeNull();
     Assert::assertSame([], FakeBotApi::violationsOf('sendMessage', $newNotice), 'notice request new');
     assertInjectionKeyboard($newNotice['reply_markup'] ?? null, $miniAppUrl, 'notice request new', expectUrl: false, expectWebApp: false, botUsername: $botUsername);
-    assertEscapedHtml((string) $newNotice['text'], [$district, 'move '.$value, 'msg '.$value], 'notice request new');
+    assertEscapedHtml((string) $newNotice['text'], [$district, $moveIn, 'msg '.$value], 'notice request new');
 
     $givenSeeker = RadarScreens::user('C');
     $givenRequest = ContactRequest::factory()->on($ownerListing)->status(ContactRequestStatus::Given)->create([
