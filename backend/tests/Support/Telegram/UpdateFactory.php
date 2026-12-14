@@ -4,6 +4,7 @@ namespace Tests\Support\Telegram;
 
 use App\Models\User;
 use App\Services\Identity\UserResolver;
+use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -18,6 +19,18 @@ final class UpdateFactory
 {
     /** The `TELEGRAM_WEBHOOK_SECRET` of `phpunit.xml`. */
     public const string SECRET = 'test-webhook-secret-0123456789-ABCDEFGHIJ';
+
+    /** The synthetic support bot id for support webhook tests. */
+    public const int SUPPORT_BOT_ID = 987654321;
+
+    /** The synthetic support token for support webhook tests. */
+    public const string SUPPORT_TOKEN = '987654321:TEST-homi-support-token';
+
+    /** The synthetic support secret for support webhook tests (no run of 7 digits). */
+    public const string SUPPORT_SECRET = 'support-webhook-synthetic-secret-ABCDEF';
+
+    /** The synthetic support webhook URL for support webhook tests. */
+    public const string SUPPORT_URL = 'https://hook.homi.test/telegram/support/webhook';
 
     /** The host of the `TELEGRAM_WEBHOOK_URL` of `phpunit.xml`. */
     public const string HOST = 'hook.homi.test';
@@ -263,8 +276,26 @@ final class UpdateFactory
      */
     public function post(array|string $update, ?string $secret = self::SECRET, string $host = self::HOST, array $headers = []): TestResponse
     {
+        return $this->postTo(self::PATH, $update, $secret, $host, $headers);
+    }
+
+    /**
+     * @param  array<array-key, mixed>|string  $update
+     * @param  array<string, string>  $headers
+     */
+    public function postSupport(array|string $update, ?string $secret = self::SUPPORT_SECRET, string $host = self::HOST, array $headers = []): TestResponse
+    {
+        return $this->postTo(TelegramBotIdentity::SUPPORT_PATH, $update, $secret, $host, $headers);
+    }
+
+    /**
+     * @param  array<array-key, mixed>|string  $update
+     * @param  array<string, string>  $headers
+     */
+    private function postTo(string $path, array|string $update, ?string $secret, string $host, array $headers): TestResponse
+    {
         $headers = array_merge($secret === null ? [] : ['X-Telegram-Bot-Api-Secret-Token' => $secret], $headers);
-        $url = 'https://'.$host.self::PATH;
+        $url = 'https://'.$host.$path;
 
         if (is_string($update) || isset($headers['Content-Type'])) {
             $server = ['CONTENT_TYPE' => $headers['Content-Type'] ?? 'application/json', 'HTTP_ACCEPT' => 'application/json'];

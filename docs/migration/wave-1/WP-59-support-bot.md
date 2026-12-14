@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | TODO |
+| Status | IN PROGRESS: part A (two-bot pipeline, support disabled) in review (2026-12-14); part B (threads, relays, operators) next |
 | Depends on | WP-58 (and through it WP-50, WP-51, WP-47: the webhook pipeline, the text and locale layer, the erasure and retention registries, the profile command) |
 | Size | about 1 800 changed lines, M |
 | Behaviour reference | `24` §8.1 (DEC-56), `25` §6 "Support bot"; answers 50 and 51 of `decisions/2026-11-14-developer-answers.md`; `10` (GAP-026: the legacy support bot was not audited, so there is no legacy behaviour to copy); WP-50 (request path, ledger, redaction, client), WP-51 (locale, texts, limits), WP-47 (registries), WP-58 (profile); `16` §4 (SEC-REQ-008, SEC-REQ-027, SEC-REQ-036, SEC-REQ-047) |
@@ -38,6 +38,232 @@ handlers.
 - Tests never reach Telegram: `FakeBotApi` and `UpdateFactory` of WP-50 only.
 - No new dependency. Bot API facts (method and field names, limits, error descriptions) could not be confirmed
   offline: verify each against the Bot API documentation before writing it.
+
+## Decided by the lead (2026-12-14)
+
+A read-only check by Codex compared this specification with the code of WP-47, WP-50, WP-51, WP-56, WP-57, WP-88,
+WP-89 and WP-58 part A. These decisions settle the drift it found. They override the older text below wherever the
+two differ.
+
+**Split**
+- **S1. Two PRs.**
+  - **Part A** makes the shared pipeline safe for two bots while support stays disabled:
+    - bot selection, the route, authentication, ledger dispatch, the client selector and `copyMessage`;
+    - metrics, the Telescope filters and the `--bot` option of the commands;
+    - tests that the main bot behaves exactly as before.
+  - **Part B** adds threads, relays, operator flows, texts, privacy, retention, profile, status and the action log,
+    with the end-to-end acceptance tests.
+  - The shared files (`.env.example`, `environments.md`) go in their own small PR before part A.
+
+**Pipeline (part A)**
+- **S2. A fixed bot key per route.**
+  - `POST /telegram/support/webhook` sits on the hook host beside the main route and carries a fixed route default,
+    `bot=support`.
+  - The limiter, the secret middleware, the body limit, the metrics middleware and the controller read that key, and
+    never the token.
+  - The support URL must sit on the hook host with exactly that path, or boot fails.
+  - When the support token, secret or URL is blank, the route answers `403` before the ledger.
+  - The two bots must have different bot ids and different secrets, or boot fails.
+  - Support gets the main bot's rotation window, with its own `TELEGRAM_SUPPORT_WEBHOOK_SECRET_PREVIOUS` and
+    `…_ROTATED_AT` (SEC-REQ-027).
+  - Tests prove both directions of isolation, including the main rotation window: a main secret never opens the
+    support route, and the reverse.
+- **S3. One ledger, a processor per bot.**
+  - Keep the schema, unique on (`bot_id`, `update_id`).
+  - `ProcessTelegramUpdateJob` resolves the processor from the row's bot id, in `handle()` and in `failed()` alike.
+  - An unknown bot id ends the row as `failed`, reason `unknown_bot`, with the payload redacted.
+- **S4.** WP-88's contact interception in the ledger runs only for the main bot.
+- **S5. Support payloads are allow-listed.**
+  - A support row keeps only:
+    - the source chat and message ids;
+    - the id of the message replied to;
+    - the message kind;
+    - the parsed command and its argument.
+  - Text, captions, names and file metadata are never stored, so a retry needs no content. The relay copies the
+    message with `copyMessage` from the source chat.
+  - Main rows keep WP-50's redaction unchanged.
+- **S6. The client knows its bot.**
+  - `TelegramClient` and `TelegramBot` carry a selector, `main` or `support`. The selector survives cloning and
+    serialization, and the credentials are read at call time.
+  - A typed `copyMessage` returns the new `message_id`.
+  - Telegram's `400 chat not found` becomes an unreachable-destination error. Its description is never logged.
+- **S7. Pacing and limits.**
+  - Support sends go through `TelegramPacer` keyed by the support bot id, with the same global and per-chat rates.
+  - `delivery:pause` does not pause support, because support is not delivery.
+  - The inbound limit of 20 messages an hour per Telegram user, the header gap and the receipt gap use their own
+    `support:*` keys, never `UpdateLimits`.
+- **S8. No double copies to an operator.**
+  - Fan-out writes the relay row for each operator right after a successful copy.
+  - A retry of the same update skips the operators that already have a relay for it.
+  - A send with an unknown outcome is never repeated, by WP-46's rule.
+  - `operator_ids` holds at most 10 ids. A longer list fails boot, which keeps a fan-out inside the job budget.
+- **S9. Support metrics are separate series.**
+  - Support gets its own series (`support_*`) for the webhook, updates, sends and health.
+  - The main series keep their names and labels, so the production alerts keep working.
+- **S10. Commands.**
+  - `telegram:webhook` (still development only) and `telegram:health` take `--bot=main|support`, with main as the
+    default.
+  - The scheduler runs `telegram:health` once for each configured bot.
+  - Stuck rows are counted per bot.
+  - `telegram:close-abandoned` stays ledger-wide and prints a count per bot.
+- **S11. Telescope and scrubbers.**
+  - The Telescope filters cover `telegram_chat_id` and `operator_chat_id`.
+  - The scrubbers of the job and of the Bot API exceptions cover the support token and secret.
+  - Tests check both the success and the failure path: no secret, text or Telegram id may appear in any diagnostic.
+- **S12.** `FakeBotApi` tells the bots apart by the token in the URL, and `copyMessage` returns `{message_id}`. Support
+  tests get a route-aware helper; `UpdateFactory::post()` keeps the main route.
+
+**Support itself (part B)**
+- **S13. Configuration.**
+  - Keys under `telegram.support.*`:
+    - `token`, `webhook_url`, `webhook_secret`, `webhook_secret_previous`, `secret_rotated_at`, `operator_ids`;
+    - `operator_locale`: fixed `ru`;
+    - `limits.user_messages_per_hour`: 20;
+    - `header_gap_minutes`: 30;
+    - `receipt_gap_hours`: 12.
+  - Support is active only when the token, the secret and the URL are all set.
+  - The existing `TELEGRAM_SUPPORT_USERNAME` stays the public link of `/help`, `/reference` and the profile. It is
+    published only after the environment's smoke run.
+  - `telegram:support status` checks it against the support bot's `getMe`.
+- **S14. Support operators are their own list,** separate from `OWNER_MODERATOR_IDS`. Whether a person is on both is
+  the product owner's call.
+- **S15. Texts.**
+  - The support texts live in the `bot.support.*` namespace of the three `bot.php` catalogues, so WP-51's parity
+    tests and `translation-status.json` cover them.
+  - The operator copy is used in `ru` only, but it exists in all three catalogues; uz and en are drafts.
+- **S16. Erasure.**
+  - A custom thread eraser runs before `users` and finds threads by the internal user id or the Telegram id.
+  - Relays go with the cascade. The registry test's allow-list records this.
+  - A blocked thread keeps a minimal row: `telegram_chat_id`, `status = blocked` and `blocked_at`. `locale`,
+    `chat_state` and the listing columns are nullable for it.
+  - That row lasts until `/unblock`, or 12 months after the last message. The retention executor applies this, and
+    WP-70 reviews it with the privacy text.
+  - The restore replay also applies the eraser by Telegram id, for threads without a user row.
+  - Tests:
+    - a linked thread, a Telegram-only thread and a blocked thread;
+    - the cascade;
+    - erasure racing a relay (Pgsql).
+- **S17. Retention.**
+  - Relays: 90 days by `created_at`.
+  - Threads: an explicit executor purges a thread that is `closed`, or that has had no message from either side for
+    180 days, except blocked threads (S16).
+  - `support_operators` is `kept`: it is staff configuration. A row whose id has left the configuration is removed
+    by `telegram:support status --prune`.
+- **S18. Action log.**
+  - The events are `bot_support_opened`, `bot_support_message` and `bot_support_answered`, on the `Bot` channel
+    through `BotEvents`. `kind` is a closed set: `text`, `photo`, `document`, `voice` or `other`.
+  - They are registered in `events` and in `server_only`.
+  - They are written only when the thread has a `user_id`. The answer is attributed to that user after it is
+    delivered.
+  - `ActionChannel` gets no new case. Staff actions (close, block, unblock) write no user event (WP-58 L5).
+- **S19. Profile.**
+  - `telegram:profile --bot=support` uses its own block of `config/telegram_profile.php`: no Mini App menu, the
+    commands `/start` only.
+  - The command's checks (`--approved`, `--by`, the sync switch) are the same as for main.
+  - For support, `diff` and `sync` need the support token, not a published username, so the profile can be checked
+    before the link goes public.
+- **S20. Coverage.** When part B lands, BOT-035 (the support start payload) moves from WP-58's exceptions to a `spec`
+  entry on `SupportUserFlowTest`, and the exception count drops to four.
+- **S21. Corrections.**
+  - The Mini App file is `frontend/app/lib/deeplinks/build.ts`.
+  - The landing check waits for WP-61, because the landing is still the starter page.
+  - The takedown hand-off command needs `--by` and `--reason`.
+
+## Part A fix round decided by the lead (2026-12-14)
+
+Two Claude reviews looked at part A (`b1647bd5` by Codex, `e20869ce` by Gemini).
+- The security review found no High and one Medium (M1).
+- The specification review found that the tests of S11 prove nothing, plus test gaps and code-quality points.
+- The S1 shared-files PR is #230. It merges before part A.
+
+These decisions bind the fix round.
+
+**Security**
+- **X1 (M1). The webhook command checks both hosts.**
+  - `telegram:webhook` checks both `telegram.webhook.url` and `telegram.support.webhook_url` against the protected
+    hosts, whatever `--bot` says.
+  - `--bot=support` refuses unless support is fully configured.
+  - The class docblock keeps its promise.
+  - Test: the main URL is on a protected host and the support URL is blank. `info` and `delete --bot=support` exit 1,
+    and no Bot API call is made.
+- **X2 (L4). Token checks whenever a support token is set.**
+  - The support token's checks (a non-zero bot id, different from main's) run whenever the support token is not
+    blank.
+  - `TelegramClient::problem('support')` refuses unless support is fully configured.
+- **X3 (L5).** Telescope's `SENSITIVE_KEYS` gains the `support:` prefix. Test: a `support:limit:<id>` cache or Redis
+  entry is dropped.
+- **X4 (L1, I4). Main token rotation and `unknown_bot`.**
+  - Rotating the main token while jobs are queued sends those jobs to `unknown_bot`. This is accepted;
+    `docs/infrastructure/telegram-webhook.md` says to rotate the main token only with the `telegram` queue drained.
+  - An `unknown_bot` row writes one log line with the row id and the reason, never a Telegram id, and increments
+    `telegram_updates_unknown_bot_total`.
+
+**Departures**
+- **X5 (departure 1). Support only.**
+  - `400 chat not found` maps to `ChatUnreachable` for the support bot only. Drop `|| $method === 'copyMessage'`.
+  - Support errors keep a generic description, which is accepted for privacy.
+- **X6 (departure 2). Accepted as an amendment to S3.**
+  - The job's `acceptedBot` selector, with a `null` default, keeps jobs queued before the deploy working.
+  - Health and close-abandoned resolve by id only, which is accepted.
+
+**Structure**
+- **X7. No pacing in the transport.**
+  - Remove the paced-support path from `TelegramClient`. `call()` again throws only `TelegramException`.
+  - `TelegramPacer` stays keyed by bot id.
+  - Part B adds an explicit support sender beside `PaceTelegramSends`, which uses the pacer and mirrors its breaker
+    bookkeeping (L3: any 4xx other than `BadRequest` and `ChatUnreachable` records a failure).
+  - The part A tests of the removed path go with it. A pacer test keyed by the support bot id stays.
+- **X8. One enum for the bot key.**
+  - A backed enum `App\Enums\Telegram\TelegramBotKey` (`Main = 'main'`, `Support = 'support'`) replaces the bare
+    strings in signatures and comparisons.
+  - Route defaults and serialized payloads keep the string values, so old jobs decode.
+- **X9. Code quality.**
+  - The `UpdateRedactor` support methods get PHPDoc array shapes.
+  - The `TelegramBotIdentity` class and method docblocks are restored or added, including `SUPPORT_CREDENTIAL_KEYS`
+    as `list<string>`.
+  - `TelegramClient::$bot` becomes `public private(set)`, validated through one `validKey()`.
+  - The duplicated id-list parser in `config/telegram.php` is hoisted into one closure.
+  - The redundant `main` branches in `HealthCommand`, `WebhookCommand` and `FakeBotApi` go.
+  - `TelegramPacer` logs `telegram.breaker.open` with the bot key.
+  - The `TelegramBot` method table gets a `copyMessage` row.
+  - The stored-payload pass of `supportMetadata()` becomes its own small method.
+
+**S5 amendment (for part B's flows)**
+- **X10. Three more closed fields.** The support allow-list also keeps:
+  - `message.chat.type` and `my_chat_member.chat.type`, from {`private`, `group`, `supergroup`, `channel`}, else
+    dropped;
+  - `my_chat_member.new_chat_member.status`, from {`creator`, `administrator`, `member`, `restricted`, `left`,
+    `kicked`};
+  - `message.from.language_code`, reduced when stored to `ru`, `uz` or `en` by WP-40's rule, never the raw tag.
+
+  The language code is dropped after processing. Tests cover every value of each set and the reduction.
+
+**Tests**
+- **X11 (High). The S11 tests prove scrubbing.**
+  - Each negated `toContain` takes one needle.
+  - The support secret used has no run of 7 digits.
+  - Removing `SUPPORT_CREDENTIAL_KEYS` from `TelegramException::SECRET_KEYS`, or from `describe()`, must fail a test.
+  - The same rule applies at `SupportBotOperationsTest` lines 76, 85 and 148.
+- **X12. Close the gaps.**
+  - **Limiter:** the limiter key is asserted as a string (`support|<id>|<ip>`, main `<id>|<ip>`).
+  - **Telescope:**
+    - at least one assertion fails only through `containsSupportData`, not through a filter from before WP-59;
+    - a positive control shows that a main entry is kept.
+  - **Contact gate:** the contact gate's test uses a support update with `from.id` set and a contact attached.
+  - **Command list:** every command in the redactor's list is tested, and so is an argument at its length limit.
+  - **Remove weak tests:**
+    - replace `expect(true)->toBeTrue()`;
+    - merge the duplicates;
+    - use `UpdateFactory::SUPPORT_SECRET` and one token constant;
+    - remove the brittle 15-second backoff dependency.
+
+**Constraint carried to part B**
+- **PB2.** `TelegramClient::forBot()` copies the pacing hooks. The support sender must therefore be built as
+  `TelegramBot::fromConfig(Support)->client()->forPacedSend(...)`, never by re-targeting a paced main client. Part B
+  makes `forBot()` refuse a client that has `beforeCall` set, and tests it.
+- **PB1.** A support send's unreachable error never dispatches `Events\Telegram\ChatUnreachable`, because that event
+  marks a main-bot user as blocked and drops their radar outbox. Support gets its own exception subclass or its own
+  path, with a test.
 
 ## Design
 
@@ -318,4 +544,138 @@ Pest, `FakeBotApi`, `UpdateFactory`; feature tests (they need the application).
 
 ## Handoff
 
-Empty.
+### Part A (Codex build, finished by Gemini)
+
+**Files changed (Codex commit `b1647bd5` + Gemini completion/fixes):**
+- `backend/config/telegram.php` (Codex added `telegram.support.*`; Gemini hardened `operator_ids` parsing to match `admin_user_ids` — string-only, rejects `+`/leading-zero/booleans, deduplicates)
+- `backend/routes/hooks.php`, `backend/routes/console.php` (Codex)
+- `backend/app/Casts/EncryptedJsonPayload.php` (Codex added unused support envelope methods; Gemini removed dead code, restoring WP-50 implementation)
+- `backend/app/Telegram/Client/TelegramBotIdentity.php` (Codex; Gemini added URL port/non-ASCII/backslash checks, constant-time `hash_equals` secret overlap check, and safe `operator_ids` array check)
+- `backend/app/Telegram/Client/{TelegramBot,TelegramClient,TelegramException}.php` (Codex)
+- `backend/app/Http/Middleware/{VerifyTelegramSecretToken,LimitTelegramBody,RecordWebhookMetrics}.php` (Codex)
+- `backend/app/Http/Controllers/Webhooks/TelegramWebhookController.php` (Codex)
+- `backend/app/Providers/AppServiceProvider.php` (Codex; Gemini replaced `Limit::none()` on inactive support with isolated `support|<bot_id>|<ip>` bucket so inactive support stays flood-throttled)
+- `backend/app/Providers/TelescopeServiceProvider.php` (Codex; Gemini widened `containsSupportData()` to match word-bounded `telegram_chat_id` / `operator_chat_id` in plain text as well as JSON keys)
+- `backend/app/Telegram/Updates/{UpdateLedger,UpdateProcessorResolver}.php`, `backend/app/Telegram/Support/SupportUpdateProcessor.php` (Codex)
+- `backend/app/Telegram/Updates/UpdateRedactor.php` (Codex; Gemini fixed `supportMetadata()` so raw content keys take precedence over any caller-supplied `kind` key and required positive message/reply ids)
+- `backend/app/Jobs/Telegram/ProcessTelegramUpdateJob.php` (Codex; Gemini trimmed secrets in `describe()` before scrubbing)
+- `backend/app/Services/Delivery/TelegramPacer.php`, `backend/app/Services/Telegram/Metrics/MetricLabels.php` (Codex)
+- `backend/app/Console/Commands/Telegram/{HealthCommand,CloseAbandonedUpdates}.php` (Codex), `WebhookCommand.php` (Codex; Gemini enforced `/telegram/support/webhook` path on `set --bot=support`)
+- `backend/tests/Support/Telegram/{FakeBotApi,UpdateFactory}.php` (Codex; Gemini trimmed support token in `FakeBotApi::identityFor()` and extracted `UpdateFactory::SUPPORT_SECRET`)
+- `backend/tests/Feature/Support/{SupportWebhookTest,SupportBotOperationsTest}.php` (Codex; Gemini added missing S1–S12 edge-case tests)
+
+**Build steps 1–9 & S1–S12 status:**
+- **S1 / Scope:** Done (Codex + Gemini) — support stays disabled by default, no migration, no frontend/OpenAPI/dependency changes, main bot unchanged.
+- **Step 1 / S13 (part A) & S8 (operator cap):** Done (Codex, refined by Gemini — `operator_ids` parser, URL port/ASCII validation, constant-time secret comparison, verified no secret in boot errors).
+- **Step 2 / S2 (route, middleware, rotation window):** Done (Codex, refined by Gemini — isolated rate-limiter key even when inactive; verified both-direction secret and rotation-window isolation).
+- **Step 3 / S3, S4, S5 (ledger, job, resolver, placeholder, `unknown_bot`):** Done (Codex, refined by Gemini — removed dead code in `EncryptedJsonPayload`, fixed `kind` detection precedence in `UpdateRedactor::supportMetadata()`, trimmed secrets in `ProcessTelegramUpdateJob::describe()`).
+- **Step 4 / S6 (client selector, `copyMessage`, `chat not found`):** Done (Codex, verified by Gemini).
+- **Step 5 / S7 (pacer per bot, no `DeliveryPause`, no inbound limits):** Done (Codex, verified by Gemini).
+- **Step 6 / S9 (`support_*` metric series, main series unchanged):** Done (Codex, verified by Gemini).
+- **Step 7 / S10 (`--bot` on webhook/health, scheduler, per-bot stuck/close-abandoned):** Done (Codex, refined by Gemini — support path guard in `WebhookCommand::setWebhook()`).
+- **Step 8 / S11 (Telescope filters and scrubbers):** Done (Codex, refined by Gemini — word-bounded `telegram_chat_id`/`operator_chat_id` matching across all entry types).
+- **Step 9 / S12 (`FakeBotApi`, `UpdateFactory::postSupport`):** Done (Codex, refined by Gemini).
+
+**Departures and reasons:**
+- `TelegramException::fromAnswer()` maps `400 chat not found` to `ChatUnreachable` for `bot === 'support'` (all methods) and `method === 'copyMessage'` only, keeping `BadRequest` for main's other methods so existing WP-50 tests (`TelegramExceptionMappingTest`, `TelegramClientTest`) stay green unchanged.
+- `ProcessTelegramUpdateJob` carries an optional `$acceptedBot` selector (default `null`) alongside `$botId` so existing WP-50 test `WebhookLedgerTest` ("keeps the same update_id of two bots apart and processes both", which rotates `telegram.bot.token` before running queued main jobs) stays green unchanged while still preventing any reassigned bot id from crossing between main and support.
+- `UpdateRedactor::beforeSupportStore()` strictly implements S5's message allow-list (`chat.id`, `message_id`, `reply_to_message.message_id`, `kind`, and allow-listed `command`/`l_<id>` `argument`). Part B will need to decide whether to extend `beforeSupportStore()` with closed non-PII enums (`my_chat_member.new_chat_member.status`, `chat.type`, `from.language_code` tag) for `SupportUpdateProcessor`.
+
+**Checks (from `backend/`):**
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test tests/Feature/Support --compact`
+  → `{"tool":"pest","result":"passed","tests":54,"passed":54,"assertions":417,"duration_ms":1076}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test --compact`
+  → `{"tool":"pest","result":"failed","tests":9766,"passed":9606,"assertions":106624,"duration_ms":166336,"errors":4,"skipped":156}` (0 failures; 156 `Pgsql` tests skipped on SQLite; all 4 errors are pre-existing tests hardcoding `backend/storage/framework/testing` — 3 in `PrivateMediaAccessTest`, 1 in `StickerRegistryTest` — which is read-only in this sandbox; lead to re-run full suite + `make test-pgsql` outside sandbox).
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views vendor/bin/phpstan analyse --memory-limit=2G -c <scratch/phpstan-single.neon>` (single-process `maximumNumberOfProcesses: 0`, because default parallel mode opens loopback TCP blocked by sandbox)
+  → `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test`
+  → `{"tool":"pint","result":"passed"}`
+
+### Part A fix round
+
+**Files changed:**
+- `backend/app/Enums/Telegram/TelegramBotKey.php` (new backed enum `Main = 'main'`, `Support = 'support'` with `tryFromMixed()` and `isSupport()`, X8)
+- `backend/config/telegram.php` (hoisted duplicated id-list parser into `$positiveIdList`, X9)
+- `backend/routes/hooks.php`, `backend/routes/console.php` (`TelegramBotKey`, route defaults kept as string values, X8)
+- `backend/app/Telegram/Client/TelegramBotIdentity.php` (token id checks run whenever support token is non-blank, X2; `TelegramBotKey`, X8; restored/added class and method docblocks including `SUPPORT_CREDENTIAL_KEYS` as `list<string>`, X9)
+- `backend/app/Telegram/Client/TelegramClient.php` (`problem()` refuses support unless fully configured, X2; removed `callPacedSupport()` and transport pacing branch, X7; `public private(set) TelegramBotKey $bot`, single `tryFromMixed()` in `__unserialize()`, string value kept in `__serialize()`, X8/X9)
+- `backend/app/Telegram/Client/TelegramBot.php` (`TelegramBotKey` in `fromConfig()`, string value kept in `__serialize()`, `Copying` / `copyMessage` row in method table, X8/X9)
+- `backend/app/Telegram/Client/TelegramException.php` (`400 chat not found` maps to `ChatUnreachable` for `TelegramBotKey::Support` only, dropped `|| $method === 'copyMessage'`, X5/X8)
+- `backend/app/Services/Telegram/Metrics/MetricLabels.php` (`TelegramBotKey` in `forBot()`, X8)
+- `backend/app/Providers/TelescopeServiceProvider.php` (added `support:` to `SENSITIVE_KEYS`, X3)
+- `backend/app/Telegram/Updates/UpdateRedactor.php` (PHPDoc array shapes on support methods, extracted stored-payload pass `afterSupportProcessing()` + `storedSupportKind()`, X9; allow-listed `chat.type`, `my_chat_member.new_chat_member.status`, and WP-40 reduced `message.from.language_code` dropped after processing, X10)
+- `backend/app/Telegram/Updates/{UpdateLedger,UpdateProcessorResolver}.php` (`TelegramBotKey`, kept `acceptedBot` null default, X6/X8)
+- `backend/app/Jobs/Telegram/ProcessTelegramUpdateJob.php` (`unknown_bot` logs `telegram.update.unknown_bot` with `row_id`/`reason` only and increments `telegram_updates_unknown_bot_total` in `handle()` and `failed()`, X4; `?TelegramBotKey` constructor storing `?string` for serialized compatibility, X6/X8; calls `afterSupportProcessing()`, X9)
+- `backend/app/Services/Delivery/TelegramPacer.php` (`TelegramBotKey` in `forBot()`, X8; logs `telegram.breaker.open` with `'bot' => 'support'` for support while keeping main's context unchanged, X9)
+- `backend/app/Console/Commands/Telegram/WebhookCommand.php` (checks both `telegram.webhook.url` and `telegram.support.webhook_url` against protected/non-ASCII hosts regardless of `--bot`, refuses `--bot=support` unless configured, updated docblock, X1; `TelegramBotKey` and removed redundant `main` `allowedUpdates()` branch, X8/X9)
+- `backend/app/Console/Commands/Telegram/{HealthCommand,CloseAbandonedUpdates}.php` (`TelegramBotKey`, removed redundant `main` `allowedUpdates()` branch, `afterSupportProcessing()`, X8/X9)
+- `backend/tests/Support/Telegram/{FakeBotApi,UpdateFactory}.php` (`TelegramBotKey`, removed redundant `main` `allowedUpdates()` branch, single `SUPPORT_TOKEN` constant and digit-free `SUPPORT_SECRET`, X8/X9/X11/X12)
+- `backend/tests/Feature/Support/{SupportWebhookTest,SupportBotOperationsTest}.php` (tests for X1–X12: single-needle `not->toContain`, digit-free support secrets, limiter key strings, Telescope `containsSupportData` + positive controls, explicit contact gate, full command list + `PHP_INT_MAX` argument limit, all closed X10 sets + reduction, removed transport-pacing test, kept support `TelegramPacer` test, removed `expect(true)->toBeTrue()`, merged duplicates, dynamic `jobs.available_at` loop)
+- `docs/infrastructure/telegram-webhook.md` (added main token rotation rule with drained `telegram` queue, X4)
+
+**Departures and reasons:**
+- **X9 (`TelegramPacer::logOpening`):** added `'bot' => $this->bot->key->value` only when `$this->bot->isSupport()`, leaving `main`'s log context `['reason' => 'failure_threshold', 'count' => $count]` unchanged because `backend/tests/Feature/Delivery/TelegramPacerTest.php:104` asserts that exact context array for `main` and existing Delivery tests must pass unchanged.
+
+**Mutation checks (all 6 killed and restored):**
+- X1 (removed `TELEGRAM_WEBHOOK_URL` from `WebhookCommand` host loop): `SupportBotOperationsTest` failed (5 failures).
+- X11 (removed `...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS` from `TelegramException::SECRET_KEYS`): `SupportBotOperationsTest:391` failed (`support-webhook-synthetic-secret-ABCDEF` not scrubbed).
+- X11 (removed `...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS` from `ProcessTelegramUpdateJob::describe()`): `SupportBotOperationsTest:393` failed (`support-webhook-synthetic-secret-ABCDEF` not scrubbed).
+- X10 (stored raw `$languageCode` in `UpdateRedactor::beforeSupportStore()`): `SupportWebhookTest` failed (8 failures across `uz-UZ`, `uz-Latn`, `en-GB`, `EN`, `ru-RU`, `de`, `fr-CA`).
+- X3 (removed `support:` from `TelescopeServiceProvider::SENSITIVE_KEYS`): `SupportBotOperationsTest:379` failed (`support:limit:<id>` kept).
+- X12 (set `$prefix = ''` in `AppServiceProvider` `telegram-webhook` limiter): `SupportWebhookTest:148` failed (`expected 'support|987654321|10.0.0.5', actual '987654321|10.0.0.5'`).
+
+**Checks (from `backend/`):**
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test --compact tests/Feature/Support`
+  → `{"tool":"pest","result":"passed","tests":115,"passed":115,"assertions":667,"duration_ms":1655}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test --compact`
+  → `{"tool":"pest","result":"failed","tests":9827,"passed":9667,"assertions":106878,"duration_ms":141772,"errors":4,"skipped":156}` (0 failures; 156 `Pgsql` skipped on SQLite; all 4 errors are pre-existing tests writing to read-only `backend/storage/framework/testing` in sandbox — 3 in `PrivateMediaAccessTest`, 1 in `StickerRegistryTest`; lead to re-run outside sandbox + `make test-pgsql`)
+- `vendor/bin/phpstan analyse --memory-limit=2G` (default parallel mode blocked by sandbox loopback TCP `EPERM`)
+  → `{"tool":"phpstan","result":"failed","errors":1,"general_errors":["Some parallel worker jobs have not finished. while running parallel worker"]}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views vendor/bin/phpstan analyse --memory-limit=2G -c <scratch/phpstan-single.neon>` (single-process `maximumNumberOfProcesses: 0`)
+  → `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test`
+  → `{"tool":"pint","result":"passed"}`
+
+### As built (part A)
+
+**How it was built:**
+- **Codex:** checked the specification against the code (giving S1–S21), then started the build. Its credits ran out
+  at `b1647bd5`.
+- **Gemini:** finished the build (`e20869ce`) and did the fix round X1–X12 (`55cea627`).
+- **Claude reviews:**
+  - security: no High; M1 fixed by X1;
+  - specification: the S11 tests proved nothing, fixed by X11;
+  - security re-review of the round: no High or Medium.
+
+**The lead's changes at the gate:**
+- **F1.** A support row that fails for good is stripped of its language code, command and argument once its
+  processor's `failed()` has run (`stripFailedSupportPayload()`).
+- **F3.** A serialized client or `TelegramBot` whose `bot` key is present but unknown refuses
+  (`TelegramBotKey::fromSerialized()`). A payload without the key is still the main bot's.
+- **F4, F6.** The runbook lines on token rotation and on a bad support token stopping the boot.
+- **F7.** The refusal text is asserted.
+- **F2.** Carried to part B as PB2.
+- **Accepted departure (X9).** The `telegram.breaker.open` log gets `bot` only for support, so main's context stays
+  as WP-57 pinned it.
+
+**Checks on the merged branch** (main with #230 and #231, plus the gate fixes):
+- full suite: 10 126 tests (9 970 passed, 156 skipped, 0 failed);
+- Pgsql: 124/124 when run alone;
+- `tests/Feature/Support`: 117/117 on SQLite and on PostgreSQL;
+- phpstan 0, Pint, `npm run check`.
+
+**Mutations, 15 of 15 caught:**
+- X1 (main and support URL);
+- X2 (same id; `problem()`);
+- X3;
+- X4 (metric; log);
+- X5;
+- X11 (exception keys; `describe()`);
+- X12;
+- F1 (no strip; strip before the handler);
+- F3;
+- F7.
+
+**Main bot:** no route, response code, limiter key, metric name, log context or job payload of the main bot changed.
+The redundant `main` branches removed under X9 do not change any output.
+

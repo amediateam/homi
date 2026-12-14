@@ -2,10 +2,12 @@
 
 namespace App\Console\Commands\Telegram;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
 use App\Telegram\Client\Exceptions\ServerError;
 use App\Telegram\Client\Exceptions\TransportError;
 use App\Telegram\Client\Exceptions\Unauthorized;
@@ -48,29 +50,47 @@ class HealthCommand extends Command
     /** The backlog at which `pending` fails. */
     public const int PENDING_LIMIT = 100;
 
-    protected $signature = 'telegram:health {--json : Print the result as JSON}';
+    protected $signature = 'telegram:health {--bot=main : The bot to check (main or support)} {--json : Print the result as JSON}';
 
     protected $description = 'Check the bot token, the webhook and the update ledger (read-only: getMe and getWebhookInfo)';
 
     /** @var array<string, array{ok: bool, detail: string}> */
     private array $checks = [];
 
-    public function handle(BotMetrics $metrics, TelegramBotIdentity $identity, Repository $cache): int
+    public function handle(BotMetrics $metrics, Repository $cache): int
     {
+        $key = TelegramBotKey::tryFromMixed($this->option('bot'));
+
+        if ($key === null) {
+            $this->error('The bot must be main or support.');
+
+            return self::FAILURE;
+        }
+
+        $identity = TelegramBotIdentity::for($key);
+
+        if ($identity->isSupport() && ! $identity->isConfigured()) {
+            $this->line($this->option('json') ? '{"ok":true,"skipped":true}' : 'Support bot is inactive.');
+
+            return self::SUCCESS;
+        }
+
         $this->checks = array_fill_keys(self::CHECKS, ['ok' => false, 'detail' => 'not_checked']);
         $reached = true;
         $pending = null;
         $errorAge = null;
-        $bot = $this->laravel->make(TelegramBot::class);
+        $bot = $identity->isSupport() ? TelegramBot::fromConfig($key) : $this->laravel->make(TelegramBot::class);
 
-        $stuck = self::stuckCount();
-        $metrics->gauge('telegram_updates_stuck', $stuck);
+        $stuck = self::stuckCount($identity->id());
+        $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_updates_stuck'), $stuck);
         $this->checks['stuck'] = $stuck === 0 ? self::passed() : self::failed("{$stuck}_rows");
 
         try {
             $me = $bot->getMe();
             $this->checks['token'] = self::passed();
-            $this->checks['username'] = self::sameUsername($me['username'] ?? null, $identity->username()) ? self::passed() : self::failed('mismatch');
+            $username = $identity->username();
+            $usernameOk = ($identity->isSupport() && $username === null) || self::sameUsername($me['username'] ?? null, $username);
+            $this->checks['username'] = $usernameOk ? self::passed() : self::failed('mismatch');
 
             $info = $bot->getWebhookInfo();
             [$pending, $errorAge] = $this->checkWebhook($info, $metrics, $identity, $cache);
@@ -85,13 +105,13 @@ class HealthCommand extends Command
         }
 
         if ($reached) {
-            $metrics->gauge('telegram_health_last_run_timestamp', now()->getTimestamp());
+            $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_health_last_run_timestamp'), now()->getTimestamp());
         }
 
         $failed = array_keys(array_filter($this->checks, fn (array $check): bool => ! $check['ok']));
 
         if ($failed !== []) {
-            Log::error('telegram.health.failed', ['failed' => $failed]);
+            Log::error($identity->isSupport() ? 'telegram.support.health.failed' : 'telegram.health.failed', ['failed' => $failed]);
         }
 
         $this->report($failed, $pending, $errorAge, $stuck);
@@ -107,20 +127,20 @@ class HealthCommand extends Command
      */
     private function checkWebhook(array $info, BotMetrics $metrics, TelegramBotIdentity $identity, Repository $cache): array
     {
-        $configuredUrl = Config::get('telegram.webhook.url');
+        $configuredUrl = Config::get($identity->webhookKey('url'));
         $url = is_string($info['url'] ?? null) ? trim($info['url']) : '';
         $urlOk = is_string($configuredUrl) && trim($configuredUrl) !== '' && $url === trim($configuredUrl);
         $this->checks['url'] = $urlOk ? self::passed() : self::failed($url === '' ? 'not_set' : 'mismatch');
-        $metrics->gauge('telegram_webhook_url_ok', $urlOk ? 1 : 0);
+        $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_webhook_url_ok'), $urlOk ? 1 : 0);
 
         $allowed = self::sortedStrings($info['allowed_updates'] ?? null);
-        $allowedOk = $allowed !== null && $allowed === self::sortedStrings(Config::get('telegram.webhook.allowed_updates'));
+        $allowedOk = $allowed !== null && $allowed === self::sortedStrings($identity->allowedUpdates());
         $this->checks['allowed_updates'] = $allowedOk ? self::passed() : self::failed($allowed === null ? 'default' : 'mismatch');
-        $metrics->gauge('telegram_webhook_allowed_updates_ok', $allowedOk ? 1 : 0);
+        $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_webhook_allowed_updates_ok'), $allowedOk ? 1 : 0);
 
         $pending = is_int($info['pending_update_count'] ?? null) ? $info['pending_update_count'] : 0;
         $this->checks['pending'] = $pending < self::PENDING_LIMIT ? self::passed() : self::failed('backlog');
-        $metrics->gauge('telegram_webhook_pending_updates', $pending);
+        $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_webhook_pending_updates'), $pending);
 
         $key = 'telegram:health:last_error:'.$identity->id();
         $errorDate = is_int($info['last_error_date'] ?? null) ? $info['last_error_date'] : null;
@@ -133,7 +153,7 @@ class HealthCommand extends Command
         }
 
         $errorAge = $errorDate === null ? -1 : max(0, now()->getTimestamp() - $errorDate);
-        $metrics->gauge('telegram_webhook_last_error_age_seconds', $errorAge);
+        $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_webhook_last_error_age_seconds'), $errorAge);
 
         return [$pending, $errorAge];
     }
@@ -152,11 +172,12 @@ class HealthCommand extends Command
      * The ledger rows no job will finish in time: `processing` since the claim more than the job's window ago, or
      * `received` that long after they arrived.
      */
-    private static function stuckCount(): int
+    private static function stuckCount(int $botId): int
     {
         $before = now()->subMinutes(ProcessTelegramUpdateJob::WINDOW_MINUTES);
 
         return TelegramUpdate::query()
+            ->where('bot_id', $botId)
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => $query->where('status', TelegramUpdateStatus::Processing->value)->where('updated_at', '<', $before))
                 ->orWhere(fn (Builder $query) => $query->where('status', TelegramUpdateStatus::Received->value)->where('created_at', '<', $before)))

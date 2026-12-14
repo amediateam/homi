@@ -3,6 +3,7 @@
 namespace App\Services\Telegram\Metrics;
 
 use App\Enums\NoticeKind;
+use App\Enums\Telegram\TelegramBotKey;
 use InvalidArgumentException;
 
 /**
@@ -27,6 +28,11 @@ final class MetricLabels
     private const string METRIC_FORMAT = '/^[a-z][a-z0-9_]{0,63}$/D';
 
     private const string VALUE_FORMAT = '/^[A-Za-z0-9_.-]{1,64}$/D';
+
+    public static function forBot(TelegramBotKey $bot, string $mainSeries): string
+    {
+        return $bot->isSupport() ? 'support_'.(str_starts_with($mainSeries, 'telegram_') ? substr($mainSeries, 9) : $mainSeries) : $mainSeries;
+    }
 
     public static function deliveryFailureReason(string $reason): string
     {

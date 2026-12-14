@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Updates;
 
+use App\Services\Identity\LocaleResolver;
 use App\Services\Telegram\PhoneHmac;
 
 /**
@@ -63,6 +64,15 @@ final readonly class UpdateRedactor
     /** The flags of a processed message, in their order. */
     private const array MESSAGE_FLAGS = ['is_topic_message', 'is_automatic_forward', 'has_protected_content'];
 
+    /** The support bot commands allowed into the ledger payload before processing. */
+    private const array SUPPORT_COMMANDS = ['start', 'help', 'close', 'block', 'unblock', 'who'];
+
+    /** The Telegram chat types allowed in a support ledger payload. */
+    private const array SUPPORT_CHAT_TYPES = ['private', 'group', 'supergroup', 'channel'];
+
+    /** The `my_chat_member.new_chat_member.status` values allowed in a support ledger payload. */
+    private const array SUPPORT_MEMBER_STATUSES = ['creator', 'administrator', 'member', 'restricted', 'left', 'kicked'];
+
     /** The content keys a message's `kind` is named after: the first of them the message has. */
     private const array KINDS = [
         'text', 'animation', 'audio', 'document', 'paid_media', 'photo', 'sticker', 'story', 'video', 'video_note',
@@ -85,6 +95,220 @@ final readonly class UpdateRedactor
     public function beforeStore(#[\SensitiveParameter] array $update): array
     {
         return $this->dropBanned($this->redact($update, $this->phones ?? PhoneHmac::fromConfig()));
+    }
+
+    /**
+     * Allow-listed support payload kept before processing: source ids, closed chat/member enums, reduced locale,
+     * message kind and an allow-listed command/argument. Never keeps text, captions, names or file metadata.
+     *
+     * @param  array<array-key, mixed>  $update
+     * @return array{
+     *     update_id?: int,
+     *     message?: array{
+     *         chat?: array{id?: int, type?: string},
+     *         message_id?: int,
+     *         reply_to_message?: array{message_id: int},
+     *         kind: string,
+     *         from?: array{language_code: string},
+     *         command?: string,
+     *         argument?: string,
+     *     },
+     *     my_chat_member?: array{
+     *         chat?: array{id?: int, type?: string},
+     *         new_chat_member?: array{status: string},
+     *     },
+     * }
+     */
+    public function beforeSupportStore(#[\SensitiveParameter] array $update, string $type, ?string $username): array
+    {
+        if ($type !== 'message') {
+            return $this->supportMetadata($update, $type, fromStored: false);
+        }
+
+        $out = is_int($update['update_id'] ?? null) ? ['update_id' => $update['update_id']] : [];
+        $source = is_array($update['message'] ?? null) ? $update['message'] : [];
+        $message = $this->supportMessageMetadata($source, fromStored: false);
+        $languageCode = is_array($source['from'] ?? null) ? ($source['from']['language_code'] ?? null) : null;
+
+        if (is_string($languageCode) && trim($languageCode) !== '') {
+            $message['from'] = ['language_code' => LocaleResolver::fromLanguageCode($languageCode)->value];
+        }
+
+        $command = IncomingUpdate::fromArray($update, $username)->command();
+
+        if ($command !== null && in_array($command['name'], self::SUPPORT_COMMANDS, true)) {
+            $message['command'] = $command['name'];
+
+            if ($command['name'] === 'start' && preg_match('/^l_[1-9][0-9]{0,18}$/D', $command['payload']) === 1
+                && filter_var(substr($command['payload'], 2), FILTER_VALIDATE_INT) !== false) {
+                $message['argument'] = $command['payload'];
+            }
+        }
+
+        $out['message'] = $message;
+
+        return $out;
+    }
+
+    /**
+     * After support processing (or closure of an abandoned row), strips command, argument and language_code while
+     * preserving the non-PII ids, closed enums and stored kind.
+     *
+     * @param  array<array-key, mixed>  $update
+     * @return array{
+     *     update_id?: int,
+     *     message?: array{
+     *         chat?: array{id?: int, type?: string},
+     *         message_id?: int,
+     *         reply_to_message?: array{message_id: int},
+     *         kind: string,
+     *     },
+     *     my_chat_member?: array{
+     *         chat?: array{id?: int, type?: string},
+     *         new_chat_member?: array{status: string},
+     *     },
+     * }
+     */
+    public function afterSupportProcessing(#[\SensitiveParameter] array $update, string $type): array
+    {
+        return $this->supportMetadata($update, $type, fromStored: true);
+    }
+
+    /**
+     * Extracts the allow-listed metadata common to support updates before and after processing.
+     *
+     * @param  array<array-key, mixed>  $update
+     * @return array{
+     *     update_id?: int,
+     *     message?: array{
+     *         chat?: array{id?: int, type?: string},
+     *         message_id?: int,
+     *         reply_to_message?: array{message_id: int},
+     *         kind: string,
+     *     },
+     *     my_chat_member?: array{
+     *         chat?: array{id?: int, type?: string},
+     *         new_chat_member?: array{status: string},
+     *     },
+     * }
+     */
+    private function supportMetadata(#[\SensitiveParameter] array $update, string $type, bool $fromStored): array
+    {
+        $out = is_int($update['update_id'] ?? null) ? ['update_id' => $update['update_id']] : [];
+
+        if ($type === 'message') {
+            $source = is_array($update['message'] ?? null) ? $update['message'] : [];
+            $out['message'] = $this->supportMessageMetadata($source, $fromStored);
+
+            return $out;
+        }
+
+        if ($type === 'my_chat_member') {
+            $source = is_array($update['my_chat_member'] ?? null) ? $update['my_chat_member'] : [];
+            $out['my_chat_member'] = $this->supportMemberMetadata($source);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $source
+     * @return array{
+     *     chat?: array{id?: int, type?: string},
+     *     message_id?: int,
+     *     reply_to_message?: array{message_id: int},
+     *     kind: string,
+     * }
+     */
+    private function supportMessageMetadata(array $source, bool $fromStored): array
+    {
+        $metadata = [];
+        $chat = $this->supportChat($source);
+
+        if ($chat !== []) {
+            $metadata['chat'] = $chat;
+        }
+
+        $messageId = $source['message_id'] ?? null;
+
+        if (is_int($messageId) && $messageId > 0) {
+            $metadata['message_id'] = $messageId;
+        }
+
+        $replyId = is_array($source['reply_to_message'] ?? null) ? ($source['reply_to_message']['message_id'] ?? null) : null;
+
+        if (is_int($replyId) && $replyId > 0) {
+            $metadata['reply_to_message'] = ['message_id' => $replyId];
+        }
+
+        $metadata['kind'] = $fromStored ? $this->storedSupportKind($source) : $this->kindOf($source);
+
+        return $metadata;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $source
+     * @return array{
+     *     chat?: array{id?: int, type?: string},
+     *     new_chat_member?: array{status: string},
+     * }
+     */
+    private function supportMemberMetadata(array $source): array
+    {
+        $metadata = [];
+        $chat = $this->supportChat($source);
+
+        if ($chat !== []) {
+            $metadata['chat'] = $chat;
+        }
+
+        $status = is_array($source['new_chat_member'] ?? null) ? ($source['new_chat_member']['status'] ?? null) : null;
+
+        if (is_string($status) && in_array($status, self::SUPPORT_MEMBER_STATUSES, true)) {
+            $metadata['new_chat_member'] = ['status' => $status];
+        }
+
+        return $metadata;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $source
+     * @return array{id?: int, type?: string}
+     */
+    private function supportChat(array $source): array
+    {
+        $rawChat = is_array($source['chat'] ?? null) ? $source['chat'] : [];
+        $chat = [];
+
+        if (is_int($rawChat['id'] ?? null)) {
+            $chat['id'] = $rawChat['id'];
+        }
+
+        $chatType = $rawChat['type'] ?? null;
+
+        if (is_string($chatType) && in_array($chatType, self::SUPPORT_CHAT_TYPES, true)) {
+            $chat['type'] = $chatType;
+        }
+
+        return $chat;
+    }
+
+    /**
+     * Resolves the stored kind of an already-redacted support message payload without letting unredacted keys vanish.
+     *
+     * @param  array<array-key, mixed>  $source
+     */
+    private function storedSupportKind(array $source): string
+    {
+        $detected = $this->kindOf($source);
+
+        if ($detected !== 'other') {
+            return $detected;
+        }
+
+        $kind = $source['kind'] ?? null;
+
+        return is_string($kind) && in_array($kind, self::KINDS, true) ? $kind : 'other';
     }
 
     /**

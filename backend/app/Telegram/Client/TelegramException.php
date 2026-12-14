@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Client;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\Exceptions\MessageCantBeEdited;
@@ -42,7 +43,7 @@ class TelegramException extends RuntimeException
     public const int MAX_RETRY_AFTER = 3600;
 
     /** The configured values no text may quote. */
-    private const array SECRET_KEYS = ['telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous'];
+    private const array SECRET_KEYS = ['telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous', ...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS];
 
     /** The longest description kept. */
     private const int MAX_DESCRIPTION = 300;
@@ -90,15 +91,21 @@ class TelegramException extends RuntimeException
      * | `429` | `TooManyRequests` |
      * | `403` blocked, deactivated, kicked | `ChatUnreachable` (any other `403`: this class) |
      * | `400` not modified / to edit not found / can't be edited / query is too old | their own class |
+     * | `400` chat not found (support) | `ChatUnreachable` |
      * | any other `400` | `BadRequest` |
      * | `401`, `404` | `Unauthorized` |
      * | `5xx` | `ServerError` |
      * | anything else | this class |
      */
-    public static function fromAnswer(string $method, #[\SensitiveParameter] string $description, ?int $code, ?int $retryAfter): self
+    public static function fromAnswer(string $method, #[\SensitiveParameter] string $description, ?int $code, ?int $retryAfter, TelegramBotKey $bot = TelegramBotKey::Main): self
     {
         $lower = strtolower($description);
-        $kept = self::firstTwoParts(self::scrub($description));
+
+        if ($code === 400 && $bot === TelegramBotKey::Support && str_contains($lower, 'chat not found')) {
+            return new ChatUnreachable($method, 'destination is unreachable', $code);
+        }
+
+        $kept = $bot === TelegramBotKey::Support ? 'Telegram refused the request' : self::firstTwoParts(self::scrub($description));
 
         $class = match (true) {
             $code === 429 => TooManyRequests::class,

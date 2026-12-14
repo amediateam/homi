@@ -113,6 +113,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        TelegramBotIdentity::validateSupport();
         $this->configureDefaults();
         $this->refuseForbiddenPostHogProject();
         $this->configureRateLimiting();
@@ -245,8 +246,13 @@ class AppServiceProvider extends ServiceProvider
         // Telegram delivers from a handful of IPs; the limit only guards against floods. Keyed by bot and address
         // (WP-50, SEC-031), so a second bot of the same address has its own bucket; the bot id is the public part of
         // the token, read at each request.
-        RateLimiter::for('telegram-webhook', fn (Request $request): Limit => Limit::perMinute(Config::integer('telegram.webhook.rate_limit', 3000))
-            ->by($this->app->make(TelegramBotIdentity::class)->id().'|'.$request->ip()));
+        RateLimiter::for('telegram-webhook', function (Request $request): Limit {
+            $bot = TelegramBotIdentity::forRequest($request);
+            $prefix = $bot->isSupport() ? 'support|' : '';
+
+            return Limit::perMinute(Config::integer($bot->webhookKey('rate_limit'), 3000))
+                ->by($prefix.$bot->id().'|'.$request->ip());
+        });
     }
 
     /**

@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\Middleware\LimitTelegramBody;
 use App\Http\Middleware\VerifyTelegramSecretToken;
+use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -24,6 +26,12 @@ if (is_string($telegramHost) && $telegramHost !== '' && $telegramHost !== 'hook.
     Route::domain($telegramHost)->group(function (): void {
         Route::post('/telegram/webhook', TelegramWebhookController::class)
             ->middleware([VerifyTelegramSecretToken::class, LimitTelegramBody::class])
+            ->defaults('bot', TelegramBotKey::Main->value)
             ->name('hooks.telegram');
+
+        Route::post(TelegramBotIdentity::SUPPORT_PATH, TelegramWebhookController::class)
+            ->middleware([VerifyTelegramSecretToken::class, LimitTelegramBody::class])
+            ->defaults('bot', TelegramBotKey::Support->value)
+            ->name('hooks.telegram.support');
     });
 }
