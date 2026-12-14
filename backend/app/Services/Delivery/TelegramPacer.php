@@ -52,7 +52,12 @@ final readonly class TelegramPacer
         return max(1, min(Config::integer('delivery.broadcast_rate'), $headroom));
     }
 
-    /** @param  (Closure(): void)|null  $claim  Claims the send record before another job can reserve a slot. */
+    /**
+     * The claim runs under the pacer lock. It may claim the send record in cache only. It must not make other
+     * network calls, access the database, or call the pacer again.
+     *
+     * @param  (Closure(): void)|null  $claim
+     */
     public function reserve(int $userId, bool $followUp = false, bool $broadcast = false, ?Closure $claim = null, bool $feedBreaker = true): PaceDecision
     {
         $botId = $this->bot->id();
@@ -229,6 +234,20 @@ final readonly class TelegramPacer
 
         if (is_int($opened) && $opened > 0) {
             $this->logOpening($opened);
+        }
+    }
+
+    /** Extends the bot's flood-wait pause without updating its circuit breaker. */
+    public function recordFloodWait(int $retryAfter): void
+    {
+        $botId = $this->bot->id();
+        $lock = Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS);
+        $extend = function () use ($botId, $retryAfter): void {
+            $this->extendPause($botId, $retryAfter, now()->getTimestampMs());
+        };
+
+        if ($lock->get($extend) === false) {
+            $extend();
         }
     }
 

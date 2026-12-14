@@ -13,6 +13,7 @@ use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Custom erasure and restore-replay handler for support threads (S16): deletes open/closed threads with their relayed
@@ -72,11 +73,13 @@ final class SupportThreadEraser implements CustomEraser
     private function eraseThreads(Builder $query): int
     {
         $threads = $query->orderBy('id')->lockForUpdate()->get();
-        $count = 0;
+        $erased = [];
 
         foreach ($threads as $thread) {
             if ($thread->status !== ThreadStatus::Blocked) {
-                $count += (int) $thread->delete();
+                if ($thread->delete()) {
+                    $erased[] = $thread->id;
+                }
 
                 continue;
             }
@@ -88,10 +91,20 @@ final class SupportThreadEraser implements CustomEraser
                 'blocked_at' => max($thread->blocked_at ?? now(), $thread->last_user_message_at, $thread->last_operator_message_at),
                 'last_user_message_at' => null, 'last_operator_message_at' => null, 'created_at' => null, 'updated_at' => null,
             ]);
-            $count += (int) ($thread->isDirty() || $relays > 0);
+            if ($thread->isDirty() || $relays > 0) {
+                $erased[] = $thread->id;
+            }
             $thread->save();
         }
 
-        return $count;
+        if ($erased !== []) {
+            DB::afterCommit(static function () use ($erased): void {
+                foreach ($erased as $threadId) {
+                    Log::info('support.thread_erased', ['thread_id' => $threadId]);
+                }
+            });
+        }
+
+        return count($erased);
     }
 }

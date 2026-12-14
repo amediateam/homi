@@ -15,5 +15,6 @@ final readonly class SupportFanOutResult
         public bool $erased,
         public bool $noOperator,
         public bool $badRequestOnly,
+        public bool $headerRefused,
     ) {}
 }

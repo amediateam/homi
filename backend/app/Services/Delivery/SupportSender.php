@@ -72,8 +72,8 @@ final class SupportSender
     }
 
     /**
-     * Leaves a non-private chat without ever feeding the circuit breaker (Y3): a 4xx answer is caught and recorded as
-     * nothing, with no retry, so the update finishes `done`.
+     * Leaves a non-private chat without feeding the breaker. A 400 or 403 ends the step, while a 429 pauses support
+     * sends and defers the step. Other failures follow the ordinary send handling (R2).
      */
     public function leave(string $step, #[\SensitiveParameter] int $chatId): void
     {
@@ -202,7 +202,7 @@ final class SupportSender
 
         $code = $failure->errorCode;
 
-        if ($ignoreClientErrors && $code !== null && $code >= 400 && $code < 500) {
+        if ($ignoreClientErrors && ($code === 400 || $code === 403)) {
             return;
         }
 
@@ -225,6 +225,8 @@ final class SupportSender
 
         if ($feedBreaker) {
             $pacer->recordFailure($retry, $decision);
+        } elseif ($retry !== null) {
+            $pacer->recordFloodWait($retry);
         }
 
         if ($code === null || $code === 408 || $code >= 500 || $code < 400) {

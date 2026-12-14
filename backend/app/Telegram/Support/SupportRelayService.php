@@ -35,8 +35,8 @@ final readonly class SupportRelayService
     /**
      * Fans a message or operator answer out to every reachable operator outside any database transaction. A generic
      * `TelegramException` has already been counted by `SupportSender`, so the loop continues so other destinations can
-     * still be reached; `ChatUnreachable` marks that operator blocked, `BadRequest` is tracked separately so deleted
-     * user messages do not trigger `support.no_operator` (Y5), and a missing thread stops the fan-out quietly (Y2).
+     * still be reached. `ChatUnreachable` marks the operator blocked. Track refused copies (Y5) and refused headers
+     * (R3) separately. A missing thread stops the fan-out quietly (Y2).
      */
     public function fanOut(SupportThread $thread, SupportUpdate $incoming, ?int $answering = null): SupportFanOutResult
     {
@@ -45,6 +45,7 @@ final readonly class SupportRelayService
         $erased = false;
         $unreachable = 0;
         $refusedCopies = 0;
+        $refusedHeaders = 0;
         $copy = $answering === null ? 'message' : 'answer_echo';
         $reachable = $this->operators->reachable($answering);
 
@@ -92,6 +93,8 @@ final readonly class SupportRelayService
             } catch (BadRequest $failure) {
                 if ($failure->method === 'copyMessage') {
                     $refusedCopies++;
+                } elseif ($answering === null && $failure->method === 'sendMessage') {
+                    $refusedHeaders++;
                 }
             } catch (SendDeferred $delay) {
                 if ($deferred === null || $delay->retryIn < $deferred->retryIn) {
@@ -113,6 +116,7 @@ final readonly class SupportRelayService
 
         $notDelivered = ! $erased && ! $delivered && $deferred === null;
         $badRequestOnly = $notDelivered && $refusedCopies > 0 && $refusedCopies === count($reachable);
+        $headerRefused = $notDelivered && $refusedHeaders > 0 && $refusedHeaders === count($reachable) - $unreachable;
         $noOperator = $notDelivered && $unreachable === count($reachable);
 
         return new SupportFanOutResult(
@@ -121,6 +125,7 @@ final readonly class SupportRelayService
             erased: $erased,
             noOperator: $noOperator,
             badRequestOnly: $badRequestOnly,
+            headerRefused: $headerRefused,
         );
     }
 

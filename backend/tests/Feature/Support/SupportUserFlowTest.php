@@ -21,6 +21,7 @@ use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\Exceptions\Unauthorized;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Updates\UpdateProcessingFailed;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -292,6 +293,64 @@ it('leaves the next breaker probe available after leaveChat is refused', functio
         ->and($pacer->reserve(601)->probe)->not->toBeNull();
 });
 
+it('defers a flood-limited leaveChat and pauses support sends without feeding the breaker', function (): void {
+    $this->freezeTime();
+    config(['telegram.pacing.breaker_threshold' => 1]);
+    $group = $this->updates->inGroup();
+    $update = $group->myChatMember('member');
+    $group->postSupport($update)->assertOk();
+    $this->api->answer('leaveChat', FakeBotApi::tooManyRequests(17));
+    $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $update['update_id']);
+    $job->withFakeQueueInteractions();
+
+    app()->call([$job, 'handle']);
+
+    $pacer = app(TelegramPacer::class);
+    $support = $pacer->forBot(TelegramBotKey::Support);
+    expect($support->blocked()?->cause)->toBe('retry_after')
+        ->and($support->blocked()?->retryIn)->toBe(17)
+        ->and($pacer->blocked())->toBeNull()
+        ->and(app(BotMetrics::class)->read('support_breaker_open_total'))->toBe([])
+        ->and(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Received);
+    $job->assertReleased(17);
+
+    $this->travel(17)->seconds();
+    expect($support->blocked())->toBeNull();
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $job->assertNotReleased();
+    expect($this->api->methods())->toBe(['leaveChat', 'leaveChat'])
+        ->and(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Done);
+});
+
+it('fails an unauthorized leaveChat update without feeding the breaker', function (): void {
+    config(['telegram.pacing.breaker_threshold' => 1]);
+    $group = $this->updates->inGroup();
+    $update = $group->myChatMember('member');
+    $group->postSupport($update)->assertOk();
+    $this->api->answer('leaveChat', FakeBotApi::unauthorized());
+    $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $update['update_id']);
+    $job->withFakeQueueInteractions();
+
+    expect(function () use ($job): void {
+        try {
+            app()->call([$job, 'handle']);
+        } catch (UpdateProcessingFailed $failure) {
+            $job->failed($failure);
+
+            throw $failure;
+        }
+    })->toThrow(UpdateProcessingFailed::class, Unauthorized::class);
+
+    $job->assertNotReleased();
+    expect($this->api->methods())->toBe(['leaveChat'])
+        ->and(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Failed)
+        ->and(app(BotMetrics::class)->read('support_updates_processed_total'))->toBe(['result=failed,type=my_chat_member' => 1])
+        ->and(app(BotMetrics::class)->read('support_breaker_open_total'))->toBe([])
+        ->and(app(TelegramPacer::class)->forBot(TelegramBotKey::Support)->blocked())->toBeNull();
+});
+
 it('leaves pacer counters unchanged when the send record refuses a send', function (): void {
     $this->freezeTime();
     config(['telegram.pacing.global_per_second' => 2]);
@@ -350,12 +409,19 @@ it('logs info without unavailable or no_operator when every copy returns BadRequ
     Log::shouldHaveReceived('error')->with('support.no_operator', ['thread_id' => $thread->id])->once();
 });
 
-it('reports unavailable when a rejected copy is mixed with an unreachable operator or the headers are rejected', function (bool $header): void {
+it('reports unavailable when a rejected copy is mixed with an unreachable operator or the headers are rejected', function (bool $header, bool $unreachable): void {
     Log::spy();
     $refused = FakeBotApi::error(400, 'Bad Request: message refused');
 
     if ($header) {
+        $this->freezeTime();
+        $pacer = app(TelegramPacer::class)->forBot(TelegramBotKey::Support);
+        expect($pacer->reserve(UpdateFactory::FIRST_USER_ID)->allowed)->toBeTrue();
         $this->api->answer('sendMessage', $refused, $refused);
+        if ($unreachable) {
+            config(['telegram.support.operator_ids' => [601, 602, 603]]);
+            $this->api->answer('sendMessage', FakeBotApi::blocked());
+        }
     } else {
         $this->api->answer('copyMessage', $refused, FakeBotApi::blocked());
     }
@@ -363,9 +429,17 @@ it('reports unavailable when a rejected copy is mixed with an unreachable operat
     SupportFlow::run($this, $this->updates, $this->updates->text());
 
     $this->api->assertSent('sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('support.unavailable')]);
-    Log::shouldNotHaveReceived('info', ['support.copy_refused', ['thread_id' => SupportThread::query()->sole()->id]]);
-    Log::shouldNotHaveReceived('error');
-})->with(['header' => true, 'mixed' => false]);
+    $context = ['thread_id' => SupportThread::query()->sole()->id];
+    Log::shouldNotHaveReceived('info', ['support.copy_refused', $context]);
+
+    if ($header) {
+        $this->api->assertNotSent('copyMessage');
+        Log::shouldHaveReceived('error')->with('support.header_refused', $context)->once();
+        Log::shouldNotHaveReceived('error', ['support.no_operator', $context]);
+    } else {
+        Log::shouldNotHaveReceived('error');
+    }
+})->with(['header' => [true, false], 'header with unreachable operator' => [true, true], 'mixed' => [false, true]]);
 
 it('marks an operator blocked when unreachable and clears it on the next successful send', function (): void {
     config(['telegram.support.operator_ids' => [601]]);

@@ -1019,3 +1019,52 @@ Have each operator press Start. Verify `telegram:support status` and smoke-test 
 - `php -l tests/Pgsql/SupportThreadRaceTest.php` → `No syntax errors detected in tests/Pgsql/SupportThreadRaceTest.php`.
 - `make test-pgsql`, Redis integration and live Telegram checks → not run. The sandbox has no access to these services.
 - `make ci-backend` → not run. Its OpenAPI check rewrites the out-of-scope snapshot and calls Git.
+
+### Part B re-review round
+
+- R1 done — `backend/app/Services/Privacy/Erasers/SupportThreadEraser.php:100`, `backend/tests/Feature/Support/SupportPrivacyTest.php:32`. Tests `erases linked and Telegram-only threads with their relays and minimizes a blocked thread`, `does not log a support thread erasure that rolls back`, and `replays an erasure against a restored Telegram-only thread and its ledger update`.
+- R2 done — `backend/app/Services/Delivery/SupportSender.php:191`, `backend/app/Services/Delivery/TelegramPacer.php:241`, `backend/tests/Feature/Support/SupportUserFlowTest.php:296`. Tests `defers a flood-limited leaveChat and pauses support sends without feeding the breaker` and `fails an unauthorized leaveChat update without feeding the breaker`.
+- R3 done — `backend/app/Telegram/Support/SupportRelayService.php:119`, `backend/app/Telegram/Support/SupportUserFlow.php:130`, `backend/tests/Feature/Support/SupportUserFlowTest.php:412`. Test `reports unavailable when a rejected copy is mixed with an unreachable operator or the headers are rejected` covers header refusal on retry and the presence of an unreachable operator.
+- R4 done as accepted — `backend/app/Telegram/Support/SupportOperatorFlow.php:202`, `backend/app/Telegram/Support/SupportRelayService.php:41`. Existing `records each completed relay before the next copy and stops fan-out when the thread disappears` at `backend/tests/Feature/Support/SupportUserFlowTest.php:557` covers the operator fan-out stop. PostgreSQL race coverage remains for the lead.
+- R5 done — `backend/app/Telegram/Support/SupportOperatorFlow.php:138` and `:195`, `backend/tests/Feature/Support/SupportOperatorFlowTest.php:179`. Test `logs the committed staff action before attempting a reply that throws` covers all four command forms.
+- R6 done — `backend/app/Services/Delivery/TelegramPacer.php:55` documents the locked cache claim. Existing `leaves pacer counters unchanged when the send record refuses a send` exercises the claim path.
+
+#### Files changed
+
+- `backend/app/Services/Privacy/Erasers/SupportThreadEraser.php`, `backend/tests/Feature/Support/SupportPrivacyTest.php` — committed erasure notifications and regression coverage.
+- `backend/app/Services/Delivery/{SupportSender,TelegramPacer}.php`, `backend/tests/Feature/Support/SupportUserFlowTest.php` — isolate `leaveChat` flood waits and verify update outcomes. Document the claim lock in `TelegramPacer`.
+- `backend/app/Telegram/Support/{SupportRelayService,SupportFanOutResult,SupportUserFlow}.php` — classify global header refusal and log once before sending unavailable.
+- `backend/app/Telegram/Support/SupportOperatorFlow.php`, `backend/tests/Feature/Support/SupportOperatorFlowTest.php` — log committed actions before writing reply state and sending the reply.
+- `docs/infrastructure/telegram-webhook.md` — daily erasure cleanup procedure and the header-refusal alert.
+- `docs/migration/wave-1/WP-59-support-bot.md` — decision status and evidence.
+
+#### Mutations
+
+- R1, omit log — `php artisan test --compact tests/Feature/Support/SupportPrivacyTest.php --filter 'erases linked'` → `{"tool":"pest","result":"failed","tests":4,"passed":0,"assertions":16,"duration_ms":526,"failed":4}`. Empty log list in all four cases. Restored.
+- R1, log before commit — `php artisan test --compact tests/Feature/Support/SupportPrivacyTest.php --filter 'erasure that rolls back'` → `{"tool":"pest","result":"failed","tests":1,"passed":0,"assertions":5,"duration_ms":376,"failed":1}`. One unexpected `MessageLogged` event. Restored.
+- R2, swallow 429 — `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'flood-limited leaveChat'` → `{"tool":"pest","result":"failed","tests":1,"passed":0,"assertions":2,"duration_ms":437,"failed":1}`. Failed asserting that null is identical to 'retry_after'. Restored.
+- R2, swallow 401 — `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'unauthorized leaveChat'` → `{"tool":"pest","result":"failed","tests":1,"passed":0,"assertions":2,"duration_ms":382,"failed":1}`. Exception [App\Telegram\Updates\UpdateProcessingFailed] not thrown. Restored.
+- R3, omit log — `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'reports unavailable when a rejected copy'` → `{"tool":"pest","result":"failed","tests":3,"passed":1,"assertions":16,"duration_ms":497,"errors":2}`. Both header cases reported the missing `error` call. Restored.
+- R5, move both logs after the reply — `php artisan test --compact tests/Feature/Support/SupportOperatorFlowTest.php --filter 'logs the committed staff action'` → `{"tool":"pest","result":"failed","tests":4,"passed":0,"assertions":20,"duration_ms":567,"failed":4}`. Empty log list for all four command forms. Restored.
+
+#### Departures
+
+- R4 is accepted as implemented. The test for fan-out stopping after erasure is pre-existing.
+- R5 already logged before sending the reply. The change moves the log before the reply-state cache write as well, and the mutation moves it after a throwing reply to verify the originally reported failure mode.
+- Generated `backend/AGENTS.md` and `.agents/skills/` are absent. The canonical `save-session` skill calls for Git and shared-memory edits outside this delegation. This section is the session handoff.
+- The test runs use SQLite, the array cache, the synchronous queue, and temporary Laravel storage. Test diagnostics below omit machine-specific paths.
+
+#### Checks from `backend/`
+
+- R1, `php artisan test --compact tests/Feature/Support/SupportPrivacyTest.php --filter 'erases linked|erasure that rolls back|replays an erasure'` → tests first, five failures for missing log entries. Corrected test setup for the CLI replay after observing the simulated webhook's shared request ID. After the fix, `{"tool":"pest","result":"passed","tests":6,"passed":6,"assertions":49,"duration_ms":611}`.
+- R2, `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'flood-limited leaveChat|unauthorized leaveChat'` → two failures for the missing pause and missing processing exception. After the fix, `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'leaveChat|unauthorized support send'` → `{"tool":"pest","result":"passed","tests":5,"passed":5,"assertions":37,"duration_ms":512}`.
+- R3, `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'reports unavailable when a rejected copy'` → both header cases failed through the missing log expectation. After the fix, `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php --filter 'reports unavailable when a rejected copy|every copy returns BadRequest|never dispatches the main-bot unreachable event'` → `{"tool":"pest","result":"passed","tests":5,"passed":5,"assertions":34,"duration_ms":561}`.
+- R5, `php artisan test --compact tests/Feature/Support/SupportOperatorFlowTest.php --filter 'logs the committed staff action'` → all four cases failed because the reply marker was already present at log time. After the fix, `php artisan test --compact tests/Feature/Support/SupportOperatorFlowTest.php --filter 'logs the committed staff action|accepts staff commands|unblocks a full thread'` → `{"tool":"pest","result":"passed","tests":6,"passed":6,"assertions":70,"duration_ms":772}`.
+- `php artisan test --compact tests/Feature/Support tests/Feature/Privacy` after restoring all six mutations → `{"tool":"pest","result":"passed","tests":300,"passed":300,"assertions":1713,"duration_ms":5503}`.
+- `php artisan test --compact tests/Feature/Support tests/Feature/Privacy tests/Feature/Delivery tests/Feature/Bot tests/Feature/Telegram` → `{"tool":"pest","result":"failed","tests":3642,"passed":3613,"assertions":87249,"duration_ms":72911,"errors":1,"skipped":28}`. Exit 2. `tests/Feature/Telegram/StickerRegistryTest.php:64`: `file_put_contents(): Failed to open stream: Operation not permitted`. Coverage output: `91/91 handlers, 76/76 buttons, 88/88 texts`.
+- `php artisan test --compact --exclude-group=pgsql` → `{"tool":"pest","result":"failed","tests":10065,"passed":10029,"assertions":139596,"duration_ms":160985,"errors":4,"skipped":32}`. Exit 2. Three `tests/Feature/Media/PrivateMediaAccessTest.php:29` errors while creating `storage/framework/testing/private-disk`: `mkdir(): Operation not permitted`. One `tests/Feature/Telegram/StickerRegistryTest.php:64` error: `file_put_contents(): Failed to open stream: Operation not permitted`. All four cases use hard-coded paths under `backend/storage`.
+- `php artisan test --compact tests/Feature/Owner` → `{"tool":"pest","result":"passed","tests":217,"passed":217,"assertions":1079,"duration_ms":6584}`.
+- `vendor/bin/phpstan analyse --memory-limit=2G` → not run with workers because they require a loopback listener. `vendor/bin/phpstan analyse --memory-limit=2G -c <scratch>/phpstan-single.neon --no-progress` with `maximumNumberOfProcesses: 0` → `{"tool":"phpstan","result":"passed","errors":0}`.
+- `vendor/bin/pint --test` → `{"tool":"pint","result":"passed"}`. File-scoped `vendor/bin/pint <files> --format agent` ran after each PHP edit and after each mutation was restored. `--dirty` was not run because it invokes Git.
+- `make test-pgsql`, Redis integration and live Telegram → not run. The services are not available in the sandbox.
+- `make ci-backend` → not run. Its OpenAPI check rewrites the snapshot and invokes Git.

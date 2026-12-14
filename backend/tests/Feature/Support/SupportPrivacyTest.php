@@ -13,6 +13,7 @@ use App\Services\Privacy\SubjectKey;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\ErasureFixtures;
@@ -29,6 +30,7 @@ beforeEach(function (): void {
 });
 
 it('erases linked and Telegram-only threads with their relays and minimizes a blocked thread', function (bool $linked, bool $blocked): void {
+    Event::fake([MessageLogged::class]);
     $user = User::factory()->telegram()->create();
     $thread = SupportThread::factory()->create([
         'user_id' => $linked ? $user->id : null,
@@ -37,11 +39,16 @@ it('erases linked and Telegram-only threads with their relays and minimizes a bl
         'blocked_at' => $blocked ? now() : null,
         'listing_number' => 51358,
     ]);
+    $otherThread = SupportThread::factory()->create();
     SupportRelay::factory()->create(['thread_id' => $thread->id]);
     $receipt = app(ErasureService::class)->erase($user, 'bot');
 
     expect($receipt->tables['support_threads'])->toBe(1)
-        ->and(SupportRelay::query()->count())->toBe(0);
+        ->and(SupportRelay::query()->count())->toBe(0)
+        ->and($otherThread->fresh())->not->toBeNull();
+    expect(Event::dispatched(MessageLogged::class, fn (MessageLogged $event): bool => $event->message === 'support.thread_erased')
+        ->map(fn (array $arguments): array => [$arguments[0]->level, $arguments[0]->context])->all())
+        ->toBe([['info', ['thread_id' => $thread->id]]]);
     if ($blocked) {
         expect($thread->refresh())->status->toBe(ThreadStatus::Blocked)
             ->and($thread->blocked_at)->not->toBeNull();
@@ -52,6 +59,22 @@ it('erases linked and Telegram-only threads with their relays and minimizes a bl
         expect($thread->fresh())->toBeNull();
     }
 })->with([[true, false], [false, false], [true, true], [false, true]]);
+
+it('does not log a support thread erasure that rolls back', function (): void {
+    Event::fake([MessageLogged::class]);
+    $user = User::factory()->telegram()->create();
+    $thread = SupportThread::factory()->create(['user_id' => $user->id]);
+
+    expect(fn () => DB::transaction(function () use ($user, $thread): never {
+        app(ErasureService::class)->erase($user, 'bot');
+        expect($thread->fresh())->toBeNull();
+
+        throw new RuntimeException('Roll back erasure');
+    }))->toThrow(RuntimeException::class, 'Roll back erasure');
+
+    expect($thread->fresh())->not->toBeNull();
+    Event::assertNotDispatched(MessageLogged::class, fn (MessageLogged $event): bool => $event->message === 'support.thread_erased');
+});
 
 it('opens a new support thread when a user writes again after erasure', function (): void {
     SupportFlow::configure([601]);
@@ -83,6 +106,7 @@ it('replays an erasure against a restored Telegram-only thread and its ledger up
     $thread = SupportThread::factory()->create(['telegram_chat_id' => $chatId, 'created_at' => now()->subDay()]);
     SupportRelay::factory()->create(['thread_id' => $thread->id]);
     (new UpdateFactory)->postSupport((new UpdateFactory)->text())->assertOk();
+    Log::spy();
 
     $since = now()->subMinute()->toIso8601String();
     $hash = SubjectKey::hashValue((string) $chatId);
@@ -92,6 +116,7 @@ it('replays an erasure against a restored Telegram-only thread and its ledger up
     expect($thread->fresh())->toBeNull()
         ->and(SupportRelay::query()->count())->toBe(0)
         ->and(TelegramUpdate::query()->count())->toBe(0);
+    Log::shouldHaveReceived('info')->with('support.thread_erased', ['thread_id' => $thread->id])->once();
 });
 
 it('prunes expired relays, closed threads and inactive threads using the applicable windows', function (): void {

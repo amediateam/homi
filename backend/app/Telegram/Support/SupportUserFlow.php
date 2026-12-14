@@ -127,6 +127,10 @@ final readonly class SupportUserFlow
                 Log::error('support.no_operator', ['thread_id' => $thread->id]);
             }
 
+            if ($outcome->headerRefused && Cache::add("support:header_refused:{$incoming->row->id}", true, self::UPDATE_TTL)) {
+                Log::error('support.header_refused', ['thread_id' => $thread->id]);
+            }
+
             $this->say($incoming->row, $incoming->chatId, 'unavailable', $locale->value);
 
             return;

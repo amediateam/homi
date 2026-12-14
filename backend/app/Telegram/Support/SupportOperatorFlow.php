@@ -135,8 +135,8 @@ final readonly class SupportOperatorFlow
             return;
         }
 
-        Cache::put($doneKey, ['key' => 'operator.unblocked', 'number' => $number], self::UPDATE_TTL);
         $this->logStaffAction($incoming, 'unblock', $number);
+        Cache::put($doneKey, ['key' => 'operator.unblocked', 'number' => $number], self::UPDATE_TTL);
         $this->say($incoming->row, $incoming->chatId, 'operator.unblocked', $locale, ['number' => $number]);
     }
 
@@ -192,8 +192,8 @@ final readonly class SupportOperatorFlow
         }
 
         if ($outcome['changed']) {
-            Cache::put($doneKey, ['key' => $outcome['key'], 'number' => $outcome['number']], self::UPDATE_TTL);
             $this->logStaffAction($incoming, $command, $outcome['number']);
+            Cache::put($doneKey, ['key' => $outcome['key'], 'number' => $outcome['number']], self::UPDATE_TTL);
         }
 
         $this->say($incoming->row, $incoming->chatId, $outcome['key'], $locale, ['number' => $outcome['number']]);

@@ -12,11 +12,14 @@ use App\Models\SupportRelay;
 use App\Models\SupportThread;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Telegram\Client\Exceptions\Unauthorized;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Support\SupportRelayService;
+use App\Telegram\Updates\UpdateProcessingFailed;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -172,6 +175,48 @@ it('accepts staff commands only as replies in an authorized chat, logs them and 
     SupportFlow::run($this, $this->updates, SupportFlow::reply($this->updates->command('/block'), 601));
     expect($thread->fresh()?->status)->toBe(ThreadStatus::Open);
 });
+
+it('logs the committed staff action before attempting a reply that throws', function (string $action, ThreadStatus $status, bool $byNumber): void {
+    $thread = SupportThread::query()->sole();
+    if ($action === 'unblock') {
+        $thread->update(['status' => ThreadStatus::Blocked, 'blocked_at' => now()]);
+    }
+
+    $this->updates->fromUser(601);
+    $update = $byNumber
+        ? $this->updates->command('/unblock', 't_'.$thread->id)
+        : SupportFlow::reply($this->updates->command('/'.$action), 601);
+    $this->updates->postSupport($update)->assertOk();
+    $row = TelegramUpdate::query()->where('update_id', $update['update_id'])->sole();
+    $baseline = DB::transactionLevel();
+    $staffLogs = [];
+    Event::listen(MessageLogged::class, static function (MessageLogged $event) use (&$staffLogs, $row, $thread): void {
+        if ($event->message === 'support.staff_action') {
+            $staffLogs[] = [
+                $event->level, Arr::except($event->context, ['request_id']), $thread->fresh()?->status,
+                DB::transactionLevel(), Cache::has("support:staff_done:{$row->id}"),
+            ];
+        }
+    });
+    $logsAtReply = null;
+    $this->api->during('sendMessage', static function () use (&$logsAtReply, &$staffLogs): void {
+        $logsAtReply = $staffLogs;
+    });
+    $this->api->answer('sendMessage', FakeBotApi::unauthorized());
+
+    $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $update['update_id']);
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(UpdateProcessingFailed::class, Unauthorized::class);
+
+    $expected = [['info', ['action' => $action, 'thread_id' => $thread->id, 'operator' => 601], $status, $baseline, false]];
+    expect($logsAtReply)->toBe($expected)
+        ->and($staffLogs)->toBe($expected)
+        ->and($thread->fresh()?->status)->toBe($status);
+})->with([
+    'close by reply' => ['close', ThreadStatus::Closed, false],
+    'block by reply' => ['block', ThreadStatus::Blocked, false],
+    'unblock by reply' => ['unblock', ThreadStatus::Open, false],
+    'unblock by number' => ['unblock', ThreadStatus::Open, true],
+]);
 
 it('unblocks a full thread blocked for over 90 days with no relays left via /unblock t_<n>', function (): void {
     Log::spy();
