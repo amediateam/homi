@@ -151,10 +151,19 @@ final readonly class ListingCardData
         return new ListingPointer($this->number, $this->sourceChannel, $this->sourcePostId);
     }
 
-    /** The original post's address on `t.me`, when the channel and the post are known. */
+    /** A valid Telegram channel handle for a `t.me/<handle>/<post>` link. */
+    private const string CHANNEL_HANDLE = '/^[A-Za-z][A-Za-z0-9_]{3,31}$/D';
+
+    /** The original post's address on `t.me`, when the channel handle is valid and the post is a positive integer. */
     public function postUrl(): ?string
     {
-        return $this->sourceChannel === null || $this->sourcePostId === null ? null : 'https://t.me/'.$this->sourceChannel.'/'.$this->sourcePostId;
+        if ($this->sourceChannel === null || $this->sourcePostId === null || $this->sourcePostId < 1) {
+            return null;
+        }
+
+        return preg_match(self::CHANNEL_HANDLE, $this->sourceChannel) === 1
+            ? 'https://t.me/'.$this->sourceChannel.'/'.$this->sourcePostId
+            : null;
     }
 
     public function hasPoint(): bool

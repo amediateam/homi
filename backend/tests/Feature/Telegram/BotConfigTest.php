@@ -27,8 +27,7 @@ it('has the wizard keys of WP-54: the review thresholds and the bound of a typed
 });
 
 it('lists no interim command: every command of the menu has its package, the last three (settings, owner, privacy) WP-56', function (): void {
-    expect((require config_path('bot.php'))['interim_commands'])
-        ->toBe([]);
+    expect(require config_path('bot.php'))->not->toHaveKey('interim_commands');
 });
 
 it('has the welcome counters and the attribution bound of the specification', function (): void {

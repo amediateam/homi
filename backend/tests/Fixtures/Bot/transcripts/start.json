@@ -1,8 +1,8 @@
 {
     "name": "start",
     "covers": {
-        "handlers": ["BOT-012"],
-        "buttons": ["BTN-001", "BTN-002"],
+        "handlers": ["BOT-010", "BOT-012"],
+        "buttons": ["BTN-001", "BTN-002", "BTN-003"],
         "texts": ["TXT-BOT-006", "TXT-BOT-007"]
     },
     "oracle": "audit",

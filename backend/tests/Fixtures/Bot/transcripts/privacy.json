@@ -3,7 +3,7 @@
     "covers": {
         "handlers": ["BOT-020", "BOT-080"],
         "buttons": ["BTN-076"],
-        "texts": ["TXT-BOT-083", "TXT-BOT-084"]
+        "texts": ["TXT-BOT-039", "TXT-BOT-083", "TXT-BOT-084"]
     },
     "oracle": "spec",
     "user": "A",

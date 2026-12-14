@@ -2,7 +2,7 @@
     "name": "digest",
     "covers": {
         "handlers": ["BOT-082"],
-        "buttons": [],
+        "buttons": ["BTN-031"],
         "texts": ["TXT-BOT-087"]
     },
     "oracle": "spec",

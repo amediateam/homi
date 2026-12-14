@@ -551,6 +551,16 @@ final class Conversation
         return $this;
     }
 
+    /** @param  list<string>  $methods */
+    public function expectMethods(array $methods): void
+    {
+        foreach ($methods as $method) {
+            $this->next($method);
+        }
+
+        $this->expectNothing();
+    }
+
     public function expectNothing(): self
     {
         $pending = array_map(fn (array $call): string => $call[0], $this->pending());
@@ -825,6 +835,7 @@ final class Conversation
     private function param(mixed $value): mixed
     {
         return match (true) {
+            is_array($value) && array_key_exists('by_locale', $value) => $this->render($value, true),
             is_array($value) && array_key_exists('b', $value) => Html::bold((string) $this->param($value['b'])),
             is_array($value) && is_string($value['key'] ?? null) => $this->render($value['key'], true),
             is_array($value) && ($value['language'] ?? null) === true => BotText::plain('buttons.lang_'.$this->locale, [], $this->locale),

@@ -2,6 +2,7 @@
     "name": "wizard-save",
     "covers": {
         "handlers": [
+            "BOT-010",
             "BOT-014",
             "BOT-036",
             "BOT-037",
@@ -16,15 +17,26 @@
             "BOT-053"
         ],
         "buttons": [
+            "BTN-006",
+            "BTN-007",
             "BTN-008",
             "BTN-009",
+            "BTN-012",
+            "BTN-013",
+            "BTN-014",
             "BTN-017",
             "BTN-018",
+            "BTN-019",
+            "BTN-020",
             "BTN-021",
+            "BTN-024",
             "BTN-025",
+            "BTN-026",
             "BTN-028",
+            "BTN-029",
             "BTN-030",
-            "BTN-032"
+            "BTN-032",
+            "BTN-033"
         ],
         "texts": [
             "TXT-BOT-010",

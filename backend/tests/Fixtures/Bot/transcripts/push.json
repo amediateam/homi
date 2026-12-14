@@ -1,9 +1,9 @@
 {
     "name": "push",
     "covers": {
-        "handlers": ["BOT-081"],
+        "handlers": ["BOT-059", "BOT-081"],
         "buttons": [],
-        "texts": ["TXT-BOT-086"]
+        "texts": ["TXT-BOT-044", "TXT-BOT-086"]
     },
     "oracle": "spec",
     "user": "A",
@@ -25,7 +25,18 @@
             "out": [
                 {
                     "call": "sendPhoto",
-                    "text": "bot.card.demo_marker"
+                    "text": "bot.card.demo_marker",
+                    "caption_contains": [
+                        [
+                            "bot.card.body.title",
+                            {
+                                "title": { "b": "2-комн. квартира" },
+                                "deal": {
+                                    "key": "bot.card.body.deal.rent_long"
+                                }
+                            }
+                        ]
+                    ]
                 }
             ]
         },

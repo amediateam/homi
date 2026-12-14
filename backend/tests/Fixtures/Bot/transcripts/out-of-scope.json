@@ -1,7 +1,7 @@
 {
     "name": "out-of-scope",
     "covers": {
-        "handlers": ["BOT-022", "BOT-057"],
+        "handlers": ["BOT-011", "BOT-022"],
         "buttons": ["BTN-030", "BTN-034"],
         "texts": ["TXT-BOT-043"]
     },

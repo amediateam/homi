@@ -2,18 +2,32 @@
     "name": "wizard-sale",
     "covers": {
         "handlers": [
+            "BOT-010",
             "BOT-014",
             "BOT-036",
             "BOT-037",
+            "BOT-038",
             "BOT-039",
+            "BOT-040",
+            "BOT-041",
             "BOT-044",
+            "BOT-047",
             "BOT-051",
             "BOT-052",
             "BOT-053"
         ],
         "buttons": [
             "BTN-006",
+            "BTN-007",
+            "BTN-008",
+            "BTN-009",
+            "BTN-017",
+            "BTN-018",
+            "BTN-021",
+            "BTN-025",
             "BTN-026",
+            "BTN-028",
+            "BTN-029",
             "BTN-030",
             "BTN-031",
             "BTN-032",
@@ -35,7 +49,8 @@
             "TXT-BOT-034",
             "TXT-BOT-035",
             "TXT-BOT-036",
-            "TXT-BOT-037"
+            "TXT-BOT-037",
+            "TXT-BOT-075"
         ]
     },
     "oracle": "spec",
@@ -123,7 +138,7 @@
         },
         {
             "in": {
-                "press": "Готово (0)"
+                "press": [["bot.wizard.area.done", { "n": "0" }]]
             },
             "out": [
                 {
@@ -157,7 +172,7 @@
         },
         {
             "in": {
-                "press": "✅ Не важно"
+                "press": [{ "selected": "bot.wizard.budget.any" }]
             },
             "out": [
                 {
@@ -184,7 +199,7 @@
         },
         {
             "in": {
-                "press": "✅ Все объявления"
+                "press": [{ "selected": "bot.wizard.owner.any" }]
             },
             "out": [
                 {

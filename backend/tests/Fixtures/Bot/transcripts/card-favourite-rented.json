@@ -1,9 +1,21 @@
 {
     "name": "card-favourite-rented",
     "covers": {
-        "handlers": ["BOT-059", "BOT-060", "BOT-024"],
-        "buttons": ["BTN-039", "BTN-040", "BTN-042", "BTN-043"],
+        "handlers": ["BOT-024", "BOT-059", "BOT-060"],
+        "buttons": [
+            "BTN-035",
+            "BTN-036",
+            "BTN-037",
+            "BTN-038",
+            "BTN-039",
+            "BTN-040",
+            "BTN-041",
+            "BTN-042",
+            "BTN-043",
+            "BTN-044"
+        ],
         "texts": [
+            "TXT-BOT-044",
             "TXT-BOT-046",
             "TXT-BOT-048",
             "TXT-BOT-049",

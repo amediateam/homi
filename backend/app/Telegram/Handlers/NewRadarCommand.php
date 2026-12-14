@@ -12,8 +12,7 @@ use App\Telegram\Updates\BotContext;
 /**
  * The entries of the radar wizard (WP-54; BOT-014, BOT-036): `/new` and the button `k1:nw` (`📡 Включить радар` of the
  * welcome, every `➕ Новый радар`) start a wizard in a new message; a button gets a silent answer first and its own
- * message is not touched. Registered by part B of WP-54 (step 15), when `new` leaves `bot.interim_commands`; until then
- * only the tests register it, and production answers both with `InterimHandler`.
+ * message is not touched.
  */
 final class NewRadarCommand implements CallbackHandler, CommandHandler
 {

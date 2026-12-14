@@ -1,8 +1,8 @@
 {
     "name": "language",
     "covers": {
-        "handlers": ["BOT-025"],
-        "buttons": ["BTN-003", "BTN-034"],
+        "handlers": ["BOT-012"],
+        "buttons": ["BTN-001", "BTN-002", "BTN-003", "BTN-034"],
         "texts": ["TXT-BOT-006", "TXT-BOT-007", "TXT-BOT-082"]
     },
     "oracle": "spec",
@@ -75,6 +75,12 @@
                 "press": "bot.buttons.lang_uz"
             },
             "locale": "uz",
+            "sweep": {
+                "uz": {
+                    "in": { "press": "bot.buttons.lang_en" },
+                    "locale": "en"
+                }
+            },
             "out": [
                 {
                     "call": "setMyCommands"
