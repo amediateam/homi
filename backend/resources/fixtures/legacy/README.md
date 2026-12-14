@@ -65,11 +65,11 @@ The six files in `landing/` are synthetic, based on RES-010 through RES-012 in
 [landing audit §1.5](../../../../docs/migration/03b-legacy-landing-seo-audit.md) and the WP-60 lead decisions.
 Numbers, landmark labels, bot links and snapshot IDs are invented. The phone variant uses the synthetic `00` code.
 
-| Fixture | Coverage |
-| --- | --- |
-| `landing/live.json` | Six ordered listings, ISO timestamps with offset, unknown tone, unused `since`, and showcase counts including zero |
-| `landing/pins-rent.json` | Twenty pins, nullable floors and district, out-of-range point, district and `pt:` medians, unused `dots` |
-| `landing/pins-sale.json` | Twenty pins, varied owner state and sale tones, empty medians and null bargains |
-| `landing/live.missing_key.json` | Required `latest` omitted |
-| `landing/pins-rent.point_medians.json` | A district median and a point median |
-| `landing/pins-rent.phone.json` | Synthetic phone-like text in a point and in a fallback district name |
+| Fixture                                | Coverage                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `landing/live.json`                    | Six ordered listings, ISO timestamps with offset, unknown tone, unused `since`, and showcase counts including zero |
+| `landing/pins-rent.json`               | Twenty pins, nullable floors and district, out-of-range point, district and `pt:` medians, unused `dots`           |
+| `landing/pins-sale.json`               | Twenty pins, varied owner state and sale tones, empty medians and null bargains                                    |
+| `landing/live.missing_key.json`        | Required `latest` omitted                                                                                          |
+| `landing/pins-rent.point_medians.json` | A district median and a point median                                                                               |
+| `landing/pins-rent.phone.json`         | Synthetic phone-like text in a point and in a fallback district name                                               |
