@@ -9,9 +9,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
+ * Reachability and last-seen state for a configured support operator (WP-59).
+ *
  * @property int $telegram_user_id
  * @property ChatState $chat_state
  * @property CarbonImmutable|null $last_seen_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
  */
 final class SupportOperator extends Model
 {

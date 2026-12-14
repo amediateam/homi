@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
+ * Metadata for one user's conversation with the support bot (WP-59); stores who talked and when, never message content.
+ *
  * @property int $id
  * @property int $telegram_chat_id
  * @property int|null $user_id

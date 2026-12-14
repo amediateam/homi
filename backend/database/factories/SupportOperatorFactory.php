@@ -6,7 +6,11 @@ use App\Enums\Support\ChatState;
 use App\Models\SupportOperator;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<SupportOperator> */
+/**
+ * Factory for synthetic `SupportOperator` records in local and test environments.
+ *
+ * @extends Factory<SupportOperator>
+ */
 final class SupportOperatorFactory extends Factory
 {
     /** @return array<string, mixed> */

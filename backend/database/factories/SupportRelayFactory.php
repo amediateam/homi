@@ -6,7 +6,11 @@ use App\Models\SupportRelay;
 use App\Models\SupportThread;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<SupportRelay> */
+/**
+ * Factory for synthetic `SupportRelay` records in local and test environments.
+ *
+ * @extends Factory<SupportRelay>
+ */
 final class SupportRelayFactory extends Factory
 {
     /** @return array<string, mixed> */

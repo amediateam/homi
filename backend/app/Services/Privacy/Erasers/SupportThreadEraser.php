@@ -14,6 +14,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Custom erasure and restore-replay handler for support threads (S16): deletes open/closed threads with their relayed
+ * pointers and minimizes blocked threads to `telegram_chat_id`, `status = blocked` and `blocked_at` only.
+ */
 final class SupportThreadEraser implements CustomEraser
 {
     public function erase(User $user): int

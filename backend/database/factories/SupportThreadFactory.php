@@ -8,7 +8,11 @@ use App\Enums\Support\ThreadStatus;
 use App\Models\SupportThread;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<SupportThread> */
+/**
+ * Factory for synthetic `SupportThread` records in local and test environments.
+ *
+ * @extends Factory<SupportThread>
+ */
 final class SupportThreadFactory extends Factory
 {
     /** @return array<string, mixed> */

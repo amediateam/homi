@@ -16,6 +16,10 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 
+/**
+ * Reports configured support operators' reachability, optionally prunes removed staff rows, prints open/unanswered
+ * thread counts and checks `getMe` against `TELEGRAM_SUPPORT_USERNAME` (S13, S17).
+ */
 #[Signature('telegram:support {operation : status} {--prune : Remove operators outside the configured list}')]
 #[Description('Show support operator availability and the unanswered thread count')]
 final class SupportStatusCommand extends Command

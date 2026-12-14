@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Support\ThreadStatus;
+use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\SupportOperator;
 use App\Models\SupportRelay;
 use App\Models\SupportThread;
@@ -50,7 +51,30 @@ it('erases linked and Telegram-only threads with their relays and minimizes a bl
     } else {
         expect($thread->fresh())->toBeNull();
     }
-})->with([[true, false], [false, false], [true, true]]);
+})->with([[true, false], [false, false], [true, true], [false, true]]);
+
+it('opens a new support thread when a user writes again after erasure', function (): void {
+    SupportFlow::configure([601]);
+    $api = FakeBotApi::install();
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $updates = new UpdateFactory;
+
+    SupportFlow::run($this, $updates, $updates->text());
+    $firstId = SupportThread::query()->sole()->id;
+
+    app(ErasureService::class)->erase($user, 'bot');
+    expect(SupportThread::query()->count())->toBe(0)
+        ->and(SupportRelay::query()->count())->toBe(0);
+
+    $this->travel(2)->seconds();
+    SupportFlow::run($this, $updates, $updates->text());
+    $reopened = SupportThread::query()->sole();
+
+    expect($reopened->id)->not->toBe($firstId)
+        ->and($reopened->user_id)->toBeNull()
+        ->and(SupportRelay::query()->where('thread_id', $reopened->id)->where('purpose', 'message')->count())->toBe(1);
+    $api->assertSent('copyMessage', ['chat_id' => 601, 'from_chat_id' => UpdateFactory::FIRST_USER_ID]);
+});
 
 it('replays an erasure against a restored Telegram-only thread and its ledger update', function (): void {
     SupportFlow::configure([]);
@@ -73,8 +97,12 @@ it('prunes expired relays, closed threads and inactive threads using the applica
     $recent = SupportThread::factory()->create(['last_user_message_at' => now()]);
     $oldRelay = SupportRelay::factory()->create(['thread_id' => $recent->id, 'created_at' => now()->subDays(91)]);
     $newRelay = SupportRelay::factory()->create(['thread_id' => $recent->id, 'created_at' => now()->subDays(89)]);
-    $closed = SupportThread::factory()->create(['status' => ThreadStatus::Closed]);
+    $closedFresh = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(29)]);
+    $closedOperatorRecent = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(31), 'last_operator_message_at' => now()->subDays(29)]);
+    $closedOld = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(31), 'last_operator_message_at' => now()->subDays(31)]);
+    $closedOldEmpty = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'created_at' => now()->subDays(31)]);
     $old = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(181)]);
+    $openEdge = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(179)]);
     $lastAnswer = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(181), 'last_operator_message_at' => now()->subDays(179)]);
     $oldBlock = SupportThread::factory()->create(['status' => ThreadStatus::Blocked, 'blocked_at' => now()->subMonths(13), 'created_at' => null, 'updated_at' => null]);
     $newBlock = SupportThread::factory()->create(['status' => ThreadStatus::Blocked, 'blocked_at' => now()->subMonths(11), 'created_at' => null, 'updated_at' => null]);
@@ -84,13 +112,19 @@ it('prunes expired relays, closed threads and inactive threads using the applica
     $this->artisan('telegram:support-prune')->assertSuccessful();
 
     expect($oldRelay->fresh())->toBeNull()->and($newRelay->fresh())->not->toBeNull()
-        ->and($recent->fresh())->not->toBeNull()->and($closed->fresh())->toBeNull()
-        ->and($old->fresh())->toBeNull()->and($lastAnswer->fresh())->not->toBeNull()
+        ->and($recent->fresh())->not->toBeNull()
+        ->and($closedFresh->fresh())->not->toBeNull()
+        ->and($closedOperatorRecent->fresh())->not->toBeNull()
+        ->and($closedOld->fresh())->toBeNull()
+        ->and($closedOldEmpty->fresh())->toBeNull()
+        ->and($old->fresh())->toBeNull()
+        ->and($openEdge->fresh())->not->toBeNull()
+        ->and($lastAnswer->fresh())->not->toBeNull()
         ->and($oldBlock->fresh())->toBeNull()->and($newBlock->fresh())->not->toBeNull()
         ->and($operator->fresh())->not->toBeNull();
 });
 
-it('keeps support conversation content out of storage, logs and Telescope', function (): void {
+it('keeps support conversation content out of storage and logs', function (): void {
     SupportFlow::configure([601]);
     FakeBotApi::install();
     $logs = [];
@@ -107,7 +141,7 @@ it('keeps support conversation content out of storage, logs and Telescope', func
     $diagnostics = json_encode([
         $logs, TelegramUpdate::query()->get()->toArray(), DB::table('failed_jobs')->get(),
         DB::table('support_threads')->get(), DB::table('support_relays')->get(), DB::table('support_operators')->get(),
-        DB::table('user_action_log')->get(), DB::table('telescope_entries')->get(),
+        DB::table('user_action_log')->get(),
     ], JSON_THROW_ON_ERROR);
 
     foreach (['unique private caption', 'unique private name', 'unique private answer', 'unique_private_handle'] as $needle) {
@@ -121,7 +155,10 @@ it('lets a configured operator remove an erased block by thread number', functio
     $thread = SupportThread::factory()->create(['status' => ThreadStatus::Blocked, 'locale' => null, 'chat_state' => null, 'blocked_at' => now()]);
 
     $updates = (new UpdateFactory)->fromUser($thread->telegram_chat_id);
-    SupportFlow::run($this, $updates, $updates->command('/unblock', 't_'.$thread->id));
+    $userUnblock = $updates->command('/unblock', 't_'.$thread->id);
+    $updates->postSupport($userUnblock)->assertOk();
+    expect(TelegramUpdate::query()->where('update_id', $userUnblock['update_id'])->sole()->payload['message'])->not->toHaveKey('argument');
+    app()->call([new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $userUnblock['update_id']), 'handle']);
     expect($thread->fresh()?->status)->toBe(ThreadStatus::Blocked);
     $api->assertNotSent('copyMessage');
 

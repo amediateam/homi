@@ -1,17 +1,26 @@
 <?php
 
 use App\Enums\Analytics\ActionChannel;
+use App\Enums\Support\ChatState;
+use App\Enums\Support\ThreadStatus;
+use App\Enums\TelegramUpdateStatus;
 use App\Events\Telegram\ChatUnreachable;
 use App\Models\ActionLogEntry;
+use App\Models\SupportOperator;
 use App\Models\SupportRelay;
 use App\Models\SupportThread;
+use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Support\SupportRelayService;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Bot\ActionLogTestDatabase;
 use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\StringNumbersArrayStore;
 use Tests\Support\Telegram\SupportFlow;
 use Tests\Support\Telegram\UpdateFactory;
 
@@ -25,9 +34,15 @@ beforeEach(function (): void {
 });
 
 it('delivers an answer and routes further replies to the copies made for other operators', function (): void {
+    $thread = SupportThread::query()->sole();
     $this->updates->fromUser(601);
     SupportFlow::run($this, $this->updates, SupportFlow::reply($this->updates->text(), 601));
     $this->api->assertSent('copyMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'from_chat_id' => 601]);
+    $this->api->assertSent('sendMessage', [
+        'chat_id' => 602,
+        'text' => BotText::get('support.operator.answered', ['number' => $thread->id], 'ru'),
+        'parse_mode' => 'HTML',
+    ]);
     $this->api->assertSent('copyMessage', ['chat_id' => 602, 'from_chat_id' => 601]);
     expect(SupportRelay::query()->count())->toBe(6);
 
@@ -37,7 +52,32 @@ it('delivers an answer and routes further replies to the copies made for other o
     $this->api->assertSent('copyMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'from_chat_id' => 602]);
 });
 
-it('accepts staff commands only as replies in an authorized chat', function (): void {
+it('retries a deferred answer echo on a string-returning cache store without duplicating the user copy or failing', function (): void {
+    StringNumbersArrayStore::install();
+    $this->api->answer('copyMessage', FakeBotApi::ok(['message_id' => 9101]), FakeBotApi::tooManyRequests(1));
+    $this->updates->fromUser(601);
+    $reply = SupportFlow::reply($this->updates->text(), 601);
+    SupportFlow::run($this, $this->updates, $reply);
+
+    $row = TelegramUpdate::query()->where('update_id', $reply['update_id'])->sole();
+    $userCopies = collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'copyMessage' && $call[1]['chat_id'] === UpdateFactory::FIRST_USER_ID);
+    $echoCopies = collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'copyMessage' && $call[1]['chat_id'] === 602 && $call[1]['from_chat_id'] === 601);
+    $operatorErrors = collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'sendMessage' && $call[1]['chat_id'] === 601 && $call[1]['text'] === BotText::get('support.error'));
+
+    expect($row->status)->toBe(TelegramUpdateStatus::Done)
+        ->and($userCopies)->toHaveCount(1)
+        ->and($echoCopies)->toHaveCount(2)
+        ->and($operatorErrors)->toHaveCount(0)
+        ->and(SupportRelay::query()->where('operator_chat_id', 602)->where('purpose', 'answer_echo')->count())->toBe(1);
+});
+
+it('accepts staff commands only as replies in an authorized chat, logs them and stops blocked user messages', function (): void {
+    $staffLogs = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$staffLogs): void {
+        if ($event->message === 'support.staff_action') {
+            $staffLogs[] = ['level' => $event->level, 'context' => Arr::except($event->context, ['request_id'])];
+        }
+    });
     $this->updates->fromUser(601);
     SupportFlow::run($this, $this->updates, $this->updates->text());
     $this->api->assertSent('sendMessage', ['chat_id' => 601, 'text' => BotText::get('support.operator.hint')]);
@@ -58,19 +98,91 @@ it('accepts staff commands only as replies in an authorized chat', function (): 
         ]]);
 
         if ($command === '/block') {
+            $copiesBefore = collect($this->api->calls())->where('0', 'copyMessage')->count();
+            $relaysBefore = SupportRelay::query()->count();
+
             $this->updates->fromUser();
             SupportFlow::run($this, $this->updates, $this->updates->text());
             $this->travel(2)->seconds();
             SupportFlow::run($this, $this->updates, $this->updates->text());
-            expect(collect($this->api->calls())->where('1.text', BotText::get('support.blocked'))->count())->toBe(1);
+
+            expect(collect($this->api->calls())->where('1.text', BotText::get('support.blocked'))->count())->toBe(1)
+                ->and(collect($this->api->calls())->where('0', 'copyMessage')->count())->toBe($copiesBefore)
+                ->and(SupportRelay::query()->count())->toBe($relaysBefore);
+
+            $this->travel(24)->hours();
+            $this->travel(1)->second();
+            SupportFlow::run($this, $this->updates, $this->updates->text());
+
+            expect(collect($this->api->calls())->where('1.text', BotText::get('support.blocked'))->count())->toBe(2)
+                ->and(collect($this->api->calls())->where('0', 'copyMessage')->count())->toBe($copiesBefore)
+                ->and(SupportRelay::query()->count())->toBe($relaysBefore);
+
             $this->updates->fromUser(601);
         }
     }
 
-    config(['telegram.support.operator_ids' => []]);
+    $thread = SupportThread::query()->where('telegram_chat_id', UpdateFactory::FIRST_USER_ID)->sole();
+    expect($staffLogs)->toBe([
+        ['level' => 'info', 'context' => ['action' => 'close', 'thread_id' => $thread->id, 'operator' => 601]],
+        ['level' => 'info', 'context' => ['action' => 'block', 'thread_id' => $thread->id, 'operator' => 601]],
+        ['level' => 'info', 'context' => ['action' => 'unblock', 'thread_id' => $thread->id, 'operator' => 601]],
+    ]);
+
+    config(['telegram.support.operator_ids' => [602]]);
+    $this->travel(2)->seconds();
+    $formerReply = SupportFlow::reply($this->updates->text(), 601);
+    SupportFlow::run($this, $this->updates, $formerReply);
+    $thread = SupportThread::query()->where('telegram_chat_id', UpdateFactory::FIRST_USER_ID)->sole();
+
+    expect($thread->status)->toBe(ThreadStatus::Open)
+        ->and($thread->last_operator_message_at)->toBeNull()
+        ->and(collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'copyMessage' && $call[1]['chat_id'] === UpdateFactory::FIRST_USER_ID))->toHaveCount(0)
+        ->and(collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'sendMessage' && $call[1]['text'] === BotText::get('support.operator.answered', ['number' => $thread->id], 'ru')))->toHaveCount(0);
+
     $this->travel(2)->seconds();
     SupportFlow::run($this, $this->updates, SupportFlow::reply($this->updates->command('/block'), 601));
-    expect(SupportThread::query()->where('telegram_chat_id', UpdateFactory::FIRST_USER_ID)->sole()->status->value)->toBe('open');
+    expect($thread->fresh()?->status)->toBe(ThreadStatus::Open);
+});
+
+it('unblocks a full thread blocked for over 90 days with no relays left via /unblock t_<n>', function (): void {
+    Log::spy();
+    $thread = SupportThread::factory()->create([
+        'telegram_chat_id' => 799,
+        'status' => ThreadStatus::Blocked,
+        'blocked_at' => now()->subDays(95),
+        'last_user_message_at' => now()->subDays(95),
+    ]);
+
+    $this->updates->fromUser(601);
+    SupportFlow::run($this, $this->updates, $this->updates->command('/unblock', 't_'.$thread->id));
+
+    expect($thread->fresh())->not->toBeNull()
+        ->and($thread->fresh()?->status)->toBe(ThreadStatus::Open)
+        ->and($thread->fresh()?->blocked_at)->toBeNull();
+    $this->api->assertSent('sendMessage', [
+        'chat_id' => 601,
+        'text' => BotText::get('support.operator.unblocked', ['number' => $thread->id]),
+        'parse_mode' => 'HTML',
+    ]);
+    Log::shouldHaveReceived('info')->with('support.staff_action', [
+        'action' => 'unblock',
+        'thread_id' => $thread->id,
+        'operator' => 601,
+    ])->once();
+
+    $this->travel(2)->seconds();
+    $this->updates->fromUser(799);
+    SupportFlow::run($this, $this->updates, $this->updates->text());
+    $this->api->assertSent('copyMessage', ['chat_id' => 601, 'from_chat_id' => 799]);
+});
+
+it('marks an operator blocked if replying to them fails with ChatUnreachable', function (): void {
+    $this->api->answer('sendMessage', FakeBotApi::blocked());
+    $this->updates->fromUser(601);
+    SupportFlow::run($this, $this->updates, $this->updates->command('/start'));
+
+    expect(SupportOperator::query()->findOrFail(601)->chat_state)->toBe(ChatState::Blocked);
 });
 
 it('marks a user who blocked the support bot and tells the operator without a main-bot event', function (): void {
@@ -84,7 +196,7 @@ it('marks a user who blocked the support bot and tells the operator without a ma
     Event::assertNotDispatched(ChatUnreachable::class);
 });
 
-it('records support events for the linked user after delivery, with only a closed message kind', function (): void {
+it('records support events for the linked user after delivery, with only a closed message kind and none for staff actions', function (): void {
     ActionLogTestDatabase::ignoreTestTransaction();
     $user = User::factory()->telegram()->create(['telegram_user_id' => 703]);
     $this->travel(2)->seconds();
@@ -107,9 +219,19 @@ it('records support events for the linked user after delivery, with only a close
         ->and($entries->pluck('user_id')->unique()->values()->all())->toBe([$user->id])
         ->and($entries->pluck('channel')->unique()->values()->all())->toBe([ActionChannel::Bot->value]);
 
+    $thread = SupportThread::query()->where('user_id', $user->id)->sole();
+    foreach (['/close', '/block', '/unblock'] as $command) {
+        $this->travel(2)->seconds();
+        SupportFlow::run($this, $this->updates, SupportFlow::reply($this->updates->command($command), 601));
+    }
+    $this->travel(2)->seconds();
+    SupportFlow::run($this, $this->updates, SupportFlow::reply($this->updates->command('/block'), 601));
+    $this->travel(2)->seconds();
+    SupportFlow::run($this, $this->updates, $this->updates->command('/unblock', 't_'.$thread->id));
     $this->travel(2)->seconds();
     SupportFlow::run($this, $this->updates, SupportFlow::reply($this->updates->command('/close'), 601));
     expect(ActionLogEntry::query()->count())->toBe(3);
+
     $this->updates->fromUser(703);
     SupportFlow::run($this, $this->updates, $this->updates->text());
     expect(SupportThread::query()->where('user_id', $user->id)->sole()->status->value)->toBe('open');

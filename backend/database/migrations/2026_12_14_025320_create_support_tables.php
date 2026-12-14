@@ -2,8 +2,14 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Support bot tables (WP-59): threads, per-operator relay pointers and staff reachability. On PostgreSQL, CHECK
+ * constraints enforce the `status` and `chat_state` enum domains and require `blocked_at` whenever `status = 'blocked'`
+ * (Y12).
+ */
 return new class extends Migration
 {
     public function up(): void
@@ -44,6 +50,13 @@ return new class extends Migration
             $table->timestampTz('last_seen_at')->nullable();
             $table->timestampsTz();
         });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("ALTER TABLE support_threads ADD CONSTRAINT support_threads_status_check CHECK (status IN ('open', 'closed', 'blocked'))");
+            DB::statement("ALTER TABLE support_threads ADD CONSTRAINT support_threads_chat_state_check CHECK (chat_state IS NULL OR chat_state IN ('unknown', 'active', 'blocked'))");
+            DB::statement("ALTER TABLE support_threads ADD CONSTRAINT support_threads_blocked_at_check CHECK (status <> 'blocked' OR blocked_at IS NOT NULL)");
+            DB::statement("ALTER TABLE support_operators ADD CONSTRAINT support_operators_chat_state_check CHECK (chat_state IN ('unknown', 'active', 'blocked'))");
+        }
     }
 
     public function down(): void

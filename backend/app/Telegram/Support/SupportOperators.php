@@ -6,6 +6,9 @@ use App\Enums\Support\ChatState;
 use App\Models\SupportOperator;
 use Illuminate\Support\Facades\Config;
 
+/**
+ * Configured support operator list and reachability state persisted in `support_operators`.
+ */
 final class SupportOperators
 {
     /** @return list<int> */

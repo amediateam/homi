@@ -455,6 +455,28 @@ it('stores every allow-listed support command and enforces the start argument li
     'who' => ['/who', 'ignored extra', 'who', null],
 ]);
 
+it('stores an unblock thread argument only for a configured operator in a private chat', function (): void {
+    config(['telegram.support.operator_ids' => [601]]);
+
+    $nonOperator = $this->updates->fromUser(UpdateFactory::FIRST_USER_ID)->command('/unblock', 't_5');
+    $this->updates->postSupport($nonOperator)->assertOk();
+    $nonOperatorRow = TelegramUpdate::query()->where('update_id', $nonOperator['update_id'])->sole();
+
+    $operatorPrivate = $this->updates->fromUser(601)->command('/unblock', 't_5');
+    $this->updates->postSupport($operatorPrivate)->assertOk();
+    $operatorPrivateRow = TelegramUpdate::query()->where('update_id', $operatorPrivate['update_id'])->sole();
+
+    $operatorGroup = (new UpdateFactory(550_000_001))->fromUser(601)->inGroup()->command('/unblock', 't_5');
+    $this->updates->postSupport($operatorGroup)->assertOk();
+    $operatorGroupRow = TelegramUpdate::query()->where('update_id', $operatorGroup['update_id'])->sole();
+
+    expect($nonOperatorRow->payload['message']['command'] ?? null)->toBe('unblock')
+        ->and($nonOperatorRow->payload['message'])->not->toHaveKey('argument')
+        ->and($operatorPrivateRow->payload['message'])->toMatchArray(['command' => 'unblock', 'argument' => 't_5'])
+        ->and($operatorGroupRow->payload['message']['command'] ?? null)->toBe('unblock')
+        ->and($operatorGroupRow->payload['message'])->not->toHaveKey('argument');
+});
+
 it('resolves the processor for each bot id and returns null for unknown ids', function (): void {
     $resolver = app(UpdateProcessorResolver::class);
 
