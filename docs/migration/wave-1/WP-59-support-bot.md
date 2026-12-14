@@ -448,4 +448,49 @@ Pest, `FakeBotApi`, `UpdateFactory`; feature tests (they need the application).
 
 ## Handoff
 
-Empty.
+### Part A (Codex build, finished by Gemini)
+
+**Files changed (Codex commit `b1647bd5` + Gemini completion/fixes):**
+- `backend/config/telegram.php` (Codex added `telegram.support.*`; Gemini hardened `operator_ids` parsing to match `admin_user_ids` — string-only, rejects `+`/leading-zero/booleans, deduplicates)
+- `backend/routes/hooks.php`, `backend/routes/console.php` (Codex)
+- `backend/app/Casts/EncryptedJsonPayload.php` (Codex added unused support envelope methods; Gemini removed dead code, restoring WP-50 implementation)
+- `backend/app/Telegram/Client/TelegramBotIdentity.php` (Codex; Gemini added URL port/non-ASCII/backslash checks, constant-time `hash_equals` secret overlap check, and safe `operator_ids` array check)
+- `backend/app/Telegram/Client/{TelegramBot,TelegramClient,TelegramException}.php` (Codex)
+- `backend/app/Http/Middleware/{VerifyTelegramSecretToken,LimitTelegramBody,RecordWebhookMetrics}.php` (Codex)
+- `backend/app/Http/Controllers/Webhooks/TelegramWebhookController.php` (Codex)
+- `backend/app/Providers/AppServiceProvider.php` (Codex; Gemini replaced `Limit::none()` on inactive support with isolated `support|<bot_id>|<ip>` bucket so inactive support stays flood-throttled)
+- `backend/app/Providers/TelescopeServiceProvider.php` (Codex; Gemini widened `containsSupportData()` to match word-bounded `telegram_chat_id` / `operator_chat_id` in plain text as well as JSON keys)
+- `backend/app/Telegram/Updates/{UpdateLedger,UpdateProcessorResolver}.php`, `backend/app/Telegram/Support/SupportUpdateProcessor.php` (Codex)
+- `backend/app/Telegram/Updates/UpdateRedactor.php` (Codex; Gemini fixed `supportMetadata()` so raw content keys take precedence over any caller-supplied `kind` key and required positive message/reply ids)
+- `backend/app/Jobs/Telegram/ProcessTelegramUpdateJob.php` (Codex; Gemini trimmed secrets in `describe()` before scrubbing)
+- `backend/app/Services/Delivery/TelegramPacer.php`, `backend/app/Services/Telegram/Metrics/MetricLabels.php` (Codex)
+- `backend/app/Console/Commands/Telegram/{HealthCommand,CloseAbandonedUpdates}.php` (Codex), `WebhookCommand.php` (Codex; Gemini enforced `/telegram/support/webhook` path on `set --bot=support`)
+- `backend/tests/Support/Telegram/{FakeBotApi,UpdateFactory}.php` (Codex; Gemini trimmed support token in `FakeBotApi::identityFor()` and extracted `UpdateFactory::SUPPORT_SECRET`)
+- `backend/tests/Feature/Support/{SupportWebhookTest,SupportBotOperationsTest}.php` (Codex; Gemini added missing S1–S12 edge-case tests)
+
+**Build steps 1–9 & S1–S12 status:**
+- **S1 / Scope:** Done (Codex + Gemini) — support stays disabled by default, no migration, no frontend/OpenAPI/dependency changes, main bot unchanged.
+- **Step 1 / S13 (part A) & S8 (operator cap):** Done (Codex, refined by Gemini — `operator_ids` parser, URL port/ASCII validation, constant-time secret comparison, verified no secret in boot errors).
+- **Step 2 / S2 (route, middleware, rotation window):** Done (Codex, refined by Gemini — isolated rate-limiter key even when inactive; verified both-direction secret and rotation-window isolation).
+- **Step 3 / S3, S4, S5 (ledger, job, resolver, placeholder, `unknown_bot`):** Done (Codex, refined by Gemini — removed dead code in `EncryptedJsonPayload`, fixed `kind` detection precedence in `UpdateRedactor::supportMetadata()`, trimmed secrets in `ProcessTelegramUpdateJob::describe()`).
+- **Step 4 / S6 (client selector, `copyMessage`, `chat not found`):** Done (Codex, verified by Gemini).
+- **Step 5 / S7 (pacer per bot, no `DeliveryPause`, no inbound limits):** Done (Codex, verified by Gemini).
+- **Step 6 / S9 (`support_*` metric series, main series unchanged):** Done (Codex, verified by Gemini).
+- **Step 7 / S10 (`--bot` on webhook/health, scheduler, per-bot stuck/close-abandoned):** Done (Codex, refined by Gemini — support path guard in `WebhookCommand::setWebhook()`).
+- **Step 8 / S11 (Telescope filters and scrubbers):** Done (Codex, refined by Gemini — word-bounded `telegram_chat_id`/`operator_chat_id` matching across all entry types).
+- **Step 9 / S12 (`FakeBotApi`, `UpdateFactory::postSupport`):** Done (Codex, refined by Gemini).
+
+**Departures and reasons:**
+- `TelegramException::fromAnswer()` maps `400 chat not found` to `ChatUnreachable` for `bot === 'support'` (all methods) and `method === 'copyMessage'` only, keeping `BadRequest` for main's other methods so existing WP-50 tests (`TelegramExceptionMappingTest`, `TelegramClientTest`) stay green unchanged.
+- `ProcessTelegramUpdateJob` carries an optional `$acceptedBot` selector (default `null`) alongside `$botId` so existing WP-50 test `WebhookLedgerTest` ("keeps the same update_id of two bots apart and processes both", which rotates `telegram.bot.token` before running queued main jobs) stays green unchanged while still preventing any reassigned bot id from crossing between main and support.
+- `UpdateRedactor::beforeSupportStore()` strictly implements S5's message allow-list (`chat.id`, `message_id`, `reply_to_message.message_id`, `kind`, and allow-listed `command`/`l_<id>` `argument`). Part B will need to decide whether to extend `beforeSupportStore()` with closed non-PII enums (`my_chat_member.new_chat_member.status`, `chat.type`, `from.language_code` tag) for `SupportUpdateProcessor`.
+
+**Checks (from `backend/`):**
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test tests/Feature/Support --compact`
+  → `{"tool":"pest","result":"passed","tests":54,"passed":54,"assertions":417,"duration_ms":1076}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test --compact`
+  → `{"tool":"pest","result":"failed","tests":9766,"passed":9606,"assertions":106624,"duration_ms":166336,"errors":4,"skipped":156}` (0 failures; 156 `Pgsql` tests skipped on SQLite; all 4 errors are pre-existing tests hardcoding `backend/storage/framework/testing` — 3 in `PrivateMediaAccessTest`, 1 in `StickerRegistryTest` — which is read-only in this sandbox; lead to re-run full suite + `make test-pgsql` outside sandbox).
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views vendor/bin/phpstan analyse --memory-limit=2G -c <scratch/phpstan-single.neon>` (single-process `maximumNumberOfProcesses: 0`, because default parallel mode opens loopback TCP blocked by sandbox)
+  → `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test`
+  → `{"tool":"pint","result":"passed"}`

@@ -136,18 +136,23 @@ final readonly class UpdateRedactor
         $metadata = is_int($chatId) ? ['chat' => ['id' => $chatId]] : [];
 
         if ($type === 'message') {
-            if (is_int($source['message_id'] ?? null)) {
-                $metadata['message_id'] = $source['message_id'];
+            $messageId = $source['message_id'] ?? null;
+
+            if (is_int($messageId) && $messageId > 0) {
+                $metadata['message_id'] = $messageId;
             }
 
             $replyId = $source['reply_to_message']['message_id'] ?? null;
 
-            if (is_int($replyId)) {
+            if (is_int($replyId) && $replyId > 0) {
                 $metadata['reply_to_message'] = ['message_id' => $replyId];
             }
 
+            $detected = $this->kindOf($source);
             $kind = $source['kind'] ?? null;
-            $metadata['kind'] = in_array($kind, self::KINDS, true) ? $kind : $this->kindOf($source);
+            $metadata['kind'] = $detected !== 'other'
+                ? $detected
+                : (is_string($kind) && in_array($kind, self::KINDS, true) ? $kind : 'other');
         }
 
         $out[$type] = $metadata;

@@ -138,6 +138,12 @@ class WebhookCommand extends Command
             return self::FAILURE;
         }
 
+        if ($identity->isSupport() && ($parts['path'] ?? '') !== TelegramBotIdentity::SUPPORT_PATH) {
+            $this->error("The webhook URL ({$urlKey}) must use the path ".TelegramBotIdentity::SUPPORT_PATH.'.');
+
+            return self::FAILURE;
+        }
+
         if (str_ends_with($host, '.loc')) {
             $this->warn('Telegram cannot reach a .loc host: the call is sent, and `telegram:webhook info` will show its delivery error.');
         }

@@ -149,11 +149,15 @@ final class TelegramBotIdentity
         }
 
         $main = self::for();
-        $url = parse_url(trim(Config::string($support->webhookKey('url'))));
-        $host = Config::string('telegram.webhook.host');
+        $rawUrl = trim(Config::string($support->webhookKey('url')));
+        $url = preg_match('/[^\x21-\x7e]/', $rawUrl) !== 0 || str_contains($rawUrl, '\\') ? false : parse_url($rawUrl);
+        $host = Config::get('telegram.webhook.host');
+        $mainUrl = Config::get('telegram.webhook.url');
+        $mainPort = is_string($mainUrl) ? parse_url(trim($mainUrl), PHP_URL_PORT) : null;
 
-        if (! is_array($url) || $host === 'hook.invalid' || strtolower($url['host'] ?? '') !== $host
+        if (! is_array($url) || ! is_string($host) || $host === '' || $host === 'hook.invalid' || strtolower($url['host'] ?? '') !== $host
             || strtolower($url['scheme'] ?? '') !== 'https' || ($url['path'] ?? '') !== self::SUPPORT_PATH
+            || ($url['port'] ?? null) !== $mainPort
             || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment'])) {
             throw new LogicException('TELEGRAM_SUPPORT_WEBHOOK_URL must be an HTTPS URL on the hook host at '.self::SUPPORT_PATH.'.');
         }
@@ -162,7 +166,7 @@ final class TelegramBotIdentity
             throw new LogicException('TELEGRAM_SUPPORT_WEBHOOK_SECRET must be 32 to 256 characters of A-Z a-z 0-9 _ -.');
         }
 
-        if (array_intersect($main->webhookSecrets(), $support->webhookSecrets()) !== []) {
+        if (self::sharesSecret($main->webhookSecrets(), $support->webhookSecrets())) {
             throw new LogicException('The main and support bots must have different webhook secrets, including previous secrets.');
         }
 
@@ -174,9 +178,28 @@ final class TelegramBotIdentity
             throw new LogicException('The main and support bots must have different bot ids.');
         }
 
-        if (count(Config::array('telegram.support.operator_ids', [])) > 10) {
+        $operators = Config::get('telegram.support.operator_ids', []);
+
+        if (! is_array($operators) || count($operators) > 10) {
             throw new LogicException('TELEGRAM_SUPPORT_OPERATOR_IDS can contain at most 10 ids.');
         }
+    }
+
+    /**
+     * @param  list<string>  $left
+     * @param  list<string>  $right
+     */
+    private static function sharesSecret(#[\SensitiveParameter] array $left, #[\SensitiveParameter] array $right): bool
+    {
+        foreach ($left as $a) {
+            foreach ($right as $b) {
+                if (hash_equals($a, $b)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */

@@ -23,8 +23,6 @@ final class EncryptedJsonPayload implements CastsAttributes
 {
     private const string CIPHER = 'aes-256-cbc';
 
-    private const string SUPPORT_ENVELOPE = 'support_update_v1';
-
     /**
      * The ciphertext of an update.
      *
@@ -39,31 +37,6 @@ final class EncryptedJsonPayload implements CastsAttributes
     }
 
     /**
-     * Keeps provenance outside the support payload, so a duplicate can queue the original bot even after an id changes hands.
-     *
-     * @param  array<array-key, mixed>  $payload
-     */
-    public static function sealSupport(#[\SensitiveParameter] array $payload): string
-    {
-        return self::seal([self::SUPPORT_ENVELOPE => $payload]);
-    }
-
-    public static function wasAcceptedAsSupport(string $sealed): bool
-    {
-        return self::supportPayload(self::decrypt($sealed)) !== null;
-    }
-
-    /** @param  array<array-key, mixed>  $record
-     * @return array<array-key, mixed>|null
-     */
-    private static function supportPayload(#[\SensitiveParameter] array $record): ?array
-    {
-        $payload = $record[self::SUPPORT_ENVELOPE] ?? null;
-
-        return count($record) === 1 && is_array($payload) ? $payload : null;
-    }
-
-    /**
      * The update of a ciphertext.
      *
      * @return array<array-key, mixed>
@@ -71,14 +44,6 @@ final class EncryptedJsonPayload implements CastsAttributes
      * @throws RuntimeException when the ledger key is not configured, or the value is not a payload sealed with it
      */
     public static function open(string $sealed): array
-    {
-        $record = self::decrypt($sealed);
-
-        return self::supportPayload($record) ?? $record;
-    }
-
-    /** @return array<array-key, mixed> */
-    private static function decrypt(string $sealed): array
     {
         $payload = json_decode(self::encrypter()->decryptString($sealed), true, 512, JSON_THROW_ON_ERROR);
 

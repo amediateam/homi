@@ -389,11 +389,12 @@ final class FakeBotApi
     {
         $path = parse_url($request->url(), PHP_URL_PATH);
         $support = TelegramBotIdentity::for('support');
-        $token = Config::get($support->tokenKey());
+        $raw = Config::get($support->tokenKey());
+        $token = is_string($raw) ? trim($raw) : '';
 
-        if (is_string($path) && is_string($token) && $token !== ''
+        if (is_string($path) && $token !== ''
             && preg_match('~^/(?:file/)?bot([^/]+)/~', $path, $parts) === 1
-            && rawurldecode($parts[1]) === trim($token)) {
+            && rawurldecode($parts[1]) === $token) {
             return $support;
         }
 

@@ -285,12 +285,12 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|telegram_chat_id|operator_chat_id|chat_id|bot_listing_messages|bot_digest_snapshots|broadcasts|broadcast_recipients|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
     }
 
-    /** Drops entries that contain support credentials or structured support chat ids. */
+    /** Drops entries that contain support credentials or support chat id column names. */
     private static function containsSupportData(IncomingEntry $entry): bool
     {
         $content = json_encode($entry->content, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_SLASHES) ?: '';
 
-        if (preg_match('/"(?:telegram_chat_id|operator_chat_id)"\s*:/i', $content) === 1) {
+        if (preg_match('/(?<![A-Za-z0-9_])(?:telegram_chat_id|operator_chat_id)(?![A-Za-z0-9_])/i', $content) === 1) {
             return true;
         }
 

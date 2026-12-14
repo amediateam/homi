@@ -204,8 +204,9 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         foreach ([...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS, 'telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous', 'telegram.updates.encryption_key', 'telegram.phone_hmac_pepper'] as $key) {
             $secret = Config::get($key);
 
-            if (is_string($secret) && $secret !== '') {
-                $message = str_ireplace([$secret, rawurlencode($secret), rawurlencode(rawurlencode($secret))], '***', $message);
+            if (is_string($secret) && trim($secret) !== '') {
+                $trimmed = trim($secret);
+                $message = str_ireplace([$trimmed, rawurlencode($trimmed), rawurlencode(rawurlencode($trimmed))], '***', $message);
             }
         }
 

@@ -20,6 +20,9 @@ final class UpdateFactory
     /** The `TELEGRAM_WEBHOOK_SECRET` of `phpunit.xml`. */
     public const string SECRET = 'test-webhook-secret-0123456789-ABCDEFGHIJ';
 
+    /** The synthetic support secret for support webhook tests. */
+    public const string SUPPORT_SECRET = 'support-webhook-synthetic-secret-123456';
+
     /** The host of the `TELEGRAM_WEBHOOK_URL` of `phpunit.xml`. */
     public const string HOST = 'hook.homi.test';
 
@@ -271,7 +274,7 @@ final class UpdateFactory
      * @param  array<array-key, mixed>|string  $update
      * @param  array<string, string>  $headers
      */
-    public function postSupport(array|string $update, ?string $secret = 'support-webhook-synthetic-secret-123456', string $host = self::HOST, array $headers = []): TestResponse
+    public function postSupport(array|string $update, ?string $secret = self::SUPPORT_SECRET, string $host = self::HOST, array $headers = []): TestResponse
     {
         return $this->postTo(TelegramBotIdentity::SUPPORT_PATH, $update, $secret, $host, $headers);
     }

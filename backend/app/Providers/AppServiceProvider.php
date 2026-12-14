@@ -33,7 +33,6 @@ use App\Telegram\Updates\UpdateRedactor;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -247,15 +246,12 @@ class AppServiceProvider extends ServiceProvider
         // Telegram delivers from a handful of IPs; the limit only guards against floods. Keyed by bot and address
         // (WP-50, SEC-031), so a second bot of the same address has its own bucket; the bot id is the public part of
         // the token, read at each request.
-        RateLimiter::for('telegram-webhook', function (Request $request): Limit|Unlimited {
+        RateLimiter::for('telegram-webhook', function (Request $request): Limit {
             $bot = TelegramBotIdentity::forRequest($request);
-
-            if ($bot->isSupport() && ! $bot->isConfigured()) {
-                return Limit::none();
-            }
+            $prefix = $bot->isSupport() ? 'support|' : '';
 
             return Limit::perMinute(Config::integer($bot->webhookKey('rate_limit'), 3000))
-                ->by($bot->id().'|'.$request->ip());
+                ->by($prefix.$bot->id().'|'.$request->ip());
         });
     }
 

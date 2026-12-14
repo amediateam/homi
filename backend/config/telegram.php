@@ -24,11 +24,6 @@ $globalSendRate = is_string($globalSendRate) && preg_match('/^[+-]?\d+$/D', trim
     ? max(1, min(28, (int) $globalSendRate))
     : 25;
 
-$operatorIds = array_map(
-    fn (string $id): int|false => filter_var(trim($id), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]),
-    explode(',', (string) env('TELEGRAM_SUPPORT_OPERATOR_IDS', '')),
-);
-
 return [
     'profile_sync_allowed' => env('TELEGRAM_PROFILE_SYNC_ALLOWED', false) === true,
 
@@ -55,7 +50,17 @@ return [
         'webhook_secret' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET'),
         'webhook_secret_previous' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET_PREVIOUS'),
         'secret_rotated_at' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET_ROTATED_AT'),
-        'operator_ids' => array_values(array_filter($operatorIds, is_int(...))),
+        'operator_ids' => (static function (mixed $raw): array {
+            $ids = [];
+
+            foreach (explode(',', is_string($raw) ? $raw : '') as $part) {
+                if (preg_match('/^\s*([1-9]\d{0,18})\s*$/D', $part, $match) === 1 && filter_var($match[1], FILTER_VALIDATE_INT) !== false) {
+                    $ids[] = (int) $match[1];
+                }
+            }
+
+            return array_values(array_unique($ids));
+        })(env('TELEGRAM_SUPPORT_OPERATOR_IDS')),
     ],
 
     'webhook' => [
