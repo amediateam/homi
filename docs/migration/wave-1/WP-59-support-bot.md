@@ -1095,13 +1095,13 @@ Have each operator press Start. Verify `telegram:support status` and smoke-test 
   - The loop's thread check after a caught failure had survived a mutation.
   - Without that check, an erased person was sent the "unavailable" notice.
 
-**Checks on the branch** (main with #234 merged, plus the gate fix and R1–R6):
+**Checks on the branch** (main with #234 merged, plus the gate fix and R1–R6; code as at `32fc5107`, the later commits change docs only):
 - full suite: 10 195 tests (10 033 passed, 162 skipped, 0 failed);
 - Pgsql: 130/130 when run alone;
 - `tests/Feature/Support` and `tests/Feature/Privacy` on PostgreSQL: 300/300;
 - phpstan 0, Pint, `npm run check`.
 
-**Mutations: 24 of 24 caught by the lead.**
+**Mutations: 27 of 27 caught by the lead, all re-run on the final code.**
 
 | Decision | Mutation | Catching test |
 | --- | --- | --- |
@@ -1129,13 +1129,17 @@ Have each operator press Start. Verify `telegram:support status` and smoke-test 
 | R2 | 429 on `leaveChat` feeds the breaker | both `leaveChat` failure tests |
 | R3 | no `support.header_refused` line | the rejected-header datasets |
 | R5 | staff line written after a reply that throws | the throwing-reply staff test |
+| R1 | an extra field in the `support.thread_erased` context | the erasure tests |
+| R3 | `chat_id` added to the `support.header_refused` context | the rejected-header datasets |
+| R3 | the refusal logged under another name | the rejected-header datasets |
 
 Codex's Y9 mutation was caught in its own run; the lead did not repeat it.
 
 **Main bot:**
 - `TelegramPacer::reserve()` gained `$claim` and `$feedBreaker`; `recordFloodWait()` is new and only support calls it.
 - With the defaults (`null`, `true`), the main bot's admission, breaker and probe handling is unchanged.
-- Every test under `tests/Feature/{Bot,Telegram,Delivery,Owner}` passes unchanged.
+- Every test under `tests/Feature/{Bot,Telegram,Delivery,Owner}` passes. The only change there is the authorised one
+  from the build: BOT-035 leaves the exception list of `BotCoverageTest`.
 
 **For the production track:**
 - One additive migration: `support_threads`, `support_relays` and `support_operators`, with PostgreSQL CHECK
