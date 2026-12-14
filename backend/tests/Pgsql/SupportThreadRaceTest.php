@@ -28,19 +28,26 @@ it('opens one thread when ten first support messages race', function (): void {
     }
 
     $start = microtime(true) + 2.0;
-    concurrently(array_map(static fn (int $id): Closure => static function () use ($id, $start): int {
-        SupportFlow::configure([]);
-        config(['cache.default' => 'array']);
-        FakeBotApi::install();
-        $row = TelegramUpdate::query()->findOrFail($id);
-        if (microtime(true) < $start) {
-            time_sleep_until($start);
-        }
+    $tasks = [];
 
-        app(SupportUpdateProcessor::class)->process($row->payload, $row);
+    /** Each task is its own statement: a serialized closure is read back from its source line, so a task built inside an arrow function on the same line would carry that arrow function instead. */
+    foreach ($ids as $id) {
+        $tasks[] = static function () use ($id, $start): int {
+            SupportFlow::configure([]);
+            config(['cache.default' => 'array']);
+            FakeBotApi::install();
+            $row = TelegramUpdate::query()->findOrFail($id);
+            if (microtime(true) < $start) {
+                time_sleep_until($start);
+            }
 
-        return SupportThread::query()->sole()->id;
-    }, $ids));
+            app(SupportUpdateProcessor::class)->process($row->payload, $row);
+
+            return SupportThread::query()->sole()->id;
+        };
+    }
+
+    concurrently($tasks);
 
     expect(SupportThread::query()->count())->toBe(1);
 });
