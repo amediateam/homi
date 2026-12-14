@@ -1,8 +1,8 @@
 <?php
 
+use App\Exceptions\Sources\LegacyContractError;
 use App\Services\Sources\Legacy\Translators\LandingPinsTranslator;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -36,8 +36,7 @@ it('maps rent pins and keeps nullable floor fields and districts', function (): 
         ->and($first->link)->toBe('https://t.me/homi_fixture_bot?startapp=l_920001-web')
         ->and($first->photoUrl)->toBe('https://media.example/ls/fixture-rent_1.webp')
         ->and($fourth->photoUrl)->toBeNull()
-        ->and($rent->pins[4]->tone)->toBeNull()
-        ->and(json_encode($rent))->not->toContain('dots', 'LegacyLandingFixtureBot');
+        ->and($rent->pins[4]->tone)->toBeNull();
 });
 
 it('keeps district medians and omits point medians', function (): void {
@@ -60,17 +59,67 @@ it('omits sale bargains, sale medians and photos without a media prefix', functi
         ->and($pins->pins[5]->tone)->toBe('no_repair');
 });
 
-it('drops phone-like text in points and fallback district names with one safe warning', function (): void {
-    Log::shouldReceive('warning')->once()->with('landing.phone_in_item', ['file' => 'pins-rent.json', 'item' => 0]);
+it('drops phone-like text in points and fallback district names', function (): void {
     $pins = LandingPinsTranslator::translate(landingPinFixture('pins-rent.phone'), 'rent', $this->generatedAt);
 
     expect(array_column($pins->pins, 'number'))->toBe([920003]);
 });
 
-it('checks the legacy district name only when it is kept', function (): void {
+it('checks a fallback name even if the current locale can replace it', function (): void {
     $fixture = landingPinFixture('pins-rent.phone');
     $pins = LandingPinsTranslator::translate($fixture, 'rent', $this->generatedAt, ['fixture_unknown' => 'Localized']);
 
-    expect(array_column($pins->pins, 'number'))->toBe([920002, 920003])
-        ->and($pins->pins[0]->district->name)->toBe('Localized');
+    expect(array_column($pins->pins, 'number'))->toBe([920003]);
 });
+
+it('caps pins and medians after dropping ignored entries', function (string $key, int $cap): void {
+    $fixture = $key === 'pins' ? landingPinFixture('pins-rent') : landingPinFixture('pins-rent.point_medians');
+    $valid = $fixture[$key][0];
+    $ignored = $key === 'pins' ? array_replace($valid, ['x' => 101]) : array_replace($valid, ['district_code' => 'pt:fixture']);
+    $fixture[$key] = [...array_fill(0, $cap, $valid), $ignored];
+
+    expect(LandingPinsTranslator::translate($fixture, 'rent', $this->generatedAt)->{$key})->toHaveCount($cap);
+
+    $fixture[$key][] = $valid;
+    expect(fn () => LandingPinsTranslator::translate($fixture, 'rent', $this->generatedAt))
+        ->toThrow(LegacyContractError::class);
+})->with([['pins', 2000], ['medians', 500]]);
+
+it('retains realistic multilingual points and fallback names', function (string $address): void {
+    $pin = landingPinFixture('pins-rent')['pins'][0];
+    $pin['point'] = " \t\u{202A}{$address}\u{202E}\n ";
+    $pin['district'] = " \u{0001}\u{2066}{$address}\u{2069} ";
+    $fixture = ['pins' => [$pin], 'bargains_week' => null, 'medians' => []];
+
+    $translated = LandingPinsTranslator::translate($fixture, 'rent', $this->generatedAt)->pins;
+
+    expect($translated)->toHaveCount(1)
+        ->and($translated[0]->point)->toBe($address)
+        ->and($translated[0]->district->name)->toBe($address);
+})->with(['ул. Навои, 12', 'Chilonzor 9-kvartal', 'Юнусобод 4-мавзе', 'м. Буюк Ипак Йули', "Mirzo Ulug'bek tumani", 'ТЦ Самарканд Дарвоза']);
+
+it('applies the point and district limits after cleaning and replaces an empty point with null', function (): void {
+    $pin = landingPinFixture('pins-rent')['pins'][0];
+    $fixture = ['pins' => [
+        array_replace($pin, ['id' => 1, 'point' => "\u{202A}".str_repeat('ў', 120)."\n", 'district' => str_repeat('ў', 64)." \u{2069}"]),
+        array_replace($pin, ['id' => 2, 'point' => str_repeat('ў', 121)]),
+        array_replace($pin, ['id' => 3, 'district' => str_repeat('ў', 65)]),
+        array_replace($pin, ['id' => 4, 'point' => " \t\u{2066}\u{202B} "]),
+    ], 'bargains_week' => null, 'medians' => []];
+
+    $pins = LandingPinsTranslator::translate($fixture, 'rent', $this->generatedAt)->pins;
+
+    expect(array_column($pins, 'number'))->toBe([1, 4])
+        ->and($pins[0]->point)->toBe(str_repeat('ў', 120))
+        ->and($pins[0]->district->name)->toBe(str_repeat('ў', 64))
+        ->and($pins[1]->point)->toBeNull();
+});
+
+it('drops a pin whose y coordinate is outside the map', function (float $y): void {
+    $fixture = landingPinFixture('pins-rent');
+    $fixture['pins'][0]['y'] = $y;
+
+    expect(array_column(LandingPinsTranslator::translate($fixture, 'rent', $this->generatedAt)->pins, 'number'))
+        ->not->toContain(920001)
+        ->toContain(920002);
+})->with(['above the map' => [100.1], 'below zero' => [-0.1]]);

@@ -58,6 +58,7 @@ class SourceServiceProvider extends ServiceProvider
         $config = $this->app->make(SourceConfig::class);
         $this->refuseNativeStubsOutsideDevelopment($config);
         $this->refuseLegacyFixturesInProduction();
+        $this->requireHttpsLandingOrigin();
 
         foreach ($config->features() as $feature) {
             Feature::define($feature, []);
@@ -87,6 +88,20 @@ class SourceServiceProvider extends ServiceProvider
     {
         if (Config::boolean('legacy.fake') && $this->app->environment('production')) {
             throw new LogicException('LEGACY_FAKE is not allowed in the production environment.');
+        }
+    }
+
+    /** Staging and production fetch the public landing files over HTTPS. */
+    private function requireHttpsLandingOrigin(): void
+    {
+        if (! $this->app->environment(['staging', 'production'])) {
+            return;
+        }
+
+        $origin = parse_url(Config::string('legacy.landing.base_url'));
+
+        if (strcasecmp($origin['scheme'] ?? '', 'https') !== 0 || ! isset($origin['host'])) {
+            throw new LogicException('LEGACY_LANDING_URL must use HTTPS in staging and production.');
         }
     }
 }

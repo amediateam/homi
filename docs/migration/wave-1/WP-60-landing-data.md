@@ -333,15 +333,33 @@ Request to the production track, on the media host of each environment:
 
 ```nginx
 # LEGACY_LANDING_MEDIA_PUBLIC_URL = https://<media host>/ls; only /ls/<id>.webp is served (F12).
-location ~ "^/ls/([A-Za-z0-9_-]{1,64})\.webp$" {
-    proxy_pass https://<legacy landing host>/img/snap/$1.webp;
+location ~ "^/ls/(?<landing_photo_id>[A-Za-z0-9_-]{1,64})\.webp$" {
+    resolver <environment DNS resolver>;
+    proxy_pass https://<legacy landing host>/img/snap/$landing_photo_id.webp;
     proxy_set_header Host <legacy landing host>;
     proxy_ssl_server_name on;
     proxy_set_header Cookie ""; proxy_set_header Referer "";
-    proxy_hide_header Set-Cookie; proxy_ignore_headers Set-Cookie;
-    proxy_hide_header Content-Type; default_type image/webp;
+    proxy_hide_header Set-Cookie; proxy_ignore_headers Set-Cookie X-Accel-Redirect;
+    proxy_hide_header Content-Type;
+    add_header Content-Type image/webp;
     proxy_intercept_errors on;
-    error_page 301 302 303 307 308 400 401 403 404 500 502 503 504 =404 /ls-not-found;
+    error_page
+        300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319
+        320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339
+        340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359
+        360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379
+        380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399
+        400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419
+        420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439
+        440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459
+        460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479
+        480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499
+        500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519
+        520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539
+        540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559
+        560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579
+        580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599
+        =404 /ls-not-found;
     proxy_cache <a cache zone>; proxy_cache_key $uri;
     proxy_cache_valid 200 24h; proxy_cache_valid 404 5m;
     add_header X-Robots-Tag "noindex" always;
@@ -350,7 +368,7 @@ location ~ "^/ls/([A-Za-z0-9_-]{1,64})\.webp$" {
     limit_except GET HEAD { deny all; }
 }
 location = /ls-not-found { internal; return 404; }
-location ^~ /ls/ { return 404; }
+location /ls/ { return 404; }
 ```
 
 A photo that legacy removes disappears from HOMI within a day; a pin that is filtered out as withdrawn is no longer
@@ -754,3 +772,121 @@ the sandbox-denied `backend/storage`. The in-process PHPStan run used the reposi
 - `make ci-frontend`, `composer openapi:export`, `pnpm types:generate` — not run. The lead owns regeneration and the frontend gate.
 - PostgreSQL, Redis and live-origin checks — not run. Those services are outside the sandbox.
 - `vendor/bin/pint --dirty --format agent` — not run because it uses git. Explicit-file Pint ran after the PHP edits.
+
+### Fix round (Codex)
+
+Paths are relative to `backend/` unless otherwise indicated.
+
+| Decision | Status | Implementation and test |
+| --- | --- | --- |
+| F1 | done | `app/Services/Sources/Legacy/LegacyLandingFiles.php:176`, `app/Services/Sources/Legacy/Translators/LandingTranslation.php:51`. `LegacyLandingFilesTest` rejects an oversized stream; the translator cap datasets cover pins, latest, both showcase deals and medians. Tests failed before the caps and passed afterward. |
+| F2 | done | `app/Services/Sources/Legacy/Translators/LandingLiveTranslator.php:177`. `LandingLiveTranslatorTest` checks unusable deals and canonical merging in first occurrence order. The old implementation threw or returned duplicates. The showcase has no name field in either shape. |
+| F3 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:147`, `app/Services/Sources/Legacy/Translators/LandingLiveTranslator.php:68`, `app/Services/Sources/Legacy/Translators/LandingPinsTranslator.php:68`. `LegacyLandingSourceTest` compares raw and projected translations across live, rent, sale and phone fixtures, including localized names, and inspects the cached body. All four cases failed before projection and passed after it. |
+| F4 | done | `app/Services/Parsing/PiiMasker.php:93`, `app/Services/Sources/Legacy/Translators/LandingTranslation.php:81`. The latest contacts, multilingual points and names, limits, empty point, and fetch-only count tests run in the landing translators and source suites. All six sample addresses were retained. The old code failed 11 of the 14 cases. |
+| F5 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:49`. `LegacyLandingSourceTest` stores eight rows, serves six, then backfills the seventh on withdrawal. The pre-fix test lost the slot. |
+| F6 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:280`. `LegacyLandingSourceTest` checks both withdrawn survivor states, a visible alias and one query per answer. The pre-fix test exposed both aliases. `LandingHeadersTest` exercises a direct gone reference on each HTTP endpoint. |
+| F7 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:106`. `RefreshLandingTest` proves the command retries during request cooldown and clears it after recovery. The old command exited 1 on the second invocation. |
+| F8 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:213`. `LegacyLandingSourceTest` now checks the warning on the existing busy-lock path and covers the hourly cadence on a failed fetch. The existing fallback already logs both cases. |
+| F9 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:130` logs contract context. `app/Services/Sources/Legacy/LegacyBreaker.php:106` and `:148` add the prefix. The landing file/source log tests failed without the context. The existing `LegacyBreakerTest` passed unchanged. |
+| F10 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:241` and `tests/Feature/Api/V1/Landing/LandingHeadersTest.php:21` use the literal HTTP date format. PHP 8.6 emitted the deprecation for the constant in a direct CLI probe. The existing non-landing legacy client's Retry-After code and test were kept outside this round. |
+| F11 | done | `app/Providers/SourceServiceProvider.php:95`. `LegacyLandingFilesTest` exercises the provider boot guard in staging and production, including malformed origins and HTTPS acceptance without DNS resolution. All six refusal cases failed before the guard. The existing boot-guard suites passed unchanged. |
+| F12 | done | `../docs/migration/wave-1/WP-60-landing-data.md:336`. Documentation checks verify the regex can win over the fallback, WebP and CSP headers, and exhaustive 3xx–5xx interception. The old prefix failed the regex-selection assertion. |
+| F13 | done | `tests/Unit/Sources/Legacy/LandingPinsTranslatorTest.php:118` adds both `y` bounds. `tests/Unit/Sources/Legacy/LandingLiveTranslatorTest.php:140` adds null district and refresh-lock duration. `tests/Feature/Sources/Legacy/LegacyLandingSourceTest.php:337` adds the Last-Modified 304 and oversize last-good tests. `tests/Feature/Api/V1/Landing/LandingHeadersTest.php:33` uses the legacy driver for the language ETag. The remaining cases are covered in their decision rows. See the mutation results below. |
+| F14 | done | `tests/Feature/Api/V1/Landing/LandingDriversContractTest.php:68` runs the masker over every HTTP response string from the phone and contact fixtures and matches only the exact public URLs and timestamps. `tests/Feature/Sources/Legacy/LegacyLandingSourceTest.php:216` checks the ignored keys in cache. |
+| F15 | done | `app/Services/Sources/Legacy/Translators/LandingPinsTranslator.php:49` preserves legacy owner and price labels with WP-13's nullable types. `LandingPinsTranslatorTest` and `LandingLiveTranslatorTest` verify the supplied labels. Neutral wording and visibility belong to WP-61. |
+
+#### Files changed
+
+- `app/Services/Sources/Legacy/{LegacyLandingFiles,LegacyLandingSource,LegacyBreaker}.php`
+- `app/Services/Sources/Legacy/Translators/{LandingLiveTranslator,LandingPinsTranslator,LandingTranslation}.php`
+- `app/Services/Parsing/PiiMasker.php`, `app/Providers/SourceServiceProvider.php`
+- `tests/Feature/Sources/Legacy/{LegacyLandingFilesTest,LegacyLandingSourceTest,RefreshLandingTest}.php`
+- `tests/Feature/Api/V1/Landing/{LandingDriversContractTest,LandingHeadersTest}.php`
+- `tests/Unit/Sources/Legacy/{LandingLiveTranslatorTest,LandingPinsTranslatorTest}.php`
+- This specification's photo proxy and handoff.
+
+#### Departures and operational details
+
+- All six realistic address strings passed the existing masker rules. The showcase stores code-to-count maps and has
+  no name field to carry through a merge.
+- The cache entry carries a projected marker. When the driver encounters a build-era raw entry, it rewrites it under
+  the refresh lock with its remaining TTL and original validators. A forced refresh clears the request cooldown on
+  recovery. The fetcher requests identity encoding so the declared and streamed byte counts refer to the same body.
+- The existing non-landing legacy client's HTTP-date code and tests are outside this fix round. The landing
+  contract checks run against the checked-in schema. The package handoff serves as the delegated session record.
+- Live-origin, PostgreSQL, Redis and deployed nginx verification remain with the lead and production track.
+
+#### Regression verification
+
+Temporarily removed one behavior at a time and ran its named test via `php artisan test --compact <file> --filter <test>`
+with SQLite, scratch storage and an ephemeral application key. Each source file was restored after its run.
+
+| Decisions | Behaviors removed | Result |
+| --- | --- | --- |
+| F1 | Declared-byte cap, streamed-byte cap, pin cap, median cap, latest cap, showcase cap | 6/6 caught. The byte-cap cases exercised HTTP 200 and 500. |
+| F2 | Accept an unusable deal, add duplicate canonical counts | 2/2 caught. Three unusable cases threw after the fallback was removed. |
+| F3 and F14 | Write the raw body, retain each of `since`, `total`, `owners` or `dots`, and bypass pruning for the HTTP fixture scan | 6/6 caught. Both HTTP fixtures failed with leaked strings. |
+| F4 | Drop contacts in latest, remove controls, enforce each length cap, null an empty point, emit the contact warning | 6/6 caught. |
+| F5–F8 | Slice after withdrawal, hide direct gone rows, hide each survivor state, bypass each cooldown check for the command, warn on a held lock | 7/7 caught. |
+| F9 and F11 | Log contract context, label each breaker transition, enforce HTTPS at boot | 4/4 caught. |
+| F13 | Each `y` bound, retain a null-code latest row, keep the Last-Modified date on 304, vary the legacy ETag, compute lock duration | 6/6 caught. |
+
+```text
+37/37 mutations caught
+```
+
+#### Checks
+
+Commands ran from `backend/` with SQLite, an ephemeral `APP_KEY` and scratch storage. Worktree paths
+in tool output are shown relative to the repository. The PHPStan fallback includes the repository NEON
+and uses a temporary cache directory.
+
+`php artisan test --compact tests/Feature/Api/V1/Landing tests/Feature/Sources tests/Unit/Sources tests/Feature/Contract tests/Unit/Parsing tests/Feature/Parsing` → exit 0
+
+```text
+{"tool":"pest","result":"passed","tests":1564,"passed":1564,"assertions":13303,"duration_ms":17245}
+```
+
+`php artisan test --compact --exclude-group=pgsql` → exit 2
+
+```text
+{"tool":"pest","result":"failed","tests":10188,"passed":10152,"assertions":140575,"duration_ms":146439,"errors":4,"error_details":[{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_serves_a_private_original_through_its_signed_temporary_url_only","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_refuses_a_tampered_or_expired_signature","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_never_writes_private_files_to_the_public_disk","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Telegram\\StickerRegistryTest::__pest_evaluable_it_uploads_a_file_sticker_once__then_sends_its_cached_file__id","file":"backend/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php","line":262,"message":"file_put_contents(): Failed to open stream: Operation not permitted","trace":["backend/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php:262","backend/tests/Feature/Telegram/StickerRegistryTest.php:64"]}],"skipped":32,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 \u2014 The avatar is set in BotFather and checked during the Telegram pass.","BOT-091 \u2014 The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 \u2014 The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 \u2014 The team supplies the content for each service-news broadcast."]}
+```
+
+`vendor/bin/phpstan analyse --memory-limit=2G` → exit 1
+
+```text
+{"tool":"phpstan","raw":["Note: Using configuration file backend/phpstan.neon.","In TcpServer.php line 167:","Failed to listen on \"tcp://127.0.0.1:0\": Operation not permitted (EPERM)","analyse [-c|--configuration CONFIGURATION] [-l|--level LEVEL] [--no-progress] [--debug] [-a|--autoload-file AUTOLOAD-FILE] [--error-format ERROR-FORMAT] [-b|--generate-baseline [GENERATE-BASELINE]] [--allow-empty-baseline] [--memory-limit MEMORY-LIMIT] [--xdebug] [--tmp-file TMP-FILE] [--instead-of INSTEAD-OF] [--fix] [--fix-ignored] [--fix-round] [--fixed-files FIXED-FILES] [--watch] [--pro] [--fail-without-result-cache] [--] [<paths>..]"]}
+```
+
+`vendor/bin/phpstan analyse --memory-limit=2G -c "$WP60_CHECK_DIR/wp60-phpstan.neon" --debug` → exit 0
+
+```text
+{"tool":"phpstan","result":"passed","errors":0}
+```
+
+`vendor/bin/pint --test` → exit 0
+
+```text
+{"tool":"pint","result":"passed"}
+```
+
+The full SQLite suite reported four sandbox storage errors. Three `PrivateMediaAccessTest` cases could not
+create `backend/storage/framework/testing/private-disk`. The file-upload case in `StickerRegistryTest`
+could not write under `backend/storage`.
+
+Photo proxy documentation assertions → exit 0
+
+```text
+F12 documentation assertions passed.
+```
+
+`nginx -t -p "$WP60_NGINX_DIR/" -e stderr -c "$WP60_NGINX_DIR/nginx.conf"` on the scratch configuration → exit 1
+
+```text
+2026/12/14 19:34:26 [alert] 27009#0: sysctlbyname(net.inet.tcp.sendspace) failed (1: Operation not permitted)
+```
+
+- `make ci-backend` — not run. The OpenAPI gate writes the generated contract and uses git.
+- `vendor/bin/pint --dirty --format agent` — not run because dirty-file selection uses git. Explicit-file Pint ran after the edits.
+- PostgreSQL, Redis, live origin and deployed photo proxy checks — not run. They require services or access outside this sandbox.

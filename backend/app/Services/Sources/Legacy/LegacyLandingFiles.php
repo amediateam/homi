@@ -4,20 +4,24 @@ namespace App\Services\Sources\Legacy;
 
 use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceUnavailable;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Config;
 use LogicException;
+use RuntimeException;
 use Throwable;
 
 /**
  * Fetches the three public landing files, using conditional requests and a separate circuit breaker.
  *
- * @phpstan-type LandingFileEntry array{body: string, etag: ?string, last_modified: ?string, fetched_at: int, checked_at: int}
+ * @phpstan-type LandingFileEntry array{body: string, etag: ?string, last_modified: ?string, fetched_at: int, checked_at: int, projected?: true}
  */
 final class LegacyLandingFiles
 {
+    private const int MAX_BODY_BYTES = 2 * 1024 * 1024;
+
     public const string UNCONFIGURED_HOST = 'legacy-landing.invalid';
 
     public const array PATHS = [
@@ -45,11 +49,12 @@ final class LegacyLandingFiles
 
     /**
      * @param  LandingFileEntry|null  $stored
+     * @param  Closure(string): string|null  $project  builds the stored body on a 200
      * @return LandingFileEntry
      *
      * @throws SourceUnavailable|LegacyContractError
      */
-    public function fetch(string $file, #[\SensitiveParameter] ?array $stored = null): array
+    public function fetch(string $file, #[\SensitiveParameter] ?array $stored = null, ?Closure $project = null): array
     {
         $path = self::PATHS[$file] ?? throw new LogicException('Unknown legacy landing file.');
 
@@ -70,7 +75,11 @@ final class LegacyLandingFiles
         $probe = $this->breaker->admit();
 
         try {
-            $response = $this->attempts($path, $headers);
+            [$response, $body] = $this->attempts($path, $headers);
+        } catch (LegacyContractError $error) {
+            $this->breaker->succeeded($probe);
+
+            throw $error;
         } catch (Throwable $error) {
             $probe?->release();
 
@@ -101,45 +110,106 @@ final class LegacyLandingFiles
             throw new SourceUnavailable;
         }
 
-        if (! json_validate($response->body())) {
+        if ($body === null) {
             throw new LegacyContractError(basename($path), 'invalid JSON');
         }
 
-        return [
-            'body' => $response->body(),
+        $entry = [
+            'body' => $project === null ? $body : $project($body),
             'etag' => $response->header('ETag') ?: null,
             'last_modified' => $response->header('Last-Modified') ?: null,
             'fetched_at' => $checkedAt,
             'checked_at' => $checkedAt,
         ];
+
+        return $project === null ? $entry : $entry + ['projected' => true];
     }
 
-    /** @param array<string, string> $headers */
-    private function attempts(string $path, array $headers): ?Response
+    /**
+     * @param  array<string, string>  $headers
+     * @return array{?Response, ?string}
+     */
+    private function attempts(string $path, array $headers): array
     {
         $origin = rtrim(Config::string('legacy.landing.base_url'), '/');
         $http = Config::boolean('legacy.fake') ? $this->fake->factory() : $this->http;
-        $response = null;
+        $timeout = Config::integer('legacy.landing.timeout');
+        $headers['Accept-Encoding'] = 'identity';
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
+            $deadline = hrtime(true) + $timeout * 1_000_000_000;
+
             try {
                 $response = $http->acceptJson()
                     ->withHeaders($headers)
-                    ->timeout(Config::integer('legacy.landing.timeout'))
+                    ->timeout($timeout)
                     ->connectTimeout(Config::integer('legacy.connect_timeout'))
                     ->withoutRedirecting()
+                    ->withOptions(['stream' => true, 'read_timeout' => $timeout, 'decode_content' => false])
                     ->get($origin.$path);
             } catch (ConnectionException) {
-                $response = null;
+                continue;
+            }
+
+            try {
+                $body = self::readBody($response, $path, $deadline);
+            } catch (RuntimeException $error) {
+                if ($error instanceof LegacyContractError) {
+                    throw $error;
+                }
 
                 continue;
             }
 
-            if (! $response->serverError() && ($response->status() !== 200 || json_validate($response->body()))) {
-                break;
+            if (! $response->serverError() && ($response->status() !== 200 || json_validate($body))) {
+                return [$response, $body];
+            }
+
+            if ($attempt === 1) {
+                return [$response, null];
             }
         }
 
-        return $response;
+        return [null, null];
+    }
+
+    private static function readBody(Response $response, string $path, int|float $deadline): string
+    {
+        $stream = $response->toPsrResponse()->getBody();
+
+        try {
+            if ((float) $response->header('Content-Length') > self::MAX_BODY_BYTES) {
+                throw new LegacyContractError(basename($path), 'body exceeds 2 MiB');
+            }
+
+            if (in_array($response->status(), [204, 304], true)) {
+                return '';
+            }
+
+            $body = '';
+
+            do {
+                $chunk = $stream->read(min(8192, self::MAX_BODY_BYTES + 1 - strlen($body)));
+                $body .= $chunk;
+
+                if (strlen($body) > self::MAX_BODY_BYTES) {
+                    throw new LegacyContractError(basename($path), 'body exceeds 2 MiB');
+                }
+
+                $ended = $stream->eof();
+
+                if (hrtime(true) >= $deadline || ($chunk === '' && ! $ended)) {
+                    throw new RuntimeException('Could not finish reading the legacy landing stream.');
+                }
+            } while (! $ended);
+
+            return $body;
+        } finally {
+            if ($stream->isSeekable()) {
+                $stream->rewind();
+            } else {
+                $stream->close();
+            }
+        }
     }
 }

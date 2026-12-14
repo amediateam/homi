@@ -22,13 +22,14 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use JsonException;
 use LogicException;
 
 /**
- * The legacy landing driver. It caches validated public file bodies and rebuilds both answers for the request's
+ * The legacy landing driver. It caches validated file projections and rebuilds both answers for the request's
  * language and current listing takedowns.
  *
  * @phpstan-import-type LandingFileEntry from LegacyLandingFiles
@@ -45,7 +46,7 @@ final class LegacyLandingSource implements LandingSource
     {
         $entry = $this->cached('live');
         $live = LandingLiveTranslator::translate(self::decode('live', $entry['body']), self::generatedAt($entry), $this->districtNames($context));
-        $latest = $this->withoutWithdrawn($live->latest);
+        $latest = array_slice($this->withoutWithdrawn($live->latest), 0, 6);
 
         return new LandingLive(
             now: $live->now,
@@ -90,7 +91,7 @@ final class LegacyLandingSource implements LandingSource
         /** @var LandingFileEntry|null $stored */
         $stored = $this->cache->get($key);
 
-        if (! $force && $stored !== null && $this->isFresh($stored)) {
+        if (! $force && isset($stored['projected']) && $this->isFresh($stored)) {
             return $stored;
         }
 
@@ -102,7 +103,7 @@ final class LegacyLandingSource implements LandingSource
 
         $lock = $store->lock("{$key}:refresh", LegacyLandingFiles::refreshSeconds());
 
-        if ($this->coolingDown($key) || ! $lock->get()) {
+        if ((! $force && $this->coolingDown($key)) || ! $lock->get()) {
             return $this->lastGood($key, $filename, $stored);
         }
 
@@ -110,27 +111,23 @@ final class LegacyLandingSource implements LandingSource
             /** @var LandingFileEntry|null $stored */
             $stored = $this->cache->get($key);
 
+            if ($stored !== null && ! isset($stored['projected'])) {
+                $stored = $this->upgrade($file, $key, $stored);
+            }
+
             if (! $force && $stored !== null && $this->isFresh($stored)) {
                 return $stored;
             }
 
-            if ($this->coolingDown($key)) {
+            if (! $force && $this->coolingDown($key)) {
                 return $this->lastGood($key, $filename, $stored);
             }
 
             try {
-                $entry = $this->files->fetch($file, $stored);
-                $body = self::decode($file, $entry['body']);
-                $generatedAt = self::generatedAt($entry);
-
-                if ($file === 'live') {
-                    LandingLiveTranslator::translate($body, $generatedAt, validateOnly: true);
-                } else {
-                    LandingPinsTranslator::translate($body, substr($file, strlen('pins:')), $generatedAt, validateOnly: true);
-                }
+                $entry = $this->files->fetch($file, $stored, fn (#[\SensitiveParameter] string $body): string => self::project($file, $body, logDrops: true));
             } catch (SourceUnavailable $error) {
                 if ($error instanceof LegacyContractError) {
-                    Log::error('landing.legacy_contract_error', ['file' => $filename]);
+                    Log::error('landing.legacy_contract_error', $error->context());
                 }
 
                 $this->cache->put("{$key}:down", true, Config::integer('legacy.cache.after_failure'));
@@ -139,11 +136,56 @@ final class LegacyLandingSource implements LandingSource
             }
 
             $this->cache->put($key, $entry, Config::integer('legacy.landing.stale_seconds'));
+            $this->cache->forget("{$key}:down");
 
             return $entry;
         } finally {
             $lock->release();
         }
+    }
+
+    private static function project(string $file, #[\SensitiveParameter] string $body, bool $logDrops = false): string
+    {
+        $data = self::decode($file, $body);
+
+        if ($file === 'live') {
+            $projection = LandingLiveTranslator::project($data, $logDrops);
+            foreach ($projection['showcase'] as $deal => $block) {
+                $projection['showcase'][$deal]['districts'] = (object) $block['districts'];
+            }
+        } else {
+            $projection = LandingPinsTranslator::project($data, substr($file, strlen('pins:')), $logDrops);
+        }
+
+        return json_encode($projection, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @param  LandingFileEntry  $stored
+     * @return LandingFileEntry|null
+     */
+    private function upgrade(string $file, string $key, array $stored): ?array
+    {
+        $remaining = Config::integer('legacy.landing.stale_seconds') - $this->age($stored);
+
+        if ($remaining <= 0) {
+            $this->cache->forget($key);
+
+            return null;
+        }
+
+        try {
+            $stored['body'] = self::project($file, $stored['body']);
+        } catch (LegacyContractError) {
+            $this->cache->forget($key);
+
+            return null;
+        }
+
+        $stored['projected'] = true;
+        $this->cache->put($key, $stored, $remaining);
+
+        return $stored;
     }
 
     /** @phpstan-impure */
@@ -199,9 +241,9 @@ final class LegacyLandingSource implements LandingSource
     private static function generatedAt(array $entry): string
     {
         $modified = $entry['last_modified'];
-        $date = $modified === null ? false : DateTimeImmutable::createFromFormat(DATE_RFC7231, $modified, new DateTimeZone('UTC'));
+        $date = $modified === null ? false : DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $modified, new DateTimeZone('UTC'));
 
-        if ($date !== false && $date->format(DATE_RFC7231) === $modified) {
+        if ($date !== false && $date->format('D, d M Y H:i:s \G\M\T') === $modified) {
             return $date->format(DATE_ATOM);
         }
 
@@ -242,7 +284,16 @@ final class LegacyLandingSource implements LandingSource
         }
 
         $numbers = array_column($items, 'number');
-        $gone = ListingRef::query()->select('listing_number')->whereIn('listing_number', $numbers)->whereNotNull('gone_at');
+        $gone = ListingRef::query()
+            ->select('listing_refs.listing_number')
+            ->leftJoin('listing_refs as survivor', 'survivor.listing_number', '=', 'listing_refs.merged_into')
+            ->leftJoin('listing_marks as survivor_mark', 'survivor_mark.listing_number', '=', 'listing_refs.merged_into')
+            ->whereIn('listing_refs.listing_number', $numbers)
+            ->where(function (Builder $query): void {
+                $query->whereNotNull('listing_refs.gone_at')
+                    ->orWhereNotNull('survivor.gone_at')
+                    ->orWhereNotNull('survivor_mark.taken_down_at');
+            });
         $takenDown = ListingMark::query()->select('listing_number')->whereIn('listing_number', $numbers)->whereNotNull('taken_down_at');
         $withdrawn = $gone->union($takenDown->toBase())->pluck('listing_number')->flip();
 

@@ -89,3 +89,24 @@ it('schedules the refresh every ten minutes on one server with a ten-minute over
         ->and($event->expiresAt)->toBe(10)
         ->and($event->onOneServer)->toBeTrue();
 });
+
+it('tries again during the request failure cooldown', function (): void {
+    config(['legacy.landing.base_url' => 'https://landing.example', 'legacy.cache.after_failure' => 300]);
+    $requests = 0;
+    Http::fake(function (Request $request) use (&$requests) {
+        $name = basename($request->url());
+        if ($name === 'live.json' && ++$requests === 1) {
+            return Http::response('', 404);
+        }
+
+        return Http::response(file_get_contents(resource_path("fixtures/legacy/landing/{$name}")));
+    });
+
+    $this->artisan('landing:refresh')->assertFailed();
+    expect(Cache::has('legacy:landing:live:down'))->toBeTrue();
+
+    $this->artisan('landing:refresh')->assertSuccessful();
+    expect($requests)->toBe(2)
+        ->and(Cache::has('legacy:landing:live'))->toBeTrue()
+        ->and(Cache::has('legacy:landing:live:down'))->toBeFalse();
+});

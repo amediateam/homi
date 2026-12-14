@@ -89,20 +89,10 @@ final class PiiMasker
         return (new self($codes))->run($text);
     }
 
-    /** Whether the phone rules find a number in free text. Unreadable text fails closed. */
-    public static function containsPhone(#[\SensitiveParameter] string $text): bool
+    /** Whether any of the masking rules finds contact data in free text. */
+    public static function containsContact(#[\SensitiveParameter] string $text): bool
     {
-        $normalised = self::normalised($text);
-
-        if ($normalised === null) {
-            return true;
-        }
-
-        $masker = new self(PhoneMasker::CODES);
-        $masked = $masker->phoneNumbers($normalised);
-        $masked = $masked === null ? null : $masker->digitRuns($masked);
-
-        return $masked === null || $masker->placeholders !== [];
+        return self::mask($text)->masked();
     }
 
     /**

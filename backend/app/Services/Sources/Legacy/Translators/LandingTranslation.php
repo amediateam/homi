@@ -2,6 +2,7 @@
 
 namespace App\Services\Sources\Legacy\Translators;
 
+use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Parsing\PiiMasker;
 use App\Services\Sources\Data\NamedCode;
@@ -11,13 +12,14 @@ use Illuminate\Support\Facades\Log;
 /** The shared district, timestamp and privacy rules for one legacy landing answer. */
 final class LandingTranslation
 {
-    private ?int $firstPhoneItem = null;
+    private int $contactItems = 0;
+
+    private int $longItems = 0;
 
     /** @param array<string, string> $names */
     public function __construct(
         private readonly string $file,
-        private readonly array $names,
-        private readonly bool $validateOnly,
+        private readonly array $names = [],
     ) {}
 
     public static function code(string $code): string
@@ -46,6 +48,13 @@ final class LandingTranslation
         return is_string($tone) && in_array($tone, ['good', 'high', 'same', 'mixed', 'no_repair'], true) ? $tone : null;
     }
 
+    public static function cap(string $file, string $key, int $count, int $limit): void
+    {
+        if ($count > $limit) {
+            throw LegacyContractError::key($file, $key, 'item limit exceeded');
+        }
+    }
+
     public function district(?string $code, #[\SensitiveParameter] ?string $legacyName): ?NamedCode
     {
         if ($code === null || $legacyName === null) {
@@ -57,36 +66,62 @@ final class LandingTranslation
         return new NamedCode($code, $this->names[$code] ?? $legacyName);
     }
 
-    public function allowsText(int $index, #[\SensitiveParameter] ?string $point, ?string $code, #[\SensitiveParameter] ?string $legacyName): bool
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return list<array<array-key, mixed>>
+     */
+    public function rows(#[\SensitiveParameter] array $data, string $key): array
     {
-        if ($this->validateOnly) {
-            return true;
-        }
+        $items = LegacyValue::requiredList($data, $key, $this->file);
 
-        $fallback = $code !== null && ! isset($this->names[self::code($code)]) ? $legacyName : null;
-
-        if (($point !== null && PiiMasker::containsPhone($point)) || ($fallback !== null && PiiMasker::containsPhone($fallback))) {
-            $this->firstPhoneItem ??= $index;
-
-            return false;
-        }
-
-        return true;
+        return array_values(array_filter($items, is_array(...)));
     }
 
-    public function warnAboutPhone(): void
+    /** @return array{point: ?string, district: ?string}|null */
+    public function text(#[\SensitiveParameter] ?string $point, #[\SensitiveParameter] ?string $name): ?array
     {
-        if ($this->firstPhoneItem !== null) {
-            Log::warning('landing.phone_in_item', ['file' => $this->file, 'item' => $this->firstPhoneItem]);
+        $point = self::clean($point);
+        $name = self::clean($name);
+
+        if (mb_strlen($point ?? '', 'UTF-8') > 120 || mb_strlen($name ?? '', 'UTF-8') > 64) {
+            $this->longItems++;
+
+            return null;
+        }
+
+        if (($point !== null && PiiMasker::containsContact($point)) || ($name !== null && PiiMasker::containsContact($name))) {
+            $this->contactItems++;
+
+            return null;
+        }
+
+        return ['point' => $point === '' ? null : $point, 'district' => $name];
+    }
+
+    private static function clean(#[\SensitiveParameter] ?string $text): ?string
+    {
+        if ($text === null) {
+            return null;
+        }
+
+        $text = preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
+
+        return $text === null ? null : preg_replace('/^\s+|\s+$/u', '', $text);
+    }
+
+    public function warnAboutDrops(): void
+    {
+        if ($this->contactItems > 0) {
+            Log::warning('landing.contact_in_item', ['file' => $this->file, 'count' => $this->contactItems]);
+        }
+
+        if ($this->longItems > 0) {
+            Log::warning('landing.text_too_long', ['file' => $this->file, 'count' => $this->longItems]);
         }
     }
 
     public function link(int $number): string
     {
-        if ($this->validateOnly) {
-            return '';
-        }
-
         $link = MiniAppUrl::startApp("l_{$number}-web");
 
         if ($link === null) {

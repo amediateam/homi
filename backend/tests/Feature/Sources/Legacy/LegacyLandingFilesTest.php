@@ -2,13 +2,17 @@
 
 use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Providers\SourceServiceProvider;
 use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Sources\Legacy\LegacyClient;
 use App\Services\Sources\Legacy\LegacyFakeServer;
 use App\Services\Sources\Legacy\LegacyLandingFiles;
+use GuzzleHttp\Psr7\PumpStream;
 use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 
 beforeEach(function (): void {
@@ -125,3 +129,79 @@ it('serves only landing files before API authentication on the configured fake o
         ->and($fake->get('https://legacy.example/api/meta')->status())->toBe(401);
     Http::assertNothingSent();
 })->with(['https://legacy-landing.invalid', 'https://custom-landing.example']);
+
+it('rejects an oversized landing stream without retrying or recording a breaker failure', function (bool $declared, int $status): void {
+    $cap = 2 * 1024 * 1024;
+    $bytesRead = 0;
+    $stream = new PumpStream(function (int $length) use ($cap, &$bytesRead): string|false {
+        $length = min($length, $cap + 8192 - $bytesRead);
+        $bytesRead += $length;
+
+        return $length === 0 ? false : str_repeat(' ', $length);
+    });
+
+    config(['legacy.breaker.failures' => 1]);
+    Http::fake(fn () => Http::response($stream, $status, $declared ? ['Content-Length' => (string) ($cap + 8192)] : []));
+
+    expect(fn () => $this->files->fetch('live'))->toThrow(LegacyContractError::class)
+        ->and($bytesRead)->toBe($declared ? 0 : $cap + 1)
+        ->and(Cache::has('legacy:landing:breaker:failures'))->toBeFalse()
+        ->and(Cache::has('legacy:landing:breaker:open_until'))->toBeFalse();
+    Http::assertSentCount(1);
+})->with(['declared' => [true], 'unknown length' => [false]])->with([200, 500]);
+
+it('identifies both breaker prefixes on their open and close warnings', function (): void {
+    config(['legacy.breaker.failures' => 1, 'legacy.rate.per_second' => 100]);
+    Http::fake([
+        'landing.example/*' => Http::sequence()->push('', 503)->push('', 503)->push('{}'),
+        'legacy.example/*' => Http::sequence()->push('', 503)->push('', 503)->push('{}'),
+    ]);
+    $lines = [];
+    Log::listen(function (MessageLogged $entry) use (&$lines): void {
+        if (in_array($entry->message, ['The legacy breaker opened.', 'The legacy breaker closed.'], true)) {
+            $lines[] = [$entry->level, $entry->message, $entry->context['breaker'] ?? null];
+        }
+    });
+
+    expect(fn () => $this->files->fetch('live'))->toThrow(SourceUnavailable::class)
+        ->and(fn () => app(LegacyClient::class)->get('/api/meta'))->toThrow(SourceUnavailable::class);
+    $this->travel(config('legacy.breaker.open_for'))->seconds();
+    $this->files->fetch('live');
+    app(LegacyClient::class)->get('/api/meta');
+
+    expect($lines)->toBe([
+        ['warning', 'The legacy breaker opened.', 'legacy:landing:breaker'],
+        ['warning', 'The legacy breaker opened.', 'legacy:breaker'],
+        ['warning', 'The legacy breaker closed.', 'legacy:landing:breaker'],
+        ['warning', 'The legacy breaker closed.', 'legacy:breaker'],
+    ]);
+});
+
+it('refuses to boot with a non-HTTPS landing origin in protected environments', function (string $environment, string $origin): void {
+    $this->app->instance('env', $environment);
+    config(['legacy.landing.base_url' => $origin]);
+
+    expect(fn () => (new SourceServiceProvider($this->app))->boot())
+        ->toThrow(LogicException::class, 'LEGACY_LANDING_URL must use HTTPS');
+})->with(['staging', 'production'])->with(['http://landing.example', '//landing.example', 'https:landing.example']);
+
+it('allows the landing origin to boot in the supported environments', function (string $environment, string $origin): void {
+    $this->app->instance('env', $environment);
+    config(['legacy.landing.base_url' => $origin]);
+
+    expect(fn () => (new SourceServiceProvider($this->app))->boot())->not->toThrow(LogicException::class);
+})->with([
+    ['staging', 'https://127.0.0.1'],
+    ['production', 'HTTPS://landing.example'],
+    ['local', 'http://landing.example'],
+    ['testing', 'http://landing.example'],
+]);
+
+it('accepts a valid JSON stream exactly at the byte cap', function (): void {
+    $cap = 2 * 1024 * 1024;
+    $body = '{}'.str_repeat(' ', $cap - 2);
+    Http::fakeSequence()->push($body);
+
+    expect($this->files->fetch('live')['body'])->toBe($body);
+    Http::assertSentCount(1);
+});

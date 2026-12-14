@@ -1,8 +1,11 @@
 <?php
 
+use App\Services\Parsing\PiiMasker;
 use Dedoc\Scramble\Generator;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Http;
 use Tests\Support\ContractSamples;
 use Tests\Support\OpenApiSchema;
 
@@ -61,3 +64,48 @@ it('switches on the legacy driver and resets back to the stub in the isolated te
     $this->artisan('sources:reset', $args + ['--all' => true])->assertSuccessful();
     $this->getJson('/api/v1/landing/live')->assertOk()->assertJsonPath('meta.source', 'stub');
 });
+
+it('scans every response string from the landing phone and contact fixtures', function (string $kind): void {
+    config([
+        'legacy.fake' => false,
+        'legacy.landing.base_url' => 'https://landing.example',
+        'legacy.landing.media_public_url' => 'https://media.example/ls',
+        'brand.bot_username' => 'homi_fixture_bot',
+    ]);
+    $modified = 'Mon, 14 Dec 2026 10:00:00 GMT';
+
+    if ($kind === 'phone') {
+        $fixture = file_get_contents(resource_path('fixtures/legacy/landing/pins-rent.phone.json'));
+        $path = 'pins';
+        $items = 'pins';
+        $survivor = 920003;
+        $allowed = ['data.pins.0.photo_url' => 'https://media.example/ls/fixture-rent_3.webp'];
+    } else {
+        $fixture = json_decode(file_get_contents(resource_path('fixtures/legacy/landing/live.json')), true, flags: JSON_THROW_ON_ERROR);
+        foreach (['https://example.test/contact', '＠fixture_agent', 'fixture@example.test', '4111-1111-1111-1111', '1234567'] as $index => $contact) {
+            $fixture['latest'][$index]['district'] = $contact;
+        }
+        $path = 'live';
+        $items = 'latest';
+        $survivor = 920006;
+        $allowed = [
+            'data.now' => '2026-12-14T15:00:00+05:00',
+            'data.latest.0.seen_at' => '2026-12-14T14:53:30+05:00',
+        ];
+    }
+
+    $allowed += [
+        'data.generated_at' => '2026-12-14T10:00:00+00:00',
+        "data.{$items}.0.link" => "https://t.me/homi_fixture_bot?startapp=l_{$survivor}-web",
+    ];
+    Http::fakeSequence()->push($fixture, 200, ['Last-Modified' => $modified]);
+    ContractSamples::useDriver(["source.landing.{$path}"], 'legacy');
+
+    $response = $this->getJson("/api/v1/landing/{$path}")->assertOk()->assertJsonPath('meta.source', 'legacy');
+    $matched = array_filter(Arr::dot($response->json()), fn (mixed $value): bool => is_string($value) && PiiMasker::containsContact($value));
+
+    ksort($matched);
+    ksort($allowed);
+    expect($matched)->toBe($allowed)
+        ->and(array_column($response->json("data.{$items}"), 'number'))->toBe([$survivor]);
+})->with(['phone', 'contact']);

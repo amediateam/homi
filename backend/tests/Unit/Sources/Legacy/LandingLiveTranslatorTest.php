@@ -1,7 +1,7 @@
 <?php
 
 use App\Exceptions\Sources\LegacyContractError;
-use App\Services\Parsing\PiiMasker;
+use App\Services\Sources\Legacy\LegacyLandingFiles;
 use App\Services\Sources\Legacy\Translators\LandingLiveTranslator;
 use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
@@ -32,23 +32,19 @@ it('maps the live fixture including the sheet and positive showcase district cou
             ['districtCode' => 'mirzo_ulugbek', 'count' => 25],
             ['districtCode' => 'fixture_unknown', 'count' => 4],
         ])
-        ->and(array_map(get_object_vars(...), $live->showcaseSale))->toBe([['districtCode' => 'chilanzar', 'count' => 12]])
-        ->and(json_encode($live))->not->toContain('since', 'LegacyLandingFixtureBot', 'total', 'owners');
+        ->and(array_map(get_object_vars(...), $live->showcaseSale))->toBe([['districtCode' => 'chilanzar', 'count' => 12]]);
 
-    foreach ($live->latest as $item) {
-        expect(PiiMasker::containsPhone($item->district->name))->toBeFalse();
-    }
 });
 
-it('keeps realistic ISO timestamps and integer prices and limits latest to six in order', function (): void {
+it('keeps all valid latest rows in order with realistic timestamps and integer prices', function (): void {
     $last = $this->live['latest'][5];
     $last['id'] = 920099;
     $this->live['latest'][] = $last;
 
     $live = LandingLiveTranslator::translate($this->live, $this->generatedAt);
 
-    expect(array_column($live->latest, 'number'))->toBe(range(920001, 920006))
-        ->and(array_column($live->latest, 'priceUsd'))->toBe([450, 565, 680, 795, 910, 1025]);
+    expect(array_column($live->latest, 'number'))->toBe([...range(920001, 920006), 920099])
+        ->and(array_column($live->latest, 'priceUsd'))->toBe([450, 565, 680, 795, 910, 1025, 1025]);
 });
 
 it('clamps counts and fills missing showcase deals with empty lists', function (): void {
@@ -85,4 +81,74 @@ it('drops individual listings with invalid timestamps or district codes', functi
 
     expect(array_column(LandingLiveTranslator::translate($this->live, $this->generatedAt)->latest, 'number'))
         ->toBe([920003, 920004, 920005, 920006]);
+});
+
+it('caps latest and each showcase deal after dropping ignored entries', function (string $key, int $cap): void {
+    if ($key === 'latest') {
+        $this->live['latest'] = [...array_fill(0, $cap, $this->live['latest'][0]), ['seen_at' => 'invalid']];
+        $add = function (): void {
+            $this->live['latest'][] = $this->live['latest'][0];
+        };
+    } else {
+        $deal = substr($key, strlen('showcase.'));
+        $this->live['showcase'][$deal]['districts'] = ['ignored' => 0];
+
+        for ($i = 0; $i < $cap; $i++) {
+            $this->live['showcase'][$deal]['districts']["district_{$i}"] = 1;
+        }
+
+        $add = function () use ($deal): void {
+            $this->live['showcase'][$deal]['districts']['one_more'] = 1;
+        };
+    }
+
+    expect(LandingLiveTranslator::translate($this->live, $this->generatedAt))->not->toBeNull();
+    $add();
+    expect(fn () => LandingLiveTranslator::translate($this->live, $this->generatedAt))->toThrow(LegacyContractError::class);
+})->with([['latest', 200], ['showcase.rent', 300], ['showcase.sale', 300]]);
+
+it('treats unusable showcase districts as an empty deal', function (mixed $rent): void {
+    $this->live['showcase']['rent'] = $rent;
+
+    expect(LandingLiveTranslator::translate($this->live, $this->generatedAt)->showcaseRent)->toBe([]);
+})->with([['unusable'], [[]], [['districts' => false]], [['districts' => ['chilanzar' => 0]]]]);
+
+it('merges canonical showcase district codes in their first occurrence order', function (): void {
+    $this->live['showcase']['rent']['districts']['mirzo_ulugbek'] = 3;
+
+    expect(array_map(get_object_vars(...), LandingLiveTranslator::translate($this->live, $this->generatedAt)->showcaseRent))->toBe([
+        ['districtCode' => 'mirzo_ulugbek', 'count' => 28],
+        ['districtCode' => 'fixture_unknown', 'count' => 4],
+    ]);
+});
+
+it('drops contact data in a latest fallback district name', function (string $contact): void {
+    $this->live['latest'][2]['district'] = $contact;
+
+    expect(array_column(LandingLiveTranslator::translate($this->live, $this->generatedAt)->latest, 'number'))
+        ->toBe([920001, 920002, 920004, 920005, 920006]);
+})->with([
+    'link' => ['https://example.test/contact'],
+    'handle' => ['＠fixture_agent'],
+    'controls inside a handle' => ["@fi\u{0000}xture"],
+    'email' => ['fixture@example.test'],
+    'phone' => ['+998 90 123 45 67'],
+    'card' => ['4111-1111-1111-1111'],
+    'digit run' => ['1234567'],
+]);
+
+it('keeps a latest item with a null district code and exposes no district', function (): void {
+    $this->live['latest'][0]['district_code'] = null;
+
+    $first = LandingLiveTranslator::translate($this->live, $this->generatedAt)->latest[0];
+
+    expect($first->number)->toBe(920001)->and($first->district)->toBeNull();
+});
+
+it('derives the refresh lock duration from two HTTP attempts and five seconds', function (): void {
+    config(['legacy.landing.timeout' => 8, 'legacy.connect_timeout' => 4]);
+    expect(LegacyLandingFiles::refreshSeconds())->toBe(29);
+
+    config(['legacy.landing.timeout' => 3, 'legacy.connect_timeout' => 2]);
+    expect(LegacyLandingFiles::refreshSeconds())->toBe(15);
 });

@@ -103,7 +103,7 @@ final class LegacyBreaker
         }
 
         $this->cache->forget("{$this->prefix}:open_until");
-        Log::warning('The legacy breaker closed.');
+        Log::warning('The legacy breaker closed.', ['breaker' => $this->prefix]);
         $probe->release();
     }
 
@@ -145,7 +145,7 @@ final class LegacyBreaker
     {
         $this->cache->forget("{$this->prefix}:failures");
         $this->cache->put("{$this->prefix}:open_until", now()->getTimestamp() + $seconds, $seconds + self::KEEP_SECONDS);
-        Log::warning('The legacy breaker opened.', ['seconds' => $seconds, 'why' => $why]);
+        Log::warning('The legacy breaker opened.', ['seconds' => $seconds, 'why' => $why, 'breaker' => $this->prefix]);
     }
 
     private function lockProvider(): LockProvider

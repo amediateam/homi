@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\ListingMark;
+use App\Models\ListingRef;
 use Laravel\Pennant\Feature;
 
 it('serves cacheable public representations and uses a weak comparison of ETags', function (string $path, string $feature, string $driver): void {
@@ -17,7 +18,7 @@ it('serves cacheable public representations and uses a weak comparison of ETags'
             'data' => $response->json('data'),
             'meta' => ['source' => $driver],
         ], JSON_THROW_ON_ERROR)).'"')
-        ->and($date)->toBe(gmdate(DATE_RFC7231, strtotime($response->json('data.generated_at'))));
+        ->and($date)->toBe(gmdate('D, d M Y H:i:s \G\M\T', strtotime($response->json('data.generated_at'))));
 
     $this->getJson($path, ['If-None-Match' => $etag])->assertNoContent(304)->assertHeader('ETag', $etag);
     $this->getJson($path, ['If-None-Match' => '"other", W/'.$etag])->assertNoContent(304);
@@ -29,24 +30,35 @@ it('serves cacheable public representations and uses a weak comparison of ETags'
     ['/api/v1/landing/pins?deal=sale', 'source.landing.pins', 'legacy'],
 ]);
 
-it('generates distinct ETags after localization', function (): void {
-    $ru = $this->getJson('/api/v1/landing/live', ['Accept-Language' => 'ru'])->assertOk();
+it('generates distinct legacy ETags after localization of the same file', function (): void {
+    config(['legacy.fake' => true, 'brand.bot_username' => 'homi_fixture_bot']);
+    Feature::globally()->activate('source.landing.live', ['everyone' => 'legacy']);
+
+    $ru = $this->getJson('/api/v1/landing/live', ['Accept-Language' => 'ru'])->assertOk()
+        ->assertJsonPath('meta.source', 'legacy')
+        ->assertJsonPath('data.latest.0.district.name', 'Мирзо-Улугбек');
 
     $en = $this->getJson('/api/v1/landing/live', [
         'Accept-Language' => 'en',
         'If-None-Match' => $ru->headers->get('ETag'),
-    ])->assertOk();
+    ])->assertOk()
+        ->assertJsonPath('meta.source', 'legacy')
+        ->assertJsonPath('data.latest.0.district.name', 'Mirzo Ulugbek');
 
-    expect($ru->headers->get('ETag'))->not->toBe($en->headers->get('ETag'));
+    expect($ru->headers->get('ETag'))->not->toBe($en->headers->get('ETag'))
+        ->and($ru->headers->get('Last-Modified'))->toBe($en->headers->get('Last-Modified'));
 });
 
-it('returns 200 without a taken-down listing when sent the old ETag and modification date', function (string $path, string $feature, string $items): void {
+it('returns 200 without a taken-down listing when sent the old ETag and modification date', function (string $path, string $feature, string $items, string $withdrawal): void {
     config(['legacy.fake' => true, 'brand.bot_username' => 'homi_fixture_bot']);
     Feature::globally()->activate($feature, ['everyone' => 'legacy']);
 
     $old = $this->getJson($path)->assertOk();
     expect(array_column($old->json("data.{$items}"), 'number'))->toContain(920001);
-    ListingMark::factory()->create(['listing_number' => 920001, 'taken_down_at' => now()]);
+    match ($withdrawal) {
+        'gone' => ListingRef::factory()->create(['listing_number' => 920001, 'gone_at' => now()]),
+        'marked' => ListingMark::factory()->create(['listing_number' => 920001, 'taken_down_at' => now()]),
+    };
 
     $current = $this->getJson($path, [
         'If-None-Match' => $old->headers->get('ETag'),
@@ -59,7 +71,7 @@ it('returns 200 without a taken-down listing when sent the old ETag and modifica
 })->with([
     ['/api/v1/landing/live', 'source.landing.live', 'latest'],
     ['/api/v1/landing/pins', 'source.landing.pins', 'pins'],
-]);
+])->with(['gone', 'marked']);
 
 it('uses the error envelope and no-store when the chosen source cannot answer', function (string $path, string $feature): void {
     config(['legacy.fake' => false, 'legacy.landing.base_url' => 'https://legacy-landing.invalid']);

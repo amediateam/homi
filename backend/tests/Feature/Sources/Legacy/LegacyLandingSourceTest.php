@@ -4,6 +4,8 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ListingMark;
 use App\Models\ListingRef;
 use App\Services\Sources\Legacy\LegacyLandingSource;
+use App\Services\Sources\Legacy\Translators\LandingLiveTranslator;
+use App\Services\Sources\Legacy\Translators\LandingPinsTranslator;
 use App\Services\Sources\SourceContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
@@ -28,14 +30,13 @@ beforeEach(function (): void {
     $this->freezeTime();
 });
 
-it('keeps raw file metadata and answers fresh reads without a request', function (): void {
+it('keeps upstream metadata with the projection and answers fresh reads without a request', function (): void {
     $modified = 'Mon, 14 Dec 2026 10:00:00 GMT';
     Http::fakeSequence()->push($this->body, 200, ['ETag' => '"v1"', 'Last-Modified' => $modified]);
     $live = $this->landing->live($this->context);
 
     expect($live->generatedAt)->toBe('2026-12-14T10:00:00+00:00')
-        ->and(Cache::get('legacy:landing:live'))->toBe([
-            'body' => $this->body,
+        ->and(array_diff_key(Cache::get('legacy:landing:live'), ['body' => true, 'projected' => true]))->toBe([
             'etag' => '"v1"',
             'last_modified' => $modified,
             'fetched_at' => now()->getTimestamp(),
@@ -48,6 +49,12 @@ it('keeps raw file metadata and answers fresh reads without a request', function
 });
 
 it('serves a concurrent caller the last copy while one stale request revalidates under the lock', function (): void {
+    $warnings = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$warnings): void {
+        if ($log->message === 'landing.serving_stale') {
+            $warnings[] = $log->context;
+        }
+    });
     $attempt = 0;
     Http::fake(function (Request $request) use (&$attempt) {
         if (++$attempt === 1) {
@@ -69,7 +76,8 @@ it('serves a concurrent caller the last copy while one stale request revalidates
     $this->travel(10)->seconds();
     expect($this->landing->live($this->context)->generatedAt)->toBe($first->generatedAt)
         ->and(Cache::get('legacy:landing:live')['fetched_at'])->toBe($fetchedAt)
-        ->and(Cache::get('legacy:landing:live')['checked_at'])->toBe($fetchedAt + 10);
+        ->and(Cache::get('legacy:landing:live')['checked_at'])->toBe($fetchedAt + 10)
+        ->and($warnings)->toBe([['file' => 'live.json']]);
 
     $this->travel(9)->seconds();
     $this->landing->live($this->context);
@@ -144,7 +152,11 @@ it('keeps the old file on HTML or a changed JSON shape and logs the contract fai
 
     expect($this->landing->live($this->context)->day)->toBe(154)
         ->and(Cache::get('legacy:landing:live'))->toBe($stored)
-        ->and($problems)->toBe([['file' => 'live.json']]);
+        ->and($problems)->toBe([[
+            'path' => 'live.json',
+            'problem' => $badFile === 'html' ? 'invalid JSON' : 'missing or not a list',
+            'keys' => $badFile === 'html' ? [] : ['latest'],
+        ]]);
     Http::assertSentCount($requests);
 })->with([['html', 3], ['shape', 2]]);
 
@@ -199,4 +211,177 @@ it('fails closed and logs when the bot username is missing', function (): void {
 
     Event::assertDispatched(MessageLogged::class, fn (MessageLogged $log): bool => $log->message === 'landing.bot_username_missing'
         && $log->context === ['file' => 'live.json']);
+});
+
+it('stores only usable landing fields and leaves translation identical to the raw fixture', function (string $file, string $fixture): void {
+    $decode = fn (string $body): array => json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+    $raw = $decode(file_get_contents(resource_path("fixtures/legacy/landing/{$fixture}.json")));
+    $raw['unknown'] = 'Unknown top-level data';
+    $items = $file === 'live' ? 'latest' : 'pins';
+    $raw[$items][0]['unknown'] = 'Unknown item data';
+    $raw[$items][] = array_replace($raw[$items][0], ['id' => 999001, 'rooms' => 'invalid']);
+    $raw[$items][] = 'invalid item';
+
+    Http::fakeSequence()->push($raw, 200, ['ETag' => '"fixture"']);
+    if ($file === 'live') {
+        $this->landing->live($this->context);
+    } else {
+        $this->landing->pins(substr($file, 5), $this->context);
+    }
+
+    $entry = Cache::get("legacy:landing:{$file}");
+    $projection = $decode($entry['body']);
+    expect($entry['etag'])->toBe('"fixture"')
+        ->and($projection)->not->toHaveKeys(['unknown'])
+        ->and($projection[$items][0])->not->toHaveKey('unknown')
+        ->and($projection[$items][0])->not->toHaveKey('link')
+        ->and(array_column($projection[$items], 'id'))->not->toContain(999001);
+
+    if ($file === 'live') {
+        expect($projection)->not->toHaveKey('since')
+            ->and($projection['showcase']['rent'])->not->toHaveKey('total')
+            ->and($projection['showcase']['rent'])->not->toHaveKey('owners');
+    } else {
+        expect($projection)->not->toHaveKey('dots')
+            ->and(array_column($projection['medians'] ?? [], 'district_code'))->each->not->toStartWith('pt:');
+        if ($fixture === 'pins-rent.phone') {
+            expect(array_column($projection[$items], 'id'))->toBe([920003]);
+        }
+    }
+
+    foreach (['Мирзо-Улугбек', 'Mirzo Ulugʻbek', 'Mirzo Ulugbek'] as $name) {
+        $translate = fn (array $data): object => $file === 'live'
+            ? LandingLiveTranslator::translate($data, 'fixture-date', ['mirzo_ulugbek' => $name])
+            : LandingPinsTranslator::translate($data, substr($file, 5), 'fixture-date', ['mirzo_ulugbek' => $name]);
+        expect($translate($projection))->toEqual($translate($raw));
+    }
+})->with([
+    ['live', 'live'],
+    ['pins:rent', 'pins-rent'],
+    ['pins:rent', 'pins-rent.phone'],
+    ['pins:sale', 'pins-sale'],
+]);
+
+it('logs one count per text drop reason per fetch and keeps the projection on revalidation', function (): void {
+    $file = json_decode($this->body, true, flags: JSON_THROW_ON_ERROR);
+    $file['latest'][0]['district'] = '@fixture_agent';
+    $file['latest'][1]['district'] = 'fixture@example.test';
+    $file['latest'][2]['district'] = '@'.str_repeat('ў', 64);
+    Http::fakeSequence()->push($file, 200, ['ETag' => '"fixture"'])->push('', 304);
+    $warnings = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$warnings): void {
+        if (in_array($log->message, ['landing.contact_in_item', 'landing.text_too_long'], true)) {
+            $warnings[] = [$log->message, $log->context];
+        }
+    });
+
+    $first = $this->landing->live($this->context);
+    $body = Cache::get('legacy:landing:live')['body'];
+    expect(array_column($first->latest, 'number'))->toBe([920004, 920005, 920006])
+        ->and($body)->not->toContain('fixture_agent', 'fixture@example.test', '@'.str_repeat('ў', 64));
+
+    $this->landing->live($this->context);
+    $this->travel(10)->seconds();
+    $this->landing->live($this->context);
+
+    expect(Cache::get('legacy:landing:live')['body'])->toBe($body)
+        ->and($warnings)->toBe([
+            ['landing.contact_in_item', ['file' => 'live.json', 'count' => 2]],
+            ['landing.text_too_long', ['file' => 'live.json', 'count' => 1]],
+        ]);
+    Http::assertSentCount(2);
+});
+
+it('stores all valid latest items and fills a withdrawn slot with the seventh', function (): void {
+    $file = json_decode($this->body, true, flags: JSON_THROW_ON_ERROR);
+    $file['latest'][] = array_replace($file['latest'][5], ['id' => 920007]);
+    $file['latest'][] = array_replace($file['latest'][5], ['id' => 920008]);
+    Http::fakeSequence()->push($file);
+
+    expect(array_column($this->landing->live($this->context)->latest, 'number'))->toBe(range(920001, 920006));
+    $stored = json_decode(Cache::get('legacy:landing:live')['body'], true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($stored['latest'], 'id'))->toBe(range(920001, 920008));
+
+    ListingMark::factory()->create(['listing_number' => 920001, 'taken_down_at' => now()]);
+
+    expect(array_column($this->landing->live($this->context)->latest, 'number'))->toBe(range(920002, 920007));
+    Http::assertSentCount(1);
+});
+
+it('filters aliases of a gone or taken-down survivor in one query per answer', function (): void {
+    config(['legacy.fake' => true]);
+    $survivor = 990001;
+    ListingRef::factory()->create(['listing_number' => $survivor, 'gone_at' => now()]);
+    ListingMark::factory()->create(['listing_number' => 990002, 'taken_down_at' => now()]);
+    ListingRef::factory()->create(['listing_number' => 920001, 'merged_into' => $survivor]);
+    ListingRef::factory()->create(['listing_number' => 920002, 'merged_into' => 990002]);
+    ListingRef::factory()->create(['listing_number' => 920003, 'merged_into' => 990003]);
+    $this->landing->live($this->context);
+    $this->landing->pins('rent', $this->context);
+    DB::enableQueryLog();
+
+    try {
+        $live = $this->landing->live($this->context);
+        $pins = $this->landing->pins('rent', $this->context);
+        expect(array_column($live->latest, 'number'))->not->toContain(920001, 920002)
+            ->and(array_column($pins->pins, 'number'))->not->toContain(920001, 920002)
+            ->and($live->latest[0]->number)->toBe(920003)
+            ->and($pins->pins[0]->number)->toBe(920003);
+        $withdrawalQueries = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'listing_refs') || str_contains($query['query'], 'listing_marks'));
+        expect($withdrawalQueries)->toHaveCount(2);
+    } finally {
+        DB::disableQueryLog();
+    }
+});
+
+it('keeps a Last-Modified generated date and the projection on an upstream 304', function (): void {
+    $modified = gmdate('D, d M Y H:i:s \G\M\T', strtotime('2026-12-14T10:00:00+00:00'));
+    Http::fakeSequence()
+        ->push($this->body, 200, ['Last-Modified' => $modified, 'ETag' => '"fixture"'])
+        ->push('', 304, ['Last-Modified' => 'Mon, 14 Dec 2026 20:00:00 GMT']);
+
+    expect($this->landing->live($this->context)->generatedAt)->toBe('2026-12-14T10:00:00+00:00');
+    $before = Cache::get('legacy:landing:live');
+    $this->travel(10)->seconds();
+
+    expect($this->landing->live($this->context)->generatedAt)->toBe('2026-12-14T10:00:00+00:00')
+        ->and(Cache::get('legacy:landing:live'))->toBe(array_replace($before, ['checked_at' => $before['checked_at'] + 10]));
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('If-Modified-Since', $modified)
+        && $request->hasHeader('If-None-Match', '"fixture"'));
+    Http::assertSentCount(2);
+});
+
+it('keeps the prior projection when a revalidation returns an oversized body', function (bool $declared): void {
+    $oversized = $this->body.str_repeat(' ', 2 * 1024 * 1024);
+    Http::fakeSequence()->push($this->body, 200, ['ETag' => '"before"'])
+        ->push($oversized, 200, $declared ? ['Content-Length' => (string) strlen($oversized)] : []);
+
+    $before = $this->landing->live($this->context);
+    $entry = Cache::get('legacy:landing:live');
+    $this->travel(10)->seconds();
+    expect($this->landing->live($this->context))->toEqual($before)
+        ->and(Cache::get('legacy:landing:live'))->toBe($entry);
+    Http::assertSentCount(2);
+})->with(['declared' => [true], 'unknown length' => [false]]);
+
+it('upgrades a build-era raw entry while keeping its validators on a 304', function (): void {
+    Http::fakeSequence()->push('', 304);
+    $stored = [
+        'body' => $this->body,
+        'etag' => '"old"',
+        'last_modified' => 'Mon, 14 Dec 2026 10:00:00 GMT',
+        'fetched_at' => now()->getTimestamp(),
+        'checked_at' => now()->getTimestamp(),
+    ];
+    Cache::put('legacy:landing:live', $stored, 7200);
+    $this->travel(10)->seconds();
+
+    expect($this->landing->live($this->context)->day)->toBe(154);
+    $current = Cache::get('legacy:landing:live');
+    expect($current['body'])->not->toContain('LegacyLandingFixtureBot', '"since"')
+        ->and($current['etag'])->toBe($stored['etag'])
+        ->and($current['last_modified'])->toBe($stored['last_modified'])
+        ->and($current['checked_at'])->toBe(now()->getTimestamp());
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('If-None-Match', '"old"'));
+    Http::assertSentCount(1);
 });
