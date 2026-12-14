@@ -4,6 +4,7 @@ namespace Tests\Support\Telegram;
 
 use App\Models\User;
 use App\Services\Identity\UserResolver;
+use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -263,8 +264,26 @@ final class UpdateFactory
      */
     public function post(array|string $update, ?string $secret = self::SECRET, string $host = self::HOST, array $headers = []): TestResponse
     {
+        return $this->postTo(self::PATH, $update, $secret, $host, $headers);
+    }
+
+    /**
+     * @param  array<array-key, mixed>|string  $update
+     * @param  array<string, string>  $headers
+     */
+    public function postSupport(array|string $update, ?string $secret = 'support-webhook-synthetic-secret-123456', string $host = self::HOST, array $headers = []): TestResponse
+    {
+        return $this->postTo(TelegramBotIdentity::SUPPORT_PATH, $update, $secret, $host, $headers);
+    }
+
+    /**
+     * @param  array<array-key, mixed>|string  $update
+     * @param  array<string, string>  $headers
+     */
+    private function postTo(string $path, array|string $update, ?string $secret, string $host, array $headers): TestResponse
+    {
         $headers = array_merge($secret === null ? [] : ['X-Telegram-Bot-Api-Secret-Token' => $secret], $headers);
-        $url = 'https://'.$host.self::PATH;
+        $url = 'https://'.$host.$path;
 
         if (is_string($update) || isset($headers['Content-Type'])) {
             $server = ['CONTENT_TYPE' => $headers['Content-Type'] ?? 'application/json', 'HTTP_ACCEPT' => 'application/json'];

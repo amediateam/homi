@@ -11,6 +11,7 @@ use App\Jobs\Telegram\ParseUserQuery;
 use App\Jobs\Telegram\TranscribeVoiceQuery;
 use App\Models\User;
 use App\Services\Owner\PersonalWrites;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Client\TelegramClient;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Telescope\EntryType;
@@ -51,7 +52,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
         // the provider would keep its whole application alive — in the single-process test run, one per test.
         Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry) || self::containsSupportData($entry)) {
                 return false;
             }
 
@@ -281,7 +282,29 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             default => null,
         };
 
-        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|chat_id|bot_listing_messages|bot_digest_snapshots|broadcasts|broadcast_recipients|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
+        return is_string($text) && preg_match('/(?<![A-Za-z0-9_])(?:telegram_user_id|telegram_chat_id|operator_chat_id|chat_id|bot_listing_messages|bot_digest_snapshots|broadcasts|broadcast_recipients|radar_hide_rules|listing_votes|author_marks|blocked_authors|owner_verifications|author_key|owner_phone_denials|pg_advisory_xact_lock)(?![A-Za-z0-9_])/i', $text) === 1;
+    }
+
+    /** Drops entries that contain support credentials or structured support chat ids. */
+    private static function containsSupportData(IncomingEntry $entry): bool
+    {
+        $content = json_encode($entry->content, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_SLASHES) ?: '';
+
+        if (preg_match('/"(?:telegram_chat_id|operator_chat_id)"\s*:/i', $content) === 1) {
+            return true;
+        }
+
+        $decoded = rawurldecode(rawurldecode($content));
+
+        foreach (TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS as $key) {
+            $credential = config($key);
+
+            if (is_string($credential) && strlen(trim($credential)) >= 8 && stripos($decoded, trim($credential)) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** A request of the owner cabinet or of a contact method, by its controller or its decoded path. */

@@ -88,6 +88,74 @@ final readonly class UpdateRedactor
     }
 
     /**
+     * The support retry needs only the source ids, message kind and a structured command argument.
+     *
+     * @param  array<array-key, mixed>  $update
+     * @return array<array-key, mixed>
+     */
+    public function beforeSupportStore(#[\SensitiveParameter] array $update, string $type, ?string $username): array
+    {
+        $payload = $this->supportMetadata($update, $type);
+
+        if ($type !== 'message') {
+            return $payload;
+        }
+
+        $command = IncomingUpdate::fromArray($update, $username)->command();
+
+        if ($command === null || ! in_array($command['name'], ['start', 'help', 'close', 'block', 'unblock', 'who'], true)) {
+            return $payload;
+        }
+
+        $payload['message']['command'] = $command['name'];
+
+        if ($command['name'] === 'start' && preg_match('/^l_[1-9][0-9]{0,18}$/D', $command['payload']) === 1
+            && filter_var(substr($command['payload'], 2), FILTER_VALIDATE_INT) !== false) {
+            $payload['message']['argument'] = $command['payload'];
+        }
+
+        return $payload;
+    }
+
+    /**
+     * After support processing, the command and argument no longer serve a retry.
+     *
+     * @param  array<array-key, mixed>  $update
+     * @return array<array-key, mixed>
+     */
+    public function supportMetadata(#[\SensitiveParameter] array $update, string $type): array
+    {
+        $out = is_int($update['update_id'] ?? null) ? ['update_id' => $update['update_id']] : [];
+
+        if (! in_array($type, ['message', 'my_chat_member'], true)) {
+            return $out;
+        }
+
+        $source = is_array($update[$type] ?? null) ? $update[$type] : [];
+        $chatId = $source['chat']['id'] ?? null;
+        $metadata = is_int($chatId) ? ['chat' => ['id' => $chatId]] : [];
+
+        if ($type === 'message') {
+            if (is_int($source['message_id'] ?? null)) {
+                $metadata['message_id'] = $source['message_id'];
+            }
+
+            $replyId = $source['reply_to_message']['message_id'] ?? null;
+
+            if (is_int($replyId)) {
+                $metadata['reply_to_message'] = ['message_id' => $replyId];
+            }
+
+            $kind = $source['kind'] ?? null;
+            $metadata['kind'] = in_array($kind, self::KINDS, true) ? $kind : $this->kindOf($source);
+        }
+
+        $out[$type] = $metadata;
+
+        return $out;
+    }
+
+    /**
      * @param  array<array-key, mixed>  $update
      * @return array<array-key, mixed>
      */

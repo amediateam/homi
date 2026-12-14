@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Telegram\Client\TelegramBotIdentity;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
@@ -34,9 +35,6 @@ class VerifyTelegramSecretToken
      * offset (none means UTC). A relative value such as `now` would otherwise parse to the moment of each request and
      * keep the previous secret valid for ever.
      */
-    /** A secret `setWebhook` accepts: 1 to 256 characters of `A-Z a-z 0-9 _ -`; HOMI requires at least 32. */
-    private const string SECRET_FORMAT = '/^[A-Za-z0-9_-]{32,256}$/D';
-
     private const string ROTATED_AT_FORMAT = '/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/D';
 
     /**
@@ -44,19 +42,20 @@ class VerifyTelegramSecretToken
      */
     public function handle(Request $request, Closure $next): Response
     {
+        $bot = TelegramBotIdentity::forRequest($request);
         $given = $request->headers->get(self::HEADER);
 
-        if (! is_string($given) || $given === '' || ! $this->accepts($given)) {
+        if (($bot->isSupport() && ! $bot->isConfigured()) || ! is_string($given) || $given === '' || ! $this->accepts($bot, $given)) {
             abort(403);
         }
 
         return $next($request);
     }
 
-    private function accepts(#[\SensitiveParameter] string $given): bool
+    private function accepts(TelegramBotIdentity $bot, #[\SensitiveParameter] string $given): bool
     {
-        $current = Config::get('telegram.webhook.secret');
-        $previous = Config::get('telegram.webhook.secret_previous');
+        $current = Config::get($bot->webhookKey('secret'));
+        $previous = Config::get($bot->webhookKey('secret_previous'));
         // A previous secret of another format is never taken, but it does not refuse the current one: a typo in a
         // rotation must not take the webhook down.
         $previous = is_string($previous) && self::wellFormed($previous) ? $previous : null;
@@ -69,17 +68,17 @@ class VerifyTelegramSecretToken
             return true;
         }
 
-        return $previous !== null && $this->insideRotationWindow() && hash_equals($previous, $given);
+        return $previous !== null && $this->insideRotationWindow($bot) && hash_equals($previous, $given);
     }
 
     private static function wellFormed(#[\SensitiveParameter] string $secret): bool
     {
-        return preg_match(self::SECRET_FORMAT, $secret) === 1;
+        return preg_match(TelegramBotIdentity::SECRET_FORMAT, $secret) === 1;
     }
 
-    private function insideRotationWindow(): bool
+    private function insideRotationWindow(TelegramBotIdentity $bot): bool
     {
-        $rotatedAt = Config::get('telegram.webhook.secret_rotated_at');
+        $rotatedAt = Config::get($bot->webhookKey('secret_rotated_at'));
 
         if (! is_string($rotatedAt) || preg_match(self::ROTATED_AT_FORMAT, trim($rotatedAt)) !== 1) {
             return false;
@@ -93,6 +92,6 @@ class VerifyTelegramSecretToken
 
         $now = CarbonImmutable::now();
 
-        return $now->greaterThanOrEqualTo($from) && $now->lessThan($from->addSeconds(Config::integer('telegram.webhook.secret_rotation_window', 300)));
+        return $now->greaterThanOrEqualTo($from) && $now->lessThan($from->addSeconds(Config::integer($bot->webhookKey('secret_rotation_window'), 300)));
     }
 }

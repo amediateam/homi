@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
+use App\Telegram\Client\TelegramBotIdentity;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,15 +26,17 @@ class RecordWebhookMetrics
      */
     public function handle(Request $request, Closure $next): Response
     {
+        $metric = MetricLabels::forBot(TelegramBotIdentity::forRequest($request)->key, 'webhook_requests_total');
+
         try {
             $response = $next($request);
         } catch (Throwable $e) {
-            $this->metrics->increment('webhook_requests_total', ['status' => '500']);
+            $this->metrics->increment($metric, ['status' => '500']);
 
             throw $e;
         }
 
-        $this->metrics->increment('webhook_requests_total', ['status' => (string) $response->getStatusCode()]);
+        $this->metrics->increment($metric, ['status' => (string) $response->getStatusCode()]);
 
         return $response;
     }

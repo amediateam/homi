@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Telegram\Client\TelegramBotIdentity;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
@@ -21,7 +22,8 @@ class LimitTelegramBody
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $limit = Config::integer('telegram.webhook.max_body_bytes', 1024 * 1024);
+        $bot = TelegramBotIdentity::forRequest($request);
+        $limit = Config::integer($bot->webhookKey('max_body_bytes'), 1024 * 1024);
         $declared = $request->server->get('CONTENT_LENGTH', $request->headers->get('Content-Length'));
 
         if (is_numeric($declared) && (int) $declared > $limit) {

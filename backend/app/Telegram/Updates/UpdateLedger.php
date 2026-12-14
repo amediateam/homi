@@ -9,9 +9,9 @@ use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\Contracts\ContactInterceptor;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -46,7 +46,6 @@ final readonly class UpdateLedger
     ];
 
     public function __construct(
-        private TelegramBotIdentity $bot,
         private UpdateRedactor $redactor,
         private BotMetrics $metrics,
         private ContactInterceptor $contacts,
@@ -58,7 +57,7 @@ final readonly class UpdateLedger
      * @throws InvalidArgumentException when the update has no positive integer `update_id`
      * @throws RuntimeException when the bot token, the ledger key or the phone pepper is not configured
      */
-    public function accept(#[\SensitiveParameter] array $update): LedgerResult
+    public function accept(#[\SensitiveParameter] array $update, string $bot = 'main'): LedgerResult
     {
         $updateId = $update['update_id'] ?? null;
 
@@ -66,16 +65,17 @@ final readonly class UpdateLedger
             throw new InvalidArgumentException('An update has a positive integer update_id.');
         }
 
-        $botId = $this->bot->id();
+        $identity = TelegramBotIdentity::for($bot);
+        $botId = $identity->id();
 
         if ($botId === 0) {
-            throw new RuntimeException('The bot token (TELEGRAM_BOT_TOKEN) is not configured: the ledger cannot key an update.');
+            throw new RuntimeException("The bot token ({$identity->tokenEnv()}) is not configured: the ledger cannot key an update.");
         }
 
         $type = self::typeOf($update);
 
-        if ($type === null || ! in_array($type, self::allowedTypes(), true)) {
-            $this->count($type, 'ignored');
+        if ($type === null || ! in_array($type, $identity->allowedUpdates(), true)) {
+            $this->count($bot, $type, 'ignored');
 
             return LedgerResult::Ignored;
         }
@@ -86,28 +86,31 @@ final readonly class UpdateLedger
             'update_id' => $updateId,
             'update_type' => $type,
             'chat_id' => self::chatOf($type, $update),
-            'from_user_id' => self::senderOf($type, $update),
+            'from_user_id' => $identity->isSupport() ? null : self::senderOf($type, $update),
             'status' => TelegramUpdateStatus::Received->value,
             'created_at' => $now,
             'updated_at' => $now,
         ];
-        $contact = $type === 'message' ? ($update['message']['contact'] ?? null) : null;
+        $contact = ! $identity->isSupport() && $type === 'message' ? ($update['message']['contact'] ?? null) : null;
 
         if (is_array($contact) && ($update['message']['chat']['type'] ?? null) === 'private' && $row['from_user_id'] !== null
             && $row['from_user_id'] > 0 && $row['from_user_id'] === $row['chat_id']) {
             $inserted = $this->acceptContact($row, $update, $contact, $row['from_user_id']);
         } else {
-            $inserted = $this->insert($row, $this->redactor->beforeStore($update));
+            $payload = $identity->isSupport()
+                ? $this->redactor->beforeSupportStore($update, $type, $identity->username())
+                : $this->redactor->beforeStore($update);
+            $inserted = $this->insert($row, $payload);
         }
 
         if ($inserted === 0) {
-            $this->requeueIfWaiting($botId, $updateId);
-            $this->count($type, 'duplicate');
+            $this->requeueIfWaiting($botId, $updateId, $bot);
+            $this->count($bot, $type, 'duplicate');
 
             return LedgerResult::Duplicate;
         }
 
-        ProcessTelegramUpdateJob::dispatch($botId, $updateId)->afterCommit();
+        ProcessTelegramUpdateJob::dispatch($botId, $updateId, $bot)->afterCommit();
 
         return LedgerResult::Stored;
     }
@@ -191,7 +194,7 @@ final readonly class UpdateLedger
      * one run at a time, and a failing job leaves a row another has claimed. A row that is `processing`, `done` or
      * `failed` gets nothing.
      */
-    private function requeueIfWaiting(int $botId, int $updateId): void
+    private function requeueIfWaiting(int $botId, int $updateId, string $bot): void
     {
         $rearmed = PersonalWrites::run(fn (): int => TelegramUpdate::query()
             ->where('bot_id', $botId)
@@ -200,7 +203,7 @@ final readonly class UpdateLedger
             ->update(['created_at' => now(), 'updated_at' => now()]));
 
         if ($rearmed === 1) {
-            ProcessTelegramUpdateJob::dispatch($botId, $updateId)->afterCommit();
+            ProcessTelegramUpdateJob::dispatch($botId, $updateId, $bot)->afterCommit();
         }
     }
 
@@ -210,9 +213,9 @@ final readonly class UpdateLedger
         return $type !== null && in_array($type, self::TYPES, true) ? $type : 'other';
     }
 
-    private function count(?string $type, string $result): void
+    private function count(string $bot, ?string $type, string $result): void
     {
-        $this->metrics->increment('telegram_updates_processed_total', ['type' => self::typeLabel($type), 'result' => $result]);
+        $this->metrics->increment(MetricLabels::forBot($bot, 'telegram_updates_processed_total'), ['type' => self::typeLabel($type), 'result' => $result]);
     }
 
     /**
@@ -257,13 +260,5 @@ final readonly class UpdateLedger
         $sender = in_array($type, ['message', 'callback_query', 'my_chat_member'], true) ? ($update[$type]['from']['id'] ?? null) : null;
 
         return is_int($sender) ? $sender : null;
-    }
-
-    /** @return list<string> */
-    private static function allowedTypes(): array
-    {
-        $types = Config::get('telegram.webhook.allowed_updates');
-
-        return is_array($types) ? array_values(array_filter($types, is_string(...))) : [];
     }
 }

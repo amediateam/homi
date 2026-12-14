@@ -21,16 +21,18 @@ namespace App\Telegram\Client;
  * | Sharing | `savePreparedInlineMessage` | WP-43 |
  *
  * Bound as a singleton (`fromConfig()`). It holds no token: the client reads it at each call, and a serialised bot
- * (a job that holds one) keeps nothing and resolves its client again. Every failure is a `TelegramException` of the
+ * (a job that holds one) keeps only its bot selector and resolves its client again. Every failure is a `TelegramException` of the
  * client; an answer of an unexpected type (an object where `true` is documented) is one too.
  */
 final readonly class TelegramBot
 {
     public function __construct(private TelegramClient $client) {}
 
-    public static function fromConfig(): self
+    public static function fromConfig(string $bot = 'main'): self
     {
-        return new self(app(TelegramClient::class));
+        $client = app(TelegramClient::class);
+
+        return new self($bot === 'main' ? $client : $client->forBot($bot));
     }
 
     /** The client underneath, for a method this class does not wrap yet. */
@@ -39,16 +41,29 @@ final readonly class TelegramBot
         return $this->client;
     }
 
-    /** @return array<string, mixed> nothing: the client is resolved again on unserialisation */
+    /** @return array<string, mixed> the selector of the client to resolve on unserialisation */
     public function __serialize(): array
     {
-        return [];
+        return ['bot' => $this->client->bot];
     }
 
     /** @param  array<string, mixed>  $data */
     public function __unserialize(#[\SensitiveParameter] array $data): void
     {
-        $this->client = app(TelegramClient::class);
+        $this->client = self::fromConfig(($data['bot'] ?? null) === 'support' ? 'support' : 'main')->client;
+    }
+
+    /** Copy an existing message without pulling its content into HOMI. */
+    public function copyMessage(#[\SensitiveParameter] int $chatId, #[\SensitiveParameter] int $fromChatId, int $messageId): int
+    {
+        $result = $this->object('copyMessage', ['chat_id' => $chatId, 'from_chat_id' => $fromChatId, 'message_id' => $messageId]);
+        $id = $result['message_id'] ?? null;
+
+        if (! is_int($id) || $id <= 0) {
+            throw new TelegramException('copyMessage', 'the answer has no positive integer message_id');
+        }
+
+        return $id;
     }
 
     /**

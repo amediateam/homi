@@ -28,6 +28,11 @@ final class MetricLabels
 
     private const string VALUE_FORMAT = '/^[A-Za-z0-9_.-]{1,64}$/D';
 
+    public static function forBot(string $bot, string $mainSeries): string
+    {
+        return $bot === 'support' ? 'support_'.(str_starts_with($mainSeries, 'telegram_') ? substr($mainSeries, 9) : $mainSeries) : $mainSeries;
+    }
+
     public static function deliveryFailureReason(string $reason): string
     {
         return in_array($reason, self::REASONS, true) ? $reason : 'other';

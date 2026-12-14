@@ -2,22 +2,79 @@
 
 namespace App\Telegram\Client;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
+use InvalidArgumentException;
+use LogicException;
 
-/**
- * Who HOMI's bot of this environment is (WP-50), read from the configuration of the moment: the bot id is the digits
- * of `telegram.bot.token` before the colon, which is public (it is the bot's Telegram user id), never the secret part
- * after it. A blank or malformed token gives `0`, so the webhook limiter's key never throws; `UpdateLedger::accept()`
- * refuses bot id `0` instead.
- */
+/** Selects a bot's configuration without retaining its credentials. */
 final class TelegramBotIdentity
 {
-    /** A token as Telegram issues it: the bot id, a colon and the secret. */
     private const string TOKEN_FORMAT = '/^([1-9]\d{0,18}):[A-Za-z0-9_-]+$/D';
+
+    public const string SUPPORT_PATH = '/telegram/support/webhook';
+
+    public const string SECRET_FORMAT = '/^[A-Za-z0-9_-]{32,256}$/D';
+
+    public const array SUPPORT_CREDENTIAL_KEYS = [
+        'telegram.support.token',
+        'telegram.support.webhook_secret',
+        'telegram.support.webhook_secret_previous',
+    ];
+
+    public function __construct(public readonly string $key = 'main')
+    {
+        if (! self::validKey($key)) {
+            throw new InvalidArgumentException('The Telegram bot must be main or support.');
+        }
+    }
+
+    public static function validKey(mixed $bot): bool
+    {
+        return $bot === 'main' || $bot === 'support';
+    }
+
+    public static function for(string $bot = 'main'): self
+    {
+        return new self($bot);
+    }
+
+    public static function forRequest(Request $request): self
+    {
+        return self::for($request->route('bot') === 'support' ? 'support' : 'main');
+    }
+
+    public static function keyForId(int $botId): ?string
+    {
+        if ($botId <= 0) {
+            return null;
+        }
+
+        return match ($botId) {
+            self::for()->id() => 'main',
+            self::for('support')->id() => 'support',
+            default => null,
+        };
+    }
+
+    public function isSupport(): bool
+    {
+        return $this->key === 'support';
+    }
+
+    public function tokenKey(): string
+    {
+        return $this->isSupport() ? 'telegram.support.token' : 'telegram.bot.token';
+    }
+
+    public function tokenEnv(): string
+    {
+        return $this->isSupport() ? 'TELEGRAM_SUPPORT_BOT_TOKEN' : 'TELEGRAM_BOT_TOKEN';
+    }
 
     public function id(): int
     {
-        $token = Config::get('telegram.bot.token');
+        $token = Config::get($this->tokenKey());
 
         if (! is_string($token) || preg_match(self::TOKEN_FORMAT, $token, $match) !== 1) {
             return 0;
@@ -28,10 +85,10 @@ final class TelegramBotIdentity
         return is_int($id) ? $id : 0;
     }
 
-    /** The bot's public username without `@`, or null when it is not configured. */
+    /** The public username without @, or null when it is not configured. */
     public function username(): ?string
     {
-        $username = Config::get('telegram.bot.username');
+        $username = Config::get($this->isSupport() ? 'telegram.support.username' : 'telegram.bot.username');
 
         if (! is_string($username)) {
             return null;
@@ -40,5 +97,94 @@ final class TelegramBotIdentity
         $username = ltrim(trim($username), '@');
 
         return $username === '' ? null : $username;
+    }
+
+    public function webhookKey(string $setting): string
+    {
+        if ($this->isSupport() && in_array($setting, ['url', 'secret', 'secret_previous', 'secret_rotated_at'], true)) {
+            return 'telegram.support.'.($setting === 'secret_rotated_at' ? $setting : 'webhook_'.$setting);
+        }
+
+        return 'telegram.webhook.'.$setting;
+    }
+
+    /** @return list<string> */
+    public function allowedUpdates(): array
+    {
+        if ($this->isSupport()) {
+            return ['message', 'my_chat_member'];
+        }
+
+        $types = Config::get('telegram.webhook.allowed_updates');
+
+        return is_array($types) ? array_values(array_filter($types, is_string(...))) : [];
+    }
+
+    public function isConfigured(): bool
+    {
+        $keys = [$this->tokenKey()];
+
+        if ($this->isSupport()) {
+            $keys[] = $this->webhookKey('url');
+            $keys[] = $this->webhookKey('secret');
+        }
+
+        foreach ($keys as $key) {
+            $value = Config::get($key);
+
+            if (! is_string($value) || trim($value) === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function validateSupport(): void
+    {
+        $support = self::for('support');
+
+        if (! $support->isConfigured()) {
+            return;
+        }
+
+        $main = self::for();
+        $url = parse_url(trim(Config::string($support->webhookKey('url'))));
+        $host = Config::string('telegram.webhook.host');
+
+        if (! is_array($url) || $host === 'hook.invalid' || strtolower($url['host'] ?? '') !== $host
+            || strtolower($url['scheme'] ?? '') !== 'https' || ($url['path'] ?? '') !== self::SUPPORT_PATH
+            || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment'])) {
+            throw new LogicException('TELEGRAM_SUPPORT_WEBHOOK_URL must be an HTTPS URL on the hook host at '.self::SUPPORT_PATH.'.');
+        }
+
+        if (preg_match(self::SECRET_FORMAT, Config::string($support->webhookKey('secret'))) !== 1) {
+            throw new LogicException('TELEGRAM_SUPPORT_WEBHOOK_SECRET must be 32 to 256 characters of A-Z a-z 0-9 _ -.');
+        }
+
+        if (array_intersect($main->webhookSecrets(), $support->webhookSecrets()) !== []) {
+            throw new LogicException('The main and support bots must have different webhook secrets, including previous secrets.');
+        }
+
+        if ($support->id() === 0) {
+            throw new LogicException('TELEGRAM_SUPPORT_BOT_TOKEN must contain a valid numeric bot id and token.');
+        }
+
+        if ($support->id() === $main->id()) {
+            throw new LogicException('The main and support bots must have different bot ids.');
+        }
+
+        if (count(Config::array('telegram.support.operator_ids', [])) > 10) {
+            throw new LogicException('TELEGRAM_SUPPORT_OPERATOR_IDS can contain at most 10 ids.');
+        }
+    }
+
+    /** @return list<string> */
+    private function webhookSecrets(): array
+    {
+        return array_values(array_filter([
+            Config::get($this->webhookKey('secret')),
+            Config::get($this->webhookKey('secret_previous')),
+        ], fn (mixed $secret): bool => is_string($secret) && preg_match(self::SECRET_FORMAT, $secret) === 1));
     }
 }

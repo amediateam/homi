@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Telegram;
 
 use App\Telegram\Client\TelegramBot;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Client\TelegramException;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -37,11 +38,9 @@ class WebhookCommand extends Command
     /** A host the command compares: lowercase ASCII letters, digits, dots and hyphens (no IDN, no encoding). */
     private const string HOST_FORMAT = '/^[a-z0-9.-]+$/D';
 
-    /** The secret format the webhook accepts (`VerifyTelegramSecretToken`). */
-    private const string SECRET_FORMAT = '/^[A-Za-z0-9_-]{32,256}$/D';
-
     protected $signature = 'telegram:webhook
         {action : set, info or delete}
+        {--bot=main : The bot to use (main or support)}
         {--drop-pending : With set or delete, drop the updates Telegram still holds}';
 
     protected $description = 'Set, show or delete the webhook of a developer\'s own dev bot (refused on staging and production)';
@@ -54,20 +53,30 @@ class WebhookCommand extends Command
             return self::FAILURE;
         }
 
-        $url = Config::get('telegram.webhook.url');
+        $bot = $this->option('bot');
+
+        if (! is_string($bot) || ! TelegramBotIdentity::validKey($bot)) {
+            $this->error('The bot must be main or support.');
+
+            return self::FAILURE;
+        }
+
+        $identity = TelegramBotIdentity::for($bot);
+        $urlKey = $identity->isSupport() ? 'TELEGRAM_SUPPORT_WEBHOOK_URL' : 'TELEGRAM_WEBHOOK_URL';
+        $url = Config::get($identity->webhookKey('url'));
         $url = is_string($url) ? trim($url) : '';
 
         if ($url !== '') {
             $host = self::hostOf($url);
 
             if ($host === null) {
-                $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) has no plain https host: use lowercase ASCII letters, digits, dots and hyphens.');
+                $this->error("The webhook URL ({$urlKey}) has no plain https host: use lowercase ASCII letters, digits, dots and hyphens.");
 
                 return self::FAILURE;
             }
 
             if (in_array($host, self::protectedHosts(), true)) {
-                $this->error("The webhook URL (TELEGRAM_WEBHOOK_URL) points at a server host ({$host}): a dev machine never touches the webhook of a server.");
+                $this->error("The webhook URL ({$urlKey}) points at a server host ({$host}): a dev machine never touches the webhook of a server.");
 
                 return self::FAILURE;
             }
@@ -83,9 +92,9 @@ class WebhookCommand extends Command
 
         try {
             return match ($action) {
-                'set' => $this->setWebhook(),
-                'info' => $this->showWebhook(),
-                'delete' => $this->deleteWebhook(),
+                'set' => $this->setWebhook($identity, $urlKey),
+                'info' => $this->showWebhook($identity),
+                'delete' => $this->deleteWebhook($identity),
             };
         } catch (TelegramException $e) {
             $this->error('The Bot API call failed: '.$e->getMessage());
@@ -94,36 +103,37 @@ class WebhookCommand extends Command
         }
     }
 
-    private function setWebhook(): int
+    private function setWebhook(TelegramBotIdentity $identity, string $urlKey): int
     {
-        $secret = Config::get('telegram.webhook.secret');
+        $secretKey = $identity->isSupport() ? 'TELEGRAM_SUPPORT_WEBHOOK_SECRET' : 'TELEGRAM_WEBHOOK_SECRET';
+        $secret = Config::get($identity->webhookKey('secret'));
         $secret = is_string($secret) ? trim($secret) : '';
 
         if ($secret === '') {
-            $this->error('The webhook secret is not configured (TELEGRAM_WEBHOOK_SECRET).');
+            $this->error("The webhook secret is not configured ({$secretKey}).");
 
             return self::FAILURE;
         }
 
-        if (preg_match(self::SECRET_FORMAT, $secret) !== 1) {
-            $this->error('The webhook secret (TELEGRAM_WEBHOOK_SECRET) is not 32 to 256 characters of A-Z a-z 0-9 _ -: the webhook would refuse every update.');
+        if (preg_match(TelegramBotIdentity::SECRET_FORMAT, $secret) !== 1) {
+            $this->error("The webhook secret ({$secretKey}) is not 32 to 256 characters of A-Z a-z 0-9 _ -: the webhook would refuse every update.");
 
             return self::FAILURE;
         }
 
-        $url = Config::get('telegram.webhook.url');
+        $url = Config::get($identity->webhookKey('url'));
         $url = is_string($url) ? trim($url) : '';
         $parts = parse_url($url);
         $host = self::hostOf($url);
 
         if (! is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || $host === null) {
-            $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) is not an https address.');
+            $this->error("The webhook URL ({$urlKey}) is not an https address.");
 
             return self::FAILURE;
         }
 
         if (isset($parts['user']) || isset($parts['pass'])) {
-            $this->error('The webhook URL (TELEGRAM_WEBHOOK_URL) has a user or a password: use a plain https host.');
+            $this->error("The webhook URL ({$urlKey}) has a user or a password: use a plain https host.");
 
             return self::FAILURE;
         }
@@ -132,9 +142,9 @@ class WebhookCommand extends Command
             $this->warn('Telegram cannot reach a .loc host: the call is sent, and `telegram:webhook info` will show its delivery error.');
         }
 
-        $allowed = Config::array('telegram.webhook.allowed_updates');
+        $allowed = $identity->isSupport() ? $identity->allowedUpdates() : Config::array('telegram.webhook.allowed_updates');
 
-        $this->bot()->setWebhook([
+        $this->bot($identity)->setWebhook([
             'url' => $url,
             'secret_token' => $secret,
             'allowed_updates' => $allowed,
@@ -147,19 +157,22 @@ class WebhookCommand extends Command
         return self::SUCCESS;
     }
 
-    private function showWebhook(): int
+    private function showWebhook(TelegramBotIdentity $identity): int
     {
-        $info = $this->bot()->getWebhookInfo();
+        $info = $this->bot($identity)->getWebhookInfo();
         $errorAt = is_int($info['last_error_date'] ?? null)
             ? CarbonImmutable::createFromTimestamp($info['last_error_date'], 'Asia/Tashkent')->format('Y-m-d H:i:s T')
             : '—';
         $allowed = is_array($info['allowed_updates'] ?? null) ? implode(', ', array_map(strval(...), $info['allowed_updates'])) : '(Telegram\'s default)';
 
+        $lastError = $info['last_error_message'] ?? null;
+        $lastError = is_string($lastError) ? ($identity->isSupport() ? 'Reported by Telegram' : TelegramException::scrub($lastError)) : '—';
+
         $this->table(['Field', 'Value'], [
             ['url', TelegramException::scrub(is_string($info['url'] ?? null) ? $info['url'] : '')],
             ['pending_update_count', (string) (is_int($info['pending_update_count'] ?? null) ? $info['pending_update_count'] : 0)],
             ['last_error_date', $errorAt],
-            ['last_error_message', TelegramException::scrub(is_string($info['last_error_message'] ?? null) ? $info['last_error_message'] : '—')],
+            ['last_error_message', $lastError],
             ['max_connections', (string) (is_int($info['max_connections'] ?? null) ? $info['max_connections'] : '—')],
             ['allowed_updates', $allowed],
         ]);
@@ -167,18 +180,18 @@ class WebhookCommand extends Command
         return self::SUCCESS;
     }
 
-    private function deleteWebhook(): int
+    private function deleteWebhook(TelegramBotIdentity $identity): int
     {
-        $this->bot()->deleteWebhook(['drop_pending_updates' => (bool) $this->option('drop-pending')]);
+        $this->bot($identity)->deleteWebhook(['drop_pending_updates' => (bool) $this->option('drop-pending')]);
         $this->line('The webhook is deleted.');
 
         return self::SUCCESS;
     }
 
     /** Resolved only after the environment check, so a refused run never builds a client. */
-    private function bot(): TelegramBot
+    private function bot(TelegramBotIdentity $identity): TelegramBot
     {
-        return $this->laravel->make(TelegramBot::class);
+        return $identity->isSupport() ? TelegramBot::fromConfig($identity->key) : $this->laravel->make(TelegramBot::class);
     }
 
     /**

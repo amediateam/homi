@@ -83,6 +83,9 @@ final class FakeBotApi
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $calls = [];
 
+    /** @var list<string> the selector for each call in order */
+    private array $bots = [];
+
     /** @var list<string> */
     private array $violations = [];
 
@@ -212,6 +215,12 @@ final class FakeBotApi
         return $this->calls;
     }
 
+    /** @return list<string> */
+    public function bots(): array
+    {
+        return $this->bots;
+    }
+
     /**
      * The `result` Telegram's answer carried for the call at that index of `calls()` (a sent Message with its
      * `message_id`, for example), or null when the call was refused or failed.
@@ -338,7 +347,9 @@ final class FakeBotApi
     {
         $method = (string) preg_replace('~^.*/~', '', parse_url($request->url(), PHP_URL_PATH) ?: '');
         $params = self::paramsOf($request);
+        $identity = self::identityFor($request);
         $this->calls[] = [$method, $params];
+        $this->bots[] = $identity->key;
 
         foreach ($this->during[$method] ?? [] as $callback) {
             $callback($params);
@@ -352,7 +363,7 @@ final class FakeBotApi
             return Factory::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: FakeBotApi refused '.str_replace(':', ' -', implode('; ', $refused))], 400);
         }
 
-        $answer = $this->next($method) ?? self::ok($this->defaultResult($method, $params));
+        $answer = $this->next($method) ?? self::ok($this->defaultResult($method, $params, $identity));
 
         if (is_array($answer) && is_array($answer['body']) && ($answer['body']['ok'] ?? false) === true) {
             $this->results[count($this->calls) - 1] = $answer['body']['result'] ?? null;
@@ -369,8 +380,24 @@ final class FakeBotApi
     {
         $path = (string) preg_replace('~^.*/file/bot[^/]*/~', '', parse_url($request->url(), PHP_URL_PATH) ?: '');
         $this->calls[] = ['downloadFile', ['file_path' => $path]];
+        $this->bots[] = self::identityFor($request)->key;
 
         return $this->respond('downloadFile', $this->next('downloadFile') ?? self::file(self::oggOpus(5.0)));
+    }
+
+    private static function identityFor(#[\SensitiveParameter] Request $request): TelegramBotIdentity
+    {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        $support = TelegramBotIdentity::for('support');
+        $token = Config::get($support->tokenKey());
+
+        if (is_string($path) && is_string($token) && $token !== ''
+            && preg_match('~^/(?:file/)?bot([^/]+)/~', $path, $parts) === 1
+            && rawurldecode($parts[1]) === trim($token)) {
+            return $support;
+        }
+
+        return TelegramBotIdentity::for();
     }
 
     /** @return array{status: int, body: array<string, mixed>|string}|string|null */
@@ -394,7 +421,7 @@ final class FakeBotApi
     }
 
     /** @param  array<string, mixed>  $params */
-    private function defaultResult(string $method, array $params): mixed
+    private function defaultResult(string $method, array $params, TelegramBotIdentity $identity): mixed
     {
         $message = fn (?int $id = null): array => array_filter([
             'message_id' => $id ?? ++$this->messageId,
@@ -404,14 +431,15 @@ final class FakeBotApi
         ], fn (mixed $value): bool => $value !== null);
 
         return match ($method) {
-            'getMe' => ['id' => app(TelegramBotIdentity::class)->id(), 'is_bot' => true, 'first_name' => 'HOMI test', 'username' => app(TelegramBotIdentity::class)->username(), ...$this->settings],
+            'getMe' => ['id' => $identity->id(), 'is_bot' => true, 'first_name' => 'HOMI test', 'username' => $identity->username(), ...$this->settings],
             'getWebhookInfo' => [
-                'url' => (string) Config::get('telegram.webhook.url'),
+                'url' => (string) Config::get($identity->webhookKey('url')),
                 'has_custom_certificate' => false,
                 'pending_update_count' => 0,
                 'max_connections' => Config::integer('telegram.webhook.max_connections', 40),
-                'allowed_updates' => Config::array('telegram.webhook.allowed_updates'),
+                'allowed_updates' => $identity->isSupport() ? $identity->allowedUpdates() : Config::array('telegram.webhook.allowed_updates'),
             ],
+            'copyMessage' => ['message_id' => ++$this->messageId],
             'sendMessage', 'sendVenue' => $message(),
             'sendPhoto' => self::withPhoto($message()),
             'sendSticker' => $message() + ['sticker' => ['file_id' => is_string($params['sticker'] ?? null) && ! str_starts_with($params['sticker'], '@file:') ? $params['sticker'] : 'uploaded-sticker-file-id', 'file_unique_id' => 'sticker']],

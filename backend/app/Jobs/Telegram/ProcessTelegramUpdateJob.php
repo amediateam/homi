@@ -7,10 +7,12 @@ use App\Enums\TelegramUpdateStatus;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\NullUpdateProcessor;
 use App\Telegram\Updates\UpdateLedger;
 use App\Telegram\Updates\UpdateProcessingFailed;
-use App\Telegram\Updates\UpdateProcessor;
+use App\Telegram\Updates\UpdateProcessorResolver;
 use App\Telegram\Updates\UpdateRedactor;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,7 +24,7 @@ use Throwable;
 
 /**
  * Processes one row of the update ledger exactly once (WP-50, KV-TG-002, SEC-REQ-010), on the `telegram` queue. The
- * payload holds only the two ids: never the update, never a token.
+ * payload holds only the ids and the selector recorded by the ledger.
  *
  * 1. The row is loaded; a missing row (pruned or erased) ends the job.
  * 2. Order per chat: while a row of the same bot and chat with a smaller `update_id` is `received` or `processing`, the
@@ -61,8 +63,11 @@ class ProcessTelegramUpdateJob implements ShouldQueue
     /** How long a job may run from its dispatch, which follows the insert of its row at once. */
     public const int WINDOW_MINUTES = 10;
 
-    public function __construct(public readonly int $botId, public readonly int $updateId)
+    private ?string $acceptedBot = null;
+
+    public function __construct(public readonly int $botId, public readonly int $updateId, ?string $acceptedBot = null)
     {
+        $this->acceptedBot = $acceptedBot;
         $this->onQueue(Config::string('telegram.queue', 'telegram'));
     }
 
@@ -71,7 +76,7 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         return now()->addMinutes(self::WINDOW_MINUTES);
     }
 
-    public function handle(UpdateProcessor $processor, UpdateRedactor $redactor, BotMetrics $metrics): void
+    public function handle(UpdateProcessorResolver $processors, UpdateRedactor $redactor, BotMetrics $metrics): void
     {
         $row = $this->row();
 
@@ -79,7 +84,9 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             return;
         }
 
-        if ($row->chat_id !== null && $this->earlierUpdateWaits($row)) {
+        $bot = UpdateProcessorResolver::keyFor($row->bot_id, $this->acceptedBot);
+
+        if ($bot !== null && $row->chat_id !== null && $this->earlierUpdateWaits($row)) {
             $this->release(1);
 
             return;
@@ -90,6 +97,17 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         }
 
         try {
+            $processor = $processors->for($row->bot_id, $this->acceptedBot);
+
+            if ($processor === null) {
+                PersonalWrites::run(fn (): int => TelegramUpdate::query()
+                    ->whereKey($row->id)
+                    ->where('status', TelegramUpdateStatus::Processing->value)
+                    ->update($this->unknownBot()));
+
+                return;
+            }
+
             $update = $row->payload;
             $processor->process($update, $row);
         } catch (Throwable $e) {
@@ -105,7 +123,9 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         // double their effects. If the seal or the done write throws, the row stays `processing` with its stored
         // payload, no later run claims it inside the orphan timeout, and `telegram:close-abandoned` closes it as
         // `failed` with its processed payload once it is older than the job's window.
-        $done = EncryptedJsonPayload::seal($redactor->afterProcessing($update));
+        $done = EncryptedJsonPayload::seal($bot === 'support'
+            ? $redactor->supportMetadata($update, $row->update_type ?? '')
+            : $redactor->afterProcessing($update));
 
         $written = PersonalWrites::run(fn (): int => TelegramUpdate::query()
             ->whereKey($row->id)
@@ -118,7 +138,7 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             return;
         }
 
-        $metrics->increment('telegram_updates_processed_total', [
+        $metrics->increment(MetricLabels::forBot($bot ?? 'main', 'telegram_updates_processed_total'), [
             'type' => UpdateLedger::typeLabel($row->update_type),
             'result' => $processor instanceof NullUpdateProcessor ? 'ignored' : 'done',
         ]);
@@ -129,7 +149,7 @@ class ProcessTelegramUpdateJob implements ShouldQueue
      * exception's class and place (`errorOf()`); its redacted, encrypted payload stays
      * until the prune. The processor's `failed()` runs last, and whatever it throws is swallowed and logged by class.
      */
-    public function failed(?Throwable $e): void
+    public function failed(#[\SensitiveParameter] ?Throwable $e): void
     {
         $row = $this->row();
 
@@ -137,21 +157,32 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             return;
         }
 
+        $bot = UpdateProcessorResolver::keyFor($row->bot_id, $this->acceptedBot);
+        $failure = $bot === 'support' && $e !== null && ! $e instanceof UpdateProcessingFailed
+            ? UpdateProcessingFailed::from($e)
+            : $e;
+
         // Only a row no other run holds: after a repeat was queued again two jobs of one row can exist, and the failure
         // of one must not mark failed (or announce as failed) the row the other has just claimed. A `failed` row is not
         // claimable either, so the metric counts each update once.
         $marked = PersonalWrites::run(fn (): int => $this->claimable(TelegramUpdate::query()->whereKey($row->id))
-            ->update(['status' => TelegramUpdateStatus::Failed->value, 'error' => self::errorOf($e), 'updated_at' => now()]));
+            ->update($bot === null ? $this->unknownBot() : ['status' => TelegramUpdateStatus::Failed->value, 'error' => self::errorOf($failure), 'updated_at' => now()]));
 
         if ($marked !== 1) {
             return;
         }
 
-        app(BotMetrics::class)->increment('telegram_updates_processed_total', ['type' => UpdateLedger::typeLabel($row->update_type), 'result' => 'failed']);
+        if ($bot !== null) {
+            app(BotMetrics::class)->increment(MetricLabels::forBot($bot, 'telegram_updates_processed_total'), ['type' => UpdateLedger::typeLabel($row->update_type), 'result' => 'failed']);
+        }
 
         try {
-            $row->refresh();
-            app(UpdateProcessor::class)->failed($row->payload, $row, $e ?? new \RuntimeException('The update failed.'));
+            $processor = app(UpdateProcessorResolver::class)->for($row->bot_id, $this->acceptedBot);
+
+            if ($processor !== null) {
+                $row->refresh();
+                $processor->failed($row->payload, $row, $failure ?? new \RuntimeException('The update failed.'));
+            }
         } catch (Throwable $inner) {
             Log::error('telegram.update.failed_handler_threw', ['exception_class' => $inner::class]);
         }
@@ -170,11 +201,11 @@ class ProcessTelegramUpdateJob implements ShouldQueue
 
         $message = $e->getMessage();
 
-        foreach (['telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous', 'telegram.updates.encryption_key', 'telegram.phone_hmac_pepper'] as $key) {
+        foreach ([...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS, 'telegram.bot.token', 'telegram.webhook.secret', 'telegram.webhook.secret_previous', 'telegram.updates.encryption_key', 'telegram.phone_hmac_pepper'] as $key) {
             $secret = Config::get($key);
 
             if (is_string($secret) && $secret !== '') {
-                $message = str_replace($secret, '***', $message);
+                $message = str_ireplace([$secret, rawurlencode($secret), rawurlencode(rawurlencode($secret))], '***', $message);
             }
         }
 
@@ -191,6 +222,17 @@ class ProcessTelegramUpdateJob implements ShouldQueue
     private static function errorOf(?Throwable $e): string
     {
         return $e instanceof UpdateProcessingFailed ? mb_substr($e->getMessage(), 0, 400) : self::describe($e);
+    }
+
+    /** @return array<string, mixed> */
+    private function unknownBot(): array
+    {
+        return [
+            'status' => TelegramUpdateStatus::Failed->value,
+            'error' => 'unknown_bot',
+            'payload' => EncryptedJsonPayload::seal(['update_id' => $this->updateId]),
+            'updated_at' => now(),
+        ];
     }
 
     private function row(): ?TelegramUpdate

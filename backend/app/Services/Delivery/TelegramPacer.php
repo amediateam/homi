@@ -3,6 +3,7 @@
 namespace App\Services\Delivery;
 
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
 use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +27,11 @@ final readonly class TelegramPacer
         private BotMetrics $metrics,
         private RateLimiter $limiter,
     ) {}
+
+    public function forBot(string $bot): self
+    {
+        return new self(TelegramBotIdentity::for($bot), $this->pause, $this->metrics, $this->limiter);
+    }
 
     public function blocked(): ?PaceDecision
     {
@@ -54,7 +60,7 @@ final readonly class TelegramPacer
         }
 
         if ($decision->cause !== null) {
-            $this->metrics->increment('telegram_send_deferred_total', ['cause' => $decision->cause]);
+            $this->metrics->increment(MetricLabels::forBot($this->bot->key, 'telegram_send_deferred_total'), ['cause' => $decision->cause]);
         }
 
         return $decision;
@@ -62,7 +68,7 @@ final readonly class TelegramPacer
 
     private function blockedAt(int $botId, int $now): ?PaceDecision
     {
-        if ($this->pause->isOn()) {
+        if (! $this->bot->isSupport() && $this->pause->isOn()) {
             return PaceDecision::defer(60, 'paused');
         }
 
@@ -238,7 +244,7 @@ final readonly class TelegramPacer
     private function logOpening(int $count): void
     {
         Log::warning('telegram.breaker.open', ['reason' => 'failure_threshold', 'count' => $count]);
-        $this->metrics->increment('telegram_breaker_open_total');
+        $this->metrics->increment(MetricLabels::forBot($this->bot->key, 'telegram_breaker_open_total'));
     }
 
     private function threshold(): int

@@ -8,6 +8,8 @@ use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Services\Telegram\Metrics\MetricLabels;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\UpdateLedger;
 use App\Telegram\Updates\UpdateRedactor;
 use Illuminate\Console\Command;
@@ -40,42 +42,61 @@ class CloseAbandonedUpdates extends Command
 
     public function handle(UpdateRedactor $redactor, BotMetrics $metrics): int
     {
-        $closed = 0;
+        $closed = ['main' => 0, 'support' => 0];
 
-        PersonalWrites::run(fn () => TelegramUpdate::query()
-            ->whereIn('status', [TelegramUpdateStatus::Received->value, TelegramUpdateStatus::Processing->value])
-            ->where('created_at', '<', now()->subMinutes(self::AFTER_MINUTES))
-            ->orderBy('id')
-            ->select(['id', 'update_id', 'update_type'])
-            ->chunkById(200, function ($rows) use ($redactor, $metrics, &$closed): void {
-                foreach ($rows as $row) {
-                    if ($this->close($row->id, $row->update_id, $redactor) === 1) {
-                        $closed++;
-                        $metrics->increment('telegram_updates_processed_total', ['type' => UpdateLedger::typeLabel($row->update_type), 'result' => 'failed']);
+        PersonalWrites::run(function () use ($redactor, $metrics, &$closed): void {
+            TelegramUpdate::query()
+                ->whereIn('status', [TelegramUpdateStatus::Received->value, TelegramUpdateStatus::Processing->value])
+                ->where('created_at', '<', now()->subMinutes(self::AFTER_MINUTES))
+                ->orderBy('id')
+                ->select(['id', 'bot_id', 'update_id', 'update_type'])
+                ->chunkById(200, function ($rows) use ($redactor, $metrics, &$closed): void {
+                    foreach ($rows as $row) {
+                        $bot = TelegramBotIdentity::keyForId($row->bot_id);
+
+                        if ($this->close($row, $bot, $redactor) !== 1) {
+                            continue;
+                        }
+
+                        $key = $bot ?? 'unknown';
+                        $closed[$key] = ($closed[$key] ?? 0) + 1;
+
+                        if ($bot !== null) {
+                            $metrics->increment(MetricLabels::forBot($bot, 'telegram_updates_processed_total'), ['type' => UpdateLedger::typeLabel($row->update_type), 'result' => 'failed']);
+                        }
                     }
-                }
-            }));
+                });
+        });
 
-        $this->info("Closed {$closed} abandoned Telegram updates.");
+        $this->info('Closed '.array_sum($closed).' abandoned Telegram updates.');
+
+        foreach ($closed as $bot => $count) {
+            $this->line("{$bot}: {$count}");
+        }
 
         return self::SUCCESS;
     }
 
     /** Closes one row, if it is still waiting; answers 1 when it did. */
-    private function close(int $id, int $updateId, UpdateRedactor $redactor): int
+    private function close(TelegramUpdate $row, ?string $bot, UpdateRedactor $redactor): int
     {
-        $raw = DB::table('telegram_updates')->where('id', $id)->value('payload');
+        $raw = DB::table('telegram_updates')->where('id', $row->id)->value('payload');
 
         try {
-            $processed = $redactor->afterProcessing(EncryptedJsonPayload::open(is_string($raw) ? $raw : ''));
+            $update = $bot === null ? [] : EncryptedJsonPayload::open(is_string($raw) ? $raw : '');
+            $processed = match ($bot) {
+                'main' => $redactor->afterProcessing($update),
+                'support' => $redactor->supportMetadata($update, $row->update_type ?? ''),
+                default => ['update_id' => $row->update_id],
+            };
         } catch (Throwable) {
-            $processed = ['update_id' => $updateId];
+            $processed = ['update_id' => $row->update_id];
         }
 
         $sealed = EncryptedJsonPayload::seal($processed);
 
         return PersonalWrites::run(fn (): int => TelegramUpdate::query()
-            ->whereKey($id)
+            ->whereKey($row->id)
             ->whereIn('status', [TelegramUpdateStatus::Received->value, TelegramUpdateStatus::Processing->value])
             ->update([
                 'status' => TelegramUpdateStatus::Failed->value,

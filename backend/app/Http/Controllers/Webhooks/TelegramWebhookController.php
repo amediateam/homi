@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\LedgerResult;
 use App\Telegram\Updates\UpdateLedger;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +38,6 @@ class TelegramWebhookController extends Controller
             return new JsonResponse(['ok' => false], 400);
         }
 
-        return new JsonResponse($ledger->accept($update) === LedgerResult::Duplicate ? ['ok' => true, 'duplicate' => true] : ['ok' => true]);
+        return new JsonResponse($ledger->accept($update, TelegramBotIdentity::forRequest($request)->key) === LedgerResult::Duplicate ? ['ok' => true, 'duplicate' => true] : ['ok' => true]);
     }
 }
