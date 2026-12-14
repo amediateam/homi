@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Telegram;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
@@ -58,9 +59,9 @@ class HealthCommand extends Command
 
     public function handle(BotMetrics $metrics, Repository $cache): int
     {
-        $key = $this->option('bot');
+        $key = TelegramBotKey::tryFromMixed($this->option('bot'));
 
-        if (! is_string($key) || ! TelegramBotIdentity::validKey($key)) {
+        if ($key === null) {
             $this->error('The bot must be main or support.');
 
             return self::FAILURE;
@@ -133,7 +134,7 @@ class HealthCommand extends Command
         $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_webhook_url_ok'), $urlOk ? 1 : 0);
 
         $allowed = self::sortedStrings($info['allowed_updates'] ?? null);
-        $allowedOk = $allowed !== null && $allowed === self::sortedStrings($identity->isSupport() ? $identity->allowedUpdates() : Config::get('telegram.webhook.allowed_updates'));
+        $allowedOk = $allowed !== null && $allowed === self::sortedStrings($identity->allowedUpdates());
         $this->checks['allowed_updates'] = $allowedOk ? self::passed() : self::failed($allowed === null ? 'default' : 'mismatch');
         $metrics->gauge(MetricLabels::forBot($identity->key, 'telegram_webhook_allowed_updates_ok'), $allowedOk ? 1 : 0);
 

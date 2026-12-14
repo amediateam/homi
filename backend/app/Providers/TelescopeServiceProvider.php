@@ -36,7 +36,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):|support:/';
 
     /**
      * Register any application services.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Models\BotNotice;
 use App\Models\TelegramUpdate;
 use App\Telegram\Client\TelegramBotIdentity;
@@ -90,5 +91,5 @@ Schedule::command('telegram:close-abandoned')->everyFiveMinutes()->withoutOverla
 // checks the token, the webhook and the ledger with read-only calls (getMe, getWebhookInfo), sets its gauges in
 // ops:metrics:* and logs telegram.health.failed at error when a check fails. Its overlap mutex expires after 10 minutes.
 Schedule::command('telegram:health')->everyFiveMinutes()->environments(['staging', 'production'])->withoutOverlapping(10)->onOneServer();
-Schedule::command('telegram:health', ['--bot' => 'support'])->everyFiveMinutes()->environments(['staging', 'production'])
-    ->when(fn (): bool => TelegramBotIdentity::for('support')->isConfigured())->withoutOverlapping(10)->onOneServer();
+Schedule::command('telegram:health', ['--bot' => TelegramBotKey::Support->value])->everyFiveMinutes()->environments(['staging', 'production'])
+    ->when(fn (): bool => TelegramBotIdentity::for(TelegramBotKey::Support)->isConfigured())->withoutOverlapping(10)->onOneServer();

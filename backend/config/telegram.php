@@ -23,6 +23,22 @@ $globalSendRate = env('TELEGRAM_SEND_RATE_GLOBAL');
 $globalSendRate = is_string($globalSendRate) && preg_match('/^[+-]?\d+$/D', trim($globalSendRate)) === 1
     ? max(1, min(28, (int) $globalSendRate))
     : 25;
+/**
+ * Parses a comma-separated list of positive Telegram ids, dropping anything invalid and deduplicating.
+ *
+ * @return list<int>
+ */
+$positiveIdList = static function (mixed $raw): array {
+    $ids = [];
+
+    foreach (explode(',', is_string($raw) ? $raw : '') as $part) {
+        if (preg_match('/^\s*([1-9]\d{0,18})\s*$/D', $part, $match) === 1 && filter_var($match[1], FILTER_VALIDATE_INT) !== false) {
+            $ids[] = (int) $match[1];
+        }
+    }
+
+    return array_values(array_unique($ids));
+};
 
 return [
     'profile_sync_allowed' => env('TELEGRAM_PROFILE_SYNC_ALLOWED', false) === true,
@@ -50,17 +66,7 @@ return [
         'webhook_secret' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET'),
         'webhook_secret_previous' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET_PREVIOUS'),
         'secret_rotated_at' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET_ROTATED_AT'),
-        'operator_ids' => (static function (mixed $raw): array {
-            $ids = [];
-
-            foreach (explode(',', is_string($raw) ? $raw : '') as $part) {
-                if (preg_match('/^\s*([1-9]\d{0,18})\s*$/D', $part, $match) === 1 && filter_var($match[1], FILTER_VALIDATE_INT) !== false) {
-                    $ids[] = (int) $match[1];
-                }
-            }
-
-            return array_values(array_unique($ids));
-        })(env('TELEGRAM_SUPPORT_OPERATOR_IDS')),
+        'operator_ids' => $positiveIdList(env('TELEGRAM_SUPPORT_OPERATOR_IDS')),
     ],
 
     'webhook' => [
@@ -158,17 +164,7 @@ return [
     // The Telegram ids of the people who see the details of `/ping` (WP-52, SEC-REQ-011), from TELEGRAM_ADMIN_USER_IDS
     // (comma-separated; blank = nobody). Anything but a positive whole number is dropped, a repeat is kept once. Never
     // echoed or logged.
-    'admin_user_ids' => (static function (mixed $raw): array {
-        $ids = [];
-
-        foreach (explode(',', is_string($raw) ? $raw : '') as $part) {
-            if (preg_match('/^\s*([1-9]\d{0,18})\s*$/D', $part, $match) === 1 && filter_var($match[1], FILTER_VALIDATE_INT) !== false) {
-                $ids[] = (int) $match[1];
-            }
-        }
-
-        return array_values(array_unique($ids));
-    })(env('TELEGRAM_ADMIN_USER_IDS')),
+    'admin_user_ids' => $positiveIdList(env('TELEGRAM_ADMIN_USER_IDS')),
 
     // The bot's conversation state (WP-51): one conversation per user and bot under `bot:conv:{bot_id}:{user_id}`
     // in this cache store (`redis`; `array` in the test runs, no env name). `ttl` (seconds) is how long a conversation

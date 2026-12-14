@@ -587,3 +587,48 @@ Pest, `FakeBotApi`, `UpdateFactory`; feature tests (they need the application).
   → `{"tool":"phpstan","result":"passed","errors":0}`
 - `vendor/bin/pint --test`
   → `{"tool":"pint","result":"passed"}`
+
+### Part A fix round
+
+**Files changed:**
+- `backend/app/Enums/Telegram/TelegramBotKey.php` (new backed enum `Main = 'main'`, `Support = 'support'` with `tryFromMixed()` and `isSupport()`, X8)
+- `backend/config/telegram.php` (hoisted duplicated id-list parser into `$positiveIdList`, X9)
+- `backend/routes/hooks.php`, `backend/routes/console.php` (`TelegramBotKey`, route defaults kept as string values, X8)
+- `backend/app/Telegram/Client/TelegramBotIdentity.php` (token id checks run whenever support token is non-blank, X2; `TelegramBotKey`, X8; restored/added class and method docblocks including `SUPPORT_CREDENTIAL_KEYS` as `list<string>`, X9)
+- `backend/app/Telegram/Client/TelegramClient.php` (`problem()` refuses support unless fully configured, X2; removed `callPacedSupport()` and transport pacing branch, X7; `public private(set) TelegramBotKey $bot`, single `tryFromMixed()` in `__unserialize()`, string value kept in `__serialize()`, X8/X9)
+- `backend/app/Telegram/Client/TelegramBot.php` (`TelegramBotKey` in `fromConfig()`, string value kept in `__serialize()`, `Copying` / `copyMessage` row in method table, X8/X9)
+- `backend/app/Telegram/Client/TelegramException.php` (`400 chat not found` maps to `ChatUnreachable` for `TelegramBotKey::Support` only, dropped `|| $method === 'copyMessage'`, X5/X8)
+- `backend/app/Services/Telegram/Metrics/MetricLabels.php` (`TelegramBotKey` in `forBot()`, X8)
+- `backend/app/Providers/TelescopeServiceProvider.php` (added `support:` to `SENSITIVE_KEYS`, X3)
+- `backend/app/Telegram/Updates/UpdateRedactor.php` (PHPDoc array shapes on support methods, extracted stored-payload pass `afterSupportProcessing()` + `storedSupportKind()`, X9; allow-listed `chat.type`, `my_chat_member.new_chat_member.status`, and WP-40 reduced `message.from.language_code` dropped after processing, X10)
+- `backend/app/Telegram/Updates/{UpdateLedger,UpdateProcessorResolver}.php` (`TelegramBotKey`, kept `acceptedBot` null default, X6/X8)
+- `backend/app/Jobs/Telegram/ProcessTelegramUpdateJob.php` (`unknown_bot` logs `telegram.update.unknown_bot` with `row_id`/`reason` only and increments `telegram_updates_unknown_bot_total` in `handle()` and `failed()`, X4; `?TelegramBotKey` constructor storing `?string` for serialized compatibility, X6/X8; calls `afterSupportProcessing()`, X9)
+- `backend/app/Services/Delivery/TelegramPacer.php` (`TelegramBotKey` in `forBot()`, X8; logs `telegram.breaker.open` with `'bot' => 'support'` for support while keeping main's context unchanged, X9)
+- `backend/app/Console/Commands/Telegram/WebhookCommand.php` (checks both `telegram.webhook.url` and `telegram.support.webhook_url` against protected/non-ASCII hosts regardless of `--bot`, refuses `--bot=support` unless configured, updated docblock, X1; `TelegramBotKey` and removed redundant `main` `allowedUpdates()` branch, X8/X9)
+- `backend/app/Console/Commands/Telegram/{HealthCommand,CloseAbandonedUpdates}.php` (`TelegramBotKey`, removed redundant `main` `allowedUpdates()` branch, `afterSupportProcessing()`, X8/X9)
+- `backend/tests/Support/Telegram/{FakeBotApi,UpdateFactory}.php` (`TelegramBotKey`, removed redundant `main` `allowedUpdates()` branch, single `SUPPORT_TOKEN` constant and digit-free `SUPPORT_SECRET`, X8/X9/X11/X12)
+- `backend/tests/Feature/Support/{SupportWebhookTest,SupportBotOperationsTest}.php` (tests for X1–X12: single-needle `not->toContain`, digit-free support secrets, limiter key strings, Telescope `containsSupportData` + positive controls, explicit contact gate, full command list + `PHP_INT_MAX` argument limit, all closed X10 sets + reduction, removed transport-pacing test, kept support `TelegramPacer` test, removed `expect(true)->toBeTrue()`, merged duplicates, dynamic `jobs.available_at` loop)
+- `docs/infrastructure/telegram-webhook.md` (added main token rotation rule with drained `telegram` queue, X4)
+
+**Departures and reasons:**
+- **X9 (`TelegramPacer::logOpening`):** added `'bot' => $this->bot->key->value` only when `$this->bot->isSupport()`, leaving `main`'s log context `['reason' => 'failure_threshold', 'count' => $count]` unchanged because `backend/tests/Feature/Delivery/TelegramPacerTest.php:104` asserts that exact context array for `main` and existing Delivery tests must pass unchanged.
+
+**Mutation checks (all 6 killed and restored):**
+- X1 (removed `TELEGRAM_WEBHOOK_URL` from `WebhookCommand` host loop): `SupportBotOperationsTest` failed (5 failures).
+- X11 (removed `...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS` from `TelegramException::SECRET_KEYS`): `SupportBotOperationsTest:391` failed (`support-webhook-synthetic-secret-ABCDEF` not scrubbed).
+- X11 (removed `...TelegramBotIdentity::SUPPORT_CREDENTIAL_KEYS` from `ProcessTelegramUpdateJob::describe()`): `SupportBotOperationsTest:393` failed (`support-webhook-synthetic-secret-ABCDEF` not scrubbed).
+- X10 (stored raw `$languageCode` in `UpdateRedactor::beforeSupportStore()`): `SupportWebhookTest` failed (8 failures across `uz-UZ`, `uz-Latn`, `en-GB`, `EN`, `ru-RU`, `de`, `fr-CA`).
+- X3 (removed `support:` from `TelescopeServiceProvider::SENSITIVE_KEYS`): `SupportBotOperationsTest:379` failed (`support:limit:<id>` kept).
+- X12 (set `$prefix = ''` in `AppServiceProvider` `telegram-webhook` limiter): `SupportWebhookTest:148` failed (`expected 'support|987654321|10.0.0.5', actual '987654321|10.0.0.5'`).
+
+**Checks (from `backend/`):**
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test --compact tests/Feature/Support`
+  → `{"tool":"pest","result":"passed","tests":115,"passed":115,"assertions":667,"duration_ms":1655}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views APP_KEY=base64:... php artisan test --compact`
+  → `{"tool":"pest","result":"failed","tests":9827,"passed":9667,"assertions":106878,"duration_ms":141772,"errors":4,"skipped":156}` (0 failures; 156 `Pgsql` skipped on SQLite; all 4 errors are pre-existing tests writing to read-only `backend/storage/framework/testing` in sandbox — 3 in `PrivateMediaAccessTest`, 1 in `StickerRegistryTest`; lead to re-run outside sandbox + `make test-pgsql`)
+- `vendor/bin/phpstan analyse --memory-limit=2G` (default parallel mode blocked by sandbox loopback TCP `EPERM`)
+  → `{"tool":"phpstan","result":"failed","errors":1,"general_errors":["Some parallel worker jobs have not finished. while running parallel worker"]}`
+- `LARAVEL_STORAGE_PATH=/tmp/homi-storage VIEW_COMPILED_PATH=/tmp/homi-storage/framework/views vendor/bin/phpstan analyse --memory-limit=2G -c <scratch/phpstan-single.neon>` (single-process `maximumNumberOfProcesses: 0`)
+  → `{"tool":"phpstan","result":"passed","errors":0}`
+- `vendor/bin/pint --test`
+  → `{"tool":"pint","result":"passed"}`

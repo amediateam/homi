@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Telegram;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Telegram\Client\TelegramBotIdentity;
 use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -83,7 +84,7 @@ final class FakeBotApi
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $calls = [];
 
-    /** @var list<string> the selector for each call in order */
+    /** @var list<TelegramBotKey> the selector for each call in order */
     private array $bots = [];
 
     /** @var list<string> */
@@ -215,7 +216,7 @@ final class FakeBotApi
         return $this->calls;
     }
 
-    /** @return list<string> */
+    /** @return list<TelegramBotKey> */
     public function bots(): array
     {
         return $this->bots;
@@ -388,7 +389,7 @@ final class FakeBotApi
     private static function identityFor(#[\SensitiveParameter] Request $request): TelegramBotIdentity
     {
         $path = parse_url($request->url(), PHP_URL_PATH);
-        $support = TelegramBotIdentity::for('support');
+        $support = TelegramBotIdentity::for(TelegramBotKey::Support);
         $raw = Config::get($support->tokenKey());
         $token = is_string($raw) ? trim($raw) : '';
 
@@ -438,7 +439,7 @@ final class FakeBotApi
                 'has_custom_certificate' => false,
                 'pending_update_count' => 0,
                 'max_connections' => Config::integer('telegram.webhook.max_connections', 40),
-                'allowed_updates' => $identity->isSupport() ? $identity->allowedUpdates() : Config::array('telegram.webhook.allowed_updates'),
+                'allowed_updates' => $identity->allowedUpdates(),
             ],
             'copyMessage' => ['message_id' => ++$this->messageId],
             'sendMessage', 'sendVenue' => $message(),

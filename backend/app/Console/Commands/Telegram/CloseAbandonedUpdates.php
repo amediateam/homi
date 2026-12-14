@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Telegram;
 
 use App\Casts\EncryptedJsonPayload;
+use App\Enums\Telegram\TelegramBotKey;
 use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\TelegramUpdate;
@@ -42,7 +43,7 @@ class CloseAbandonedUpdates extends Command
 
     public function handle(UpdateRedactor $redactor, BotMetrics $metrics): int
     {
-        $closed = ['main' => 0, 'support' => 0];
+        $closed = [TelegramBotKey::Main->value => 0, TelegramBotKey::Support->value => 0];
 
         PersonalWrites::run(function () use ($redactor, $metrics, &$closed): void {
             TelegramUpdate::query()
@@ -58,7 +59,7 @@ class CloseAbandonedUpdates extends Command
                             continue;
                         }
 
-                        $key = $bot ?? 'unknown';
+                        $key = $bot !== null ? $bot->value : 'unknown';
                         $closed[$key] = ($closed[$key] ?? 0) + 1;
 
                         if ($bot !== null) {
@@ -78,16 +79,16 @@ class CloseAbandonedUpdates extends Command
     }
 
     /** Closes one row, if it is still waiting; answers 1 when it did. */
-    private function close(TelegramUpdate $row, ?string $bot, UpdateRedactor $redactor): int
+    private function close(TelegramUpdate $row, ?TelegramBotKey $bot, UpdateRedactor $redactor): int
     {
         $raw = DB::table('telegram_updates')->where('id', $row->id)->value('payload');
 
         try {
             $update = $bot === null ? [] : EncryptedJsonPayload::open(is_string($raw) ? $raw : '');
             $processed = match ($bot) {
-                'main' => $redactor->afterProcessing($update),
-                'support' => $redactor->supportMetadata($update, $row->update_type ?? ''),
-                default => ['update_id' => $row->update_id],
+                TelegramBotKey::Main => $redactor->afterProcessing($update),
+                TelegramBotKey::Support => $redactor->afterSupportProcessing($update, $row->update_type ?? ''),
+                null => ['update_id' => $row->update_id],
             };
         } catch (Throwable) {
             $processed = ['update_id' => $row->update_id];

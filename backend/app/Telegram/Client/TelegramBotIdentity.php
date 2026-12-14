@@ -2,76 +2,87 @@
 
 namespace App\Telegram\Client;
 
+use App\Enums\Telegram\TelegramBotKey;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
-use InvalidArgumentException;
 use LogicException;
 
-/** Selects a bot's configuration without retaining its credentials. */
+/**
+ * Selects a Telegram bot's configuration without retaining its credentials (WP-50, extended by WP-59 for the main and
+ * support bots).
+ *
+ * The token, webhook secrets and URLs are read from configuration on demand so nothing holding an identity can leak a
+ * credential when serialised. `validateSupport()` fails boot closed on malformed or overlapping support settings.
+ */
 final class TelegramBotIdentity
 {
     private const string TOKEN_FORMAT = '/^([1-9]\d{0,18}):[A-Za-z0-9_-]+$/D';
 
+    /** The fixed webhook path for the support bot on the hook host. */
     public const string SUPPORT_PATH = '/telegram/support/webhook';
 
+    /** The Bot API `secret_token` format enforced by HOMI: 32 to 256 characters of `A-Z a-z 0-9 _ -`. */
     public const string SECRET_FORMAT = '/^[A-Za-z0-9_-]{32,256}$/D';
 
+    /**
+     * Configuration keys that hold support bot credentials and must be scrubbed from exceptions, job errors and
+     * Telescope diagnostics.
+     *
+     * @var list<string>
+     */
     public const array SUPPORT_CREDENTIAL_KEYS = [
         'telegram.support.token',
         'telegram.support.webhook_secret',
         'telegram.support.webhook_secret_previous',
     ];
 
-    public function __construct(public readonly string $key = 'main')
-    {
-        if (! self::validKey($key)) {
-            throw new InvalidArgumentException('The Telegram bot must be main or support.');
-        }
-    }
+    public function __construct(public readonly TelegramBotKey $key = TelegramBotKey::Main) {}
 
-    public static function validKey(mixed $bot): bool
-    {
-        return $bot === 'main' || $bot === 'support';
-    }
-
-    public static function for(string $bot = 'main'): self
+    /** Builds an identity for the selected bot (defaults to `main`). */
+    public static function for(TelegramBotKey $bot = TelegramBotKey::Main): self
     {
         return new self($bot);
     }
 
+    /** Resolves the bot identity from the route's fixed `bot` default (`main` when absent). */
     public static function forRequest(Request $request): self
     {
-        return self::for($request->route('bot') === 'support' ? 'support' : 'main');
+        return self::for(TelegramBotKey::tryFromMixed($request->route('bot')) ?? TelegramBotKey::Main);
     }
 
-    public static function keyForId(int $botId): ?string
+    /** Resolves which configured bot owns the given numeric bot id, or null when neither does. */
+    public static function keyForId(int $botId): ?TelegramBotKey
     {
         if ($botId <= 0) {
             return null;
         }
 
         return match ($botId) {
-            self::for()->id() => 'main',
-            self::for('support')->id() => 'support',
+            self::for()->id() => TelegramBotKey::Main,
+            self::for(TelegramBotKey::Support)->id() => TelegramBotKey::Support,
             default => null,
         };
     }
 
+    /** Whether this identity selects the support bot. */
     public function isSupport(): bool
     {
-        return $this->key === 'support';
+        return $this->key->isSupport();
     }
 
+    /** Configuration key of the selected bot's token. */
     public function tokenKey(): string
     {
         return $this->isSupport() ? 'telegram.support.token' : 'telegram.bot.token';
     }
 
+    /** Environment variable name of the selected bot's token (for error messages, never values). */
     public function tokenEnv(): string
     {
         return $this->isSupport() ? 'TELEGRAM_SUPPORT_BOT_TOKEN' : 'TELEGRAM_BOT_TOKEN';
     }
 
+    /** The numeric bot id derived from the configured token prefix, or `0` when blank or malformed. */
     public function id(): int
     {
         $token = Config::get($this->tokenKey());
@@ -85,7 +96,7 @@ final class TelegramBotIdentity
         return is_int($id) ? $id : 0;
     }
 
-    /** The public username without @, or null when it is not configured. */
+    /** The public username without `@`, or null when it is not configured. */
     public function username(): ?string
     {
         $username = Config::get($this->isSupport() ? 'telegram.support.username' : 'telegram.bot.username');
@@ -99,6 +110,7 @@ final class TelegramBotIdentity
         return $username === '' ? null : $username;
     }
 
+    /** Configuration key for a webhook setting (`url`, `secret`, `secret_previous`, `secret_rotated_at`, …). */
     public function webhookKey(string $setting): string
     {
         if ($this->isSupport() && in_array($setting, ['url', 'secret', 'secret_previous', 'secret_rotated_at'], true)) {
@@ -108,7 +120,11 @@ final class TelegramBotIdentity
         return 'telegram.webhook.'.$setting;
     }
 
-    /** @return list<string> */
+    /**
+     * The update types this bot accepts and subscribes to.
+     *
+     * @return list<string>
+     */
     public function allowedUpdates(): array
     {
         if ($this->isSupport()) {
@@ -120,6 +136,7 @@ final class TelegramBotIdentity
         return is_array($types) ? array_values(array_filter($types, is_string(...))) : [];
     }
 
+    /** Whether the required configuration values for this bot are non-blank (token; plus URL and secret for support). */
     public function isConfigured(): bool
     {
         $keys = [$this->tokenKey()];
@@ -140,15 +157,35 @@ final class TelegramBotIdentity
         return true;
     }
 
+    /**
+     * Validates support bot configuration at application boot.
+     *
+     * Whenever a support token is non-blank, it must carry a valid numeric bot id distinct from the main bot's.
+     * Once all three required support settings (token, URL, secret) are non-blank, validates the webhook URL,
+     * secret format, secret isolation across both bots' current and previous secrets, and the operator cap (at most 10).
+     *
+     * @throws LogicException
+     */
     public static function validateSupport(): void
     {
-        $support = self::for('support');
+        $support = self::for(TelegramBotKey::Support);
+        $main = self::for();
+        $token = Config::get($support->tokenKey());
+
+        if (is_string($token) && trim($token) !== '') {
+            if ($support->id() === 0) {
+                throw new LogicException('TELEGRAM_SUPPORT_BOT_TOKEN must contain a valid numeric bot id and token.');
+            }
+
+            if ($support->id() === $main->id()) {
+                throw new LogicException('The main and support bots must have different bot ids.');
+            }
+        }
 
         if (! $support->isConfigured()) {
             return;
         }
 
-        $main = self::for();
         $rawUrl = trim(Config::string($support->webhookKey('url')));
         $url = preg_match('/[^\x21-\x7e]/', $rawUrl) !== 0 || str_contains($rawUrl, '\\') ? false : parse_url($rawUrl);
         $host = Config::get('telegram.webhook.host');
@@ -168,14 +205,6 @@ final class TelegramBotIdentity
 
         if (self::sharesSecret($main->webhookSecrets(), $support->webhookSecrets())) {
             throw new LogicException('The main and support bots must have different webhook secrets, including previous secrets.');
-        }
-
-        if ($support->id() === 0) {
-            throw new LogicException('TELEGRAM_SUPPORT_BOT_TOKEN must contain a valid numeric bot id and token.');
-        }
-
-        if ($support->id() === $main->id()) {
-            throw new LogicException('The main and support bots must have different bot ids.');
         }
 
         $operators = Config::get('telegram.support.operator_ids', []);

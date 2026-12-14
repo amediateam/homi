@@ -725,6 +725,9 @@ A callback from the owner's delivered request copy can supply the message ID whi
 Updates in flight with the old secret are accepted for 300 s after the time in step 1; after that they get `403` and
 Telegram retries them with the new one.
 
+Rotate `TELEGRAM_BOT_TOKEN` only with the `telegram` queue drained: queued jobs whose `bot_id` no longer matches a
+configured bot end `failed` with reason `unknown_bot` (`telegram_updates_unknown_bot_total`).
+
 ## Tests
 
 The kit is `backend/tests/Support/Telegram/`: `UpdateFactory` (synthetic updates posted with the test secret to

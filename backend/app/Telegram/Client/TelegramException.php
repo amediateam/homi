@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Client;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\Exceptions\MessageCantBeEdited;
@@ -90,21 +91,21 @@ class TelegramException extends RuntimeException
      * | `429` | `TooManyRequests` |
      * | `403` blocked, deactivated, kicked | `ChatUnreachable` (any other `403`: this class) |
      * | `400` not modified / to edit not found / can't be edited / query is too old | their own class |
-     * | `400` chat not found (support or copyMessage) | `ChatUnreachable` |
+     * | `400` chat not found (support) | `ChatUnreachable` |
      * | any other `400` | `BadRequest` |
      * | `401`, `404` | `Unauthorized` |
      * | `5xx` | `ServerError` |
      * | anything else | this class |
      */
-    public static function fromAnswer(string $method, #[\SensitiveParameter] string $description, ?int $code, ?int $retryAfter, string $bot = 'main'): self
+    public static function fromAnswer(string $method, #[\SensitiveParameter] string $description, ?int $code, ?int $retryAfter, TelegramBotKey $bot = TelegramBotKey::Main): self
     {
         $lower = strtolower($description);
 
-        if ($code === 400 && ($bot === 'support' || $method === 'copyMessage') && str_contains($lower, 'chat not found')) {
+        if ($code === 400 && $bot === TelegramBotKey::Support && str_contains($lower, 'chat not found')) {
             return new ChatUnreachable($method, 'destination is unreachable', $code);
         }
 
-        $kept = $bot === 'support' ? 'Telegram refused the request' : self::firstTwoParts(self::scrub($description));
+        $kept = $bot === TelegramBotKey::Support ? 'Telegram refused the request' : self::firstTwoParts(self::scrub($description));
 
         $class = match (true) {
             $code === 429 => TooManyRequests::class,

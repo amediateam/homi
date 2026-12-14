@@ -2,6 +2,7 @@
 
 namespace App\Services\Delivery;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricLabels;
 use App\Telegram\Client\TelegramBotIdentity;
@@ -28,7 +29,7 @@ final readonly class TelegramPacer
         private RateLimiter $limiter,
     ) {}
 
-    public function forBot(string $bot): self
+    public function forBot(TelegramBotKey $bot): self
     {
         return new self(TelegramBotIdentity::for($bot), $this->pause, $this->metrics, $this->limiter);
     }
@@ -243,7 +244,13 @@ final readonly class TelegramPacer
 
     private function logOpening(int $count): void
     {
-        Log::warning('telegram.breaker.open', ['reason' => 'failure_threshold', 'count' => $count]);
+        $context = ['reason' => 'failure_threshold', 'count' => $count];
+
+        if ($this->bot->isSupport()) {
+            $context['bot'] = $this->bot->key->value;
+        }
+
+        Log::warning('telegram.breaker.open', $context);
         $this->metrics->increment(MetricLabels::forBot($this->bot->key, 'telegram_breaker_open_total'));
     }
 

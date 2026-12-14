@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Telegram;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Client\TelegramException;
@@ -16,9 +17,11 @@ use PHPUnit\Framework\TestCase;
  * - It runs only where both the application's environment and `app.env` are exactly `local`, or exactly `testing`
  *   under PHPUnit (`underPhpUnit()`): an allow-list, so `Production`, `prod`, `staging2`, `--env=local` on a server
  *   whose `APP_ENV` says otherwise, and `APP_ENV=testing` typed in a server's shell are all refused.
- * - Every action is refused while `telegram.webhook.url` is set and its host is a server host
- *   (`telegram.webhook.protected_hosts`) or not a plain ASCII host (`hostOf()`): a machine configured with a server's
- *   webhook URL holds a server's bot.
+ * - Every action is refused while either `telegram.webhook.url` or `telegram.support.webhook_url` is set and its host
+ *   is a server host (`telegram.webhook.protected_hosts`) or not a plain ASCII host (`hostOf()`), whatever `--bot`
+ *   says: a machine configured with a server's webhook URL holds a server's bot.
+ * - `--bot=support` refuses every action unless the support bot is fully configured (`TELEGRAM_SUPPORT_BOT_TOKEN`,
+ *   `TELEGRAM_SUPPORT_WEBHOOK_URL` and `TELEGRAM_SUPPORT_WEBHOOK_SECRET`).
  * - A refusal exits 1 before the bot is resolved, so no request can leave: the webhooks of the server bots are set by
  *   the production track from the server.
  * - `set` also refuses a blank URL, a blank secret, a secret the webhook would refuse (not 32 to 256 characters of
@@ -53,34 +56,49 @@ class WebhookCommand extends Command
             return self::FAILURE;
         }
 
-        $bot = $this->option('bot');
+        $bot = TelegramBotKey::tryFromMixed($this->option('bot'));
 
-        if (! is_string($bot) || ! TelegramBotIdentity::validKey($bot)) {
+        if ($bot === null) {
             $this->error('The bot must be main or support.');
 
             return self::FAILURE;
         }
 
-        $identity = TelegramBotIdentity::for($bot);
-        $urlKey = $identity->isSupport() ? 'TELEGRAM_SUPPORT_WEBHOOK_URL' : 'TELEGRAM_WEBHOOK_URL';
-        $url = Config::get($identity->webhookKey('url'));
-        $url = is_string($url) ? trim($url) : '';
+        foreach ([
+            'TELEGRAM_WEBHOOK_URL' => 'telegram.webhook.url',
+            'TELEGRAM_SUPPORT_WEBHOOK_URL' => 'telegram.support.webhook_url',
+        ] as $configuredUrlKey => $configKey) {
+            $configuredUrl = Config::get($configKey);
+            $configuredUrl = is_string($configuredUrl) ? trim($configuredUrl) : '';
 
-        if ($url !== '') {
-            $host = self::hostOf($url);
+            if ($configuredUrl === '') {
+                continue;
+            }
+
+            $host = self::hostOf($configuredUrl);
 
             if ($host === null) {
-                $this->error("The webhook URL ({$urlKey}) has no plain https host: use lowercase ASCII letters, digits, dots and hyphens.");
+                $this->error("The webhook URL ({$configuredUrlKey}) has no plain https host: use lowercase ASCII letters, digits, dots and hyphens.");
 
                 return self::FAILURE;
             }
 
             if (in_array($host, self::protectedHosts(), true)) {
-                $this->error("The webhook URL ({$urlKey}) points at a server host ({$host}): a dev machine never touches the webhook of a server.");
+                $this->error("The webhook URL ({$configuredUrlKey}) points at a server host ({$host}): a dev machine never touches the webhook of a server.");
 
                 return self::FAILURE;
             }
         }
+
+        $identity = TelegramBotIdentity::for($bot);
+
+        if ($identity->isSupport() && ! $identity->isConfigured()) {
+            $this->error('The support bot is not configured (TELEGRAM_SUPPORT_BOT_TOKEN, TELEGRAM_SUPPORT_WEBHOOK_URL and TELEGRAM_SUPPORT_WEBHOOK_SECRET are required).');
+
+            return self::FAILURE;
+        }
+
+        $urlKey = $identity->isSupport() ? 'TELEGRAM_SUPPORT_WEBHOOK_URL' : 'TELEGRAM_WEBHOOK_URL';
 
         $action = $this->argument('action');
 
@@ -148,7 +166,7 @@ class WebhookCommand extends Command
             $this->warn('Telegram cannot reach a .loc host: the call is sent, and `telegram:webhook info` will show its delivery error.');
         }
 
-        $allowed = $identity->isSupport() ? $identity->allowedUpdates() : Config::array('telegram.webhook.allowed_updates');
+        $allowed = $identity->allowedUpdates();
 
         $this->bot($identity)->setWebhook([
             'url' => $url,

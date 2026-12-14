@@ -3,6 +3,7 @@
 namespace App\Telegram\Updates;
 
 use App\Casts\EncryptedJsonPayload;
+use App\Enums\Telegram\TelegramBotKey;
 use App\Enums\Telegram\UpdateKind;
 use App\Enums\TelegramUpdateStatus;
 use App\Jobs\Telegram\ProcessTelegramUpdateJob;
@@ -57,7 +58,7 @@ final readonly class UpdateLedger
      * @throws InvalidArgumentException when the update has no positive integer `update_id`
      * @throws RuntimeException when the bot token, the ledger key or the phone pepper is not configured
      */
-    public function accept(#[\SensitiveParameter] array $update, string $bot = 'main'): LedgerResult
+    public function accept(#[\SensitiveParameter] array $update, TelegramBotKey $bot = TelegramBotKey::Main): LedgerResult
     {
         $updateId = $update['update_id'] ?? null;
 
@@ -194,7 +195,7 @@ final readonly class UpdateLedger
      * one run at a time, and a failing job leaves a row another has claimed. A row that is `processing`, `done` or
      * `failed` gets nothing.
      */
-    private function requeueIfWaiting(int $botId, int $updateId, string $bot): void
+    private function requeueIfWaiting(int $botId, int $updateId, TelegramBotKey $bot): void
     {
         $rearmed = PersonalWrites::run(fn (): int => TelegramUpdate::query()
             ->where('bot_id', $botId)
@@ -213,7 +214,7 @@ final readonly class UpdateLedger
         return $type !== null && in_array($type, self::TYPES, true) ? $type : 'other';
     }
 
-    private function count(string $bot, ?string $type, string $result): void
+    private function count(TelegramBotKey $bot, ?string $type, string $result): void
     {
         $this->metrics->increment(MetricLabels::forBot($bot, 'telegram_updates_processed_total'), ['type' => self::typeLabel($type), 'result' => $result]);
     }

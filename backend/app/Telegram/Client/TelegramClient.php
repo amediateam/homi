@@ -2,8 +2,7 @@
 
 namespace App\Telegram\Client;
 
-use App\Exceptions\Delivery\SendDeferred;
-use App\Services\Delivery\TelegramPacer;
+use App\Enums\Telegram\TelegramBotKey;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricLabels;
 use App\Telegram\Client\Exceptions\BadRequest;
@@ -93,12 +92,10 @@ final readonly class TelegramClient
         private ?Closure $beforeCall = null,
         private ?Closure $onAccepted = null,
         private ?Closure $onBadRequest = null,
-        public string $bot = 'main',
-    ) {
-        TelegramBotIdentity::for($bot);
-    }
+        public private(set) TelegramBotKey $bot = TelegramBotKey::Main,
+    ) {}
 
-    public function forBot(string $bot): self
+    public function forBot(TelegramBotKey $bot): self
     {
         return new self($this->http, $this->metrics, $this->retries, $this->beforeCall, $this->onAccepted, $this->onBadRequest, $bot);
     }
@@ -144,10 +141,6 @@ final readonly class TelegramClient
             throw TelegramException::notConfigured($method, $problem);
         }
 
-        if ($this->bot === 'support' && $this->beforeCall === null && preg_match('/^(?:send|copy|forward|edit)[A-Z]/', $method) === 1) {
-            return $this->callPacedSupport($method, $params, $files);
-        }
-
         [$json, $fields] = self::body($method, $params, $files);
         $token = self::configuredToken($this->bot);
         $path = self::path($token, $method);
@@ -184,46 +177,6 @@ final readonly class TelegramClient
         $this->count($method, 'ok');
 
         return $result;
-    }
-
-    /**
-     * @param  array<string, mixed>  $params
-     * @param  array<string, string|array{contents: string, filename?: string}>  $files
-     */
-    private function callPacedSupport(string $method, #[\SensitiveParameter] array $params, #[\SensitiveParameter] array $files): mixed
-    {
-        $chat = $params['chat_id'] ?? null;
-        $chatId = is_int($chat) || is_string($chat) ? filter_var($chat, FILTER_VALIDATE_INT) : false;
-
-        if ($chatId === false || $chatId === 0) {
-            throw new InvalidArgumentException('A paced support send needs a numeric chat id.');
-        }
-
-        $pacer = app(TelegramPacer::class)->forBot($this->bot);
-        $decision = null;
-        $client = $this->forPacedSend(function () use ($pacer, $chatId, &$decision): void {
-            $decision = $pacer->reserve($chatId);
-
-            if (! $decision->allowed) {
-                throw new SendDeferred($decision->retryIn);
-            }
-        });
-
-        $upstreamFailure = false;
-
-        try {
-            return $client->call($method, $params, $files);
-        } catch (TooManyRequests|ServerError|TransportError $e) {
-            $upstreamFailure = true;
-            $pacer->recordFailure($e->retryAfter(), $decision);
-
-            throw $e;
-        } finally {
-            if ($decision !== null && ! $upstreamFailure) {
-                $pacer->succeeded($decision);
-            }
-        }
-
     }
 
     /**
@@ -346,10 +299,16 @@ final readonly class TelegramClient
      * Why no call can be sent, or `null` when the bot token and the Bot API address are usable: the names of the env
      * values at fault, never a value. `ShareService` asks it before it reads anything for a share.
      */
-    public static function problem(string $bot = 'main'): ?string
+    public static function problem(TelegramBotKey $bot = TelegramBotKey::Main): ?string
     {
+        $identity = TelegramBotIdentity::for($bot);
+
+        if ($identity->isSupport() && ! $identity->isConfigured()) {
+            return 'TELEGRAM_SUPPORT_BOT_TOKEN, TELEGRAM_SUPPORT_WEBHOOK_URL and TELEGRAM_SUPPORT_WEBHOOK_SECRET must all be configured';
+        }
+
         if (preg_match(self::TOKEN_FORMAT, self::configuredToken($bot)) !== 1) {
-            return TelegramBotIdentity::for($bot)->tokenEnv().' is blank or malformed';
+            return $identity->tokenEnv().' is blank or malformed';
         }
 
         return self::baseUrlProblem();
@@ -375,7 +334,7 @@ final readonly class TelegramClient
             throw new LogicException('A paced Telegram client belongs to one send.');
         }
 
-        return ['retries' => $this->retries, 'bot' => $this->bot];
+        return ['retries' => $this->retries, 'bot' => $this->bot->value];
     }
 
     /** @param  array<string, mixed>  $data */
@@ -387,7 +346,7 @@ final readonly class TelegramClient
         $this->beforeCall = null;
         $this->onAccepted = null;
         $this->onBadRequest = null;
-        $this->bot = ($data['bot'] ?? null) === 'support' ? 'support' : 'main';
+        $this->bot = TelegramBotKey::tryFromMixed($data['bot'] ?? null) ?? TelegramBotKey::Main;
     }
 
     /**
@@ -612,7 +571,7 @@ final readonly class TelegramClient
     }
 
     /** The configured bot token, trimmed (`problem()` checks its form). */
-    private static function configuredToken(string $bot): string
+    private static function configuredToken(TelegramBotKey $bot): string
     {
         $token = Config::get(TelegramBotIdentity::for($bot)->tokenKey());
 

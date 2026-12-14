@@ -2,6 +2,8 @@
 
 namespace App\Telegram\Client;
 
+use App\Enums\Telegram\TelegramBotKey;
+
 /**
  * The Bot API methods HOMI's bot uses (WP-50, BR-API-141, `04` §1), typed by their answers, over `TelegramClient`.
  * Parameters are arrays shaped as the Bot API names them, so a new Bot API field needs no release here; files go as
@@ -10,6 +12,7 @@ namespace App\Telegram\Client;
  * | Group | Methods | First used by |
  * | ----- | ------- | ------------- |
  * | Messages | `sendMessage`, `sendPhoto`, `sendMediaGroup`, `sendSticker`, `sendVenue`, `deleteMessage` | WP-51, WP-53, WP-57 |
+ * | Copying | `copyMessage` | WP-59 |
  * | Edits | `editMessageText`, `editMessageCaption`, `editMessageMedia`, `editMessageReplyMarkup` | WP-51, WP-53, WP-57 |
  * | Callbacks and reactions | `answerCallbackQuery`, `setMessageReaction` | WP-51, WP-55 |
  * | Files | `getFile`, `downloadFile` | WP-55 |
@@ -28,11 +31,11 @@ final readonly class TelegramBot
 {
     public function __construct(private TelegramClient $client) {}
 
-    public static function fromConfig(string $bot = 'main'): self
+    public static function fromConfig(TelegramBotKey $bot = TelegramBotKey::Main): self
     {
         $client = app(TelegramClient::class);
 
-        return new self($bot === 'main' ? $client : $client->forBot($bot));
+        return new self($bot === TelegramBotKey::Main ? $client : $client->forBot($bot));
     }
 
     /** The client underneath, for a method this class does not wrap yet. */
@@ -44,13 +47,13 @@ final readonly class TelegramBot
     /** @return array<string, mixed> the selector of the client to resolve on unserialisation */
     public function __serialize(): array
     {
-        return ['bot' => $this->client->bot];
+        return ['bot' => $this->client->bot->value];
     }
 
     /** @param  array<string, mixed>  $data */
     public function __unserialize(#[\SensitiveParameter] array $data): void
     {
-        $this->client = self::fromConfig(($data['bot'] ?? null) === 'support' ? 'support' : 'main')->client;
+        $this->client = self::fromConfig(TelegramBotKey::tryFromMixed($data['bot'] ?? null) ?? TelegramBotKey::Main)->client;
     }
 
     /** Copy an existing message without pulling its content into HOMI. */

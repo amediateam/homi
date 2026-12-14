@@ -20,8 +20,17 @@ final class UpdateFactory
     /** The `TELEGRAM_WEBHOOK_SECRET` of `phpunit.xml`. */
     public const string SECRET = 'test-webhook-secret-0123456789-ABCDEFGHIJ';
 
-    /** The synthetic support secret for support webhook tests. */
-    public const string SUPPORT_SECRET = 'support-webhook-synthetic-secret-123456';
+    /** The synthetic support bot id for support webhook tests. */
+    public const int SUPPORT_BOT_ID = 987654321;
+
+    /** The synthetic support token for support webhook tests. */
+    public const string SUPPORT_TOKEN = '987654321:TEST-homi-support-token';
+
+    /** The synthetic support secret for support webhook tests (no run of 7 digits). */
+    public const string SUPPORT_SECRET = 'support-webhook-synthetic-secret-ABCDEF';
+
+    /** The synthetic support webhook URL for support webhook tests. */
+    public const string SUPPORT_URL = 'https://hook.homi.test/telegram/support/webhook';
 
     /** The host of the `TELEGRAM_WEBHOOK_URL` of `phpunit.xml`. */
     public const string HOST = 'hook.homi.test';
