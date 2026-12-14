@@ -410,6 +410,51 @@ These decisions bind the round.
 - **Y20. Accepted as built.** A header and its copy to one operator cost one job release, because of the per-chat
   pacing.
 
+## Part B security re-review decided by the lead (2026-12-14)
+
+A Claude security re-review checked the fix round (`915f9966..0ecad6cd` and the lead's `af8d3fbd`). It found no
+High. H1, M1, M2, L3 and L5–L7 are closed, and L1, L2 and L4 stay accepted. M3 is still accepted, but the operator
+procedure behind it could not be carried out: after an automatic erasure no one learns of it, and a copy cannot be
+tied to a person.
+
+These decisions bind the last round.
+
+- **R1 (M-1). Erasure tells staff which thread to clean up.**
+  - `SupportThreadEraser::eraseThreads()` writes one info line `support.thread_erased` for each thread it deletes or
+    minimises. The line holds only `thread_id`: no Telegram id, no user id, no text. It is written after the commit
+    (`DB::afterCommit`), so a rolled-back erasure writes nothing. The restore replay writes it too.
+  - The runbook's erasure procedure starts from that line. The support lead checks it daily in the server log. In every
+    operator account, the lead deletes the header with that thread number and the copies under it.
+  - The WP-70 processor note stands (Y16).
+  - Tests:
+    - erasing a linked thread and a blocked thread each writes the line, with only `thread_id`;
+    - a thread of another person writes none.
+- **R2 (L-A). `leaveChat` still honours a flood wait.**
+  - `ignoreClientErrors` swallows only 400 and 403.
+  - A 429 extends the pacer's pause by its `retry_after` without counting a breaker failure, and the step is deferred
+    the way any 429 is.
+  - A 401 follows the ordinary failure path without feeding the breaker. The update fails and shows in
+    `support_updates_processed_total{result="failed"}`.
+  - The main bot's pacing does not change.
+  - Tests:
+    - a 429 on `leaveChat` sets the pause and records no breaker failure;
+    - a 401 on `leaveChat` fails the update.
+- **R3 (L-B). A header refused everywhere is HOMI's fault.**
+  - When the header is refused (`BadRequest`) for every reachable operator, the fan-out writes
+    `support.header_refused` at error level, once per update, with `thread_id` only.
+  - The user still gets "unavailable".
+  - Test: a header refused for every operator logs the error once and sends "unavailable".
+- **R4 (I-1). Accepted: a send that was already under way can still go out.** Sends happen outside transactions (Y2).
+  An erasure that commits between the thread read and a send lets that one send go out:
+  - an answer to the erased person's own chat, or
+  - a header or a copy to one operator.
+
+  The recipient is always the right one, and the fan-out stops after that send.
+- **R5 (I-2). The staff action is logged before the reply.** `support.staff_action` is written right after the
+  command's transaction commits and before any reply, so a crash between them does not lose the line.
+- **R6. The pacer's claim stays local.** `TelegramPacer::reserve()` documents that `$claim` runs under the pacer lock.
+  It may make no network or database call and must not call the pacer again.
+
 ## Design
 
 ### Two bots on one pipeline
