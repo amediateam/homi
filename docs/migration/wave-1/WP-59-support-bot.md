@@ -679,3 +679,54 @@ Pest, `FakeBotApi`, `UpdateFactory`; feature tests (they need the application).
 **Main bot:** no route, response code, limiter key, metric name, log context or job payload of the main bot changed.
 The redundant `main` branches removed under X9 do not change any output.
 
+### Part B (build)
+
+#### Implementation and test coverage
+
+| Step | Built | Coverage |
+| --- | --- | --- |
+| 5 | Additive migration for threads, per-operator relays and operators. Models, factories and local/test seeders. | The SQLite flow and privacy tests exercise all three tables. PostgreSQL first-message and erasure races are written in `tests/Pgsql/SupportThreadRaceTest.php`. |
+| 6 | User intake, operator reply routing and commands, trilingual texts and the paced support sender. | `SupportUserFlowTest` covers thread opening, valid and invalid listing context, header and receipt gaps, photos and unsupported kinds, partial retries and ambiguous copies, the hourly limit, group departure, membership, locales, unreachable operators and exhausted fan-out. `SupportOperatorFlowTest` covers reply chains, removed operators, `/close`, `/block`, `/unblock`, `/who`, reopening and a user who has stopped the bot. The sender tests cover breaker bookkeeping on 401, PB1 and PB2. |
+| 7 | Erasure, restore replay, both retention windows and the three server-side Bot action events. | `SupportPrivacyTest` covers linked and Telegram-only threads, the relay cascade, the minimal block, Telegram-only replay, relay expiry, closed/idle/blocked thread expiry and keeping staff. The action-log test checks user attribution, the closed `kind`, delivery ordering and the absence of events for staff actions. The privacy and Telescope tests exercise message text, captions, names, usernames and failure diagnostics. |
+| 8 | Separate support profile, token-only profile access, status and staff pruning, BOT-035 coverage and Telescope checks for `support:` cache keys. | `SupportStatusCommandTest` covers token-only sync, token refusal on diff/sync, matching and mismatched usernames, operator states, pruning and unanswered counts. The existing coverage and locale checks exercise the new fixture entries. |
+
+#### Files
+
+- Schema and models. `backend/database/migrations/2026_12_14_025320_create_support_tables.php`, `backend/app/Enums/Support/{ThreadStatus,ChatState}.php`, `backend/app/Models/Support{Thread,Relay,Operator}.php` and the three associated files in each of `backend/database/factories/` and `backend/database/seeders/`.
+- Processing and delivery. `backend/app/Telegram/Support/{SupportUpdateProcessor,SupportRelayService,SupportOperators}.php`, `backend/app/Telegram/Updates/UpdateRedactor.php`, `backend/app/Services/Delivery/SupportSender.php`, `backend/app/Telegram/Client/TelegramClient.php`, `backend/app/Jobs/Telegram/ProcessTelegramUpdateJob.php`, `backend/app/Services/Identity/UserResolver.php` and `backend/config/telegram.php`.
+- Privacy and retention. `backend/app/Services/Privacy/Erasers/SupportThreadEraser.php`, `backend/app/Services/Owner/PersonalWrites.php`, `backend/app/Console/Commands/Privacy/ReplayErasures.php`, `backend/app/Console/Commands/Telegram/PruneSupportThreads.php`, `backend/config/{erasure,retention}.php` and `backend/routes/console.php`.
+- Events, copy and operations. `backend/config/analytics.php`, `backend/lang/{ru,uz,en}/bot.php`, `backend/config/telegram_profile.php`, `backend/app/Telegram/Profile/BotProfileSync.php` and `backend/app/Console/Commands/Telegram/{ProfileCommand,SupportStatusCommand}.php`.
+- New tests and fixtures. `backend/tests/Feature/Support/Support{UserFlow,OperatorFlow,Privacy,StatusCommand}Test.php`, `backend/tests/Pgsql/SupportThreadRaceTest.php`, `backend/tests/Support/Telegram/SupportFlow.php` and the BOT-035, Russian key map and translation status entries in `backend/tests/Fixtures/Bot/{coverage,txt-keys,translation-status}.json`.
+
+Existing test updates authorised for this build:
+
+- `backend/tests/Feature/Support/SupportWebhookTest.php`. Replaced the placeholder's empty API assertion and the paired dispatch mock with real welcome, unavailable and failed replies. Kept processor routing, main-bot isolation, the ledger status and metrics assertions. The existing after-processing redaction test now advances the clock between jobs to allow paced sends while keeping the same allow-list assertion.
+- `backend/tests/Feature/Support/SupportBotOperationsTest.php`. Added Telescope assertions for all four support gap keys and added caption, name and username to the failed-job diagnostic assertions. The injected diagnostic fault still exercises the job's scrubbing path.
+- `backend/tests/Feature/Bot/BotCoverageTest.php`. BOT-035 leaves the exception list. The fixture names the listing-context test and the report shows four exceptions.
+- `backend/tests/Feature/Privacy/ErasureServiceTest.php`. Added `support_threads => 0` to the complete receipt. Relays remain registered through the cascade allow-list.
+- `backend/tests/Feature/Analytics/ActionLoggerCatalogueTest.php`. Added the three support names to the ordered server-only registry. The Russian catalogue key map and uz/en translation status registries gain only the support keys.
+
+#### Implementation decisions and verification boundaries
+
+- S5/X10 and S16. A minimized blocked thread has no relay to reply to. Configured operators can use `/unblock t_<thread number>` for such a row. Only a private configured operator's bounded numeric thread argument is stored during processing, and it is stripped with the other commands. Unblocking removes the minimal row. When minimizing a block, `blocked_at` also becomes its retention anchor, preserving the latest activity date without keeping another field.
+- S7/S8/X7/PB2. Each support conversation call reserves its own paced slot. A definite 429 releases the update. The shared `support:send:` reservation is written before the HTTP call and lives for one hour, beyond the job's ten-minute retry window. A confirmed copy also has a database relay key scoped to ledger row, destination and purpose. Cache loss during a pending update can remove the reservation for a send with unknown outcome. Profile and status use their own method-limited client for control-plane calls so the token can be tested before webhook activation.
+- PB1. Unreachable handling remains inside the support conversation and updates the support thread or staff row. The main-bot event is untouched.
+- S1–S4, S6, S9–S15 and S17–S21 retain the binding decisions. X1–X6, X8–X9 and X11–X12 retain part A behavior and its accepted departures. Bot API calls reuse the repository's typed methods and fake. External Bot API documentation and a live exchange were outside this offline run.
+- The migration creates three empty tables and adds a foreign key to `users`. PostgreSQL takes the brief lock required to install that foreign key. There is no data backfill. The reverse migration drops relays, threads and operators after support is disabled and the data has been handled by the production track.
+
+#### Checks from `backend/`
+
+SQLite used a generated `APP_KEY` and a temporary `LARAVEL_STORAGE_PATH` and `VIEW_COMPILED_PATH`. PostgreSQL was excluded from the full SQLite run.
+
+- Tests first, `php artisan test --compact tests/Feature/Support/SupportUserFlowTest.php`, against the placeholder. `{"tool":"pest","result":"failed","tests":14,"passed":0,"assertions":38,"duration_ms":852,"failed":5}` plus 9 errors from missing implementation and the initial fixture.
+- `php artisan test --compact tests/Feature/Support tests/Feature/Privacy tests/Feature/Bot/BotCoverageTest.php tests/Feature/Telegram/RuCatalogueTest.php tests/Feature/Telegram/UzEnCatalogueTest.php tests/Feature/Analytics/ActionLoggerCatalogueTest.php tests/Feature/Identity/TelegramUserCreationTest.php tests/Unit/Telegram/BrandWordsTest.php`. `{"tool":"pest","result":"passed","tests":328,"passed":328,"assertions":12393,"duration_ms":8101}`. Coverage output was `91/91 handlers, 76/76 buttons, 88/88 texts`, with four exceptions.
+- `php artisan test --compact --exclude-group=pgsql`. `{"tool":"pest","result":"failed","tests":10031,"passed":9995,"assertions":139208,"duration_ms":205120,"errors":4,"skipped":32}`. Zero assertion failures. Three `PrivateMediaAccessTest` errors said `Unable to create a directory ... storage/framework/testing/private-disk. mkdir(): Operation not permitted`. The `StickerRegistryTest` error said `file_put_contents(): Failed to open stream: Operation not permitted`. These tests use hard-coded storage paths, as in the part A sandbox runs.
+- `vendor/bin/phpstan analyse --memory-limit=2G -c <scratch>/phpstan.neon --no-progress`, with `parallel.maximumNumberOfProcesses: 0` because loopback workers require network access. `{"tool":"phpstan","result":"passed","errors":0}`.
+- `vendor/bin/pint --test`. `{"tool":"pint","result":"passed"}`. File-scoped Pint ran after PHP edits. `vendor/bin/pint --dirty --format agent` reported `The [--dirty] option is only available when using Git.` Both `git status --short` and `git log -1 --oneline` returned `fatal: gitfile does not point to a valid repository` in this worktree.
+- `make test-pgsql` and Redis/live checks, not run in the offline sandbox. `make ci-backend`, not run because it exports the out-of-scope OpenAPI snapshot and requires working Git metadata. Independent security review and the staging and production exchanges remain open.
+
+#### Production track
+
+Apply the migration and restart Horizon. Confirm daily `privacy:purge-operational`, daily `telegram:support-prune` at 04:35 Asia/Tashkent and the per-bot health schedule. Set `TELEGRAM_SUPPORT_BOT_TOKEN`, `TELEGRAM_SUPPORT_WEBHOOK_URL`, `TELEGRAM_SUPPORT_WEBHOOK_SECRET` and `TELEGRAM_SUPPORT_OPERATOR_IDS` independently for staging and production. Set the previous-secret and rotation timestamp keys only for a rotation. Preserve BotFather group privacy and register the webhook for `message` and `my_chat_member`.
+
+Have each operator press Start. Verify `telegram:support status` and smoke-test with two operators, a photo and the staff commands on staging, then in production. Set `TELEGRAM_SUPPORT_USERNAME` after each environment passes and verify the Mini App and main-bot links. The landing check is with WP-61. Route `support.no_operator` to the existing error alert and check `support_health_last_run_timestamp`, `support_updates_stuck`, failed results in `support_updates_processed_total`, errors in `support_send_total` and `support_breaker_open_total`.

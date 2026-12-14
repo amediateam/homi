@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Profile;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBot;
 use App\Telegram\DeepLinks\MiniAppUrl;
@@ -28,6 +29,10 @@ final readonly class BotProfileSync
 
     public function desired(): BotProfile
     {
+        if ($this->bot->client()->bot === TelegramBotKey::Support) {
+            return $this->supportProfile();
+        }
+
         $url = MiniAppUrl::home();
 
         if ($url === null) {
@@ -37,7 +42,7 @@ final readonly class BotProfileSync
         $description = self::text('description', Config::string('telegram_profile.description_locale'));
         $languages = [];
 
-        foreach (self::locales() as $code => $locale) {
+        foreach ($this->locales() as $code => $locale) {
             $languages[$code] = [
                 'name' => self::text('name', $locale),
                 'description' => $description,
@@ -73,7 +78,7 @@ final readonly class BotProfileSync
 
         $languages = [];
 
-        foreach (self::locales() as $code => $locale) {
+        foreach ($this->locales() as $code => $locale) {
             $params = self::languageParams($code);
             $languages[$code] = [
                 'name' => self::field($this->bot->getMyName($params), 'name'),
@@ -159,16 +164,36 @@ final readonly class BotProfileSync
         }
     }
 
+    private function supportProfile(): BotProfile
+    {
+        $languages = [];
+
+        foreach ($this->locales() as $code => $locale) {
+            $languages[$code] = [
+                'name' => BotText::plain(Config::string('telegram_profile.support.name_key'), [], $locale),
+                'description' => BotText::plain(Config::string('telegram_profile.support.description_key'), [], $locale),
+                'short_description' => BotText::plain(Config::string('telegram_profile.support.short_description_key'), [], $locale),
+                'commands' => [['command' => 'start', 'description' => BotText::plain(Config::string('telegram_profile.support.start_key'), [], $locale)]],
+            ];
+        }
+
+        return new BotProfile($languages, ['type' => 'default'], [
+            'supports_inline_queries' => Config::boolean('telegram_profile.support.supports_inline_queries'),
+            'can_join_groups' => Config::boolean('telegram_profile.support.can_join_groups'),
+        ]);
+    }
+
     private static function text(string $field, string $locale): string
     {
         return BotText::plain(Config::string("telegram_profile.{$field}_key"), [], $locale);
     }
 
     /** @return array<string, string> */
-    private static function locales(): array
+    private function locales(): array
     {
+        $key = $this->bot->client()->bot === TelegramBotKey::Support ? 'telegram_profile.support.locales' : 'telegram_profile.locales';
         /** @var array<string, string> $locales */
-        $locales = Config::array('telegram_profile.locales');
+        $locales = Config::array($key);
 
         return $locales;
     }

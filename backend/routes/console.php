@@ -37,6 +37,7 @@ Schedule::command('partitions:drop-expired')->dailyAt('04:20')->timezone('Asia/T
 // (report details after 180 days, gone listing refs after 90), at 04:30 in Tashkent, after radar:prune (04:10) and the
 // partition drop (04:20). Its overlap mutex expires after an hour.
 Schedule::command('privacy:purge-operational')->dailyAt('04:30')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+Schedule::command('telegram:support-prune')->dailyAt('04:35')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 
 // The framework's own pruning tools that the retention registry names (WP-47, config/retention.php), daily in the quiet
 // hour after the operational purge (04:30 Tashkent), on one server: Telescope's entries after 48 hours (KV-BE-049),

@@ -156,7 +156,10 @@
     "BOT-034": { "owner": "WP-52", "transcripts": ["start-payloads.json"] },
     "BOT-035": {
         "owner": "WP-52",
-        "exception": "The payload belongs to the separate support bot."
+        "spec": {
+            "file": "tests/Feature/Support/SupportUserFlowTest.php",
+            "test": "opens a support thread from a listing start payload without relaying"
+        }
     },
     "BOT-036": {
         "owner": "WP-54",

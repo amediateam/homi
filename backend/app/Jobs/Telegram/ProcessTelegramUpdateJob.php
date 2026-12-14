@@ -5,6 +5,7 @@ namespace App\Jobs\Telegram;
 use App\Casts\EncryptedJsonPayload;
 use App\Enums\Telegram\TelegramBotKey;
 use App\Enums\TelegramUpdateStatus;
+use App\Exceptions\Delivery\SendDeferred;
 use App\Models\TelegramUpdate;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Telegram\Metrics\BotMetrics;
@@ -121,6 +122,12 @@ class ProcessTelegramUpdateJob implements ShouldQueue
                 ->whereKey($row->id)
                 ->where('status', TelegramUpdateStatus::Processing->value)
                 ->update(['status' => TelegramUpdateStatus::Received->value, 'updated_at' => now()]));
+
+            if ($bot === TelegramBotKey::Support && $e instanceof SendDeferred) {
+                $this->release($e->retryIn);
+
+                return;
+            }
 
             throw UpdateProcessingFailed::from($e);
         }

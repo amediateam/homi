@@ -64,6 +64,13 @@ final class UserResolver
 
     public function __construct(private readonly SettingsService $settings, private readonly AccessGate $gate) {}
 
+    public function findByTelegramId(#[\SensitiveParameter] int $id, bool $lock = false): ?User
+    {
+        $user = User::query()->where('telegram_user_id', $id);
+
+        return ($lock ? $user->lockForUpdate() : $user)->first();
+    }
+
     public function fromInitData(TelegramInitData $data): User
     {
         $now = CarbonImmutable::now();

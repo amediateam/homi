@@ -67,6 +67,10 @@ return [
         'webhook_secret_previous' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET_PREVIOUS'),
         'secret_rotated_at' => env('TELEGRAM_SUPPORT_WEBHOOK_SECRET_ROTATED_AT'),
         'operator_ids' => $positiveIdList(env('TELEGRAM_SUPPORT_OPERATOR_IDS')),
+        'operator_locale' => 'ru',
+        'limits' => ['user_messages_per_hour' => 20],
+        'header_gap_minutes' => 30,
+        'receipt_gap_hours' => 12,
     ],
 
     'webhook' => [
