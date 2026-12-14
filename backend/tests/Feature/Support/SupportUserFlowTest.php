@@ -480,7 +480,7 @@ it('keeps every Bot API call outside any new database transaction', function ():
         ->and(array_unique($levels))->toBe([0]);
 });
 
-it('records each completed relay before the next copy and stops fan-out when the thread disappears', function (bool $ambiguous): void {
+it('records each completed relay before the next copy and stops fan-out when the thread disappears', function (string $second): void {
     $thread = SupportThread::factory()->create(['telegram_chat_id' => UpdateFactory::FIRST_USER_ID]);
     $copies = [];
     $this->api->during('copyMessage', static function (array $params) use ($thread, &$copies): void {
@@ -496,8 +496,14 @@ it('records each completed relay before the next copy and stops fan-out when the
     foreach ([601, 602, 603] as $chat) {
         SupportRelay::factory()->create(['thread_id' => $thread->id, 'operator_chat_id' => $chat]);
     }
-    if ($ambiguous) {
-        $this->api->answer('copyMessage', FakeBotApi::ok(['message_id' => 9101]), FakeBotApi::connectionFailure());
+    $failure = match ($second) {
+        'ambiguous' => FakeBotApi::connectionFailure(),
+        'unreachable' => FakeBotApi::blocked(),
+        'refused' => FakeBotApi::error(400, 'Bad Request: message to copy not found'),
+        default => null,
+    };
+    if ($failure !== null) {
+        $this->api->answer('copyMessage', FakeBotApi::ok(['message_id' => 9101]), $failure);
     }
 
     $update = $this->updates->text();
@@ -508,4 +514,4 @@ it('records each completed relay before the next copy and stops fan-out when the
         ->and(SupportRelay::query()->count())->toBe(0)
         ->and(TelegramUpdate::query()->where('update_id', $update['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done);
     $this->api->assertNotSent('sendMessage');
-})->with(['confirmed' => false, 'ambiguous' => true]);
+})->with(['confirmed' => 'confirmed', 'ambiguous' => 'ambiguous', 'unreachable' => 'unreachable', 'refused' => 'refused']);
