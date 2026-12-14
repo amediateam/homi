@@ -20,6 +20,22 @@ enum TelegramBotKey: string
         };
     }
 
+    /**
+     * The bot of a serialized client or `TelegramBot`. A payload made before WP-59 has no `bot` key and is the main
+     * bot's; a key that is present but names no bot refuses, so a damaged payload never sends through the main bot.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public static function fromSerialized(array $data): self
+    {
+        if (! array_key_exists('bot', $data)) {
+            return self::Main;
+        }
+
+        return self::tryFromMixed($data['bot'])
+            ?? throw new \UnexpectedValueException('The serialized Telegram client names no known bot.');
+    }
+
     public function isSupport(): bool
     {
         return $this === self::Support;

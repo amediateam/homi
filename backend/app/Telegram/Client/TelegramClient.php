@@ -346,7 +346,7 @@ final readonly class TelegramClient
         $this->beforeCall = null;
         $this->onAccepted = null;
         $this->onBadRequest = null;
-        $this->bot = TelegramBotKey::tryFromMixed($data['bot'] ?? null) ?? TelegramBotKey::Main;
+        $this->bot = TelegramBotKey::fromSerialized($data);
     }
 
     /**

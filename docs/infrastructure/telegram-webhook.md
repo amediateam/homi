@@ -726,8 +726,13 @@ A callback from the owner's delivered request copy can supply the message ID whi
 Updates in flight with the old secret are accepted for 300 s after the time in step 1; after that they get `403` and
 Telegram retries them with the new one.
 
-Rotate `TELEGRAM_BOT_TOKEN` only with the `telegram` queue drained: queued jobs whose `bot_id` no longer matches a
-configured bot end `failed` with reason `unknown_bot` (`telegram_updates_unknown_bot_total`).
+Rotate `TELEGRAM_BOT_TOKEN` only with the `telegram` queue drained. A job queued before WP-59 carries no bot selector,
+so after a main token rotation it ends `failed` with reason `unknown_bot` (`telegram_updates_unknown_bot_total`). A
+support job ends the same way after a support token rotation.
+
+A set `TELEGRAM_SUPPORT_BOT_TOKEN` is checked at every boot, even while the support URL and secret are blank. A
+malformed token, or one with the main bot's id, stops the whole application: the main webhook, the API and every
+artisan command. After changing any `TELEGRAM_SUPPORT_*` value, run `php artisan about` before reloading the workers.
 
 ## Tests
 

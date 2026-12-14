@@ -53,7 +53,7 @@ final readonly class TelegramBot
     /** @param  array<string, mixed>  $data */
     public function __unserialize(#[\SensitiveParameter] array $data): void
     {
-        $this->client = self::fromConfig(TelegramBotKey::tryFromMixed($data['bot'] ?? null) ?? TelegramBotKey::Main)->client;
+        $this->client = self::fromConfig(TelegramBotKey::fromSerialized($data))->client;
     }
 
     /** Copy an existing message without pulling its content into HOMI. */

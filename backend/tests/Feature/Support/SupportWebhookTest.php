@@ -388,6 +388,37 @@ it('reduces message.from.language_code by WP-40 rules on store and drops it afte
     'missing omitted' => [null, null],
 ]);
 
+it('strips a support row that failed for good after its processor saw the language and command, and leaves a main row as stored', function (): void {
+    $seen = [];
+    $support = $this->mock(SupportUpdateProcessor::class);
+    $support->shouldReceive('failed')->once()->withArgs(function (array $update, TelegramUpdate $row, Throwable $e) use (&$seen): bool {
+        $seen = $update['message'];
+
+        return true;
+    });
+    $update = $this->updates->command('/start', 'l_42');
+    $update['message']['from']['language_code'] = 'uz-UZ';
+    $this->updates->postSupport($update)->assertOk();
+    $mainUpdate = $this->updates->command('/start', 'l_42');
+    $this->updates->post($mainUpdate)->assertOk();
+    $mainStored = TelegramUpdate::query()->where('bot_id', 123456789)->sole()->payload;
+
+    (new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $update['update_id']))->failed(new RuntimeException('failed'));
+    (new ProcessTelegramUpdateJob(123456789, $mainUpdate['update_id']))->failed(new RuntimeException('failed'));
+
+    $supportRow = TelegramUpdate::query()->where('bot_id', UpdateFactory::SUPPORT_BOT_ID)->sole();
+    $mainRow = TelegramUpdate::query()->where('bot_id', 123456789)->sole();
+
+    expect($seen)->toMatchArray(['from' => ['language_code' => 'uz'], 'command' => 'start', 'argument' => 'l_42'])
+        ->and($supportRow->status)->toBe(TelegramUpdateStatus::Failed)
+        ->and($supportRow->payload['message'])->not->toHaveKey('from')
+        ->and($supportRow->payload['message'])->not->toHaveKey('command')
+        ->and($supportRow->payload['message'])->not->toHaveKey('argument')
+        ->and($supportRow->payload['message']['kind'] ?? null)->toBe('text')
+        ->and($mainRow->status)->toBe(TelegramUpdateStatus::Failed)
+        ->and($mainRow->payload)->toBe($mainStored);
+});
+
 it('stores every allow-listed support command and enforces the start argument limit', function (string $command, ?string $payload, ?string $expectedCommand, ?string $expectedArgument): void {
     $stored = app(UpdateRedactor::class)->beforeSupportStore(
         $this->updates->command($command, $payload),

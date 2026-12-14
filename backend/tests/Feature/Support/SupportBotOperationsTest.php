@@ -245,9 +245,21 @@ it('refuses telegram:webhook when either main or support URL is on a protected o
 it('refuses telegram:webhook --bot=support unless support is fully configured', function (string $action, string $missingKey): void {
     config(['telegram.support.'.$missingKey => '']);
 
-    expect(Artisan::call('telegram:webhook', ['action' => $action, '--bot' => 'support']))->toBe(1);
+    expect(Artisan::call('telegram:webhook', ['action' => $action, '--bot' => 'support']))->toBe(1)
+        ->and(Artisan::output())->toContain('The support bot is not configured');
     $this->api->assertNothingSent();
 })->with(['set', 'info', 'delete'])->with(['token', 'webhook_url', 'webhook_secret']);
+
+it('refuses a serialized client or bot whose bot key is present but unknown, and reads a payload without one as main', function (): void {
+    $client = serialize(TelegramBot::fromConfig(TelegramBotKey::Support)->client()->withoutRetries());
+    $bot = serialize(TelegramBot::fromConfig(TelegramBotKey::Support));
+
+    expect(fn (): mixed => unserialize(str_replace('s:7:"support"', 's:7:"suppory"', $client)))->toThrow(UnexpectedValueException::class)
+        ->and(fn (): mixed => unserialize(str_replace('s:7:"support"', 's:7:"suppory"', $bot)))->toThrow(UnexpectedValueException::class)
+        ->and(TelegramBotKey::fromSerialized([]))->toBe(TelegramBotKey::Main)
+        ->and(TelegramBotKey::fromSerialized(['bot' => 'support']))->toBe(TelegramBotKey::Support)
+        ->and(fn (): TelegramBotKey => TelegramBotKey::fromSerialized(['bot' => null]))->toThrow(UnexpectedValueException::class);
+});
 
 it('sets, inspects and deletes the support webhook with its own settings and checks per-bot ledger health and metrics', function (): void {
     $this->artisan('telegram:webhook', ['action' => 'set', '--bot' => 'support'])->assertSuccessful();

@@ -154,6 +154,7 @@ class ProcessTelegramUpdateJob implements ShouldQueue
      * The update failed for good (its third exception, or its retry window ran out): the row becomes `failed` with the
      * exception's class and place (`errorOf()`); its redacted, encrypted payload stays
      * until the prune. The processor's `failed()` runs last, and whatever it throws is swallowed and logged by class.
+     * A support row is then stripped to what a processed one keeps (`stripFailedSupportPayload()`).
      */
     public function failed(#[\SensitiveParameter] ?Throwable $e): void
     {
@@ -196,6 +197,30 @@ class ProcessTelegramUpdateJob implements ShouldQueue
             }
         } catch (Throwable $inner) {
             Log::error('telegram.update.failed_handler_threw', ['exception_class' => $inner::class]);
+        }
+
+        if ($bot === TelegramBotKey::Support) {
+            $this->stripFailedSupportPayload($row);
+        }
+    }
+
+    /**
+     * A support row that failed for good keeps only what a processed one keeps (X10): the language code, the command
+     * and its argument go once the processor's `failed()` has had them. Only a row that is still `failed` is rewritten;
+     * whatever throws is logged by class and the prune removes the row later.
+     */
+    private function stripFailedSupportPayload(TelegramUpdate $row): void
+    {
+        try {
+            $row->refresh();
+            $stripped = EncryptedJsonPayload::seal(app(UpdateRedactor::class)->afterSupportProcessing($row->payload, $row->update_type ?? ''));
+
+            PersonalWrites::run(fn (): int => TelegramUpdate::query()
+                ->whereKey($row->id)
+                ->where('status', TelegramUpdateStatus::Failed->value)
+                ->update(['payload' => $stripped, 'updated_at' => now()]));
+        } catch (Throwable $e) {
+            Log::error('telegram.update.failed_strip_threw', ['exception_class' => $e::class]);
         }
     }
 

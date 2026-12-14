@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | D |
-| Status | IN PROGRESS: decisions S1–S21 (2026-12-14); part A (two-bot pipeline) next |
+| Status | IN PROGRESS: part A (two-bot pipeline, support disabled) in review (2026-12-14); part B (threads, relays, operators) next |
 | Depends on | WP-58 (and through it WP-50, WP-51, WP-47: the webhook pipeline, the text and locale layer, the erasure and retention registries, the profile command) |
 | Size | about 1 800 changed lines, M |
 | Behaviour reference | `24` §8.1 (DEC-56), `25` §6 "Support bot"; answers 50 and 51 of `decisions/2026-11-14-developer-answers.md`; `10` (GAP-026: the legacy support bot was not audited, so there is no legacy behaviour to copy); WP-50 (request path, ledger, redaction, client), WP-51 (locale, texts, limits), WP-47 (registries), WP-58 (profile); `16` §4 (SEC-REQ-008, SEC-REQ-027, SEC-REQ-036, SEC-REQ-047) |
@@ -258,6 +258,9 @@ These decisions bind the fix round.
     - remove the brittle 15-second backoff dependency.
 
 **Constraint carried to part B**
+- **PB2.** `TelegramClient::forBot()` copies the pacing hooks. The support sender must therefore be built as
+  `TelegramBot::fromConfig(Support)->client()->forPacedSend(...)`, never by re-targeting a paced main client. Part B
+  makes `forBot()` refuse a client that has `beforeCall` set, and tests it.
 - **PB1.** A support send's unreachable error never dispatches `Events\Telegram\ChatUnreachable`, because that event
   marks a main-bot user as blocked and drops their radar outbox. Support gets its own exception subclass or its own
   path, with a test.
@@ -632,3 +635,47 @@ Pest, `FakeBotApi`, `UpdateFactory`; feature tests (they need the application).
   → `{"tool":"phpstan","result":"passed","errors":0}`
 - `vendor/bin/pint --test`
   → `{"tool":"pint","result":"passed"}`
+
+### As built (part A)
+
+**How it was built:**
+- **Codex:** checked the specification against the code (giving S1–S21), then started the build. Its credits ran out
+  at `b1647bd5`.
+- **Gemini:** finished the build (`e20869ce`) and did the fix round X1–X12 (`55cea627`).
+- **Claude reviews:**
+  - security: no High; M1 fixed by X1;
+  - specification: the S11 tests proved nothing, fixed by X11;
+  - security re-review of the round: no High or Medium.
+
+**The lead's changes at the gate:**
+- **F1.** A support row that fails for good is stripped of its language code, command and argument once its
+  processor's `failed()` has run (`stripFailedSupportPayload()`).
+- **F3.** A serialized client or `TelegramBot` whose `bot` key is present but unknown refuses
+  (`TelegramBotKey::fromSerialized()`). A payload without the key is still the main bot's.
+- **F4, F6.** The runbook lines on token rotation and on a bad support token stopping the boot.
+- **F7.** The refusal text is asserted.
+- **F2.** Carried to part B as PB2.
+- **Accepted departure (X9).** The `telegram.breaker.open` log gets `bot` only for support, so main's context stays
+  as WP-57 pinned it.
+
+**Checks on the merged branch** (main with #230 and #231, plus the gate fixes):
+- full suite: 10 126 tests (9 970 passed, 156 skipped, 0 failed);
+- Pgsql: 124/124 when run alone;
+- `tests/Feature/Support`: 117/117 on SQLite and on PostgreSQL;
+- phpstan 0, Pint, `npm run check`.
+
+**Mutations, 15 of 15 caught:**
+- X1 (main and support URL);
+- X2 (same id; `problem()`);
+- X3;
+- X4 (metric; log);
+- X5;
+- X11 (exception keys; `describe()`);
+- X12;
+- F1 (no strip; strip before the handler);
+- F3;
+- F7.
+
+**Main bot:** no route, response code, limiter key, metric name, log context or job payload of the main bot changed.
+The redundant `main` branches removed under X9 do not change any output.
+
