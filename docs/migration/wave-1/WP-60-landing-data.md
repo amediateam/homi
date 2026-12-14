@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | IN PROGRESS: lead decisions L1–L20 after the spec-vs-code check (2026-12-14); build next |
+| Status | IN PROGRESS: built by Codex (L1–L20); fix round F1–F15 after the Claude reviews (2026-12-14) |
 | Depends on | WP-41 |
 | Size | about 1 300 changed lines, S–M; a third of it is fixtures |
 | Behaviour reference | `08` (RES-010, RES-011, RES-012, RES-013); `03b` §1.5, LND-032, §3.1 (BR-LND-007 … BR-LND-012, BR-LND-014 … BR-LND-016), §4.1 (LB-LND-004, LB-LND-005, LB-LND-012); `25` §4.2 … §4.5, §7; the contract fixed by WP-13; data shapes and rules of KV-BE-154, KV-BE-155, KV-BE-156 (not their "builder from own database" design, which is Wave 2); the public-read rules of KV-BE-159 |
@@ -332,18 +332,25 @@ HOMI stores no copy. `photo_url` points at a proxy on HOMI's media host, as list
 Request to the production track, on the media host of each environment:
 
 ```nginx
-location ^~ /ls/ {                              # LEGACY_LANDING_MEDIA_PUBLIC_URL = https://<media host>/ls
-    proxy_pass https://<legacy landing host>/img/snap/;
+# LEGACY_LANDING_MEDIA_PUBLIC_URL = https://<media host>/ls; only /ls/<id>.webp is served (F12).
+location ~ "^/ls/([A-Za-z0-9_-]{1,64})\.webp$" {
+    proxy_pass https://<legacy landing host>/img/snap/$1.webp;
     proxy_set_header Host <legacy landing host>;
     proxy_ssl_server_name on;
     proxy_set_header Cookie ""; proxy_set_header Referer "";
     proxy_hide_header Set-Cookie; proxy_ignore_headers Set-Cookie;
+    proxy_hide_header Content-Type; default_type image/webp;
+    proxy_intercept_errors on;
+    error_page 301 302 303 307 308 400 401 403 404 500 502 503 504 =404 /ls-not-found;
     proxy_cache <a cache zone>; proxy_cache_key $uri;
     proxy_cache_valid 200 24h; proxy_cache_valid 404 5m;
     add_header X-Robots-Tag "noindex" always;
     add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'none'; sandbox" always;
     limit_except GET HEAD { deny all; }
 }
+location = /ls-not-found { internal; return 404; }
+location ^~ /ls/ { return 404; }
 ```
 
 A photo that legacy removes disappears from HOMI within a day; a pin that is filtered out as withdrawn is no longer
@@ -473,6 +480,138 @@ Edge cases:
 - [ ] `landing:refresh` runs from the scheduler; a page request does not wait for legacy.
 - [ ] The contract tests for both drivers are green; OpenAPI and the generated types are current; `make ci-backend`
       is green.
+
+## Fix round (2026-12-14)
+
+After the build, two Claude reviews looked at it: a specification review (`executor`) and a security review
+(`security-reviewer`). Neither found anything High. The decisions below bind the fix round. They override L1–L20
+where they differ.
+
+**Size and shape**
+
+- **F1. Caps on the upstream file.**
+  - The body is read up to 2 MiB.
+    - A `Content-Length` above the cap is refused before the body is read.
+    - A body without `Content-Length` is cut off at the cap plus one byte and refused.
+    - Either case is a `LegacyContractError`: no retry, and it does not count as a breaker failure. The previous copy
+      stays.
+  - Item caps, checked after `pt:` medians and other ignored blocks are dropped. Exceeding one is a
+    `LegacyContractError` for the whole file:
+    - 2 000 pins;
+    - 200 `latest` items;
+    - 300 showcase districts per deal;
+    - 500 medians.
+
+    These are about ten times the real files, which hold about 160 pins and 36 medians (`03b`).
+  - With these caps the takedown query stays far below PostgreSQL's limit on bound parameters, so it is not chunked.
+- **F2. A showcase deal that is present but has no usable `districts` gives `[]`; it is not a contract error.**
+  - District codes are canonicalised (L13). Codes that become the same after that are merged into one entry: their
+    counts are added, and the first name is kept.
+
+**Stored data (supersedes L8's raw body)**
+
+- **F3. The cache keeps a projection, not the raw file.**
+  - After a `200`, the translator builds a projection. It is a JSON object in the legacy shape that keeps only the
+    fields the answers use.
+  - Items are dropped at this step, never stored:
+    - items that are invalid;
+    - items with contact data (F4);
+    - items that are too long (F4).
+  - `dots`, `since`, `pt:` medians, `total`, `owners` and every unknown key are not stored.
+  - The projection is stored as `body`, with the upstream `etag` and `last_modified`, so conditional requests keep
+    working. Answers translate the projection the same way, for every language.
+  - The drop warnings of F4 are written once per fetch, not on every answer. Each names the file and the count, never
+    the text.
+  - A `304` keeps the stored projection.
+- **F4. Free text: contacts, length, control characters.**
+  - Applies to `point` and a kept legacy district name. Steps, in order:
+    1. Control characters (`\p{Cc}`, and the bidirectional overrides U+202A–U+202E and U+2066–U+2069) are removed,
+       then the text is trimmed.
+    2. An item whose text is still longer than 120 characters (`point`) or 64 (district name) is dropped.
+    3. An item is dropped when any rule of `PiiMasker::mask()` finds something: a link, a handle, an e-mail, a phone,
+       a card number or a long digit run. A new `PiiMasker::containsContact()` reports this through `mask()`'s
+       `MaskedText::masked()`, and `mask()` itself is unchanged.
+  - `containsContact()` replaces the build's `containsPhone()`.
+  - Test: realistic addresses and district names in ru, uz Latin and uz Cyrillic drop nothing. If a realistic address
+    trips a rule, the build reports it and does not loosen `mask()`.
+  - A `point` that is empty after step 1 becomes `null`.
+- **F5. `latest`: all valid items are stored (F1 caps them at 200). The answer drops withdrawn items first (L17),
+  then keeps the first six.**
+
+**Withdrawn listings**
+
+- **F6. Aliases follow `TakedownListingSource::isTakenDown()`.**
+  - A number is withdrawn in any of these cases:
+    - its own `listing_refs` row has `gone_at`;
+    - its own `listing_marks` row has `taken_down_at`;
+    - its `merged_into` survivor has either of those.
+  - All of it runs in one batched query per answer. This replaces the specification's "HOMI does not resolve aliases"
+    for the landing.
+
+**Refresh and logs**
+
+- **F7. `landing:refresh` ignores the failure cooldown and always tries.**
+  - The cooldown only throttles callers in the request path. The command runs at most every ten minutes.
+- **F8. The hourly stale warning stays as built.** It also fires when the copy is older than `fresh_seconds` and
+  another caller holds the lock. That is still "a stale copy served".
+- **F9. Log context:**
+  - `landing.legacy_contract_error` gets `LegacyContractError::context()`, which holds the path, the problem and the
+    key names, never values;
+  - both breakers' "opened" and "closed" lines get `breaker` with the key prefix.
+
+  The existing breaker tests keep passing: they match level and message.
+- **F10. `DATE_RFC7231` has been deprecated since PHP 8.5.** Use the literal format `'D, d M Y H:i:s \G\M\T'` in the
+  code and in the tests.
+
+**Configuration**
+
+- **F11. On staging and production, the application refuses to boot when `legacy.landing.base_url` is not
+  `https`.**
+  - This follows `SourceServiceProvider`'s other boot guards.
+  - It does not check private addresses. The origin is set by the production track, and resolving names at boot is
+    not wanted.
+
+**Photo proxy (production track, documentation only)**
+
+- **F12. The nginx block under "Photos" is tightened:**
+  - a regex location for `<id>.webp` only;
+  - the upstream `Content-Type` is replaced by `image/webp`;
+  - `Content-Security-Policy: default-src 'none'; sandbox`;
+  - upstream redirects and errors answer `404`.
+
+  Legacy serves the same photos publicly at its own origin, so the proxy adds no exposure beyond legacy's own.
+  HOMI stops linking a withdrawn listing's photo at once. Signed photo addresses are not needed.
+
+**Tests**
+
+- **F13. Missing tests to add:**
+  - a pin outside the range on `y`, and one below 0;
+  - a `latest` item with `district_code: null`;
+  - contact data in a `latest` item's fallback district name;
+  - a `304` at the source that keeps a `generated_at` built from `Last-Modified`;
+  - the legacy driver's ETag changing with the language;
+  - a `gone_at` takedown at the HTTP level;
+  - an alias of a withdrawn survivor (F6);
+  - the caps of F1, with and without `Content-Length`;
+  - F2's merge of duplicate codes;
+  - F3: the stored entry holds no dropped item, no `dots` and no unknown key;
+  - F4;
+  - F5: the seventh item fills a withdrawn slot;
+  - F7;
+  - F9's log context;
+  - F11;
+  - a unit assertion on `LegacyLandingFiles::refreshSeconds()`.
+- **F14. Assertions that cannot fail are replaced:**
+  - The checks for `since`, `total`, `owners` and `dots` on data objects (`LandingLiveTranslatorTest`,
+    `LandingPinsTranslatorTest`) move to the stored projection (F3), where they can fail.
+  - The phone check runs on the phone and contact fixtures. It walks every string of the HTTP answer through
+    `PiiMasker::containsContact()`.
+
+**For WP-61**
+
+- **F15. `is_owner` and `tone` carry legacy's owner and price labels as they are (WP-13 contract).** WP-61 words them
+  neutrally and can hide them (review rule 10).
+
 
 ## Handoff
 
