@@ -7,6 +7,7 @@ use App\Models\TelegramUpdate;
 use App\Providers\AppServiceProvider;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBotIdentity;
+use App\Telegram\Rendering\BotText;
 use App\Telegram\Support\SupportUpdateProcessor;
 use App\Telegram\Updates\Contracts\ContactInterceptor;
 use App\Telegram\Updates\UpdateProcessor;
@@ -120,6 +121,7 @@ it('deduplicates and reports each bot in its own series', function (): void {
     $this->updates->post($update)->assertExactJson(['ok' => true, 'duplicate' => true]);
     $this->updates->postSupport($update)->assertExactJson(['ok' => true, 'duplicate' => true]);
 
+    Queue::assertPushedOn('telegram', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === UpdateFactory::SUPPORT_BOT_ID);
     expect(TelegramUpdate::query()->orderBy('bot_id')->pluck('bot_id')->all())->toBe([123456789, UpdateFactory::SUPPORT_BOT_ID]);
     $metrics = app(BotMetrics::class);
     expect($metrics->read('webhook_requests_total'))->toBe(['status=200' => 2])
@@ -278,6 +280,7 @@ it('encrypts only allow-listed support message fields with no text, caption, nam
     // After processing, command, argument and from.language_code are stripped while kind and chat.type remain.
     foreach ($rows->take(6) as $row) {
         app()->call([new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $row->update_id), 'handle']);
+        $this->travel(2)->seconds();
     }
 
     expect($rows[5]->fresh()->payload)->toBe([
@@ -453,6 +456,28 @@ it('stores every allow-listed support command and enforces the start argument li
     'who' => ['/who', 'ignored extra', 'who', null],
 ]);
 
+it('stores an unblock thread argument only for a configured operator in a private chat', function (): void {
+    config(['telegram.support.operator_ids' => [601]]);
+
+    $nonOperator = $this->updates->fromUser(UpdateFactory::FIRST_USER_ID)->command('/unblock', 't_5');
+    $this->updates->postSupport($nonOperator)->assertOk();
+    $nonOperatorRow = TelegramUpdate::query()->where('update_id', $nonOperator['update_id'])->sole();
+
+    $operatorPrivate = $this->updates->fromUser(601)->command('/unblock', 't_5');
+    $this->updates->postSupport($operatorPrivate)->assertOk();
+    $operatorPrivateRow = TelegramUpdate::query()->where('update_id', $operatorPrivate['update_id'])->sole();
+
+    $operatorGroup = (new UpdateFactory(550_000_001))->fromUser(601)->inGroup()->command('/unblock', 't_5');
+    $this->updates->postSupport($operatorGroup)->assertOk();
+    $operatorGroupRow = TelegramUpdate::query()->where('update_id', $operatorGroup['update_id'])->sole();
+
+    expect($nonOperatorRow->payload['message']['command'] ?? null)->toBe('unblock')
+        ->and($nonOperatorRow->payload['message'])->not->toHaveKey('argument')
+        ->and($operatorPrivateRow->payload['message'])->toMatchArray(['command' => 'unblock', 'argument' => 't_5'])
+        ->and($operatorGroupRow->payload['message']['command'] ?? null)->toBe('unblock')
+        ->and($operatorGroupRow->payload['message'])->not->toHaveKey('argument');
+});
+
 it('resolves the processor for each bot id and returns null for unknown ids', function (): void {
     $resolver = app(UpdateProcessorResolver::class);
 
@@ -463,31 +488,31 @@ it('resolves the processor for each bot id and returns null for unknown ids', fu
         ->and($resolver->for(0))->toBeNull();
 });
 
-it('dispatches support in handle and failed while the main processor stays separate and completes support without sending', function (): void {
+it('dispatches support in handle and failed while the main processor stays separate', function (): void {
     $api = FakeBotApi::install();
     $main = new RecordingUpdateProcessor;
     app()->instance(UpdateProcessor::class, $main);
 
-    $placeholderUpdate = $this->updates->text();
-    $this->updates->postSupport($placeholderUpdate)->assertOk();
-    app()->call([new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $placeholderUpdate['update_id']), 'handle']);
-    expect(TelegramUpdate::query()->where('update_id', $placeholderUpdate['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done)
-        ->and($api->calls())->toBe([]);
-
-    $support = $this->mock(SupportUpdateProcessor::class);
-    $support->shouldReceive('process')->once()->withArgs(fn (array $update, TelegramUpdate $row): bool => $row->bot_id === UpdateFactory::SUPPORT_BOT_ID);
-    $support->shouldReceive('failed')->once()->withArgs(fn (array $update, TelegramUpdate $row, Throwable $e): bool => $row->bot_id === UpdateFactory::SUPPORT_BOT_ID);
-    $first = $this->updates->text();
+    $first = $this->updates->command('/start');
     $second = $this->updates->text();
+    $third = $this->updates->fromUser(UpdateFactory::FIRST_USER_ID + 1)->text();
     $this->updates->post($first)->assertOk();
     $this->updates->postSupport($first)->assertOk();
     $this->updates->postSupport($second)->assertOk();
+    $this->updates->postSupport($third)->assertOk();
 
     app()->call([new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $first['update_id']), 'handle']);
-    (new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $second['update_id']))->failed(new RuntimeException('failed'));
+    $this->travel(2)->seconds();
+    app()->call([new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $second['update_id']), 'handle']);
+    (new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $third['update_id']))->failed(new RuntimeException('failed'));
     app()->call([new ProcessTelegramUpdateJob(123456789, $first['update_id']), 'handle']);
 
-    expect($main->updateIds())->toBe([$first['update_id']])->and($main->failedCalls)->toBe([])
+    $api->assertSent('sendMessage', ['text' => BotText::get('support.welcome')]);
+    $api->assertSent('sendMessage', ['text' => BotText::get('support.unavailable')]);
+    $api->assertSent('sendMessage', ['text' => BotText::get('support.error')]);
+    expect(TelegramUpdate::query()->where('bot_id', UpdateFactory::SUPPORT_BOT_ID)->where('update_id', $first['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done)
+        ->and(collect($api->bots())->uniqueStrict()->all())->toBe([TelegramBotKey::Support])
+        ->and($main->updateIds())->toBe([$first['update_id']])->and($main->failedCalls)->toBe([])
         ->and(app(BotMetrics::class)->read('support_updates_processed_total'))->toBe(['result=done,type=message' => 2, 'result=failed,type=message' => 1]);
 });
 

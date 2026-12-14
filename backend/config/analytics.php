@@ -61,6 +61,7 @@ $radar = [
 ];
 $alert = ['kind' => $enum('instant', 'digest')];
 $locale = $enum(...LanguageSwitcher::LOCALES);
+$support = ['kind' => $enum('text', 'photo', 'document', 'voice', 'other')];
 $botEvents = [
     'bot_started' => [
         'source' => $enum('none', ...array_column(StartPayloadKind::cases(), 'value')),
@@ -94,6 +95,9 @@ $botEvents = [
     ],
     'bot_text_parsed' => ['understood' => $yesNo, 'kind' => $enum('text', 'voice')],
     'bot_request_answered' => ['answer' => $enum(...array_keys(RequestMessageRenderer::ACTIONS))],
+    'bot_support_opened' => $support,
+    'bot_support_message' => $support,
+    'bot_support_answered' => $support,
 ];
 
 return [

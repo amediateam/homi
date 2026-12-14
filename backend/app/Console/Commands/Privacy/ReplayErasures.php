@@ -6,6 +6,7 @@ use App\Exceptions\Privacy\ErasureKeyMissing;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Owner\OwnerRetention;
+use App\Services\Privacy\Erasers\SupportThreadEraser;
 use App\Services\Privacy\ErasureLedger;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
@@ -52,7 +53,7 @@ class ReplayErasures extends Command
     /** ISO 8601 with an explicit offset: a date, `T`, the time to the minute or more, then `Z` or `±hh:mm`. */
     private const string SINCE = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/';
 
-    public function handle(ErasureLedger $ledger, ErasureService $erasure, OwnerRetention $owner): int
+    public function handle(ErasureLedger $ledger, ErasureService $erasure, OwnerRetention $owner, SupportThreadEraser $support): int
     {
         $since = $this->since();
 
@@ -107,6 +108,8 @@ class ReplayErasures extends Command
             $latest[$entry['hash']] = $entry;
         }
 
+        $supportChats = $support->chatIdsByHash(array_fill_keys(array_keys($latest), true));
+
         foreach ($latest as $hash => $entry) {
             $user = isset($users[$hash]) ? User::query()->find($users[$hash]) : null;
 
@@ -116,6 +119,10 @@ class ReplayErasures extends Command
                 $this->line('Erased again: subject '.substr($hash, 0, 12).'.');
 
                 continue;
+            }
+
+            if (isset($supportChats[$hash])) {
+                $support->replay($supportChats[$hash], $entry['at']);
             }
 
             $counts[$erasure->restoreLedgerRow($hash, $entry['blocked'], $entry['at'], $entry['requests_blocked'], $entry['marks']) ? 'restored' : 'unchanged']++;

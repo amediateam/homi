@@ -4,6 +4,7 @@ use App\Services\Privacy\Erasers\BotNoticeEraser;
 use App\Services\Privacy\Erasers\ContactRequestEraser;
 use App\Services\Privacy\Erasers\OwnerListingEraser;
 use App\Services\Privacy\Erasers\OwnerSeekerBlockEraser;
+use App\Services\Privacy\Erasers\SupportThreadEraser;
 use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 
 /*
@@ -78,6 +79,7 @@ return [
         'user_action_log' => ['strategy' => 'delete', 'column' => 'user_id'],
         'personal_access_tokens' => ['strategy' => 'tokens'],
         'media_file_references' => ['strategy' => 'references'],
+        'support_threads' => ['strategy' => 'custom', 'callback' => SupportThreadEraser::class],
         'telegram_updates' => ['strategy' => 'custom', 'callback' => TelegramUpdatesEraser::class],
         'owner_waitlist' => ['strategy' => 'delete', 'column' => 'user_id'],
         // BotNoticeEraser locks both sides of the user's requests, redacts their notices and keeps the tombstones.
@@ -91,6 +93,8 @@ return [
     ],
 
     'allow' => [
+        'support_relays' => 'Deleted with the thread by foreign-key cascade; the support eraser explicitly clears relays of a minimized blocked thread.',
+        'support_operators' => 'Configured staff identities, separate from support users; telegram:support status --prune removes departures.',
         'media_files' => '`uploaded_by` is a foreign key with ON DELETE SET NULL: the row stays for its other holders without the user.',
         'pulse_entries' => 'Pulse\'s user cards (UserRequests, UserJobs) key rows by the internal user id only, which links to nothing once the user is gone; Pulse trims them after pulse.ingest.trim.keep (7 days).',
         'failed_jobs' => 'A failed job\'s payload may hold the internal user id (CapturePostHogEvents, PurgeLateActionRows), never a Telegram or an analytics id; queue:prune-failed deletes it after 7 days (routes/console.php).',

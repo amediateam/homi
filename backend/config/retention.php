@@ -40,7 +40,11 @@ return [
         // WP-57 G18: a broadcast's delivery rows (data minimisation, ЗРУ-547), 90 days; `broadcasts` stays kept.
         'broadcast_recipients' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 90, 'key' => 'id', 'executor' => $own, 'condition' => 'Erasure deletes the user\'s rows earlier.']],
 
+        'support_relays' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 90, 'key' => 'id', 'executor' => $own]],
+
         // Rules applied by another command.
+        'support_threads' => ['rule' => ['action' => 'delete', 'column' => ['last_user_message_at', 'last_operator_message_at'], 'days' => 180, 'executor' => 'telegram:support-prune', 'condition' => 'Closed threads inactive for 30 days, or open threads inactive for 180 days. Blocked threads expire after 12 months without messages.']],
+        'support_operators' => ['kept' => 'Staff configuration. telegram:support status --prune removes rows outside the configured operator list.'],
         'user_action_log' => ['rule' => ['action' => 'drop_partition', 'column' => 'created_at', 'days' => 180, 'executor' => 'partitions:drop-expired', 'condition' => 'A monthly partition goes once wholly older (config/partitions.php).']],
         'radar_outbox' => ['rule' => ['action' => 'delete', 'column' => 'sent_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'Sent or failed (`failed_at`) more than 30 days ago, or unsent and matched (`matched_at`) that long ago (delivery.outbox_retention_days).']],
         'radar_deliveries' => ['rule' => ['action' => 'null_columns', 'columns' => ['chat_id', 'message_id'], 'column' => 'delivered_at', 'days' => 30, 'executor' => 'radar:prune', 'condition' => 'The row itself is kept while the user exists (a listing is never sent twice); the erasure removes it.']],

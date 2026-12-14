@@ -2,7 +2,10 @@
 
 namespace App\Console\Commands\Telegram;
 
+use App\Enums\Telegram\TelegramBotKey;
+use App\Services\Telegram\BotCommandList;
 use App\Telegram\Client\TelegramBot;
+use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Client\TelegramException;
 use App\Telegram\Profile\BotProfileSync;
 use App\Telegram\Profile\ProfileChange;
@@ -15,7 +18,7 @@ use Throwable;
 
 class ProfileCommand extends Command
 {
-    protected $signature = 'telegram:profile {operation : dump, diff or sync} {--approved : Approve writes outside local and testing} {--by= : Operator approving the sync}';
+    protected $signature = 'telegram:profile {operation : dump, diff or sync} {--bot=main : main or support} {--approved : Approve writes outside local and testing} {--by= : Operator approving the sync}';
 
     protected $description = 'Dump, compare or sync the Telegram bot profile';
 
@@ -25,6 +28,14 @@ class ProfileCommand extends Command
 
         if (! in_array($operation, ['dump', 'diff', 'sync'], true)) {
             $this->error('Choose dump, diff or sync.');
+
+            return self::INVALID;
+        }
+
+        $key = TelegramBotKey::tryFromMixed($this->option('bot'));
+
+        if ($key === null) {
+            $this->error('Choose --bot=main or --bot=support.');
 
             return self::INVALID;
         }
@@ -52,11 +63,16 @@ class ProfileCommand extends Command
         }
 
         try {
+            if ($key === TelegramBotKey::Support) {
+                $bot = new TelegramBot(TelegramBot::fromConfig($key)->client()->forSupportProfile());
+                $profiles = new BotProfileSync($bot, app(BotCommandList::class));
+            }
+
             $desired = $operation === 'dump' ? null : $profiles->desired();
             $desired?->validate();
 
             $support = Config::get('telegram.support.username');
-            if ($desired !== null && (! is_string($support) || trim($support) === '')) {
+            if ($key === TelegramBotKey::Main && $desired !== null && (! is_string($support) || trim($support) === '')) {
                 $message = 'Set TELEGRAM_SUPPORT_USERNAME before comparing or syncing the profile.';
                 if (! $local) {
                     $this->error($message);
@@ -75,7 +91,7 @@ class ProfileCommand extends Command
             }
 
             if ($desired === null) {
-                return $this->dump($username, $profiles->current($me)->toArray());
+                return $this->dump($username, $profiles->current($me)->toArray(), $key);
             }
 
             if ($operation === 'sync' && $local && self::protectedUsername($username)) {
@@ -95,7 +111,7 @@ class ProfileCommand extends Command
             }
 
             if ($operation === 'diff') {
-                $this->manualChecklist();
+                $this->manualChecklist($key);
 
                 return $changes === [] ? self::SUCCESS : self::FAILURE;
             }
@@ -150,10 +166,10 @@ class ProfileCommand extends Command
     }
 
     /** @param array<string, mixed> $profile */
-    private function dump(string $username, array $profile): int
+    private function dump(string $username, array $profile, TelegramBotKey $key): int
     {
         $name = 'telegram-profile-'.$username.'-'.now()->toDateString().'.json';
-        $token = Config::string('telegram.bot.token');
+        $token = Config::string(TelegramBotIdentity::for($key)->tokenKey());
 
         try {
             $json = json_encode($profile, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -172,12 +188,16 @@ class ProfileCommand extends Command
         return self::SUCCESS;
     }
 
-    private function manualChecklist(): void
+    private function manualChecklist(TelegramBotKey $key): void
     {
         $this->line('Manual profile checklist');
         $this->line('• Avatar and description picture · use the approved HOMI assets in BotFather.');
-        $this->line('• Main Mini App · use the Mini App address for this environment.');
+        if ($key === TelegramBotKey::Main) {
+            $this->line('• Main Mini App · use the Mini App address for this environment.');
+        }
         $this->line('• Privacy policy · link the HOMI landing privacy page.');
-        $this->line('• Username · verify it matches TELEGRAM_BOT_USERNAME and GET /api/v1/reference.');
+        $this->line($key === TelegramBotKey::Support
+            ? '• Username · verify it with telegram:support status before publishing the support link.'
+            : '• Username · verify it matches TELEGRAM_BOT_USERNAME and GET /api/v1/reference.');
     }
 }

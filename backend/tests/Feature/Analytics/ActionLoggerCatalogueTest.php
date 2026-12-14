@@ -41,6 +41,7 @@ it('holds every client and server-only name in the action log catalogue', functi
             'bot_card_action', 'bot_alert_sent', 'bot_alert_blocked', 'bot_language_switched',
             'bot_owner_verified', 'bot_owner_removed', 'bot_found_answered', 'bot_text_parsed',
             'bot_request_answered',
+            'bot_support_opened', 'bot_support_message', 'bot_support_answered',
         ])
         ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']])
         ->and(config('analytics.events.no_access'))->toBe([

@@ -384,6 +384,11 @@ it('hides support requests, cache keys, fields and credentials in Telescope and 
             ->and($kept(IncomingEntry::make(['context' => [$column => $id]])->type(EntryType::LOG)))->toBeFalse();
     }
 
+    foreach (["support:gap:header:7:{$id}", 'support:gap:receipt:7', 'support:gap:blocked:7', 'support:gap:too_many:7'] as $key) {
+        expect($kept(IncomingEntry::make(['key' => $key])->type(EntryType::CACHE)))->toBeFalse()
+            ->and($kept(IncomingEntry::make(['command' => 'get homi-cache-'.$key])->type(EntryType::REDIS)))->toBeFalse();
+    }
+
     // X3: support: cache and Redis entries are dropped solely by SENSITIVE_KEYS.
     expect($kept(IncomingEntry::make(['uri' => 'https://api.telegram.org/bot'.$token.'/copyMessage'])->type(EntryType::CLIENT_REQUEST)))->toBeFalse()
         ->and($kept(IncomingEntry::make(['key' => 'tg:pace:user:'.UpdateFactory::SUPPORT_BOT_ID.':'.$id])->type(EntryType::CACHE)))->toBeFalse()
@@ -426,7 +431,7 @@ it('keeps support secrets, message text and Telegram ids out of logs and failed_
 
     // Failure path through real database queue into failed_jobs
     config(['queue.default' => 'database']);
-    $leakingError = "Boom {$token} {$secret} {$previous} chat ".UpdateFactory::FIRST_USER_ID.' text "Private user text failure"';
+    $leakingError = "Boom {$token} {$secret} {$previous} chat ".UpdateFactory::FIRST_USER_ID.' text "Private user text failure", caption "Private caption failure", name "Private Name Failure", username "private_handle_failure"';
     app()->instance(SupportUpdateProcessor::class, new class($leakingError) extends SupportUpdateProcessor
     {
         public function __construct(private readonly string $error) {}
@@ -439,7 +444,8 @@ it('keeps support secrets, message text and Telegram ids out of logs and failed_
         public function failed(#[SensitiveParameter] array $update, TelegramUpdate $row, Throwable $e): void {}
     });
 
-    $failUpdate = $updates->text('Private user text failure');
+    $failUpdate = $updates->fromUser(username: 'private_handle_failure')->photo('Private caption failure');
+    $failUpdate['message']['from']['first_name'] = 'Private Name Failure';
     $updates->postSupport($failUpdate)->assertOk();
 
     for ($attempt = 0; $attempt < 10; $attempt++) {
@@ -473,6 +479,9 @@ it('keeps support secrets, message text and Telegram ids out of logs and failed_
         (string) UpdateFactory::FIRST_USER_ID,
         'Private user text success',
         'Private user text failure',
+        'Private caption failure',
+        'Private Name Failure',
+        'private_handle_failure',
         'secret_handle',
         'Synthetic',
     ] as $leak) {

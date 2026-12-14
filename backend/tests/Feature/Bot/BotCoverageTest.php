@@ -135,7 +135,7 @@ function validateBotCoverage(array $coverage, array $paths): array
         $covered[$ids[$id]]++;
     }
 
-    expect(array_keys($exceptions))->toEqualCanonicalizing(['BOT-009', 'BOT-035', 'BOT-091', 'TXT-BOT-002', 'TXT-BOT-088']);
+    expect(array_keys($exceptions))->toEqualCanonicalizing(['BOT-009', 'BOT-091', 'TXT-BOT-002', 'TXT-BOT-088']);
 
     $summary = sprintf(
         '%d/%d handlers, %d/%d buttons, %d/%d texts',

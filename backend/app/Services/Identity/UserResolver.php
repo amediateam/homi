@@ -64,6 +64,17 @@ final class UserResolver
 
     public function __construct(private readonly SettingsService $settings, private readonly AccessGate $gate) {}
 
+    /**
+     * Read-only lookup of a HOMI user by Telegram id without creating a row. When `$lock` is true, takes PostgreSQL
+     * `FOR KEY SHARE` so ordinary updates (such as main-bot `last_seen_at`) proceed while erasure waits until commit (Y2).
+     */
+    public function findByTelegramId(#[\SensitiveParameter] int $id, bool $lock = false): ?User
+    {
+        $user = User::query()->where('telegram_user_id', $id);
+
+        return ($lock ? $user->lock('for key share') : $user)->first();
+    }
+
     public function fromInitData(TelegramInitData $data): User
     {
         $now = CarbonImmutable::now();

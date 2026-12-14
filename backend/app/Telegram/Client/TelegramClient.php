@@ -64,6 +64,11 @@ final readonly class TelegramClient
     /** The most retries the configuration may ask for. */
     private const int MAX_RETRIES = 5;
 
+    private const array PROFILE_METHODS = [
+        'getMe', 'getMyName', 'getMyDescription', 'getMyShortDescription', 'getMyCommands', 'getChatMenuButton',
+        'setMyName', 'setMyDescription', 'setMyShortDescription', 'setMyCommands', 'setChatMenuButton', 'setMySettings',
+    ];
+
     /** A token as Telegram issues it: the bot id, a colon and the secret. */
     private const string TOKEN_FORMAT = '/^\d+:[A-Za-z0-9_-]+$/D';
 
@@ -93,17 +98,31 @@ final readonly class TelegramClient
         private ?Closure $onAccepted = null,
         private ?Closure $onBadRequest = null,
         public private(set) TelegramBotKey $bot = TelegramBotKey::Main,
+        private bool $supportProfile = false,
     ) {}
 
     public function forBot(TelegramBotKey $bot): self
     {
-        return new self($this->http, $this->metrics, $this->retries, $this->beforeCall, $this->onAccepted, $this->onBadRequest, $bot);
+        if ($this->beforeCall !== null) {
+            throw new LogicException('A paced Telegram client cannot change bots.');
+        }
+
+        return new self($this->http, $this->metrics, $this->retries, null, $this->onAccepted, $this->onBadRequest, $bot);
+    }
+
+    public function forSupportProfile(): self
+    {
+        if ($this->bot !== TelegramBotKey::Support || $this->beforeCall !== null) {
+            throw new LogicException('The support profile requires a dedicated support client.');
+        }
+
+        return new self($this->http, $this->metrics, $this->retries, bot: $this->bot, supportProfile: true);
     }
 
     /** The same client, sending each call once whatever `telegram.http.retries` says. */
     public function withoutRetries(): self
     {
-        return new self($this->http, $this->metrics, 0, $this->beforeCall, $this->onAccepted, $this->onBadRequest, $this->bot);
+        return new self($this->http, $this->metrics, 0, $this->beforeCall, $this->onAccepted, $this->onBadRequest, $this->bot, $this->supportProfile);
     }
 
     /**
@@ -135,7 +154,11 @@ final readonly class TelegramClient
             throw new LogicException('A Bot API method is a word.');
         }
 
-        $problem = self::problem($this->bot);
+        if ($this->supportProfile && ! in_array($method, self::PROFILE_METHODS, true)) {
+            throw new LogicException('The support profile client only accepts profile methods.');
+        }
+
+        $problem = $this->supportProfile ? self::tokenProblem($this->bot) : self::problem($this->bot);
 
         if ($problem !== null) {
             throw TelegramException::notConfigured($method, $problem);
@@ -190,6 +213,10 @@ final readonly class TelegramClient
      */
     public function downloadFile(string $filePath, ?int $maxBytes = null): string
     {
+        if ($this->supportProfile) {
+            throw new LogicException('The support profile client only accepts profile methods.');
+        }
+
         if (preg_match(self::FILE_PATH_FORMAT, $filePath) !== 1) {
             throw new InvalidArgumentException('A Bot API file path is relative and made of letters, digits, _ . - and /.');
         }
@@ -307,8 +334,13 @@ final readonly class TelegramClient
             return 'TELEGRAM_SUPPORT_BOT_TOKEN, TELEGRAM_SUPPORT_WEBHOOK_URL and TELEGRAM_SUPPORT_WEBHOOK_SECRET must all be configured';
         }
 
+        return self::tokenProblem($bot);
+    }
+
+    private static function tokenProblem(TelegramBotKey $bot): ?string
+    {
         if (preg_match(self::TOKEN_FORMAT, self::configuredToken($bot)) !== 1) {
-            return $identity->tokenEnv().' is blank or malformed';
+            return TelegramBotIdentity::for($bot)->tokenEnv().' is blank or malformed';
         }
 
         return self::baseUrlProblem();
@@ -347,6 +379,7 @@ final readonly class TelegramClient
         $this->onAccepted = null;
         $this->onBadRequest = null;
         $this->bot = TelegramBotKey::fromSerialized($data);
+        $this->supportProfile = false;
     }
 
     /**

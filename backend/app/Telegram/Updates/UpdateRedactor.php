@@ -4,6 +4,7 @@ namespace App\Telegram\Updates;
 
 use App\Services\Identity\LocaleResolver;
 use App\Services\Telegram\PhoneHmac;
+use App\Telegram\Support\SupportOperators;
 
 /**
  * What the update ledger keeps of an update (WP-50, KV-TG-003; BR-BOT-055, BR-BOT-081, BR-BOT-085, SEC-REQ-036).
@@ -140,6 +141,13 @@ final readonly class UpdateRedactor
             $message['command'] = $command['name'];
 
             if ($command['name'] === 'start' && preg_match('/^l_[1-9][0-9]{0,18}$/D', $command['payload']) === 1
+                && filter_var(substr($command['payload'], 2), FILTER_VALIDATE_INT) !== false) {
+                $message['argument'] = $command['payload'];
+            }
+
+            if ($command['name'] === 'unblock' && ($message['chat']['type'] ?? null) === 'private'
+                && in_array($message['chat']['id'] ?? null, SupportOperators::configured(), true)
+                && preg_match('/^t_[1-9][0-9]{0,18}$/D', $command['payload']) === 1
                 && filter_var(substr($command['payload'], 2), FILTER_VALIDATE_INT) !== false) {
                 $message['argument'] = $command['payload'];
             }

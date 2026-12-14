@@ -512,9 +512,10 @@ Run these commands from `backend/` with the target bot's configuration.
 | `php artisan telegram:profile diff` | Prints the needed changes and the manual checklist. Exits `0` when the desired profile is already live and `1` on drift or a refusal. |
 | `php artisan telegram:profile sync` | Applies only the differences, with at least one second between writes. Run `diff` afterward to verify the result. |
 
-`diff` and `sync` require a valid HTTPS Mini App address and validate the desired texts before calling
-Telegram. Set `TELEGRAM_SUPPORT_USERNAME` before the first comparison or sync outside `local` and
-`testing`. In those two environments an empty support contact produces a warning.
+For the main bot, `diff` and `sync` require a valid HTTPS Mini App address and validate the desired texts before
+calling Telegram. Set `TELEGRAM_SUPPORT_USERNAME` before the main bot's first comparison or sync outside `local`
+and `testing`. In those two environments an empty support contact produces a warning. For the support bot's own
+profile, follow the [support bot setup](#support-bot).
 
 The production track runs `diff`, then `sync --approved --by=<operator>`, then `diff` on staging and again
 on production. Every environment outside `local` and `testing` requires `--approved`, `--by` and
@@ -592,8 +593,8 @@ monitor sees it age; a `401` still updates it (Telegram answered) and the error 
 ### `delivery:pause {on|off|status}`
 
 `on` pauses outbound radar delivery and other paced sends. The switch is a shared cache key.
-`php artisan cache:clear` lifts the pause. If the incident is still active, reapply `delivery:pause on` after clearing
-the cache and verify it with `delivery:pause status`.
+Lift it with `php artisan delivery:pause off` or `php artisan cache:forget delivery:paused`. Verify it with
+`php artisan delivery:pause status`.
 
 ### `delivery:recheck-delivered`
 
@@ -733,6 +734,46 @@ support job ends the same way after a support token rotation.
 A set `TELEGRAM_SUPPORT_BOT_TOKEN` is checked at every boot, even while the support URL and secret are blank. A
 malformed token, or one with the main bot's id, stops the whole application: the main webhook, the API and every
 artisan command. After changing any `TELEGRAM_SUPPORT_*` value, run `php artisan about` before reloading the workers.
+
+## Support bot
+
+### Setup
+
+1. Configure `TELEGRAM_SUPPORT_BOT_TOKEN`, `TELEGRAM_SUPPORT_WEBHOOK_URL`, `TELEGRAM_SUPPORT_WEBHOOK_SECRET` and
+   `TELEGRAM_SUPPORT_OPERATOR_IDS` for the environment. For a secret rotation, use
+   `TELEGRAM_SUPPORT_WEBHOOK_SECRET_PREVIOUS` and `TELEGRAM_SUPPORT_WEBHOOK_SECRET_ROTATED_AT`. More than 10
+   distinct operator IDs stops boot.
+2. Check that `location ^~ /telegram/` on the nginx hook host sends `POST /telegram/support/webhook` to Laravel.
+   Keep the request host and `X-Telegram-Bot-Api-Secret-Token` header. Register the support webhook with the
+   production track's webhook setup for `message` and `my_chat_member`. Check `php artisan telegram:health --bot=support`.
+3. In BotFather, turn **Allow Groups** off and keep **Group Privacy** on.
+4. Have every operator open the support bot and press **Start**. Run `php artisan telegram:support status` and
+   check each operator's state. Run `php artisan telegram:support status --prune` when the operator list changes.
+5. Run `php artisan telegram:profile diff --bot=support` and
+   `php artisan telegram:profile sync --bot=support --approved --by=<operator>`. Server sync requires
+   `TELEGRAM_PROFILE_SYNC_ALLOWED`. Verify the profile and smoke-test a question and answer before publishing
+   `TELEGRAM_SUPPORT_USERNAME`.
+
+### Operations
+
+- Reply to a relayed message with `/unblock`, or send `/unblock t_<n>` using the thread number from its header.
+  The numbered command also works after relay pointers have expired.
+- Pass an author's takedown to the production track with the listing number and reason. Run
+  `php artisan delivery:withdraw {n} --cause=takedown --by=<operator> --reason=<reason>`.
+- Avoid `cache:clear` while support is running. Cache loss, including a Redis restart, can resend an answer or
+  notice to the same recipient. Recorded relay rows keep operator fan-out deduplicated. Use
+  `php artisan cache:forget delivery:paused` for a targeted pause clear. Check the state with `php artisan delivery:pause status`.
+- The support lead checks the server log daily for `support.thread_erased`. Use its `thread_id` to find the header
+  with that thread number in each operator's support-bot chat. In every operator account, delete that header and
+  the copies under it. Those messages remain in Telegram after HOMI erases or prunes the thread.
+  - This is best effort (R7). A header is sent only after a pause of `header_gap_minutes`. Later copies of the same
+    thread can therefore arrive without a header of their own, or below another thread's header.
+  - Delete only the messages that clearly belong to the erased thread.
+  - Exact deletion through `deleteMessage` needs a later package, if WP-70 requires it.
+- `support.staff_action` is written at info level. The Laravel daily channel keeps up to 14 daily files by default and follows
+  `LOG_DAILY_DAYS`. Confirm the server's rotation and retention for any other log destination.
+- Alert on increases in `support_breaker_open_total` and `support_updates_processed_total{result="failed"}`.
+  Count `support.no_operator` and `support.header_refused` error records per hour in the existing Laravel error alert.
 
 ## Tests
 
