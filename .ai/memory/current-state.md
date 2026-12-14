@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13 (WP-89 parts B1 #224 `382ff2e` and B2 #225 `fa526d9` merged; WP-89 WAITING) — before: 2026-12-13 (WP-89 part A merged as #220 `329c4a9`; flaky-test fixes #222 `64818df`)
+updated: 2026-12-14 (WP-58 parts A #229 and B #231 merged; WP-59 part A #232 merged; part B WIP draft #233) — before: 2026-12-13 (WP-89 parts B1 #224 `382ff2e` and B2 #225 `fa526d9` merged; WP-89 WAITING)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -359,6 +359,29 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   trigger); broadcasts (`telegram:broadcast`, `broadcasts` + `broadcast_recipients`, the switch
   `TELEGRAM_BROADCAST_ENABLED` stops a running one, recipients pruned after 90 days); `bot_digest_snapshots` for the
   digest re-render; `card_style` and the native `POST /settings/card-sample`; the Mini App reads `?radar=<id>`.
+- **WP-59 part A (#232 `972c5b6`, 2026-12-14; no migration, no API change; support disabled until configured):**
+  - The webhook pipeline serves two bots. The new route is `POST /telegram/support/webhook`, with the bot fixed by the
+    route default. Each bot has its own secret and rotation window, and boot refuses shared ids or secrets.
+  - One ledger: `UpdateProcessorResolver` picks the processor, and an unknown bot ends `failed` / `unknown_bot` with
+    a log line and `telegram_updates_unknown_bot_total`.
+  - The support payload is allow-listed (ids, a closed `kind`, six commands, `l_<n>`, chat type, member status,
+    `ru`/`uz`/`en`), and a failed support row is stripped.
+  - The `TelegramBotKey` enum: an unknown serialized bot refuses.
+  - The pacer is keyed by bot id, and the `support_*` metrics are separate.
+  - `--bot` on `telegram:webhook` and `telegram:health`; `telegram:webhook` refuses when either URL is on a server
+    host.
+  - The env keys (#230): `TELEGRAM_SUPPORT_BOT_TOKEN|WEBHOOK_URL|WEBHOOK_SECRET|WEBHOOK_SECRET_PREVIOUS|`
+    `WEBHOOK_SECRET_ROTATED_AT|OPERATOR_IDS`, all blank.
+  - `SupportUpdateProcessor` on `main` is still the placeholder. Part B is the draft PR #233 (see the session
+    handoff).
+- **WP-58 (#229 part A, #231 part B, 2026-12-14; no migration; WAITING for the pass inside Telegram):**
+  - `telegram:profile diff|sync` writes the bot profile from `config/telegram_profile.php`. The sync needs
+    `TELEGRAM_PROFILE_SYNC_ALLOWED`, `--approved` and `--by`.
+  - The bot action log goes through `BotEvents` (server-only events).
+  - `BotCoverageTest` checks 91 handlers, 76 buttons and 88 texts, with the exceptions named in
+    `tests/Fixtures/Bot/coverage.json`.
+  - The injection, forgery, locale and radar-switch sweeps are tests.
+  - `docs/testing/bot-pass.md` is the empty pass record.
 - **WP-89 part A (#220 `329c4a9`, 2026-12-13; one additive migration `bot_notices`, no API change; not deployed):**
   the `bot_notices` ledger and the paced jobs `SendBotNotice` / `EditBotNotice` / `EraseBotNotice` on `notifications`
   (at most once; `unknown` never resent; silent in quiet hours). The owner gets «📩 Отклик…» with the `rq` answers
