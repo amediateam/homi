@@ -41,10 +41,17 @@ it('reports exact operator states including blocked, prunes removed operators, v
         ->assertSuccessful();
     expect(SupportOperator::query()->find(603))->toBeNull();
 
-    // Verify full output contains no message text.
     $this->api->answer('getMe', FakeBotApi::ok(['id' => UpdateFactory::SUPPORT_BOT_ID, 'username' => 'SUPPORT_TEST']));
-    expect(Artisan::call('telegram:support', ['operation' => 'status']))->toBe(0)
-        ->and(Artisan::output())->not->toContain('unique private status probe text');
+    expect(Artisan::call('telegram:support', ['operation' => 'status']))->toBe(0);
+    $output = Artisan::output();
+    expect(explode("\n", trim($output)))->toBe([
+        "601 active {$seenAt->toIso8601String()}",
+        '602 blocked never',
+        'Open threads: 2',
+        'Unanswered for over 24 hours: 1',
+        'Verified @SUPPORT_TEST.',
+    ])
+        ->and($output)->not->toContain('unique private status probe text');
 
     // Operator 602 becomes active again after a successful send.
     $this->travel(2)->seconds();

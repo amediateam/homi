@@ -65,6 +65,7 @@ it('opens a new support thread when a user writes again after erasure', function
     app(ErasureService::class)->erase($user, 'bot');
     expect(SupportThread::query()->count())->toBe(0)
         ->and(SupportRelay::query()->count())->toBe(0);
+    $api->assertNotSent('deleteMessage');
 
     $this->travel(2)->seconds();
     SupportFlow::run($this, $updates, $updates->text());
@@ -94,15 +95,16 @@ it('replays an erasure against a restored Telegram-only thread and its ledger up
 });
 
 it('prunes expired relays, closed threads and inactive threads using the applicable windows', function (): void {
+    $this->freezeSecond();
     $recent = SupportThread::factory()->create(['last_user_message_at' => now()]);
     $oldRelay = SupportRelay::factory()->create(['thread_id' => $recent->id, 'created_at' => now()->subDays(91)]);
     $newRelay = SupportRelay::factory()->create(['thread_id' => $recent->id, 'created_at' => now()->subDays(89)]);
-    $closedFresh = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(29)]);
+    $closedFresh = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(30)->addSecond()]);
     $closedOperatorRecent = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(31), 'last_operator_message_at' => now()->subDays(29)]);
-    $closedOld = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(31), 'last_operator_message_at' => now()->subDays(31)]);
+    $closedOld = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'last_user_message_at' => now()->subDays(31), 'last_operator_message_at' => now()->subDays(30)]);
     $closedOldEmpty = SupportThread::factory()->create(['status' => ThreadStatus::Closed, 'created_at' => now()->subDays(31)]);
-    $old = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(181)]);
-    $openEdge = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(179)]);
+    $old = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(180)]);
+    $openEdge = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(180)->addSecond()]);
     $lastAnswer = SupportThread::factory()->create(['last_user_message_at' => now()->subDays(181), 'last_operator_message_at' => now()->subDays(179)]);
     $oldBlock = SupportThread::factory()->create(['status' => ThreadStatus::Blocked, 'blocked_at' => now()->subMonths(13), 'created_at' => null, 'updated_at' => null]);
     $newBlock = SupportThread::factory()->create(['status' => ThreadStatus::Blocked, 'blocked_at' => now()->subMonths(11), 'created_at' => null, 'updated_at' => null]);

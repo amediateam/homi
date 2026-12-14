@@ -99,8 +99,7 @@ final readonly class SupportUserFlow
             return;
         }
 
-        $receiptKey = "support:gap:receipt:{$thread->id}";
-        $receiptDue = $this->receiptDue($thread, $incoming->row, $receiptKey);
+        $receiptDue = $this->receiptDue($thread, $incoming->row);
         $outcome = $this->relays->fanOut($thread, $incoming);
 
         if ($outcome->erased) {
@@ -135,7 +134,6 @@ final readonly class SupportUserFlow
 
         if ($receiptDue) {
             $this->say($incoming->row, $incoming->chatId, 'received', $locale->value);
-            Cache::put($receiptKey, true, Config::integer('telegram.support.receipt_gap_hours') * 3600);
         }
     }
 
@@ -229,13 +227,9 @@ final readonly class SupportUserFlow
      * Receipt is due when no relayed user message (`purpose = 'message'`) exists within `receipt_gap_hours` (Y9), so a
      * prior `/start l_<n>` never suppresses the receipt for the first question.
      */
-    private function receiptDue(SupportThread $thread, TelegramUpdate $row, string $receiptKey): bool
+    private function receiptDue(SupportThread $thread, TelegramUpdate $row): bool
     {
-        return Cache::remember("support:receipt_due:{$row->id}", self::UPDATE_TTL, static function () use ($thread, $row, $receiptKey): bool {
-            if (Cache::has($receiptKey)) {
-                return false;
-            }
-
+        return Cache::remember("support:gap:receipt:{$row->id}:due", self::UPDATE_TTL, static function () use ($thread, $row): bool {
             $since = now()->subHours(Config::integer('telegram.support.receipt_gap_hours'));
 
             return ! SupportRelay::query()
@@ -259,7 +253,11 @@ final readonly class SupportUserFlow
         }
     }
 
-    /** @param  array<string, int|string>  $params */
+    /**
+     * Sends a status notice and ignores a definite client refusal.
+     *
+     * @param  array<string, int|string>  $params
+     */
     private function say(TelegramUpdate $row, #[\SensitiveParameter] int $chat, string $key, string $locale, array $params = []): void
     {
         try {
@@ -270,7 +268,6 @@ final readonly class SupportUserFlow
                 ->whereNotNull('chat_state')
                 ->update(['chat_state' => ChatState::Blocked->value]);
         } catch (BadRequest) {
-            // Definite client refusal on a status notice; nothing to retry.
         }
     }
 

@@ -45,8 +45,8 @@ final class SupportFlow
     }
 
     /**
-     * @param  array<string, mixed>  $message
-     * @return array<string, mixed>
+     * @param  array{update_id: int, message: array<string, mixed>, ...}  $message
+     * @return array{update_id: int, message: array{reply_to_message: array{message_id: int, ...}, ...}, ...}
      */
     public static function reply(array $message, int $operator): array
     {

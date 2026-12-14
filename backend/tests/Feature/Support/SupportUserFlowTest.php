@@ -100,6 +100,46 @@ it('copies to each operator and applies the header and receipt gaps', function (
     expect(array_count_values($this->api->methods())['sendMessage'])->toBe(8);
 });
 
+it('releases once between the header and copy for one operator', function (): void {
+    $this->freezeTime();
+    config(['telegram.support.operator_ids' => [601]]);
+    $update = $this->updates->text();
+    $this->updates->postSupport($update)->assertOk();
+    $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $update['update_id']);
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $job->assertReleased(1);
+    expect($this->api->methods())->toBe(['sendMessage'])
+        ->and(SupportRelay::query()->sole()->purpose)->toBe('header');
+
+    $this->travel(1)->second();
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $job->assertNotReleased();
+    expect($this->api->methods())->toBe(['sendMessage', 'copyMessage', 'sendMessage'])
+        ->and(SupportRelay::query()->orderBy('id')->pluck('purpose')->all())->toBe(['header', 'message']);
+});
+
+it('measures the receipt gap from the relay even when the previous receipt was delayed', function (): void {
+    $this->freezeTime();
+    config(['telegram.support.operator_ids' => [601]]);
+    $receipt = ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('support.received')];
+    $this->api->during('sendMessage', function (array $params) use ($receipt): void {
+        if ($params['chat_id'] === $receipt['chat_id'] && $params['text'] === $receipt['text']) {
+            $this->travel(2)->minutes();
+        }
+    });
+
+    SupportFlow::run($this, $this->updates, $this->updates->text());
+    $relayedAt = SupportRelay::query()->where('purpose', 'message')->sole()->created_at;
+    $this->travelTo($relayedAt->addHours(12)->addSecond());
+    SupportFlow::run($this, $this->updates, $this->updates->text());
+
+    expect(collect($this->api->calls())->where('1.chat_id', $receipt['chat_id'])->where('1.text', $receipt['text'])->count())->toBe(2);
+});
+
 it('resumes a definite refusal without repeating a prior copy or an ambiguous send', function (bool $ambiguous): void {
     $this->api->answer('copyMessage', $ambiguous ? FakeBotApi::connectionFailure() : FakeBotApi::ok(['message_id' => 9001]), FakeBotApi::tooManyRequests(1));
     SupportFlow::run($this, $this->updates, $this->updates->text());
@@ -185,9 +225,11 @@ it('answers unsupported messages and reports when no operator is reachable', fun
 });
 
 it('reads send records identically on a cache store that returns strings for numbers', function (): void {
-    StringNumbersArrayStore::install();
     $sender = app(SupportSender::class);
+    $legacySentKey = 'support:send:'.hash('sha256', 'legacy-sent:601');
+    $legacyAmbiguousKey = 'support:send:'.hash('sha256', 'legacy-ambig:601');
 
+    StringNumbersArrayStore::install();
     $first = $sender->message('step-msg', 601, 'Hello');
     expect($first)->toBeInt()->toBeGreaterThan(0)
         ->and($sender->message('step-msg', 601, 'Hello'))->toBe($first)
@@ -199,14 +241,19 @@ it('reads send records identically on a cache store that returns strings for num
         ->and($sender->copy('step-ambig', 601, UpdateFactory::FIRST_USER_ID, 42))->toBeNull()
         ->and(count($this->api->calls()))->toBe(2);
 
-    $legacySentKey = 'support:send:'.hash('sha256', 'legacy-sent:601');
-    $legacyAmbiguousKey = 'support:send:'.hash('sha256', 'legacy-ambig:601');
     Cache::put($legacySentKey, 4242, 3600);
     Cache::put($legacyAmbiguousKey, 0, 3600);
 
     expect(Cache::get($legacySentKey))->toBe('4242')
         ->and(Cache::get($legacyAmbiguousKey))->toBe('0')
         ->and($sender->message('legacy-sent', 601, 'Hello'))->toBe(4242)
+        ->and($sender->message('legacy-ambig', 601, 'Hello'))->toBeNull()
+        ->and(count($this->api->calls()))->toBe(2);
+
+    config(['cache.default' => 'array']);
+    Cache::put($legacySentKey, 4242, 3600);
+    Cache::put($legacyAmbiguousKey, 0, 3600);
+    expect($sender->message('legacy-sent', 601, 'Hello'))->toBe(4242)
         ->and($sender->message('legacy-ambig', 601, 'Hello'))->toBeNull()
         ->and(count($this->api->calls()))->toBe(2);
 });
@@ -230,17 +277,38 @@ it('ignores left and kicked group membership updates and never feeds the breaker
         ->and(app(BotMetrics::class)->read('support_breaker_open_total'))->toBe([]);
 });
 
+it('leaves the next breaker probe available after leaveChat is refused', function (): void {
+    config(['telegram.pacing.breaker_threshold' => 1, 'telegram.pacing.breaker_open_seconds' => 5]);
+    $pacer = app(TelegramPacer::class)->forBot(TelegramBotKey::Support);
+    $pacer->recordFailure();
+    $this->travel(6)->seconds();
+    $group = (new UpdateFactory(600_000_001))->inGroup();
+    $this->api->answer('leaveChat', FakeBotApi::error(403, 'Forbidden: bot is not a member of the supergroup chat'));
+
+    SupportFlow::run($this, $group, $group->myChatMember('member'));
+
+    expect($this->api->methods())->toBe(['leaveChat'])
+        ->and($pacer->blocked())->toBeNull()
+        ->and($pacer->reserve(601)->probe)->not->toBeNull();
+});
+
 it('leaves pacer counters unchanged when the send record refuses a send', function (): void {
     $this->freezeTime();
-    config(['telegram.pacing.global_per_second' => 1]);
+    config(['telegram.pacing.global_per_second' => 2]);
     $key = 'support:send:'.hash('sha256', 'refused-step:601');
     Cache::put($key, 'contended', 3600);
+    $pacer = app(TelegramPacer::class)->forBot(TelegramBotKey::Support);
+    $globalKey = 'tg:pace:global:'.UpdateFactory::SUPPORT_BOT_ID;
+    $userKey = 'tg:pace:user:'.UpdateFactory::SUPPORT_BOT_ID.':601';
+    expect($pacer->reserve(602)->allowed)->toBeTrue();
+    $before = Cache::get($globalKey);
 
     expect(fn () => app(SupportSender::class)->message('refused-step', 601, 'Hello'))->toThrow(SendDeferred::class);
 
-    $pacer = app(TelegramPacer::class)->forBot(TelegramBotKey::Support);
-    expect(Cache::get('tg:pace:global:'.UpdateFactory::SUPPORT_BOT_ID))->toBeNull()
-        ->and(Cache::get('tg:pace:user:'.UpdateFactory::SUPPORT_BOT_ID.':601'))->toBeNull()
+    $this->api->assertNothingSent();
+    expect(Cache::get($globalKey))->toBe($before)
+        ->and(Cache::get($userKey))->toBeNull()
+        ->and(Cache::get($key))->toBe('contended')
         ->and(app(BotMetrics::class)->read('support_send_deferred_total'))->toBe([])
         ->and($pacer->reserve(601)->allowed)->toBeTrue();
 });
@@ -262,6 +330,7 @@ it('logs info without unavailable or no_operator when every copy returns BadRequ
     SupportFlow::run($this, $this->updates, $this->updates->text());
 
     $this->api->assertNotSent('sendMessage');
+    expect($this->api->methods())->toBe(['copyMessage', 'copyMessage']);
     Log::shouldNotHaveReceived('error');
     Log::shouldHaveReceived('info')->with('support.copy_refused', ['thread_id' => $thread->id])->once();
 
@@ -280,6 +349,23 @@ it('logs info without unavailable or no_operator when every copy returns BadRequ
         ->and(SupportOperator::query()->findOrFail(602)->chat_state)->toBe(ChatState::Blocked);
     Log::shouldHaveReceived('error')->with('support.no_operator', ['thread_id' => $thread->id])->once();
 });
+
+it('reports unavailable when a rejected copy is mixed with an unreachable operator or the headers are rejected', function (bool $header): void {
+    Log::spy();
+    $refused = FakeBotApi::error(400, 'Bad Request: message refused');
+
+    if ($header) {
+        $this->api->answer('sendMessage', $refused, $refused);
+    } else {
+        $this->api->answer('copyMessage', $refused, FakeBotApi::blocked());
+    }
+
+    SupportFlow::run($this, $this->updates, $this->updates->text());
+
+    $this->api->assertSent('sendMessage', ['chat_id' => UpdateFactory::FIRST_USER_ID, 'text' => BotText::get('support.unavailable')]);
+    Log::shouldNotHaveReceived('info', ['support.copy_refused', ['thread_id' => SupportThread::query()->sole()->id]]);
+    Log::shouldNotHaveReceived('error');
+})->with(['header' => true, 'mixed' => false]);
 
 it('marks an operator blocked when unreachable and clears it on the next successful send', function (): void {
     config(['telegram.support.operator_ids' => [601]]);
@@ -387,7 +473,39 @@ it('keeps every Bot API call outside any new database transaction', function ():
     SupportFlow::run($this, $this->updates, $this->updates->text());
     $this->travel(2)->seconds();
     SupportFlow::run($this, $this->updates->fromUser(601), SupportFlow::reply($this->updates->text(), 601));
+    $group = (new UpdateFactory(600_000_001))->inGroup();
+    SupportFlow::run($this, $group, $group->myChatMember('member'));
 
     expect($levels)->not->toBeEmpty()
         ->and(array_unique($levels))->toBe([0]);
 });
+
+it('records each completed relay before the next copy and stops fan-out when the thread disappears', function (bool $ambiguous): void {
+    $thread = SupportThread::factory()->create(['telegram_chat_id' => UpdateFactory::FIRST_USER_ID]);
+    $copies = [];
+    $this->api->during('copyMessage', static function (array $params) use ($thread, &$copies): void {
+        $copies[] = $params['chat_id'];
+
+        if ($params['chat_id'] === 602) {
+            expect(SupportRelay::query()->where('thread_id', $thread->id)->where('purpose', 'message')->sole()->operator_chat_id)->toBe(601);
+            $thread->delete();
+        }
+    });
+
+    config(['telegram.support.operator_ids' => [601, 602, 603]]);
+    foreach ([601, 602, 603] as $chat) {
+        SupportRelay::factory()->create(['thread_id' => $thread->id, 'operator_chat_id' => $chat]);
+    }
+    if ($ambiguous) {
+        $this->api->answer('copyMessage', FakeBotApi::ok(['message_id' => 9101]), FakeBotApi::connectionFailure());
+    }
+
+    $update = $this->updates->text();
+    SupportFlow::run($this, $this->updates, $update);
+
+    expect($copies)->toBe([601, 602])
+        ->and($thread->fresh())->toBeNull()
+        ->and(SupportRelay::query()->count())->toBe(0)
+        ->and(TelegramUpdate::query()->where('update_id', $update['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done);
+    $this->api->assertNotSent('sendMessage');
+})->with(['confirmed' => false, 'ambiguous' => true]);

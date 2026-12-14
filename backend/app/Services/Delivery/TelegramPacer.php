@@ -6,11 +6,13 @@ use App\Enums\Telegram\TelegramBotKey;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricLabels;
 use App\Telegram\Client\TelegramBotIdentity;
+use Closure;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 final readonly class TelegramPacer
 {
@@ -50,11 +52,12 @@ final readonly class TelegramPacer
         return max(1, min(Config::integer('delivery.broadcast_rate'), $headroom));
     }
 
-    public function reserve(int $userId, bool $followUp = false, bool $broadcast = false): PaceDecision
+    /** @param  (Closure(): void)|null  $claim  Claims the send record before another job can reserve a slot. */
+    public function reserve(int $userId, bool $followUp = false, bool $broadcast = false, ?Closure $claim = null, bool $feedBreaker = true): PaceDecision
     {
         $botId = $this->bot->id();
         $lock = Cache::lock("tg:pace:lock:{$botId}", self::LOCK_SECONDS);
-        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $userId, $followUp, $broadcast));
+        $decision = $lock->get(fn (): PaceDecision => $this->reserveLocked($botId, $userId, $followUp, $broadcast, $claim, $feedBreaker));
 
         if (! $decision instanceof PaceDecision) {
             $decision = PaceDecision::defer(1, 'busy');
@@ -89,8 +92,12 @@ final readonly class TelegramPacer
         return null;
     }
 
-    /** Admit against a rolling second so the wall-clock boundary cannot double the rate. */
-    private function reserveLocked(int $botId, int $userId, bool $followUp, bool $broadcast): PaceDecision
+    /**
+     * Admit against a rolling second so the wall-clock boundary cannot double the rate.
+     *
+     * @param  (Closure(): void)|null  $claim
+     */
+    private function reserveLocked(int $botId, int $userId, bool $followUp, bool $broadcast, ?Closure $claim, bool $feedBreaker): PaceDecision
     {
         $now = now()->getTimestampMs();
         $blocked = $this->blockedAt($botId, $now);
@@ -102,7 +109,7 @@ final readonly class TelegramPacer
         $breaker = $this->breaker($botId);
         $contended = $this->limiter->attempts("tg:breaker:{$botId}:contended");
 
-        if ($breaker['openUntil'] === 0 && $contended > 0) {
+        if ($feedBreaker && $breaker['openUntil'] === 0 && $contended > 0) {
             $failures = $contended + count($this->recent("tg:breaker:{$botId}:failures", $now - self::FAILURE_WINDOW_SECONDS * self::SECOND_MS));
 
             if ($failures >= $this->threshold()) {
@@ -115,7 +122,9 @@ final readonly class TelegramPacer
 
         $user = "tg:pace:user:{$botId}:{$userId}";
 
-        if (! $followUp && (int) Cache::get($user, 0) > $now) {
+        $previousUserDeadline = ! $followUp || $claim !== null ? Cache::get($user) : null;
+
+        if (! $followUp && (int) $previousUserDeadline > $now) {
             return PaceDecision::defer(1, 'chat');
         }
 
@@ -143,11 +152,12 @@ final readonly class TelegramPacer
 
         $probe = null;
 
-        if ($breaker['openUntil'] > 0) {
+        if ($feedBreaker && $breaker['openUntil'] > 0) {
             $probe = (string) Str::uuid();
-            $breaker['probe'] = $probe;
-            $breaker['probeUntil'] = $now + self::PROBE_SECONDS * self::SECOND_MS;
-            $this->saveBreaker($botId, $breaker);
+            $this->saveBreaker($botId, array_replace($breaker, [
+                'probe' => $probe,
+                'probeUntil' => $now + self::PROBE_SECONDS * self::SECOND_MS,
+            ]));
         }
 
         if (! Cache::put($global, [...$recent, $now], 2) || ! Cache::put($user, $now + self::SECOND_MS, 2)) {
@@ -158,7 +168,36 @@ final readonly class TelegramPacer
             return PaceDecision::defer(1, 'busy');
         }
 
+        if ($claim !== null) {
+            try {
+                $claim();
+            } catch (Throwable $failure) {
+                $this->releaseUnsent($global, $recent);
+                $this->releaseUnsent($user, $previousUserDeadline);
+
+                if ($broadcast) {
+                    $this->releaseUnsent($broadcastKey, $broadcastRecent);
+                }
+
+                if ($probe !== null) {
+                    $this->saveBreaker($botId, $breaker);
+                }
+
+                throw $failure;
+            }
+        }
+
         return PaceDecision::allow($probe);
+    }
+
+    /** Restore the counter while still holding the same pacer lock. */
+    private function releaseUnsent(string $key, mixed $previous): void
+    {
+        if ($previous === null || $previous === []) {
+            Cache::forget($key);
+        } else {
+            Cache::put($key, $previous, 2);
+        }
     }
 
     public function succeeded(PaceDecision $decision): void

@@ -131,6 +131,8 @@ it('lets a main-bot update of the same user complete while a support relay is in
     Queue::fake();
     $updates = new UpdateFactory;
     $user = $updates->known();
+    $seenBefore = now()->subDay();
+    $user->forceFill(['last_seen_at' => $seenBefore])->save();
     $thread = SupportThread::factory()->create(['user_id' => $user->id, 'telegram_chat_id' => $user->telegram_user_id]);
     SupportRelay::factory()->create(['thread_id' => $thread->id, 'operator_chat_id' => 601, 'created_at' => now()]);
 
@@ -193,6 +195,7 @@ it('lets a main-bot update of the same user complete while a support relay is in
 
     expect($supportOutcome)->toBe([0, 1])
         ->and($mainStatus)->toBe(TelegramUpdateStatus::Done->value)
+        ->and($user->refresh()->last_seen_at->isAfter($seenBefore))->toBeTrue()
         ->and(TelegramUpdate::query()->where('bot_id', UpdateFactory::SUPPORT_BOT_ID)->where('update_id', $supportUpdateId)->sole()->status)->toBe(TelegramUpdateStatus::Done)
         ->and(SupportRelay::query()->count())->toBe(2);
 });
@@ -277,17 +280,21 @@ it('delivers both answers and echoes when two operators answer the same thread a
 
     $updateOneId = $replyOne['update_id'];
     $updateTwoId = $replyTwo['update_id'];
-    $start = microtime(true) + 1.5;
+    $prefix = sys_get_temp_dir().'/homi-support-answers-'.bin2hex(random_bytes(12));
+    $oneSending = $prefix.'-one';
+    $twoSending = $prefix.'-two';
 
-    $operatorOneTask = static function () use ($updateOneId, $start): array {
+    $operatorOneTask = static function () use ($updateOneId, $oneSending, $twoSending): array {
         SupportFlow::configure([601, 602]);
         config(['cache.default' => 'array', 'telegram.metrics.driver' => 'array']);
         Queue::fake();
         $api = FakeBotApi::install();
-
-        if (microtime(true) < $start) {
-            time_sleep_until($start);
-        }
+        $api->during('copyMessage', static function (array $params) use ($oneSending, $twoSending): void {
+            if ($params['chat_id'] === UpdateFactory::FIRST_USER_ID) {
+                touch($oneSending);
+                ActionLogTestDatabase::await($twoSending);
+            }
+        });
 
         $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $updateOneId);
 
@@ -308,15 +315,17 @@ it('delivers both answers and echoes when two operators answer the same thread a
         ];
     };
 
-    $operatorTwoTask = static function () use ($updateTwoId, $start): array {
+    $operatorTwoTask = static function () use ($updateTwoId, $oneSending, $twoSending): array {
         SupportFlow::configure([601, 602]);
         config(['cache.default' => 'array', 'telegram.metrics.driver' => 'array']);
         Queue::fake();
         $api = FakeBotApi::install();
-
-        if (microtime(true) < $start) {
-            time_sleep_until($start);
-        }
+        $api->during('copyMessage', static function (array $params) use ($oneSending, $twoSending): void {
+            if ($params['chat_id'] === UpdateFactory::FIRST_USER_ID) {
+                touch($twoSending);
+                ActionLogTestDatabase::await($oneSending);
+            }
+        });
 
         $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $updateTwoId);
 
@@ -337,7 +346,15 @@ it('delivers both answers and echoes when two operators answer the same thread a
         ];
     };
 
-    [$one, $two] = concurrently([$operatorOneTask, $operatorTwoTask]);
+    try {
+        [$one, $two] = concurrently([$operatorOneTask, $operatorTwoTask]);
+    } finally {
+        foreach ([$oneSending, $twoSending] as $flag) {
+            if (is_file($flag)) {
+                unlink($flag);
+            }
+        }
+    }
 
     expect($one)->toBe([1, 1])
         ->and($two)->toBe([1, 1])

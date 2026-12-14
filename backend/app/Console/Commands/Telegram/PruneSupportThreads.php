@@ -64,8 +64,8 @@ final class PruneSupportThreads extends Command
     private static function inactiveSince(Builder $query, CarbonInterface $cutoff): Builder
     {
         return $query
-            ->where(static fn (Builder $query): Builder => $query->whereNull('last_user_message_at')->orWhere('last_user_message_at', '<', $cutoff))
-            ->where(static fn (Builder $query): Builder => $query->whereNull('last_operator_message_at')->orWhere('last_operator_message_at', '<', $cutoff))
-            ->where(static fn (Builder $query): Builder => $query->whereNotNull('last_user_message_at')->orWhereNotNull('last_operator_message_at')->orWhere('created_at', '<', $cutoff));
+            ->where(static fn (Builder $query): Builder => $query->whereNull('last_user_message_at')->orWhere('last_user_message_at', '<=', $cutoff))
+            ->where(static fn (Builder $query): Builder => $query->whereNull('last_operator_message_at')->orWhere('last_operator_message_at', '<=', $cutoff))
+            ->where(static fn (Builder $query): Builder => $query->whereNotNull('last_user_message_at')->orWhereNotNull('last_operator_message_at')->orWhere('created_at', '<=', $cutoff));
     }
 }

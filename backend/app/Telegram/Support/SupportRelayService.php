@@ -44,8 +44,7 @@ final readonly class SupportRelayService
         $delivered = false;
         $erased = false;
         $unreachable = 0;
-        $badRequest = 0;
-        $otherFailure = 0;
+        $refusedCopies = 0;
         $copy = $answering === null ? 'message' : 'answer_echo';
         $reachable = $this->operators->reachable($answering);
 
@@ -84,20 +83,26 @@ final readonly class SupportRelayService
 
                 if ($sent) {
                     $delivered = true;
-                } else {
-                    $otherFailure++;
                 }
+
+                continue;
             } catch (ChatUnreachable) {
                 $this->operators->mark($chat, ChatState::Blocked);
                 $unreachable++;
-            } catch (BadRequest) {
-                $badRequest++;
+            } catch (BadRequest $failure) {
+                if ($failure->method === 'copyMessage') {
+                    $refusedCopies++;
+                }
             } catch (SendDeferred $delay) {
                 if ($deferred === null || $delay->retryIn < $deferred->retryIn) {
                     $deferred = $delay;
                 }
             } catch (TelegramException) {
-                $otherFailure++;
+            }
+
+            if (! $this->threadExists($thread->id)) {
+                $erased = true;
+                break;
             }
         }
 
@@ -106,13 +111,13 @@ final readonly class SupportRelayService
                 ->where('source_update_id', $incoming->row->id)->where('purpose', $copy)->exists();
         }
 
-        $badRequestOnly = ! $erased && ! $delivered && $deferred === null && $badRequest > 0 && $otherFailure === 0;
-        $noOperator = ! $erased && ! $delivered && $deferred === null && $badRequest === 0 && $otherFailure === 0
-            && ($reachable === [] || $unreachable === count($reachable));
+        $notDelivered = ! $erased && ! $delivered && $deferred === null;
+        $badRequestOnly = $notDelivered && $refusedCopies > 0 && $refusedCopies === count($reachable);
+        $noOperator = $notDelivered && $unreachable === count($reachable);
 
         return new SupportFanOutResult(
             delivered: $delivered,
-            deferred: $deferred,
+            deferred: $erased ? null : $deferred,
             erased: $erased,
             noOperator: $noOperator,
             badRequestOnly: $badRequestOnly,
@@ -172,18 +177,24 @@ final readonly class SupportRelayService
         $sent = $send("{$row->id}:{$purpose}");
 
         if ($sent === null) {
-            return false;
+            return $this->threadExists($thread->id) ? false : null;
         }
 
+        $stored = $this->storeRelay($thread->id, $metadata + ['operator_message_id' => $sent]);
         $this->operators->mark($chat, ChatState::Active);
 
-        if (! $this->storeRelay($thread->id, $metadata + ['operator_message_id' => $sent])) {
+        if (! $stored) {
             return null;
         }
 
         Cache::put($this->headerKey($thread, $chat), true, Config::integer('telegram.support.header_gap_minutes') * 60);
 
         return true;
+    }
+
+    private function threadExists(int $threadId): bool
+    {
+        return SupportThread::query()->whereKey($threadId)->whereNotNull('locale')->exists();
     }
 
     /**

@@ -14,7 +14,6 @@ use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use RuntimeException;
-use Throwable;
 
 /**
  * Paced, deduplicated outbound transport for the support bot. Stores non-numeric send records in cache before each HTTP
@@ -121,22 +120,14 @@ final class SupportSender
         $pacer = $this->pacer->forBot(TelegramBotKey::Support);
         $decision = null;
         $client = TelegramBot::fromConfig(TelegramBotKey::Support)->client()->forPacedSend(
-            static function () use ($pacer, $chatId, $key, &$decision): void {
-                if (! Cache::add($key, self::MARKER_AMBIGUOUS, self::ATTEMPT_TTL)) {
-                    throw new SendDeferred(1);
-                }
-
-                try {
-                    $decision = $pacer->reserve($chatId);
-                } catch (Throwable $failure) {
-                    Cache::forget($key);
-
-                    throw $failure;
-                }
+            static function () use ($pacer, $chatId, $key, &$decision, $feedBreaker): void {
+                $decision = $pacer->reserve($chatId, claim: static function () use ($key): void {
+                    if (! Cache::add($key, self::MARKER_AMBIGUOUS, self::ATTEMPT_TTL)) {
+                        throw new SendDeferred(1);
+                    }
+                }, feedBreaker: $feedBreaker);
 
                 if (! $decision->allowed) {
-                    Cache::forget($key);
-
                     throw new SendDeferred($decision->retryIn);
                 }
             },

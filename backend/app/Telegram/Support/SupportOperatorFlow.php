@@ -293,6 +293,7 @@ final readonly class SupportOperatorFlow
         $this->sendOperatorText("{$row->id}:{$key}", $chat, BotText::get('support.'.$key, $params, $locale));
     }
 
+    /** Updates reachability when sending staff text and ignores a definite client refusal. */
     private function sendOperatorText(string $step, #[\SensitiveParameter] int $chat, string $text): void
     {
         try {
@@ -304,7 +305,6 @@ final readonly class SupportOperatorFlow
         } catch (ChatUnreachable) {
             $this->operators->mark($chat, ChatState::Blocked);
         } catch (BadRequest) {
-            // Definite client refusal on a status reply; nothing to retry.
         }
     }
 

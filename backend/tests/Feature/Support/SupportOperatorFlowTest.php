@@ -5,6 +5,7 @@ use App\Enums\Support\ChatState;
 use App\Enums\Support\ThreadStatus;
 use App\Enums\TelegramUpdateStatus;
 use App\Events\Telegram\ChatUnreachable;
+use App\Jobs\Telegram\ProcessTelegramUpdateJob;
 use App\Models\ActionLogEntry;
 use App\Models\SupportOperator;
 use App\Models\SupportRelay;
@@ -15,6 +16,7 @@ use App\Telegram\Rendering\BotText;
 use App\Telegram\Support\SupportRelayService;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -69,6 +71,30 @@ it('retries a deferred answer echo on a string-returning cache store without dup
         ->and($echoCopies)->toHaveCount(2)
         ->and($operatorErrors)->toHaveCount(0)
         ->and(SupportRelay::query()->where('operator_chat_id', 602)->where('purpose', 'answer_echo')->count())->toBe(1);
+});
+
+it('duplicates only the correctly addressed answer when the array cache is lost before an echo retry', function (): void {
+    $this->updates->fromUser(601);
+    $answer = SupportFlow::reply($this->updates->text(), 601);
+    $this->updates->postSupport($answer)->assertOk();
+    $job = new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, $answer['update_id']);
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+    $job->assertReleased(1);
+
+    Cache::store('array')->flush();
+    $this->travel(2)->seconds();
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+    $job->assertNotReleased();
+
+    $row = TelegramUpdate::query()->where('update_id', $answer['update_id'])->sole();
+    $copies = collect($this->api->calls())->where('0', 'copyMessage')->where('1.from_chat_id', 601);
+    expect($row->status)->toBe(TelegramUpdateStatus::Done)
+        ->and($copies->pluck('1.chat_id')->all())->toBe([UpdateFactory::FIRST_USER_ID, UpdateFactory::FIRST_USER_ID, 602])
+        ->and(SupportRelay::query()->where('source_update_id', $row->id)->orderBy('id')->pluck('purpose')->all())->toBe(['answer_notice', 'answer_echo']);
+    expect(collect($this->api->calls())->where('0', 'sendMessage')->where('1.chat_id', 602)
+        ->where('1.text', BotText::get('support.operator.answered', ['number' => SupportThread::query()->sole()->id], 'ru'))->count())->toBe(1);
 });
 
 it('accepts staff commands only as replies in an authorized chat, logs them and stops blocked user messages', function (): void {
@@ -134,9 +160,11 @@ it('accepts staff commands only as replies in an authorized chat, logs them and 
     $formerReply = SupportFlow::reply($this->updates->text(), 601);
     SupportFlow::run($this, $this->updates, $formerReply);
     $thread = SupportThread::query()->where('telegram_chat_id', UpdateFactory::FIRST_USER_ID)->sole();
+    $formerReplyRow = TelegramUpdate::query()->where('update_id', $formerReply['update_id'])->sole();
 
     expect($thread->status)->toBe(ThreadStatus::Open)
         ->and($thread->last_operator_message_at)->toBeNull()
+        ->and(SupportRelay::query()->where('source_update_id', $formerReplyRow->id)->whereIn('purpose', ['answer_notice', 'answer_echo'])->exists())->toBeFalse()
         ->and(collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'copyMessage' && $call[1]['chat_id'] === UpdateFactory::FIRST_USER_ID))->toHaveCount(0)
         ->and(collect($this->api->calls())->filter(fn (array $call): bool => $call[0] === 'sendMessage' && $call[1]['text'] === BotText::get('support.operator.answered', ['number' => $thread->id], 'ru')))->toHaveCount(0);
 
