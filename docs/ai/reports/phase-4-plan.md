@@ -34,6 +34,14 @@ partial work was committed as WIP and Gemini continued it with the original brie
 outside its worktree. WP-59 part B was built by Codex after two re-dispatches that authorised named test changes:
 Codex stops on any change to an existing test unless the brief names it. Both external models were out of quota
 during the part B fix round, so the developer asked to hand the WIP (draft #233) to a colleague instead of waiting.
+Later that day (developer: «продолжай WP-59 часть B действуй как оркестратор и передай Codex») part B was finished
+the same way, in four steps:
+- Codex audited Y1–Y20 against the code, Gemini's unreported partial round included, and finished the round.
+- The lead gated it. One surviving mutation became the gate fix G1.
+- A Claude security re-review produced R1–R7, and Codex built R1–R6. A follow-up check found them closed.
+- The lead re-ran all 27 mutations on the final code. #233 was merged after green CI with the developer's go.
+
+Tooling note: the worktree's `backend/.env` symlink is removed for a Codex `--write` run and restored for the gate.
 
 Still not applied (waiting for the developer's go; now tracked as `HANDOFF.md` T9–T11): §3 / D5 plugins (user-level), the rest of D6 (`GEMINI.md`, Grok, `boost:install --mcp`, hook adapters for Codex, smoke tests), D8 remaining `coreyhaines31/marketingskills`, `.ai/rules` + `boost:index-rules`, `.ai/tasks`, §7 steps 5–8.
 

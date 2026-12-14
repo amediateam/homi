@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14 (WP-58 parts A #229 and B #231 merged; WP-59 part A #232 merged; part B WIP draft #233) — before: 2026-12-13 (WP-89 parts B1 #224 `382ff2e` and B2 #225 `fa526d9` merged; WP-89 WAITING)
+updated: 2026-12-14 (WP-59 part B merged as #233 `b6c2b7b`; WP-59 WAITING) — before: 2026-12-14 (WP-58 parts A #229 and B #231 merged; WP-59 part A #232 merged; part B WIP draft #233)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -372,8 +372,22 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     host.
   - The env keys (#230): `TELEGRAM_SUPPORT_BOT_TOKEN|WEBHOOK_URL|WEBHOOK_SECRET|WEBHOOK_SECRET_PREVIOUS|`
     `WEBHOOK_SECRET_ROTATED_AT|OPERATOR_IDS`, all blank.
-  - `SupportUpdateProcessor` on `main` is still the placeholder. Part B is the draft PR #233 (see the session
-    handoff).
+- **WP-59 part B (#233 `b6c2b7b`, 2026-12-14; one additive migration, no API change; support disabled until
+  configured, WAITING):**
+  - The support bot itself. `SupportUpdateProcessor` dispatches to `SupportUserFlow` (threads, the receipt, the
+    listing context `l_<n>`, the hourly limit, blocked users) and `SupportOperatorFlow` (reply routing, `/close`,
+    `/block`, `/unblock`, `/unblock t_<n>`, `/who`).
+  - `SupportRelayService` fans out to at most 10 operators (`TELEGRAM_SUPPORT_OPERATOR_IDS`) outside any transaction,
+    with one relay row per send. `SupportSender` is the paced, deduplicated transport, and its send records are
+    non-numeric markers.
+  - Tables `support_threads`, `support_relays` and `support_operators`, with PostgreSQL CHECK constraints. Erasure
+    deletes threads or minimises blocked ones and logs `support.thread_erased` with the thread id after the commit.
+    `telegram:support-prune` keeps closed threads 30 days, others 180 days and blocked ones 12 months.
+  - `telegram:support status [--prune]`, the separate support profile and texts in `lang/{ru,uz,en}/bot.php`.
+  - `TelegramPacer::reserve()` gained `$claim` and `$feedBreaker`, and `recordFloodWait()` is new. The main bot keeps
+    the defaults.
+  - Runbook: the "Support bot" section of `docs/infrastructure/telegram-webhook.md`.
+  - Accepted: copies stay in operators' accounts after erasure; the clean-up is best effort (Y16, R7).
 - **WP-58 (#229 part A, #231 part B, 2026-12-14; no migration; WAITING for the pass inside Telegram):**
   - `telegram:profile diff|sync` writes the bot profile from `config/telegram_profile.php`. The sync needs
     `TELEGRAM_PROFILE_SYNC_ALLOWED`, `--approved` and `--by`.
