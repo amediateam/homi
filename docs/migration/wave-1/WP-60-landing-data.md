@@ -476,4 +476,142 @@ Edge cases:
 
 ## Handoff
 
-Empty — nobody has started this package.
+### Build (Codex)
+
+1. Read WP-13's landing contract, WP-10's source resolution and WP-41's client, breaker and fixture patterns. The lead decisions govern the path, nullable field, default and test differences.
+2. Added the six synthetic files in `backend/resources/fixtures/legacy/landing/` and documented their source in `backend/resources/fixtures/legacy/README.md`.
+3. Added both translators, shared format and privacy rules, and unit tests. The nullable pin tests require the DTO change in step 6.
+4. Added the unauthenticated file fetcher, separate breaker keys, conditional requests and the fake landing origin.
+5. Bound the legacy driver behind the existing features and added raw-file validation, refresh locking, cooldown, last-good handling, locale lookup and the batched takedown filter with source tests.
+6. Added the conditional refresh command and its schedule and tests. Extended Telescope filtering for the landing origin and raw cache namespace.
+7. Made the pin total floor count nullable, retained the explicit resource key and updated one rent stub pin and its contract test.
+8. Added HTTP validators, conditional 304s, no-store errors, Scramble response annotations and header/throttle/takedown regressions.
+9. Added the golden and driver-parity contract tests, local switch/reset coverage in SQLite, and the L20 updates to the command and contract suites.
+
+#### Lead decisions
+
+Paths in this table are relative to `backend/`.
+
+| Decision | Status | Implementation | Test |
+| --- | --- | --- | --- |
+| L1 | done | `app/Services/Sources/Contracts/LandingSource.php:17`, `config/sources.php:45`, `routes/api.php:74` | `LandingDriversContractTest` validates both drivers on all three reads. |
+| L2 | done for PHP and stub, not done for generated artifacts | `app/Services/Sources/Data/LandingPin.php:22`, `app/Http/Resources/Api/V1/LandingPinResource.php:37`, `resources/fixtures/v1/landing/pins.rent.json:115` | `LandingContractTest` keeps both floor fields explicit and nullable, `LandingPinsTranslatorTest` keeps null totals, and `LandingDriversContractTest` checks the inferred nullable type. |
+| L3 | done | `app/Services/Sources/Legacy/Translators/LandingLiveTranslator.php:122`, `app/Services/Sources/Legacy/Translators/LandingPinsTranslator.php:65` | `LandingLiveTranslatorTest` fills empty showcase deals and `LandingDriversContractTest` verifies the shared shape. |
+| L4 | done | `app/Services/Sources/Legacy/LegacyBreaker.php:36`, `app/Providers/SourceServiceProvider.php:43` | `LegacyLandingFilesTest` keeps the two breakers isolated in both directions. |
+| L5 | done | `app/Services/Sources/Legacy/LegacyLandingFiles.php:52` | `LegacyLandingFilesTest` covers the missing auth header, timeout, both validators, cold 304 and retry cases. |
+| L6 | done | `app/Services/Sources/Legacy/LegacyFakeServer.php:88`, `resources/fixtures/legacy/README.md:61` | `LegacyLandingFilesTest` serves the three paths on the default and configured fake origins. |
+| L7 | done | `app/Providers/TelescopeServiceProvider.php:74` | `LegacyTelescopeTest` drops outgoing landing calls and raw Redis entries. |
+| L8 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:86` | `LegacyLandingSourceTest` checks raw metadata, first fetch failure, cooldown and retention after invalid HTML or JSON shape. |
+| L9 | done | `app/Services/Sources/Legacy/LegacyLandingFiles.php:41`, `app/Services/Sources/Legacy/LegacyLandingSource.php:171` | `LegacyLandingSourceTest` covers the fresh copy, concurrent refresh, cold lock, expiry and hourly warning. |
+| L10 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:199` | `LegacyLandingSourceTest` covers Last-Modified, the fetch-time fallback and a stable generated date after 304. |
+| L11 | done | `app/Console/Commands/Sources/RefreshLanding.php:17`, `routes/console.php:12` | `RefreshLandingTest` covers scheduling, the unconfigured origin, fake refresh, validators and exit status. |
+| L12 | done | `app/Services/Sources/Legacy/Translators/LandingTranslation.php:44` | Both translator tests cover unknown and supported tones. |
+| L13 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:212`, `app/Services/Sources/Legacy/Translators/LandingTranslation.php:23` | `LegacyLandingSourceTest` covers ru, uz, en, unknown codes and unavailable reference data. |
+| L14 | done | `app/Services/Sources/Legacy/Translators/LandingTranslation.php:33`, `app/Services/Parsing/PiiMasker.php:93` | `LandingLiveTranslatorTest` keeps realistic timestamps and prices, and `LandingPinsTranslatorTest` drops phone-like text with one safe warning. |
+| L15 | done | `app/Services/Sources/Legacy/Translators/LandingTranslation.php:84` | `LegacyLandingSourceTest` fails closed and logs a missing bot username. `LandingDriversContractTest` excludes the synthetic legacy bot. |
+| L16 | done | `app/Services/Sources/Legacy/Translators/LandingPinsTranslator.php:116` | `LandingPinsTranslatorTest` checks photo rewriting, invalid paths and the empty prefix. |
+| L17 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:238` | `LegacyLandingSourceTest` filters both withdrawal states with one query per answer. |
+| L18 | done | `app/Http/Controllers/Api/V1/Landing/LandingResponse.php:12`, `app/Http/ApiExceptionRenderer.php:45`, `app/Http/Controllers/Api/V1/Landing/LandingLiveController.php:18`, `app/Http/Controllers/Api/V1/Landing/LandingPinsController.php:18`, `app/Providers/AppServiceProvider.php:173` | `LandingHeadersTest` covers an old ETag and date after takedown, weak comparison, no-store, 422 and 429. `LandingDriversContractTest` checks the inferred response schemas. |
+| L19 | done for implementation, not done for the lead's shared-file PR, rollout and defaults PR | `config/sources.php:64` keeps both defaults on stub. | `SourceCommandsTest` shows both bound drivers and `LandingDriversContractTest` switches and resets the live feature in isolated SQLite. |
+| L20 | done | `tests/Feature/Api/V1/Landing/LandingContractTest.php:77` and the existing-test edits below. | `LandingContractTest`, `SourceCommandsTest`, `OpenApiConformanceTest`, `SourceHonestyTest`, `LegacyTelescopeTest`. |
+
+#### Added files
+
+- `app/Services/Sources/Legacy/{LegacyLandingFiles,LegacyLandingSource}.php`
+- `app/Services/Sources/Legacy/Translators/{LandingLiveTranslator,LandingPinsTranslator,LandingTranslation}.php`
+- `app/Console/Commands/Sources/RefreshLanding.php`, `app/Http/Controllers/Api/V1/Landing/LandingResponse.php`
+- `resources/fixtures/legacy/landing/{live,live.missing_key,pins-rent,pins-rent.phone,pins-rent.point_medians,pins-sale}.json`
+- `tests/Unit/Sources/Legacy/{LandingLiveTranslatorTest,LandingPinsTranslatorTest}.php`
+- `tests/Feature/Sources/Legacy/{LegacyLandingFilesTest,LegacyLandingSourceTest,LandingGoldenContractTest,RefreshLandingTest}.php`
+- `tests/Feature/Api/V1/Landing/{LandingDriversContractTest,LandingHeadersTest}.php`
+
+#### Changed files
+
+- `app/Services/Sources/Legacy/{LegacyBreaker,LegacyFakeServer}.php`, `app/Services/Parsing/PiiMasker.php`
+- `app/Services/Sources/Data/LandingPin.php`, `app/Http/Resources/Api/V1/LandingPinResource.php`
+- `app/Http/Controllers/Api/V1/Landing/{LandingLiveController,LandingPinsController}.php`, `app/Http/ApiExceptionRenderer.php`
+- `app/Providers/{SourceServiceProvider,TelescopeServiceProvider,AppServiceProvider}.php`
+- `config/{legacy,sources}.php`, `routes/console.php`
+- `resources/fixtures/legacy/README.md`, `resources/fixtures/v1/landing/pins.rent.json`
+- The L20 files below and this handoff.
+
+#### Existing test updates under L20
+
+| File | Reason |
+| --- | --- |
+| `tests/Feature/Api/V1/Landing/LandingContractTest.php:56` | Exercise the nullable stub floor count and explicitly unbind legacy in the unbound-driver test. |
+| `tests/Feature/Sources/SourceCommandsTest.php:123` | Expect both drivers with stub as the default. |
+| `tests/Support/ContractSamples.php:107` | Supply the landing fake origin and sample sale separately. |
+| `tests/Feature/Contract/OpenApiConformanceTest.php:91` | Exercise the 503 envelope before landing is switched on. The shared driver loop now exercises both pin deals. |
+| `tests/Feature/Contract/SourceHonestyTest.php:100` | Keep the pre-switch 503 and verify the legacy answer after the rule is stored. |
+| `tests/Feature/Sources/Legacy/LegacyTelescopeTest.php:35` | Verify that Telescope filters the configured landing host and raw cache writes. |
+
+#### Departures and remaining verification
+
+- The PHP-side Scramble test infers the landing schema in memory. The lead owns the checked-in OpenAPI and types
+  regeneration, the environment template and docs change, and the staging and production rollout. The two committed
+  OpenAPI conformance samples will continue to report integer-versus-null drift until regeneration.
+- Scramble needs an explicit 503 response attribute alongside `@throws SourceUnavailable`. The landing operation
+  transformer strips the default content schema that Scramble adds to the 304 attribute.
+- Generated `backend/AGENTS.md` and agent skills were absent in this checkout. The build followed the backend
+  conventions in `CLAUDE.md` and the Scramble skill shipped with the installed dependency.
+- This package handoff is the session record for the delegate. The broader save-session changes and git commands fall
+  outside the delegated scope.
+
+#### Checks
+
+Commands ran from `backend/` using SQLite, an ephemeral `APP_KEY` and scratch storage. Absolute worktree paths in the output are shown relative to the repository.
+
+`php artisan test --compact tests/Feature/Api/V1/Landing tests/Feature/Sources tests/Unit/Sources tests/Feature/Contract` → exit 1
+
+```text
+{"tool":"pest","result":"failed","tests":1375,"passed":1373,"assertions":12458,"duration_ms":14195,"failed":2,"failures":[{"test":"P\\Tests\\Feature\\Contract\\OpenApiConformanceTest::__pest_evaluable_it_answers_each_flagged_method_on_every_bound_driver_as_the_contract_says with data set \"dataset \"GET /landing/pins\"\"","file":"backend/tests/Feature/Contract/OpenApiConformanceTest.php","line":29,"message":"GET /landing/pins on stub\nFailed asserting that two arrays are identical.\n--- Expected\n+++ Actual\n@@ @@\n-Array &0 []\n+Array &0 [\n+    0 => '$.data.pins[5].floors_total: is null, expected integer',\n+]"},{"test":"P\\Tests\\Feature\\Contract\\OpenApiConformanceTest::__pest_evaluable_it_answers_each_flagged_method_on_every_bound_driver_as_the_contract_says with data set \"dataset \"GET /landing/pins, sale\"\"","file":"backend/tests/Feature/Contract/OpenApiConformanceTest.php","line":29,"message":"GET /landing/pins on legacy\nFailed asserting that two arrays are identical.\n--- Expected\n+++ Actual\n@@ @@\n-Array &0 []\n+Array &0 [\n+    0 => '$.data.pins[1].floors_total: is null, expected integer',\n+]"}]}
+```
+
+`php artisan test --compact --exclude-group=pgsql` → exit 2
+
+```text
+{"tool":"pest","result":"failed","tests":10128,"passed":10090,"assertions":140214,"duration_ms":143462,"failed":2,"failures":[{"test":"P\\Tests\\Feature\\Contract\\OpenApiConformanceTest::__pest_evaluable_it_answers_each_flagged_method_on_every_bound_driver_as_the_contract_says with data set \"dataset \"GET /landing/pins\"\"","file":"backend/tests/Feature/Contract/OpenApiConformanceTest.php","line":29,"message":"GET /landing/pins on stub\nFailed asserting that two arrays are identical.\n--- Expected\n+++ Actual\n@@ @@\n-Array &0 []\n+Array &0 [\n+    0 => '$.data.pins[5].floors_total: is null, expected integer',\n+]"},{"test":"P\\Tests\\Feature\\Contract\\OpenApiConformanceTest::__pest_evaluable_it_answers_each_flagged_method_on_every_bound_driver_as_the_contract_says with data set \"dataset \"GET /landing/pins, sale\"\"","file":"backend/tests/Feature/Contract/OpenApiConformanceTest.php","line":29,"message":"GET /landing/pins on legacy\nFailed asserting that two arrays are identical.\n--- Expected\n+++ Actual\n@@ @@\n-Array &0 []\n+Array &0 [\n+    0 => '$.data.pins[1].floors_total: is null, expected integer',\n+]"}],"errors":4,"error_details":[{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_serves_a_private_original_through_its_signed_temporary_url_only","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_refuses_a_tampered_or_expired_signature","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_never_writes_private_files_to_the_public_disk","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Telegram\\StickerRegistryTest::__pest_evaluable_it_uploads_a_file_sticker_once__then_sends_its_cached_file__id","file":"backend/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php","line":262,"message":"file_put_contents(): Failed to open stream: Operation not permitted","trace":["backend/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php:262","backend/tests/Feature/Telegram/StickerRegistryTest.php:64"]}],"skipped":32,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 \u2014 The avatar is set in BotFather and checked during the Telegram pass.","BOT-091 \u2014 The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 \u2014 The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 \u2014 The team supplies the content for each service-news broadcast."]}
+```
+
+`vendor/bin/phpstan analyse --memory-limit=2G` → exit 1
+
+```text
+{"tool":"phpstan","raw":["Note: Using configuration file backend/phpstan.neon.","In TcpServer.php line 167:","Failed to listen on \"tcp://127.0.0.1:0\": Operation not permitted (EPERM)","analyse [-c|--configuration CONFIGURATION] [-l|--level LEVEL] [--no-progress] [--debug] [-a|--autoload-file AUTOLOAD-FILE] [--error-format ERROR-FORMAT] [-b|--generate-baseline [GENERATE-BASELINE]] [--allow-empty-baseline] [--memory-limit MEMORY-LIMIT] [--xdebug] [--tmp-file TMP-FILE] [--instead-of INSTEAD-OF] [--fix] [--fix-ignored] [--fix-round] [--fixed-files FIXED-FILES] [--watch] [--pro] [--fail-without-result-cache] [--] [<paths>..]"]}
+```
+
+`vendor/bin/phpstan analyse --memory-limit=2G -c "$WP60_CHECK_DIR/wp60-phpstan.neon" --debug` → exit 0
+
+```text
+{"tool":"phpstan","result":"passed","errors":0}
+```
+
+`vendor/bin/pint --test` → exit 0
+
+```text
+{"tool":"pint","result":"passed"}
+```
+
+`php artisan test --compact tests/Feature/Api/V1/Landing tests/Feature/Sources/Legacy/LegacyLandingFilesTest.php tests/Feature/Sources/Legacy/LegacyLandingSourceTest.php tests/Feature/Sources/Legacy/RefreshLandingTest.php tests/Feature/Sources/Legacy/LandingGoldenContractTest.php tests/Unit/Sources/Legacy/LandingLiveTranslatorTest.php tests/Unit/Sources/Legacy/LandingPinsTranslatorTest.php` → exit 0
+
+```text
+{"tool":"pest","result":"passed","tests":70,"passed":70,"assertions":384,"duration_ms":1458}
+```
+
+`NODE_DISABLE_COMPILE_CACHE=1 node_modules/.bin/vp fmt --check resources/fixtures/legacy/landing/*.json resources/fixtures/v1/landing/pins.rent.json` → exit 0
+
+```text
+Checking formatting...
+
+All matched files use the correct format.
+Finished in 239ms on 7 files using 10 threads.
+```
+
+The two conformance failures both come from the checked-in schema's integer-only `floors_total`. The four storage
+errors are three cases in `PrivateMediaAccessTest` and one in `StickerRegistryTest`, whose paths are hard-coded under
+the sandbox-denied `backend/storage`. The in-process PHPStan run used the repository config via a scratch config.
+
+- `make ci-backend` — not run. Its OpenAPI step writes the deferred generated artifact and calls git.
+- `make ci-frontend`, `composer openapi:export`, `pnpm types:generate` — not run. The lead owns regeneration and the frontend gate.
+- PostgreSQL, Redis and live-origin checks — not run. Those services are outside the sandbox.
+- `vendor/bin/pint --dirty --format agent` — not run because it uses git. Explicit-file Pint ran after the PHP edits.

@@ -8,6 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A pin of the landing map (WP-13): `x` and `y` are percentages on the static map image.
+ * Both floor fields are present even when their values are null.
  *
  * @property-read LandingPin $resource
  */

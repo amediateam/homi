@@ -57,3 +57,19 @@ translation (`ListingGoldenContractTest`); a key no translator reads is listed t
 | `listing.link_only.json`                            | `GET /api/listings/100002`                                       | API-008, API-009, Q-API-062 (WP-43)                                                                                     | a card with a `call_url` and no `phone` or `phone_display` (variant B of the contact): `contact.has_phone` is true under `auto` and `link`, false under `phone`                                                                                                                                                                                                                                                               |
 | `call.json`                                         | `GET /api/listings/{id}/call` (API-009)                          | `08` API-009 (`200 {"url": string}`, relative or absolute)                                                              | a relative link, joined to the origin of `legacy.base_url` (variant B of WP-43)                                                                                                                                                                                                                                                                                                                                               |
 | `translate.uz_Latn.json`, `translate.en.json`       | `POST /api/listings/{id}/translate` (API-010)                    | `08` API-010 (`200 {"text": string}`)                                                                                   | one text per language for every listing with an original text (written for `100001`), with the synthetic `+998001234567`: masked before it is cached (WP-43)                                                                                                                                                                                                                                                                  |
+
+## Landing public files (WP-60)
+
+The six files in `landing/` are synthetic, based on RES-010 through RES-012 in
+[the API inventory](../../../../docs/migration/08-api-inventory.md), the
+[landing audit §1.5](../../../../docs/migration/03b-legacy-landing-seo-audit.md) and the WP-60 lead decisions.
+Numbers, landmark labels, bot links and snapshot IDs are invented. The phone variant uses the synthetic `00` code.
+
+| Fixture | Coverage |
+| --- | --- |
+| `landing/live.json` | Six ordered listings, ISO timestamps with offset, unknown tone, unused `since`, and showcase counts including zero |
+| `landing/pins-rent.json` | Twenty pins, nullable floors and district, out-of-range point, district and `pt:` medians, unused `dots` |
+| `landing/pins-sale.json` | Twenty pins, varied owner state and sale tones, empty medians and null bargains |
+| `landing/live.missing_key.json` | Required `latest` omitted |
+| `landing/pins-rent.point_medians.json` | A district median and a point median |
+| `landing/pins-rent.phone.json` | Synthetic phone-like text in a point and in a fallback district name |

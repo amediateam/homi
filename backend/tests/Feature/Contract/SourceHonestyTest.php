@@ -99,16 +99,12 @@ describe('with stubs forbidden', function (): void {
 
     it('finds no stub answer on a flagged GET method once the ten features run on legacy', function (array $features, string $operation, Closure $request, int $status, array $sources): void {
         ContractSamples::useDriver(HONEST_FEATURES, 'legacy');
-        $response = $request('legacy');
-
-        expect($response->json('meta.source'))->not->toBe('stub');
-
         if (str_starts_with($operation, 'GET /landing/')) {
-            // The landing features have no legacy driver before WP-60: forbidden stubs leave them unavailable.
-            $response->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
-        } else {
-            $response->assertStatus($status)->assertJsonPath('meta.source', $sources['legacy'] ?? 'legacy');
+            $request('legacy')->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
+            ContractSamples::useDriver($features, 'legacy');
         }
+
+        $request('legacy')->assertStatus($status)->assertJsonPath('meta.source', $sources['legacy'] ?? 'legacy');
     })->with(honestGets(ContractSamples::flagged(), 1));
 
     it('finds no stub answer on a native GET method once the ten features run on legacy', function (string $operation, Closure $request, int $status): void {

@@ -3,6 +3,7 @@
 use App\Services\Sources\Contracts\LandingSource;
 use App\Services\Sources\Contracts\ListingSource;
 use App\Services\Sources\Contracts\ReferenceSource;
+use App\Services\Sources\Legacy\LegacyLandingSource;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Sources\Legacy\LegacyReferenceSource;
 use App\Services\Sources\Stub\StubLandingSource;
@@ -41,7 +42,7 @@ return [
         'reference' => ['contract' => ReferenceSource::class, 'drivers' => ['stub' => StubReferenceSource::class, 'legacy' => LegacyReferenceSource::class]],
         // WP-42: the legacy driver of the listing reads; contact and translation answer 503 there until WP-43.
         'listings' => ['contract' => ListingSource::class, 'drivers' => ['stub' => StubListingSource::class, 'legacy' => LegacyListingSource::class]],
-        'landing' => ['contract' => LandingSource::class, 'drivers' => ['stub' => StubLandingSource::class]],
+        'landing' => ['contract' => LandingSource::class, 'drivers' => ['stub' => StubLandingSource::class, 'legacy' => LegacyLandingSource::class]],
     ],
 
     'features' => [

@@ -1,0 +1,22 @@
+{
+    "now": "2026-12-14T15:00:00+05:00",
+    "day": 154,
+    "week": 609,
+    "since": null,
+    "sheet": {
+        "all": { "count": 361, "per_day": 51.5 },
+        "demo": { "count": 82, "per_day": 11.7 }
+    },
+    "showcase": {
+        "rent": {
+            "districts": {
+                "mirzo-ulugbek": 25,
+                "chilanzar": 0,
+                "fixture_unknown": 4
+            },
+            "total": 29,
+            "owners": 9
+        },
+        "sale": { "districts": { "chilanzar": 12 }, "total": 12, "owners": 4 }
+    }
+}

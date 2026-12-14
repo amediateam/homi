@@ -33,11 +33,19 @@ function telescopeKeeps(IncomingEntry $entry): bool
 }
 
 it('never keeps an outgoing request to the legacy API, even with TELESCOPE_RECORD_ALL', function (): void {
-    config(['telescope.record_all' => true, 'legacy.base_url' => 'https://legacy.example']);
+    config([
+        'telescope.record_all' => true,
+        'legacy.base_url' => 'https://legacy.example',
+        'legacy.landing.base_url' => 'https://Landing.Example',
+    ]);
     $legacy = IncomingEntry::make(['uri' => 'https://legacy.example/api/listings/5', 'response_status' => 200])->type(EntryType::CLIENT_REQUEST);
+    $landing = IncomingEntry::make(['uri' => 'https://landing.example/data/live.json', 'response_status' => 200])->type(EntryType::CLIENT_REQUEST);
+    $failedLanding = IncomingEntry::make(['uri' => 'https://landing.example/data/pins-rent.json', 'response_status' => 'failed'])->type(EntryType::CLIENT_REQUEST);
     $other = IncomingEntry::make(['uri' => 'https://other.example/api/listings/5', 'response_status' => 200])->type(EntryType::CLIENT_REQUEST);
 
     expect(telescopeKeeps($legacy))->toBeFalse()
+        ->and(telescopeKeeps($landing))->toBeFalse()
+        ->and(telescopeKeeps($failedLanding))->toBeFalse()
         ->and(telescopeKeeps($other))->toBeTrue();
 });
 
@@ -65,6 +73,7 @@ it('keeps no Redis command on a translation, contact or listing card key, even w
         ['eval', ['return redis.call("exists",KEYS[1])<1 and redis.call("setex",KEYS[1],ARGV[2],ARGV[1])', 1, $prefix.'legacy:v1:listings:contact:100001', 'eyJpdiI6ImNpcGhlcnRleHQifQ==', 60]],
         ['setex', [$prefix.'legacy:v1:listings:card:100001:ru:USD', 60, serialize(['title' => 'Ijaraga'])]],
         ['get', [$prefix.'legacy:v1:listings:preview:100001:uz:UZS']],
+        ['setex', [$prefix.'legacy:landing:live', 86400, 'synthetic-landing-body']],
         ['setex', [$prefix.ContactDisclosure::key($user), 86400, serialize([100001, 100002])]],
         ['del', [$prefix.'legacy:v1:listings:contact:100001:lock']],
     ];
@@ -92,7 +101,7 @@ it('keeps no Redis command on a translation, contact or listing card key, even w
         "get {$prefix}legacy:v1:listings:count:ru:abc",
         "incr {$prefix}v1-translation:user:{$user->id}",
     ])
-        ->and(DB::table('telescope_entries')->pluck('content')->implode("\n"))->not->toContain('Ijaraga')->not->toContain('ciphertext');
+        ->and(DB::table('telescope_entries')->pluck('content')->implode("\n"))->not->toContain('Ijaraga', 'ciphertext', 'synthetic-landing-body');
 });
 
 it('keeps no cache event on a translation, contact or listing card key, even with TELESCOPE_RECORD_ALL', function (): void {

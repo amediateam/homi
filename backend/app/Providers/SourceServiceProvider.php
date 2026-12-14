@@ -8,12 +8,15 @@ use App\Services\Listings\Contracts\OwnerOverlayData;
 use App\Services\Listings\ListingOverlay;
 use App\Services\Personal\EloquentOverlayData;
 use App\Services\Requests\NativeOwnerOverlayData;
+use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Sources\Legacy\LegacyFakeServer;
+use App\Services\Sources\Legacy\LegacyLandingFiles;
 use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceManager;
 use App\Services\Sources\SourceRuleStore;
 use App\Services\Sources\SourceSelector;
 use App\Services\Sources\Stub\FixtureStore;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Pennant\Feature;
@@ -37,6 +40,8 @@ class SourceServiceProvider extends ServiceProvider
         $this->app->singleton(FixtureStore::class, fn (): FixtureStore => new FixtureStore(resource_path('fixtures/v1')));
         // One instance per process, so each legacy fixture is read once.
         $this->app->singleton(LegacyFakeServer::class, fn (): LegacyFakeServer => new LegacyFakeServer(resource_path('fixtures/legacy')));
+        $this->app->when(LegacyLandingFiles::class)->needs(LegacyBreaker::class)
+            ->give(fn (): LegacyBreaker => new LegacyBreaker($this->app->make(Repository::class), 'legacy:landing:breaker'));
         // HOMI's per-user part of listing answers (WP-42): the overlay is also what the legacy feed pager leaves out.
         // One instance per request or queued job (`scoped`), shared by the pager and the controller, so the caller's
         // sets are read once per request and never kept across requests by a long-running worker.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Sources\Stub\StubLandingSource;
 use Laravel\Pennant\Feature;
 use Tests\Support\ContractShapes;
 use Tests\Support\JsonShape;
@@ -52,10 +53,10 @@ it('answers the showcase counts per deal by district code', function (): void {
         ->and(collect([...$showcase['rent'], ...$showcase['sale']])->every(fn (array $d): bool => is_int($d['count']) && $d['count'] > 0))->toBeTrue();
 });
 
-it('answers a pin without a floor', function (): void {
+it('answers a pin without a floor or total floor count', function (): void {
     $pins = collect($this->getJson('/api/v1/landing/pins')->assertOk()->json('data.pins'));
 
-    expect($pins->firstWhere('number', 100002))->toMatchArray(['floor' => null, 'floors_total' => 2]);
+    expect($pins->firstWhere('number', 100002))->toMatchArray(['floor' => null, 'floors_total' => null]);
 });
 
 it('refuses an unknown deal', function (): void {
@@ -74,6 +75,7 @@ it('carries no personal data', function (string $path): void {
 })->with(['landing/live', 'landing/pins', 'landing/pins?deal=sale']);
 
 it('answers 503 when the flag names an unbound driver', function (string $feature, string $path): void {
+    config(['sources.capabilities.landing.drivers' => ['stub' => StubLandingSource::class]]);
     Feature::globally()->activate($feature, ['everyone' => 'legacy']);
 
     $this->getJson("/api/v1/{$path}")->assertStatus(503)->assertJsonPath('code', 'source_unavailable');

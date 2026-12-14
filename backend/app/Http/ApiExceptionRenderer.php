@@ -3,6 +3,7 @@
 namespace App\Http;
 
 use App\Exceptions\ApiException;
+use App\Exceptions\Sources\SourceUnavailable;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +40,10 @@ final class ApiExceptionRenderer
     {
         if (! self::isApiRequest($request) || $e instanceof HttpResponseException) {
             return null;
+        }
+
+        if ($e instanceof SourceUnavailable && $request->routeIs('api.v1.landing.live', 'api.v1.landing.pins')) {
+            return self::json($e->getMessage(), $e->status, $e->errorCode, headers: ['Cache-Control' => 'no-store'] + $e->headers, extra: $e->extra);
         }
 
         return match (true) {

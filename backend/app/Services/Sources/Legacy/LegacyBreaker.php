@@ -28,16 +28,13 @@ use LogicException;
  */
 final class LegacyBreaker
 {
-    private const string FAILURES = 'legacy:breaker:failures';
-
-    private const string OPEN_UNTIL = 'legacy:breaker:open_until';
-
-    private const string PROBE = 'legacy:breaker:probe';
-
     /** How long the state of an opened breaker is kept after it may be probed, so the probe can still find it. */
     private const int KEEP_SECONDS = 86_400;
 
-    public function __construct(private readonly Repository $cache) {}
+    public function __construct(
+        private readonly Repository $cache,
+        private readonly string $prefix = 'legacy:breaker',
+    ) {}
 
     /**
      * Lets a call through, or refuses it while the breaker is open. Returns the probe lock when this call is the
@@ -48,7 +45,7 @@ final class LegacyBreaker
     public function admit(): ?Lock
     {
         // Redis gives a stored number back as a numeric string, the array store as an int.
-        $openUntil = $this->cache->get(self::OPEN_UNTIL);
+        $openUntil = $this->cache->get("{$this->prefix}:open_until");
 
         if (! is_numeric($openUntil)) {
             return null;
@@ -58,7 +55,7 @@ final class LegacyBreaker
             throw new SourceUnavailable;
         }
 
-        $lock = $this->lockProvider()->lock(self::PROBE, self::probeSeconds());
+        $lock = $this->lockProvider()->lock("{$this->prefix}:probe", self::probeSeconds());
 
         if (! $lock->get()) {
             throw new SourceUnavailable;
@@ -75,7 +72,7 @@ final class LegacyBreaker
      */
     public function admitOptional(): void
     {
-        if (is_numeric($this->cache->get(self::OPEN_UNTIL))) {
+        if (is_numeric($this->cache->get("{$this->prefix}:open_until"))) {
             throw new SourceUnavailable;
         }
     }
@@ -91,7 +88,7 @@ final class LegacyBreaker
      */
     public function isOpen(): bool
     {
-        $openUntil = $this->cache->get(self::OPEN_UNTIL);
+        $openUntil = $this->cache->get("{$this->prefix}:open_until");
 
         return is_numeric($openUntil) && now()->getTimestamp() < (int) $openUntil;
     }
@@ -99,13 +96,13 @@ final class LegacyBreaker
     /** An answered call that is not a failure: the count starts again, and the probe's success closes the breaker. */
     public function succeeded(?Lock $probe): void
     {
-        $this->cache->forget(self::FAILURES);
+        $this->cache->forget("{$this->prefix}:failures");
 
         if ($probe === null) {
             return;
         }
 
-        $this->cache->forget(self::OPEN_UNTIL);
+        $this->cache->forget("{$this->prefix}:open_until");
         Log::warning('The legacy breaker closed.');
         $probe->release();
     }
@@ -120,8 +117,8 @@ final class LegacyBreaker
             return;
         }
 
-        $this->cache->add(self::FAILURES, 0, Config::integer('legacy.breaker.window'));
-        $failures = (int) $this->cache->increment(self::FAILURES);
+        $this->cache->add("{$this->prefix}:failures", 0, Config::integer('legacy.breaker.window'));
+        $failures = (int) $this->cache->increment("{$this->prefix}:failures");
 
         if ($failures >= Config::integer('legacy.breaker.failures')) {
             $this->open(Config::integer('legacy.breaker.open_for'), "{$failures} failures in a row");
@@ -146,8 +143,8 @@ final class LegacyBreaker
 
     private function open(int $seconds, string $why): void
     {
-        $this->cache->forget(self::FAILURES);
-        $this->cache->put(self::OPEN_UNTIL, now()->getTimestamp() + $seconds, $seconds + self::KEEP_SECONDS);
+        $this->cache->forget("{$this->prefix}:failures");
+        $this->cache->put("{$this->prefix}:open_until", now()->getTimestamp() + $seconds, $seconds + self::KEEP_SECONDS);
         Log::warning('The legacy breaker opened.', ['seconds' => $seconds, 'why' => $why]);
     }
 

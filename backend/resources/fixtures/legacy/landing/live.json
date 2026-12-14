@@ -1,0 +1,96 @@
+{
+    "now": "2026-12-14T15:00:00+05:00",
+    "day": 154,
+    "week": 609,
+    "since": null,
+    "latest": [
+        {
+            "id": 920001,
+            "rooms": 1,
+            "price_usd": 450,
+            "delta": -19,
+            "tone": "good",
+            "district": "Мирзо-Улугбекский (файл)",
+            "district_code": "mirzo-ulugbek",
+            "area": null,
+            "seen_at": "2026-12-14T14:58:30+05:00",
+            "link": "https://t.me/LegacyLandingFixtureBot?startapp=l_920001-web"
+        },
+        {
+            "id": 920002,
+            "rooms": 2,
+            "price_usd": 565,
+            "delta": -11,
+            "tone": "high",
+            "district": "Чиланзарский (файл)",
+            "district_code": "chilanzar",
+            "area": 57.5,
+            "seen_at": "2026-12-14T14:57:30+05:00",
+            "link": "https://t.me/LegacyLandingFixtureBot?startapp=l_920002-web"
+        },
+        {
+            "id": 920003,
+            "rooms": 3,
+            "price_usd": 680,
+            "delta": -3,
+            "tone": "same",
+            "district": "Тестовый район",
+            "district_code": "fixture_unknown",
+            "area": 67.5,
+            "seen_at": "2026-12-14T14:56:30+05:00",
+            "link": "https://t.me/LegacyLandingFixtureBot?startapp=l_920003-web"
+        },
+        {
+            "id": 920004,
+            "rooms": 1,
+            "price_usd": 795,
+            "delta": 5,
+            "tone": "mixed",
+            "district": "Мирзо-Улугбекский (файл)",
+            "district_code": "mirzo-ulugbek",
+            "area": 77.5,
+            "seen_at": "2026-12-14T14:55:30+05:00",
+            "link": "https://t.me/LegacyLandingFixtureBot?startapp=l_920004-web"
+        },
+        {
+            "id": 920005,
+            "rooms": 2,
+            "price_usd": 910,
+            "delta": 13,
+            "tone": "fixture_unknown",
+            "district": "Чиланзарский (файл)",
+            "district_code": "chilanzar",
+            "area": 87.5,
+            "seen_at": "2026-12-14T14:54:30+05:00",
+            "link": "https://t.me/LegacyLandingFixtureBot?startapp=l_920005-web"
+        },
+        {
+            "id": 920006,
+            "rooms": 3,
+            "price_usd": 1025,
+            "delta": 21,
+            "tone": "no_repair",
+            "district": "Тестовый район",
+            "district_code": "fixture_unknown",
+            "area": 97.5,
+            "seen_at": "2026-12-14T14:53:30+05:00",
+            "link": "https://t.me/LegacyLandingFixtureBot?startapp=l_920006-web"
+        }
+    ],
+    "sheet": {
+        "all": { "count": 361, "per_day": 51.5 },
+        "demo": { "count": 82, "per_day": 11.7 }
+    },
+    "showcase": {
+        "rent": {
+            "districts": {
+                "mirzo-ulugbek": 25,
+                "chilanzar": 0,
+                "fixture_unknown": 4
+            },
+            "total": 29,
+            "owners": 9
+        },
+        "sale": { "districts": { "chilanzar": 12 }, "total": 12, "owners": 4 }
+    }
+}

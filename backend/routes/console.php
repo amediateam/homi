@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Schedule;
 // Mini App tokens expire after a day (WP-40, config/access.php); their rows go a day after that.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
+Schedule::command('landing:refresh')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+
 // Radar delivery (WP-46): the users with outbox items due by the database clock get their delivery job. The overlap
 // mutex expires after 10 minutes, so a run killed outright (OOM, SIGKILL) stops the minute commands for that long, not
 // for the framework's default day.

@@ -89,6 +89,22 @@ final class PiiMasker
         return (new self($codes))->run($text);
     }
 
+    /** Whether the phone rules find a number in free text. Unreadable text fails closed. */
+    public static function containsPhone(#[\SensitiveParameter] string $text): bool
+    {
+        $normalised = self::normalised($text);
+
+        if ($normalised === null) {
+            return true;
+        }
+
+        $masker = new self(PhoneMasker::CODES);
+        $masked = $masker->phoneNumbers($normalised);
+        $masked = $masked === null ? null : $masker->digitRuns($masked);
+
+        return $masked === null || $masker->placeholders !== [];
+    }
+
     /**
      * The text with every link, handle, e-mail, phone, card-like number and placeholder removed: for the free-text
      * fields of a model's answer (`LlmGateway`), which may echo a value or invent one. Runs of spaces left behind are
@@ -116,11 +132,7 @@ final class PiiMasker
         $text = $text === null ? null : $this->replace(self::DOMAIN, 'LINK', $text, $lower);
         $text = $text === null ? null : $this->replace(self::SPACED_DOMAIN, 'LINK', $text, static fn (string $link): string => (string) preg_replace('/\s/u', '', mb_strtolower($link)));
         $text = $text === null ? null : $this->replace(self::HANDLE, 'HANDLE', $text, $lower);
-        $text = $text === null ? null : PhoneMasker::replaceNumbers(
-            $text,
-            fn (string $number, bool $uzbek): string => $this->placeholder('PHONE', self::phoneKey($number, $uzbek)),
-            $this->codes,
-        );
+        $text = $text === null ? null : $this->phoneNumbers($text);
         $text = $text === null ? null : $this->replace(self::CARD, 'CARD', $text, fn (string $card): string => self::digits($card));
         $text = $text === null ? null : $this->digitRuns($text);
 
@@ -142,6 +154,15 @@ final class PiiMasker
         $text = $text === null ? null : preg_replace_callback('/(?![0-9])\p{Nd}/u', static fn (array $digit): string => (string) max(0, (int) IntlChar::charDigitValue($digit[0])), $text);
 
         return $text === null ? null : preg_replace_callback('/\d[ .\-]{0,2}\K[OoОо]+(?=[ .\-]{0,2}\d)/u', static fn (array $letters): string => str_repeat('0', mb_strlen($letters[0])), $text);
+    }
+
+    private function phoneNumbers(#[\SensitiveParameter] string $text): ?string
+    {
+        return PhoneMasker::replaceNumbers(
+            $text,
+            fn (string $number, bool $uzbek): string => $this->placeholder('PHONE', self::phoneKey($number, $uzbek)),
+            $this->codes,
+        );
     }
 
     /** Rule 7: the runs of 7 or more digits that are no amount, `null` when the pattern fails. */
