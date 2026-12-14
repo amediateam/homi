@@ -265,6 +265,151 @@ These decisions bind the fix round.
   marks a main-bot user as blocked and drops their radar outbox. Support gets its own exception subclass or its own
   path, with a test.
 
+## Part B fix round decided by the lead (2026-12-14)
+
+Two Claude reviews looked at Codex's part B build (`dda7abbe`). The security review found:
+- one High: on Redis an answer loops for ten minutes, then reports an error;
+- three Medium: a locked `users` row across Bot API calls, `leaveChat` feeding the breaker, and copies outliving
+  erasure.
+
+The specification review found that two specified behaviours survive a one-line break, and that a normal blocked
+thread older than 90 days cannot be unblocked.
+
+These decisions bind the round.
+
+**Sending**
+- **Y1 (H1). The send record reads the same on every cache store.**
+  - `SupportSender` stores a non-numeric marker (for example `sent:<message_id>`, `ambiguous`) and parses it back.
+    A numeric string from Redis or a raw int from the array store must read the same way.
+  - Tests:
+    - `SupportSender` on a cache store that returns strings, as Redis does;
+    - two operators where the answer's echo to the second one defers: one copy to the user, no `failed` row, no error
+      text to the operator, the echo arrives on the retry.
+- **Y2 (M1). Short transactions; nothing locked across a Bot API call.**
+  - A short transaction checks that the ledger row is still there (locked, L6), upserts the thread and commits. It
+    takes the `users` row only `FOR KEY SHARE` and holds no lock past the commit.
+  - Every send happens outside any transaction.
+  - Each relay row is written in its own short transaction right after its send. That transaction checks the thread
+    again: a missing thread or a foreign-key violation after erasure stops the fan-out quietly.
+  - Pgsql tests:
+    - a main-bot update of the same user completes while a support relay is in flight;
+    - an erasure that commits before the support job takes its first lock recreates no thread;
+    - the existing race tests stay green.
+- **Y3 (M2). `leaveChat` never feeds the breaker.**
+  - A `my_chat_member` update whose new status is `left` or `kicked` calls nothing.
+  - A 4xx answer to `leaveChat` is caught and recorded as nothing: no breaker failure, no retry, and the row ends
+    `done`.
+  - The runbook says to turn "Allow Groups" off in BotFather.
+  - Test: a `left` update makes no Bot API call; a 403 on `leaveChat` records no breaker failure.
+- **Y4 (I7). A pacer slot never leaks.** When the send record refuses the send, any slot already reserved is released.
+  Test: a refused send leaves the pacer's counters unchanged.
+- **Y5 (L4). `support.no_operator` is logged only when every operator is unreachable or blocked.** A `BadRequest` on
+  every copy (the user deleted the message) tells the user nothing went wrong on HOMI's side: it is logged at info
+  without the error alert.
+- **Y6 (I6). An operator whose chat is unreachable is marked.** The operator's `support_operators.chat_state` becomes
+  `blocked`; `telegram:support status` shows it, and the next successful send clears it.
+
+**Operators**
+- **Y7 (L3, spec review). `/unblock t_<n>` works for any blocked thread.**
+  - A minimised blocked row is deleted, as now.
+  - A full row becomes `open`, with `blocked_at` set to null.
+  - Test: a thread blocked for more than 90 days, with no relays left, is unblocked.
+- **Y8 (L5). Staff actions are logged.**
+  - `/close`, `/block`, `/unblock` and `/unblock t_<n>` each write one info log line `support.staff_action`. The line
+    holds `action`, `thread_id` and `operator`, the operator's configured Telegram id. That is staff configuration,
+    not a user's data.
+  - No user event and no new table (S18 stands).
+  - The runbook says how long the logs are kept.
+
+**User flow**
+- **Y9. The receipt follows the relayed messages.** It is due when the user's last **relayed** message is older than
+  `receipt_gap_hours`, so a `/start l_<n>` before the first question no longer hides the receipt.
+- **Y10. A plain `/start` clears the thread's listing number,** so the header never shows a stale listing.
+- **Y11 (I3). The listing context stays format-checked only.** HOMI does not look the listing up. Operators see the
+  number the user's link carried, and they check it themselves. Accepted.
+
+**Storage and retention**
+- **Y12 (L7). PostgreSQL CHECK constraints.** The migration has not been deployed, so it is edited in place. On
+  `pgsql` only, it adds:
+  - `support_threads.status` limited to its enum values;
+  - `chat_state` limited to its enum values;
+  - `status = 'blocked'` requires `blocked_at`.
+
+  A Pgsql test inserts a bad row and expects the constraint to refuse it.
+- **Y13 (S17 amended). A closed thread waits 30 days.**
+  - A closed thread is purged once neither side has written for **30 days**, not at the next nightly run.
+  - Any other thread is purged after 180 days, and blocked threads keep S16's rule.
+  - Tests cover both edges.
+- **Y14 (L2). Cache loss can only duplicate.** After `cache:clear` or a Redis restart, an `answer` or a notice can be
+  sent twice; it never goes to a wrong recipient. Relay rows (Y2) keep the fan-out exact. Accepted.
+  - The runbook warns against `cache:clear` on a server while support runs.
+  - The runbook names `delivery:resume` or a targeted `cache:forget` for lifting a delivery pause.
+- **Y15 (L1). Support stays on the `telegram` queue in this package.** A separate `telegram-support` queue with its
+  own Horizon supervisor is a shared-file change for the production track, raised in the handoff before support is
+  enabled. Y2 shortens every support job.
+
+**Privacy outside HOMI**
+- **Y16 (M3). Copies in operators' accounts.** Copies and headers stay in the operators' Telegram accounts after
+  HOMI's erasure and retention. HOMI does not call `deleteMessage` in this package.
+  - The runbook section gives the operator procedure for an erasure request: the operator deletes the chat with that
+    person in each operator account.
+  - The handoff asks WP-70 to name Telegram and the operators' accounts as processors in the privacy text.
+
+**Tests (spec review)**
+- **Y17.**
+  - **`/block`:** later user messages are not copied; assert no new `copyMessage` and no new relay rows.
+  - **Operators:**
+    - a non-operator's `/unblock t_5` keeps no argument in the ledger;
+    - a former operator's text reply reaches nobody as an answer;
+    - a user's `/close` is relayed as text.
+  - **`SupportPrivacyTest`:** drop the vacuous `telescope_entries` claim, because Telescope is off in tests.
+  - **Add:**
+    - the blocked notice again after 24 hours;
+    - "unavailable" when every send fails;
+    - document, voice and video kinds;
+    - the header content (HOMI user or guest, locale);
+    - the "answered" notice's text;
+    - erasure followed by a new message opening a new thread;
+    - a blocked Telegram-only thread on erasure;
+    - no events for `/block` and `/unblock`;
+    - `telegram:support status` output with no message text;
+    - two operators answering at once (Pgsql).
+  - **Exact values:** `SupportStatusCommandTest` asserts exact values, not substrings like `'601'`.
+
+**Code quality**
+- **Y18.**
+  - **Split the processor.** `SupportUpdateProcessor` is split into `SupportUserFlow` and `SupportOperatorFlow`; the
+    processor only dispatches. Long parameter lists become a small readonly value object.
+  - **Docblocks:**
+    - class docblocks on every new class;
+    - `@property` for `source_update_id` and `purpose`;
+    - array shapes on `SupportFlow`;
+    - the inline comment in `SupportRelayService` moved into PHPDoc.
+  - **Constants:**
+    - named constants for the 23 s budget and the two TTLs;
+    - the untyped closure parameter in `PruneSupportThreads` typed.
+
+**Runbook**
+- **Y19.** A "Support bot" section in `docs/infrastructure/telegram-webhook.md` covers:
+  - **Setup:**
+    - the route and the env keys;
+    - the nginx `location ^~ /telegram/` check;
+    - the BotFather steps: Allow Groups off, privacy on;
+    - the operator cap of 10, which fails boot;
+    - operator onboarding: every operator presses Start, then `telegram:support status`, with `--prune` when the list
+      changes;
+    - `telegram:profile diff` and `sync --bot=support --approved --by=` before `TELEGRAM_SUPPORT_USERNAME` is
+      published.
+  - **Running it:**
+    - `/unblock t_<n>`;
+    - the takedown hand-off `delivery:withdraw {n} --cause=takedown --by= --reason=`;
+    - Y14's cache warning;
+    - Y16's erasure procedure;
+    - the alerts: `support_breaker_open_total`, `support_updates_processed_total{result="failed"}`,
+      `support.no_operator` per hour.
+- **Y20. Accepted as built.** A header and its copy to one operator cost one job release, because of the per-chat
+  pacing.
+
 ## Design
 
 ### Two bots on one pipeline
