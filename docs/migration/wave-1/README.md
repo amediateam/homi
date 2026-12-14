@@ -201,7 +201,7 @@ its row is its place in the queue.
 | [WP-89](WP-89-bot-requests-switch-on.md) | Bot: requests to owners, answers to seekers, the operators' notice, the switch-on | WP-57, WP-85, WP-88, WP-53, WP-86 | WAITING: parts A (#220), B1 (#224) and B2 merged (2026-12-13); production track: the additive migrations `bot_notices` and `bot_notices.is_photo` at deploy, `OWNER_MODERATOR_IDS`, then the switch-on (DEC-81) |
 | [WP-66](WP-66-rich-card-style.md) | Rich card style of the bot's cards | WP-57, Q-BOT-046 | TODO (waits for Q-BOT-046; moved out of WP-57 by its decision B1) |
 | [WP-58](WP-58-bot-profile-tests.md) | Bot profile as code, action log, conversation tests, pass inside Telegram | WP-52 … WP-57, WP-88, WP-89 | WAITING: parts A (#229) and B built; the pass inside Telegram after the deploy (L10) |
-| [WP-59](WP-59-support-bot.md) | Support bot: a second bot that relays between a person and the operators' private chats | WP-58 | IN PROGRESS: part A (two-bot pipeline) in review; part B next |
+| [WP-59](WP-59-support-bot.md) | Support bot: a second bot that relays between a person and the operators' private chats | WP-58 | IN PROGRESS: part A merged (#232); part B WIP as draft #233 (fix round Y1–Y20 partly done) |
 
 ## Stage E — Landing
 
