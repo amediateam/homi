@@ -332,6 +332,9 @@ export function useClusterMarkers(
 ): void {
   const layer = useRef<MarkerLayer | null>(null);
   const select = useEffectEvent((...args: Parameters<Select>) => onSelect(...args));
+  // Through an effect event, so a new translator (a refreshed message provider) labels new clusters without
+  // rebuilding the layer.
+  const label = useEffectEvent((count: number) => clusterLabel(count));
   const active = selection === null ? null : (selection.numbers[selection.at] ?? null);
 
   useEffect(() => {
@@ -339,15 +342,15 @@ export function useClusterMarkers(
     if (instance === null) {
       return;
     }
-    const created = createMarkerLayer(instance, (...args) => select(...args), clusterLabel);
+    const created = createMarkerLayer(instance, (...args) => select(...args), (count) => label(count));
     layer.current = created;
     return () => {
       layer.current = null;
       created.destroy();
     };
-  }, [mapRef, generation, clusterLabel]);
+  }, [mapRef, generation]);
 
   useEffect(() => {
     layer.current?.update({ index, spread, active });
-  }, [generation, index, spread, active, clusterLabel]);
+  }, [generation, index, spread, active]);
 }

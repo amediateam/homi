@@ -206,6 +206,27 @@ describe("useClusterMarkers: the lasso's two-finger moves (WP-28 'Lasso', second
     expect(pins()).toEqual([]);
   });
 
+  it("keeps its markers when the cluster label function changes identity (a refreshed message provider)", () => {
+    map = new FakeMap();
+    const handle: MapHandle = {
+      mapRef: { current: { map: map as unknown as GlMap, maplibre: { Marker: FakeMarker } as unknown as MapLibreModule } },
+      generation: 1,
+    };
+    const index = buildClusterIndex(NEAR);
+    const onSelect = vi.fn();
+    const { rerender } = renderHook(
+      ({ clusterLabel }: { clusterLabel: (count: number) => string }) =>
+        useClusterMarkers(handle, { index, spread: null, selection: null, onSelect, clusterLabel }),
+      { initialProps: { clusterLabel: (count: number) => `${count} listings` } },
+    );
+    const cluster = markers("cluster")[0];
+    expect(cluster?.getAttribute("aria-label")).toBe("2 listings");
+
+    rerender({ clusterLabel: (count: number) => `${count} объявления` });
+
+    expect(markers("cluster")[0]).toBe(cluster);
+  });
+
   it("drops a pending re-sync when the layer is destroyed", () => {
     const { unmount } = mount([INSIDE, OUTSIDE]);
     map.bounds = PANNED;

@@ -243,6 +243,9 @@ export function useListingLayer(
   const select = useEffectEvent((...args: Parameters<Select>) => onSelect(...args));
   const spread = useEffectEvent((group: MapGroup) => spiderfy.open(group));
   const collapse = useEffectEvent(() => spiderfy.collapse());
+  // Through an effect event, so a new translator (a refreshed message provider) relabels new clusters without
+  // rebuilding the layer.
+  const label = useEffectEvent((count: number) => clusterLabel(count));
   const active = selection === null ? null : (selection.numbers[selection.at] ?? null);
   const { spread: spreadGroup } = spiderfy;
 
@@ -253,7 +256,7 @@ export function useListingLayer(
     }
     const created = createListingLayer(instance, {
       select: (...args) => select(...args),
-      clusterLabel,
+      clusterLabel: (count) => label(count),
       spread: (group) => spread(group),
       collapse: () => collapse(),
     });
@@ -262,9 +265,9 @@ export function useListingLayer(
       layer.current = null;
       created.destroy();
     };
-  }, [mapRef, generation, clusterLabel]);
+  }, [mapRef, generation]);
 
   useEffect(() => {
     layer.current?.update({ groups, spread: spreadGroup, active });
-  }, [generation, groups, spreadGroup, active, clusterLabel]);
+  }, [generation, groups, spreadGroup, active]);
 }
