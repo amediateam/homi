@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | IN PROGRESS (branch `feat/wp-62-launch-filter`; decisions P1–P19 of 2026-12-15) |
+| Status | WAITING: built and gated (P1–P19, F1–F4; "As built"); the production track deploys and runs the checklist inside Telegram; WP-61 builds the links |
 | Depends on | WP-25, WP-36 |
 | Size | about 1 100 changed lines, S–M — the grammar with its tests in `@homi/search` (about 350), the launch target, the pending rule, the mark, the redirect and the city gate with their tests (about 600), one end-to-end spec |
 | Behaviour reference | `03b` LND-065, BR-LND-026, URL-064 (the showcase search that legacy sends to its SEO pages); `05` TMA-010 … TMA-012 (launch parameters); `09` DEV-067; WP-21 (`lib/deeplinks`), WP-22 (the search state in the address), WP-23 and WP-36 (the gates and the launch redirect) |
@@ -386,3 +386,24 @@ Paths in this table are relative to the repository root. Coverage lists the test
 | F4 | `frontend/app/tests/gates/GateRedirector.test.tsx:249` exercises the real `launchPending` and `hasLaunchCity` beyond the wait duration on the language page, then checks the return to the feed and the still-pending launch after the choice. | By inspection, removing the language guard at `frontend/app/features/gates/GateRedirector.tsx:69` starts the timer before the pick. The clock expires it, so after the pick row 6 requests `/welcome/city` and the test's expected feed replace fails. |
 
 ESLint, type checking, Vitest, Playwright and `make ci-frontend` were not run. The lead runs these checks for the delegated fix round.
+
+### As built (lead, 2026-12-15)
+
+- **Rounds.** A Codex read-only check of the spec against the code led to decisions P1–P19 (`addf3156`). Codex built
+  them (`ed00da3a`). Two Claude reviews (P1–P19 with the regressions, and security) found no High or Medium in the
+  code. A third agent traced every end-to-end failure to the local sign-in limit (KI-71) and tightened the spec
+  (`1c0379e3`). The lead decided F1–F4 and Codex built them (`af13ca85`); the lead matched the e2e mark to F1's digest.
+- **Gate on the branch merged with `main`:**
+  - `make ci-frontend` → exit 0 (app 4644 tests, `@homi/search` 274 plus 1 old todo, `@homi/testing` 104);
+  - backend `php artisan test --compact --parallel` → 10 341 tests, 0 failed (163 skipped); Pint and PHPStan clean;
+  - `scripts/dev/e2e-local.sh app/e2e/launch-filter.spec.ts app/e2e/launch.spec.ts app/e2e/gates.spec.ts` (an API
+    of its own, as CI) → 36 passed. Against `api.homi.loc` the same specs fail on `main` too, by the sign-in limit.
+- **Mutations:** 32 of 32 caught on the final code — 11 in the grammar (length, characters, total length, `-web`
+  reached, truncation, rooms bound, unknown district, city mismatch, rooms 4+, owners, price), 18 in the app (landing
+  rule, mark, `launchCity`, the pre-consume bound, the timeout, F1's digest, precedence, entry and source, replace, the
+  reference wait, F3's cleaning, the gate row, F4's language guard, `app_launch.source`) and 3 in the backend
+  allow-list.
+- **Left for the production track:** the regular deploy of the Mini App and the backend (P14); then the acceptance
+  checklist inside Telegram, including Telegram's own Close on the filtered feed (P15). WP-61 builds the links.
+- **Open to the development track:** KI-71 (the local sign-in limit makes `make e2e` against `api.homi.loc` fail);
+  use `scripts/dev/e2e-local.sh`.
