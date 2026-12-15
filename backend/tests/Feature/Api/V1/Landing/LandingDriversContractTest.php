@@ -29,7 +29,7 @@ it('validates the stub and legacy answers against the same landing schema', func
         $body = (string) $response->getContent();
 
         expect($schema->errors("GET {$operation}", 200, $body))->toBe([])
-            ->and($body)->not->toContain('LegacyLandingFixtureBot', '"since"', '"dots"', '"phone"', '"author"', '"text"');
+            ->and($body)->not->toContain('LegacyLandingFixtureBot')->not->toContain('"since"')->not->toContain('"dots"')->not->toContain('"phone"')->not->toContain('"author"')->not->toContain('"text"');
     }
 })->with([
     ['/landing/live', '/landing/live', 'source.landing.live'],

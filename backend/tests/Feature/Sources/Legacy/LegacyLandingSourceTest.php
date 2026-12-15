@@ -191,8 +191,8 @@ it('filters both withdrawn states on each live and pins answer using one batched
         $live = $this->landing->live($this->context);
         $pins = $this->landing->pins('rent', $this->context);
 
-        expect(array_column($live->latest, 'number'))->not->toContain(920001, 920002)
-            ->and(array_column($pins->pins, 'number'))->not->toContain(920001, 920002)
+        expect(array_column($live->latest, 'number'))->not->toContain(920001)->not->toContain(920002)
+            ->and(array_column($pins->pins, 'number'))->not->toContain(920001)->not->toContain(920002)
             ->and($live->latest[0]->number)->toBe(920003)
             ->and($pins->pins[0]->number)->toBe(920003);
 
@@ -280,7 +280,7 @@ it('logs one count per text drop reason per fetch and keeps the projection on re
     $first = $this->landing->live($this->context);
     $body = Cache::get('legacy:landing:live')['body'];
     expect(array_column($first->latest, 'number'))->toBe([920004, 920005, 920006])
-        ->and($body)->not->toContain('fixture_agent', 'fixture@example.test', '@'.str_repeat('ў', 64));
+        ->and($body)->not->toContain('fixture_agent')->not->toContain('fixture@example.test')->not->toContain('@'.str_repeat('ў', 64));
 
     $this->landing->live($this->context);
     $this->travel(10)->seconds();
@@ -325,8 +325,8 @@ it('filters aliases of a gone or taken-down survivor in one query per answer', f
     try {
         $live = $this->landing->live($this->context);
         $pins = $this->landing->pins('rent', $this->context);
-        expect(array_column($live->latest, 'number'))->not->toContain(920001, 920002)
-            ->and(array_column($pins->pins, 'number'))->not->toContain(920001, 920002)
+        expect(array_column($live->latest, 'number'))->not->toContain(920001)->not->toContain(920002)
+            ->and(array_column($pins->pins, 'number'))->not->toContain(920001)->not->toContain(920002)
             ->and($live->latest[0]->number)->toBe(920003)
             ->and($pins->pins[0]->number)->toBe(920003);
         $withdrawalQueries = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'listing_refs') || str_contains($query['query'], 'listing_marks'));
@@ -384,7 +384,7 @@ it('ignores a warm raw cache entry and uses an unconditional fetch', function (i
     if ($upstreamStatus === 200) {
         $response->assertOk()->assertJsonPath('data.day', 154);
         expect($current['projected'])->toBeTrue()
-            ->and($current['body'])->not->toContain('LegacyLandingFixtureBot', '"since"');
+            ->and($current['body'])->not->toContain('LegacyLandingFixtureBot')->not->toContain('"since"');
         Http::assertSentCount(1);
     } else {
         $response->assertServiceUnavailable();

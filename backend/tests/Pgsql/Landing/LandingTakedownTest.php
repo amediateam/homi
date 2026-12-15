@@ -26,6 +26,6 @@ it('filters direct and survivor takedowns from both landing answers on PostgreSQ
     ListingRef::factory()->create(['listing_number' => 920004, 'merged_into' => $gone->listing_number]);
     ListingRef::factory()->create(['listing_number' => 920005, 'merged_into' => $visible->listing_number]);
 
-    expect($liveNumbers())->not->toContain(920001, 920002, 920003, 920004)->toContain(920005)
-        ->and($pinNumbers())->not->toContain(920001, 920002, 920003, 920004)->toContain(920005);
+    expect($liveNumbers())->not->toContain(920001)->not->toContain(920002)->not->toContain(920003)->not->toContain(920004)->toContain(920005)
+        ->and($pinNumbers())->not->toContain(920001)->not->toContain(920002)->not->toContain(920003)->not->toContain(920004)->toContain(920005);
 });
