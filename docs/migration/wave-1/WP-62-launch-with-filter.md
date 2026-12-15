@@ -375,3 +375,14 @@ Paths in this table are relative to the repository root. Coverage lists the test
 - Verify the new Playwright spec in both Mini App session modes with the radars-on stub setup. The real Telegram checklist still covers native Close and relaunching from a showcase link.
 - The ordinary city gate needs more than one reference city. An unknown launch city leaves that rule in force, and a failed reference read gives the existing gate an empty city list.
 - The timer starts when the filter first holds the city gate, after any language choice. If storage refuses a mark, the open document keeps its filter bypass in memory. Persistence across reloads depends on session storage.
+
+### Fix round (Codex, 2026-12-15)
+
+| Decision | Implementation | Coverage |
+| --- | --- | --- |
+| F1 | `frontend/app/lib/deeplinks/launch.ts:83` always takes the digest of the full filter parameter for the mark. The same mark is used in memory and in session storage. | `frontend/app/tests/deeplinks/launch.test.tsx:407` checks the digest format, reload and a new hash. The case at `frontend/app/tests/deeplinks/launch.test.tsx:432` checks that storage omits the raw filter and that an otherwise equivalent parameter with a different ignored suffix has a different mark. |
+| F2 | `frontend/app/lib/deeplinks/launch.ts:55` and `frontend/app/lib/deeplinks/launch.ts:73` document the hash and the three mark keys. `frontend/app/features/gates/accessReason.ts:43` documents web attribution for filter launches. | The mark cases above and `frontend/app/tests/deeplinks/parse.test.ts:35` cover the documented format and attribution. |
+| F3 | `frontend/app/features/shell/LaunchRedirector.tsx:69` uses `cleanedLaunchAddress` when the filter has no target. A filter target takes precedence and is reached with one replace. | `frontend/app/tests/deeplinks/launch.test.tsx:109` checks the single replace to the filtered feed. The cases at `frontend/app/tests/deeplinks/launch.test.tsx:137` and `frontend/app/tests/deeplinks/launch.test.tsx:149` check cleanup for an unknown city and a timeout before the reference settles. |
+| F4 | `frontend/app/tests/gates/GateRedirector.test.tsx:249` exercises the real `launchPending` and `hasLaunchCity` beyond the wait duration on the language page, then checks the return to the feed and the still-pending launch after the choice. | By inspection, removing the language guard at `frontend/app/features/gates/GateRedirector.tsx:69` starts the timer before the pick. The clock expires it, so after the pick row 6 requests `/welcome/city` and the test's expected feed replace fails. |
+
+ESLint, type checking, Vitest, Playwright and `make ci-frontend` were not run. The lead runs these checks for the delegated fix round.

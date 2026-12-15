@@ -41,10 +41,9 @@ export interface NoAccessView {
 const NO_SOURCE: readonly AccessReason[] = ["blocked", "paused"];
 
 /**
- * The main button: «Перейти в бота» with `?start=s_<source>[--l<number>]` when the launch is a listing link (an `l_…`
- * start parameter: the parser sets `source` for no other), the bot is known (`brand.botUsername`, which
- * `noAccessStartUrl` reads) and the reason is neither `blocked` nor `paused`; otherwise «Вернуться в бот», which
- * closes the app.
+ * The main button is «Перейти в бота» when the parser supplies a source, the bot is known, and the reason allows
+ * attribution. `noAccessStartUrl` builds the link with the listing number for an attributed `l_…` launch, or with
+ * `?start=s_web` for a filter launch with `-web`. In other cases «Вернуться в бот» closes the app.
  */
 export function mainRow(reason: AccessReason, launch: NoAccessInput["launch"], locale: Locale): NoAccessRow {
   const url =

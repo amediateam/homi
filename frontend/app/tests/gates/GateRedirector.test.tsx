@@ -1,5 +1,5 @@
 import { fakeTelegram, syntheticInitData, type FakeTelegram } from "@homi/testing";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Me = { locale: string; locale_chosen: boolean; city_chosen: boolean };
@@ -32,14 +32,18 @@ vi.mock("next-intl", () => ({ useLocale: () => state.locale }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname, useRouter: () => state.router }));
 vi.mock("@/lib/reference/useReference", () => ({ useReference: () => ({ cities: state.cities, loaded: state.loaded, settled: state.settled }) }));
-vi.mock("@/lib/deeplinks/launch", () => ({
+const mockLaunch = vi.hoisted(() => () => ({
   launchPending: ({ settled }: { settled: boolean }) => state.launchPending || (state.filter && !settled),
   hasLaunchCity: (pending: boolean) => state.filter && (pending || state.filterLanded),
   setLaunchGate: state.setLaunchGate,
   releaseLaunchGate: state.releaseLaunchGate,
   useLaunchGate: () => state.pendingVersion,
 }));
-vi.mock("@/lib/navigation/history", () => ({ resetDepth: state.resetDepth }));
+vi.mock("@/lib/deeplinks/launch", mockLaunch);
+vi.mock("@/lib/navigation/history", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/navigation/history")>()),
+  resetDepth: state.resetDepth,
+}));
 vi.mock("@/features/gates/useBootRetry", () => ({ useBootRetry: () => undefined }));
 
 import { GateRedirector } from "@/features/gates/GateRedirector";
@@ -240,5 +244,57 @@ describe("GateRedirector (WP-23 'Gates', D-S-6, D-S-7)", () => {
 
     at(view, { launchPending: false, pendingVersion: 1 });
     expect(state.router.replace.mock.calls).toEqual([["/welcome/city", { locale: "en" }]]);
+  });
+
+  it("starts the filter's pending wait only after the language is picked", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.doUnmock("@/lib/deeplinks/launch");
+    try {
+      fake = fakeTelegram({ initData: syntheticInitData({}, { startParam: "f_rent-ctashkent" }) });
+      window.history.replaceState(null, "", "/en");
+      Object.assign(state, {
+        status: "ready",
+        me: { ...FIRST_LAUNCH, city_chosen: false },
+        locale: "en",
+        cities: [],
+        loaded: false,
+        settled: false,
+      });
+
+      const launch = await import("@/lib/deeplinks/launch");
+      const { GateRedirector: RealGateRedirector } = await import("@/features/gates/GateRedirector");
+      const { gateState: realGateState } = await import("@/features/gates/gateState");
+      const view = render(<RealGateRedirector />);
+      expect(state.router.replace.mock.calls).toEqual([["/welcome/language", { locale: "en" }]]);
+
+      window.history.replaceState(null, "", "/en/welcome/language");
+      state.pathname = "/welcome/language";
+      view.rerender(<RealGateRedirector />);
+      act(() => {
+        vi.advanceTimersByTime(launch.LAUNCH_PENDING_MS + 1);
+      });
+
+      realGateState.localePicked = true;
+      Object.assign(state, {
+        me: { ...CHOSEN, city_chosen: false },
+        cities: [{ code: "tashkent" }, { code: "samarkand" }],
+        loaded: true,
+        settled: true,
+      });
+      view.rerender(<RealGateRedirector />);
+
+      expect(state.router.replace.mock.calls).toEqual([
+        ["/welcome/language", { locale: "en" }],
+        ["/", { locale: "en" }],
+      ]);
+      expect(launch.launchPending()).toBe(true);
+    } finally {
+      cleanup();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      vi.doMock("@/lib/deeplinks/launch", mockLaunch);
+      window.history.replaceState(null, "", "/");
+    }
   });
 });

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { normaliseAddress } from "@/lib/navigation/history";
 import { routes } from "@/lib/navigation/routes";
 import type { ReferenceView } from "@/lib/reference/useReference";
-import { looksSecret, storageGet, storageSet } from "@/lib/storage";
+import { storageGet, storageSet } from "@/lib/storage";
 import { tg } from "@/lib/telegram";
 
 import { type Launch, type MapOverride, parseLaunch } from "./parse";
@@ -53,8 +53,7 @@ export function useLaunchGate(): number {
 }
 
 /**
- * cyrb53 (a public-domain 53-bit string hash): synchronous and not reversible, so the launch mark keeps no launch data
- * in the clear. Not a security boundary: the mark only tells one launch from another.
+ * cyrb53, a public-domain, noncryptographic 53-bit string hash used to distinguish launch hashes and filter parameters.
  */
 function digest(text: string): string {
   let h1 = 0xdeadbeef;
@@ -73,7 +72,7 @@ function digest(text: string): string {
 
 /**
  * The mark of this launch's target: the digest of the launch data's `hash` (empty when absent), followed by the
- * listing number, the owner address (WP-81), or the original `f_…` parameter (WP-62).
+ * listing number, the owner address (WP-81), or `f_:` and the digest of the full filter parameter (WP-62).
  */
 function launchMark(key: number | string): string {
   return `${digest(new URLSearchParams(tg.initData()).get("hash") ?? "")}:${key}`;
@@ -82,8 +81,7 @@ function launchMark(key: number | string): string {
 let shownFilterMark: string | null = null;
 
 function filterMark(param: string): string {
-  // The decoder can keep the valid prefix of a parameter whose unused suffix triggers the storage guard.
-  return launchMark(looksSecret(param) ? `f_:${digest(param)}` : param);
+  return launchMark(`f_:${digest(param)}`);
 }
 
 function filterOpened(param: string): boolean {

@@ -68,11 +68,11 @@ export function LaunchRedirector(): null {
     const { filter } = launch;
     if (filter !== null) {
       const pending = launchPending({ loaded, settled, cities });
-      if (!settled) {
+      if (pending && !settled) {
         return;
       }
       const city = pending && loaded ? (cities.find(({ code }) => code === filter.city) ?? null) : null;
-      const href = launchTarget(launch, city);
+      const href = launchTarget(launch, city) ?? cleanedLaunchAddress(new URL(window.location.href));
       if (consumeLaunch({ city }) && href !== null) {
         nav.replace(href);
       }

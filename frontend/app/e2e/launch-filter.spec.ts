@@ -2,6 +2,8 @@ import { expect, launchApp, setScenario, stubMedia, test } from "@homi/testing/p
 import type { Page } from "@playwright/test";
 
 const START_PARAM = "f_rent-ctashkent-dyunusobod-r2-m700-o-web";
+/** A filter launch's mark (F1): the digests of the launch hash and of the parameter, never the parameter itself. */
+const FILTER_MARK = /^[0-9a-z]+:f_:[0-9a-z]+$/;
 const SEARCH = { city: "tashkent", owner: "owners", districts: "yunusobod", rooms_min: "2", rooms_max: "2", price_max: "700" };
 
 interface FakeWindow {
@@ -93,7 +95,7 @@ test.describe("filtered launch (WP-62)", { annotation: [{ type: "screen", descri
     await expect.poll(() => page.evaluate(() => (window as unknown as FakeWindow).__homiFakeTelegram.webApp.BackButton.isVisible)).toBe(false);
     expect((await app.calls()).some((call) => call.member === "BackButton.show")).toBe(false);
     expect(await page.evaluate(() => window.history.length - (window as unknown as FakeWindow).launchHistoryLength)).toBe(0);
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("homi-launch-done"))).toMatch(/:f_rent-ctashkent-/);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("homi-launch-done"))).toMatch(FILTER_MARK);
 
     await chip(page, "filters").click();
     const filters = route(page, "filters");
@@ -147,7 +149,7 @@ test.describe("filtered launch (WP-62)", { annotation: [{ type: "screen", descri
     // Seeded with the old mark, so the poll waits for this launch's own mark before the format is checked.
     const linkedMark = () => linked.evaluate(() => sessionStorage.getItem("homi-launch-done"));
     await expect.poll(linkedMark).not.toBe(mark);
-    expect(await linkedMark()).toMatch(/:f_rent-ctashkent-/);
+    expect(await linkedMark()).toMatch(FILTER_MARK);
     await linked.close();
   });
 

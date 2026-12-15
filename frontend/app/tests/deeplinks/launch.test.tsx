@@ -134,18 +134,32 @@ describe("LaunchRedirector (TMA-010 … TMA-012)", () => {
     expect(state.push).not.toHaveBeenCalled();
   });
 
-  it("does not redirect when a known city arrives after the reference wait timed out", async () => {
+  it("removes the news launch parameter without opening a target when the filter city is unknown", async () => {
+    state.status = "ready";
+    const { rerender } = await mount("/ru?news=pets&owner=owners", "f_rent-cunknown");
+    const { feedReference } = await import("../helpers/reference");
+    act(() => feedReference({ cities: [TASHKENT] }));
+    rerender();
+
+    expect(window.location.pathname + window.location.search).toBe("/ru?owner=owners");
+    expect(state.replace.mock.calls).toEqual([["/?owner=owners"]]);
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("cleans the address at the reference timeout and ignores a late city", async () => {
     vi.useFakeTimers();
     state.status = "ready";
-    const { launch } = await mount("/ru", FILTER_PARAM);
+    const { launch } = await mount("/ru?news=pets", FILTER_PARAM);
     const { feedReference } = await import("../helpers/reference");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(launch.LAUNCH_PENDING_MS);
     });
     expect(launch.launchPending()).toBe(false);
+    expect(window.location.search).toBe("");
     act(() => feedReference({ cities: [TASHKENT] }));
 
-    expect(state.replace).not.toHaveBeenCalled();
+    expect(state.replace.mock.calls).toEqual([["/"]]);
+    expect(state.push).not.toHaveBeenCalled();
     expect(launch.hasLaunchCity(false)).toBe(false);
   });
 });
@@ -390,7 +404,7 @@ describe("the launch mark (WP-36, BR-APP-106, TMA-010)", () => {
 
   const initData = syntheticInitData({}, { startParam: "l_42-web" });
 
-  it("marks the exact filter parameter on landing and reopens it only with a new hash", async () => {
+  it("marks the filter parameter by its digest on landing and reopens it with a new hash", async () => {
     const data = syntheticInitData({}, { startParam: FILTER_PARAM });
     const { launch, storage } = await reloadIn("/ru", data);
     const { parseLaunch } = await import("@/lib/deeplinks/parse");
@@ -401,7 +415,7 @@ describe("the launch mark (WP-36, BR-APP-106, TMA-010)", () => {
 
     window.history.replaceState(null, "", `/ru${FILTER_HREF.slice(1)}`);
     expect(launch.launchPending()).toBe(false);
-    expect(storage.storageGet("homi-launch-done")).toMatch(new RegExp(`^[0-9a-z]+:${FILTER_PARAM}$`));
+    expect(storage.storageGet("homi-launch-done")).toMatch(/^[0-9a-z]+:f_:[0-9a-z]+$/);
     expect(launch.launchTarget(parsed, TASHKENT)).toBeNull();
 
     const same = await reloadIn("/ru?city=tashkent&price_max=900", data);
@@ -415,15 +429,22 @@ describe("the launch mark (WP-36, BR-APP-106, TMA-010)", () => {
     expect(next.launch.hasLaunchCity(false)).toBe(false);
   });
 
-  it("can mark a valid filter when its ignored suffix trips the storage guard", async () => {
-    const data = syntheticInitData({}, { startParam: "f_rent-ctashkent-tgWebAppData" });
-    const { launch, storage } = await reloadIn("/ru", data);
+  it("stores a launch mark without the raw f_ parameter or its ignored suffix", async () => {
+    const data = syntheticInitData({}, { startParam: "f_rent-ctashkent-ignored" });
+    const { launch } = await reloadIn("/ru", data);
     launch.consumeLaunch({ city: TASHKENT });
     window.history.replaceState(null, "", "/ru?city=tashkent");
     expect(launch.launchPending()).toBe(false);
-    expect(storage.storageGet("homi-launch-done")).toMatch(/^[0-9a-z]+:f_:[0-9a-z]+$/);
+
+    const mark = window.sessionStorage.getItem("homi-launch-done");
+    expect(mark).not.toBeNull();
+    expect(mark).not.toContain("f_rent-ctashkent");
+    expect(mark).not.toContain("ignored");
     const same = await reloadIn("/ru", data);
     expect(same.launch.hasLaunchCity(false)).toBe(true);
+
+    const other = await reloadIn("/ru", syntheticInitData({}, { startParam: "f_rent-ctashkent-other" }));
+    expect(other.launch.hasLaunchCity(false)).toBe(false);
   });
 
   it("is written once the address has shown the listing, not before; it holds a digest and the number, never the hash", async () => {
