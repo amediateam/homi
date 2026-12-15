@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | IN PROGRESS: built by Codex (L1–L20); fix round F1–F15 after the Claude reviews (2026-12-14) |
+| Status | WAITING: built and gated (L1–L20, F1–F15; "As built (lead, 2026-12-15)"); the production track sets the env keys, the `/ls/` proxy and switches staging, then the defaults PR of step 12 |
 | Depends on | WP-41 |
 | Size | about 1 300 changed lines, S–M; a third of it is fixtures |
 | Behaviour reference | `08` (RES-010, RES-011, RES-012, RES-013); `03b` §1.5, LND-032, §3.1 (BR-LND-007 … BR-LND-012, BR-LND-014 … BR-LND-016), §4.1 (LB-LND-004, LB-LND-005, LB-LND-012); `25` §4.2 … §4.5, §7; the contract fixed by WP-13; data shapes and rules of KV-BE-154, KV-BE-155, KV-BE-156 (not their "builder from own database" design, which is Wave 2); the public-read rules of KV-BE-159 |
@@ -890,3 +890,81 @@ F12 documentation assertions passed.
 - `make ci-backend` — not run. The OpenAPI gate writes the generated contract and uses git.
 - `vendor/bin/pint --dirty --format agent` — not run because dirty-file selection uses git. Explicit-file Pint ran after the edits.
 - PostgreSQL, Redis, live origin and deployed photo proxy checks — not run. They require services or access outside this sandbox.
+
+### As built (lead, 2026-12-15)
+
+**How the package was made**
+
+1. A Codex read-only check compared this specification with the code (2026-12-14).
+2. The lead wrote decisions L1–L20 (`04948f1a`).
+3. Codex built the package (`b66e2431`).
+4. The lead regenerated the contract: `composer openapi:export` and `pnpm types:generate` (`03c77639`).
+5. Two Claude reviews followed, one of the specification and one of security. Neither found anything High: the
+   specification review had 2 Medium and 9 Low, the security review 3 Medium, 3 Low and 3 Info. They became fix
+   round F1–F15 (`f15a62f6`).
+6. Codex made the fix round (`59a1f36e`).
+
+**Checks the lead ran on the final code `59a1f36e`**
+
+- `php artisan test --compact --parallel`: 10 318 tests, 10 156 passed, 162 skipped, 0 failed.
+- `make test-pgsql`: 130/130.
+- The landing source, refresh and HTTP tests on PostgreSQL (`DB_CONNECTION=pgsql DB_DATABASE=homi_test`): 60/60.
+  This covers the takedown query with its alias joins and union.
+- Static checks:
+  - `vendor/bin/phpstan analyse`: 0 errors;
+  - `vendor/bin/pint --test`: passed;
+  - `npm run check`: passed;
+  - `composer openapi:check`: exit 0;
+  - `make ci-frontend`: exit 0 (on `03c77639`; the fix round changed no contract).
+- **Lead mutations: 39 of 40 caught.** The suites run were `tests/Feature/Api/V1/Landing`,
+  `tests/Feature/Sources/Legacy`, `tests/Unit/Sources/Legacy`, `tests/Unit/Parsing`, `tests/Feature/Contract` and
+  `SourceCommandsTest`, 1 320 tests per mutation. The mutations covered:
+  - the weak ETag;
+  - `If-Modified-Since` never giving `304`;
+  - the ETag over the data;
+  - `no-store` on `503`;
+  - takedowns by mark, by `gone_at` and through an alias's survivor (both kinds);
+  - six items after the takedown filter;
+  - freshness, cooldown, the forced refresh and the hourly warning;
+  - the contract-error log context;
+  - the stored projection and `generated_at` from `Last-Modified`;
+  - reference district names;
+  - the body caps, with and without `Content-Length`;
+  - the configured-origin rule;
+  - the absence of the auth header;
+  - the pin, latest and showcase caps and the showcase merge;
+  - the pin range, the photo pattern and the tone allowlist;
+  - both length caps, both contact checks, control characters, the phone-only regression of `containsContact()`
+    and the missing bot username;
+  - the breaker prefix and its log context;
+  - the https boot guard.
+
+  The one survivor removes the 24-hour limit in `lastGood()`. It is equivalent: the cache entry's own lifetime is
+  the same 24 hours. With that lifetime also removed, the stale-copy test fails.
+
+**Departures from the text above**
+
+- The stored entry is a projection, not the raw file (F3, which supersedes L8).
+- Codex rewrote the F12 nginx example:
+  - a named capture;
+  - `location /ls/`, because `^~` would stop nginx from checking the regex location;
+  - `add_header Content-Type image/webp`, because `default_type` does not apply to proxied answers;
+  - `error_page` listing every code from 300 to 599;
+  - a `resolver` for the variable `proxy_pass`.
+
+  Neither the lead nor CI ran `nginx -t` on it. The production track checks it on the media host.
+- Entries cached in the raw format by the build are upgraded to a projection on first read (`upgrade()`), or dropped
+  when they cannot be projected.
+
+**Left for others**
+
+- **Production track**, on staging, then production:
+  - set `LEGACY_LANDING_URL` and `LEGACY_LANDING_MEDIA_PUBLIC_URL` (#236);
+  - add the `/ls/` photo proxy from "Photos";
+  - deploy, then make sure `landing:refresh` runs on the scheduler;
+  - switch with `php artisan sources:set source.landing.live legacy` and `source.landing.pins legacy` (with `--by`
+    and `--reason`);
+  - verify the answers.
+
+  The defaults PR of step 12 follows that verification.
+- **WP-61:** F15 (neutral wording, and a way to hide the owner and price labels).
