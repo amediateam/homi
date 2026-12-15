@@ -41,6 +41,19 @@ the same way, in four steps:
 - A Claude security re-review produced R1–R7, and Codex built R1–R6. A follow-up check found them closed.
 - The lead re-ran all 27 mutations on the final code. #233 was merged after green CI with the developer's go.
 
+On 2026-12-15 (developer: «начинай WP-60, действуй как оркестратор и передай Codex») WP-60 was built the same way,
+in five steps:
+- Codex compared the specification with the code, and the lead decided L1–L20.
+- Codex built the package.
+- Two Claude reviews found nothing High. The lead decided F1–F15, and Codex built them.
+- A security re-review found nothing High or Medium. The lead decided G1–G9, and Codex built them.
+- The lead gated each round:
+  - Codex's nginx example failed `nginx -t`, and the lead fixed it;
+  - Pest's `not->toContain(a, b)` passes when only one value is absent, so nine such assertions were split;
+  - the lead ran 61 mutations on the final code. 60 were caught and 1 is equivalent, 4 of them on PostgreSQL.
+
+It was merged as #237 after green CI on the developer's go. The env keys were merged first, as #236.
+
 Tooling note: the worktree's `backend/.env` symlink is removed for a Codex `--write` run and restored for the gate.
 
 Still not applied (waiting for the developer's go; now tracked as `HANDOFF.md` T9–T11): §3 / D5 plugins (user-level), the rest of D6 (`GEMINI.md`, Grok, `boost:install --mcp`, hook adapters for Codex, smoke tests), D8 remaining `coreyhaines31/marketingskills`, `.ai/rules` + `boost:index-rules`, `.ai/tasks`, §7 steps 5–8.

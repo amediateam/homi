@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14 (WP-59 part B merged as #233 `b6c2b7b`; WP-59 WAITING) — before: 2026-12-14 (WP-58 parts A #229 and B #231 merged; WP-59 part A #232 merged; part B WIP draft #233)
+updated: 2026-12-15 (WP-60 merged as #237 `d1a061a`, env keys #236; WP-60 WAITING) — before: 2026-12-14 (WP-59 part B merged as #233 `b6c2b7b`; WP-59 WAITING)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -372,6 +372,24 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     host.
   - The env keys (#230): `TELEGRAM_SUPPORT_BOT_TOKEN|WEBHOOK_URL|WEBHOOK_SECRET|WEBHOOK_SECRET_PREVIOUS|`
     `WEBHOOK_SECRET_ROTATED_AT|OPERATOR_IDS`, all blank.
+- **WP-60 (#237 `d1a061a`, env keys #236 `de54346`, 2026-12-15; no migration; contract: a pin's `floors_total`
+  nullable, landing headers, `304`, `503`; both landing features still `stub`, WAITING):**
+  - `LegacyLandingFiles` fetches legacy's public `data/live.json` and `data/pins-{rent,sale}.json` without the service
+    key:
+    - its own breaker (`legacy:landing:breaker`; `LegacyBreaker` takes a prefix);
+    - conditional requests, one retry, one deadline;
+    - a 2 MiB cap on the stream, the sink, `on_headers` and `progress`;
+    - no redirects.
+  - `LegacyLandingSource` caches a projection per file (`legacy:landing:*`), never the raw body.
+    - An item is dropped before it is stored when it is invalid, contains contact data (`PiiMasker::containsContact()`,
+      which fails closed), is too long or carries control characters.
+    - Withdrawn listings are dropped on every answer by one query: an own mark, an own `gone_at`, or the same on an
+      alias's survivor.
+    - `landing:refresh` runs every ten minutes.
+  - Controllers: a weak ETag over the final data, `304` only on `If-None-Match`, `no-store` on `503`.
+  - An https boot guard on `LEGACY_LANDING_URL` runs outside `local` and `testing`.
+  - The photo proxy `/ls/` is documented for the production track in the specification ("Photos").
+  - Open for the product owner: a withdrawn listing's photo address keeps answering while legacy keeps the file (L18).
 - **WP-59 part B (#233 `b6c2b7b`, 2026-12-14; one additive migration, no API change; support disabled until
   configured, WAITING):**
   - The support bot itself. `SupportUpdateProcessor` dispatches to `SupportUserFlow` (threads, the receipt, the
