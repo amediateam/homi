@@ -45,19 +45,13 @@ Written for whoever continues the **development track**. The production track's 
 2. **Product owner and legal, before the switch-ons:**
    - WP-60 (L18): a withdrawn listing's photo keeps answering at `/ls/<id>.webp` while legacy keeps the file. Accept, or use a deny list or signed addresses;
    - WP-59 R7, S14 and the bot texts (unchanged).
-3. **Developer:**
-   - the local `backend/composer.lock`;
-   - remove the two `.env` backups;
-   - drop the empty local database `homi_nonexistent_test`, which a test run created by mistake: `dropdb homi_nonexistent_test`.
+3. **Developer:** the local `backend/composer.lock`; remove the two `.env` backups; drop the empty local database `homi_nonexistent_test` that a test run created by mistake (`dropdb homi_nonexistent_test`).
 
 ## Gotchas learned this session
 - **Pest:** `expect($x)->not->toContain(a, b)` passes when only one of them is absent. Assert one value per `not->toContain()`.
 - **A missing database name proves nothing:** `migrate` (through `RefreshDatabase`) creates it on PostgreSQL. To prove a run used PostgreSQL, print `current_database()` from a probe test.
 - **Run Codex's nginx with `nginx -t`** (scratch prefix and config). `error_page` rejects `499`, and a `^~` prefix location hides a regex location.
-- Unchanged:
-  - remove the worktree's `backend/.env` symlink before a Codex `--write` run;
-  - run mutation batches from scripts (the session scratchpad `mut60.py`);
-  - re-run every mutation on the final code.
+- Unchanged: remove the worktree's `backend/.env` symlink before a Codex `--write` run; run mutation batches from scripts (scratchpad `mut60.py`); re-run every mutation on the final code.
 
 ## Active subagent work at handoff
 - None.
