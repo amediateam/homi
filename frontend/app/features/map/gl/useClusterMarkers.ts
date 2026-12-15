@@ -104,7 +104,7 @@ function labelBox(elements: readonly HTMLElement[]): { width: number; height: nu
   return width > 0 && height > 0 ? { width, height } : SPREAD_LABEL_BOX;
 }
 
-function createMarkerLayer({ map, maplibre }: MapInstance, select: Select): MarkerLayer {
+function createMarkerLayer({ map, maplibre }: MapInstance, select: Select, clusterLabel: MapViewProps["clusterLabel"]): MarkerLayer {
   const entries = new Map<string, Entry>();
   const spreadEntries: Entry[] = [];
   const taps = new WeakMap<HTMLElement, () => void>();
@@ -147,7 +147,12 @@ function createMarkerLayer({ map, maplibre }: MapInstance, select: Select): Mark
           signature: String(size),
           lngLat,
           numbers: [],
-          build: () => clusterElement(size),
+          build: () => {
+            const element = clusterElement(size);
+            element.setAttribute("role", "button");
+            element.setAttribute("aria-label", clusterLabel(size));
+            return element;
+          },
           tap: () => tapCluster(index, id, lngLat),
         });
         continue;
@@ -311,6 +316,7 @@ export type ClusterMarkersInput = {
   spread: MapGroup | null;
   selection: Selection;
   onSelect: MapViewProps["onSelect"];
+  clusterLabel: MapViewProps["clusterLabel"];
 };
 
 /**
@@ -320,9 +326,15 @@ export type ClusterMarkersInput = {
  * plays a light haptic and eases (500 ms) to its leaves' box with `CLUSTER_PADDING`, at least to its expansion zoom,
  * and at maximum zoom selects its listings cheapest first. A spread stack stays open while the map zooms.
  */
-export function useClusterMarkers({ mapRef, generation }: MapHandle, { index, spread, selection, onSelect }: ClusterMarkersInput): void {
+export function useClusterMarkers(
+  { mapRef, generation }: MapHandle,
+  { index, spread, selection, onSelect, clusterLabel }: ClusterMarkersInput,
+): void {
   const layer = useRef<MarkerLayer | null>(null);
   const select = useEffectEvent((...args: Parameters<Select>) => onSelect(...args));
+  // Through an effect event, so a new translator (a refreshed message provider) labels new clusters without
+  // rebuilding the layer.
+  const label = useEffectEvent((count: number) => clusterLabel(count));
   const active = selection === null ? null : (selection.numbers[selection.at] ?? null);
 
   useEffect(() => {
@@ -330,7 +342,7 @@ export function useClusterMarkers({ mapRef, generation }: MapHandle, { index, sp
     if (instance === null) {
       return;
     }
-    const created = createMarkerLayer(instance, (...args) => select(...args));
+    const created = createMarkerLayer(instance, (...args) => select(...args), (count) => label(count));
     layer.current = created;
     return () => {
       layer.current = null;

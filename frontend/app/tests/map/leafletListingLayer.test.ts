@@ -12,8 +12,11 @@ import {
 import { LEAFLET_MAX_ZOOM } from "@/features/map/leaflet/useLeafletMap";
 import type { MapGroup, MapPoint } from "@/features/map/types";
 
+import { stubLeafletBrowserApis } from "./leafletBrowser";
+
 const state = vi.hoisted(() => ({ impact: vi.fn() }));
 vi.mock("@/lib/telegram", () => ({ tg: { haptic: { impact: () => state.impact() } } }));
+stubLeafletBrowserApis();
 
 function point(number: number, lat: number, lon: number, label = `$${number}`): MapPoint {
   return { number, origin: "legacy", lat, lon, label, tone: null, priced: true, usd: number };
@@ -27,7 +30,11 @@ let library: LeafletLibrary;
 let map: LMap;
 let container: HTMLElement;
 let layer: ListingLayer;
-let callbacks: { select: Mock<ListingCallbacks["select"]>; spread: Mock<ListingCallbacks["spread"]>; collapse: Mock<() => void> };
+let callbacks: ListingCallbacks & {
+  select: Mock<ListingCallbacks["select"]>;
+  spread: Mock<ListingCallbacks["spread"]>;
+  collapse: Mock<() => void>;
+};
 let background: Mock<() => void>;
 
 beforeAll(async () => {
@@ -42,7 +49,7 @@ function mount(center: [number, number], zoom: number): void {
   map = library.L.map(container, { center, zoom, maxZoom: LEAFLET_MAX_ZOOM, zoomControl: false, attributionControl: false });
   background = vi.fn();
   map.on("click", () => background());
-  callbacks = { select: vi.fn(), spread: vi.fn(), collapse: vi.fn() };
+  callbacks = { select: vi.fn(), clusterLabel: (count) => `${count} listings`, spread: vi.fn(), collapse: vi.fn() };
   layer = createListingLayer({ map, ...library }, callbacks);
 }
 
@@ -73,7 +80,10 @@ describe("createListingLayer (WP-28 'Listings layer', SCR-011)", () => {
     mount([41.3111, 69.28], 12);
     layer.update({ groups: [group(41.3111, 69.28, [1, 2, 3]), group(41.3112, 69.2801, [4])], spread: null, active: null });
 
-    expect(all('[data-marker="cluster"]').map((cluster) => cluster.textContent)).toEqual(["4"]);
+    const clusters = all('[data-marker="cluster"]');
+    expect(clusters.map((cluster) => cluster.textContent)).toEqual(["4"]);
+    expect(clusters[0]?.parentElement?.getAttribute("aria-label")).toBe("4 listings");
+    expect(clusters[0]?.parentElement?.hasAttribute("tabindex")).toBe(false);
     expect(all('[data-marker="pin"], [data-marker="stack"]')).toHaveLength(0);
   });
 

@@ -30,6 +30,7 @@ export default function MapViewGL({
   cameraKey,
   selection,
   onSelect,
+  clusterLabel,
   onBackground,
   polygon,
   cityView,
@@ -81,7 +82,7 @@ export default function MapViewGL({
   const spread = useMemo(() => spreadGroupOf(groups, selection), [groups, selection]);
   const clustered = useMemo(() => (spread === null ? groups : groups.filter((group) => group !== spread)), [groups, spread]);
   const index = useClusterIndex(clustered);
-  useClusterMarkers(handle, { index, spread, selection, onSelect });
+  useClusterMarkers(handle, { index, spread, selection, onSelect, clusterLabel });
 
   // Sized by its fixed parent: MapLibre's CSS gives the container `position: relative`, so insets would not size it.
   // The spinner is a sibling: MapLibre fills the container, which must exist before the library has loaded.

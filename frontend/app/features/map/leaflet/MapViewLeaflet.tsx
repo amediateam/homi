@@ -1,7 +1,6 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import "leaflet.markercluster/dist/MarkerCluster.css";
 
 import { useCallback, useRef, useState } from "react";
 
@@ -20,8 +19,8 @@ import { useSpiderfy } from "./useSpiderfy";
 
 /**
  * The Leaflet view of the map (WP-28, SCR-011): the fallback engine, loaded by `MapScreen` through `next/dynamic`
- * with `ssr: false` when `pickEngine` says so or GL failed, so neither this chunk nor Leaflet, its plugins and their
- * CSS are in the first load of any page. It implements the view contract of `types.ts` unchanged and never fetches
+ * with `ssr: false` when `pickEngine` says so or GL failed, so this chunk, Leaflet's CSS and the map libraries load
+ * on demand. It implements the view contract of `types.ts` and never fetches
  * or formats a price. Until its first map exists, and unless it failed, the centred spinner covers the library's
  * download. Every layer, listener and the map itself is removed in an effect cleanup, so a removed map leaves nothing
  * behind and StrictMode's second run, like an Activity re-show, ends with one map.
@@ -32,6 +31,7 @@ export default function MapViewLeaflet({
   cameraKey,
   selection,
   onSelect,
+  clusterLabel,
   onBackground,
   polygon,
   cityView,
@@ -63,7 +63,7 @@ export default function MapViewLeaflet({
   useLeafletMask(handle, polygon, scheme);
   useMyLocation(handle, me, scheme);
   const spiderfy = useSpiderfy(handle, groups, selection);
-  useListingLayer(handle, { groups, selection, onSelect, spiderfy });
+  useListingLayer(handle, { groups, selection, onSelect, clusterLabel, spiderfy });
   const lasso = useLassoHost(handle, drawing);
 
   // Sized by its fixed parent, as the GL view: Leaflet gives a static container `position: relative`. The land colour

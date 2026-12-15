@@ -117,7 +117,13 @@ function mount(groups: readonly MapGroup[]) {
     mapRef: { current: { map: map as unknown as GlMap, maplibre: { Marker: FakeMarker } as unknown as MapLibreModule } },
     generation: 1,
   };
-  const input = { index: buildClusterIndex(groups), spread: null, selection: null, onSelect: vi.fn() };
+  const input = {
+    index: buildClusterIndex(groups),
+    spread: null,
+    selection: null,
+    onSelect: vi.fn(),
+    clusterLabel: (count: number) => `${count} listings`,
+  };
   return renderHook(() => useClusterMarkers(handle, input));
 }
 
@@ -179,6 +185,8 @@ describe("useClusterMarkers: the lasso's two-finger moves (WP-28 'Lasso', second
   it("a lasso zoom across a whole zoom waits for the re-sync too, and a plain zoom back re-clusters at once", () => {
     mount(NEAR);
     expect(markers("cluster")).toHaveLength(1);
+    expect(markers("cluster")[0]?.getAttribute("aria-label")).toBe("2 listings");
+    expect(markers("cluster")[0]?.hasAttribute("tabindex")).toBe(false);
     expect(pins()).toEqual([]);
 
     // `zoomTo` fires `zoom` and then `moveend`, both with the lasso's event data.
@@ -196,6 +204,27 @@ describe("useClusterMarkers: the lasso's two-finger moves (WP-28 'Lasso', second
     map.fire("zoom");
     expect(markers("cluster")).toHaveLength(1);
     expect(pins()).toEqual([]);
+  });
+
+  it("keeps its markers when the cluster label function changes identity (a refreshed message provider)", () => {
+    map = new FakeMap();
+    const handle: MapHandle = {
+      mapRef: { current: { map: map as unknown as GlMap, maplibre: { Marker: FakeMarker } as unknown as MapLibreModule } },
+      generation: 1,
+    };
+    const index = buildClusterIndex(NEAR);
+    const onSelect = vi.fn();
+    const { rerender } = renderHook(
+      ({ clusterLabel }: { clusterLabel: (count: number) => string }) =>
+        useClusterMarkers(handle, { index, spread: null, selection: null, onSelect, clusterLabel }),
+      { initialProps: { clusterLabel: (count: number) => `${count} listings` } },
+    );
+    const cluster = markers("cluster")[0];
+    expect(cluster?.getAttribute("aria-label")).toBe("2 listings");
+
+    rerender({ clusterLabel: (count: number) => `${count} объявления` });
+
+    expect(markers("cluster")[0]).toBe(cluster);
   });
 
   it("drops a pending re-sync when the layer is destroyed", () => {
