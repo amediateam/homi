@@ -5,11 +5,18 @@ namespace App\Services\Sources\Legacy;
 use App\Exceptions\Sources\LegacyContractError;
 use App\Exceptions\Sources\SourceUnavailable;
 use Closure;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils as StreamUtils;
+use GuzzleHttp\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Config;
 use LogicException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Throwable;
 
@@ -44,7 +51,12 @@ final class LegacyLandingFiles
 
     public static function refreshSeconds(): int
     {
-        return 2 * (Config::integer('legacy.landing.timeout') + Config::integer('legacy.connect_timeout')) + 5;
+        return self::fetchSeconds() + 5;
+    }
+
+    private static function fetchSeconds(): int
+    {
+        return 2 * (Config::integer('legacy.landing.timeout') + Config::integer('legacy.connect_timeout'));
     }
 
     /**
@@ -134,25 +146,76 @@ final class LegacyLandingFiles
         $origin = rtrim(Config::string('legacy.landing.base_url'), '/');
         $http = Config::boolean('legacy.fake') ? $this->fake->factory() : $this->http;
         $timeout = Config::integer('legacy.landing.timeout');
+        $connectTimeout = Config::integer('legacy.connect_timeout');
         $headers['Accept-Encoding'] = 'identity';
+        $transfer = new class
+        {
+            public ?LegacyContractError $sizeError = null;
+        };
+        $refuseOversize = static function () use ($path, $transfer): never {
+            throw $transfer->sizeError = new LegacyContractError(basename($path), 'body exceeds 2 MiB');
+        };
+
+        $deadline = hrtime(true) + self::fetchSeconds() * 1_000_000_000;
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $deadline = hrtime(true) + $timeout * 1_000_000_000;
+            $started = hrtime(true);
+            $remaining = ($deadline - $started) / 1_000_000_000;
+
+            if ($remaining <= 0) {
+                break;
+            }
+
+            $attemptTimeout = min($timeout, $remaining);
+            $attemptDeadline = min($deadline, $started + $timeout * 1_000_000_000);
 
             try {
                 $response = $http->acceptJson()
                     ->withHeaders($headers)
-                    ->timeout($timeout)
-                    ->connectTimeout(Config::integer('legacy.connect_timeout'))
+                    ->timeout($attemptTimeout)
+                    ->connectTimeout(min($connectTimeout, $remaining))
                     ->withoutRedirecting()
-                    ->withOptions(['stream' => true, 'read_timeout' => $timeout, 'decode_content' => false])
+                    ->setHandler(static function (RequestInterface $request, array $options) use ($refuseOversize): PromiseInterface {
+                        // Give the real handler a bounded sink so its timeout also covers reading the body.
+                        $buffer = StreamUtils::streamFor();
+                        $options['sink'] = FnStream::decorate($buffer, [
+                            'write' => static function (#[\SensitiveParameter] string $chunk) use ($buffer, $refuseOversize): int {
+                                if ($buffer->tell() + strlen($chunk) > self::MAX_BODY_BYTES) {
+                                    $refuseOversize();
+                                }
+
+                                return $buffer->write($chunk);
+                            },
+                        ]);
+
+                        return Utils::chooseHandler()($request, $options);
+                    })
+                    ->withOptions([
+                        'read_timeout' => $attemptTimeout,
+                        'decode_content' => false,
+                        'on_headers' => static function (ResponseInterface $response) use ($refuseOversize): void {
+                            if ((float) $response->getHeaderLine('Content-Length') > self::MAX_BODY_BYTES) {
+                                $refuseOversize();
+                            }
+                        },
+                        'progress' => static function (int $total, int $downloaded) use ($refuseOversize): void {
+                            if ($downloaded > self::MAX_BODY_BYTES) {
+                                $refuseOversize();
+                            }
+                        },
+                    ])
                     ->get($origin.$path);
-            } catch (ConnectionException) {
+            } catch (ConnectionException|RequestException) {
+                // Laravel maps transport failures to HTTP exceptions, sometimes without the original cause.
+                if ($transfer->sizeError !== null) {
+                    throw $transfer->sizeError;
+                }
+
                 continue;
             }
 
             try {
-                $body = self::readBody($response, $path, $deadline);
+                $body = self::readBody($response, $path, $attemptDeadline);
             } catch (RuntimeException $error) {
                 if ($error instanceof LegacyContractError) {
                     throw $error;

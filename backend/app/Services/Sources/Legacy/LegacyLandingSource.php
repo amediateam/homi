@@ -45,7 +45,7 @@ final class LegacyLandingSource implements LandingSource
     public function live(SourceContext $context): LandingLive
     {
         $entry = $this->cached('live');
-        $live = LandingLiveTranslator::translate(self::decode('live', $entry['body']), self::generatedAt($entry), $this->districtNames($context));
+        $live = LandingLiveTranslator::translate(self::decode('live', $entry['body']), self::generatedAt($entry), $this->districtNames($context), projected: true);
         $latest = array_slice($this->withoutWithdrawn($live->latest), 0, 6);
 
         return new LandingLive(
@@ -67,7 +67,7 @@ final class LegacyLandingSource implements LandingSource
     {
         $file = "pins:{$deal}";
         $entry = $this->cached($file);
-        $pins = LandingPinsTranslator::translate(self::decode($file, $entry['body']), $deal, self::generatedAt($entry), $this->districtNames($context));
+        $pins = LandingPinsTranslator::translate(self::decode($file, $entry['body']), $deal, self::generatedAt($entry), $this->districtNames($context), projected: true);
 
         return new LandingPins($pins->generatedAt, $pins->bargainsWeek, $this->withoutWithdrawn($pins->pins), $pins->medians);
     }
@@ -88,10 +88,9 @@ final class LegacyLandingSource implements LandingSource
     {
         $filename = basename(LegacyLandingFiles::PATHS[$file] ?? throw new LogicException('Unknown legacy landing file.'));
         $key = "legacy:landing:{$file}";
-        /** @var LandingFileEntry|null $stored */
-        $stored = $this->cache->get($key);
+        $stored = $this->cachedProjection($key);
 
-        if (! $force && isset($stored['projected']) && $this->isFresh($stored)) {
+        if (! $force && $stored !== null && $this->isFresh($stored)) {
             return $stored;
         }
 
@@ -108,12 +107,7 @@ final class LegacyLandingSource implements LandingSource
         }
 
         try {
-            /** @var LandingFileEntry|null $stored */
-            $stored = $this->cache->get($key);
-
-            if ($stored !== null && ! isset($stored['projected'])) {
-                $stored = $this->upgrade($file, $key, $stored);
-            }
+            $stored = $this->cachedProjection($key);
 
             if (! $force && $stored !== null && $this->isFresh($stored)) {
                 return $stored;
@@ -124,7 +118,7 @@ final class LegacyLandingSource implements LandingSource
             }
 
             try {
-                $entry = $this->files->fetch($file, $stored, fn (#[\SensitiveParameter] string $body): string => self::project($file, $body, logDrops: true));
+                $entry = $this->files->fetch($file, $stored, fn (#[\SensitiveParameter] string $body): string => self::project($file, $body));
             } catch (SourceUnavailable $error) {
                 if ($error instanceof LegacyContractError) {
                     Log::error('landing.legacy_contract_error', $error->context());
@@ -144,48 +138,29 @@ final class LegacyLandingSource implements LandingSource
         }
     }
 
-    private static function project(string $file, #[\SensitiveParameter] string $body, bool $logDrops = false): string
+    private static function project(string $file, #[\SensitiveParameter] string $body): string
     {
         $data = self::decode($file, $body);
 
         if ($file === 'live') {
-            $projection = LandingLiveTranslator::project($data, $logDrops);
+            $projection = LandingLiveTranslator::project($data, logDrops: true);
             foreach ($projection['showcase'] as $deal => $block) {
                 $projection['showcase'][$deal]['districts'] = (object) $block['districts'];
             }
         } else {
-            $projection = LandingPinsTranslator::project($data, substr($file, strlen('pins:')), $logDrops);
+            $projection = LandingPinsTranslator::project($data, substr($file, strlen('pins:')), logDrops: true);
         }
 
         return json_encode($projection, JSON_THROW_ON_ERROR);
     }
 
-    /**
-     * @param  LandingFileEntry  $stored
-     * @return LandingFileEntry|null
-     */
-    private function upgrade(string $file, string $key, array $stored): ?array
+    /** @return LandingFileEntry|null */
+    private function cachedProjection(string $key): ?array
     {
-        $remaining = Config::integer('legacy.landing.stale_seconds') - $this->age($stored);
+        /** @var LandingFileEntry|null $stored */
+        $stored = $this->cache->get($key);
 
-        if ($remaining <= 0) {
-            $this->cache->forget($key);
-
-            return null;
-        }
-
-        try {
-            $stored['body'] = self::project($file, $stored['body']);
-        } catch (LegacyContractError) {
-            $this->cache->forget($key);
-
-            return null;
-        }
-
-        $stored['projected'] = true;
-        $this->cache->put($key, $stored, $remaining);
-
-        return $stored;
+        return ($stored['projected'] ?? false) === true ? $stored : null;
     }
 
     /** @phpstan-impure */

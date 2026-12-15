@@ -3,6 +3,7 @@
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ListingMark;
 use App\Models\ListingRef;
+use App\Services\Parsing\PiiMasker;
 use App\Services\Sources\Legacy\LegacyLandingSource;
 use App\Services\Sources\Legacy\Translators\LandingLiveTranslator;
 use App\Services\Sources\Legacy\Translators\LandingPinsTranslator;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Laravel\Pennant\Feature;
 
 beforeEach(function (): void {
     config([
@@ -250,10 +252,10 @@ it('stores only usable landing fields and leaves translation identical to the ra
     }
 
     foreach (['Мирзо-Улугбек', 'Mirzo Ulugʻbek', 'Mirzo Ulugbek'] as $name) {
-        $translate = fn (array $data): object => $file === 'live'
-            ? LandingLiveTranslator::translate($data, 'fixture-date', ['mirzo_ulugbek' => $name])
-            : LandingPinsTranslator::translate($data, substr($file, 5), 'fixture-date', ['mirzo_ulugbek' => $name]);
-        expect($translate($projection))->toEqual($translate($raw));
+        $translate = fn (array $data, bool $projected = false): object => $file === 'live'
+            ? LandingLiveTranslator::translate($data, 'fixture-date', ['mirzo_ulugbek' => $name], projected: $projected)
+            : LandingPinsTranslator::translate($data, substr($file, 5), 'fixture-date', ['mirzo_ulugbek' => $name], projected: $projected);
+        expect($translate($projection, projected: true))->toEqual($translate($raw));
     }
 })->with([
     ['live', 'live'],
@@ -364,8 +366,9 @@ it('keeps the prior projection when a revalidation returns an oversized body', f
     Http::assertSentCount(2);
 })->with(['declared' => [true], 'unknown length' => [false]]);
 
-it('upgrades a build-era raw entry while keeping its validators on a 304', function (): void {
-    Http::fakeSequence()->push('', 304);
+it('ignores a warm raw cache entry and uses an unconditional fetch', function (int $upstreamStatus): void {
+    Feature::globally()->activate('source.landing.live', ['everyone' => 'legacy']);
+    Http::fakeSequence()->push($this->body, $upstreamStatus)->push('', 503);
     $stored = [
         'body' => $this->body,
         'etag' => '"old"',
@@ -374,14 +377,67 @@ it('upgrades a build-era raw entry while keeping its validators on a 304', funct
         'checked_at' => now()->getTimestamp(),
     ];
     Cache::put('legacy:landing:live', $stored, 7200);
-    $this->travel(10)->seconds();
 
-    expect($this->landing->live($this->context)->day)->toBe(154);
+    $response = $this->getJson('/api/v1/landing/live');
     $current = Cache::get('legacy:landing:live');
-    expect($current['body'])->not->toContain('LegacyLandingFixtureBot', '"since"')
-        ->and($current['etag'])->toBe($stored['etag'])
-        ->and($current['last_modified'])->toBe($stored['last_modified'])
-        ->and($current['checked_at'])->toBe(now()->getTimestamp());
-    Http::assertSent(fn (Request $request): bool => $request->hasHeader('If-None-Match', '"old"'));
+
+    if ($upstreamStatus === 200) {
+        $response->assertOk()->assertJsonPath('data.day', 154);
+        expect($current['projected'])->toBeTrue()
+            ->and($current['body'])->not->toContain('LegacyLandingFixtureBot', '"since"');
+        Http::assertSentCount(1);
+    } else {
+        $response->assertServiceUnavailable();
+        expect($current['projected'] ?? null)->toBeNull();
+        Http::assertSentCount(2);
+    }
+
+    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('If-None-Match') || $request->hasHeader('If-Modified-Since'));
+})->with(['successful fetch' => [200], 'failing fetch' => [503]]);
+
+it('answers from a stored projection without scanning its text again', function (string $file, string $fixture, string $items, string $field): void {
+    $raw = json_decode(file_get_contents(resource_path("fixtures/legacy/landing/{$fixture}.json")), true, flags: JSON_THROW_ON_ERROR);
+    $text = str_repeat('a.', 27).'invalid';
+    $raw[$items][0][$field] = $text;
+    $raw[$items][0]['district_code'] = 'fixture_unknown';
+    Http::fakeSequence()->push($raw);
+    $this->landing->refresh($file);
+
+    $limit = ini_set('pcre.backtrack_limit', '10');
+
+    try {
+        // A second contact scan would fail closed and drop the first row.
+        expect(PiiMasker::containsContact($text))->toBeTrue();
+        $item = $file === 'live'
+            ? $this->landing->live($this->context)->latest[0]
+            : $this->landing->pins('rent', $this->context)->pins[0];
+    } finally {
+        ini_set('pcre.backtrack_limit', $limit);
+    }
+
+    expect($item->number)->toBe(920001)
+        ->and($file === 'live' ? $item->district?->name : $item->point)->toBe($text);
     Http::assertSentCount(1);
-});
+})->with([
+    ['live', 'live', 'latest', 'district'],
+    ['pins:rent', 'pins-rent', 'pins', 'point'],
+]);
+
+it('still validates the row shape of a stored projection', function (string $file, string $fixture, string $items): void {
+    Http::fakeSequence()->push(file_get_contents(resource_path("fixtures/legacy/landing/{$fixture}.json")));
+    $this->landing->refresh($file);
+    $key = "legacy:landing:{$file}";
+    $entry = Cache::get($key);
+    $projection = json_decode($entry['body'], true, flags: JSON_THROW_ON_ERROR);
+    $projection[$items][0]['rooms'] = 'invalid';
+    $entry['body'] = json_encode($projection, JSON_THROW_ON_ERROR);
+    Cache::put($key, $entry, 7200);
+
+    $answer = $file === 'live' ? $this->landing->live($this->context)->latest : $this->landing->pins('rent', $this->context)->pins;
+
+    expect($answer[0]->number)->toBe(920002);
+    Http::assertSentCount(1);
+})->with([
+    ['live', 'live', 'latest'],
+    ['pins:rent', 'pins-rent', 'pins'],
+]);

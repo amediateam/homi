@@ -953,6 +953,107 @@ F12 documentation assertions passed.
 - `vendor/bin/pint --dirty --format agent` — not run because dirty-file selection uses git. Explicit-file Pint ran after the edits.
 - PostgreSQL, Redis, live origin and deployed photo proxy checks — not run. They require services or access outside this sandbox.
 
+### Re-review round (Codex)
+
+Paths are relative to `backend/` unless otherwise indicated.
+
+| Decision | Status | Implementation and test |
+| --- | --- | --- |
+| G1 | done | `app/Services/Parsing/PiiMasker.php:93`. `tests/Unit/Sources/Legacy/LandingPinsTranslatorTest.php:21`, `treats an unreadable nonempty string as contact data`, failed before the fix and passed afterward. The test verifies that low PCRE limits produce empty text and no placeholders, then restores the limit. |
+| G2 | done | `app/Services/Sources/Legacy/Translators/LandingTranslation.php:33` and `:40`. All three new tests in `tests/Unit/Sources/Legacy/LandingLiveTranslatorTest.php:39` failed before the fix and passed afterward. They are `formats now as DATE_ATOM without the upstream fraction`, `formats seen_at as DATE_ATOM without the upstream fraction`, and `drops district codes with a run of seven or more digits`. |
+| G3 | done | `app/Services/Sources/Legacy/LegacyLandingFiles.php:196`. `tests/Feature/Sources/Legacy/LegacyLandingFilesTest.php:203`, `rejects oversized landing bodies from the transport callbacks`, exercises each callback at and above the cap for HTTP 200 and 500 and simulates Guzzle wrapping the rejection. Four cases failed before the fix and passed afterward. Both fake paths passed the same suite. |
+| G4 | done | `app/Services/Sources/Legacy/LegacyLandingFiles.php:52` and `:159`. `tests/Feature/Sources/Legacy/LegacyLandingFilesTest.php:88`, `gives the second landing attempt only the remaining fetch budget`, observed the old full timeout on the retry. `bounds the transport buffer while the handler enforces the timeout` covers the capped sink. Both passed after the fix. |
+| G5 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:158`. `tests/Feature/Sources/Legacy/LegacyLandingSourceTest.php:369`, `ignores a warm raw cache entry and uses an unconditional fetch`, caught the old upgrade with both a successful and a failing upstream. The new path stores a projection after success and answers HTTP 503 after failure. Both tests passed after the change. |
+| G6 | done | `app/Providers/SourceServiceProvider.php:95`. `tests/Feature/Sources/Legacy/LegacyLandingFilesTest.php:261`, `refuses to boot with a non-HTTPS landing origin in protected environments`, failed for all three new `preview` cases before the fix. All 14 boot cases passed afterward, including the `local` and `testing` exceptions. |
+| G7 | done | `app/Services/Sources/Legacy/LegacyLandingSource.php:48` and `:70`, `app/Services/Sources/Legacy/Translators/LandingTranslation.php:92`. `tests/Feature/Sources/Legacy/LegacyLandingSourceTest.php:398`, `answers from a stored projection without scanning its text again`, forces rescanning the stored string to fail closed. Both cases failed before the change and passed afterward. `still validates the row shape of a stored projection` covers rejected row types on both paths. The fetch-only contact tests passed. |
+| G8 | done | `tests/Pgsql/Landing/LandingTakedownTest.php:8`, `filters direct and survivor takedowns from both landing answers on PostgreSQL`. The PostgreSQL run is pending. |
+
+#### Files changed
+
+- `app/Services/Parsing/PiiMasker.php`, `app/Providers/SourceServiceProvider.php`
+- `app/Services/Sources/Legacy/{LegacyLandingFiles,LegacyLandingSource}.php`
+- `app/Services/Sources/Legacy/Translators/{LandingTranslation,LandingLiveTranslator,LandingPinsTranslator}.php`
+- `tests/Feature/Sources/Legacy/{LegacyLandingFilesTest,LegacyLandingSourceTest}.php`
+- `tests/Unit/Sources/Legacy/{LandingLiveTranslatorTest,LandingPinsTranslatorTest}.php`
+- `tests/Pgsql/Landing/LandingTakedownTest.php` and this handoff.
+
+#### Departures and regression checks
+
+- G4 gives the real handler a capped sink so the handler can enforce its request timeout while reading the body. The
+  sink is installed below Laravel's fake handler, which preserves the streamed-body tests and the fixture server.
+- G7 uses a failure probe because the masker is static and final. At a low PCRE limit the probe confirms that
+  `containsContact()` rejects the fixture address. Both cached rows still appear with that address. Raw translations
+  and fetches still scan and clean their text. The read path still checks the row shape and canonicalizes timestamps
+  from projections written before G2.
+- The PostgreSQL test uses the suite's inherited `Tests\PgsqlTestCase` and `pgsql` group. It was linted locally. The
+  existing SQLite tests caught each removal from the same production query, and the PostgreSQL run remains with the lead.
+
+For G1–G7 the table records failures against the old behavior. These additional checks temporarily disabled one
+behavior at a time, used `php artisan test --compact <file> --filter <test>`, and restored the source after each run.
+
+```text
+G3 on_headers: exit 1, 2/4 tests failed
+G3 progress: exit 1, 2/4 tests failed
+G4 sink: exit 1, 1/1 tests failed
+G7 live row shape: exit 1, 1/2 tests failed
+G7 pin row shape: exit 1, 1/2 tests failed
+G8 own mark: exit 1, 1/1 tests failed
+G8 own gone_at: exit 1, 1/1 tests failed
+G8 survivor mark: exit 1, 1/1 tests failed
+G8 survivor gone_at: exit 1, 1/1 tests failed
+```
+
+#### Checks
+
+Commands ran from `backend/` with an ephemeral `APP_KEY`, SQLite and scratch storage. Worktree paths in tool output
+are shown relative to the repository.
+
+`php artisan test --compact tests/Feature/Api/V1/Landing tests/Feature/Sources tests/Unit/Sources tests/Feature/Contract tests/Unit/Parsing` → exit 0
+
+```text
+{"tool":"pest","result":"passed","tests":1498,"passed":1498,"assertions":12928,"duration_ms":21227}
+```
+
+`php artisan test --compact --exclude-group=pgsql` → exit 2
+
+```text
+{"tool":"pest","result":"failed","tests":10207,"passed":10171,"assertions":140639,"duration_ms":154670,"errors":4,"error_details":[{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_serves_a_private_original_through_its_signed_temporary_url_only","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_refuses_a_tampered_or_expired_signature","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Media\\PrivateMediaAccessTest::__pest_evaluable_it_never_writes_private_files_to_the_public_disk","file":"backend/vendor/league/flysystem/src/UnableToCreateDirectory.php","line":18,"message":"Unable to create a directory at backend/tests/Feature/Media/../../../storage/framework/testing/private-disk. mkdir(): Operation not permitted","trace":["backend/vendor/league/flysystem/src/UnableToCreateDirectory.php:18","backend/app/Services/Media/HashedUploader.php:90","backend/app/Services/Media/HashedUploader.php:78","backend/app/Services/Media/HashedUploader.php:38","backend/tests/Feature/Media/PrivateMediaAccessTest.php:29"]},{"test":"P\\Tests\\Feature\\Telegram\\StickerRegistryTest::__pest_evaluable_it_uploads_a_file_sticker_once__then_sends_its_cached_file__id","file":"backend/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php","line":262,"message":"file_put_contents(): Failed to open stream: Operation not permitted","trace":["backend/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php:262","backend/tests/Feature/Telegram/StickerRegistryTest.php:64"]}],"skipped":32,"raw":["91/91 handlers, 76/76 buttons, 88/88 texts","BOT-009 \u2014 The avatar is set in BotFather and checked during the Telegram pass.","BOT-091 \u2014 The realtor waitlist notification is deferred to a later broadcast.","TXT-BOT-002 \u2014 The description picture is set in BotFather and checked during the Telegram pass.","TXT-BOT-088 \u2014 The team supplies the content for each service-news broadcast."]}
+```
+
+The four errors are sandbox-denied writes under `backend/storage` in three `PrivateMediaAccessTest` cases and one
+`StickerRegistryTest` case. The suite reported zero assertion failures.
+
+`vendor/bin/phpstan analyse --memory-limit=2G` → exit 1
+
+```text
+{"tool":"phpstan","raw":["Note: Using configuration file backend/phpstan.neon.","In TcpServer.php line 167:","Failed to listen on \"tcp://127.0.0.1:0\": Operation not permitted (EPERM)","analyse [-c|--configuration CONFIGURATION] [-l|--level LEVEL] [--no-progress] [--debug] [-a|--autoload-file AUTOLOAD-FILE] [--error-format ERROR-FORMAT] [-b|--generate-baseline [GENERATE-BASELINE]] [--allow-empty-baseline] [--memory-limit MEMORY-LIMIT] [--xdebug] [--tmp-file TMP-FILE] [--instead-of INSTEAD-OF] [--fix] [--fix-ignored] [--fix-round] [--fixed-files FIXED-FILES] [--watch] [--pro] [--fail-without-result-cache] [--] [<paths>..]"]}
+```
+
+`vendor/bin/phpstan analyse --memory-limit=2G -c "$WP60_CHECK_DIR/wp60-phpstan.neon" --debug` → exit 0
+
+```text
+{"tool":"phpstan","result":"passed","errors":0}
+```
+
+The in-process run used a scratch configuration that includes the repository NEON. Its first run reported
+`notIdentical.alwaysFalse` on the callback error check. The rerun passed after the error was stored on a typed object.
+
+`vendor/bin/pint --test` → exit 0
+
+```text
+{"tool":"pint","result":"passed"}
+```
+
+`php -l tests/Pgsql/Landing/LandingTakedownTest.php` → exit 0
+
+```text
+No syntax errors detected in tests/Pgsql/Landing/LandingTakedownTest.php
+```
+
+- PostgreSQL, Redis and real-socket tests — not run. The sandbox provides no PostgreSQL, Redis or network access.
+- `make ci-backend` — not run. Its Composer gate exports OpenAPI and uses git.
+- `vendor/bin/pint --dirty --format agent` — not run because it selects files via git. Explicit-file Pint passed after the PHP edits.
+
 ### As built (lead, 2026-12-15)
 
 **How the package was made**

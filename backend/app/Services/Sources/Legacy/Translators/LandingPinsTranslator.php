@@ -16,21 +16,23 @@ use InvalidArgumentException;
  *     area: ?float, floor: ?int, floors_total: ?int, district_code: ?string, district: ?string, point: ?string,
  *     photo: ?string, age_min: int, is_owner: ?bool, in_all: bool, in_rooms: bool}
  * @phpstan-type MedianRow array{district_code: string, rooms: int, median_usd: int, n: int}
+ * @phpstan-type Projection array{pins: list<PinRow>, bargains_week?: ?int, medians?: list<MedianRow>}
  */
 final class LandingPinsTranslator
 {
     /**
      * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $names
+     * @param  bool  $projected  whether the data came from a stored projection built by project()
      */
-    public static function translate(#[\SensitiveParameter] array $data, string $deal, string $generatedAt, array $names = []): LandingPins
+    public static function translate(#[\SensitiveParameter] array $data, string $deal, string $generatedAt, array $names = [], bool $projected = false): LandingPins
     {
-        $projected = self::project($data, $deal);
+        $projection = self::validate($data, $deal, $projected, logDrops: false);
         $translation = new LandingTranslation("pins-{$deal}.json", $names);
         $media = rtrim(Config::string('legacy.landing.media_public_url', ''), '/');
         $pins = [];
 
-        foreach ($projected['pins'] as $row) {
+        foreach ($projection['pins'] as $row) {
             $pins[] = new LandingPin(
                 number: $row['id'],
                 x: $row['x'],
@@ -55,20 +57,29 @@ final class LandingPinsTranslator
 
         return new LandingPins(
             $generatedAt,
-            $projected['bargains_week'] ?? null,
+            $projection['bargains_week'] ?? null,
             $pins,
-            array_map(LandingMedian::fromArray(...), $projected['medians'] ?? []),
+            array_map(LandingMedian::fromArray(...), $projection['medians'] ?? []),
         );
     }
 
     /**
      * @param  array<array-key, mixed>  $data
-     * @return array{pins: list<PinRow>, bargains_week?: ?int, medians?: list<MedianRow>}
+     * @return Projection
      */
     public static function project(#[\SensitiveParameter] array $data, string $deal, bool $logDrops = false): array
     {
+        return self::validate($data, $deal, projected: false, logDrops: $logDrops);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return Projection
+     */
+    private static function validate(#[\SensitiveParameter] array $data, string $deal, bool $projected, bool $logDrops): array
+    {
         $file = "pins-{$deal}.json";
-        $translation = new LandingTranslation($file);
+        $translation = new LandingTranslation($file, projected: $projected);
 
         try {
             $pins = [];

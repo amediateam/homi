@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\Sources\LegacyContractError;
+use App\Services\Parsing\PiiMasker;
 use App\Services\Sources\Legacy\Translators\LandingPinsTranslator;
 use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
@@ -16,6 +17,22 @@ function landingPinFixture(string $name): array
 {
     return json_decode(file_get_contents(resource_path("fixtures/legacy/landing/{$name}.json")), true, flags: JSON_THROW_ON_ERROR);
 }
+
+it('treats an unreadable nonempty string as contact data', function (): void {
+    $limit = ini_set('pcre.backtrack_limit', '1');
+
+    try {
+        $text = 'Call +998 90 123 45 67';
+        $masked = PiiMasker::mask($text);
+
+        expect($masked->text)->toBe('')
+            ->and($masked->placeholders)->toBe([])
+            ->and(PiiMasker::containsContact($text))->toBeTrue()
+            ->and(PiiMasker::containsContact(''))->toBeFalse();
+    } finally {
+        ini_set('pcre.backtrack_limit', $limit);
+    }
+});
 
 it('maps rent pins and keeps nullable floor fields and districts', function (): void {
     $rent = LandingPinsTranslator::translate(landingPinFixture('pins-rent'), 'rent', $this->generatedAt);

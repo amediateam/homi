@@ -89,10 +89,12 @@ final class PiiMasker
         return (new self($codes))->run($text);
     }
 
-    /** Whether any of the masking rules finds contact data in free text. */
+    /** Whether the masker finds contact data or cannot safely read nonempty text. */
     public static function containsContact(#[\SensitiveParameter] string $text): bool
     {
-        return self::mask($text)->masked();
+        $masked = self::mask($text);
+
+        return $masked->masked() || ($text !== '' && $masked->text === '');
     }
 
     /**

@@ -91,17 +91,17 @@ class SourceServiceProvider extends ServiceProvider
         }
     }
 
-    /** Staging and production fetch the public landing files over HTTPS. */
+    /** The public landing origin requires HTTPS outside local development and tests. */
     private function requireHttpsLandingOrigin(): void
     {
-        if (! $this->app->environment(['staging', 'production'])) {
+        if ($this->app->environment(['local', 'testing'])) {
             return;
         }
 
         $origin = parse_url(Config::string('legacy.landing.base_url'));
 
         if (strcasecmp($origin['scheme'] ?? '', 'https') !== 0 || ! isset($origin['host'])) {
-            throw new LogicException('LEGACY_LANDING_URL must use HTTPS in staging and production.');
+            throw new LogicException('LEGACY_LANDING_URL must use HTTPS outside local and testing.');
         }
     }
 }

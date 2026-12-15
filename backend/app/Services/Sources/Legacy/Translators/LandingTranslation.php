@@ -7,6 +7,8 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Parsing\PiiMasker;
 use App\Services\Sources\Data\NamedCode;
 use App\Telegram\DeepLinks\MiniAppUrl;
+use DateMalformedStringException;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\Log;
 
 /** The shared district, timestamp and privacy rules for one legacy landing answer. */
@@ -20,6 +22,7 @@ final class LandingTranslation
     public function __construct(
         private readonly string $file,
         private readonly array $names = [],
+        private readonly bool $projected = false,
     ) {}
 
     public static function code(string $code): string
@@ -29,18 +32,24 @@ final class LandingTranslation
 
     public static function validCode(mixed $code): bool
     {
-        return is_string($code) && preg_match('/^[a-z0-9_]{1,64}$/D', self::code($code)) === 1;
+        return is_string($code)
+            && preg_match('/^[a-z0-9_]{1,64}$/D', self::code($code)) === 1
+            && preg_match('/[0-9]{7}/', $code) === 0;
     }
 
-    public static function isoTimestamp(mixed $timestamp): bool
+    public static function isoTimestamp(mixed $timestamp): ?string
     {
         if (! is_string($timestamp) || preg_match('/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/D', $timestamp) !== 1) {
-            return false;
+            return null;
         }
 
-        $parsed = date_parse($timestamp);
+        try {
+            $parsed = new DateTimeImmutable($timestamp);
+        } catch (DateMalformedStringException) {
+            return null;
+        }
 
-        return $parsed['warning_count'] === 0 && $parsed['error_count'] === 0;
+        return DateTimeImmutable::getLastErrors() === false ? $parsed->format(DATE_ATOM) : null;
     }
 
     public static function tone(mixed $tone): ?string
@@ -80,6 +89,10 @@ final class LandingTranslation
     /** @return array{point: ?string, district: ?string}|null */
     public function text(#[\SensitiveParameter] ?string $point, #[\SensitiveParameter] ?string $name): ?array
     {
+        if ($this->projected) {
+            return ['point' => $point, 'district' => $name];
+        }
+
         $point = self::clean($point);
         $name = self::clean($name);
 

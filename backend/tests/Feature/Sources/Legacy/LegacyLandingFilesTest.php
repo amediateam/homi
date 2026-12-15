@@ -7,13 +7,17 @@ use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Sources\Legacy\LegacyClient;
 use App\Services\Sources\Legacy\LegacyFakeServer;
 use App\Services\Sources\Legacy\LegacyLandingFiles;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Psr7\PumpStream;
+use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Utils;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
+use Psr\Http\Message\StreamInterface;
 
 beforeEach(function (): void {
     config([
@@ -80,6 +84,52 @@ it('retries a connection failure, a server error or invalid JSON once', function
     expect($this->files->fetch('live')['body'])->toBe('{}')
         ->and($attempt)->toBe(2);
 })->with(['connection', 'server', 'json']);
+
+it('gives the second landing attempt only the remaining fetch budget', function (): void {
+    config(['legacy.landing.timeout' => 1, 'legacy.connect_timeout' => 1]);
+    $attempts = 0;
+    Http::fake(function (Request $request, array $options) use (&$attempts) {
+        if (++$attempts === 1) {
+            // Let the transport use more than three seconds of the four-second fetch budget.
+            usleep(3_100_000);
+
+            return Http::failedConnection()($request);
+        }
+
+        expect($options['timeout'])->toBeGreaterThan(0)->toBeLessThan(1)
+            ->and($options['read_timeout'])->toBe($options['timeout'])
+            ->and($options['connect_timeout'])->toBe($options['timeout']);
+
+        return Http::response('{}');
+    });
+
+    expect($this->files->fetch('live')['body'])->toBe('{}')
+        ->and($attempts)->toBe(2)
+        ->and(LegacyLandingFiles::refreshSeconds())->toBe(9);
+});
+
+it('bounds the transport buffer while the handler enforces the timeout', function (): void {
+    Utils::setDefaultHandlerFactory(fn () => function ($request, array $options) {
+        $sink = $options['sink'] ?? null;
+        expect($options['stream'] ?? false)->toBeFalse()
+            ->and($sink)->toBeInstanceOf(StreamInterface::class);
+
+        $size = 2 * 1024 * 1024;
+        expect($sink->write('{}'))->toBe(2)
+            ->and($sink->write(str_repeat(' ', $size - 2)))->toBe($size - 2);
+        expect(fn () => $sink->write(' '))->toThrow(LegacyContractError::class)
+            ->and($sink->getSize())->toBe($size);
+
+        return Http::response('{}');
+    });
+
+    try {
+        Http::allowStrayRequests(['https://landing.example/data/live.json']);
+        expect($this->files->fetch('live')['body'])->toBe('{}');
+    } finally {
+        Utils::setDefaultHandlerFactory(null);
+    }
+});
 
 it('does not retry a 4xx or retry more than once', function (): void {
     Http::fakeSequence()->push('', 404)->push('', 500)->push('', 500)->push('{}');
@@ -150,6 +200,37 @@ it('rejects an oversized landing stream without retrying or recording a breaker 
     Http::assertSentCount(1);
 })->with(['declared' => [true], 'unknown length' => [false]])->with([200, 500]);
 
+it('rejects oversized landing bodies from the transport callbacks', function (string $callback, int $status): void {
+    $cap = 2 * 1024 * 1024;
+    $attempts = 0;
+    config(['legacy.breaker.failures' => 1]);
+    Http::fake(function (Request $request, array $options) use ($callback, $status, $cap, &$attempts) {
+        $attempts++;
+        expect($options[$callback] ?? null)->toBeCallable();
+        $check = $options[$callback];
+        $response = new Response($status, ['Content-Length' => (string) ($cap + 1)]);
+
+        try {
+            if ($callback === 'on_headers') {
+                $check(new Response($status, ['Content-Length' => (string) $cap]));
+                $check($response);
+            } else {
+                $check(0, $cap, 0, 0);
+                $check(0, $cap + 1, 0, 0);
+            }
+        } catch (LegacyContractError $error) {
+            // Both Guzzle handlers may wrap a callback failure with the response status.
+            throw new ResponseException('Callback aborted the transfer', $request->toPsrRequest(), $response, $error);
+        }
+
+        return Http::response('{}');
+    });
+
+    expect(fn () => $this->files->fetch('live'))->toThrow(LegacyContractError::class)
+        ->and($attempts)->toBe(1)
+        ->and(Cache::has('legacy:landing:breaker:open_until'))->toBeFalse();
+})->with(['on_headers', 'progress'])->with([200, 500]);
+
 it('identifies both breaker prefixes on their open and close warnings', function (): void {
     config(['legacy.breaker.failures' => 1, 'legacy.rate.per_second' => 100]);
     Http::fake([
@@ -183,7 +264,7 @@ it('refuses to boot with a non-HTTPS landing origin in protected environments', 
 
     expect(fn () => (new SourceServiceProvider($this->app))->boot())
         ->toThrow(LogicException::class, 'LEGACY_LANDING_URL must use HTTPS');
-})->with(['staging', 'production'])->with(['http://landing.example', '//landing.example', 'https:landing.example']);
+})->with(['staging', 'production', 'preview'])->with(['http://landing.example', '//landing.example', 'https:landing.example']);
 
 it('allows the landing origin to boot in the supported environments', function (string $environment, string $origin): void {
     $this->app->instance('env', $environment);
@@ -193,6 +274,7 @@ it('allows the landing origin to boot in the supported environments', function (
 })->with([
     ['staging', 'https://127.0.0.1'],
     ['production', 'HTTPS://landing.example'],
+    ['preview', 'https://landing.example'],
     ['local', 'http://landing.example'],
     ['testing', 'http://landing.example'],
 ]);

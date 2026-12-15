@@ -36,6 +36,33 @@ it('maps the live fixture including the sheet and positive showcase district cou
 
 });
 
+it('formats now as DATE_ATOM without the upstream fraction', function (): void {
+    $this->live['now'] = '2026-12-14T15:00:00.1234567890123456789+0500';
+
+    expect(LandingLiveTranslator::translate($this->live, $this->generatedAt)->now)
+        ->toBe('2026-12-14T15:00:00+05:00');
+});
+
+it('formats seen_at as DATE_ATOM without the upstream fraction', function (): void {
+    $this->live['latest'][0]['seen_at'] = '2026-12-14T10:00:00.1234567890123456789Z';
+
+    expect(LandingLiveTranslator::translate($this->live, $this->generatedAt)->latest[0]->seenAt)
+        ->toBe('2026-12-14T10:00:00+00:00');
+});
+
+it('drops district codes with a run of seven or more digits', function (): void {
+    $this->live['latest'][0]['district_code'] = 'block-1234567';
+    $this->live['latest'][1]['district_code'] = '123456789';
+    $this->live['latest'][2]['district_code'] = 'block-123456';
+    $this->live['showcase']['rent']['districts'] = ['block-1234567' => 4, '123456789' => 5, 'block-123456' => 6];
+
+    $live = LandingLiveTranslator::translate($this->live, $this->generatedAt);
+
+    expect(array_column($live->latest, 'number'))->toBe(range(920003, 920006))
+        ->and($live->latest[0]->district->code)->toBe('block_123456')
+        ->and(array_column($live->showcaseRent, 'districtCode'))->toBe(['block_123456']);
+});
+
 it('keeps all valid latest rows in order with realistic timestamps and integer prices', function (): void {
     $last = $this->live['latest'][5];
     $last['id'] = 920099;

@@ -16,6 +16,8 @@ use InvalidArgumentException;
  *     district_code: ?string, district: ?string, area: ?float, seen_at: string}
  * @phpstan-type SheetRow array{count: int, per_day: float}
  * @phpstan-type ShowcaseRow array{districts: array<array-key, int>}
+ * @phpstan-type Projection array{now: string, day: int, week: int, latest: list<LatestRow>,
+ *     sheet: array{all: SheetRow, demo: SheetRow}, showcase: array{rent: ShowcaseRow, sale: ShowcaseRow}}
  */
 final class LandingLiveTranslator
 {
@@ -24,14 +26,15 @@ final class LandingLiveTranslator
     /**
      * @param  array<array-key, mixed>  $data
      * @param  array<string, string>  $names
+     * @param  bool  $projected  whether the data came from a stored projection built by project()
      */
-    public static function translate(#[\SensitiveParameter] array $data, string $generatedAt, array $names = []): LandingLive
+    public static function translate(#[\SensitiveParameter] array $data, string $generatedAt, array $names = [], bool $projected = false): LandingLive
     {
-        $projected = self::project($data);
+        $projection = self::validate($data, $projected, logDrops: false);
         $translation = new LandingTranslation(self::FILE, $names);
         $latest = [];
 
-        foreach ($projected['latest'] as $item) {
+        foreach ($projection['latest'] as $item) {
             $latest[] = new LandingLatest(
                 number: $item['id'],
                 rooms: $item['rooms'],
@@ -46,34 +49,42 @@ final class LandingLiveTranslator
         }
 
         return new LandingLive(
-            now: $projected['now'],
+            now: $projection['now'],
             generatedAt: $generatedAt,
-            day: $projected['day'],
-            week: $projected['week'],
+            day: $projection['day'],
+            week: $projection['week'],
             latest: $latest,
-            allCount: $projected['sheet']['all']['count'],
-            allPerDay: $projected['sheet']['all']['per_day'],
-            demoCount: $projected['sheet']['demo']['count'],
-            demoPerDay: $projected['sheet']['demo']['per_day'],
-            showcaseRent: self::districts($projected['showcase']['rent']['districts']),
-            showcaseSale: self::districts($projected['showcase']['sale']['districts']),
+            allCount: $projection['sheet']['all']['count'],
+            allPerDay: $projection['sheet']['all']['per_day'],
+            demoCount: $projection['sheet']['demo']['count'],
+            demoPerDay: $projection['sheet']['demo']['per_day'],
+            showcaseRent: self::districts($projection['showcase']['rent']['districts']),
+            showcaseSale: self::districts($projection['showcase']['sale']['districts']),
         );
     }
 
     /**
      * @param  array<array-key, mixed>  $data
-     * @return array{now: string, day: int, week: int, latest: list<LatestRow>,
-     *     sheet: array{all: SheetRow, demo: SheetRow}, showcase: array{rent: ShowcaseRow, sale: ShowcaseRow}}
+     * @return Projection
      */
     public static function project(#[\SensitiveParameter] array $data, bool $logDrops = false): array
     {
-        $now = $data['now'] ?? null;
+        return self::validate($data, projected: false, logDrops: $logDrops);
+    }
 
-        if (! is_string($now) || ! LandingTranslation::isoTimestamp($now)) {
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return Projection
+     */
+    private static function validate(#[\SensitiveParameter] array $data, bool $projected, bool $logDrops): array
+    {
+        $now = LandingTranslation::isoTimestamp($data['now'] ?? null);
+
+        if ($now === null) {
             throw LegacyContractError::key(self::FILE, 'now', 'not an ISO 8601 timestamp');
         }
 
-        $translation = new LandingTranslation(self::FILE);
+        $translation = new LandingTranslation(self::FILE, projected: $projected);
 
         try {
             $week = Fields::count($data, 'week');
@@ -121,10 +132,10 @@ final class LandingLiveTranslator
         $latest = [];
 
         foreach ($items as $item) {
-            $seenAt = $item['seen_at'] ?? null;
+            $seenAt = LandingTranslation::isoTimestamp($item['seen_at'] ?? null);
             $code = $item['district_code'] ?? null;
 
-            if (! is_string($seenAt) || ! LandingTranslation::isoTimestamp($seenAt)
+            if ($seenAt === null
                 || ($code !== null && (! is_string($code) || ! LandingTranslation::validCode($code)))) {
                 continue;
             }
