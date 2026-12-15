@@ -166,6 +166,30 @@ sections after them where the two differ.
   as the specification says. The end-to-end spec copies `launchApp(page, { startParam })` from `e2e/launch.spec.ts`
   and uses `setScenario(page, "no_city" | "first_launch")`.
 
+## Fix round (2026-12-15)
+
+Two Claude reviews of the build (`ed00da3a`) found no High or Medium in the code: a review against P1–P19 with a
+line-by-line comparison of the listing, owner, radar and news launches, and a security review of the untrusted
+`start_param`. A third agent classified the end-to-end failures: every one, on this branch and on `main`, was a
+`429` of the local API's sign-in limit (`v1-auth`, KI-71), and the spec passes 48 of 48 against the isolated API of
+`scripts/dev/e2e-local.sh`. It tightened `launch-filter.spec.ts` (`1c0379e3`). These decisions follow; they override
+P7 where the two differ.
+
+- **F1. The filter mark is always a digest.** The mark of a filter launch is
+  `launchMark("f_:" + digest(parameter))`, never the parameter in the clear: the parameter's unused tail is chosen by
+  whoever made the link, and the `digest()` comment promises no launch data in the clear (security review S-1). The
+  `looksSecret` branch for the filter key goes, and its test becomes "the stored `homi-launch-done` holds no `f_…`
+  text". Listing and owner marks are unchanged.
+- **F2. Comments that the build made false.** `features/gates/accessReason.ts` (a filter launch's `-web` now sets
+  `Launch.source`, S-3) and the `digest()` and `launchMark` comments of `lib/deeplinks/launch.ts`.
+- **F3. The filter branch cleans the launch address.** `LaunchRedirector`'s filter branch removes the query deep-link
+  parameters (`?listing=`, `?owner=new`, `?news=`, `?radar=`) through `cleanedLaunchAddress`, as the other branches
+  do, also when the filter launch has no target (unknown city, failed reference, timeout, a reload).
+- **F4. The language guard is tested for real.** A `GateRedirector` test that does not mock `launchPending` and
+  `hasLaunchCity`: while the language picker shows, the 12 s wait does not start (advance the fake clock past
+  `LAUNCH_PENDING_MS` on `/welcome/language`); after the pick the filter launch is still pending and the city row
+  stays off.
+
 ## Design
 
 ### Grammar
