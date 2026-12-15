@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | WAITING: built and gated (L1–L20, F1–F15; "As built (lead, 2026-12-15)"); the production track sets the env keys, the `/ls/` proxy and switches staging, then the defaults PR of step 12 |
+| Status | IN PROGRESS: re-review round G1–G9 (2026-12-15) after the build and fix round |
 | Depends on | WP-41 |
 | Size | about 1 300 changed lines, S–M; a third of it is fixtures |
 | Behaviour reference | `08` (RES-010, RES-011, RES-012, RES-013); `03b` §1.5, LND-032, §3.1 (BR-LND-007 … BR-LND-012, BR-LND-014 … BR-LND-016), §4.1 (LB-LND-004, LB-LND-005, LB-LND-012); `25` §4.2 … §4.5, §7; the contract fixed by WP-13; data shapes and rules of KV-BE-154, KV-BE-155, KV-BE-156 (not their "builder from own database" design, which is Wave 2); the public-read rules of KV-BE-159 |
@@ -349,12 +349,13 @@ location ~ "^/ls/(?<landing_photo_id>[A-Za-z0-9_-]{1,64})\.webp$" {
     add_header Content-Type image/webp;
     proxy_hide_header Location; proxy_hide_header Refresh;   # an unlisted 3xx cannot redirect off the media host
     proxy_intercept_errors on;
-    error_page 301 302 303 307 308 400 401 403 404 410 429 500 502 503 504 =404 /ls-not-found;
+    error_page 301 302 303 307 308 400 401 403 404 405 410 429 500 501 502 503 504 =404 /ls-not-found;
     proxy_cache <a cache zone>; proxy_cache_key $uri;
     proxy_cache_valid 200 24h; proxy_cache_valid 404 5m;
     add_header X-Robots-Tag "noindex" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+    # Repeat the server's Strict-Transport-Security here: a location-level add_header drops the server-level ones.
     limit_except GET HEAD { deny all; }
 }
 location = /ls-not-found { internal; return 404; }
@@ -620,6 +621,76 @@ where they differ.
 
 - **F15. `is_owner` and `tone` carry legacy's owner and price labels as they are (WP-13 contract).** WP-61 words them
   neutrally and can hide them (review rule 10).
+
+
+## Re-review round (2026-12-15)
+
+A Claude `security-reviewer` re-reviewed the fix round (`f15a62f6..59a1f36e`). It found no High and no Medium.
+M1, M2, L1, L2, L3 and I1 of the first review are closed, and M3 is closed as documentation. It found four Low and
+five Info, decided below.
+
+**Code**
+
+- **G1. `containsContact()` fails closed.**
+  - When `mask()` cannot read the text, it returns an empty text with no placeholders. Input that is not empty is
+    then treated as containing a contact.
+  - Test: a phone in a text, with `pcre.backtrack_limit` forced low.
+  - (L-1)
+- **G2. No digits through unchecked fields.**
+  - A district code with a run of 7 or more digits is invalid.
+  - `now` and `seen_at` are re-formatted as `DATE_ATOM`. They are no longer served as received, so a long fraction
+    or any other padding is dropped.
+  - Tests for both.
+  - (L-2)
+- **G3. The 2 MiB cap also holds on the cURL handler**, where `stream` is ignored (for example with
+  `allow_url_fopen` off):
+  - an `on_headers` check of `Content-Length`;
+  - a `progress` callback that aborts above the cap.
+
+  Test: the callbacks themselves, without a socket.
+  (L-3)
+- **G4. One deadline for the whole fetch.**
+  - Both attempts share 2 × (timeout + connect timeout).
+  - Each attempt's `timeout` and `read_timeout` are at most the time left.
+  - The refresh lock of `refreshSeconds()` still exceeds that budget by 5 s.
+  - Test: a second attempt gets only the time left.
+  - (L-4)
+- **G5. `upgrade()` is removed.**
+  - A cached entry without `projected` is treated as absent: it is never served and never upgraded. The raw format
+    never left this branch.
+  - (I-1)
+- **G6. The https boot guard runs in every environment except `local` and `testing`.** (I-2)
+- **G7. Answers trust the stored projection.**
+  - Only `project()` writes it, so answers no longer repeat the contact scan and text cleaning.
+  - The shape is still checked, which is cheap.
+  - The tests that send contact data through a fetch still prove the drop.
+  - (I-5)
+- **G8. A PostgreSQL test of the takedown query** goes in `tests/Pgsql/Landing/LandingTakedownTest.php`:
+  - a number's own mark;
+  - its own `gone_at`;
+  - its survivor's mark;
+  - its survivor's `gone_at`;
+  - a listing that is not withdrawn.
+
+**Accepted as built**
+
+- **I-3.** A contract error, an oversized body included, counts as an answered call for the breaker (F1). A `5xx`
+  with a body over 2 MiB therefore becomes a contract error, not a breaker failure. Accepted.
+- **No real-socket test of `readBody` in the suite.** The reviewer ran one by hand against the stream handler:
+  - a declared 50 MB body was refused before reading;
+  - an endless body was refused at 2 MiB + 1 byte with flat memory;
+  - a drip answered `503` after 24 s;
+  - a stall answered `503` after 20 s.
+
+  G4 shortens the drip case.
+
+**Documentation (lead)**
+
+- **G9. Photo proxy, follow-ups to I-4:**
+  - `405` and `501` added to the `error_page` list;
+  - a note to repeat the server's `Strict-Transport-Security` header in the location, because a location-level
+    `add_header` drops the server-level ones;
+  - the single `Content-Type` was confirmed with a local run ("As built").
 
 
 ## Handoff
