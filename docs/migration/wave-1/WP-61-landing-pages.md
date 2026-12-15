@@ -231,6 +231,11 @@ has no substitute and is requested first.
 - Payloads are built and validated when the link is rendered; nothing is cut silently (fix of item 4 of
   LB-LND-007). A missing bot username fails the build.
 - The bot parses these payloads in WP-52 (handlers BOT-027, BOT-028, BOT-029 of `04`).
+- The showcase's district links use the reference's canonical district codes (WP-62 P4). The legacy landing data
+  also carries aliases such as `chilanzar` (the reference has `chilonzor`) and test codes such as `fixture_unknown`:
+  this package decides whether an alias maps to a canonical code. `encodeLaunchFilter` throws on a value outside its
+  grammar and on a parameter over 64 characters (WP-62 P3), so a code from runtime data is checked against the
+  grammar before the call, and a throw never reaches a visitor.
 
 ### Data
 
