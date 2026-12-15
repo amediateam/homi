@@ -15,12 +15,15 @@ import { paletteOf } from "@/features/map/palette";
 import type { MapGroup, MapPoint, MapScheme, MapViewProps, MePosition } from "@/features/map/types";
 import { resetBasemapForTests } from "@/features/map/useBasemap";
 
+import { stubLeafletBrowserApis } from "./leafletBrowser";
+
 vi.mock("@/lib/deeplinks/launch", () => ({ launchMapOptions: () => ({ override: null, debug: false }) }));
 vi.mock("@/lib/errors/report", () => ({ reportError: () => undefined }));
 vi.mock("@/lib/telegram", () => ({ tg: { haptic: { impact: () => undefined } } }));
 // The lasso is another part of WP-28; drawing is off in these tests.
 vi.mock("@/features/map/leaflet/lassoHandlers", () => ({ useLassoHost: () => null }));
 vi.mock("@/features/map/lasso/LassoOverlay", () => ({ LassoOverlay: () => null }));
+stubLeafletBrowserApis();
 
 function point(number: number): MapPoint {
   return { number, origin: "legacy", lat: 0, lon: 0, label: `$${number}`, tone: null, priced: true, usd: number };
@@ -64,6 +67,7 @@ function viewProps(overrides: Partial<MapViewProps> = {}): MapViewProps {
     cameraKey: "city=tashkent",
     selection: null,
     onSelect: vi.fn(),
+    clusterLabel: (count) => `${count} объявлений`,
     onBackground: vi.fn(),
     polygon: null,
     cityView: DEFAULT_CITY_VIEW,

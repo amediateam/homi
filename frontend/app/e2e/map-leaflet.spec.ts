@@ -720,6 +720,7 @@ test.describe("map on Leaflet (cookie mode)", { annotation: [{ type: "screen", d
     );
     const stackMarker = visible(page, '[data-marker="stack"][data-count="3"]');
     const cluster = visible(page, '[data-marker="cluster"][data-count="2"]');
+    await expect(cluster.locator("..")).toHaveAttribute("aria-label", "2 объявления");
     await expect(stackMarker).toBeVisible();
     await expect(cluster).toBeVisible();
     expect((await camera(page))?.zoom).toBe(MAX_ZOOM);
@@ -751,7 +752,8 @@ test.describe("map on Leaflet (cookie mode)", { annotation: [{ type: "screen", d
 
   /**
    * Acceptance "A label with markup is shown as text on Leaflet pins, stacks and clusters" (LB-APP-020): the icons are
-   * DOM nodes filled with `textContent`. A cluster shows only its count, never a label, so it carries no server text.
+   * DOM nodes filled with `textContent`. A cluster shows its count and has a translated accessible name, both without
+   * server text.
    */
   test("labels with markup are shown as text on a pin, a stack and its spread pins; clusters show only their count", async ({ page }) => {
     const bold = "<b data-injected>$1</b>";

@@ -267,6 +267,7 @@ function viewProps(overrides: Partial<MapViewProps> = {}): MapViewProps {
     cameraKey: "city=tashkent",
     selection: null,
     onSelect: vi.fn(),
+    clusterLabel: (count) => `${count} объявлений`,
     onBackground: vi.fn(),
     polygon: null,
     cityView: DEFAULT_CITY_VIEW,

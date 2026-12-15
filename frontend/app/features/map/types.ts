@@ -47,6 +47,8 @@ export type MapViewProps = {
   selection: Selection;
   /** A pin, a stack, a spread pin or a cluster at maximum zoom: the numbers to select and the index to show. */
   onSelect(numbers: number[], at?: number): void;
+  /** The accessible name of a cluster with this many listings. */
+  clusterLabel(count: number): string;
   /** A tap on the map itself, not on a marker. */
   onBackground(): void;
   polygon: Polygon | null;

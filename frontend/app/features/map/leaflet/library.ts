@@ -1,28 +1,28 @@
 import type * as Leaflet from "leaflet";
 import type { Map as LMap } from "leaflet";
+import type { MarkerClusterGroup } from "leaflet.markercluster";
 import type * as ProtomapsLeaflet from "protomaps-leaflet";
 
 export type LeafletModule = typeof Leaflet;
 
 export type ProtomapsModule = typeof ProtomapsLeaflet;
 
-export type LeafletLibrary = { L: LeafletModule; protomaps: ProtomapsModule };
+export type LeafletLibrary = { L: LeafletModule; MarkerClusterGroup: typeof MarkerClusterGroup; protomaps: ProtomapsModule };
 
 let loading: Promise<LeafletLibrary> | null = null;
 
 /**
- * `leaflet`, `leaflet.markercluster` and `protomaps-leaflet`, loaded once per session and in this order: Leaflet
- * 1.9.4 ships only a UMD build, which sets `window.L` when it runs, and both plugins read that global —
- * markercluster when it runs (`L.MarkerClusterGroup = L.FeatureGroup.extend(…)`), protomaps-leaflet when a layer is
- * made (`class extends L.GridLayer`). A failed load clears the promise, so the next call retries.
+ * Load Leaflet 1.9 first so it sets `window.L` for protomaps-leaflet's tile layer. Markercluster 2.0 exports
+ * `MarkerClusterGroup` as an ES module and imports the same bare `leaflet` entry as the app. The imports are shared
+ * for the session. A failed load clears the promise for the next attempt.
  */
 export function loadLeaflet(): Promise<LeafletLibrary> {
   loading ??= import("leaflet")
     .then(async (leaflet) => {
       const L = (leaflet as { default?: LeafletModule }).default ?? leaflet;
-      await import("leaflet.markercluster");
+      const { MarkerClusterGroup } = await import("leaflet.markercluster");
       const protomaps = await import("protomaps-leaflet");
-      return { L, protomaps };
+      return { L, MarkerClusterGroup, protomaps };
     })
     .catch((error: unknown) => {
       loading = null;
