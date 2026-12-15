@@ -296,6 +296,7 @@ async function run(): Promise<void> {
     launch = parseLaunch(tg.initData(), typeof window === "undefined" ? "" : window.location.search);
     track("app_launch", {
       entry: launch.entry,
+      ...(launch.filter?.source === "web" ? { source: "web" } : {}),
       ms: Math.round(performance.now()),
       v: BUILD_VERSION,
       sdk: outcome,

@@ -22,8 +22,10 @@ export interface GateInput {
   /** A locale or a city was picked on a gate in this launch (`gateState`); it wins over a `me` not re-read yet. */
   localePicked: boolean;
   cityPicked: boolean;
-  /** The listing of the launch link has not been opened yet (`launchPending()`, D-S-8). */
+  /** A launch target is still pending (`launchPending()`, D-S-8). */
   launchPending: boolean;
+  /** A filter launch supplies the city for this launch (WP-62). */
+  launchCity: boolean;
   /** The full Telegram language mapping, `detectLocale(tg.languageCode(), { oneDetector: true })` (D-S-5). */
   telegramLocale: Locale;
   /** The address the gates were entered from (`gateState.returnTo`), with its query and without the locale. */
@@ -69,8 +71,8 @@ function returnAddress(returnTo: string | null): string {
  * (3) `expired`: the session-expired screen in place of the route;
  * (4) `denied`: `/no-access?reason=…` in the full Telegram language mapping;
  * (5) `ready`, no locale chosen: `/welcome/language`;
- * (6) `ready`, more than one city, no city chosen, the address is not a listing and no launch listing is still to
- *     open (the listing first, the city after): `/welcome/city`;
+ * (6) `ready`, more than one city, no city chosen, outside a listing, with no pending launch target or launch
+ *     city: `/welcome/city`;
  * (7) `ready` on a gate: back to the return address, else the feed.
  * Rows 5 to 7 use the user's locale, which the locale guard keeps on every other address. A row whose target is the
  * address already shown stays.
@@ -100,7 +102,7 @@ export function resolveGate(input: GateInput): GateDecision {
   if (needsLanguage(input.me, input.localePicked)) {
     return toGate("language", routes.welcomeLanguage());
   }
-  if (needsCity(input.me, input.citiesCount, input.cityPicked) && matchRoute(input.pathname).route !== "listing" && !input.launchPending) {
+  if (needsCity(input.me, input.citiesCount, input.cityPicked) && matchRoute(input.pathname).route !== "listing" && !input.launchPending && !input.launchCity) {
     return toGate("city", routes.welcomeCity());
   }
   return gate === null ? null : { href: returnAddress(input.returnTo), locale };

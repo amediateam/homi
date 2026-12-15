@@ -19,4 +19,9 @@ describe("syntheticInitData (SEC-REQ-034)", () => {
     expect(params.get("start_param")).toBe("l_7");
     expect(params.get("auth_date")).toBe("1700000000");
   });
+
+  it("can simulate a new launch with a different fake hash", () => {
+    const hash = "a".repeat(64);
+    expect(new URLSearchParams(syntheticInitData({}, { hash })).get("hash")).toBe(hash);
+  });
 });

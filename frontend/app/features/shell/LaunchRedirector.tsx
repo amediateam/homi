@@ -9,7 +9,7 @@ import { needsCity, needsLanguage } from "@/features/gates/resolveGate";
 import { useRadarsEnabled } from "@/features/radars/capability";
 import { radarFeedHref } from "@/features/radars/radarReturn";
 import { fetchRadarList } from "@/features/radars/useRadars";
-import { consumeLaunch, launchForRedirect, launchGate, launchTarget, trackLaunchTarget, useLaunchGate } from "@/lib/deeplinks/launch";
+import { consumeLaunch, launchForRedirect, launchGate, launchPending, launchTarget, trackLaunchTarget, useLaunchGate } from "@/lib/deeplinks/launch";
 import { normaliseAddress } from "@/lib/navigation/history";
 import { nav } from "@/lib/navigation/nav";
 import { matchRoute, routes } from "@/lib/navigation/routes";
@@ -40,7 +40,8 @@ function cleanedLaunchAddress(url: URL): string | null {
 
 /**
  * Opens the target of the launch link once the session is ready and the gate of WP-23 allows it (`25` §3.2,
- * TMA-010 … TMA-012): a listing (`start_param` `l_<n>` or `?listing=`) is pushed over the feed, so Back returns to
+ * TMA-010 … TMA-012): a filter launch replaces the address with the filtered feed. A listing (`start_param`
+ * `l_<n>` or `?listing=`) is pushed over the feed, so Back returns to
  * the feed; `?news=pets` without a listing opens the filters on the pets section. An owner launch (WP-81, TMA-046:
  * `owner_new`, `owner-new`, `?owner=new`) pushes the form like a listing, and `o_<id>` the phone step of that draft
  * after its questionnaire (LB-APP-060); while the reference data says the cabinet is off (DEC-81) the target is
@@ -64,6 +65,19 @@ export function LaunchRedirector(): null {
       return;
     }
     const launch = launchForRedirect();
+    const { filter } = launch;
+    if (filter !== null) {
+      const pending = launchPending({ loaded, settled, cities });
+      if (pending && !settled) {
+        return;
+      }
+      const city = pending && loaded ? (cities.find(({ code }) => code === filter.city) ?? null) : null;
+      const href = launchTarget(launch, city) ?? cleanedLaunchAddress(new URL(window.location.href));
+      if (consumeLaunch({ city }) && href !== null) {
+        nav.replace(href);
+      }
+      return;
+    }
     const radarId = launch.listingNumber === null ? launch.radarId?.toUpperCase() : undefined;
     const owner = launch.listingNumber === null && launch.owner !== null;
     const openRadar = radarId !== undefined && radarsEnabled;

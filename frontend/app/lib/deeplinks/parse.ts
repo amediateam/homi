@@ -1,3 +1,5 @@
+import { decodeLaunchFilter, type LaunchFilter } from "@homi/search";
+
 import { isRadarId } from "@/lib/navigation/routes";
 
 /**
@@ -5,13 +7,16 @@ import { isRadarId } from "@/lib/navigation/routes";
  * the page query. Pure, memoised and never throws.
  */
 
-export type LaunchEntry = "link" | "news" | "menu";
+export type LaunchEntry = "link" | "news" | "menu" | "filter";
 export type MapOverride = "gl" | "leaflet" | "auto";
 
 export interface Launch {
   listingNumber: number | null;
   radarId: string | null;
-  /** `web`, a campaign code (`fb12`, `tg3`), `seo`, `share` for any other `l_…`; `null` without a listing link. */
+  filter: LaunchFilter | null;
+  /** The original parameter of a decoded filter, including any unused suffix. */
+  filterParam: string | null;
+  /** `web` for a filter with that suffix. Listings can also carry a campaign code, `seo` or `share`. */
   source: string | null;
   /** `https://t.me/<channel>/<post>` named by an SEO or channel link, offered on the no-access screen. */
   postUrl: string | null;
@@ -77,14 +82,33 @@ function read(initData: string, search: string): Launch {
   } catch {
     query = new URLSearchParams();
   }
+  const filter = startParam.startsWith("f_") ? decodeLaunchFilter(startParam) : null;
+  const mapParam = query.get("map");
+  const mapOverride = mapParam === "gl" || mapParam === "leaflet" || mapParam === "auto" ? mapParam : null;
+  const mapDebug = query.has("mapdebug");
+  if (filter !== null) {
+    return {
+      filter,
+      filterParam: startParam,
+      listingNumber: null,
+      radarId: null,
+      owner: null,
+      news: null,
+      contact: false,
+      postUrl: null,
+      source: filter.source ?? null,
+      entry: "filter",
+      mapOverride,
+      mapDebug,
+    };
+  }
+
   const fromStart = positiveNumber(/^l_(\d+)/.exec(startParam)?.[1]);
   const fromContact = positiveNumber(/^c_(\d+)$/.exec(startParam)?.[1]);
   const listingNumber = fromStart ?? fromContact ?? positiveNumber(query.get("listing"));
   const radarParam = query.get("radar");
   const newsParam = query.get("news");
   const news = newsParam !== null && /^[a-z_]{1,32}$/.test(newsParam) ? newsParam : null;
-  const mapParam = query.get("map");
-  const mapOverride = mapParam === "gl" || mapParam === "leaflet" || mapParam === "auto" ? mapParam : null;
   const ownerPhone = OWNER_ID.exec(startParam)?.[1];
   const owner: Launch["owner"] =
     listingNumber !== null
@@ -95,13 +119,15 @@ function read(initData: string, search: string): Launch {
           ? { kind: "phone", id: ownerPhone }
           : null;
   return {
+    filter: null,
+    filterParam: null,
     listingNumber,
     radarId: radarParam !== null && isRadarId(radarParam) ? radarParam : null,
     source: fromStart !== null ? sourceOf(startParam) : null,
     postUrl: fromStart !== null ? postUrlOf(startParam) : null,
     news,
     mapOverride,
-    mapDebug: query.has("mapdebug"),
+    mapDebug,
     entry: listingNumber !== null ? "link" : news !== null ? "news" : "menu",
     owner,
     contact: fromStart === null && fromContact !== null,

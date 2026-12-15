@@ -6,15 +6,15 @@
  * 20 calls in memory for tests.
  */
 
-import { enqueue } from "./journal";
+import type { LaunchEntry } from "@/lib/deeplinks/parse";
 
-type Entry = "link" | "news" | "menu";
+import { enqueue } from "./journal";
 type Empty = Record<string, never>;
 
 export type JournalEvents = {
   /** `tg`: Telegram's WebApp version, as the client reports it (legacy since `index-BnFvC-Ft.js`). */
-  app_launch: { entry: Entry; ms: number; v: string; sdk?: string; js: string; platform: string; tg: string };
-  app_opened: { entry: "link"; listing_id: number; ms: number } | { entry: "news" | "menu"; ms: number };
+  app_launch: { entry: LaunchEntry; source?: "web"; ms: number; v: string; sdk?: string; js: string; platform: string; tg: string };
+  app_opened: { entry: "link"; listing_id: number; ms: number } | { entry: Exclude<LaunchEntry, "link">; ms: number };
   app_error: {
     v: string;
     error: {

@@ -129,6 +129,28 @@ describe("session bootstrap (25 §3.4)", () => {
     expect(launch?.props).toMatchObject({ entry: "link", tg: "9.0" });
   });
 
+  it.each(["f_rent-ctashkent-web", "f_rent-ctashkent-r9-web"])("tracks filter intent before sign-in (%s)", async (startParam) => {
+    const answer = held([200, { mode: "cookie", me, user: tag(USER) }]);
+    server({ get: answer.answer });
+    const { session, events } = await load({ startParam });
+    const starting = session.startSession();
+
+    await vi.waitFor(() => expect(calls.get).toHaveLength(1));
+    const [intent] = events.recentTracked();
+    expect(events.recentTracked()).toHaveLength(1);
+    expect(intent).toMatchObject({ name: "app_launch", props: { entry: "filter" } });
+    if (startParam === "f_rent-ctashkent-web") {
+      expect(intent.props).toHaveProperty("source", "web");
+    } else {
+      expect(intent.props).not.toHaveProperty("source");
+    }
+
+    answer.release();
+    await starting;
+    expect(events.recentTracked()[1]).toMatchObject({ name: "app_opened", props: { entry: "filter" } });
+    expect(events.recentTracked()[1].props).not.toHaveProperty("source");
+  });
+
   it("a cookie of another Telegram user signs in again", async () => {
     let signed = false;
     server({

@@ -19,6 +19,7 @@ export {
   resolveRules,
   TYPES_BY_DEAL,
 } from "./defaults";
+export { decodeLaunchFilter, encodeLaunchFilter, filtersFromLaunch, type LaunchFilter } from "./launch";
 export { FILTER_LIMITS, type NormalizeOptions, normalizeFilters } from "./normalize";
 export {
   normalizePolygon,

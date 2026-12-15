@@ -32,6 +32,30 @@ describe("parseLaunch (TMA-010 … TMA-012)", () => {
     expect(parseLaunch(launch("l_9-web"), "").postUrl).toBeNull();
   });
 
+  it("a filter start parameter wins over listing, radar, owner and news queries", () => {
+    const param = "f_rent-ctashkent-dyunusobod-r2-m700-o-web";
+    const query = "?listing=7&radar=01JD0000000000000000000001&owner=new&news=pets&map=leaflet&mapdebug";
+    expect(parseLaunch(launch(param), query)).toMatchObject({
+      filter: { deal: "rent", city: "tashkent", district: "yunusobod", rooms: 2, priceMax: 700, ownersOnly: true, source: "web" },
+      filterParam: param,
+      listingNumber: null,
+      radarId: null,
+      owner: null,
+      news: null,
+      contact: false,
+      entry: "filter",
+      source: "web",
+      mapOverride: "leaflet",
+      mapDebug: true,
+    });
+  });
+
+  it("falls through on a broken filter and takes source only from a reached segment", () => {
+    expect(parseLaunch(launch("f_rent-c1"), "?listing=7")).toMatchObject({ filter: null, entry: "link", listingNumber: 7 });
+    expect(parseLaunch(launch("f_rent-c1"), "")).toMatchObject({ filter: null, entry: "menu" });
+    expect(parseLaunch(launch("f_rent-ctashkent-r9-web"), "?listing=7")).toMatchObject({ entry: "filter", source: null, listingNumber: null });
+  });
+
   it("refuses numbers that are not positive safe integers", () => {
     for (const startParam of ["l_abc", "l_0", "l_12345678901234567", "l_-5", "x_12"]) {
       expect(parseLaunch(launch(startParam), "").listingNumber, startParam).toBeNull();
