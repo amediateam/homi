@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | IN PROGRESS: re-review round G1–G9 (2026-12-15) after the build and fix round |
+| Status | WAITING: built and gated (L1–L20, F1–F15, G1–G9; "As built after the re-review round"); the production track sets the env keys, the `/ls/` proxy and switches staging; the product owner answers the photo question of L18; then the defaults PR of step 12 |
 | Depends on | WP-41 |
 | Size | about 1 300 changed lines, S–M; a third of it is fixtures |
 | Behaviour reference | `08` (RES-010, RES-011, RES-012, RES-013); `03b` §1.5, LND-032, §3.1 (BR-LND-007 … BR-LND-012, BR-LND-014 … BR-LND-016), §4.1 (LB-LND-004, LB-LND-005, LB-LND-012); `25` §4.2 … §4.5, §7; the contract fixed by WP-13; data shapes and rules of KV-BE-154, KV-BE-155, KV-BE-156 (not their "builder from own database" design, which is Wave 2); the public-read rules of KV-BE-159 |
@@ -1154,3 +1154,44 @@ No syntax errors detected in tests/Pgsql/Landing/LandingTakedownTest.php
 - **Product owner and legal, before the switch-on:** may a withdrawn listing's photo keep answering at
   `/ls/<id>.webp` while legacy keeps the file (L18)?
 - **WP-61:** F15 (neutral wording, and a way to hide the owner and price labels).
+
+### As built after the re-review round (lead, 2026-12-15)
+
+This supersedes the check numbers of "As built (lead, 2026-12-15)" above.
+
+**How this round went**
+
+1. A Claude `security-reviewer` re-reviewed the fix round. It found no High and no Medium.
+2. The lead decided G1–G9 (`1bff0714`), and Codex built G1–G8 (`0d0174e8`).
+3. **Lead fix `33add016`:** Pest's `not->toContain(a, b, …)` passes when only one of the values is absent. A probe test
+   showed it: `expect([1, 2])->not->toContain(1, 3)` passes. Nine such assertions in the landing tests, the new
+   PostgreSQL test included, were split into one `not->toContain()` per value.
+
+**Checks the lead ran on the final code `33add016`**
+
+- `php artisan test --compact --parallel`: 10 338 tests, 10 175 passed, 163 skipped, 0 failed.
+- `make test-pgsql`: 131/131, which now includes `tests/Pgsql/Landing/LandingTakedownTest.php`.
+- Static checks:
+  - `vendor/bin/phpstan analyse`: 0 errors;
+  - `vendor/bin/pint --test`: passed;
+  - `npm run check`: passed;
+  - `composer openapi:check`: exit 0.
+
+**Lead mutations, all re-run on the final code: 60 of 61 caught, plus 1 equivalent**
+
+- 47 from the earlier passes. Two of them were re-targeted to the changed code:
+  - storing the raw body instead of the projection;
+  - a phone-only `containsContact()`.
+- 10 for G1–G7:
+  - failing open on unreadable text;
+  - the digit-run code check;
+  - timestamps re-formatted;
+  - the sink cap, `on_headers` and `progress`;
+  - the shared deadline;
+  - raw entries served;
+  - the environment guard;
+  - re-scanning stored projections.
+- 4 of the takedown predicates on PostgreSQL, against the new `tests/Pgsql/Landing` test: own mark, own `gone_at`,
+  survivor mark, survivor `gone_at`.
+- **The survivor** is still `lastGood()`'s 24-hour limit. It is equivalent to the cache entry's lifetime: with both
+  removed, "serves stale data on fetch failure…" fails on the final code.

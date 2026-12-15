@@ -207,7 +207,7 @@ its row is its place in the queue.
 
 | Package | Title | Depends on | Status |
 | ------- | ----- | ---------- | ------ |
-| [WP-60](WP-60-landing-data.md) | Landing data | WP-41 | WAITING: legacy driver built (L1–L20, F1–F15); production track: env, `/ls/` proxy, staging switch, then the defaults PR |
+| [WP-60](WP-60-landing-data.md) | Landing data | WP-41 | WAITING: legacy driver built (L1–L20, F1–F15, G1–G9); production track: env, `/ls/` proxy, staging switch; product owner: photo retention (L18); then the defaults PR |
 | [WP-62](WP-62-launch-with-filter.md) | Mini App launch with a search filter (the landing showcase's links, DEC-95) | WP-25, WP-36 | TODO |
 | [WP-61](WP-61-landing-pages.md) | Landing pages | WP-60, WP-20, WP-62, WP-80 | TODO |
 | [WP-63](WP-63-meta-ads.md) | Meta ads: the `/go/` link, click records and the Conversions API (DEC-122, DEC-123; off by `META_ADS_ENABLED`) | WP-52, WP-61, WP-47, WP-45, WP-56 | TODO |
