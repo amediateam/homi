@@ -100,6 +100,13 @@ final class ContractSamples
     {
         $listings = ['source.listings.feed', 'source.listings.count', 'source.listings.new', 'source.listings.flow', 'source.listings.map', 'source.listings.card'];
         $get = fn (string $uri, string $locale = 'ru'): Closure => fn (string $driver): TestResponse => test()->getJson($uri, ['Accept-Language' => $locale]);
+        $landing = static fn (string $uri): Closure => static function (string $driver) use ($uri): TestResponse {
+            if ($driver === 'legacy') {
+                config(['legacy.fake' => true, 'legacy.landing.base_url' => 'https://legacy-landing.test']);
+            }
+
+            return test()->getJson($uri);
+        };
         $post = fn (string $uri, string $locale = 'ru', array $body = []): Closure => fn (string $driver): TestResponse => test()->postJson($uri, $body, ['Accept-Language' => $locale]);
 
         return [
@@ -124,8 +131,9 @@ final class ContractSamples
             }, 200, ['legacy' => 'native']],
             'POST /listings/{number}/contact' => [['source.listings.contact', ...$listings], 'POST /listings/{number}/contact', $post('/api/v1/listings/100001/contact'), 200, []],
             'POST /listings/{number}/translation' => [['source.listings.translation', ...$listings], 'POST /listings/{number}/translation', $post('/api/v1/listings/100001/translation', 'uz'), 200, []],
-            'GET /landing/live' => [['source.landing.live'], 'GET /landing/live', $get('/api/v1/landing/live'), 200, []],
-            'GET /landing/pins' => [['source.landing.pins'], 'GET /landing/pins', $get('/api/v1/landing/pins'), 200, []],
+            'GET /landing/live' => [['source.landing.live'], 'GET /landing/live', $landing('/api/v1/landing/live'), 200, []],
+            'GET /landing/pins' => [['source.landing.pins'], 'GET /landing/pins', $landing('/api/v1/landing/pins?deal=rent'), 200, []],
+            'GET /landing/pins, sale' => [['source.landing.pins'], 'GET /landing/pins', $landing('/api/v1/landing/pins?deal=sale'), 200, []],
         ];
     }
 

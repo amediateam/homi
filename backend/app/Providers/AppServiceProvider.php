@@ -32,6 +32,9 @@ use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Updates\UpdateRedactor;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\Response as OpenApiResponse;
+use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
@@ -165,7 +168,19 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('viewApiDocs', fn (?User $user = null): bool => DashboardAccess::allows(request()));
 
-        Scramble::configure()->withDocumentTransformers([ApiErrorSchema::class, RelativeServer::class]);
+        Scramble::configure()
+            ->withDocumentTransformers([ApiErrorSchema::class, RelativeServer::class])
+            ->withOperationTransformers(static function (Operation $operation, RouteInfo $route): void {
+                if (! $route->route->named('api.v1.landing.*')) {
+                    return;
+                }
+
+                foreach ($operation->responses ?? [] as $response) {
+                    if ($response instanceof OpenApiResponse && $response->code === 304) {
+                        $response->content = [];
+                    }
+                }
+            });
     }
 
     /**

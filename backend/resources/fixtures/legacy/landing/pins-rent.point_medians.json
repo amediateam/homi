@@ -1,0 +1,19 @@
+{
+    "pins": [],
+    "dots": [[18.5, 81.75, 1]],
+    "medians": [
+        {
+            "district_code": "mirzo-ulugbek",
+            "rooms": 1,
+            "median_usd": 544,
+            "n": 20
+        },
+        {
+            "district_code": "pt:fixture-2",
+            "rooms": 3,
+            "median_usd": 832,
+            "n": 22
+        }
+    ],
+    "bargains_week": 125
+}

@@ -36,7 +36,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):|support:/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|legacy:landing:|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):|support:/';
 
     /**
      * Register any application services.
@@ -67,7 +67,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     }
 
     /**
-     * An outgoing request to the legacy API (WP-41): never kept, in any environment. Its response bodies will carry
+     * An outgoing request to the legacy API or landing (WP-41, WP-60): never kept. Response bodies can carry
      * phone numbers (the card and the contact of WP-42 and WP-43), and the watcher's `ignore_hosts` option does not
      * cover a failed connection, whose entry keeps the request's payload.
      */
@@ -78,12 +78,21 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         }
 
         $uri = $entry->content['uri'] ?? null;
-        $legacy = parse_url(config()->string('legacy.base_url'), PHP_URL_HOST);
-
         $host = is_string($uri) ? parse_url($uri, PHP_URL_HOST) : null;
 
-        // Guzzle writes the request's host in lower case; the configured one may not be.
-        return is_string($host) && is_string($legacy) && strtolower($host) === strtolower($legacy);
+        if (! is_string($host)) {
+            return false;
+        }
+
+        foreach (['legacy.base_url', 'legacy.landing.base_url'] as $origin) {
+            $legacy = parse_url(config()->string($origin), PHP_URL_HOST);
+
+            if (is_string($legacy) && strcasecmp($host, $legacy) === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

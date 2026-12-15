@@ -1119,7 +1119,7 @@ export interface components {
             tone: string | null;
             area: number | null;
             floor: number | null;
-            floors_total: number;
+            floors_total: number | null;
             district: {
                 code: string;
                 name: string;
@@ -2662,6 +2662,10 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    "Last-Modified"?: string;
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2676,9 +2680,29 @@ export interface operations {
                     };
                 };
             };
+            /** @description The ETag matches the current representation. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Too many requests */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The configured data source is unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2700,6 +2724,10 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    "Last-Modified"?: string;
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2714,10 +2742,30 @@ export interface operations {
                     };
                 };
             };
+            /** @description The ETag matches the current representation. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationException"];
             /** @description Too many requests */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The configured data source is unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {

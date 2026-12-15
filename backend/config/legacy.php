@@ -85,6 +85,14 @@ $translationVia = strtolower(trim((string) $value('LEGACY_TRANSLATION_VIA', 'loc
 return [
     'base_url' => $baseUrl,
 
+    'landing' => [
+        'base_url' => rtrim((string) $value('LEGACY_LANDING_URL', 'https://legacy-landing.invalid'), '/'),
+        'media_public_url' => rtrim((string) $value('LEGACY_LANDING_MEDIA_PUBLIC_URL', ''), '/'),
+        'fresh_seconds' => 900,
+        'stale_seconds' => 86_400,
+        'timeout' => 10,
+    ],
+
     'service_key' => (string) $value('LEGACY_SERVICE_KEY', ''),
 
     'auth' => [

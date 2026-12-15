@@ -112,7 +112,7 @@
             "tone": null,
             "area": null,
             "floor": null,
-            "floors_total": 2,
+            "floors_total": null,
             "district_code": "mirzo_ulugbek",
             "point": null,
             "photo_url": "{media}/stub/100002/1.jpg?e=0&s=stub",

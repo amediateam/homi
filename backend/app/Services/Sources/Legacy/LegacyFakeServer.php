@@ -87,6 +87,13 @@ final class LegacyFakeServer
 
     public function answer(Request $request): PromiseInterface
     {
+        $landing = parse_url(Config::string('legacy.landing.base_url'), PHP_URL_HOST);
+        $host = parse_url($request->url(), PHP_URL_HOST);
+
+        if (Config::boolean('legacy.fake') && is_string($landing) && is_string($host) && strcasecmp($host, $landing) === 0) {
+            return $this->landing($request);
+        }
+
         if (trim($request->toPsrRequest()->getHeaderLine(Config::string('legacy.auth.header'))) === '') {
             return $this->respond('errors/unauthorized', 401);
         }
@@ -118,6 +125,26 @@ final class LegacyFakeServer
             'flow' => $this->respond(self::queryValue($request->url(), 'price_max') === null ? 'flow' : 'flow.options', 200),
             default => $this->respond($fixture, 200),
         };
+    }
+
+    private function landing(Request $request): PromiseInterface
+    {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+
+        if ($request->method() !== 'GET' || ! in_array($path, LegacyLandingFiles::PATHS, true)) {
+            return $this->respond('errors/not_found', 404);
+        }
+
+        $body = $this->read('landing/'.basename((string) $path, '.json'));
+        $etag = '"'.hash('sha256', $body).'"';
+        $lastModified = 'Mon, 14 Dec 2026 10:00:00 GMT';
+        $incoming = $request->toPsrRequest();
+        $unchanged = $incoming->hasHeader('If-None-Match')
+            ? $incoming->getHeaderLine('If-None-Match') === $etag
+            : $incoming->getHeaderLine('If-Modified-Since') === $lastModified;
+        $headers = ['Content-Type' => 'application/json', 'ETag' => $etag, 'Last-Modified' => $lastModified];
+
+        return $unchanged ? Factory::response('', 304, $headers) : Factory::response($body, 200, $headers);
     }
 
     /**

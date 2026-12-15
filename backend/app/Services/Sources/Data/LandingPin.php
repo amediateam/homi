@@ -5,7 +5,7 @@ namespace App\Services\Sources\Data;
 /**
  * A pin of the landing map (WP-13, RES-011): `x` and `y` are percentages on the static map image; no phone, no text,
  * no author. `floor` is null when the listing names none (legacy data since 2026-11-19, the landing intake of
- * `d9bbbc696337`).
+ * `d9bbbc696337`). The total floor count is independently nullable (WP-60).
  */
 final readonly class LandingPin
 {
@@ -19,7 +19,7 @@ final readonly class LandingPin
         public ?string $tone,
         public ?float $area,
         public ?int $floor,
-        public int $floorsTotal,
+        public ?int $floorsTotal,
         public ?NamedCode $district,
         public ?string $point,
         public ?string $photoUrl,
@@ -45,7 +45,7 @@ final readonly class LandingPin
             tone: Fields::nullableString($data, 'tone'),
             area: Fields::nullableFloat($data, 'area'),
             floor: Fields::nullableInt($data, 'floor'),
-            floorsTotal: Fields::int($data, 'floors_total'),
+            floorsTotal: Fields::nullableInt($data, 'floors_total'),
             district: $district === null ? null : NamedCode::fromArray($district),
             point: Fields::nullableString($data, 'point'),
             photoUrl: Fields::nullableString($data, 'photo_url'),

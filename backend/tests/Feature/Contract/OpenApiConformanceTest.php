@@ -88,6 +88,11 @@ it('answers each error code in the shared error shape', function (string $operat
 
         return test()->postJson('/api/v1/listings/100001/share');
     }, 502, 'share_failed'],
+    'landing_source_unavailable' => ['GET /landing/live', function (): TestResponse {
+        config(['sources.allow_stub' => false]);
+
+        return test()->getJson('/api/v1/landing/live');
+    }, 503, 'source_unavailable'],
     'source_unavailable' => ['GET /listings/{number}', fn (): TestResponse => test()->getJson('/api/v1/listings/999503'), 503, 'source_unavailable'],
 ]);
 
