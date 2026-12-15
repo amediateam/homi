@@ -395,14 +395,26 @@ ESLint, type checking, Vitest, Playwright and `make ci-frontend` were not run. T
   (`1c0379e3`). The lead decided F1–F4 and Codex built them (`af13ca85`); the lead matched the e2e mark to F1's digest.
 - **Gate on the branch merged with `main`:**
   - `make ci-frontend` → exit 0 (app 4644 tests, `@homi/search` 274 plus 1 old todo, `@homi/testing` 104);
-  - backend `php artisan test --compact --parallel` → 10 341 tests, 0 failed (163 skipped); Pint and PHPStan clean;
-  - `scripts/dev/e2e-local.sh app/e2e/launch-filter.spec.ts app/e2e/launch.spec.ts app/e2e/gates.spec.ts` (an API
-    of its own, as CI) → 36 passed. Against `api.homi.loc` the same specs fail on `main` too, by the sign-in limit.
+  - backend `php artisan test --compact --parallel` → 10 341 tests, 0 failed (163 skipped); Pint and PHPStan clean.
+    The worktree's Vite build timed out on the font host, so the run used the main checkout's `public/build`;
+  - `HOMI_E2E_API_PORT=8097 scripts/dev/e2e-local.sh app/e2e/launch-filter.spec.ts app/e2e/launch.spec.ts
+    app/e2e/gates.spec.ts --workers=4` (an API of its own, as CI) → 36 passed; both filter tests ran in
+    `miniapp-cookie` and `miniapp-header`. Against `api.homi.loc` the same specs fail on `main` too: the e2e agent
+    traced each failure to a `429` of the sign-in limit (KI-71) and saw 48 of 48 on the isolated API (reported, not
+    re-run by the lead).
+  - The bot side of S-3: `StartPayloadParser` reads `s_web` without a listing as kind `web`
+    (`tests/Unit/Telegram/StartPayloadParserTest.php:24`), so a refused filter launch's «Перейти в бота» is a plain
+    attributed start.
 - **Mutations:** 32 of 32 caught on the final code — 11 in the grammar (length, characters, total length, `-web`
   reached, truncation, rooms bound, unknown district, city mismatch, rooms 4+, owners, price), 18 in the app (landing
   rule, mark, `launchCity`, the pre-consume bound, the timeout, F1's digest, precedence, entry and source, replace, the
   reference wait, F3's cleaning, the gate row, F4's language guard, `app_launch.source`) and 3 in the backend
-  allow-list.
+  allow-list. Three more through `launch-filter.spec.ts` on the isolated API, 3 of 3 caught: the mark ignored (the
+  reload replays the target), `launchCity` only while pending (the city gate shows) and a feed-tab re-tap that
+  drops the search (the refresh never starts).
+- **The `@analytics` run** (`E2E_ANALYTICS=1`, isolated API): 8 passed; `perf/chunks.spec.ts:153` (row 4, PostHog
+  after the first photo) fails locally on this branch and on `main` (`b09ffcd6`) alike — the first card photo never
+  loads outside CI's environment — so CI's analytics step decides it.
 - **Left for the production track:** the regular deploy of the Mini App and the backend (P14); then the acceptance
   checklist inside Telegram, including Telegram's own Close on the filtered feed (P15). WP-61 builds the links.
 - **Open to the development track:** KI-71 (the local sign-in limit makes `make e2e` against `api.homi.loc` fail);
