@@ -64,6 +64,16 @@ it('drops an enum value outside its set', function (mixed $src): void {
     expect(loggedProps())->toBe(['listing_id' => 7]);
 })->with(['elsewhere', 'BUTTON', 1, true, 'a list' => [['button']]]);
 
+it('keeps filter launch intent and allows web attribution only on app_launch', function (string $name, string $source, array $expected): void {
+    $this->logger->record($this->user, ActionChannel::App, $name, ['entry' => 'filter', 'source' => $source]);
+
+    expect(loggedProps())->toBe($expected);
+})->with([
+    'web launch' => ['app_launch', 'web', ['entry' => 'filter', 'source' => 'web']],
+    'unknown source' => ['app_launch', 'elsewhere', ['entry' => 'filter']],
+    'opened' => ['app_opened', 'web', ['entry' => 'filter']],
+]);
+
 it('cuts a string over its cap to the cap, in characters', function (): void {
     $this->logger->record($this->user, ActionChannel::App, 'app_launch', ['v' => str_repeat('я', 50), 'platform' => 'android']);
 

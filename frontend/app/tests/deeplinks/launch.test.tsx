@@ -4,6 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveGate } from "@/features/gates/resolveGate";
 
+import { cityOf } from "../helpers/reference";
+
+const FILTER_PARAM = "f_rent-ctashkent-dyunusobod-r2-m700-o-web";
+const FILTER_HREF = "/?city=tashkent&owner=owners&districts=yunusobod&rooms_min=2&rooms_max=2&price_max=700";
+const TASHKENT = cityOf({ districts: [{ code: "yunusobod", name: "Юнусабад" }] });
+const FILTER_REFERENCE = { loaded: true, settled: true, cities: [TASHKENT] };
+
 const state = vi.hoisted(() => ({
   status: "booting",
   push: vi.fn(),
@@ -98,6 +105,49 @@ describe("LaunchRedirector (TMA-010 … TMA-012)", () => {
     await mount("/ru/map");
     expect(state.push).not.toHaveBeenCalled();
   });
+
+  it("waits for the reference store, then replaces the address once for a filter", async () => {
+    state.status = "ready";
+    const { launch, rerender } = await mount("/ru?listing=7&owner=new&news=pets", FILTER_PARAM);
+    const { feedReference } = await import("../helpers/reference");
+    expect(launch.launchPending()).toBe(true);
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(state.push).not.toHaveBeenCalled();
+
+    act(() => feedReference({ cities: [TASHKENT] }));
+    rerender();
+    expect(state.replace.mock.calls).toEqual([[FILTER_HREF]]);
+    expect(state.push).not.toHaveBeenCalled();
+    expect(launch.launchPending(FILTER_REFERENCE)).toBe(false);
+    expect(launch.hasLaunchCity(false)).toBe(true);
+  });
+
+  it.each(["failed", "unknown"])("acts as a plain launch with a %s reference city", async (result) => {
+    state.status = "ready";
+    const { launch } = await mount("/ru", FILTER_PARAM);
+    const { feedReference } = await import("../helpers/reference");
+    act(() => feedReference({ reference: result === "failed" ? null : {}, cities: [cityOf({ code: "andijan" })] }));
+
+    expect(launch.launchPending()).toBe(false);
+    expect(launch.hasLaunchCity(false)).toBe(false);
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("does not redirect when a known city arrives after the reference wait timed out", async () => {
+    vi.useFakeTimers();
+    state.status = "ready";
+    const { launch } = await mount("/ru", FILTER_PARAM);
+    const { feedReference } = await import("../helpers/reference");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(launch.LAUNCH_PENDING_MS);
+    });
+    expect(launch.launchPending()).toBe(false);
+    act(() => feedReference({ cities: [TASHKENT] }));
+
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(launch.hasLaunchCity(false)).toBe(false);
+  });
 });
 
 describe("launchTarget (the one rule of LaunchRedirector and launchPending)", () => {
@@ -131,6 +181,35 @@ describe("launchPending (WP-23, D-S-8, BR-APP-055)", () => {
       fake?.uninstall();
       fake = null;
     }
+  });
+
+  it("a city-only filter needs the feed path and an explicit matching city before being marked", async () => {
+    const launch = await fresh("/ru", "f_rent-ctashkent");
+    expect(launch.launchPending(FILTER_REFERENCE)).toBe(true);
+    expect(launch.hasLaunchCity(true)).toBe(true);
+    launch.consumeLaunch({ city: TASHKENT });
+
+    for (const address of ["/ru", "/ru/map?city=tashkent", "/ru?city=tashkent&rooms_min=2"]) {
+      window.history.replaceState(null, "", address);
+      expect(launch.launchPending(), address).toBe(true);
+      expect(window.sessionStorage.getItem("homi-launch-done")).toBeNull();
+    }
+    window.history.replaceState(null, "", "/ru?sort=new&city=tashkent");
+    expect(launch.launchPending()).toBe(false);
+    expect(launch.hasLaunchCity(false)).toBe(true);
+  });
+
+  it("shares the wait bound between the reference load and committing the replace", async () => {
+    vi.useFakeTimers();
+    const launch = await fresh("/ru", FILTER_PARAM);
+    expect(launch.launchPending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(launch.LAUNCH_PENDING_MS - 1);
+    expect(launch.launchPending(FILTER_REFERENCE)).toBe(true);
+    launch.consumeLaunch({ city: TASHKENT });
+    expect(launch.launchPending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(launch.launchPending()).toBe(false);
+    expect(launch.hasLaunchCity(false)).toBe(false);
   });
 
   it("a listing of start_param is pending until the push of the redirect is committed, and stays done after Back", async () => {
@@ -274,6 +353,7 @@ describe("launchPending (WP-23, D-S-8, BR-APP-055)", () => {
         localePicked: false,
         cityPicked: false,
         launchPending: launch.launchPending(),
+        launchCity: false,
         telegramLocale: "en",
         returnTo: null,
       }),
@@ -309,6 +389,42 @@ describe("the launch mark (WP-36, BR-APP-106, TMA-010)", () => {
   }
 
   const initData = syntheticInitData({}, { startParam: "l_42-web" });
+
+  it("marks the exact filter parameter on landing and reopens it only with a new hash", async () => {
+    const data = syntheticInitData({}, { startParam: FILTER_PARAM });
+    const { launch, storage } = await reloadIn("/ru", data);
+    const { parseLaunch } = await import("@/lib/deeplinks/parse");
+    const parsed = parseLaunch(data, "");
+    expect(launch.launchTarget(parsed, TASHKENT)).toBe(FILTER_HREF);
+    launch.consumeLaunch({ city: TASHKENT });
+    expect(storage.storageGet("homi-launch-done")).toBeNull();
+
+    window.history.replaceState(null, "", `/ru${FILTER_HREF.slice(1)}`);
+    expect(launch.launchPending()).toBe(false);
+    expect(storage.storageGet("homi-launch-done")).toMatch(new RegExp(`^[0-9a-z]+:${FILTER_PARAM}$`));
+    expect(launch.launchTarget(parsed, TASHKENT)).toBeNull();
+
+    const same = await reloadIn("/ru?city=tashkent&price_max=900", data);
+    expect(same.launch.launchTarget(parsed, TASHKENT)).toBeNull();
+    expect(same.launch.hasLaunchCity(false)).toBe(true);
+
+    const plain = await reloadIn("/ru", syntheticInitData());
+    expect(plain.launch.hasLaunchCity(false)).toBe(false);
+    const next = await reloadIn("/ru", syntheticInitData({}, { startParam: FILTER_PARAM, hash: "b".repeat(64) }));
+    expect(next.launch.launchTarget(parsed, TASHKENT)).toBe(FILTER_HREF);
+    expect(next.launch.hasLaunchCity(false)).toBe(false);
+  });
+
+  it("can mark a valid filter when its ignored suffix trips the storage guard", async () => {
+    const data = syntheticInitData({}, { startParam: "f_rent-ctashkent-tgWebAppData" });
+    const { launch, storage } = await reloadIn("/ru", data);
+    launch.consumeLaunch({ city: TASHKENT });
+    window.history.replaceState(null, "", "/ru?city=tashkent");
+    expect(launch.launchPending()).toBe(false);
+    expect(storage.storageGet("homi-launch-done")).toMatch(/^[0-9a-z]+:f_:[0-9a-z]+$/);
+    const same = await reloadIn("/ru", data);
+    expect(same.launch.hasLaunchCity(false)).toBe(true);
+  });
 
   it("is written once the address has shown the listing, not before; it holds a digest and the number, never the hash", async () => {
     const { launch, storage } = await reloadIn("/ru", initData);

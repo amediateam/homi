@@ -13,7 +13,12 @@ const state = vi.hoisted(() => ({
   pathname: "/",
   query: "",
   cities: [{ code: "tashkent" }, { code: "samarkand" }],
+  settled: true,
+  loaded: true,
+  filter: false,
+  filterLanded: false,
   launchPending: false,
+  pendingVersion: 0,
   router: { replace: vi.fn() },
   setLaunchGate: vi.fn(),
   releaseLaunchGate: vi.fn(),
@@ -26,12 +31,13 @@ vi.mock("@/lib/session/bootstrap", () => ({ getSession: () => ({ status: state.s
 vi.mock("next-intl", () => ({ useLocale: () => state.locale }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname, useRouter: () => state.router }));
-vi.mock("@/lib/reference/useReference", () => ({ useReference: () => ({ cities: state.cities }) }));
+vi.mock("@/lib/reference/useReference", () => ({ useReference: () => ({ cities: state.cities, loaded: state.loaded, settled: state.settled }) }));
 vi.mock("@/lib/deeplinks/launch", () => ({
-  launchPending: () => state.launchPending,
+  launchPending: ({ settled }: { settled: boolean }) => state.launchPending || (state.filter && !settled),
+  hasLaunchCity: (pending: boolean) => state.filter && (pending || state.filterLanded),
   setLaunchGate: state.setLaunchGate,
   releaseLaunchGate: state.releaseLaunchGate,
-  useLaunchGate: () => 0,
+  useLaunchGate: () => state.pendingVersion,
 }));
 vi.mock("@/lib/navigation/history", () => ({ resetDepth: state.resetDepth }));
 vi.mock("@/features/gates/useBootRetry", () => ({ useBootRetry: () => undefined }));
@@ -65,7 +71,12 @@ beforeEach(() => {
     pathname: "/",
     query: "",
     cities: [{ code: "tashkent" }, { code: "samarkand" }],
+    settled: true,
+    loaded: true,
+    filter: false,
+    filterLanded: false,
     launchPending: false,
+    pendingVersion: 0,
   });
   for (const spy of [state.router.replace, state.setLaunchGate, state.releaseLaunchGate, state.resetDepth]) {
     spy.mockReset();
@@ -200,5 +211,34 @@ describe("GateRedirector (WP-23 'Gates', D-S-6, D-S-7)", () => {
     const view = render(<GateRedirector />);
     at(view, { status: "ready", me: { ...CHOSEN, city_chosen: false }, cities: [{ code: "tashkent" }] });
     expect(state.router.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the city picker away while the filter waits, on landing, and after navigation", () => {
+    Object.assign(state, { status: "ready", me: { ...CHOSEN, city_chosen: false }, filter: true, settled: false, loaded: false });
+    const view = render(<GateRedirector />);
+    expect(state.router.replace).not.toHaveBeenCalled();
+
+    at(view, { settled: true, loaded: true, launchPending: true });
+    at(view, { query: "city=tashkent", launchPending: false, filterLanded: true });
+    at(view, { pathname: "/map" });
+    expect(state.router.replace).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the city gate when the reference settles with no target and the city count is unchanged", () => {
+    Object.assign(state, { status: "ready", me: { ...CHOSEN, city_chosen: false }, filter: true, settled: false });
+    const view = render(<GateRedirector />);
+    expect(state.router.replace).not.toHaveBeenCalled();
+
+    at(view, { settled: true });
+    expect(state.router.replace.mock.calls).toEqual([["/welcome/city", { locale: "en" }]]);
+  });
+
+  it("rechecks the city gate when the pending target expires on the same address", () => {
+    Object.assign(state, { status: "ready", me: { ...CHOSEN, city_chosen: false }, filter: true, launchPending: true });
+    const view = render(<GateRedirector />);
+    expect(state.router.replace).not.toHaveBeenCalled();
+
+    at(view, { launchPending: false, pendingVersion: 1 });
+    expect(state.router.replace.mock.calls).toEqual([["/welcome/city", { locale: "en" }]]);
   });
 });

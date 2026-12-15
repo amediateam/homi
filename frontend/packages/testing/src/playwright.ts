@@ -252,6 +252,8 @@ export interface LaunchAppOptions extends Omit<PlaywrightTelegramOptions, "initD
   /** The Telegram user's `language_code`; default `ru`. */
   locale?: string;
   startParam?: string;
+  /** A different synthetic launch hash. */
+  hash?: string;
   /** A complete launch data string instead of the synthetic one. */
   initData?: string;
   /** The address the bot opens, with its query; default `/`. */
@@ -275,9 +277,9 @@ export interface LaunchedApp extends PlaywrightTelegram {
  * parameters in the address fragment, where Telegram puts them.
  */
 export async function launchApp(page: Page, options: LaunchAppOptions = {}): Promise<LaunchedApp> {
-  const { mode = projectSessionMode(test.info()), locale = "ru", startParam, initData, path = "/", sdk = true, ...rest } = options;
+  const { mode = projectSessionMode(test.info()), locale = "ru", startParam, hash, initData, path = "/", sdk = true, ...rest } = options;
   const telegram = withProfile(rest);
-  const launchData = initData ?? syntheticInitData({ language_code: locale }, { startParam });
+  const launchData = initData ?? syntheticInitData({ language_code: locale }, { startParam, hash });
   let installed: PlaywrightTelegram;
   if (sdk) {
     installed = await playwrightTelegram(page, { ...telegram, initData: launchData, mode });

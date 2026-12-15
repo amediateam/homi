@@ -15,10 +15,12 @@ export interface SyntheticInitDataOptions {
   startParam?: string;
   /** Unix seconds; defaults to the current (possibly frozen) clock. */
   authDate?: number;
+  /** Another fake hash to simulate a new launch; defaults to 64 zeros. */
+  hash?: string;
 }
 
 /**
- * The `hash` of every synthetic `initData`: 64 zeros. It is obviously fake and does not verify against any bot
+ * The default `hash` of synthetic `initData`: 64 zeros. It is obviously fake and does not verify against any bot
  * token, so a server that accepts it has a broken check (SEC-REQ-034).
  */
 export const SYNTHETIC_HASH = "0".repeat(64);
@@ -42,6 +44,6 @@ export function syntheticInitData(user: Partial<SyntheticTelegramUser> = {}, opt
   if (options.startParam !== undefined) {
     params.set("start_param", options.startParam);
   }
-  params.set("hash", SYNTHETIC_HASH);
+  params.set("hash", options.hash ?? SYNTHETIC_HASH);
   return params.toString();
 }

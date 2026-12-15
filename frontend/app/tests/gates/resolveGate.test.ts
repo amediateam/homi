@@ -19,6 +19,7 @@ function input(change: Partial<GateInput> & { query?: string } = {}): GateInput 
     localePicked: false,
     cityPicked: false,
     launchPending: false,
+    launchCity: false,
     telegramLocale: "en",
     returnTo: null,
     ...rest,
@@ -68,6 +69,12 @@ describe("resolveGate — the gate table (WP-23 'Gates')", () => {
     const neither = { ...CHOSEN, locale_chosen: false, city_chosen: false };
     expect(resolveGate(input({ me: neither, pathname: "/listing/42", launchPending: true }))).toEqual({ href: "/welcome/language", locale: "uz" });
     expect(resolveGate(input({ me: neither, pathname: "/welcome/city" }))).toEqual({ href: "/welcome/language", locale: "uz" });
+    expect(resolveGate(input({ me: neither, launchCity: true }))).toEqual({ href: "/welcome/language", locale: "uz" });
+  });
+
+  it("(6) a filter supplies a city for this launch only", () => {
+    expect(resolveGate(input({ me: NO_CITY, launchCity: true }))).toBeNull();
+    expect(resolveGate(input({ me: NO_CITY, launchCity: false }))).toEqual({ href: "/welcome/city", locale: "uz" });
   });
 
   it("(5) a locale picked in this launch wins over a stale me", () => {

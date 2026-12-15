@@ -1,0 +1,149 @@
+import { expect, launchApp, setScenario, stubMedia, test } from "@homi/testing/playwright";
+import type { Page } from "@playwright/test";
+
+const START_PARAM = "f_rent-ctashkent-dyunusobod-r2-m700-o-web";
+const SEARCH = { city: "tashkent", owner: "owners", districts: "yunusobod", rooms_min: "2", rooms_max: "2", price_max: "700" };
+
+interface FakeWindow {
+  __homiFakeTelegram: {
+    webApp: { BackButton: { isVisible: boolean } };
+    emit(event: string): void;
+  };
+  launchHistoryLength: number;
+}
+
+const visible = (page: Page, selector: string) => page.locator(selector).filter({ visible: true });
+const route = (page: Page, name: string) => visible(page, `[data-route="${name}"]`);
+const chip = (page: Page, key: string) => visible(page, `[data-topbar="search-list"] [data-chip="${key}"]`);
+const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-session", "ready");
+const back = (page: Page) => page.evaluate(() => (window as unknown as FakeWindow).__homiFakeTelegram.emit("backButtonClicked"));
+
+function landed(page: Page, pathname = "/ru", search: Record<string, string> = SEARCH) {
+  return expect.poll(() => {
+    const url = new URL(page.url());
+    return { pathname: url.pathname, search: Object.fromEntries(url.searchParams) };
+  }).toEqual({ pathname, search });
+}
+
+/** `updateSettings` is sent as a Server Action, including in header mode. */
+async function watchActions(page: Page): Promise<string[]> {
+  const bodies: string[] = [];
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.headers()["next-action"] !== undefined) {
+      bodies.push(request.postData() ?? "");
+    }
+    await route.fallback();
+  });
+  return bodies;
+}
+
+function cityPickerVisits(page: Page): string[] {
+  const visited: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame() && new URL(frame.url()).pathname.endsWith("/welcome/city")) {
+      visited.push(frame.url());
+    }
+  });
+  return visited;
+}
+
+test.describe("filtered launch (WP-62)", { annotation: [{ type: "screen", description: "SCR-007" }] }, () => {
+  test("lands on a filtered root and keeps an edited search across reload and the map switch", async ({ page }) => {
+    test.setTimeout(60_000);
+    await setScenario(page, "no_city");
+    await stubMedia(page);
+    const actions = await watchActions(page);
+    const cityVisits = cityPickerVisits(page);
+    await page.addInitScript(() => Object.assign(window, { launchHistoryLength: window.history.length }));
+    const app = await launchApp(page, { startParam: START_PARAM });
+
+    await ready(page);
+    await landed(page);
+    await expect(route(page, "feed")).toBeVisible();
+    await expect(chip(page, "rooms")).toHaveText("2-комн.");
+    await expect(chip(page, "price")).toHaveText("до $700");
+    await expect(chip(page, "owner")).toHaveText("Только хозяева");
+    await expect(chip(page, "filters").locator('[data-slot="header-chip-badge"]')).toHaveText("4");
+    await expect.poll(() => page.evaluate(() => (window as unknown as FakeWindow).__homiFakeTelegram.webApp.BackButton.isVisible)).toBe(false);
+    expect((await app.calls()).some((call) => call.member === "BackButton.show")).toBe(false);
+    expect(await page.evaluate(() => window.history.length - (window as unknown as FakeWindow).launchHistoryLength)).toBe(0);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("homi-launch-done"))).toMatch(/:f_rent-ctashkent-/);
+
+    await chip(page, "filters").click();
+    const filters = route(page, "filters");
+    await expect(filters.getByRole("button", { name: "Юнусабад", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await back(page);
+    await landed(page);
+
+    await chip(page, "rooms").click();
+    await expect(route(page, "filters/rooms")).toBeVisible();
+    await visible(page, '[data-slot="bottom-sheet"] [data-action="reset"]').click();
+    await visible(page, '[data-slot="bottom-sheet"] [data-action="apply"]').click();
+    const edited = { city: SEARCH.city, owner: SEARCH.owner, districts: SEARCH.districts, price_max: SEARCH.price_max };
+    await landed(page, "/ru", edited);
+    await page.reload();
+    await ready(page);
+    await landed(page, "/ru", edited);
+    await expect(chip(page, "filters").locator('[data-slot="header-chip-badge"]')).toHaveText("3");
+
+    await visible(page, '[data-view-toggle="list"]').click();
+    await landed(page, "/ru/map", edited);
+    await expect(visible(page, "[data-map-view]")).toBeVisible();
+    await expect(route(page, "welcome/city")).toHaveCount(0);
+    expect(cityVisits).toEqual([]);
+    expect(actions.filter((body) => /"city"\s*:/.test(body))).toEqual([]);
+
+    const mark = await page.evaluate(() => sessionStorage.getItem("homi-launch-done") ?? "");
+    const plain = await page.context().newPage();
+    await plain.addInitScript((prior) => sessionStorage.setItem("homi-launch-done", prior), mark);
+    await stubMedia(plain);
+    await launchApp(plain, { hash: "a".repeat(64) });
+    await expect(plain).toHaveURL(/\/ru\/welcome\/city$/);
+    await expect(route(plain, "welcome/city")).toBeVisible();
+    await plain.close();
+
+    const linked = await page.context().newPage();
+    await linked.addInitScript((prior) => sessionStorage.setItem("homi-launch-done", prior), mark);
+    await stubMedia(linked);
+    await launchApp(linked, { startParam: START_PARAM, hash: "b".repeat(64) });
+    await landed(linked);
+    await expect(route(linked, "feed")).toBeVisible();
+    const linkedMark = () => linked.evaluate(() => sessionStorage.getItem("homi-launch-done"));
+    await expect.poll(linkedMark).toMatch(/:f_rent-ctashkent-/);
+    expect(await linkedMark()).not.toBe(mark);
+    await linked.close();
+  });
+
+  test("the language picker comes first and the filtered search works with a null profile city", async ({ page }) => {
+    test.setTimeout(60_000);
+    await setScenario(page, "first_launch");
+    await stubMedia(page);
+    const actions = await watchActions(page);
+    const cityVisits = cityPickerVisits(page);
+    await launchApp(page, { startParam: START_PARAM });
+
+    const language = route(page, "welcome/language");
+    await expect(language).toBeVisible();
+    await expect(page).toHaveURL(/\/ru\/welcome\/language$/);
+    await language.locator('[data-locale="ru"]').click();
+
+    await landed(page);
+    await expect(route(page, "feed")).toBeVisible();
+    await visible(page, '[data-tab="search"]').click();
+    await landed(page);
+    await visible(page, '[data-view-toggle="list"]').click();
+    await landed(page, "/ru/map");
+    await expect(visible(page, "[data-map-view]")).toBeVisible();
+    await visible(page, '[data-tab="radars"]').click();
+    await visible(page, '[data-topbar="radars"]').getByRole("link", { name: "Новый радар" }).click();
+    await landed(page, "/ru/radars/new");
+    const radar = route(page, "radars/new");
+    await expect(radar.getByRole("button", { name: "Юнусабад", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(route(page, "welcome/city")).toHaveCount(0);
+    expect(cityVisits).toEqual([]);
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toContain('{"locale":"ru"}');
+    expect(actions[0]).not.toMatch(/"city"\s*:/);
+  });
+});

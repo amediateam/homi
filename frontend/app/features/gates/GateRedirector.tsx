@@ -5,7 +5,7 @@ import { useLocale } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { launchPending, releaseLaunchGate, setLaunchGate, useLaunchGate } from "@/lib/deeplinks/launch";
+import { hasLaunchCity, launchPending, releaseLaunchGate, setLaunchGate, useLaunchGate } from "@/lib/deeplinks/launch";
 import { resetDepth } from "@/lib/navigation/history";
 import { matchRoute } from "@/lib/navigation/routes";
 import { useReference } from "@/lib/reference/useReference";
@@ -13,7 +13,7 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { detectLocale, tg } from "@/lib/telegram";
 
 import { gateState, isGatePending } from "./gateState";
-import { resolveGate } from "./resolveGate";
+import { needsLanguage, resolveGate } from "./resolveGate";
 import { useBootRetry } from "./useBootRetry";
 
 /**
@@ -38,9 +38,9 @@ export function GateRedirector(): null {
   const locale = useLocale();
   const pathname = usePathname();
   const query = useSearchParams()?.toString() ?? "";
-  const citiesCount = useReference().cities.length;
+  const { cities, loaded, settled } = useReference();
   const router = useRouter();
-  const launchVersion = useLaunchGate();
+  const pendingVersion = useLaunchGate();
   const issued = useRef<string | null>(null);
 
   useBootRetry();
@@ -65,6 +65,8 @@ export function GateRedirector(): null {
       gateState.returnTo = null;
     }
 
+    // The city gate starts waiting after the language choice, so time spent choosing a language cannot expire it.
+    const pending = status === "ready" && !needsLanguage(me, gateState.localePicked) && launchPending({ cities, loaded, settled });
     const decision = resolveGate({
       status,
       me,
@@ -72,16 +74,17 @@ export function GateRedirector(): null {
       locale,
       pathname,
       searchParams: new URLSearchParams(query),
-      citiesCount,
+      citiesCount: cities.length,
       localePicked: gateState.localePicked,
       cityPicked: gateState.cityPicked,
-      launchPending: launchPending(),
+      launchPending: pending,
+      launchCity: hasLaunchCity(pending),
       telegramLocale: detectLocale(tg.languageCode(), { oneDetector: true }),
       returnTo: gateState.returnTo,
     });
     if (decision === null || decision === "expired") {
       issued.current = null;
-      // Back in the app: the launch redirect may push over this address now (`launchPending()` was read above).
+      // Back in the app: the launch redirect may navigate from this address now.
       if (left) {
         releaseLaunchGate();
       }
@@ -97,7 +100,7 @@ export function GateRedirector(): null {
     }
     router.replace(decision.href, { locale: decision.locale });
     resetDepth(decision.href);
-  }, [prepared, status, me, reason, locale, pathname, query, citiesCount, router, launchVersion]);
+  }, [prepared, status, me, reason, locale, pathname, query, cities, loaded, settled, router, pendingVersion]);
 
   return null;
 }

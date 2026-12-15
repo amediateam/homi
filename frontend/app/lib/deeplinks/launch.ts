@@ -1,8 +1,10 @@
+import { filtersFromLaunch, fromSearchParams, toSearchParams } from "@homi/search";
 import { useSyncExternalStore } from "react";
 
 import { normaliseAddress } from "@/lib/navigation/history";
 import { routes } from "@/lib/navigation/routes";
-import { storageGet, storageSet } from "@/lib/storage";
+import type { ReferenceView } from "@/lib/reference/useReference";
+import { looksSecret, storageGet, storageSet } from "@/lib/storage";
 import { tg } from "@/lib/telegram";
 
 import { type Launch, type MapOverride, parseLaunch } from "./parse";
@@ -45,7 +47,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Re-renders when the gate changed; the redirect checks `launchGate()` again then. */
+/** Re-renders when the gate opens or the pending target changes without navigation. */
 export function useLaunchGate(): number {
   return useSyncExternalStore(subscribe, () => version, () => 0);
 }
@@ -70,36 +72,52 @@ function digest(text: string): string {
 }
 
 /**
- * The mark of this launch's target: the digest of the launch data's `hash` (empty when absent) and the listing's
- * number, or the target's address for an owner launch (WP-81).
+ * The mark of this launch's target: the digest of the launch data's `hash` (empty when absent), followed by the
+ * listing number, the owner address (WP-81), or the original `f_…` parameter (WP-62).
  */
 function launchMark(key: number | string): string {
   return `${digest(new URLSearchParams(tg.initData()).get("hash") ?? "")}:${key}`;
 }
 
-/**
- * Whether this launch has already opened its listing (WP-36, BR-APP-106, legacy `kv-start-done` since
- * `index-CIa0Ldj2.js`): `homi-launch-done` in `sessionStorage` holds the mark of the listing the address showed, so a
- * reload inside the same launch does not open it again, while a new launch — a new `hash` (Q-APP-029) — does. Legacy
- * keeps `<hash>:<id>` in the clear; this keeps a digest (SEC-REQ-007). A store that cannot be read reads as "not
- * opened yet".
- */
-function listingOpened(number: number): boolean {
-  return storageGet("homi-launch-done") === launchMark(number);
+let shownFilterMark: string | null = null;
+
+function filterMark(param: string): string {
+  // The decoder can keep the valid prefix of a parameter whose unused suffix triggers the storage guard.
+  return launchMark(looksSecret(param) ? `f_:${digest(param)}` : param);
+}
+
+function filterOpened(param: string): boolean {
+  const mark = filterMark(param);
+  return shownFilterMark === mark || storageGet("homi-launch-done") === mark;
 }
 
 /**
- * What a launch opens (`LaunchRedirector`): its listing unless this launch has already shown it, or the filters on the
- * pets section for `?news=pets`, which is not marked.
+ * `homi-launch-done` in `sessionStorage` survives reloads of the same launch (WP-36, BR-APP-106). A new hash opens
+ * the target again (Q-APP-029).
  */
-export function launchTarget(launch: Launch): string | null {
+function targetOpened(key: number | string): boolean {
+  return storageGet("homi-launch-done") === launchMark(key);
+}
+
+type LaunchCity = Parameters<typeof filtersFromLaunch>[1];
+type LaunchReference = Pick<ReferenceView, "settled" | "loaded" | "cities">;
+
+/**
+ * What a launch opens (`LaunchRedirector`). Reference data for a filter is supplied by the caller, and a target
+ * marked in this launch is already shown. The pets section for `?news=pets` has no mark.
+ */
+export function launchTarget(launch: Launch, city: LaunchCity = null): string | null {
+  if (launch.filter !== null && launch.filterParam !== null) {
+    const filters = filtersFromLaunch(launch.filter, city);
+    return filters === null || filterOpened(launch.filterParam) ? null : routes.feed(toSearchParams(filters, "new"));
+  }
   if (launch.listingNumber !== null) {
-    return listingOpened(launch.listingNumber) ? null : routes.listing(launch.listingNumber);
+    return targetOpened(launch.listingNumber) ? null : routes.listing(launch.listingNumber);
   }
   if (launch.owner !== null) {
     // WP-81 (TMA-046, LB-APP-060): the form, or the phone step of the draft the bot's share keyboard came back from.
     const address = launch.owner.kind === "new" ? routes.ownerNew() : routes.ownerPhone(launch.owner.id);
-    return storageGet("homi-launch-done") === launchMark(address) ? null : address;
+    return targetOpened(address) ? null : address;
   }
   return launch.news === "pets" ? routes.filters({ focus: "pets" }) : null;
 }
@@ -112,12 +130,12 @@ function ownerLaunch(launch: Launch): boolean {
 let consumed = false;
 /** The address the consumed launch opens; `null` when it opens nothing or once the address has shown it. */
 let target: string | null = null;
-/** The listing of `target`, marked once the address has shown it; `null` for `?news=pets`. */
-let targetNumber: number | null = null;
+/** The key of `target`, marked once the address has shown it; `null` for `?news=pets`. */
+let targetKey: number | string | null = null;
 /** `target` is an owner launch's: marked by its address, and never pending (it waits behind the pickers). */
 let targetIsOwner = false;
 /**
- * The listing the consumed launch opens, kept after `targetNumber` is forgotten (`launchListing`); `null` when the launch
+ * The listing the consumed launch opens, kept after `targetKey` is forgotten (`launchListing`); `null` when the launch
  * opens none, or its listing was already shown in this launch.
  */
 let launchedNumber: number | null = null;
@@ -168,14 +186,13 @@ export function launchMapOptions(): LaunchMapOptions {
 }
 
 /**
- * How long a consumed launch may wait for its push. An address that is not the target does not end the wait: the
- * replace that drops `?listing=` / `?news=` is part of the normal path, and so is any other page the redirect has not
- * finished with. A dropped push changes nothing, so only this bound can release row 6 of `resolveGate`. It starts at
- * `consumeLaunch()`, after the language gate, not for the whole time the launch is merely pending.
+ * How long a launch can hold the city gate. Listings and news start this wait at `consumeLaunch()`. A filter
+ * starts it when first pending, including time spent waiting for reference data before the replace.
  */
 export const LAUNCH_PENDING_MS = 12_000;
 
 let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+let filterTimedOut = false;
 
 function clearPendingTimer(): void {
   if (pendingTimer !== null) {
@@ -191,76 +208,113 @@ function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
   }
 }
 
-function dropTarget(): void {
+function clearTarget(): void {
   clearPendingTimer();
-  if (target === null) {
-    return;
-  }
   target = null;
-  targetNumber = null;
+  targetKey = null;
   targetIsOwner = false;
-  changed();
 }
 
-/** Registers the target of a consumed launch so the gates can track its push. */
-export function trackLaunchTarget(launch: Launch): void {
-  target = launchTarget(launch);
-  targetNumber = target !== null ? launch.listingNumber : null;
-  targetIsOwner = target !== null && ownerLaunch(launch);
-  launchedNumber = targetNumber;
-  if (target !== null) {
-    clearPendingTimer();
-    pendingTimer = setTimeout(dropTarget, LAUNCH_PENDING_MS);
+function startPendingTimer(filter: boolean): void {
+  if (pendingTimer === null) {
+    pendingTimer = setTimeout(() => {
+      filterTimedOut = filter;
+      clearTarget();
+      changed();
+    }, LAUNCH_PENDING_MS);
     unrefTimer(pendingTimer);
   }
 }
 
+/** Registers the target of a consumed launch so the gates can track its navigation. */
+export function trackLaunchTarget(launch: Launch, city: LaunchCity = null): void {
+  const filter = launch.filter !== null;
+  target = filter && filterTimedOut ? null : launchTarget(launch, city);
+  targetIsOwner = target !== null && ownerLaunch(launch);
+  targetKey = target === null ? null : (launch.filterParam ?? launch.listingNumber ?? (targetIsOwner ? target : null));
+  launchedNumber = target === null ? null : launch.listingNumber;
+  if (!filter || target === null) {
+    clearPendingTimer();
+  }
+  if (target !== null) {
+    startPendingTimer(filter);
+    if (filter) changed();
+  }
+}
+
 /** True once per launch. A radar lookup defers target tracking until it needs a fallback. */
-export function consumeLaunch({ radar = false }: { radar?: boolean } = {}): boolean {
+export function consumeLaunch({ radar = false, city = null }: { radar?: boolean; city?: LaunchCity } = {}): boolean {
   if (consumed) {
     return false;
   }
   consumed = true;
   if (typeof window !== "undefined" && !radar) {
-    trackLaunchTarget(launchForRedirect());
+    trackLaunchTarget(launchForRedirect(), city);
   }
   return true;
 }
 
+/** A filter's feed has landed when it carries an explicit city and the target's canonical search. */
+function targetLanded(href: string, key: number | string | null): boolean {
+  const [path, search] = href.split("?");
+  if (normaliseAddress(window.location.pathname) !== path) {
+    return false;
+  }
+  if (typeof key !== "string" || !key.startsWith("f_")) {
+    return true;
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("city")) {
+    return false;
+  }
+  const { filters, sort } = fromSearchParams(params);
+  return toSearchParams(filters, sort).toString() === search;
+}
+
 /**
- * Read-only for the navigation (WP-23, D-S-8, BR-APP-055): true while the launch redirect has yet to open its
- * target — before `consumeLaunch()` while the launch names a listing or `?news=pets` (in `start_param` or the query it
- * was opened with), and after it until the address has shown the target's path, i.e. the router committed the push.
- * The first read that sees it forgets the target, so Back from the listing does not make the launch pending again,
- * and marks a listing target as opened in this launch (`listingOpened`); `GateRedirector` reads it on every address. The city gate waits for it, so a launch by a listing link shows the
- * listing first. A consumed launch whose push never lands is forgotten `LAUNCH_PENDING_MS` later (`dropTarget` tells
- * `useLaunchGate`), so row 6 is not blocked for the rest of the launch. Not `history.length`: Chromium caps it at 50,
- * and in Telegram Web the Mini App is an iframe that shares the tab's history.
+ * The city gate waits for a pending listing, news or filter target (WP-23, WP-62). After consumption the first
+ * read that sees the target's address marks it as opened and ends the wait. A dropped navigation times out.
  */
-export function launchPending(): boolean {
+export function launchPending(reference?: LaunchReference): boolean {
   if (typeof window === "undefined") {
     return false;
   }
   if (!consumed) {
     const launch = parseLaunch(tg.initData(), launchSearch);
+    const { filter, filterParam } = launch;
+    if (filter !== null && filterParam !== null) {
+      if (filterTimedOut || filterOpened(filterParam)) {
+        return false;
+      }
+      if (reference?.settled && (!reference.loaded || !reference.cities.some(({ code }) => code === filter.city))) {
+        clearPendingTimer();
+        return false;
+      }
+      startPendingTimer(true);
+      return true;
+    }
     // Radar links wait behind the city picker, even if the query also contains news.
     if (launch.radarId !== null && launch.listingNumber === null) {
       return false;
     }
     return !ownerLaunch(launch) && launchTarget(launch) !== null;
   }
-  if (target !== null && normaliseAddress(window.location.pathname) === target.split("?")[0]) {
-    if (targetNumber !== null) {
-      storageSet("homi-launch-done", launchMark(targetNumber));
-    } else if (targetIsOwner) {
-      storageSet("homi-launch-done", launchMark(target));
+  if (target !== null && targetLanded(target, targetKey)) {
+    if (typeof targetKey === "string" && targetKey.startsWith("f_")) {
+      shownFilterMark = filterMark(targetKey);
+      storageSet("homi-launch-done", shownFilterMark);
+    } else if (targetKey !== null) {
+      storageSet("homi-launch-done", launchMark(targetKey));
     }
-    target = null;
-    targetNumber = null;
-    targetIsOwner = false;
-    clearPendingTimer();
+    clearTarget();
   }
   return target !== null && !targetIsOwner;
+}
+
+/** A filter bypasses the city gate while pending and after it has landed, including across a reload. */
+export function hasLaunchCity(pending: boolean): boolean {
+  const { filterParam } = parseLaunch(tg.initData(), launchSearch);
+  return filterParam !== null && (pending || filterOpened(filterParam));
 }
 
 /**

@@ -276,4 +276,78 @@ Tashkent.
 
 ## Handoff
 
-Empty — nobody has started this package.
+### Build (Codex, 2026-12-15)
+
+#### Files changed
+
+- `frontend/packages/search/src/launch.ts:7` defines the grammar and maps decoded fields into normalized search filters.
+- `frontend/packages/search/src/index.ts:22` exports the grammar for both apps.
+- `frontend/packages/search/tests/launch.test.ts:8` covers grammar, bounds, partial decoding and references.
+- `frontend/app/lib/deeplinks/parse.ts:85` reads `f_…` before query deep links and exposes its intent and attribution.
+- `frontend/app/lib/deeplinks/launch.ts:109` builds the address and tracks the reference wait, landing and per-launch mark.
+- `frontend/app/features/shell/LaunchRedirector.tsx:69` waits on the reference store and replaces the feed once.
+- `frontend/app/features/gates/resolveGate.ts:105` accounts for a city supplied by the launch.
+- `frontend/app/features/gates/GateRedirector.tsx:69` passes the pending and marked state to the gate table.
+- `frontend/app/lib/analytics/events.ts:16` types filter entry and optional web attribution.
+- `frontend/app/lib/session/bootstrap.ts:296` records the decoded intent before sign-in.
+- `backend/config/analytics.php:112` allows filter entry and the `web` source on `app_launch`.
+- `backend/tests/Feature/Analytics/ActionLoggerTest.php:67` verifies the allow-list for both events.
+- `frontend/app/tests/session/bootstrap.test.ts:132` covers intent timing, attribution and the opened payload.
+- `frontend/app/tests/deeplinks/parse.test.ts:35` covers precedence and fallback for broken links.
+- `frontend/app/tests/deeplinks/launch.test.tsx:109` covers reference updates, replace versus push, timing and marks.
+- `frontend/app/tests/gates/resolveGate.test.ts:75` covers the city row with and without a launch city.
+- `frontend/app/tests/gates/GateRedirector.test.tsx:216` covers reevaluation on reference settlement, landing and timeout.
+- `frontend/packages/testing/src/initData.ts:19` accepts an optional synthetic launch hash.
+- `frontend/packages/testing/src/initData.test.ts:23` checks the hash override alongside the existing default test.
+- `frontend/packages/testing/src/playwright.ts:256` passes the hash from `launchApp` into the synthetic data.
+- `frontend/app/e2e/launch-filter.spec.ts:51` covers the two stub launch scenarios and subsequent launches.
+- `frontend/app/README.md:29` documents the redirect and city gate in the module table.
+- `CLAUDE.md:26` lists the grammar in `@homi/search`.
+- `docs/migration/wave-1/WP-62-launch-with-filter.md:279` records this build and its verification status.
+
+#### Decisions and coverage
+
+Paths in this table are relative to the repository root. Coverage lists the tests written for the decision.
+
+| Decision | Implementation | Coverage |
+| --- | --- | --- |
+| P1 | `frontend/packages/search/src/launch.ts:76`, `frontend/app/lib/deeplinks/launch.ts:109` | `frontend/packages/search/tests/launch.test.ts:9` covers mapping, room bounds and default sort. `frontend/app/e2e/launch-filter.spec.ts:62` checks USD and owner chips. |
+| P2 | `frontend/packages/search/src/launch.ts:46` | `frontend/packages/search/tests/launch.test.ts:36` checks whole-parameter rejection before optional fields. The ordered-prefix cases follow in the same file. |
+| P3 | `frontend/packages/search/src/launch.ts:25` | `frontend/packages/search/tests/launch.test.ts:58` covers invalid fields and a total of 64 versus 65 with valid fields. WP-61 must guard runtime district codes and handle total-length failures in the landing. |
+| P4 | `frontend/packages/search/src/launch.ts:76` | `frontend/packages/search/tests/launch.test.ts:72` checks an unknown district, absent city and mismatched city. |
+| P5 | `frontend/app/lib/deeplinks/launch.ts:218`, `frontend/app/features/shell/LaunchRedirector.tsx:69` | `frontend/app/tests/deeplinks/launch.test.tsx:109` checks settlement, failure, unknown city and late reference data. The case at line 202 checks the shared deadline across reference and router waits. |
+| P6 | `frontend/app/lib/deeplinks/parse.ts:85` | `frontend/app/tests/deeplinks/parse.test.ts:35` covers all competing query links and broken-filter fallback. |
+| P7 | `frontend/app/lib/deeplinks/launch.ts:78` | `frontend/app/tests/deeplinks/launch.test.tsx:393` checks the digest and exact parameter, the same launch and a new hash. The case at line 418 checks a valid prefix whose unused suffix triggers the storage guard. |
+| P8 | `frontend/app/features/gates/GateRedirector.tsx:69`, `frontend/app/features/gates/resolveGate.ts:105`, `frontend/app/lib/deeplinks/launch.ts:315` | `frontend/app/tests/gates/resolveGate.test.ts:75`, `frontend/app/tests/gates/GateRedirector.test.tsx:216` and `frontend/app/e2e/launch-filter.spec.ts:52` cover the bypass, reevaluation, reload and a plain launch. |
+| P9 | `frontend/app/lib/deeplinks/launch.ts:258` | `frontend/app/tests/deeplinks/launch.test.tsx:186` checks bare `/`, wrong path, wrong search and a canonical match. |
+| P10 | `frontend/app/features/shell/LaunchRedirector.tsx:69` | `frontend/app/tests/deeplinks/launch.test.tsx:109` expects one replace for the filter. The existing listing case at line 51 expects one push. |
+| P11 | `frontend/app/features/feed/FeedServer.tsx:33`, `frontend/app/features/shell/ViewToggle.tsx:26`, `frontend/app/features/shell/TabBar.tsx:92`, `frontend/app/features/radars/RadarCreateSheet.tsx:52` | `frontend/app/e2e/launch-filter.spec.ts:118` exercises the launch with a null profile city, including re-tap, map and radar. See the trace below for the initial feed render. |
+| P12 | `frontend/app/features/gates/resolveGate.ts:102`, `frontend/app/features/gates/GateRedirector.tsx:69` | `frontend/app/tests/gates/resolveGate.test.ts:68` checks priority. `frontend/app/e2e/launch-filter.spec.ts:118` picks a language and waits for the filter. |
+| P13 | `frontend/app/lib/deeplinks/parse.ts:89`, `frontend/app/lib/analytics/events.ts:16`, `frontend/app/lib/session/bootstrap.ts:296`, `backend/config/analytics.php:112` | `frontend/app/tests/session/bootstrap.test.ts:132`, `frontend/app/tests/deeplinks/parse.test.ts:35` and `backend/tests/Feature/Analytics/ActionLoggerTest.php:67`. The journal and BFF scrub values generically. `frontend/app/tests/analytics/callsites.test.ts:30` still covers the same event names. |
+| P14 | `docs/migration/wave-1/WP-62-launch-with-filter.md:10`, `backend/config/analytics.php:112` | The backend allow-list test at `backend/tests/Feature/Analytics/ActionLoggerTest.php:67` covers the configuration change. Deployment is a production-track step. |
+| P15 | `frontend/app/features/shell/LaunchRedirector.tsx:77`, `frontend/app/e2e/launch-filter.spec.ts:68` | The end-to-end test checks that the fake BackButton stays hidden and the browser history gains zero entries. Telegram's native Close stays on the manual checklist. |
+| P16 | `frontend/app/lib/deeplinks/launch.ts:89`, `frontend/app/e2e/launch-filter.spec.ts:79` | The end-to-end test clears the rooms filter, reloads, checks the changed search and opens the map. |
+| P17 | `frontend/packages/testing/src/initData.ts:19`, `frontend/packages/testing/src/playwright.ts:279` | `frontend/packages/testing/src/initData.test.ts:6` and `:23` cover both hashes. `frontend/app/e2e/launch-filter.spec.ts:98` launches new pages seeded with the previous mark. |
+| P18 | `frontend/app/features/feed/FeedHeader.tsx:72`, `frontend/app/features/filters/sections/WhereSection.tsx:96`, `frontend/app/e2e/launch-filter.spec.ts:62` | The end-to-end tests assert the header chips, filter count, selected district and absence of a city in settings writes. |
+| P19 | `frontend/packages/search/tests/launch.test.ts:8`, `frontend/app/tests/deeplinks/parse.test.ts:35`, `frontend/app/tests/deeplinks/launch.test.tsx:109`, `frontend/app/tests/gates/resolveGate.test.ts:75`, `frontend/app/tests/gates/GateRedirector.test.tsx:216`, `frontend/app/e2e/launch-filter.spec.ts:51` | The grammar, launch and gate cases use the requested test locations. The journeys use `launchApp` and `setScenario`. |
+
+#### P11 path trace
+
+`backend/resources/fixtures/v1/me/no_city.json:6` supplies `city: "tashkent"` and `city_chosen: false`.
+`backend/resources/fixtures/v1/me/first_launch.json:6` supplies `city: null`, so that journey checks the null-city paths.
+
+| Path | Behaviour with `me.city === null` | Build change |
+| --- | --- | --- |
+| First paint of `/` | With a cookie, `frontend/app/features/feed/FeedServer.tsx:40` leaves page one to the browser if the profile lacks a city. `frontend/app/features/feed/FeedScreen.tsx:65` reads the search through `frontend/app/lib/search/useSearchState.ts:64`. A bare address uses the saved city if present, else Tashkent. The filtered address then supplies its own city. | The launch gate waits or bypasses the picker. The existing fallback still supplies a usable feed search before the replace. |
+| Map tab | `frontend/app/features/shell/ViewToggle.tsx:26` carries the current search to the map. `frontend/app/features/map/MapScreen.tsx:150` reads the map address and finds the matching reference city for its camera. | Covered with both scenarios. The map switch already carries the city. |
+| Feed tab re-tap | `frontend/app/features/shell/TabBar.tsx:92` leaves the active search address in place and refreshes or scrolls. The feed keeps the search of that address. `frontend/app/lib/ui/shellState.ts:59` remembers its search keys for a later tab switch. | Covered by the null-city journey. The existing re-tap already preserves the address. |
+| New radar sheet | `frontend/app/features/shell/TopBar.tsx:312` passes the remembered search. `frontend/app/features/radars/RadarCreateSheet.tsx:52` takes the address search or falls back to the remembered search and the address reader's default city. | Covered by checking the radar address and selected district in the null-city journey. The radar draft already takes its city from that search. |
+
+#### Checks and open verification
+
+- `vendor/bin/pint --dirty --format agent` exited 1 with `The [--dirty] option is only available when using Git.`
+- `vendor/bin/pint --format agent config/analytics.php tests/Feature/Analytics/ActionLoggerTest.php` exited 0 with `{"tool":"pint","result":"passed"}`.
+- `make ci-frontend`, `make ci-backend`, ESLint, type checking, Vitest, Playwright and Pest were not run. The delegated sandbox reserves these checks for the lead and provides no PostgreSQL, Redis or network access.
+- Verify the new Playwright spec in both Mini App session modes with the radars-on stub setup. The real Telegram checklist still covers native Close and relaunching from a showcase link.
+- The ordinary city gate needs more than one reference city. An unknown launch city leaves that rule in force, and a failed reference read gives the existing gate an empty city list.
+- The timer starts when the filter first holds the city gate, after any language choice. If storage refuses a mark, the open document keeps its filter bypass in memory. Persistence across reloads depends on session storage.

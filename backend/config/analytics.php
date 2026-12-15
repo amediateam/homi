@@ -110,7 +110,8 @@ return [
     'events' => [
         ...$botEvents,
         'app_launch' => [
-            'entry' => $enum('link', 'news', 'menu'),
+            'entry' => $enum('link', 'news', 'menu', 'filter'),
+            'source' => $enum('web'),
             'ms' => $int,
             'v' => $string(40),
             'sdk' => $enum('ready', 'absent', 'error', 'timeout'),
@@ -119,7 +120,7 @@ return [
             'tg' => $string(10),
         ],
         'app_opened' => [
-            'entry' => $enum('link', 'news', 'menu'),
+            'entry' => $enum('link', 'news', 'menu', 'filter'),
             'listing_id' => $int,
             'ms' => $int,
         ],
