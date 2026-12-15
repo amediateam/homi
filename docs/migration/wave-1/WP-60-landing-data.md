@@ -194,8 +194,13 @@ the sections after them where the two differ.
     - `#[Header('ETag', type: 'string')]`, the same for `Cache-Control` and `Last-Modified`;
     - `#[Response(status: 304, description: …)]`;
     - `@throws SourceUnavailable` for the `503`.
-  - Accepted: a withdrawn listing can stay up to 35 minutes in a caller's HTTP cache, and its photo up to 24 hours in
-    the media proxy. HOMI's own answers drop it at once (L17).
+  - **Accepted:** a withdrawn listing can stay up to 35 minutes in a caller's HTTP cache. HOMI's own answers drop it
+    at once (L17).
+  - **Photos (corrected after F12):** HOMI stops linking a withdrawn listing's photo at once. But legacy never deletes
+    its snapshots (LB-LND-012), so `/ls/<id>.webp` keeps answering on HOMI's media host for as long as legacy keeps
+    the file. That is not limited to 24 hours.
+  - **Open for the product owner and legal before the switch-on, like WP-59's R7:** is that acceptable? The
+    alternative is a HOMI-side deny list of the withdrawn snapshot ids in the proxy, or signed photo addresses.
 
 **Rollout and tests**
 
@@ -342,24 +347,9 @@ location ~ "^/ls/(?<landing_photo_id>[A-Za-z0-9_-]{1,64})\.webp$" {
     proxy_hide_header Set-Cookie; proxy_ignore_headers Set-Cookie X-Accel-Redirect;
     proxy_hide_header Content-Type;
     add_header Content-Type image/webp;
+    proxy_hide_header Location; proxy_hide_header Refresh;   # an unlisted 3xx cannot redirect off the media host
     proxy_intercept_errors on;
-    error_page
-        300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319
-        320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339
-        340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359
-        360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379
-        380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399
-        400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419
-        420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439
-        440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459
-        460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479
-        480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499
-        500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519
-        520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539
-        540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559
-        560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579
-        580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599
-        =404 /ls-not-found;
+    error_page 301 302 303 307 308 400 401 403 404 410 429 500 502 503 504 =404 /ls-not-found;
     proxy_cache <a cache zone>; proxy_cache_key $uri;
     proxy_cache_valid 200 24h; proxy_cache_valid 404 5m;
     add_header X-Robots-Tag "noindex" always;
@@ -598,7 +588,8 @@ where they differ.
   - upstream redirects and errors answer `404`.
 
   Legacy serves the same photos publicly at its own origin, so the proxy adds no exposure beyond legacy's own.
-  HOMI stops linking a withdrawn listing's photo at once. Signed photo addresses are not needed.
+  HOMI stops linking a withdrawn listing's photo at once. Whether the address may keep answering on HOMI's media host
+  is the open question under L18.
 
 **Tests**
 
@@ -910,13 +901,16 @@ F12 documentation assertions passed.
 - `make test-pgsql`: 130/130.
 - The landing source, refresh and HTTP tests on PostgreSQL (`DB_CONNECTION=pgsql DB_DATABASE=homi_test`): 60/60.
   This covers the takedown query with its alias joins and union.
+  - A probe test printed `current_database()` = `homi_test` under the same variables, so the Feature tests really ran
+    on PostgreSQL.
+  - A missing database name proves nothing here: `migrate` creates the database.
 - Static checks:
   - `vendor/bin/phpstan analyse`: 0 errors;
   - `vendor/bin/pint --test`: passed;
   - `npm run check`: passed;
   - `composer openapi:check`: exit 0;
   - `make ci-frontend`: exit 0 (on `03c77639`; the fix round changed no contract).
-- **Lead mutations: 39 of 40 caught.** The suites run were `tests/Feature/Api/V1/Landing`,
+- **Lead mutations: 46 of 47 caught, plus 1 equivalent.** The suites run were `tests/Feature/Api/V1/Landing`,
   `tests/Feature/Sources/Legacy`, `tests/Unit/Sources/Legacy`, `tests/Unit/Parsing`, `tests/Feature/Contract` and
   `SourceCommandsTest`, 1 320 tests per mutation. The mutations covered:
   - the weak ETag;
@@ -937,7 +931,13 @@ F12 documentation assertions passed.
   - both length caps, both contact checks, control characters, the phone-only regression of `containsContact()`
     and the missing bot username;
   - the breaker prefix and its log context;
-  - the https boot guard.
+  - the https boot guard;
+  - in a second pass, after the final review:
+    - F2's unusable `districts`;
+    - the Telescope origin and key filters;
+    - an upstream `304` with a stored copy and without one;
+    - a `4xx` not being retried;
+    - the medians cap.
 
   The one survivor removes the 24-hour limit in `lastGood()`. It is equivalent: the cache entry's own lifetime is
   the same 24 hours. With that lifetime also removed, the stale-copy test fails.
@@ -949,10 +949,16 @@ F12 documentation assertions passed.
   - a named capture;
   - `location /ls/`, because `^~` would stop nginx from checking the regex location;
   - `add_header Content-Type image/webp`, because `default_type` does not apply to proxied answers;
-  - `error_page` listing every code from 300 to 599;
   - a `resolver` for the variable `proxy_pass`.
-
-  Neither the lead nor CI ran `nginx -t` on it. The production track checks it on the media host.
+- **The lead's check of that example:**
+  - `nginx -t` rejected Codex's `error_page` list of every code from 300 to 599, because `499` is not allowed.
+  - The lead replaced it with the common codes, and added `proxy_hide_header Location` and `Refresh`, so an unlisted
+    `3xx` cannot redirect.
+  - The result passes `nginx -t`. It was also run on a local nginx against a local upstream:
+    - `/ls/abc.webp` answers `200` with one `Content-Type: image/webp` and the sandbox CSP, although the upstream
+      file is HTML;
+    - a missing id, a `.txt` path, a `..` path, an encoded slash and `POST` all answer `404`.
+  - The production track still checks it on the media host, with TLS to the real origin.
 - Entries cached in the raw format by the build are upgraded to a projection on first read (`upgrade()`), or dropped
   when they cannot be projected.
 
@@ -967,4 +973,12 @@ F12 documentation assertions passed.
   - verify the answers.
 
   The defaults PR of step 12 follows that verification.
+- **Production track, also:**
+  - a `LEGACY_LANDING_URL` that is not `https` stops the whole application at boot on staging and production (F11);
+  - suggested alerts:
+    - `landing.legacy_contract_error`;
+    - `landing.serving_stale` lasting more than 2 hours;
+    - any `500` on `api.v1.landing.*`.
+- **Product owner and legal, before the switch-on:** may a withdrawn listing's photo keep answering at
+  `/ls/<id>.webp` while legacy keeps the file (L18)?
 - **WP-61:** F15 (neutral wording, and a way to hide the owner and price labels).
