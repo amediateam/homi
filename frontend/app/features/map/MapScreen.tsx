@@ -144,6 +144,7 @@ type Note = { kind: "cut" } | { kind: "points" } | { kind: LocateFailure };
  */
 export function MapScreen() {
   const t = useTranslations();
+  const clusterLabel = useCallback((count: number) => `${count} ${t("listings", { n: count })}`, [t]);
   const locale = useLocale() as Locale;
   const engine = useEngine();
   const own = matchRoute(usePathname()).route === "map";
@@ -345,6 +346,7 @@ export function MapScreen() {
           cameraKey={points.queryKey}
           selection={selection}
           onSelect={onSelect}
+          clusterLabel={clusterLabel}
           onBackground={close}
           polygon={polygon}
           cityView={cityView}

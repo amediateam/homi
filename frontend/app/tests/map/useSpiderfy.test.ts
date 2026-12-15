@@ -10,7 +10,12 @@ import { useSpiderfy } from "@/features/map/leaflet/useSpiderfy";
 import { spreadStackLabels } from "@/features/map/pins";
 import type { MapGroup, MapPoint, Selection } from "@/features/map/types";
 
+import { stubLeafletBrowserApis } from "./leafletBrowser";
+
 vi.mock("@/lib/telegram", () => ({ tg: { haptic: { impact: () => undefined } } }));
+stubLeafletBrowserApis();
+
+const clusterLabel = (count: number) => `${count} listings`;
 
 function point(number: number, lat: number, lon: number, label = `$${number}`): MapPoint {
   return { number, origin: "legacy", lat, lon, label, tone: null, priced: true, usd: number };
@@ -55,7 +60,7 @@ function useView(handle: LeafletHandle, groups: MapGroup[], onSelect: (numbers: 
     [onSelect],
   );
   const spiderfy = useSpiderfy(handle, groups, selection);
-  useListingLayer(handle, { groups, selection, onSelect: select, spiderfy });
+  useListingLayer(handle, { groups, selection, onSelect: select, clusterLabel, spiderfy });
   return { selection, spread: spiderfy.spread, close: () => setSelection(null) };
 }
 
@@ -151,6 +156,7 @@ describe("useSpiderfy (WP-28 'Listings layer', SCR-011)", () => {
       { map, ...library },
       {
         select: (numbers) => calls.push(`select ${numbers.join(",")}`),
+        clusterLabel,
         spread: (spreadGroup) => calls.push(`spread ${spreadGroup.key}`),
         collapse: () => calls.push("collapse"),
       },
@@ -174,6 +180,7 @@ describe("useSpiderfy (WP-28 'Listings layer', SCR-011)", () => {
       { map, ...library },
       {
         select: () => calls.push("select"),
+        clusterLabel,
         spread: () => calls.push("spread"),
         collapse: () => calls.push("collapse"),
       },

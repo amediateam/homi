@@ -12,18 +12,24 @@ beforeAll(async () => {
   library = await loadLeaflet();
 });
 
-afterEach(() => {
-  container.remove();
-  vi.useRealTimers();
-});
-
 function mount(): LMap {
   container = document.createElement("div");
   document.body.append(container);
   return library.L.map(container, { center: [41.31, 69.28], zoom: 12, zoomControl: false, attributionControl: false });
 }
 
+describe("loadLeaflet", () => {
+  it("loads markercluster against the app's Leaflet instance", () => {
+    expect(library.MarkerClusterGroup.prototype).toBeInstanceOf(library.L.FeatureGroup);
+  });
+});
+
 describe("removeLeafletMap (WP-28)", () => {
+  afterEach(() => {
+    container.remove();
+    vi.useRealTimers();
+  });
+
   it("a zoom animation's end timer after the removal does nothing (Leaflet 1.9.4 would read the deleted pane)", () => {
     const map = mount();
     const internals = map as unknown as Internals;

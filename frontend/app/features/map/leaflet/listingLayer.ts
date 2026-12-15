@@ -1,4 +1,5 @@
-import type { LeafletEvent, Marker, MarkerCluster, MarkerClusterGroup } from "leaflet";
+import type { LeafletEvent, Marker } from "leaflet";
+import type { MarkerCluster } from "leaflet.markercluster";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { tg } from "@/lib/telegram";
@@ -32,6 +33,7 @@ type Select = (...args: Parameters<MapViewProps["onSelect"]>) => void;
 
 export type ListingCallbacks = {
   select: Select;
+  clusterLabel: MapViewProps["clusterLabel"];
   /** A stack was tapped (`Spiderfy.open`). */
   spread(group: MapGroup): void;
   /** Collapses any spread stack (`Spiderfy.collapse`). */
@@ -48,7 +50,7 @@ export type ListingView = {
 
 export type ListingLayer = { update(view: ListingView): void; destroy(): void };
 
-type Entry = { marker: Marker; element: HTMLElement; numbers: readonly number[]; z: number };
+type Entry = { marker: Marker<unknown>; element: HTMLElement; numbers: readonly number[]; z: number };
 
 type GroupEntry = Entry & { signature: string };
 
@@ -79,22 +81,27 @@ function labelBox(elements: readonly HTMLElement[]): { width: number; height: nu
  * below the maximum zoom plays a light haptic and zooms to its listings with `CLUSTER_PADDING`, and at the maximum
  * zoom selects its listings in markercluster's order (GL: by price). A marker's tap never reaches the map's `click`.
  */
-export function createListingLayer({ map, L }: LeafletInstance, callbacks: ListingCallbacks): ListingLayer {
-  const { select, spread, collapse } = callbacks;
+export function createListingLayer({ map, L, MarkerClusterGroup }: LeafletInstance, callbacks: ListingCallbacks): ListingLayer {
+  const { select, clusterLabel, spread, collapse } = callbacks;
   const entries = new Map<string, GroupEntry>();
   const spreadEntries: Entry[] = [];
-  const groupOf = new WeakMap<Marker, MapGroup>();
+  const groupOf = new WeakMap<Marker<unknown>, MapGroup>();
   let spreadSignature: string | null = null;
 
   const sizeOf = (cluster: MarkerCluster) =>
     cluster.getAllChildMarkers().reduce((sum, marker) => sum + (groupOf.get(marker)?.items.length ?? 1), 0);
 
-  const clusters: MarkerClusterGroup = L.markerClusterGroup({
+  const clusters = new MarkerClusterGroup({
     maxClusterRadius: MAX_CLUSTER_RADIUS,
     spiderfyOnMaxZoom: false,
     showCoverageOnHover: false,
     zoomToBoundsOnClick: false,
     iconCreateFunction: (cluster) => clusterIcon(L, sizeOf(cluster)),
+    clusterLabel: (cluster) => {
+      // Markercluster calls this after Leaflet sets up the icon. Match the GL tab order, with listings reachable in the feed.
+      cluster.getElement()?.removeAttribute("tabindex");
+      return clusterLabel(sizeOf(cluster));
+    },
   });
   const spreadLayer = L.layerGroup();
 
@@ -102,7 +109,7 @@ export function createListingLayer({ map, L }: LeafletInstance, callbacks: Listi
     collapse();
     const cluster = (event as LeafletEvent & { layer: MarkerCluster }).layer;
     if (map.getZoom() >= LEAFLET_MAX_ZOOM) {
-      select(cluster.getAllChildMarkers().flatMap((marker: Marker) => groupOf.get(marker)?.items.map((item) => item.number) ?? []));
+      select(cluster.getAllChildMarkers().flatMap((marker: Marker<unknown>) => groupOf.get(marker)?.items.map((item) => item.number) ?? []));
       return;
     }
     tg.haptic.impact();
@@ -171,7 +178,7 @@ export function createListingLayer({ map, L }: LeafletInstance, callbacks: Listi
           wanted.set(group.key, group);
         }
       }
-      const stale: Marker[] = [];
+      const stale: Marker<unknown>[] = [];
       for (const [key, entry] of entries) {
         const group = wanted.get(key);
         if (group === undefined || signatureOf(group) !== entry.signature) {
@@ -181,7 +188,7 @@ export function createListingLayer({ map, L }: LeafletInstance, callbacks: Listi
           groupOf.set(entry.marker, group);
         }
       }
-      const added: Marker[] = [];
+      const added: Marker<unknown>[] = [];
       for (const [key, group] of wanted) {
         if (!entries.has(key)) {
           const entry = build(group);
@@ -219,6 +226,7 @@ export type ListingLayerInput = {
   groups: readonly MapGroup[];
   selection: Selection;
   onSelect: MapViewProps["onSelect"];
+  clusterLabel: MapViewProps["clusterLabel"];
   spiderfy: Spiderfy;
 };
 
@@ -227,7 +235,10 @@ export type ListingLayerInput = {
  * the selection's current listing is `active` — the accent colour, raised above every other marker through Leaflet's
  * own z-index offset.
  */
-export function useListingLayer({ mapRef, generation }: LeafletHandle, { groups, selection, onSelect, spiderfy }: ListingLayerInput): void {
+export function useListingLayer(
+  { mapRef, generation }: LeafletHandle,
+  { groups, selection, onSelect, clusterLabel, spiderfy }: ListingLayerInput,
+): void {
   const layer = useRef<ListingLayer | null>(null);
   const select = useEffectEvent((...args: Parameters<Select>) => onSelect(...args));
   const spread = useEffectEvent((group: MapGroup) => spiderfy.open(group));
@@ -242,6 +253,7 @@ export function useListingLayer({ mapRef, generation }: LeafletHandle, { groups,
     }
     const created = createListingLayer(instance, {
       select: (...args) => select(...args),
+      clusterLabel,
       spread: (group) => spread(group),
       collapse: () => collapse(),
     });
@@ -250,9 +262,9 @@ export function useListingLayer({ mapRef, generation }: LeafletHandle, { groups,
       layer.current = null;
       created.destroy();
     };
-  }, [mapRef, generation]);
+  }, [mapRef, generation, clusterLabel]);
 
   useEffect(() => {
     layer.current?.update({ groups, spread: spreadGroup, active });
-  }, [generation, groups, spreadGroup, active]);
+  }, [generation, groups, spreadGroup, active, clusterLabel]);
 }
