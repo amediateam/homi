@@ -36,6 +36,22 @@ describe("landing brand", () => {
     });
   });
 
+  it("accepts an HTTP origin with a port and an optional trailing slash", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://127.0.0.1:3000/");
+    expect(getLandingBrand().siteUrl).toBe("http://127.0.0.1:3000");
+  });
+
+  it.each([
+    "", "landing.example.test", "ftp://landing.example.test", "https:landing.example.test",
+    "https:///landing.example.test", "https://user:pass@landing.example.test", "https://@landing.example.test",
+    "https://landing.example.test/path", "https://landing.example.test/.", "https://landing.example.test/?",
+    "https://landing.example.test/?s=campaign", "https://landing.example.test/#", "https://landing.example.test/#main",
+    "https://landing.example.test:65536", "https://landing.example.test\n", "https://landing.example.test\\",
+  ])("rejects a site URL outside the origin format (%j)", (siteUrl) => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", siteUrl);
+    expect(getLandingBrand).toThrow(/NEXT_PUBLIC_SITE_URL/);
+  });
+
   it.each([undefined, "", "@homi_bot", "a b_bot", "1name_bot", "abc", "x".repeat(33)])(
     "rejects a missing or invalid bot username (%s)",
     (username) => {

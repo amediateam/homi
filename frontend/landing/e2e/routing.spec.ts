@@ -49,6 +49,31 @@ for (const [path, locale] of homes) {
       await expect(page.locator(`link[rel="icon"][sizes="${size}"]`)).toHaveCount(1);
     }
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", new URL(`/og-${locale}.jpg`, baseURL).href);
+    await expect(page.locator('link[rel="icon"][href="/favicon.ico"]')).toHaveCount(1);
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/apple-touch-icon.png");
+    const headImages = await page.locator(
+      'head link[rel="icon"], head link[rel="apple-touch-icon"], head meta[property="og:image"], head meta[name="twitter:image"]',
+    ).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href") ?? node.getAttribute("content")!));
+
+    await expect(page.locator('head link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+    const manifest = await request.get("/manifest.webmanifest", { maxRedirects: 0 });
+    expect(manifest.status()).toBe(200);
+    const manifestIcons = (await manifest.json()).icons.map(({ src }: { src: string }) => src);
+    expect(manifestIcons).toEqual(["/icon-192.png", "/icon-512.png"]);
+
+    const graph = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!)["@graph"];
+    const organizationLogo = graph.find((node: { "@type": string }) => node["@type"] === "Organization")?.logo;
+    expect(organizationLogo).toBe(new URL("/logo-512.png", baseURL).href);
+
+    const homeUrl = new URL(path, baseURL);
+    for (const href of new Set<string>([...headImages, ...manifestIcons, organizationLogo])) {
+      const asset = new URL(href, homeUrl);
+      expect(asset.origin, href).toBe(homeUrl.origin);
+      const image = await request.get(asset.href, { maxRedirects: 0 });
+      expect(image.status(), href).toBe(200);
+      expect(image.headers()["content-type"], href).toMatch(/^image\//);
+    }
+
     await expect(page.locator("#landing-hero-cta")).toHaveAttribute("href", /^https:\/\/t\.me\/homi_ci_bot\?start=s_web_insta_1--v[a-z0-9]{10}$/);
     await expect(page.locator("#landing-final-cta")).toHaveAttribute("href", /^https:\/\/t\.me\/homi_ci_bot\?start=s_web_insta_1--v[a-z0-9]{10}$/);
     await expect(page.locator("#landing-final-qr")).toHaveAttribute("href", "https://t.me/homi_ci_bot");
@@ -83,18 +108,37 @@ for (const [path, target] of permanentRedirects) {
     const query = "?s=tenant&utm_source=tg&key=1&key=2";
     const response = await request.get(path + query, { maxRedirects: 0 });
     expect(response.status()).toBe(308);
-    expect(new URL(response.headers().location, baseURL).href).toBe(new URL(target + query, baseURL).href);
+    const expected = new URL(target + query, baseURL);
+    if (path.startsWith("/ru/")) expected.searchParams.set("lang", "ru");
+    expect(new URL(response.headers().location, baseURL).href).toBe(expected.href);
     expect(response.headers()["set-cookie"]).toBeUndefined();
   });
 }
 
-test("serves the non-production robots rules, Russian manifest and three sitemap entries", async ({ request, baseURL }) => {
+for (const [lang, expected] of [["en", "en"], ["xx", "ru"]]) {
+  test(`the Russian alias redirects lang=${lang} to lang=${expected}`, async ({ request, baseURL }) => {
+    const response = await request.get(`/ru/?s=tenant&lang=${lang}&key=1&key=2`, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location, baseURL).href)
+      .toBe(new URL(`/?s=tenant&lang=${expected}&key=1&key=2`, baseURL).href);
+  });
+}
+
+test("the Russian alias beats a stored English choice", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("homi-landing-lang", "en"));
+  await page.goto("/ru/");
+  await expect(page).toHaveURL(/\/\?lang=ru$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("serves the non-production robots rules, an empty sitemap and a Russian manifest", async ({ request }) => {
   const [robots, sitemap, manifest] = await Promise.all(metadataRoutes.map((path) => request.get(path)));
   expect([robots.status(), sitemap.status(), manifest.status()]).toEqual([200, 200, 200]);
   expect(await robots.text()).toMatch(/Disallow: \/\r?\n/);
   const xml = await sitemap.text();
-  expect([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]))
-    .toEqual(homes.map(([path]) => new URL(path, baseURL).href));
+  expect(xml).toContain("<urlset");
+  expect(xml).not.toContain("<loc>");
   expect(await manifest.json()).toMatchObject({ name: "HOMI", lang: "ru", start_url: "/" });
 });
 

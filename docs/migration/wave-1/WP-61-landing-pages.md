@@ -1266,3 +1266,56 @@ Paths in this list are relative to `frontend/landing/node_modules/next/dist/docs
   bitmap placeholders and environment example are assigned to the lead by D21.
 - Production track (D16 and F10) — remove the nginx referrer policy on the landing hosts and match the landing
   support username to the backend public reference. The delegated task leaves production configuration to that track.
+
+### Fix round A2 (Codex, 2026-12-16)
+
+- H1 — `frontend/landing/lib/seo/metadata.ts:14` gates indexing on both environment and origin. `frontend/landing/app/robots.ts:6` and `frontend/landing/app/sitemap.ts:7` share the gate. Coverage is in `frontend/landing/tests/head.test.tsx:51` and `frontend/landing/e2e/routing.spec.ts:135`.
+- H2 — `frontend/landing/components/landing/LangHint.tsx:25` hides the document before `location.replace` and restores it on a persisted `pageshow` or after 3 s; covered by the unit tests of `tests/landing-frame.test.tsx` (the lead removed the e2e test, see "As built A2").
+- H3 — `frontend/landing/proxy.ts:23` adds `lang=ru` when the query has no valid language. `frontend/landing/e2e/routing.spec.ts:106` covers absent, invalid and valid queries and the stored English choice.
+- H4 — `frontend/landing/README.md:47` records the no-JavaScript campaign limit. Documentation only.
+- H5 — The lead documented the shared-cache bound in `docs/architecture/decisions/0023-landing-csp-static-pages-unsafe-inline.md:64`. Documentation only.
+- H6 — Declined in `docs/migration/wave-1/WP-61-landing-pages.md:354`. No test added.
+- H7 — `frontend/landing/lib/brand.ts:13` validates and normalizes the configured HTTP(S) origin. `frontend/landing/tests/brand.test.ts:39` covers an HTTP origin with a port and rejects malformed or qualified URLs.
+- H8 — `frontend/landing/lib/landing/qrAsset.ts:8` requires a regular bot-specific file. `frontend/landing/tests/qr-asset.test.ts:10` covers a file, directory and missing path.
+- H9 — `frontend/landing/lib/landing-data.ts:56` validates the calendar date in `now`, `generated_at` and `seen_at`, the timestamps exposed by the landing API. `frontend/landing/tests/landing-data.test.ts:88` and `frontend/landing/tests/landing-data.test.ts:183` cover valid leap days and impossible dates with offsets.
+- H10 — `frontend/landing/lib/landing-data.ts:44` validates counts and `:166` checks the merged showcase totals. `frontend/landing/tests/landing-data.test.ts:198` covers invalid counts, overflow, decimal prices and medians, and fractional daily averages.
+- H11 — `frontend/packages/i18n/scripts/import-landing.mjs:32` rejects unterminated references. `frontend/packages/i18n/tests/import-landing.test.ts:66` covers named, decimal and hexadecimal references and a literal ampersand.
+- H12 — Declined in `docs/migration/wave-1/WP-61-landing-pages.md:365`. No test added.
+- H13 — `frontend/landing/app/[locale]/page.tsx:19` passes the live result into `frontend/landing/components/landing/LandingFrame.tsx:13`. `frontend/landing/tests/landing-frame.test.tsx:180` renders both count locations for stub, legacy, native and null data, including a mocked HTTP 503 through the A1 loader.
+- H14 — `frontend/landing/app/[locale]/sdat-kvartiru/page.tsx:3`, `frontend/landing/app/[locale]/kvartira-ijaraga-berish/page.tsx:3` and `frontend/landing/app/[locale]/list-your-apartment/page.tsx:3` throw the 404 directly. The three owner rows in `frontend/landing/e2e/addresses.ts:13` use `frontend/landing/e2e/routing.spec.ts:85`.
+- H15 — `frontend/landing/e2e/routing.spec.ts:54` fetches the image URLs from each home's head, manifest and Organization graph and checks for `200` and `image/*`.
+
+`pnpm --filter landing test`, `pnpm --filter @homi/i18n test`, `make ci-frontend`, and
+`pnpm test:e2e --project=landing-desktop --project=landing-phone` were not run. The lead runs the checks.
+The pinned catalogue import was not run here because its source copy is outside the delegated sandbox.
+
+### As built A2 (lead, 2026-12-16)
+
+- **Lead fixes on the build:**
+  - `tests/head.test.tsx` failed the typecheck (`metadataBase?.href`).
+  - The CI bot `homi_ci_bot` is set only in the landing web server of `frontend/playwright.config.ts`. The e2e
+    workflow and the Mini App's server env no longer carry it.
+  - `make ci-frontend` builds the landing with the CI bot, since a landing build without a bot fails by design.
+  - `Header` links the logo through `homePaths` instead of next-intl's `getPathname`. That import broke the frame
+    test under Vitest; `i18n/navigation.ts` stays for parts B and C.
+- **H2's e2e test removed.** It held `/en/` and recorded every frame of the Russian document in `sessionStorage`.
+  It passed with the hide removed: Chromium does not paint a document whose head script has started a navigation.
+  The unit tests assert `visibility: hidden` at the moment of `location.replace`, and they catch that mutation.
+- **Checks on the final code:**
+  - `make ci-frontend`: exit 0 (landing 169 unit tests, i18n 168, app 4 644, every app build).
+  - The landing e2e: 118 passed on `landing-desktop` and `landing-phone`.
+  - The importer re-run on the scratch copy of release `d82e3a08283c`: byte-identical catalogue.
+- **Probed with curl against `next start`:**
+  - every address row: statuses, `308` with the query kept, `307` for `?lang=`, `404` for `/foo.bar`, the privacy
+    and owners' addresses;
+  - one `Content-Security-Policy` per response, equal to ADR-0023's;
+  - `Cache-Control: s-maxage=60, stale-while-revalidate=240` on the homes;
+  - `noindex` and `Disallow: /` outside production;
+  - no "kvadro" in the HTML;
+  - the 404 body is `__next_error__` without JavaScript (accepted, D17).
+- **Mutations:** 23 of 23 caught.
+  - Build (11): object-src, cache expire, JSON-LD escaping, the hint rule ×3, the `/ru/` status, the slash
+    redirect's query, the storage key, `lang` on the `?lang=` redirect, `'unsafe-inline'`.
+  - Fix round (11): H1, H2 ×3 (hide by the unit tests, the 3 s fallback, `pageshow`), H3 ×2, H7, H8, H9, H10, H11.
+  - H15: removing `og-uz.jpg` fails the e2e.
+

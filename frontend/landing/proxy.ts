@@ -22,6 +22,7 @@ export function proxy(request: NextRequest) {
 
   if (pathname === "/ru" || pathname.startsWith("/ru/")) {
     url.pathname = pathname.slice(3) || "/";
+    if (!readLandingLanguage(url.searchParams.get("lang"))) url.searchParams.set("lang", "ru");
     return NextResponse.redirect(url, 308);
   }
 

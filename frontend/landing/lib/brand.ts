@@ -10,12 +10,20 @@ function requireUsername(value: string | undefined, key: string): string {
   return value;
 }
 
+function requireSiteOrigin(value: string): string {
+  const url = /^https?:\/\/[^/\\?#@\s]+\/?$/i.test(value) && value === value.trim()
+    ? URL.parse(value)
+    : null;
+  if (!url) throw new Error("NEXT_PUBLIC_SITE_URL must be an HTTP or HTTPS origin");
+  return url.origin;
+}
+
 /** Resolve the public brand at the server entry point, including when pages are built. */
 export function getLandingBrand() {
   const support = process.env.NEXT_PUBLIC_SUPPORT_USERNAME;
   return {
     ...brand,
-    siteUrl: process.env.NEXT_PUBLIC_SITE_URL || brand.siteUrl,
+    siteUrl: requireSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL ?? brand.siteUrl),
     botUsername: requireUsername(
       process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME,
       "NEXT_PUBLIC_TELEGRAM_BOT_USERNAME",

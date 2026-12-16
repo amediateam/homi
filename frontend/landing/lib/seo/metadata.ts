@@ -12,7 +12,7 @@ export const darkSceneColor = "#0e0e10";
 const ogLocale = { ru: "ru_RU", uz: "uz_UZ", en: "en_US" } satisfies Record<Locale, string>;
 
 export function isProductionSite(siteUrl: string): boolean {
-  return new URL("/", siteUrl).href === new URL("/", brand.siteUrl).href;
+  return process.env.NEXT_PUBLIC_APP_ENV === "production" && siteUrl === brand.siteUrl;
 }
 
 export function landingMetadata(site: LandingBrand): Metadata {

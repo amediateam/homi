@@ -7,10 +7,10 @@ export function readLandingLanguage(value: string | null): Locale | null {
 }
 
 export function resolveLandingLanguage(query: Locale | null, prefix: Locale | null, stored: Locale | null): Locale {
-  return query ?? prefix ?? stored ?? "ru";
+  return query || prefix || stored || "ru";
 }
 
-// Keep this function self-contained. Its source is also used by the parser-time script.
+/* eslint-disable no-var -- The parser-time script embeds these helpers as ES5 source. */
 export function shouldShowLanguageHint(
   pathname: string,
   query: Locale | null,
@@ -19,19 +19,20 @@ export function shouldShowLanguageHint(
 ): boolean {
   if (pathname !== "/" || query || stored) return false;
 
-  let english = false;
-  for (const language of languages) {
-    const base = language.toLowerCase().split("-")[0];
+  var english = false;
+  for (var i = 0; i < languages.length; i++) {
+    var base = languages[i].toLowerCase().split("-")[0];
     if (base === "uz") return true;
-    if (["ru", "kk", "ky", "tg", "tk", "be"].includes(base)) return false;
+    if (["ru", "kk", "ky", "tg", "tk", "be"].indexOf(base) !== -1) return false;
     if (base === "en") english = true;
   }
   return english;
 }
 
 export function languageHref(pathname: string, search: string, hash: string): string {
-  const params = new URLSearchParams(search);
+  var params = new URLSearchParams(search);
   params.delete("lang");
-  const query = params.toString();
+  var query = params.toString();
   return pathname + (query ? "?" + query : "") + hash;
 }
+/* eslint-enable no-var */

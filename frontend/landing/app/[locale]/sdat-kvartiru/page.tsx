@@ -1,1 +1,5 @@
-export { ownerRoute as default } from "@/lib/landing/owner-route";
+import { notFound } from "next/navigation";
+
+export default function Page() {
+  notFound();
+}

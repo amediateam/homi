@@ -25,7 +25,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
 
   const { errors } = getLandingMessages(locale);
   return (
-    <html lang={locale}>
+    <html lang={locale} suppressHydrationWarning>
       <body>
         <NextIntlClientProvider locale={locale} messages={{ errors }}>
           {children}

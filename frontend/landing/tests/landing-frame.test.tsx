@@ -5,11 +5,19 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { FloatingQr } from "../components/landing/FloatingQr";
 import { HeroCount, type LiveSnapshot } from "../components/landing/HeroCount";
+import { LandingFrame } from "../components/landing/LandingFrame";
 import { LangHint, languageBootScript } from "../components/landing/LangHint";
 import { LanguageMenu } from "../components/landing/LanguageMenu";
+import { getLandingBrand } from "../lib/brand";
+import { getLive } from "../lib/landing-data";
 import { live } from "./fixtures/landing-data";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const names = { ru: "Русский", uz: "Oʻzbekcha", en: "English" };
 
@@ -45,17 +53,38 @@ it("unhides and updates the hint links from the parser-time script", () => {
   expect(within(container).queryAllByRole("link")).toEqual([]);
 
   const place = { pathname: "/", search: "?lang=xx&s=Campaign", hash: "#main", replace: vi.fn() };
-  const storage = { getItem: vi.fn(() => null as string | null) };
+  const storage = { getItem: () => null };
   const boot = new Function("location", "localStorage", "navigator", "document", languageBootScript);
   boot(place, storage, { languages: ["en-GB"] }, document);
 
   expect(place.replace).not.toHaveBeenCalled();
   expect(screen.getByRole("link", { name: "Oʻzbek tilida ochish" }).getAttribute("href")).toMatch(/\/uz\/\?s=Campaign#main$/);
   expect(screen.getByRole("link", { name: "Open in English" }).getAttribute("lang")).toBe("en");
+});
 
-  storage.getItem.mockReturnValue("uz");
-  boot(place, storage, { languages: ["en-GB"] }, document);
-  expect(place.replace).toHaveBeenCalledWith("/uz/?s=Campaign#main");
+it.each(["persisted pageshow", "three-second timeout"])("restores the redirecting document on %s", (trigger) => {
+  vi.useFakeTimers();
+  const pageDocument = document.implementation.createHTMLDocument();
+  const pageWindow = Object.assign(new EventTarget(), { setTimeout });
+  const style = pageDocument.documentElement.style;
+  const place = {
+    pathname: "/", search: "?lang=xx&s=Campaign", hash: "#main",
+    replace: vi.fn(() => { expect(style.visibility).toBe("hidden"); }),
+  };
+  const boot = new Function("location", "localStorage", "navigator", "document", "window", languageBootScript);
+  boot(place, { getItem: () => "en" }, { languages: ["ru"] }, pageDocument, pageWindow);
+  expect(place.replace).toHaveBeenCalledWith("/en/?s=Campaign#main");
+
+  pageWindow.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+  vi.advanceTimersByTime(2999);
+  expect(style.visibility).toBe("hidden");
+
+  if (trigger === "persisted pageshow") {
+    pageWindow.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  } else {
+    vi.advanceTimersByTime(1);
+  }
+  expect(style.visibility).toBe("");
 });
 
 it("shows the floating QR only after the hero and keeps it dismissed on scroll", () => {
@@ -128,4 +157,52 @@ it("uses the weekly count when the day is too small and hides counts without dat
   expect(screen.queryByText(messages.demo.label)).toBeNull();
   rerender(element(null));
   expect(container.textContent).toBe(messages.final.free);
+});
+
+const homeMessages = getLandingMessages("en");
+
+function renderHome(snapshot: LiveSnapshot) {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);
+  vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", "homi_ci_bot");
+  vi.stubEnv("NEXT_PUBLIC_SUPPORT_USERNAME", undefined);
+  const qr = { src: "/img/qr-placeholder.svg", href: "https://t.me/homi_ci_bot" };
+  const labels = {
+    qrAside: homeMessages.qr.aside, qrTitle: homeMessages.qr.title,
+    qrClose: homeMessages.qr.close, cta: homeMessages.cta,
+  };
+  return render(
+    <NextIntlClientProvider locale="en" messages={homeMessages} timeZone="UTC">
+      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} qr={qr} labels={labels} />
+    </NextIntlClientProvider>,
+  );
+}
+
+it.each([["legacy", 0], ["native", 0], ["stub", 2]] as const)(
+  "renders both home counters and %s data with %d demo markers",
+  (source, markers) => {
+    const { container } = renderHome({ source, data: { ...live, latest: [], showcase: { rent: [], sale: [] } } });
+    expect([...container.querySelectorAll("[data-live-count]")].map((count) => count.textContent)).toEqual(["110", "110"]);
+    expect(container.querySelectorAll("[data-demo-marker]")).toHaveLength(markers);
+  },
+);
+
+it("renders the home without either counter when live data is null", () => {
+  const { container } = renderHome(null);
+  expect(screen.getByRole("heading", { name: homeMessages.hero.kicker })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: homeMessages.final.h2 })).toBeTruthy();
+  expect(container.querySelectorAll("[data-live-count], [data-demo-marker]")).toHaveLength(0);
+});
+
+it("renders the home without live numbers after the loader gets a 503", async () => {
+  vi.stubEnv("API_URL", "https://api.example.test/api/v1");
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetch);
+
+  const snapshot = await getLive("en");
+  expect(fetch).toHaveBeenCalledWith(new URL("https://api.example.test/api/v1/landing/live"), expect.anything());
+  expect(snapshot).toBeNull();
+  const { container } = renderHome(snapshot);
+  expect(screen.getByRole("heading", { name: homeMessages.hero.kicker })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: homeMessages.final.h2 })).toBeTruthy();
+  expect(container.querySelectorAll("[data-live-count], [data-demo-marker]")).toHaveLength(0);
 });

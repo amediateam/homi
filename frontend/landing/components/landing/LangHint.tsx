@@ -13,23 +13,29 @@ const hintId = "landing-language-hint";
 
 // Only the fixed app paths, storage key and pure helpers enter this script.
 export const languageBootScript = `{
-  const readLanguage = (${readLandingLanguage.toString()});
-  const resolveLanguage = (${resolveLandingLanguage.toString()});
-  const shouldShowHint = (${shouldShowLanguageHint.toString()});
-  const toLanguageHref = (${languageHref.toString()});
+  var readLanguage = (${readLandingLanguage.toString()});
+  var resolveLanguage = (${resolveLandingLanguage.toString()});
+  var shouldShowHint = (${shouldShowLanguageHint.toString()});
+  var toLanguageHref = (${languageHref.toString()});
   if (location.pathname === "/") {
-    const query = readLanguage(new URLSearchParams(location.search).get("lang"));
-    let stored = null;
-    try { stored = readLanguage(localStorage.getItem(${JSON.stringify(LANDING_LANGUAGE_KEY)})); } catch {}
-    const locale = resolveLanguage(query, null, stored);
+    var query = readLanguage(new URLSearchParams(location.search).get("lang"));
+    var stored = null;
+    try { stored = readLanguage(localStorage.getItem(${JSON.stringify(LANDING_LANGUAGE_KEY)})); } catch (error) {}
+    var locale = resolveLanguage(query, null, stored);
     if (locale !== "ru") {
-      const paths = ${JSON.stringify(homePaths)};
+      var paths = ${JSON.stringify(homePaths)};
+      var root = document.documentElement;
+      var show = function () { root.style.visibility = ""; };
+      root.style.visibility = "hidden";
+      window.addEventListener("pageshow", function (event) { if (event.persisted) show(); });
+      window.setTimeout(show, 3000);
       location.replace(toLanguageHref(paths[locale], location.search, location.hash));
-    } else if (shouldShowHint("/", query, stored, navigator.languages?.length ? navigator.languages : [navigator.language])) {
-      const hint = document.getElementById(${JSON.stringify(hintId)});
+    } else if (shouldShowHint("/", query, stored, navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language])) {
+      var hint = document.getElementById(${JSON.stringify(hintId)});
       if (hint) {
-        for (const link of hint.querySelectorAll("a")) {
-          link.href = toLanguageHref(link.pathname, location.search, location.hash);
+        var links = hint.querySelectorAll("a");
+        for (var i = 0; i < links.length; i++) {
+          links[i].href = toLanguageHref(links[i].pathname, location.search, location.hash);
         }
         hint.hidden = false;
       }

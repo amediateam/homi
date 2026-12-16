@@ -31,7 +31,7 @@ Run the A1 unit projects from `frontend/` with `pnpm --filter @homi/i18n test` a
 ## A2 routes and frame
 
 - `app/[locale]/` contains one prerendered home for each of `/`, `/uz/` and `/en/`, the localized
-  error boundary and a catch-all 404. The three owner addresses read the cached switch and answer 404.
+  error boundary and a catch-all 404. The three owner addresses answer 404 until the owners' pages ship.
   `proxy.ts` handles locale routing and the permanent redirects. The privacy addresses answer 404.
 - `components/landing/` contains the header, hero, final section, footer, floating QR and dock.
   The inline language script runs during HTML parsing. It reads the browser's languages and
@@ -43,6 +43,9 @@ Run the A1 unit projects from `frontend/` with `pnpm --filter @homi/i18n test` a
 - The local and CI QR defaults to the neutral SVG when a bot-specific SVG is absent. Staging and
   production require the matching SVG. The lead supplies the named bitmaps before checking icons and
   share images.
+
+The homes are prerendered. Campaign attribution from `?s=` requires JavaScript. With JavaScript
+disabled, the bot links use `s_web` and lose the campaign tag.
 
 ## Run the A2 end-to-end checks
 

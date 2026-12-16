@@ -24,7 +24,7 @@ describe("landing head", () => {
   it.each([["ru", "/", "ru_RU"], ["uz", "/uz/", "uz_UZ"], ["en", "/en/", "en_US"]] as const)(
     "uses the catalogue, language alternates and the %s OG asset",
     (locale, path, ogLocale) => {
-      const metadata = homeMetadata(locale, { ...site, siteUrl: "https://homi.uz/?s=campaign" });
+      const metadata = homeMetadata(locale, site);
       expect(metadata.title).toBe(getLandingMessages(locale).meta.title);
       expect(metadata.description).toBe(getLandingMessages(locale).meta.desc);
       expect(metadata.alternates).toEqual({
@@ -36,8 +36,8 @@ describe("landing head", () => {
     },
   );
 
-  it("uses a query-free metadata base and includes every size", () => {
-    const metadata = landingMetadata({ ...site, siteUrl: "https://homi.uz/?s=campaign" });
+  it("uses the site origin as the metadata base and includes every size", () => {
+    const metadata = landingMetadata(site);
     expect(String(metadata.metadataBase)).toBe("https://homi.uz/");
     expect(metadata.icons).toMatchObject({
       apple: "/apple-touch-icon.png",
@@ -48,20 +48,36 @@ describe("landing head", () => {
     expect(metadata.manifest).toBe("/manifest.webmanifest");
   });
 
-  it("allows indexing only on the production site and keeps the A2 sitemap and Russian manifest", () => {
+  it("allows indexing and lists the three homes on the production site", () => {
     vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", site.siteUrl);
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
     expect(robots()).toEqual({
       rules: { userAgent: "*", allow: "/" },
       sitemap: "https://homi.uz/sitemap.xml",
     });
     expect(sitemap()).toEqual(["/", "/uz/", "/en/"].map((path) => ({ url: `https://homi.uz${path}` })));
-    expect(manifest()).toMatchObject({ name: "HOMI", lang: "ru", start_url: "/" });
     expect(homeMetadata("ru", site).robots).toEqual({ index: true, follow: true });
+  });
 
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://staging.homi.uz");
+  it.each([
+    ["staging", undefined],
+    ["ci", site.siteUrl],
+    [undefined, site.siteUrl],
+    ["production", "https://staging.homi.uz"],
+  ])("disallows indexing for environment %s with site URL %s", (env, siteUrl) => {
+    vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", siteUrl);
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", env);
     expect(robots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
+    expect(sitemap()).toEqual([]);
     expect(homeMetadata("ru", getLandingBrand()).robots).toEqual({ index: false, follow: true });
+  });
+
+  it("serves a Russian manifest", () => {
+    vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", site.siteUrl);
+    expect(manifest()).toMatchObject({ name: "HOMI", lang: "ru", start_url: "/" });
   });
 });
 

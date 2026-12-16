@@ -2,7 +2,7 @@ import type { Locale } from "@homi/config";
 import { getLandingMessages } from "@homi/i18n";
 import Image from "next/image";
 
-import { getPathname } from "../../i18n/navigation";
+import { homePaths } from "../../i18n/routing";
 import { landingAssets } from "../../lib/brand";
 import { LangHint } from "./LangHint";
 import { LanguageMenu } from "./LanguageMenu";
@@ -20,7 +20,7 @@ export function Header({ locale, name }: { locale: Locale; name: string }) {
     <header className="landing-header">
       {locale === "ru" && <LangHint />}
       <div className="landing-width landing-header-row">
-        <a href={getPathname({ locale, href: "/" })}>
+        <a href={homePaths[locale]}>
           <Image src={landingAssets.logo} width={100} height={31} alt={name} unoptimized />
         </a>
         <LanguageMenu locale={locale} names={languageNames()} label={getLandingMessages(locale).lang.aria} />
