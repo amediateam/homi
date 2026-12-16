@@ -1,6 +1,8 @@
 import { expect, launchApp, stubMedia, test as base, type LaunchedApp } from "@homi/testing/playwright";
 import type { CDPSession, Locator, Page, Request } from "@playwright/test";
 
+import { failLiveGl, watchGlCanvases } from "./gl-recovery";
+
 /**
  * The listing's spot map of WP-28 (`03` SCR-021 and the mini map of SCR-018; spec "Spot map", "Behaviour to
  * reproduce → Spot map", "Tests → End to end → spot-map.spec.ts") against the API on stubs, over the listing `100001`
@@ -136,12 +138,16 @@ async function open(page: Page, engine: Engine, path: string, options: Parameter
 /** Launches on the feed and opens the listing `number` over it from its card. */
 async function openOverFeed(page: Page, engine: Engine, number = LISTING, options: Parameters<typeof launchApp>[1] = {}): Promise<LaunchedApp> {
   const app = await open(page, engine, "/ru", options);
+  await openListingFromFeed(page, number);
+  return app;
+}
+
+async function openListingFromFeed(page: Page, number: number): Promise<void> {
   await expect(cards(page).first()).toBeVisible();
   await card(page, number).locator("a").first().click();
   await expect(page).toHaveURL(new RegExp(`/ru/listing/${number}$`));
   await expect(visible(page, `[data-route="listing"][data-layer="overlay"][data-listing-number="${number}"]`)).toBeVisible();
   await loaded(page, number);
-  return app;
 }
 
 /** Two animation frames: an intersection observer has seen the last scroll by then. */
@@ -248,6 +254,77 @@ async function onListing(page: Page, number: number): Promise<void> {
   await expect(route(page, "listing/location")).toHaveCount(0);
   await loaded(page, number);
 }
+
+test.describe("spot map live GL recovery", () => {
+  const [auto, leaflet] = ENGINES;
+  const gl = { ...auto, query: "?map=gl" };
+  const toggle = (page: Page) => visible(page, "[data-view-toggle]");
+  const searchLeaflet = (page: Page) => visible(page, '[data-map-view="leaflet"].leaflet-container');
+
+  test("gl-crash-spot: one window error replaces the preview and fullscreen renderers", async ({ page }) => {
+    await openOverFeed(page, gl);
+    await miniReady(page, gl);
+    await mini(page, LISTING).click();
+    await fullscreenReady(page, gl);
+    await expect(maps(page, gl)).toHaveCount(2);
+    const opened = await page.evaluate(() => performance.timeOrigin);
+
+    await failLiveGl(page);
+
+    await fullscreenReady(page, leaflet);
+    await expect(maps(page, leaflet)).toHaveCount(2);
+    await expect(maps(page, gl)).toHaveCount(0);
+    await press(page, "backButtonClicked");
+    await onListing(page, LISTING);
+    await miniReady(page, leaflet);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+  });
+
+  test("gl-crash-then-spot: after search fails, both spot maps start on Leaflet", async ({ page }) => {
+    const count = await watchGlCanvases(page);
+    await open(page, gl, "/ru/map");
+    await expect(visible(page, '[data-map-view="gl"] canvas.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
+    const opened = await page.evaluate(() => performance.timeOrigin);
+
+    await failLiveGl(page);
+    await expect(searchLeaflet(page)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-map-view="gl"]')).toHaveCount(0);
+    await toggle(page).click();
+    await onFeed(page);
+    await openListingFromFeed(page, LISTING);
+    await miniReady(page, leaflet);
+    await mini(page, LISTING).click();
+    await fullscreenReady(page, leaflet);
+
+    await expect(maps(page, gl)).toHaveCount(0);
+    expect(await count()).toBe(1);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+  });
+
+  test("after a spot fails, the first search renderer is Leaflet", async ({ page }) => {
+    const count = await watchGlCanvases(page);
+    await openOverFeed(page, gl);
+    await miniReady(page, gl);
+    await expect(maps(page, gl)).toHaveCount(1);
+    const opened = await page.evaluate(() => performance.timeOrigin);
+
+    await failLiveGl(page);
+    await miniReady(page, leaflet);
+    await expect(maps(page, gl)).toHaveCount(0);
+    await press(page, "backButtonClicked");
+    await onFeed(page);
+    if (await html(page).evaluate((node) => node.classList.contains("chrome-mini"))) {
+      await visible(page, '[data-tab][aria-current="page"]').click();
+      await expect(html(page)).not.toHaveClass(/chrome-mini/);
+    }
+    await toggle(page).click();
+    await expect(searchLeaflet(page)).toBeVisible({ timeout: 15_000 });
+
+    await expect(page.locator('[data-map-view="gl"]')).toHaveCount(0);
+    expect(await count()).toBe(1);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+  });
+});
 
 for (const engine of ENGINES) {
   test.describe(`spot map on ${engine.name} (cookie mode)`, { annotation: [{ type: "screen", description: "SCR-021" }] }, () => {

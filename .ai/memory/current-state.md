@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15 (WP-60 merged as #237 `d1a061a`, env keys #236; WP-60 WAITING) — before: 2026-12-14 (WP-59 part B merged as #233 `b6c2b7b`; WP-59 WAITING)
+updated: 2026-12-16 (intake of legacy `index-Bu4n8zm5` #246, WP-91 #247; #243 … #245 merged) — before: 2026-12-15 (WP-60 merged as #237 `d1a061a`, env keys #236; WP-60 WAITING)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -372,6 +372,14 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     host.
   - The env keys (#230): `TELEGRAM_SUPPORT_BOT_TOKEN|WEBHOOK_URL|WEBHOOK_SECRET|WEBHOOK_SECRET_PREVIOUS|`
     `WEBHOOK_SECRET_ROTATED_AT|OPERATOR_IDS`, all blank.
+- **WP-91 (#247, 2026-12-16; Mini App only, no backend change, env key or migration; not deployed):** the catch-up with
+  legacy `index-Bu4n8zm5` (intake #246 `764f2a9`, pin since 2026-12-16). `features/map/gl/glFailure.ts` classifies a map
+  `error` (typed GPU → `webgl`, worker prefix → `chunk`, basemap `sourceId` → raster, then
+  `/webgl|shader|could not compile/i`) and a `window` `error`, one latch and one disposer per map; search, spot and
+  picker use it, and each GL construction re-checks `hasGlFailed()` (`engine.ts`) after its `import()`. `boot/stubs.js`
+  has the absent-only `Telegram.WebView.receiveEvent` no-op (TMA-049). Lead decisions L1–L8 in the specification.
+  **Checks (lead, local):** `make ci-frontend` exit 0 (app 4 669 tests); `scripts/dev/e2e-local.sh` with the four map
+  and boot specs → 66 passed.
 - **WP-60 (#237 `d1a061a`, env keys #236 `de54346`, 2026-12-15; no migration; contract: a pin's `floors_total`
   nullable, landing headers, `304`, `503`; both landing features still `stub`, WAITING):**
   - `LegacyLandingFiles` fetches legacy's public `data/live.json` and `data/pins-{rent,sale}.json` without the service

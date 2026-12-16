@@ -1,6 +1,8 @@
 import { expect, launchApp, stubMedia, test } from "@homi/testing/playwright";
 import type { Page, Request } from "@playwright/test";
 
+import { failLiveGl } from "./gl-recovery";
+
 /**
  * The owner form end to end on stubs (WP-81, SCR-050 … SCR-053), with the cabinet on (`OWNER_CABINET_ENABLED=true` of
  * the default run's API), in cookie and header mode: a new draft starts at step «where» and «Указать вручную» leads to
@@ -28,6 +30,33 @@ const back = (page: Page) => page.evaluate(() => (window as unknown as { __homiF
 
 for (const mode of ["cookie", "header"] as const) {
   test.describe(`owner form (${mode} mode)`, { annotation: [{ type: "screen", description: "SCR-050" }, { type: "screen", description: "SCR-052" }] }, () => {
+    test("gl-crash-picker: a live picker recovers and can confirm on Leaflet", { annotation: [{ type: "screen", description: "SCR-051" }] }, async ({ page }) => {
+      await stubMedia(page);
+      await launchApp(page, { mode, path: "/owner/new?map=gl" });
+      const picker = page.locator("[data-owner-picker]");
+      const canvas = picker.locator("canvas.maplibregl-canvas");
+      const done = picker.locator('[data-action="pick-done"]');
+      await expect(canvas).toBeVisible({ timeout: 15_000 });
+      await expect(done).toBeEnabled();
+      const opened = await page.evaluate(() => performance.timeOrigin);
+
+      await failLiveGl(page);
+
+      await expect(picker.locator(".leaflet-container")).toBeVisible({ timeout: 15_000 });
+      await expect(canvas).toHaveCount(0);
+      await expect(done).toBeEnabled();
+      const sent = actions(page);
+      await done.click();
+
+      await expect(page).toHaveURL(new RegExp(`/ru/owner/${UNTOUCHED}$`));
+      await expect(page.locator("[data-owner-questionnaire]").filter({ visible: true })).toHaveCount(1);
+      // The replacement opens at the stub draft's city centre, which confirmation sends to autosave.
+      await expect.poll(() => sent.map((request) => request.postData() ?? "")).toContainEqual(
+        expect.stringMatching(/"lat":41\.3111,"lon":69\.2797[,}]/),
+      );
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+    });
+
     test("a new draft starts at step «where»; «Указать вручную» opens the questionnaire", { annotation: [{ type: "screen", description: "SCR-051" }] }, async ({ page }) => {
       await stubMedia(page);
       const sent = actions(page);

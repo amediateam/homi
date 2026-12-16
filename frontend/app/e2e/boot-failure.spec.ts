@@ -1,5 +1,7 @@
-import { allowConsoleErrors, expect, playwrightTelegram, test } from "@homi/testing/playwright";
+import { allowConsoleErrors, expect, playwrightTelegram, stubMedia, syntheticInitData, TELEGRAM_SDK_URL, test } from "@homi/testing/playwright";
 import type { Page } from "@playwright/test";
+
+import { type FakeTelegramWindow, installFakeTelegram, resolveFakeTelegramConfig } from "../../packages/testing/src/fakeTelegram";
 
 /** The update screen of the boot script (SCR-001, TMA-003, WP-21). */
 
@@ -11,15 +13,51 @@ interface Boot {
 const updateScreen = (page: Page) => page.locator("[data-boot-screen]");
 const boot = (page: Page) => page.evaluate(() => (window as unknown as { __homiBoot?: Boot }).__homiBoot ?? null);
 
+function sessionRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/bff/session") {
+      requests.push(request.method());
+    }
+  });
+  return requests;
+}
+
+async function expectEarlyCallbackAndOutside(page: Page, requests: string[]): Promise<void> {
+  expect(
+    await page.evaluate(() => {
+      const host = window as Window & FakeTelegramWindow & { __earlyWebView?: unknown };
+      const { Telegram } = host;
+      const view = Telegram!.WebView!;
+      view.receiveEvent("viewport_changed", {});
+      host.__earlyWebView = view;
+      return "WebApp" in Telegram!;
+    }),
+  ).toBe(false);
+  await expect(page.locator("html")).toHaveAttribute("data-session", "outside");
+  await expect(page).toHaveURL(/\/ru\/outside$/);
+  await expect(updateScreen(page)).toHaveCount(0);
+  expect(requests).toEqual([]);
+}
+
 test.describe("boot failure", { annotation: [{ type: "screen", description: "SCR-001" }] }, () => {
   test("the boot script and the stubs run before the SDK tag", async ({ page }) => {
-    await playwrightTelegram(page);
+    await playwrightTelegram(page, { answers: { shareSent: "stuck" } });
     await page.goto("/ru");
 
     const order = await page.evaluate(() => [...document.querySelectorAll("script")].map((script) => script.id).filter(Boolean));
     expect(order.indexOf("homi-boot")).toBeGreaterThanOrEqual(0);
     expect(order.indexOf("homi-boot")).toBeLessThan(order.indexOf("tg-sdk"));
     expect(await page.evaluate(() => typeof (window as unknown as { __tg__postBackgroundChange?: unknown }).__tg__postBackgroundChange)).toBe("function");
+    expect(
+      await page.evaluate(() => {
+        const { Telegram } = window as Window & FakeTelegramWindow;
+        let sent: boolean | undefined;
+        Telegram!.WebApp.shareMessage("fixture", (answer) => (sent = answer));
+        Telegram!.WebView!.receiveEvent("prepared_message_failed", {});
+        return sent;
+      }),
+    ).toBe(false);
     await expect.poll(async () => (await boot(page))?.ok).toBe(true);
     await expect(updateScreen(page)).toHaveCount(0);
   });
@@ -77,11 +115,60 @@ test.describe("boot failure", { annotation: [{ type: "screen", description: "SCR
   });
 
   test("a blocked telegram.org shows no screen: the app starts without the SDK", async ({ page }) => {
+    const requests = sessionRequests(page);
     await page.route("https://telegram.org/**", (route) => route.abort("blockedbyclient"));
     await page.goto("/ru");
 
     await expect.poll(async () => (await boot(page))?.sdk).toBe("error");
     await expect.poll(async () => (await boot(page))?.ok, { timeout: 3_500 }).toBe(true);
+    await expectEarlyCallbackAndOutside(page, requests);
+  });
+
+  test("the nonce-bearing callback is available before a delayed SDK starts the session", async ({ page }) => {
+    await stubMedia(page);
+    const requests = sessionRequests(page);
+    await page.addInitScript(() => {
+      const violations: string[] = [];
+      Object.assign(window, { __bootViolations: violations });
+      document.addEventListener("securitypolicyviolation", (event) => violations.push(`${event.violatedDirective} ${event.blockedURI}`));
+    });
+    const release = Promise.withResolvers<void>();
+    const config = resolveFakeTelegramConfig({ platform: "android", initData: syntheticInitData({ language_code: "ru" }) });
+    await page.route(TELEGRAM_SDK_URL, async (route) => {
+      await release.promise;
+      await route.fulfill({
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: `(${installFakeTelegram.toString()})(${JSON.stringify(config)});`,
+      });
+    });
+
+    try {
+      const requested = page.waitForRequest(TELEGRAM_SDK_URL);
+      const response = await page.goto("/ru", { waitUntil: "domcontentloaded" });
+      await requested;
+      const nonce = await page.locator("head script").evaluateAll((scripts) =>
+        scripts.find((script) => script.textContent.includes("window.Telegram.WebView ="))?.nonce,
+      );
+      expect(nonce).toBeTruthy();
+      expect(response?.headers()["content-security-policy"]).toContain(`'nonce-${nonce}'`);
+      await expectEarlyCallbackAndOutside(page, requests);
+    } finally {
+      release.resolve();
+    }
+
+    await expect(page.locator("html")).toHaveAttribute("data-session", "ready", { timeout: 15_000 });
+    expect(requests).toContain("POST");
+    expect(
+      await page.evaluate(() => {
+        const host = window as FakeTelegramWindow & { __earlyWebView?: unknown; __bootViolations?: string[] };
+        host.Telegram!.WebView!.receiveEvent("viewport_changed", {});
+        return {
+          replaced: host.__earlyWebView !== undefined && host.Telegram!.WebView !== host.__earlyWebView,
+          violations: host.__bootViolations,
+        };
+      }),
+    ).toEqual({ replaced: true, violations: [] });
     await expect(updateScreen(page)).toHaveCount(0);
   });
 

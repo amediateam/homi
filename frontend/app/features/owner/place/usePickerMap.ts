@@ -3,7 +3,7 @@
 import type { Locale } from "@homi/config";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { currentEngine, type Engine, markGlFailed } from "@/features/map/engine";
+import { currentEngine, type Engine, hasGlFailed, markGlFailed } from "@/features/map/engine";
 import type { Basemap } from "@/features/map/tiles";
 import type { MapFailReason, MapScheme } from "@/features/map/types";
 import { useBasemap } from "@/features/map/useBasemap";
@@ -101,6 +101,7 @@ export function usePickerMap(
     };
     const fallBack = (engine: Engine, reason: MapFailReason) => {
       if (engine === "gl") {
+        input.onMoveEnd({ lat, lon });
         markGlFailed(reason);
         begin("leaflet");
       } else {
@@ -111,6 +112,10 @@ export function usePickerMap(
       loadEngine(engine).then(
         (loaded) => {
           if (cancelled) {
+            return;
+          }
+          if (engine === "gl" && hasGlFailed()) {
+            begin("leaflet");
             return;
           }
           let failed = false;

@@ -4,6 +4,7 @@ import { Activity, type ActivityProps, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CLUSTER_PADDING, DEFAULT_CITY_VIEW, FIT_PADDING, forgetCameras, GL_MAX_ZOOM, readFit, writeFit } from "@/features/map/camera";
+import { markGlFailed, resetEngineForTests } from "@/features/map/engine";
 import MapViewGL from "@/features/map/gl/MapViewGL";
 import type { MapLibreModule } from "@/features/map/gl/library";
 import { BASEMAP_SOURCE, MASK_SOURCE, ME_SOURCE, OSM_SOURCE } from "@/features/map/gl/style";
@@ -322,6 +323,7 @@ function markerOf(element: HTMLElement): FakeMarker {
 }
 
 beforeEach(() => {
+  resetEngineForTests();
   resetMapInstanceForTests();
   forgetCameras();
   window.localStorage.clear();
@@ -465,6 +467,44 @@ describe("MapViewGL: engine loading (WP-27 'States')", () => {
 });
 
 describe("MapViewGL: failures (LB-APP-019)", () => {
+  it("does not construct GL when another map fails while the library is pending", async () => {
+    let loaded: (module: MapLibreModule) => void = () => undefined;
+    state.load.mockReturnValue(new Promise((resolve) => (loaded = resolve)));
+    const onFail = vi.fn();
+    await mount({ onFail });
+
+    markGlFailed("webgl");
+    await act(async () => loaded(maplibre));
+
+    expect(FakeMap.created).toHaveLength(0);
+    expect(onFail).toHaveBeenCalledExactlyOnceWith("webgl");
+  });
+
+  it("a matching map error without a source falls back even on the vector style", async () => {
+    const onFail = vi.fn();
+    const { map } = await mount({ tiles: "https://cdn.homi.uz/map/uzbekistan.pmtiles", onFail });
+
+    map.fire("error", { error: new Error("vertex Shader failed") });
+    window.dispatchEvent(new ErrorEvent("error", { message: "WebGL" }));
+
+    expect(onFail).toHaveBeenCalledExactlyOnceWith("webgl");
+    expect(map.styles).toHaveLength(0);
+  });
+
+  it("only a mounted map responds to a matching window error", async () => {
+    const onFail = vi.fn();
+    const first = await mount({ onFail });
+    first.unmount();
+    window.dispatchEvent(new ErrorEvent("error", { message: "WebGL" }));
+    expect(onFail).not.toHaveBeenCalled();
+
+    const second = await mount({ onFail });
+    window.dispatchEvent(new ErrorEvent("error", { message: "WebGL" }));
+    expect(onFail).toHaveBeenCalledExactlyOnceWith("webgl");
+    second.unmount();
+    expect(second.map.removed).toBe(true);
+  });
+
   it.each([
     ["no WebGL2: the constructor throws GPUInitializationError", () => (FakeMap.throwOnCreate = new FakeGPUInitializationError("webgl2")), "webgl"],
     ["any other constructor throw", () => (FakeMap.throwOnCreate = new TypeError("bad style")), "style"],
@@ -505,7 +545,7 @@ describe("MapViewGL: failures (LB-APP-019)", () => {
     const first = await mount({ tiles, onFail });
     expect((first.map.options.style as StyleSpecification).sources).toHaveProperty(BASEMAP_SOURCE);
 
-    first.map.fire("error", { error: new Error("404"), sourceId: BASEMAP_SOURCE });
+    first.map.fire("error", { error: new Error("could not compile tile"), sourceId: BASEMAP_SOURCE });
     await flush();
     first.map.fire("error", { error: new Error("404"), sourceId: BASEMAP_SOURCE });
     await flush();

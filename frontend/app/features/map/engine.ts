@@ -140,6 +140,10 @@ export function markGlFailed(reason: MapFailReason): void {
   }
 }
 
+export function hasGlFailed(): boolean {
+  return glFailed;
+}
+
 export function subscribeEngine(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

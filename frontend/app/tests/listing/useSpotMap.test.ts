@@ -9,13 +9,12 @@ type Engine = "gl" | "leaflet";
 interface StubEngine {
   loads: { resolve: () => void; reject: (error: unknown) => void }[];
   maps: { element: HTMLElement; input: SpotInput; onFail: (reason: MapFailReason) => void; instance: SpotInstance; removed: boolean }[];
-  /** The next `create` fails while creating, with this reason. */
+  /** `create` reports this failure before returning its handle. */
   failCreate: MapFailReason | null;
 }
 
 const state = vi.hoisted(() => ({
   engine: "gl" as "gl" | "leaflet",
-  markGlFailed: vi.fn(),
   reportError: vi.fn(),
   engines: {} as Record<"gl" | "leaflet", StubEngine>,
 }));
@@ -31,7 +30,6 @@ function stubEngine(name: Engine) {
               create(element, input, onFail) {
                 if (engine.failCreate !== null) {
                   onFail(engine.failCreate);
-                  return null;
                 }
                 const record = {
                   element,
@@ -50,7 +48,14 @@ function stubEngine(name: Engine) {
   };
 }
 
-vi.mock("@/features/map/engine", () => ({ currentEngine: () => state.engine, markGlFailed: state.markGlFailed }));
+vi.mock("@/features/map/engine", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/features/map/engine")>();
+  return {
+    ...original,
+    currentEngine: () => (original.hasGlFailed() ? "leaflet" : state.engine),
+    markGlFailed: vi.fn(original.markGlFailed),
+  };
+});
 vi.mock("@/lib/errors/report", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/errors/report")>()),
   reportError: state.reportError,
@@ -60,6 +65,7 @@ vi.mock("@/features/listing/spot/spotLeaflet", () => stubEngine("leaflet"));
 
 import type { Spot } from "@/features/listing/spot/spotGeometry";
 import { type SpotEngine, type SpotInstance, type SpotInput, type SpotMapOptions, useSpotMap } from "@/features/listing/spot/useSpotMap";
+import { markGlFailed, resetEngineForTests } from "@/features/map/engine";
 import { resetBasemapForTests } from "@/features/map/useBasemap";
 
 const SPOT: Spot = { lat: 41.36512, lon: 69.28431, radius: 500 };
@@ -69,7 +75,8 @@ let container: HTMLDivElement;
 
 beforeEach(() => {
   state.engine = "gl";
-  state.markGlFailed.mockReset();
+  resetEngineForTests();
+  vi.mocked(markGlFailed).mockClear();
   state.reportError.mockReset();
   resetBasemapForTests();
   state.engines = {
@@ -111,8 +118,8 @@ async function settle(name: Engine, outcome: "resolve" | "reject" = "resolve") {
 type Props = { spot: Spot | null; options: SpotMapOptions };
 
 /** `strict`: StrictMode at the root, the only place React double-invokes the effects of a newly mounted tree. */
-function mount(props: Props = { spot: SPOT, options: OPTIONS }, strict = false) {
-  const ref = { current: container };
+function mount(props: Props = { spot: SPOT, options: OPTIONS }, strict = false, element = container) {
+  const ref = { current: element };
   return renderHook(({ spot, options }: Props) => useSpotMap(ref, spot, options), { initialProps: props, reactStrictMode: strict });
 }
 
@@ -215,7 +222,7 @@ describe("useSpotMap (LB-APP-001: the only owner of the container)", () => {
 
     expect(state.engines.gl.loads).toHaveLength(0);
     expect(live("leaflet")).toHaveLength(1);
-    expect(state.markGlFailed).not.toHaveBeenCalled();
+    expect(markGlFailed).not.toHaveBeenCalled();
   });
 });
 
@@ -249,16 +256,31 @@ describe("useSpotMap basemap (WP-27 \"Basemap and tiles\", as the search map)", 
     expect(state.engines.gl.maps[1].input.basemap).toEqual({ kind: "raster" });
     expect(result.current.basemap).toEqual({ kind: "raster" });
     expect(state.reportError).toHaveBeenCalledOnce();
-    expect(state.markGlFailed).not.toHaveBeenCalled();
+    expect(markGlFailed).not.toHaveBeenCalled();
   });
 });
 
 describe("useSpotMap GL failures (LB-APP-019)", () => {
+  it("uses Leaflet if another map failed while GL was loading", async () => {
+    const { result } = mount();
+    await flush();
+    expect(state.engines.gl.loads).toHaveLength(1);
+    markGlFailed("webgl");
+
+    await settle("gl");
+    expect(state.engines.gl.maps).toHaveLength(0);
+    expect(state.engines.leaflet.loads).toHaveLength(1);
+    await settle("leaflet");
+    expect(live("leaflet")).toHaveLength(1);
+    expect(result.current.status).toBe("ready");
+    expect(markGlFailed).toHaveBeenCalledOnce();
+  });
+
   it("a GL rejection marks GL failed once and continues with Leaflet in the same run", async () => {
     const { result } = mount();
 
     await settle("gl", "reject");
-    expect(state.markGlFailed).toHaveBeenCalledExactlyOnceWith("chunk");
+    expect(markGlFailed).toHaveBeenCalledExactlyOnceWith("chunk");
     expect(result.current.status).toBe("loading");
     await settle("leaflet");
 
@@ -268,31 +290,58 @@ describe("useSpotMap GL failures (LB-APP-019)", () => {
     expect(result.current.status).toBe("ready");
   });
 
-  it("a GL map that fails while being made falls back with its reason", async () => {
+  it("a GL map that fails while being made is removed once if its handle still returns", async () => {
     state.engines.gl.failCreate = "webgl";
     mount();
 
     await settle("gl");
     await settle("leaflet");
 
-    expect(state.markGlFailed).toHaveBeenCalledExactlyOnceWith("webgl");
+    expect(state.engines.gl.maps[0].instance.remove).toHaveBeenCalledOnce();
+    expect(markGlFailed).toHaveBeenCalledExactlyOnceWith("webgl");
     expect(live("leaflet")).toHaveLength(1);
   });
 
   it("a GL map that fails later is removed before the Leaflet map is created", async () => {
-    mount();
+    const { result } = mount();
     await settle("gl");
     const gl = state.engines.gl.maps[0];
+    const user = { lat: 41.3, lon: 69.2 };
 
     act(() => {
+      result.current.showUser(user);
       gl.onFail("webgl");
       gl.onFail("chunk");
     });
     expect(gl.removed).toBe(true);
     await settle("leaflet");
 
-    expect(state.markGlFailed).toHaveBeenCalledExactlyOnceWith("webgl");
+    expect(markGlFailed).toHaveBeenCalledExactlyOnceWith("webgl");
     expect(allLive()).toEqual([state.engines.leaflet.maps[0]]);
+    expect(live("leaflet")[0].input).toMatchObject({ user, spot: SPOT });
+    expect(gl.instance.remove).toHaveBeenCalledOnce();
+  });
+
+  it("another open spot keeps GL after a local failure, while a later spot starts on Leaflet", async () => {
+    mount();
+    mount(undefined, false, document.createElement("div"));
+    await settle("gl");
+    const [first, second] = live("gl");
+
+    act(() => first.onFail("webgl"));
+    await settle("leaflet");
+    expect(live("gl")).toEqual([second]);
+    expect(live("leaflet")).toHaveLength(1);
+
+    mount(undefined, false, document.createElement("div"));
+    await settle("leaflet");
+    expect(live("gl")).toEqual([second]);
+    expect(live("leaflet")).toHaveLength(2);
+
+    act(() => second.onFail("webgl"));
+    await settle("leaflet");
+    expect(live("gl")).toHaveLength(0);
+    expect(live("leaflet")).toHaveLength(3);
   });
 
   it("an unmount during the GL import's fallback creates no Leaflet map", async () => {
@@ -313,7 +362,7 @@ describe("useSpotMap GL failures (LB-APP-019)", () => {
 
     expect(result.current.status).toBe("failed");
     expect(allLive()).toHaveLength(0);
-    expect(state.markGlFailed).toHaveBeenCalledOnce();
+    expect(markGlFailed).toHaveBeenCalledOnce();
   });
 });
 

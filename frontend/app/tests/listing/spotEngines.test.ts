@@ -187,14 +187,16 @@ describe("spotGL engine", () => {
       fitBoundsOptions: { padding: { top: 16, bottom: 16, left: 16, right: 16 }, maxZoom: 16 },
     });
     expect(map.disableRotation).not.toHaveBeenCalled();
+    instance?.remove();
   });
 
   it("makes the fullscreen map interactive, rotation off, padded for its card", async () => {
     const engine = await loadGl();
-    engine.create(element, input({ interactive: true }), onFail);
+    const instance = engine.create(element, input({ interactive: true }), onFail);
 
     expect(state.glMaps[0].options).toMatchObject({ interactive: true, fitBoundsOptions: { padding: { top: 90, bottom: 240 } } });
     expect(state.glMaps[0].disableRotation).toHaveBeenCalledOnce();
+    instance?.remove();
   });
 
   it("shrinks the padding of a short map so the fit has room, also for a later fit", async () => {
@@ -207,6 +209,7 @@ describe("spotGL engine", () => {
     for (const padding of [first, later]) {
       expect(padding.top + padding.bottom).toBeCloseTo(150);
     }
+    instance.remove();
   });
 
   it("reports a map that cannot be made, by its reason, and answers null", async () => {
@@ -223,21 +226,38 @@ describe("spotGL engine", () => {
     expect(onFail.mock.calls).toEqual([["webgl"], ["style"]]);
   });
 
-  it("reports a lost context or a worker failure later, and a vector source error as such", async () => {
+  it.each(["webgl", "chunk"] as const)("routes vector tile errors separately from a %s failure", async (reason) => {
     const engine = await loadGl();
     const { GPUInitializationError } = (await import("@/features/map/gl/library").then((module) => module.loadMapLibre())) as unknown as {
       GPUInitializationError: new () => Error;
     };
     const props = input({ basemap: { kind: "pmtiles", url: "https://cdn.homi.loc/t.pmtiles" } });
-    engine.create(element, props, onFail);
+    const instance = engine.create(element, props, onFail)!;
     const error = state.glMaps[0].handlers.get("error")!;
 
-    error({ error: new GPUInitializationError() });
-    error({ error: new Error("Worker failed to load: x") });
-    error({ error: new Error("404"), sourceId: BASEMAP_SOURCE });
-
-    expect(onFail.mock.calls).toEqual([["webgl"], ["chunk"]]);
+    error({ error: new Error("shader tile"), sourceId: BASEMAP_SOURCE });
     expect(props.onVectorError).toHaveBeenCalledOnce();
+    expect(onFail).not.toHaveBeenCalled();
+
+    error({ error: reason === "webgl" ? new GPUInitializationError() : new Error("Worker failed to load: shader") });
+    expect(onFail).toHaveBeenCalledExactlyOnceWith(reason);
+    instance.remove();
+  });
+
+  it("a map-local shader error leaves another spot listening for window errors", async () => {
+    const engine = await loadGl();
+    const first = engine.create(element, input(), onFail)!;
+    const secondFail = vi.fn();
+    const second = engine.create(sized(390, 800), input(), secondFail)!;
+
+    state.glMaps[0].handlers.get("error")!({ error: new Error("shader did not link") });
+    expect(onFail).toHaveBeenCalledExactlyOnceWith("webgl");
+    expect(secondFail).not.toHaveBeenCalled();
+    window.dispatchEvent(new ErrorEvent("error", { message: "WebGL context lost" }));
+    expect(onFail).toHaveBeenCalledOnce();
+    expect(secondFail).toHaveBeenCalledExactlyOnceWith("webgl");
+    first.remove();
+    second.remove();
   });
 
   it("draws the user with a style diff, fits spot and user, and removes the map", async () => {
@@ -258,6 +278,8 @@ describe("spotGL engine", () => {
     expect(options).toMatchObject({ duration: 600, maxZoom: 16 });
     expect(map.remove).toHaveBeenCalledOnce();
     expect(map.handlers.has("error")).toBe(false);
+    window.dispatchEvent(new ErrorEvent("error", { message: "WebGL" }));
+    expect(onFail).not.toHaveBeenCalled();
   });
 });
 

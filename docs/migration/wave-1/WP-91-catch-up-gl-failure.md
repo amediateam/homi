@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | TODO |
+| Status | WAITING (#247 merged; the deploy and the pass inside Telegram on Android) |
 | Depends on | intake `index-Bu4n8zm5` ([baseline.md](baseline.md#built-code-behind-the-pin), rows 70–73), WP-21, WP-28, WP-37, WP-81, WP-32 |
 | Size | about 450–700 changed lines with tests, S/M |
 | Behaviour reference | `03` SCR-001, SCR-002, SCR-011, SCR-018, SCR-021, SCR-051, BR-APP-132, LB-APP-019 and LB-APP-095 … LB-APP-098; `05` TMA-049; `08` API-034, RES-007, RES-008; WP-33's five r52 GL scenarios |
@@ -93,10 +93,10 @@ must still reach the matcher even if the active style uses vector tiles. Raster 
 messages leave the engine alone.
 
 The watcher owns one map `error` listener and one window `error` listener per instance. Use a per-watcher
-latch, set before calling `onFail`, shared by both listeners. Dispatch basemap events to `onVectorError`
-while active and before engine fallback through the caller's existing `useBasemap` path. Return an idempotent disposer that removes
-both listeners and makes any in-flight callback inert. Leave document state and reporting in the existing
-`onFail` paths. The latch belongs to the instance so every mounted watcher can respond to the same window
+latch shared by both listeners. On failure, set the latch and detach both listeners before calling `onFail`.
+Dispatch basemap events to `onVectorError` while active through the caller's existing `useBasemap` path.
+Return the same idempotent disposer for ordinary teardown and to make any in-flight callback inert.
+Leave document state and reporting in the existing `onFail` paths. The latch belongs to the instance so every mounted watcher can respond to the same window
 event even after the first watcher sets the document flag. Leave the original window event available to
 `lib/errors/global.ts:53`.
 
@@ -117,8 +117,9 @@ event even after the first watcher sets the document flag. Leave the original wi
   it in the returned handle's `remove()`. Keep the same-run failed latch and remove a late handle instead of
   attaching it. A cancelled effect creates nothing.
 - The spot carries the current user location and the spot input to Leaflet. The picker returns to loading
-  until the replacement attaches with its original `start`. The confirmation is disabled throughout that
-  interval. Already-open spot and picker maps continue to read their engine at mount.
+  until the replacement attaches with its original `start`. Reset the picker's label coordinates and pin movement
+  to match that view if GL failed after a pan. The confirmation is disabled throughout the loading interval.
+  Already-open spot and picker maps continue to read their engine at mount.
 
 ### First boot script
 
@@ -149,7 +150,8 @@ object supplies a callable target without supplying launch data.
 | `frontend/app/tests/map/glFailure.test.ts` and `frontend/app/tests/owner/usePickerMap.test.tsx` (new) | Watcher and picker lifecycle tests. |
 | `frontend/app/tests/map/MapViewGL.test.tsx:438`, `frontend/app/tests/listing/spotEngines.test.ts:226`, `frontend/app/tests/listing/useSpotMap.test.ts:257`, `frontend/app/tests/owner/PlacePicker.test.tsx:51`, `frontend/app/tests/map/engine.test.ts:248`, `frontend/app/tests/boot/boot.test.ts:154` | Extend the existing renderer, readiness and boot regressions. |
 | `frontend/app/e2e/map-leaflet.spec.ts:997`, `frontend/app/e2e/spot-map.spec.ts:253`, `frontend/app/e2e/owner-form.spec.ts:29`, `frontend/app/e2e/boot-failure.spec.ts:79` | Use the existing browser suites and their fixture guard. |
-| `docs/migration/wave-1/baseline.md` and [WP-33](WP-33-frontend-acceptance.md) | Close rows 70–73 at merge and record the acceptance evidence. |
+| `frontend/app/e2e/gl-recovery.ts` (new) | Share the browser error injection and the canvas observer across the renderer journeys. |
+| `docs/migration/wave-1/baseline.md` and [WP-33](WP-33-frontend-acceptance.md) | Record the acceptance evidence in WP-33 and close baseline rows 70–73 at merge. |
 
 ## Steps
 
@@ -224,7 +226,7 @@ project's mode and the GL engine descriptor's query set to `?map=gl`.
 
 | Scenario | HOMI test and assertions |
 | -------- | ----------------------- |
-| `gl-crash` | `map-leaflet.spec.ts`: `openMap` with `?map=gl&mapdebug`, wait for `glView` and its canvas, then inject. Check Leaflet and cleared `window.homiMap`. Exercise an active lasso with the existing drawing flow and assert that `draw` is removed while the filters stay. |
+| `gl-crash` | `map-leaflet.spec.ts`: `openMap` with `?map=gl&mapdebug`, wait for `glView` and its canvas, then enter the lasso and inject. Check that the GL canvas is gone and `window.homiMap` now points to Leaflet, which also publishes its handle in debug mode. Assert that `draw` is removed while the filters stay. |
 | `gl-crash-return` | `map-leaflet.spec.ts`: after that live failure, use the visible `[data-view-toggle]` to return to the list, then `toMap` and `stacksDrawn`. Assert Leaflet on return and no second GL canvas creation. Count renderer canvases with an observer from before the first map so a transient second create also fails the test. |
 | `gl-crash-spot` | `spot-map.spec.ts`: use `openOverFeed`, `miniReady` and `fullscreenReady` for the stub listing. Confirm both instances exist, then inject once with fullscreen open. Count both instances with `maps`, which includes the covered listing. Check two Leaflet instances, zero spot GL instances and that Back reveals the recovered preview. |
 | `gl-crash-then-spot` | `spot-map.spec.ts`: use `open` for the search map with GL, inject and confirm search Leaflet. Switch to the list, take the same stub listing card and use `miniReady` and `fullscreenReady` for Leaflet. Observe the spot containers from before opening the listing to assert they never create a GL canvas. |
@@ -234,8 +236,9 @@ project's mode and the GL engine descriptor's query set to `?map=gl`.
 Extend `boot-failure.spec.ts` with a locally intercepted `TELEGRAM_SDK_URL` response held until the
 stub is exercised. Navigate to `/ru` with neither a preinstalled fake nor a launch fragment. Wait for
 the SDK request and invoke `window.Telegram.WebView.receiveEvent("viewport_changed", {})` before
-releasing it. Assert no throw or boot-failure screen, `WebApp` absent, `data-session="outside"`, the
-`/ru/outside` gate and no session request (as in `frontend/app/e2e/gates.spec.ts:86`). Under enforced
+releasing it. Assert the callback succeeds, `WebApp` is absent and the boot-failure screen stays hidden.
+The app reaches `/ru/outside` with `data-session="outside"` and sends no session request (as in
+`frontend/app/e2e/gates.spec.ts:86`). Under enforced
 CSP check the stub's nonce via the `.nonce` of the inline script containing the WebView stub and assert no CSP violations using the
 pattern in `frontend/app/e2e/csp.spec.ts:18`. Fulfil the held response with a local SDK fixture that
 replaces WebView and supplies WebApp with synthetic launch data. Build the script body by invoking the
@@ -244,19 +247,20 @@ serialized `installFakeTelegram` with a JSON config from `resolveFakeTelegramCon
 `frontend/packages/testing/src/initData.ts:39`). Use `access-control-allow-origin: *` as in the shared SDK guard
 (`frontend/packages/testing/src/playwright.ts:84`). Then assert that the WebView changed and its callback
 works, and the session becomes ready without a document reload. Extend the existing blocked-SDK case with the same callback and outside assertions. In the
-`playwrightTelegram` case, assert that the early stub preserves the preinstalled fake's WebView.
+`playwrightTelegram` case, exercise the preinstalled WebView's `prepared_message_failed` callback and assert
+that it completes the fake's pending share.
 
 ## Acceptance checklist
 
-- [ ] The five r52 journeys and the reverse journey pass. The old GL renderer is removed and subsequent
+- [x] The five r52 journeys and the reverse journey pass. The old GL renderer is removed and subsequent
       maps open on Leaflet until reload, including with a forced or saved GL choice.
-- [ ] Map-local and window error cases demonstrate L1–L4. No GL instance is created from a stale pending
+- [x] Map-local and window error cases demonstrate L1–L4. No GL instance is created from a stale pending
       import. Every watcher and every late handle is disposed.
-- [ ] The worker, raster fallback, render retry, lasso and picker readiness regressions pass. The
+- [x] The worker, raster fallback, render retry, lasso and picker readiness regressions pass. The
       ordinary window report and one per-document GL report are both present.
-- [ ] Delayed SDK bootstrap passes with enforced nonce CSP. Outside stays outside with the stub alone,
+- [x] Delayed SDK bootstrap passes with enforced nonce CSP. Outside stays outside with the stub alone,
       a late SDK can launch the session, and a preinstalled fake keeps its callback.
-- [ ] `make ci-frontend` and the targeted Playwright specs are green. WP-33 has the automated evidence
+- [x] `make ci-frontend` and the targeted Playwright specs are green. WP-33 has the automated evidence
       and baseline rows 70–73 are closed when this package merges.
 - [ ] After the regular Mini App deploy, launch inside Telegram Android. Check startup, viewport/theme
       callbacks and Back with a slow SDK, and confirm the update screen does not appear because of the
@@ -264,3 +268,30 @@ works, and the session becomes ready without a document reload. Extend the exist
       in the same document. Record the device, Telegram version and result in the WP-33 manual pass.
 
 ## Handoff
+
+- The shared watcher classifies runtime map and window errors and detaches on failure or teardown. Pending GL
+  imports consult the document flag. Search, listing spots and the picker use their existing Leaflet replacements.
+  The ES5 stub is in the generated inline script.
+- The picker keeps its existing confirmation guard and resets its label and pin to the original start during GL
+  recovery. Leaflet also exposes `window.homiMap` under `?mapdebug`, so the search journey checks that the debug
+  handle now identifies Leaflet and the GL renderer is gone. The browser journeys share a canvas observer.
+- The unit freshness assertion compares both source scripts to their inline exports. The generator has no
+  `--check` mode.
+- Codex's sandbox checks (157 targeted tests; 4,654 app tests without two source scans) were replaced by the
+  lead's local gates on the final code: `make ci-frontend` → exit 0 (app: 281 files, 4 669 tests passed);
+  `scripts/dev/e2e-local.sh` with `app/e2e/map-leaflet.spec.ts`, `spot-map.spec.ts`, `owner-form.spec.ts` and
+  `boot-failure.spec.ts` → 66 passed in both session modes. The first local run failed four cases on two test
+  defects (a zero-size `.leaflet-map-pane` asserted visible; a toggle tap on collapsed chrome only expands it),
+  fixed in round F1–F4 with the review's exact-listener assertion and the «Готово» click-through. Open: the pass
+  inside Telegram on Android (the last checklist item).
+
+### Found by the review, not fixed here
+
+Both races are deferred because they predate WP-91 on the typed-failure path and occur in short windows.
+
+- `frontend/app/features/map/gl/useMapInstance.ts:211`, `frontend/app/features/listing/spot/useSpotMap.ts:173`,
+  and `frontend/app/features/owner/place/usePickerMap.ts:146` cancel pending imports in passive effect cleanup.
+  An import that resolves after the commit detaches the container and before cleanup can construct a map on
+  the detached container. The cleanup then removes it.
+- `frontend/app/features/owner/place/PlacePicker.tsx:82` drops a location result that arrives while the Leaflet
+  replacement is loading. «Готово» then confirms the start point.

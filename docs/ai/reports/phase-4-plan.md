@@ -178,3 +178,14 @@ Official Boost skills (Laravel, Pest, Horizon, Pulse, Telescope, Scout, Socialit
 6. Minimal hooks (§5) in `.claude/settings.json` (project scope, committed).
 7. Smoke tests: codex / gemini / grok each run a read-only task contract (e.g. "list the ADR titles and the open questions") — results recorded.
 8. `docs/ai/reports/phase-4.md`, `.ai/memory/*`, CLAUDE.md pointers; commit on `chore/phase-4-ai-infra`.
+
+On 2026-12-16 (developer: «посмотри что нужно нам перенести … CHANGELOG.md оркестрируй задачу Codex»; «да, после
+intake сразу WP-91 через Codex») the new legacy release `index-Bu4n8zm5.js` went through the same split:
+- the lead read the legacy checkout (r52) and attached its reports, diffs and numbered source to the briefs, since a
+  delegate cannot reach the reference codebases;
+- Codex wrote a read-only gap table, then the intake documents and the WP-91 specification; the lead decided L1–L8
+  (the developer delegates technical decisions: «Ты мой CTO»), re-stamped the `legacy` catalogue, regenerated
+  `ids.csv` and `20` and moved 648 stale `doc:line` references; merged as #246;
+- Codex built WP-91; the lead's local e2e run found two test defects, a Codex review (Gemini was out of quota) two
+  test gaps and two older races; Codex fixed F1–F4; `make ci-frontend` and 66 e2e cases passed locally (#247).
+- A Codex run that calls `pnpm` in a linked worktree breaks its `node_modules` (KI-81).

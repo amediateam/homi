@@ -49,13 +49,23 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
   });
 
   it("«Готово» is disabled until the map is there; both engines failing shows own.pickFailed", () => {
+    const onDone = vi.fn();
+    const picker = () => withIntl(<PlacePicker start={START} first={false} onDone={onDone} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={vi.fn()} />);
+    const { rerender } = render(picker());
+    expect(button("pick-done").disabled).toBe(false);
+
     map.status = "loading";
-    const { unmount } = render(withIntl(<PlacePicker start={START} first={false} onDone={vi.fn()} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={vi.fn()} />));
+    rerender(picker());
     expect(button("pick-done").disabled).toBe(true);
-    unmount();
+    fireEvent.click(button("pick-done"));
+    expect(onDone).not.toHaveBeenCalled();
+
+    map.status = "ready";
+    rerender(picker());
+    expect(button("pick-done").disabled).toBe(false);
 
     map.status = "failed";
-    render(withIntl(<PlacePicker start={START} first={false} onDone={vi.fn()} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={vi.fn()} />));
+    rerender(picker());
     expect(document.querySelector("[data-picker-failed]")?.textContent).toContain("Не получилось определить");
     expect(button("pick-done").disabled).toBe(true);
   });

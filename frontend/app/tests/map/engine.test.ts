@@ -7,6 +7,7 @@ import {
   currentEngine,
   type Engine,
   type EngineInput,
+  hasGlFailed,
   markGlFailed,
   pickEngine,
   resetEngineForTests,
@@ -251,11 +252,13 @@ describe("markGlFailed (LB-APP-019)", () => {
     expect(currentEngine()).toBe("gl");
     const listener = vi.fn();
     const unsubscribe = subscribeEngine(listener);
+    expect(hasGlFailed()).toBe(false);
 
     markGlFailed("webgl");
     markGlFailed("chunk");
 
     expect(currentEngine()).toBe("leaflet");
+    expect(hasGlFailed()).toBe(true);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(state.reportError).toHaveBeenCalledTimes(1);
     const [error, context] = state.reportError.mock.calls[0] as [Error, Record<string, unknown>];
@@ -272,11 +275,18 @@ describe("markGlFailed (LB-APP-019)", () => {
     expect(getContext).not.toHaveBeenCalled();
   });
 
-  it("an override of the launch does not bring GL back", () => {
+  it("a failure wins over forced and saved GL for this document and leaves the user's choice saved", () => {
     webgl({ plain: true, noCaveat: true });
     state.options = { override: "gl", debug: false };
+    expect(currentEngine()).toBe("gl");
     markGlFailed("webgl");
     expect(currentEngine()).toBe("leaflet");
+    expect(storageGet("homi-map-engine")).toBe("gl");
+
+    resetEngineForTests();
+    state.options = { override: null, debug: false };
+    expect(hasGlFailed()).toBe(false);
+    expect(currentEngine()).toBe("gl");
   });
 });
 

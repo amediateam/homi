@@ -787,6 +787,11 @@ The [WP-91 tests](WP-91-catch-up-gl-failure.md#end-to-end) reproduce them on stu
 | 4 | SCR-011, SCR-018, SCR-021 | `gl-crash-then-spot` | `e2e/spot-map.spec.ts` | after live search failure the preview and fullscreen start on Leaflet |
 | 5 | SCR-051 | `gl-crash-picker` | `e2e/owner-form.spec.ts` | the live picker switches to Leaflet and becomes ready to confirm |
 
+WP-91 supplies the five browser journeys, the reverse spot-to-search journey and the delayed SDK case under the
+nonce policy (`e2e/map-leaflet.spec.ts`, `e2e/spot-map.spec.ts`, `e2e/owner-form.spec.ts`, `e2e/boot-failure.spec.ts`).
+Local run on the merged code (#247): 66 passed in both session modes; `make ci-frontend` exit 0. The Android device
+pass belongs to the manual pass inside Telegram.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
