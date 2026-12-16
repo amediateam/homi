@@ -79,7 +79,7 @@ Out:
 | 6 | DEC-47, `25` §3.9 | HOMI's own PostHog project per environment; an absent key means no analytics code is loaded |
 | 7 | `25` §4.4, RK-27 | When an answer has `meta.source = stub`, the block that shows it carries the "demo data" marker of WP-20 |
 | 8 | `25` §4.1 | The API answers `503 source_unavailable` → the page renders without that block's numbers; it never fails |
-| 9 | DEC-08 (open: CSP for the landing) | Baseline of its recommendation: a policy without nonces, set in `next.config.ts`. The developer and the security review confirm it, or the hash-based option, in part A |
+| 9 | DEC-08 (answered 2026-12-16, ADR-0023) | A policy without nonces, set in `next.config.ts`, with `'unsafe-inline'` scripts as a recorded residual risk; documents prerendered and cached; the hash-based option is not viable (D17) |
 | 10 | DEC-49 | No new package beyond the approved batch. `next-intl` is in `frontend/landing/package.json` since WP-03; `posthog-js` (installed by WP-03 for `app` only) is added to it at the same exact version, with the `@homi/*` workspace packages the landing imports — a `package.json` and lockfile change the PR names for the first developer; a QR generator is **not** added (static files, see "Brand") |
 | 11 | DEC-46, `25` §9 | Functional parity; the checklist is run in ru, uz and en at 1 366 × 860 and 390 × 844 |
 | 12 | DEC-95, DEV-067 | The whole showcase; its links lead into HOMI's Mini App (cards `l_<number>-web`, search and districts `f_…` of WP-62), not to SEO pages |
@@ -106,7 +106,7 @@ WP-52, WP-60, WP-62, WP-80) and with the installed Next.js. The lead spot-checke
   - 27 brand mentions.
 
 The decisions below bind the build and override the sections after them where the two differ. DEC-08 (rendering and
-CSP) gets its own section when it is answered.
+CSP) is D17.
 
 **Split and order**
 
@@ -222,6 +222,27 @@ CSP) gets its own section when it is answered.
   - the owners' addresses answer the 404 page, as when the switch is off.
 
   The 404 page's link to the privacy page comes in part C.
+
+**Rendering and CSP (DEC-08, answered by the developer on 2026-12-16)**
+
+- **D17. Option A of ADR-0023.** The facts below come from the spike, the lead's re-checks and a Codex security
+  review; the ADR holds the measured table.
+  - **The CSP.** The policy of "Head, robots, headers" applies, set in `next.config.ts`, with no nonce:
+    `script-src 'self' 'unsafe-inline'`, plus `object-src 'none'`, `base-uri 'none'`,
+    `form-action 'self' https://t.me` and `frame-ancestors 'none'`.
+  - **Caching.** Documents are prerendered and cached. The landing's data and documents share one cache profile,
+    `{ stale: 300, revalidate: 60, expire: 300 }`. Because `expire` is 300, the owner switch and the numbers reach
+    visitors within five minutes; this replaces "with the same cache" of "Data". D13's bound is settled by the same
+    profile.
+  - **The 404.** It comes from routing (`notFound()` and the catch-all) and is not decided in `proxy.ts`. Its body is
+    blank without JavaScript, which is a known gap: the specification asks for the status.
+  - **Hashes.** SRI with `script-src 'self'` blocks every inline script, because Next's inline Flight scripts change
+    with the data. KV-FE-006 and Q-SEC-013 are answered.
+  - **A2's tests.**
+    - The header test sees exactly one policy string.
+    - The `csp` e2e spec fails on any violation.
+    - JSON-LD escapes `<`.
+    - A unit test pins the cache profile.
 
 **For the production track**
 
@@ -526,7 +547,7 @@ a narrow `img-src`):
 
 ```text
 default-src 'self';
-script-src 'self' 'unsafe-inline';            // 'unsafe-eval' only in development; replaced by hashes if DEC-08 chooses them
+script-src 'self' 'unsafe-inline';            // 'unsafe-eval' only in development (DEC-08, ADR-0023)
 style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: https://<media host>;
 font-src 'self' data:;
