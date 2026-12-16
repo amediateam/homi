@@ -145,6 +145,38 @@ describe("SDK tag (TMA-001)", () => {
 });
 
 describe("stubs (TMA-002)", () => {
+  it.each([
+    ["source", stubsSource],
+    ["inline", BOOT_STUBS],
+  ])("the %s stubs supply only the missing Telegram WebView callback", (_name, source) => {
+    const existing = host.Telegram;
+    const view = { receiveEvent: vi.fn() };
+    const namespaces = [undefined, { other: true }, { WebView: view }];
+    try {
+      for (const namespace of namespaces) {
+        host.Telegram = namespace;
+        (0, eval)(source);
+
+        const telegram = host.Telegram as { WebView: { receiveEvent(type: string, data: unknown): void } };
+        if (namespace !== undefined) {
+          expect(telegram).toBe(namespace);
+        }
+        expect(telegram).not.toHaveProperty("WebApp");
+        expect(() => telegram.WebView.receiveEvent("viewport_changed", {})).not.toThrow();
+        if (namespace === namespaces[2]) {
+          expect(telegram.WebView).toBe(view);
+          expect(view.receiveEvent).toHaveBeenCalledExactlyOnceWith("viewport_changed", {});
+        }
+      }
+    } finally {
+      if (existing === undefined) {
+        delete host.Telegram;
+      } else {
+        host.Telegram = existing;
+      }
+    }
+  });
+
   it("define the native callbacks as no-ops and keep existing ones", () => {
     const existing = () => undefined;
     host.__tg__postBackgroundChange = existing;

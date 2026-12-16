@@ -1,11 +1,12 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import type { ErrorEvent, GeoJSONSourceSpecification, LayerSpecification, LngLatBoundsLike, StyleSpecification } from "maplibre-gl";
+import type { GeoJSONSourceSpecification, LayerSpecification, LngLatBoundsLike, StyleSpecification } from "maplibre-gl";
 
 import { GL_MAX_ZOOM, LOCATE_MS, type Padding, toGlZoom } from "@/features/map/camera";
+import { watchGlFailure } from "@/features/map/gl/glFailure";
 import { loadMapLibre, type MapLibreModule } from "@/features/map/gl/library";
-import { BASEMAP_SOURCE, buildStyle, ME_ACCURACY_LAYER } from "@/features/map/gl/style";
-import { pixelRatioOf } from "@/features/map/gl/useMapInstance";
+import { buildStyle, ME_ACCURACY_LAYER } from "@/features/map/gl/style";
+import { type GlMap, pixelRatioOf } from "@/features/map/gl/useMapInstance";
 import { paletteOf } from "@/features/map/palette";
 import { osmTransformRequest } from "@/features/map/tiles";
 import type { MapFailReason } from "@/features/map/types";
@@ -33,11 +34,6 @@ import type { SpotEngine, SpotInput, SpotInstance } from "./useSpotMap";
 const SPOT_SOURCE = "spot";
 const SPOT_FILL_LAYER = "spot-fill";
 const SPOT_LINE_LAYER = "spot-line";
-
-/** The message of MapLibre's error event when a worker cannot start (`useMapInstance`). */
-const WORKER_FAILED = "Worker failed to load";
-
-type GlMap = InstanceType<MapLibreModule["Map"]>;
 
 function circleLayers(input: SpotInput): LayerSpecification[] {
   const { outline } = paletteOf(input.scheme).mask;
@@ -126,17 +122,11 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: SpotInput
   if (input.interactive) {
     map.touchZoomRotate.disableRotation();
   }
-  const onError = (event: ErrorEvent) => {
-    const { error } = event;
-    if (error instanceof maplibre.GPUInitializationError) {
-      onFail("webgl");
-    } else if (typeof error?.message === "string" && error.message.startsWith(WORKER_FAILED)) {
-      onFail("chunk");
-    } else if ((event as { sourceId?: unknown }).sourceId === BASEMAP_SOURCE) {
-      input.onVectorError();
-    }
-  };
-  map.on("error", onError);
+  const disposeFailure = watchGlFailure(map, {
+    isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
+    onFail,
+    onVectorError: input.onVectorError,
+  });
 
   return {
     showUser(user) {
@@ -146,7 +136,7 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: SpotInput
       map.fitBounds(boundsOf(input, user), { ...fitOptions(element, input.interactive), duration: LOCATE_MS });
     },
     remove() {
-      map.off("error", onError);
+      disposeFailure();
       map.remove();
     },
   };

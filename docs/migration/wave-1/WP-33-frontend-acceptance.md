@@ -787,6 +787,11 @@ The [WP-91 tests](WP-91-catch-up-gl-failure.md#end-to-end) reproduce them on stu
 | 4 | SCR-011, SCR-018, SCR-021 | `gl-crash-then-spot` | `e2e/spot-map.spec.ts` | after live search failure the preview and fullscreen start on Leaflet |
 | 5 | SCR-051 | `gl-crash-picker` | `e2e/owner-form.spec.ts` | the live picker switches to Leaflet and becomes ready to confirm |
 
+WP-91 supplies the five browser journeys, the reverse spot-to-search journey and the delayed SDK case under the
+nonce policy. The targeted Vitest run passed 157 tests. The app run passed 4,654 tests across 279 files after
+excluding the brand and Telegram adapter source scans blocked by `.env.example` permissions. Playwright, the full
+frontend CI gate and the Android device pass are pending.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.

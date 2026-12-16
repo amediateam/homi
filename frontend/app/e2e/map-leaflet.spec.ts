@@ -1,6 +1,8 @@
 import { expect, launchApp, type LaunchedApp, setScenario, stubMedia, test as base } from "@homi/testing/playwright";
 import type { Page, Request } from "@playwright/test";
 
+import { failLiveGl, watchGlCanvases } from "./gl-recovery";
+
 /**
  * The Leaflet view of the search map (WP-28 "Leaflet view", SCR-011 "Differences between engines", LB-APP-013,
  * LB-APP-020) against the API on stubs: the scenarios of `map.spec.ts` (WP-27) on the fallback engine, and what only
@@ -339,6 +341,59 @@ async function applyTwoRooms(page: Page): Promise<void> {
 
 for (const mode of ["cookie", "header"] as const) {
   test.describe(`map on Leaflet (${mode} mode)`, { annotation: [{ type: "screen", description: "SCR-011" }] }, () => {
+    test("gl-crash: live fallback closes the lasso and keeps its search filters", async ({ page }) => {
+      await openMap(page, "?map=gl&mapdebug&rooms_min=2", { mode });
+      const canvas = glView(page).locator("canvas.maplibregl-canvas").filter({ visible: true });
+      await expect(canvas).toBeVisible({ timeout: 15_000 });
+      await visible(page, '[data-topbar="map"] [data-slot="map-bar"]').getByRole("button", { name: "Обвести на карте", exact: true }).click();
+      await expect(visible(page, "[data-lasso]")).toBeVisible();
+      await expect.poll(() => new URL(page.url()).searchParams.get("draw")).toBe("1");
+      await expect(canvas).toBeVisible();
+      expect(
+        await canvas.evaluate((node) => {
+          const host = window as Window & { homiMap?: { getCanvas?(): HTMLCanvasElement }; __oldGl?: unknown };
+          host.__oldGl = host.homiMap;
+          return host.homiMap?.getCanvas?.() === node;
+        }),
+      ).toBe(true);
+
+      await failLiveGl(page);
+
+      await expect(view(page)).toHaveClass(/\bleaflet-container\b/, { timeout: 15_000 });
+      await expect(glView(page)).toHaveCount(0);
+      await expect(visible(page, "[data-lasso]")).toHaveCount(0);
+      await expect.poll(() => new URL(page.url()).searchParams.has("draw")).toBe(false);
+      expect(new URL(page.url()).searchParams.get("rooms_min")).toBe("2");
+      expect(
+        await view(page).evaluate((node) => {
+          const host = window as Window & { homiMap?: { getContainer?(): HTMLElement }; __oldGl?: unknown };
+          return host.__oldGl !== undefined && host.homiMap !== host.__oldGl && host.homiMap?.getContainer?.() === node;
+        }),
+      ).toBe(true);
+    });
+
+    test("gl-crash-return: returning from the list still opens on Leaflet", async ({ page }) => {
+      const count = await watchGlCanvases(page);
+      await openMap(page, "?map=gl", { mode });
+      await expect(glView(page).locator("canvas.maplibregl-canvas")).toBeVisible({ timeout: 15_000 });
+      const opened = await page.evaluate(() => performance.timeOrigin);
+      expect(await count()).toBe(1);
+
+      await failLiveGl(page);
+      await stacksDrawn(page);
+      await expect(glView(page)).toHaveCount(0);
+
+      await visible(page, "[data-view-toggle]").click();
+      await expect(route(page, "feed")).toBeVisible();
+      await expect(visible(page, "article[data-listing]").first()).toBeVisible();
+      await toMap(page);
+      await stacksDrawn(page);
+
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+      expect(await count()).toBe(1);
+      await expect(glView(page)).toHaveCount(0);
+    });
+
     /** WP-37 E2E on Leaflet; acceptance "A cut answer says «На карте — N самых свежих. Остальные — в списке»". */
     test("a cut answer (stub scenario map_cut) says «На карте — N самых свежих. Остальные — в списке» for 6 s", async ({ page }) => {
       await setScenario(page, "map_cut");

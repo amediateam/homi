@@ -1,7 +1,7 @@
 "use client";
 
 import type { Polygon } from "@homi/search";
-import type { ErrorEvent, MapMouseEvent, StyleSpecification } from "maplibre-gl";
+import type { MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { launchMapOptions } from "@/lib/deeplinks/launch";
@@ -22,11 +22,12 @@ import {
   toGlZoom,
   writeFit,
 } from "../camera";
+import { hasGlFailed } from "../engine";
 import { osmTransformRequest } from "../tiles";
 import type { CityView, MapFailReason, MapGroup } from "../types";
 import { resetBasemapForTests } from "../useBasemap";
+import { watchGlFailure } from "./glFailure";
 import { loadMapLibre, type MapLibreModule } from "./library";
-import { BASEMAP_SOURCE } from "./style";
 
 /**
  * The MapLibre map of the GL view (WP-27 "Camera", "Basemap and tiles"): created after `loadMapLibre()`, removed in
@@ -44,9 +45,6 @@ export type MapHandle = { mapRef: RefObject<MapInstance | null>; generation: num
 
 /** The canvas never renders above this pixel ratio; lite mode renders at 1. */
 export const MAX_PIXEL_RATIO = 2;
-
-/** The message of MapLibre's error event when a worker cannot start (the copy under `public/maplibre/` is missing). */
-const WORKER_FAILED = "Worker failed to load";
 
 export function pixelRatioOf(lite: boolean): number {
   if (lite) {
@@ -93,8 +91,8 @@ export type MapInstanceInput = {
 /**
  * Creates the map once per mount (and again after an Activity hide and show), maps its failures (LB-APP-019) and
  * keeps its style and pixel ratio current. Failures: the library chunk rejects or a worker cannot start → `chunk`;
- * no WebGL2 (`GPUInitializationError`, also when a lost context cannot be restored) → `webgl`; any other throw of the
- * constructor → `style`; each reported once per map. A vector source error is not a failure (`onVectorError`). A
+ * a typed GPU error or a matching runtime error → `webgl`; any other constructor throw → `style`. Vector source
+ * errors go through `onVectorError`. A
  * map `click` whose target is not a marker is a background tap. Rotation, pitch and the keyboard are off, there are
  * no world copies and no built-in attribution (`MapAttribution` draws it); the first camera is the one the route had
  * when it was hidden, else the one this engine's map was left at for the same search in this launch (WP-37,
@@ -154,6 +152,10 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
         if (cancelled) {
           return;
         }
+        if (hasGlFailed()) {
+          failOnce("webgl");
+          return;
+        }
         const { style: first, view, pixelRatio } = initial();
         let map: GlMap;
         try {
@@ -178,22 +180,16 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
           return;
         }
         map.touchZoomRotate.disableRotation();
-        const onError = (event: ErrorEvent) => {
-          const { error } = event;
-          if (error instanceof maplibre.GPUInitializationError) {
-            failOnce("webgl");
-          } else if (typeof error?.message === "string" && error.message.startsWith(WORKER_FAILED)) {
-            failOnce("chunk");
-          } else if ((event as { sourceId?: unknown }).sourceId === BASEMAP_SOURCE) {
-            vectorError();
-          }
-        };
+        const disposeFailure = watchGlFailure(map, {
+          isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
+          onFail: failOnce,
+          onVectorError: vectorError,
+        });
         const onClick = (event: MapMouseEvent) => {
           if (markerRoot(event.originalEvent.target) === null) {
             background();
           }
         };
-        map.on("error", onError);
         map.on("click", onClick);
         if (launchMapOptions().debug) {
           (window as DebugWindow).homiMap = map;
@@ -201,7 +197,7 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
         created = {
           map,
           detach() {
-            map.off("error", onError);
+            disposeFailure();
             map.off("click", onClick);
           },
         };
