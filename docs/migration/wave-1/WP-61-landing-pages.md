@@ -961,3 +961,59 @@ the React renderer for a tag node. In
 - Lead checks from `frontend/`: `pnpm --filter @homi/i18n test`, `pnpm --filter landing test`,
   `pnpm --filter @homi/config test` and `pnpm --filter app test`, followed by `make ci-frontend` from the root.
   **Not run** in this round. The lead owns verification.
+
+#### Fix round
+
+- **F1** — `frontend/landing/lib/links/telegram.ts:35` builds a listing URL from the configured bot and a positive
+  safe integer. `frontend/landing/lib/landing-data.ts:139` drops the API link from the card and
+  `frontend/landing/README.md:9` documents the fallback. `frontend/landing/tests/telegram.test.ts:45` covers valid
+  and invalid numbers. `frontend/landing/tests/landing-data.test.ts:94` covers pins with missing and different-bot links.
+- **F2** — `frontend/landing/lib/links/telegram.ts:15` collapses hyphen runs before the length and digit checks and
+  trims any hyphen at the cut. `frontend/landing/tests/telegram.test.ts:13` covers the listing and visit suffix
+  examples, plus three consecutive hyphens. The tests at `:29` and `:39` cover the payload bound and operation order.
+- **F3** — `frontend/landing/lib/landing-data.ts:186` sets `redirect: "error"` through the landing's fetch wrapper.
+  `frontend/landing/tests/landing-data.test.ts:217` checks the fetch option and mocked redirect fallbacks for live,
+  pins and reference.
+- **F4** — `frontend/landing/lib/landing-data.ts:52` validates timestamp offsets, `:58` validates coordinates,
+  and `:62` filters photo URLs. `frontend/landing/tests/landing-data.test.ts:155` covers both coordinate bounds,
+  `:169` and `:178` cover offsetless timestamps, and `:183` covers HTTP, relative and other invalid photo values.
+- **F5** — `frontend/landing/lib/landing-data.ts:237` checks the reference source before accepting a boolean switch.
+  `frontend/landing/tests/landing-data.test.ts:256` covers a string switch, and `:261` covers missing and invalid source metadata.
+- **F6** — `frontend/landing/lib/landing-data.ts:158` sums counts by canonical district, and `:166` keeps the
+  largest median sample per district and room count. `frontend/landing/tests/landing-data.test.ts:111` and `:134`
+  cover alias and canonical collisions for counts and medians.
+- **F7** — `frontend/packages/i18n/scripts/import-landing.mjs:41` rejects entities that decode to ICU syntax.
+  `frontend/packages/i18n/tests/import-landing.test.ts:60` checks each of the four characters before any output is written.
+- **F8** — `frontend/packages/i18n/messages/homi-landing/en.json:14` and `:18` apply the reference spellings
+  for Chilanzar in the FAQ and Shaykhantahur in the district list.
+  `frontend/packages/i18n/tests/landing-catalogue.test.ts:82` compares the full `dist` tree with the reference
+  fixture, and `:89` verifies that each override changes only the district name.
+- **F9** — `frontend/landing/tests/visit.test.ts:37` compares two fresh IDs from real crypto.
+  `frontend/landing/tests/format.test.ts:62` pins the English plural words.
+  `frontend/packages/i18n/tests/landing-catalogue.test.ts:134` checks exact Mini App owner trees in all locales.
+  `frontend/landing/tests/landing-data.test.ts:223` covers the pins and owner switch timeouts.
+  `frontend/landing/tests/landing-data.test.ts:88` checks that a valid live answer keeps its legacy source.
+
+- **Lead checks** — From `frontend/`, run `pnpm --filter @homi/i18n test` and `pnpm --filter landing test`, then
+  `make ci-frontend` from the root. **Not run** under the delegated verification rules. Reimporting release
+  `d82e3a08283c` with the stricter entity check is also **not run**. It needs the lead's scratch copy.
+- **A2 PR note (F10)** — Record next to D16 that the landing's `NEXT_PUBLIC_SUPPORT_USERNAME` must match the
+  backend support username returned by `GET /reference` for the Mini App.
+
+### As built A1 (lead, 2026-12-16)
+
+- **Catalogue.** The lead ran `import-landing.mjs` on a scratch copy of `landing-i18n.js` of landing release
+  `d82e3a08283c`. The result has 158 keys per language, as legacy. After the fix round, a second run produced the same
+  files byte for byte. Brand words appear in nine keys per language. Each of the 27 overrides differs from the
+  generated value only by the name (`HOMI`) and the bot handle (`@{bot}`); the lead checked this by reversing the two
+  substitutions.
+- **Gate on the final code.** `make ci-frontend` → exit 0, with `landing` 103 tests, `@homi/i18n` 163 and `app` 4644,
+  plus lint, typecheck and the build of every app.
+- **Mutations.** The lead ran 46 mutations of `telegram.ts`, `visit.ts`, `districts.ts`, `brand.ts`, `BotLink`,
+  `RichText`, `landing-data.ts` and `import-landing.mjs`, which include every rule of F1–F7. 44 were caught. Two are
+  equivalent:
+  - Dropping the district guard of `showcaseUrl` changes nothing, because `encodeLaunchFilter` throws on a `null`
+    district (`frontend/packages/search/src/launch.ts:28`), so the wrapper still falls back.
+  - Dropping `result.success === true` changes nothing, because `@homi/api-client` already throws on a failure
+    envelope (`isApiFailure`). The lead added an assertion for that case anyway.
+- **Not part of A1:** routes, pages, assets, the CSP and the e2e specs. These are A2, which waits for DEC-08.

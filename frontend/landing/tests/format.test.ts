@@ -61,8 +61,9 @@ describe("landing formats using the imported catalogue", () => {
 
   it("uses separate English forms for one and other", () => {
     const t = translations("en");
-    expect(t("count.what", { n: 1 })).not.toBe(t("count.what", { n: 2 }));
-    expect(t("count.what", { n: 2 })).toBe(t("count.what", { n: 5 }));
+    expect([1, 2, 5].map((n) => t("count.what", { n }))).toEqual([
+      "new apartment", "new apartments", "new apartments",
+    ]);
   });
 
   it("uses one Uzbek form for every number", () => {

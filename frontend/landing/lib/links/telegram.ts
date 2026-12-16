@@ -6,7 +6,6 @@ import { canonicalDistrict } from "../landing/districts";
 
 const MAX_START_LENGTH = 59;
 const MAX_TAG_LENGTH = 40;
-const LISTING_LINK = /^https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{4,31}\?startapp=l_[1-9][0-9]{0,18}-web$/;
 
 /** Read the raw tag once and pass it to a link builder for normalization. */
 export function readSourceTag(query: Pick<URLSearchParams, "get">): string {
@@ -15,7 +14,12 @@ export function readSourceTag(query: Pick<URLSearchParams, "get">): string {
 
 function normalizeTag(value: string): string {
   if (typeof value !== "string") return "";
-  const tag = value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, MAX_TAG_LENGTH);
+  const tag = value.toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-")
+    .slice(0, MAX_TAG_LENGTH)
+    .replace(/-+$/, "");
   return /[0-9]{9}/.test(tag.replace(/[-_]/g, "")) ? "" : tag;
 }
 
@@ -28,8 +32,9 @@ export function botStartUrl(botUsername: string, tag = "", visit?: string): stri
   return `https://t.me/${botUsername}?start=${start}`;
 }
 
-export function listingUrl(link: string | null | undefined): string | null {
-  return typeof link === "string" && LISTING_LINK.test(link) ? link : null;
+export function listingUrl(botUsername: string, number: number): string | null {
+  if (!Number.isSafeInteger(number) || number <= 0) return null;
+  return `https://t.me/${botUsername}?startapp=l_${number}-web`;
 }
 
 export function qrUrl(botUsername: string): string {

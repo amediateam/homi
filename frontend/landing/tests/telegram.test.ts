@@ -17,6 +17,9 @@ describe("landing Telegram links", () => {
     ["utm_source=chatgpt.com", "s_web_chatgpt-com"],
     ["s=..a..", "s_web_a"],
     ["s=!!...", "s_web"],
+    ["s=campaign--l123", "s_web_campaign-l123"],
+    ["s=x--vabcdefghij", "s_web_x-vabcdefghij"],
+    ["s=a---b", "s_web_a-b"],
     ["s=123-45_6789", "s_web"],
     ["s=123-45_678", "s_web_123-45_678"],
   ])("attributes %s as %s", (query, payload) => {
@@ -24,31 +27,31 @@ describe("landing Telegram links", () => {
   });
 
   it("cuts a tag to 40 characters and adds at most 13 characters for the visit", () => {
-    const tag = "A".repeat(39) + ".ZZ";
+    const tag = "A".repeat(41);
     const result = botStartUrl(bot, readSourceTag(new URLSearchParams({ s: tag })), visit);
     const payload = new URL(result).searchParams.get("start");
-    expect(payload).toBe(`s_web_${"a".repeat(39)}---v${visit}`);
+    expect(payload).toBe(`s_web_${"a".repeat(40)}--v${visit}`);
     expect(payload).toHaveLength(59);
     expect(botStartUrl(bot, "123456789", visit)).toBe(`${base}?start=s_web--v${visit}`);
     expect(botStartUrl(bot, "hero", "invalid")).toBe(`${base}?start=s_web_hero`);
   });
 
-  it("passes listing links through unchanged and keeps QR links plain", () => {
-    const link = `${base}?startapp=l_123456789-web`;
-    expect(listingUrl(link)).toBe(link);
-    expect(qrUrl(bot)).toBe(base);
+  it("collapses hyphens before cutting and trims a hyphen left at the cut", () => {
+    const tag = `${"a".repeat(37)}---bcd`;
+    expect(botStartUrl(bot, tag, visit)).toBe(`${base}?start=s_web_${"a".repeat(37)}-bc--v${visit}`);
+    expect(botStartUrl(bot, `${"a".repeat(39)}.ZZ`, visit)).toBe(`${base}?start=s_web_${"a".repeat(39)}--v${visit}`);
   });
 
-  it.each([
-    null,
-    "",
-    "javascript:alert(1)",
-    "https://t.me.example/homi_example_bot?startapp=l_123-web",
-    `${base}?startapp=l_0-web`,
-    `${base}?startapp=l_12`,
-    `${base}?startapp=l_12-web&start=s_web`,
-  ])("rejects malformed listing URLs (%s)", (link) => {
-    expect(listingUrl(link)).toBeNull();
+  it.each([1, 123456789, Number.MAX_SAFE_INTEGER])("builds listing links for %s with the configured bot", (number) => {
+    expect(listingUrl(bot, number)).toBe(`${base}?startapp=l_${number}-web`);
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects invalid listing numbers (%s)", (number) => {
+    expect(listingUrl(bot, number)).toBeNull();
+  });
+
+  it("keeps QR links plain", () => {
+    expect(qrUrl(bot)).toBe(base);
   });
 
   it("encodes showcase searches and canonicalizes district aliases", () => {

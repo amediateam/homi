@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SourceDriver } from "@homi/types";
 
 import { getLive, getOwnerEnabled, getPins } from "../lib/landing-data";
+import { listingUrl } from "../lib/links/telegram";
 import { live, pins } from "./fixtures/landing-data";
 
 const origin = "https://api.example.test/api/v1";
@@ -46,7 +47,16 @@ describe("landing data", () => {
       source: "stub",
       data: {
         ...live,
-        latest: [{ ...live.latest[0], district: { code: "chilonzor", name: "Chilanzar" } }],
+        latest: [{
+          number: 125001,
+          rooms: 3,
+          price_usd: 750,
+          delta_pct: -12,
+          tone: "good",
+          district: { code: "chilonzor", name: "Chilanzar" },
+          area: 63,
+          seen_at: "2026-12-15T08:40:00Z",
+        }],
         showcase: {
           rent: [{ district_code: "chilonzor", count: 42 }],
           sale: live.showcase.sale,
@@ -64,11 +74,54 @@ describe("landing data", () => {
       new URL("https://public.example.test/api/v1/landing/pins?deal=sale"),
       expect.objectContaining({ headers: { Accept: "application/json", "Accept-Language": "en" } }),
     );
-    expect(result?.source).toBe("legacy");
     expect(result?.data.pins).toMatchObject([
-      { district: { code: "chilonzor", name: "Chilanzar" }, floor: null, floors_total: null },
+      {
+        district: { code: "chilonzor", name: "Chilanzar" },
+        floor: null,
+        floors_total: null,
+        photo_url: pins.pins[0].photo_url,
+      },
       { district: { code: null, name: "District from the API" } },
     ]);
+  });
+
+  it("keeps valid legacy data and its source with an explicit numeric offset", async () => {
+    const now = "2026-12-15T14:00:00+05:00";
+    mockFetch(answer({ ...live, now }, "legacy"));
+    await expect(getLive("ru")).resolves.toMatchObject({ source: "legacy", data: { now, day: live.day } });
+  });
+
+  it("keeps pins with a missing listing link or a link for a different bot", async () => {
+    mockFetch(answer({
+      ...pins,
+      pins: [
+        { ...pins.pins[0], link: undefined },
+        { ...pins.pins[1], link: "https://t.me/other_bot?startapp=l_99-web" },
+      ],
+    }));
+    const result = await getPins("en", "sale");
+
+    expect(result?.data.pins.map((pin) => listingUrl("homi_bot", pin.number))).toEqual([
+      "https://t.me/homi_bot?startapp=l_125001-web",
+      "https://t.me/homi_bot?startapp=l_125002-web",
+    ]);
+    expect(result?.data.pins[1]).not.toHaveProperty("link");
+  });
+
+  it("sums the alias and canonical district counts for each deal", async () => {
+    const existingSale = live.showcase.sale[0];
+    mockFetch(answer({
+      ...live,
+      showcase: {
+        rent: [...live.showcase.rent, { district_code: "chilonzor", count: 7 }],
+        sale: [existingSale, { district_code: "chilonzor", count: 11 }, { district_code: "chilanzar", count: 5 }],
+      },
+    }));
+
+    expect((await getLive("ru"))?.data.showcase).toEqual({
+      rent: [{ district_code: "chilonzor", count: 49 }],
+      sale: [existingSale, { district_code: "chilonzor", count: 16 }],
+    });
   });
 
   it("keeps only canonical district codes in savings rows, dropping point medians", async () => {
@@ -77,6 +130,65 @@ describe("landing data", () => {
     expect(fetch).toHaveBeenCalledWith(new URL(`${origin}/landing/pins?deal=rent`), expect.anything());
     expect(result?.data.medians).toEqual([{ district_code: "chilonzor", rooms: 3, median_usd: 800, n: 16 }]);
   });
+
+  it("keeps the median with the largest sample per canonical district and room count", async () => {
+    const canonical = { district_code: "chilonzor", rooms: 2, median_usd: 740, n: 14 };
+    const anotherDistrict = { district_code: "yunusobod", rooms: 3, median_usd: 820, n: 19 };
+    mockFetch(answer({
+      ...pins,
+      medians: [
+        ...pins.medians,
+        { district_code: "chilonzor", rooms: 3, median_usd: 780, n: 10 },
+        { district_code: "chilanzar", rooms: 2, median_usd: 730, n: 12 },
+        canonical,
+        anotherDistrict,
+      ],
+    }));
+
+    expect((await getPins("ru", "rent"))?.data.medians).toEqual([
+      { district_code: "chilonzor", rooms: 3, median_usd: 800, n: 16 },
+      canonical,
+      anotherDistrict,
+    ]);
+  });
+
+  it.each([["x", -1], ["x", 101], ["y", -1], ["y", 101]] as const)(
+    "rejects pins with a %s coordinate of %s",
+    async (coordinate, value) => {
+      mockFetch(answer({ ...pins, pins: [{ ...pins.pins[0], [coordinate]: value }] }));
+      await expect(getPins("ru", "rent")).resolves.toBeNull();
+    },
+  );
+
+  it("accepts pins at the map edges", async () => {
+    mockFetch(answer({ ...pins, pins: [{ ...pins.pins[0], x: 0, y: 100 }] }));
+    await expect(getPins("ru", "rent")).resolves.toMatchObject({ data: { pins: [{ x: 0, y: 100 }] } });
+  });
+
+  const offsetless = "2026-12-15T08:45:00";
+  it.each([
+    ["now", { ...live, now: offsetless }],
+    ["generated_at", { ...live, generated_at: offsetless }],
+    ["seen_at", { ...live, latest: [{ ...live.latest[0], seen_at: offsetless }] }],
+  ] as const)("rejects live data with offsetless %s", async (_field, data) => {
+    mockFetch(answer(data));
+    await expect(getLive("en")).resolves.toBeNull();
+  });
+
+  it("rejects an offsetless pins timestamp", async () => {
+    mockFetch(answer({ ...pins, generated_at: offsetless }));
+    await expect(getPins("en", "rent")).resolves.toBeNull();
+  });
+
+  it.each(["http://media.example.test/photo.webp", "/photo.webp", "https:photo.webp", 42])(
+    "replaces an invalid photo URL (%s) with null",
+    async (photo_url) => {
+      mockFetch(answer({ ...pins, pins: [{ ...pins.pins[0], photo_url }] }));
+      await expect(getPins("en", "rent")).resolves.toMatchObject({
+        data: { pins: [{ number: pins.pins[0].number, photo_url: null }] },
+      });
+    },
+  );
 
   it("returns null for an unavailable live or pins source", async () => {
     const fetch = mockFetch(unavailable());
@@ -90,13 +202,27 @@ describe("landing data", () => {
     fetch
       .mockResolvedValueOnce(answer({ ...live, sheet: { ...live.sheet, all: { count: "4100" } } }))
       .mockResolvedValueOnce(answer({ ...pins, pins: [{ ...pins.pins[0], floors_total: "8" }] }))
-      .mockResolvedValueOnce(Response.json({ success: true, data: live, meta: { source: "unknown" } }));
+      .mockResolvedValueOnce(Response.json({ success: true, data: live, meta: { source: "unknown" } }))
+      .mockResolvedValueOnce(Response.json({ success: false, data: live, meta: { source: "stub" } }));
     expect(await getLive("en")).toBeNull();
     expect(await getPins("en", "rent")).toBeNull();
     expect(await getLive("en")).toBeNull();
+    expect(await getLive("en")).toBeNull();
   });
 
-  it("aborts at three seconds and returns null", async () => {
+  const reads = [
+    ["live", () => getLive("ru"), null],
+    ["pins", () => getPins("ru", "rent"), null],
+    ["reference", () => getOwnerEnabled("ru"), false],
+  ] as const;
+
+  it.each(reads)("rejects redirects from %s", async (_name, read, fallback) => {
+    const fetch = mockFetch(Response.redirect("https://redirect.example.test/"));
+    await expect(read()).resolves.toBe(fallback);
+    expect(fetch).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: "error" }));
+  });
+
+  it.each(reads)("aborts %s at three seconds and returns the fallback", async (_name, read, fallback) => {
     vi.useFakeTimers();
     let signal: AbortSignal | null | undefined;
     vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>().mockImplementation((_url, init) => {
@@ -106,12 +232,12 @@ describe("landing data", () => {
       });
     }));
 
-    const result = getLive("ru");
+    const result = read();
     await vi.advanceTimersByTimeAsync(2999);
     expect(signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(signal?.aborted).toBe(true);
-    await expect(result).resolves.toBeNull();
+    await expect(result).resolves.toBe(fallback);
   });
 });
 
@@ -124,10 +250,18 @@ describe("landing owner switch", () => {
     }));
   });
 
-  it("fails closed for reference errors and a non-boolean owner switch", async () => {
-    const fetch = mockFetch(unavailable());
-    fetch.mockResolvedValueOnce(answer({ owner_enabled: "true" }));
+  it("fails closed for a reference error", async () => {
+    mockFetch(unavailable());
     expect(await getOwnerEnabled("ru")).toBe(false);
+  });
+
+  it("fails closed for a string owner switch", async () => {
+    mockFetch(answer({ owner_enabled: "true" }));
+    expect(await getOwnerEnabled("ru")).toBe(false);
+  });
+
+  it.each([undefined, { source: "unknown" }])("fails closed with invalid or missing source metadata (%j)", async (meta) => {
+    mockFetch(Response.json({ success: true, data: { owner_enabled: true }, meta }));
     expect(await getOwnerEnabled("ru")).toBe(false);
   });
 });

@@ -6,6 +6,8 @@ WP-61 A1 provides the landing libraries, locale catalogue and unit tests.
   `getLandingBrand()` from the page entry point to validate the build configuration during rendering.
 - `lib/links/` and `lib/analytics/visit.ts` build Telegram links and keep the visit ID within the tab.
   `components/BotLink.tsx` adds the visit after hydration.
+- `listingUrl(botUsername, number)` builds card links from the configured bot and the listing number.
+  If it returns `null`, use the bot link as the card's fallback.
 - `lib/landing-data.ts` reads the live, pins and owner switch endpoints on the server using `API_URL` or
   `NEXT_PUBLIC_API_URL`. `lib/landing/` holds district normalization and display formats.
 - `components/RichText.tsx` and `components/DemoMarker.tsx` use the landing catalogue. `lib/flags.ts`

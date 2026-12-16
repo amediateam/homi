@@ -8,9 +8,10 @@ import { canonicalDistrict, type TashkentDistrict } from "./landing/districts";
 
 type Schemas = components["schemas"];
 type Live = Schemas["LandingLiveResource"];
-type Latest = Schemas["LandingLatestResource"];
+type Latest = Omit<Schemas["LandingLatestResource"], "link">;
 type Pins = Schemas["LandingPinsResource"];
-type Pin = Schemas["LandingPinResource"];
+type Pin = Omit<Schemas["LandingPinResource"], "link">;
+type IncomingPin = Omit<Pin, "photo_url"> & { photo_url?: unknown };
 type Median = Schemas["LandingMedianResource"];
 type DistrictCount = Schemas["LandingShowcaseDistrictResource"];
 type ApiDistrict = NonNullable<Pin["district"]>;
@@ -48,8 +49,18 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-function isDate(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string"
+    && /\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    && Number.isFinite(Date.parse(value));
+}
+
+function isPercentage(value: unknown): value is number {
+  return isNumber(value) && value >= 0 && value <= 100;
+}
+
+function photoUrl(value: unknown): string | null {
+  return typeof value === "string" && /^https:\/\/[^/\\?#\s]/i.test(value) && URL.canParse(value) ? value : null;
 }
 
 function isDistrict(value: unknown): value is ApiDistrict | null {
@@ -65,8 +76,7 @@ function isLatest(value: unknown): value is Latest {
     && isNullableString(value.tone)
     && isDistrict(value.district)
     && isNullableNumber(value.area)
-    && isDate(value.seen_at)
-    && typeof value.link === "string";
+    && isTimestamp(value.seen_at);
 }
 
 function isSheetCount(value: unknown): boolean {
@@ -77,10 +87,10 @@ function isDistrictCount(value: unknown): value is DistrictCount {
   return isRecord(value) && typeof value.district_code === "string" && isNumber(value.count);
 }
 
-function isLive(value: unknown): value is Live {
+function isLive(value: unknown): value is Omit<Live, "latest"> & { latest: Latest[] } {
   return isRecord(value)
-    && isDate(value.now)
-    && isDate(value.generated_at)
+    && isTimestamp(value.now)
+    && isTimestamp(value.generated_at)
     && isNumber(value.day)
     && isNumber(value.week)
     && Array.isArray(value.latest) && value.latest.every(isLatest)
@@ -90,11 +100,11 @@ function isLive(value: unknown): value is Live {
     && Array.isArray(value.showcase.sale) && value.showcase.sale.every(isDistrictCount);
 }
 
-function isPin(value: unknown): value is Pin {
+function isPin(value: unknown): value is IncomingPin {
   return isRecord(value)
     && isNumber(value.number)
-    && isNumber(value.x)
-    && isNumber(value.y)
+    && isPercentage(value.x)
+    && isPercentage(value.y)
     && isNumber(value.rooms)
     && isNumber(value.price_usd)
     && isNullableNumber(value.delta_pct)
@@ -104,8 +114,6 @@ function isPin(value: unknown): value is Pin {
     && isNullableNumber(value.floors_total)
     && isDistrict(value.district)
     && isNullableString(value.point)
-    && isNullableString(value.photo_url)
-    && typeof value.link === "string"
     && isNumber(value.age_min)
     && (value.is_owner === null || typeof value.is_owner === "boolean")
     && typeof value.in_all === "boolean"
@@ -120,20 +128,24 @@ function isMedian(value: unknown): value is Median {
     && isNumber(value.n);
 }
 
-function isPins(value: unknown): value is Pins {
+function isPins(value: unknown): value is Omit<Pins, "pins"> & { pins: IncomingPin[] } {
   return isRecord(value)
-    && isDate(value.generated_at)
+    && isTimestamp(value.generated_at)
     && isNullableNumber(value.bargains_week)
     && Array.isArray(value.pins) && value.pins.every(isPin)
     && Array.isArray(value.medians) && value.medians.every(isMedian);
 }
 
-function canonicalizeDistrict<T extends { district: ApiDistrict | null }>(row: T): WithCanonicalDistrict<T> {
+function canonicalizeDistrict<T extends { district: ApiDistrict | null }>(
+  row: T & { link?: unknown },
+): WithCanonicalDistrict<T> {
   const { district } = row;
-  return {
+  const card = {
     ...row,
     district: district === null ? null : { ...district, code: canonicalDistrict(district.code) },
   };
+  delete card.link;
+  return card;
 }
 
 function canonicalizeRows<T extends { district_code: string }>(rows: readonly T[]): WithCanonicalCode<T>[] {
@@ -141,6 +153,24 @@ function canonicalizeRows<T extends { district_code: string }>(rows: readonly T[
     const code = canonicalDistrict(row.district_code);
     return code === null ? [] : [{ ...row, district_code: code }];
   });
+}
+
+function sumDistrictCounts(rows: readonly DistrictCount[]): WithCanonicalCode<DistrictCount>[] {
+  const counts = new Map<TashkentDistrict, number>();
+  for (const { district_code, count } of canonicalizeRows(rows)) {
+    counts.set(district_code, (counts.get(district_code) ?? 0) + count);
+  }
+  return Array.from(counts, ([district_code, count]) => ({ district_code, count }));
+}
+
+function keepLargestSamples(rows: readonly Median[]): WithCanonicalCode<Median>[] {
+  const medians = new Map<string, WithCanonicalCode<Median>>();
+  for (const row of canonicalizeRows(rows)) {
+    const key = `${row.district_code}:${row.rooms}`;
+    const current = medians.get(key);
+    if (!current || row.n > current.n) medians.set(key, row);
+  }
+  return Array.from(medians.values());
 }
 
 async function read<T>(
@@ -153,6 +183,7 @@ async function read<T>(
     const { call } = createTypedClient(createApiClient({
       baseUrl: process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "",
       getLocale: () => locale,
+      fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
     }));
     const result = await request(call, controller.signal);
     return !controller.signal.aborted && result.success === true ? result : null;
@@ -170,7 +201,7 @@ function isSource(value: unknown): value is SourceDriver {
 export async function getLive(locale: Locale): Promise<LandingResult<LandingLiveData> | null> {
   const response = await read(locale, (call, signal) => call("get", "/landing/live", { signal }));
   const source = response?.meta?.source;
-  const data = response?.data;
+  const data: unknown = response?.data;
   if (!isSource(source) || !isLive(data)) return null;
   return {
     source,
@@ -178,8 +209,8 @@ export async function getLive(locale: Locale): Promise<LandingResult<LandingLive
       ...data,
       latest: data.latest.map(canonicalizeDistrict),
       showcase: {
-        rent: canonicalizeRows(data.showcase.rent),
-        sale: canonicalizeRows(data.showcase.sale),
+        rent: sumDistrictCounts(data.showcase.rent),
+        sale: sumDistrictCounts(data.showcase.sale),
       },
     },
   };
@@ -188,14 +219,17 @@ export async function getLive(locale: Locale): Promise<LandingResult<LandingLive
 export async function getPins(locale: Locale, deal: LandingDeal): Promise<LandingResult<LandingPinsData> | null> {
   const response = await read(locale, (call, signal) => call("get", "/landing/pins", { query: { deal }, signal }));
   const source = response?.meta?.source;
-  const data = response?.data;
+  const data: unknown = response?.data;
   if (!isSource(source) || !isPins(data)) return null;
   return {
     source,
     data: {
       ...data,
-      pins: data.pins.map(canonicalizeDistrict),
-      medians: canonicalizeRows(data.medians),
+      pins: data.pins.map((pin) => ({
+        ...canonicalizeDistrict(pin),
+        photo_url: photoUrl(pin.photo_url),
+      })),
+      medians: keepLargestSamples(data.medians),
     },
   };
 }
@@ -203,5 +237,5 @@ export async function getPins(locale: Locale, deal: LandingDeal): Promise<Landin
 export async function getOwnerEnabled(locale: Locale): Promise<boolean> {
   const response = await read(locale, (call, signal) => call("get", "/reference", { signal }));
   const data: unknown = response?.data;
-  return isRecord(data) && data.owner_enabled === true;
+  return isSource(response?.meta?.source) && isRecord(data) && data.owner_enabled === true;
 }

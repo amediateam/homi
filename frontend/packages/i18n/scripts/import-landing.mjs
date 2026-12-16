@@ -38,13 +38,15 @@ function decodeEntities(text, key) {
     if (!Number.isInteger(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
       throw new Error(`${key}: unsupported entity ${entity}`);
     }
-    return String.fromCodePoint(code);
+    const decoded = String.fromCodePoint(code);
+    if (/[{}<>]/.test(decoded)) throw new Error(`${key}: entity ${entity} decodes to ICU syntax`);
+    return decoded;
   });
 }
 
 /** @param {string} text @param {string} key @param {boolean} inPlural */
 function convertText(text, key, inPlural) {
-  // Recognise markup before decoding entities so an encoded angle bracket stays text.
+  // Apply the tag allowlist to literal markup before decoding text entities.
   const parts = text.split(/(<(?:[A-Za-z/!?])[^<>]*>?)/g);
   let boldDepth = 0;
   let out = "";

@@ -57,6 +57,12 @@ describe("landing catalogue importer", () => {
     expect(read("uz.json").card.facts.room).toBe("2\u2011xona\u00a0yaqin");
   });
 
+  it.each(["&#123;", "&#x7d;", "&#60;", "&#x3E;"])("rejects the ICU syntax entity %s", (entity) => {
+    expect(() => importVariant(source.replace("&nbsp;", entity)))
+      .toThrow(`ru.card.facts.room: entity ${entity} decodes to ICU syntax`);
+    expect(existsSync(to)).toBe(false);
+  });
+
   it("escapes ICU braces, adjacent apostrophes and plural # while preserving arguments and ordinary apostrophes", () => {
     importVariant(source
       .replace("It's {name}'s marker: {1, 2}.", "It's {name}'s marker: '{1, 2}.")

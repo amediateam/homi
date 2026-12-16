@@ -47,6 +47,7 @@ describe("landing visit ID", () => {
     vi.resetModules();
     const next = (await load()).getVisitId();
     expect(next).toMatch(/^[a-z0-9]{10}$/);
+    expect(next).not.toBe(first);
     expect(cryptoBytes).toHaveBeenCalled();
   });
 

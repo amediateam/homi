@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { locales } from "@homi/config";
@@ -7,11 +9,20 @@ import overrideEn from "../messages/homi-landing/en.json";
 import overrideRu from "../messages/homi-landing/ru.json";
 import overrideUz from "../messages/homi-landing/uz.json";
 import homiEn from "../messages/homi/en.json";
+import homiRu from "../messages/homi/ru.json";
+import homiUz from "../messages/homi/uz.json";
 import landingEn from "../messages/landing/en.json";
 import landingRu from "../messages/landing/ru.json";
 import landingUz from "../messages/landing/uz.json";
 import legacyEn from "../messages/legacy/en.json";
+import legacyRu from "../messages/legacy/ru.json";
+import legacyUz from "../messages/legacy/uz.json";
 import { getLandingMessages, getMessages, mergeMessages, type MessageTree } from "../src";
+
+const referenceEn = JSON.parse(readFileSync(
+  new URL("../../../../backend/resources/fixtures/v1/reference/default.en.json", import.meta.url),
+  "utf8",
+)) as { cities: { code: string; districts: { code: string; name: string }[] }[] };
 
 function flatten(tree: MessageTree, prefix = ""): [string, string][] {
   return Object.entries(tree).flatMap(([key, value]) =>
@@ -61,6 +72,31 @@ describe("the landing overrides", () => {
       expect(actual, key).toEqual(expected);
     }
   });
+
+  const tashkentNames = Object.fromEntries(
+    referenceEn.cities
+      .filter(({ code }) => code === "tashkent")
+      .flatMap(({ districts }) => districts.map(({ code, name }) => [code, name])),
+  );
+
+  it("matches all English Tashkent district labels to the reference fixture", () => {
+    expect(getLandingMessages("en").dist).toEqual(tashkentNames);
+    const changed = Object.entries(landingEn.dist)
+      .filter(([code, name]) => tashkentNames[code] !== name)
+      .map(([code]) => code);
+    expect(Object.keys(overrideEn.dist)).toEqual(changed);
+  });
+
+  it.each([
+    ["dist.shayxontohur", "shayxontohur", "Shaykhantakhur"],
+    ["faq.a2", "chilonzor", "Chilonzor"],
+  ] as const)("uses the reference district spelling in %s and preserves the rest of the value", (key, code, oldName) => {
+    const before = new Map(flatten(landingEn)).get(key);
+    const referenceName = tashkentNames[code];
+    expect(before).toContain(oldName);
+    expect(referenceName).toBeDefined();
+    expect(new Map(flatten(overrideEn)).get(key)).toBe(before?.replaceAll(oldName, referenceName));
+  });
 });
 
 describe("the merged landing catalogue", () => {
@@ -91,11 +127,18 @@ describe("the merged landing catalogue", () => {
     expect(violations).toEqual([]);
   });
 
-  it("adds the demo copy and leaves the Mini App's overlapping owner tree intact", () => {
+  it("adds the English demo copy", () => {
     expect(getLandingMessages("en").demo).toEqual(homiEn.demo);
-    // The Mini App also offers ru as a fallback, tested in messages.test.ts.
-    const appOwner = mergeMessages(legacyEn.own, homiEn.own);
-    expect(getMessages("en").own).toMatchObject(appOwner);
-    expect(getMessages("en")).not.toHaveProperty("vit");
+  });
+
+  it.each([
+    ["ru", legacyRu.own, homiRu.own],
+    ["en", legacyEn.own, homiEn.own],
+    ["uz", legacyUz.own, homiUz.own],
+  ] as const)("keeps the Mini App's exact owner tree in %s", (locale, legacyOwner, homiOwner) => {
+    const fallback = mergeMessages(legacyRu.own, homiRu.own);
+    const appOwner = mergeMessages(fallback, mergeMessages(legacyOwner, homiOwner));
+    expect(getMessages(locale).own).toEqual(appOwner);
+    expect(getMessages(locale)).not.toHaveProperty("vit");
   });
 });
