@@ -46,6 +46,46 @@ it('masks the prefixed forms whatever the operator code', function (): void {
     expect(PhoneMasker::mask('тел +998 00 000 00 67 и 998000000068'))->toBe('тел +998 ** *** ** 67 и +998 ** *** ** 68');
 });
 
+it('masks numbers with slashes or commas after a literal +998 (KI-72)', function (string $text, string $masked): void {
+    expect(PhoneMasker::mask($text))->toBe($masked)
+        ->and(PhoneMasker::mask($masked))->toBe($masked);
+})->with([
+    'slashes' => ['+998/90/123/45/67', '+998 ** *** ** 67'],
+    'commas' => ['+998,90,123,45,67', '+998 ** *** ** 67'],
+    'spaced slashes and hyphens' => ['+998 / 90 / 123-45-67', '+998 ** *** ** 67'],
+    'comma and spaces' => ['+998,90 123 45 67', '+998 ** *** ** 67'],
+    'slashes with an ungrouped subscriber' => ['+998/90/1234567', '+998 ** *** ** 67'],
+    'punctuation in a sentence' => ['Звоните (+998/90/123/45/67), спросите Анну.', 'Звоните (+998 ** *** ** 67), спросите Анну.'],
+    'two numbers' => ['+998,90,123,45,67 или +998 00 000 00 68', '+998 ** *** ** 67 или +998 ** *** ** 68'],
+]);
+
+it('masks triplets and reads up to five separators after a literal +998 (KI-72)', function (string $text, string $masked): void {
+    expect(maskSynthetic($text))->toBe($masked)
+        ->and(maskSynthetic($masked))->toBe($masked);
+})->with([
+    'triplets with spaces' => ['+998 001 234 567', '+998 ** *** ** 67'],
+    'triplets with slashes' => ['+998/001/234/567', '+998 ** *** ** 67'],
+    'spaced slash and bracketed code' => ['+998 / (00) 123/45/67', '+998 ** *** ** 67'],
+    'two spaces on each side of a slash' => ['+998  /  00/123/45/67', '+998 ** *** ** 67'],
+    'triplets with hyphens' => ['+998-001-234-567', '+998 ** *** ** 67'],
+    'trailing comma and floor text' => ['+998 00 123 45 67,  3/9 этаж', '+998 ** *** ** 67,  3/9 этаж'],
+]);
+
+it('deliberately leaves triplets without a literal +998 as written (KI-72)', function (string $text): void {
+    expect(maskSynthetic($text))->toBe($text);
+})->with(['998 001 234 567', '001 234 567']);
+
+it('masks only nine national digits after a literal +998, so two triplets stay', function (): void {
+    expect(maskSynthetic('+998 001 234 сум'))->toBe('+998 001 234 сум');
+});
+
+it('keeps a space-separated tenth digit after masking the nine-digit +998 number (KI-72)', function (): void {
+    $masked = '+998 ** *** ** 67 8';
+
+    expect(maskSynthetic('+998 00 123 45 67 8'))->toBe($masked)
+        ->and(maskSynthetic($masked))->toBe($masked);
+});
+
 it('needs a known code for a number without a prefix', function (): void {
     expect(PhoneMasker::mask('(00) 000 00 67'))->toBe('(00) 000 00 67')
         ->and(maskSynthetic('(00) 000 00 67'))->toBe('+998 ** *** ** 67');
@@ -74,6 +114,15 @@ it('leaves prices, areas, floors, dates and post numbers alone', function (strin
     'цена 950000000 сум',
     '18.10.2026, 2-комн., 54 м², 3/9',
     'счёт 12998000000067',
+    '3/9',
+    '9/16',
+    '54/30/12',
+    '1,200,000',
+    '$1,200',
+    '998,000 сум',
+    '1 998,50',
+    '12/05/2026',
+    '998/90/123/45/67',
 ]);
 
 it('changes nothing when masking twice', function (): void {
@@ -493,9 +542,13 @@ it('reads fullwidth digits as ASCII and writes the masked tail in ASCII', functi
     'a bare code' => ['тел ００ ７６５ ４３ ２１', 'тел +998 ** *** ** 21'],
 ]);
 
-it('reads no slash or comma as a separator, so floors, areas and prices stay', function (string $text): void {
+it('reads no slash or comma as a separator without a literal +998, so floors, areas and prices stay', function (string $text): void {
     expect(maskSynthetic($text))->toBe($text);
-})->with(['3/9', '54/30 м²', '1,200,000 сум', '+998/00/765/43/21', '+998,00,765,43,21']);
+})->with(['3/9', '54/30 м²', '1,200,000 сум', '998/00/765/43/21', '998,00,765,43,21']);
+
+it('reads a slash or a comma as a separator after a literal +998 (KI-72)', function (string $text): void {
+    expect(maskSynthetic($text))->toBe('+998 ** *** ** 21');
+})->with(['+998/00/765/43/21', '+998,00,765,43,21']);
 
 it('masks a price glued to a plus as another country\'s number, the cost of point 2\'s plus rule', function (): void {
     expect(maskSynthetic('2+1 850 000 000 сум'))->toBe('2+** *** ** 00 сум')
