@@ -232,8 +232,8 @@ CSP) is D17.
     `form-action 'self' https://t.me` and `frame-ancestors 'none'`.
   - **Caching.** Documents are prerendered and cached. The landing's data and documents share one cache profile,
     `{ stale: 300, revalidate: 60, expire: 300 }`. Because `expire` is 300, the owner switch and the numbers reach
-    visitors within five minutes; this replaces "with the same cache" of "Data". D13's bound is settled by the same
-    profile.
+    visitors within five minutes in Next (up to about ten with a shared cache in front, H5); this replaces "with the
+    same cache" of "Data". D13's bound is settled by the same profile.
   - **The 404.** It comes from routing (`notFound()` and the catch-all) and is not decided in `proxy.ts`. Its body is
     blank without JavaScript, which is a known gap: the specification asks for the status.
   - **Hashes.** SRI with `script-src 'self'` blocks every inline script, because Next's inline Flight scripts change
@@ -323,6 +323,55 @@ sections after them where the two differ.
 
 - **F10.** `NEXT_PUBLIC_SUPPORT_USERNAME` of the landing must equal the backend's support username: the Mini App takes
   support from `GET /reference`. A2's PR names this next to D16.
+
+## Fix round A2 (2026-12-16)
+
+Codex's review of the A2 diff (with A1's F1–F9 files attached) found no High, five Medium and ten Low. The lead
+decided:
+
+- **H1 (Medium, indexing).** `index` in the head, `Allow` in `robots.txt` and the sitemap's pages need **both**
+  `NEXT_PUBLIC_APP_ENV=production` and a site URL equal to `brand.siteUrl`. A staging build whose
+  `NEXT_PUBLIC_SITE_URL` is unset (so it defaults to `https://homi.uz`) stays `noindex` and `Disallow: /`. This is
+  stricter than the robots row of "Head, robots, headers", which tested the site URL alone.
+- **H2 (Medium, stored-language redirect).** When the inline script of step 3 decides to redirect to the stored
+  language, it hides the document (`visibility: hidden` on `<html>`) before `location.replace`, so the Russian page
+  never paints while the destination loads.
+  - The document shows again on `pageshow` with `persisted` (a return from the back-forward cache).
+  - After a three-second fallback, so a failed navigation never leaves a blank page.
+  - The e2e test delays the destination and asserts that the Russian hero is never visible.
+- **H3 (Medium, `/ru/…`).** The permanent redirect of `/ru/…` adds `lang=ru` unless the query already holds a valid
+  `lang`. The path prefix ranks above the stored choice (BR-LND-004), so a stored `en` must not override an explicit
+  `/ru/`.
+- **H4 (Medium, campaign tag without JavaScript) — declined.** The homes are prerendered and the server never sees
+  `?s=` (D17). Without JavaScript, the bot links carry `s_web` and the campaign tag is lost. The suggested POST
+  fallback costs more than it brings: no-JS visitors from a campaign are rare. Recorded as a known limit in
+  `frontend/landing/README.md`.
+- **H5 (Medium, freshness with a shared cache) — documented, not coded.** Next serves a stale entry for up to five
+  minutes. A shared cache in front that honours `s-maxage=60, stale-while-revalidate=240` may store such an entry and
+  keep it for up to five more minutes. The bound is therefore five minutes in Next, and up to about ten minutes with
+  such a cache. ADR-0023 and D13's wording are corrected. For the production track: no shared cache in front of the
+  landing's documents, or accept ten minutes.
+- **H6 (Low, framework redirects without CSP) — declined.** Next's own slash normalisation answers before
+  `headers()`. A redirect carries no document, so no policy is needed on it.
+- **H7 (Low).** `NEXT_PUBLIC_SITE_URL` must be an `http:` or `https:` origin without credentials, path, query or
+  hash. Anything else fails the build, as an invalid bot username does.
+- **H8 (Low).** The QR check of D18 requires a regular file, not a directory.
+- **H9 (Low).** `updated_at` and the other timestamps of the landing data must be real calendar dates.
+  `2026-02-30T08:45:00Z` reads as invalid (`null`), not as March 2.
+- **H10 (Low).** Count fields (the live counters, `showcase` counts, `n`) must be non-negative safe integers. Price
+  and median fields keep their decimal rule.
+- **H11 (Low).** `import-landing.mjs` fails the import on a character reference without its `;` (`&copy`, `&#8209`),
+  as F7 does for references that decode to `{ } < >`.
+- **H12 (Low, API host guard before the build) — declined.** The landing build reads only the public landing methods.
+- **H13 (Low, tests).** Unit tests of the home:
+  - non-stub data shows no demo marker;
+  - `null` live data hides both counters, and stub data shows the marker;
+  - a `503` from the loader (through `getLive` returning `null`) renders the page without numbers.
+- **H14 (Low).** In A2 the owners' routes answer the 404 without reading the switch, because there is no page yet
+  (D15). Step 14 adds the read together with the page. Remove the A2 read and its helper if nothing else uses it.
+- **H15 (Low, tests).** The e2e test fetches every local image the head of each home names (the og image of its
+  locale, the icons, the apple icon, the manifest icons, `logo-512.png`) and asserts `200` and an `image/*` content
+  type.
 
 ## Design
 

@@ -18,7 +18,7 @@ The landing (`frontend/landing`, Next.js 16.5.1 with `cacheComponents`) has hard
 
 - unknown addresses answer a real `404`;
 - the live numbers are in the server HTML, readable without JavaScript;
-- the owners' pages and links follow a backend flag within five minutes;
+- the owners' pages and links follow a backend flag within five minutes (about ten behind a shared cache);
 - end-to-end runs report zero CSP violations.
 
 SEC-REQ-031 left three options open: nonce with dynamic rendering, hash-based SRI, or `'unsafe-inline'` as a recorded
@@ -61,8 +61,10 @@ Option **A**, built in WP-61 part A2:
 2. **Documents are prerendered and cached.** No document reads `headers()`, `cookies()` or a nonce.
 3. **One cache profile for the landing's data and documents:** `{ stale: 300, revalidate: 60, expire: 300 }`.
    - `expire: 300` is the smallest value that stays in the prerender (`cacheLife.md`, "Prerendering behavior").
-   - It bounds the owner flag and the numbers to five minutes, in Next and in any shared cache that honours the
-     `s-maxage=60, stale-while-revalidate=240` Next derives from it.
+   - It bounds the owner flag and the numbers to five minutes in Next. A shared cache in front that honours the
+     `s-maxage=60, stale-while-revalidate=240` Next derives from it may store an entry Next served stale and keep it
+     for up to five more minutes, so the bound there is about ten minutes (WP-61 H5). The production track puts no
+     shared cache in front of the landing's documents, or accepts ten minutes.
 4. **The 404 comes from routing:** `notFound()` and the catch-all, with `noindex,follow`, and no proxy self-fetch.
    - With JavaScript the 404 page shows its localized text and links.
    - Without JavaScript its body is blank. That is a known gap, accepted because the specification requires the
@@ -100,8 +102,9 @@ of nonces with request-time rendering, as in ADR-0020.
 
 - **Speed and caching.** Documents stay prerendered and CDN-cacheable: the measured TTFB was about a third of B's,
   and there is no per-request render.
-- **Freshness.** A change of the owner flag or of the numbers reaches visitors within five minutes; after that, an
-  idle page's first request waits for fresh data, at most the loader's 3 s.
+- **Freshness.** A change of the owner flag or of the numbers reaches visitors within five minutes, or about ten with a
+  shared cache in front (decision 3); after that, an idle page's first request waits for fresh data, at most the
+  loader's 3 s.
 - **Rendering mode.** The landing and the Mini App now render differently: the Mini App uses nonces and request-time
   rendering (ADR-0020), the landing does not.
 - **Trusted Types** (`require-trusted-types-for 'script'`) is not enabled now. It needs an audit of Next's and
