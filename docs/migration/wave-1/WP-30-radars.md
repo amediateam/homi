@@ -313,8 +313,8 @@ New, under `frontend/app/`:
 - `tests/radars/{normalize,subscribe,radarStatus,match,server}.test.ts`, `tests/radars/{RadarSoon,RadarTiles,
   RadarSheet,RadarSheetRoute,RadarForms,FoundSheet,RadarSweep,useRadars,useRadarsOffRedirect}.test.tsx`,
   `tests/actions/{radars,surveys}.test.ts`, `tests/settings/{format.test.ts,useSettings.test.tsx}`,
-  `tests/telegram/chatAccess.test.ts`, `tests/nudges/{followNudge.test.ts,FollowNudge.test.tsx,NudgeHost.test.tsx}`,
-  `tests/nudges/{visits,returnNudge,feedRadar,shown}.test.ts`, `tests/nudges/{ReturnNudge,FeedRadarCard}.test.tsx`;
+  `tests/telegram/chatAccess.test.ts`, `tests/nudges/{followNudge.test.ts,FollowNudgeView.test.tsx,NudgeHost.test.tsx}`,
+  `tests/nudges/{visits,returnNudge,feedRadar,shown}.test.ts`, `tests/nudges/{ReturnNudgeView,FeedRadarCard}.test.tsx`;
   `frontend/packages/ui/tests/Switch.test.tsx`.
 - `e2e/{radars,radar-subscribe,radar-forms,follow-nudge,return-nudge,feed-radar,radars-soon}.spec.ts`.
 
