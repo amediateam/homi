@@ -1006,7 +1006,21 @@ the React renderer for a tag node. In
   `d82e3a08283c`. The result has 158 keys per language, as legacy. After the fix round, a second run produced the same
   files byte for byte. Brand words appear in nine keys per language. Each of the 27 overrides differs from the
   generated value only by the name (`HOMI`) and the bot handle (`@{bot}`); the lead checked this by reversing the two
-  substitutions.
+  substitutions. The English layer also holds two F8 place-name overrides (`dist.shayxontohur`, `faq.a2`); the
+  reference test pins those, not the reversal check.
+- **Real stub answers.** The lead saved the local API's answers of `/landing/live`, `/landing/pins?deal=rent|sale` and
+  `/reference` and fed them through the loader in a throwaway test. Results:
+  - live: `stub` source, 5 latest rows, showcase 12 and 11 rows;
+  - rent pins: 6, all 6 photos kept, 4 medians;
+  - sale pins: 2, both photos kept;
+  - owner switch: `false` as served, and `true` with `owner_enabled` set to true.
+
+  The timestamps carry `+00:00`, and the stub photos are `https://cdn.homi.loc/…`, which is also the media base of CI
+  (`backend/.env.example`). The legacy translator already drops a pin outside 0 … 100
+  (`LandingPinsTranslator.php:30`), so F4's whole-answer rejection only meets a broken contract.
+- **For the product owner and legal, before the public rollout (D6).** The imported FAQ repeats legacy's promises.
+  For example, `faq.a8` says no name, phone or contacts are stored, while HOMI's owner cabinet asks owners for a
+  phone. The texts need a check against what HOMI stores.
 - **Gate on the final code.** `make ci-frontend` → exit 0, with `landing` 103 tests, `@homi/i18n` 163 and `app` 4644,
   plus lint, typecheck and the build of every app.
 - **Mutations.** The lead ran 46 mutations of `telegram.ts`, `visit.ts`, `districts.ts`, `brand.ts`, `BotLink`,
