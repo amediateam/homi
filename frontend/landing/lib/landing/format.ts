@@ -52,5 +52,5 @@ export function formatLockDate(date: Date, locale: Locale): string {
   const { weekday, day, month } = Object.fromEntries(
     format.formatToParts(date).map(({ type, value }) => [type, value]),
   );
-  return `${uzWeekdays[weekday]}, ${day}-${uzMonths[Number(month) - 1]}`;
+  return `${uzWeekdays[weekday]}, ${Number(day)}-${uzMonths[Number(month) - 1]}`;
 }

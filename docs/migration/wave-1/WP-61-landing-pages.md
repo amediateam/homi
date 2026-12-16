@@ -887,3 +887,20 @@ the React renderer for a tag node. In
 - A2 needs to call `getLandingBrand()` while the landing builds so a missing or invalid username fails the build.
   A2 also owns the cached reads, routes and page-level checks. Confirm locale-specific age key wiring when rendering
   the age units from `formatAge`.
+
+#### Round 2
+
+- `frontend/packages/i18n/messages/homi-landing/{ru,uz,en}.json` adds nine brand overrides per locale from release
+  `d82e3a08283c`, using HOMI and `@{bot}`.
+- `frontend/packages/i18n/tests/landing-catalogue.test.ts` checks override keys, ICU arguments and the same two bot
+  keys in every locale. `demo.label` and `demo.hint` are the two hand-written additions.
+- `frontend/landing/tests/brand-words.test.ts` scans landing source and asset files for legacy brand patterns.
+- `frontend/landing/components/RichText.tsx` defaults the ICU `bot` argument to an empty string.
+  `frontend/landing/tests/RichText.test.tsx` renders `about.line` from the merged catalogue with a bot username.
+  A2 passes `getLandingBrand().botUsername` as `values.bot` to `RichText` for `about.line` and as the `bot`
+  argument when translating `faq.a0`.
+- `frontend/landing/lib/landing/format.ts` emits an unpadded Uzbek day. `frontend/landing/tests/format.test.ts`
+  covers 1 January, 13 October and 10 October.
+- Lead checks from `frontend/`: `pnpm --filter @homi/i18n test`, `pnpm --filter landing test`,
+  `pnpm --filter @homi/config test` and `pnpm --filter app test`, followed by `make ci-frontend` from the root.
+  **Not run** in this round. The lead owns verification.

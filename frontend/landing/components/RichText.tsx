@@ -4,7 +4,7 @@ export function RichText({ message, values }: { message: string; values?: Transl
   const t = useTranslations();
   return (
     <>
-      {t.rich(message, { ...values, b: (chunks) => <b>{chunks}</b>, br: () => <br /> })}
+      {t.rich(message, { bot: "", ...values, b: (chunks) => <b>{chunks}</b>, br: () => <br /> })}
     </>
   );
 }

@@ -32,6 +32,10 @@ describe("landing formats", () => {
     expect(formatLockDate(new Date("2026-10-12T20:30:00Z"), "uz")).toBe("seshanba, 13-oktabr");
     expect(formatLockDate(new Date("2026-12-31T20:30:00Z"), "uz")).toBe("juma, 1-yanvar");
   });
+
+  it("keeps the trailing zero of a two-digit Uzbek day", () => {
+    expect(formatLockDate(new Date("2026-10-10T10:00:00Z"), "uz")).toBe("shanba, 10-oktabr");
+  });
 });
 
 function translations(locale: "ru" | "uz" | "en") {

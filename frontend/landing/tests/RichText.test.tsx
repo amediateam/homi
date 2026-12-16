@@ -2,6 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { getLandingMessages } from "@homi/i18n";
+
 import { RichText } from "../components/RichText";
 
 afterEach(cleanup);
@@ -24,4 +26,15 @@ it("renders paired ICU rich tags as elements and keeps interpolation as text", (
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText("Nearby").textContent).toContain("Nearby");
   expect(error).not.toHaveBeenCalled();
+});
+
+it("renders the bot handle in about.line from the merged landing catalogue", () => {
+  const bot = "HomiExampleBot";
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={getLandingMessages("en")} timeZone="Asia/Tashkent">
+      <RichText message="about.line" values={{ bot }} />
+    </NextIntlClientProvider>,
+  );
+
+  expect(container.textContent).toContain(`@${bot}`);
 });
