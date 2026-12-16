@@ -10,8 +10,9 @@ use Closure;
  *
  * - An Uzbek number — `+998`, `998` or `8` in front, or a known operator or city code (`CODES`, Tashkent's `78`
  *   included) or the old area code `371` (`AREA_CODES`) alone; its digits grouped as code, three and two and two (or
- *   four), with up to three separators between groups (`SEPARATORS`: spaces, the no-break and thin spaces, hyphens and
- *   dashes, the minus sign, dots, underscores and brackets) — becomes `+998 ** *** ** NN`.
+ *   four) — becomes `+998 ** *** ** NN`. Each gap allows up to three `SEPARATORS` (spaces, the no-break and thin
+ *   spaces, hyphens and dashes, the minus sign, dots, underscores and brackets). A literal `+998` also accepts three
+ *   groups of three national digits and allows up to five separators per gap, including slash and comma.
  * - A ten-digit national number after the trunk `8` (`8 916 123 45 67`, `89161234567`, `8 (701) …`): Tashkent's old
  *   `8 371 …` becomes `+998 ** *** ** NN`, any other `+** *** ** NN`.
  * - Any other number written with `+` and 10 to 15 digits becomes `+** *** ** NN`.
@@ -139,10 +140,12 @@ final class PhoneMasker
     {
         $bareCodes = implode('|', array_map(fn (string $code): string => preg_quote($code, '/'), [...self::AREA_CODES, ...$codes]));
         $national = self::SEPARATOR.'\d{2}'.self::SEPARATOR.self::SUBSCRIBER;
-        $plus998National = str_replace(self::SEPARATOR, '['.self::SEPARATORS.'\/,]{0,3}', $national);
+        $plus998Separator = '['.self::SEPARATORS.'\/,]{0,5}';
+        $plus998National = str_replace(self::SEPARATOR, $plus998Separator, $national);
+        $plus998Triplets = '(?:'.$plus998Separator.'\d{3}){3}';
 
         return [
-            'prefixed' => '/(?:\+998'.$plus998National.'|'.self::NOT_AFTER_DIGIT.'(?:998|8)'.$national.')(?!\d)/u',
+            'prefixed' => '/(?:\+998(?:'.$plus998National.'|'.$plus998Triplets.')|'.self::NOT_AFTER_DIGIT.'(?:998|8)'.$national.')(?!\d)/u',
             'trunk' => '/'.self::NOT_AFTER_DIGIT.'8'.self::SEPARATOR.'\(?\d{3}\)?'.self::SEPARATOR.'\d{3}'.self::SEPARATOR.'\d{2}'.self::SEPARATOR.'\d{2}(?!\d)/u',
             'foreign' => '/\+(?!998)\d(?:'.self::SEPARATOR.'\d){9,14}(?!\d)/u',
             'bare' => '/'.self::NOT_AFTER_DIGIT.'\(?(?:'.$bareCodes.')\)?'.self::SEPARATOR.self::SUBSCRIBER.'(?!\d)/u',
