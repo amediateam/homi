@@ -4,7 +4,8 @@ import { GL_MAX_ZOOM, toGlZoom } from "@/features/map/camera";
 import { watchGlFailure } from "@/features/map/gl/glFailure";
 import { loadMapLibre, type MapLibreModule } from "@/features/map/gl/library";
 import { buildStyle } from "@/features/map/gl/style";
-import { type GlMap, pixelRatioOf } from "@/features/map/gl/useMapInstance";
+import { pixelRatioOf } from "@/features/map/gl/useMapInstance";
+import { removePartialMap } from "@/features/map/mapRun";
 import { osmTransformRequest } from "@/features/map/tiles";
 import type { MapFailReason } from "@/features/map/types";
 
@@ -30,9 +31,9 @@ function styleOf(input: PickInput, user: UserPosition | null) {
  * world copies, the pixel ratio of lite graphics; a tap eases the centre to the tapped point in 300 ms.
  */
 function create(maplibre: MapLibreModule, element: HTMLElement, input: PickInput, onFail: (reason: MapFailReason) => void): PickInstance | null {
-  let map: GlMap;
+  let remove: (() => void) | undefined;
   try {
-    map = new maplibre.Map({
+    const map = new maplibre.Map({
       container: element,
       style: styleOf(input, null),
       validateStyle: false,
@@ -48,42 +49,44 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: PickInput
       attributionControl: false,
       transformRequest: osmTransformRequest,
     });
+    remove = () => map.remove();
+    map.touchZoomRotate.disableRotation();
+    const center = () => {
+      const point = map.getCenter();
+      return { lat: point.lat, lon: point.lng };
+    };
+    const onMoveStart = () => input.onMoveStart();
+    const onMoveEnd = () => input.onMoveEnd(center());
+    const onClick = (event: { lngLat: { lng: number; lat: number } }) => map.easeTo({ center: [event.lngLat.lng, event.lngLat.lat], duration: TAP_EASE_MS });
+    map.on("movestart", onMoveStart);
+    map.on("moveend", onMoveEnd);
+    map.on("click", onClick);
+    const disposeFailure = watchGlFailure(map, {
+      isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
+      onFail,
+      onVectorError: input.onVectorError,
+    });
+    return {
+      center,
+      flyTo(point, zoom) {
+        map.flyTo({ center: [point.lon, point.lat], zoom: Math.max(map.getZoom(), toGlZoom(zoom)), duration: FLY_MS });
+      },
+      showUser(user) {
+        map.setStyle(styleOf(input, user), { diff: true });
+      },
+      remove() {
+        disposeFailure();
+        map.off("movestart", onMoveStart);
+        map.off("moveend", onMoveEnd);
+        map.off("click", onClick);
+        map.remove();
+      },
+    };
   } catch (error) {
+    removePartialMap(remove);
     onFail(error instanceof maplibre.GPUInitializationError ? "webgl" : "style");
     return null;
   }
-  map.touchZoomRotate.disableRotation();
-  const disposeFailure = watchGlFailure(map, {
-    isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
-    onFail,
-    onVectorError: input.onVectorError,
-  });
-  const center = () => {
-    const point = map.getCenter();
-    return { lat: point.lat, lon: point.lng };
-  };
-  const onMoveStart = () => input.onMoveStart();
-  const onMoveEnd = () => input.onMoveEnd(center());
-  const onClick = (event: { lngLat: { lng: number; lat: number } }) => map.easeTo({ center: [event.lngLat.lng, event.lngLat.lat], duration: TAP_EASE_MS });
-  map.on("movestart", onMoveStart);
-  map.on("moveend", onMoveEnd);
-  map.on("click", onClick);
-  return {
-    center,
-    flyTo(point, zoom) {
-      map.flyTo({ center: [point.lon, point.lat], zoom: Math.max(map.getZoom(), toGlZoom(zoom)), duration: FLY_MS });
-    },
-    showUser(user) {
-      map.setStyle(styleOf(input, user), { diff: true });
-    },
-    remove() {
-      disposeFailure();
-      map.off("movestart", onMoveStart);
-      map.off("moveend", onMoveEnd);
-      map.off("click", onClick);
-      map.remove();
-    },
-  };
 }
 
 export async function loadPickEngine(): Promise<PickEngine> {

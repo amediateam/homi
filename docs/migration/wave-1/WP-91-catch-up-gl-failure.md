@@ -295,3 +295,5 @@ Both races are deferred because they predate WP-91 on the typed-failure path and
   the detached container. The cleanup then removes it.
 - `frontend/app/features/owner/place/PlacePicker.tsx:82` drops a location result that arrives while the Leaflet
   replacement is loading. «Готово» then confirms the start point.
+
+Taken by WP-92.

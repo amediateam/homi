@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16 (intake of legacy `index-Bu4n8zm5` #246, WP-91 #247; #243 … #245 merged) — before: 2026-12-15 (WP-60 merged as #237 `d1a061a`, env keys #236; WP-60 WAITING)
+updated: 2026-12-16 (intake of legacy `index-Bu4n8zm5` #246, WP-91 #247, WP-92 #248; #243 … #245 merged) — before: 2026-12-15 (WP-60 merged as #237 `d1a061a`, env keys #236; WP-60 WAITING)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -372,6 +372,15 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     host.
   - The env keys (#230): `TELEGRAM_SUPPORT_BOT_TOKEN|WEBHOOK_URL|WEBHOOK_SECRET|WEBHOOK_SECRET_PREVIOUS|`
     `WEBHOOK_SECRET_ROTATED_AT|OPERATOR_IDS`, all blank.
+- **WP-92 (#248, 2026-12-16; Mini App only, no backend change, env key or migration; not deployed):** the two map
+  lifecycle races of WP-91's review. `features/map/mapRun.ts` (`createMapRun`: a run ended in a layout-effect cleanup
+  and checked with `container.isConnected`; `removePartialMap`) guards every GL and Leaflet construction and failure
+  path of search, spot and picker; a retired map's vector failure does not switch the basemap. The owner picker keeps
+  a position that arrives without a map and applies it once on attach; `located` belongs to the attached instance;
+  its map host stays mounted under the failure message. Decisions N1–N4, fix rounds R1–R6, S1–S2; two pre-existing
+  picker issues (Done during the Locate flight, the camera reset on a theme restart) wait for a product call in the
+  specification's Handoff. **Checks (lead, local):** `make ci-frontend` exit 0 (app 4 697 tests); five map e2e specs
+  → 83 passed.
 - **WP-91 (#247, 2026-12-16; Mini App only, no backend change, env key or migration; not deployed):** the catch-up with
   legacy `index-Bu4n8zm5` (intake #246 `764f2a9`, pin since 2026-12-16). `features/map/gl/glFailure.ts` classifies a map
   `error` (typed GPU → `webgl`, worker prefix → `chunk`, basemap `sourceId` → raster, then

@@ -33,7 +33,7 @@ export function loadLeaflet(): Promise<LeafletLibrary> {
 
 type ZoomInternals = {
   _animatingZoom?: boolean;
-  touchZoom?: { _animRequest?: number; _zooming?: boolean };
+  touchZoom?: { _animRequest?: number; _zooming?: boolean; _onTouchMove(event: TouchEvent): void; _onTouchEnd(): void };
   scrollWheelZoom?: { _timer?: ReturnType<typeof setTimeout> };
 };
 
@@ -42,10 +42,10 @@ type ZoomInternals = {
  * timer that ends a zoom animation (`_onZoomTransitionEnd`), a pinch's animation frame (`touchZoom._animRequest`) and
  * the wheel's debounce timer (`scrollWheelZoom._timer`, kept pending by a trackpad's momentum); on a removed map each
  * reads the deleted map pane and throws. They are cleared first, so none runs or each returns at once (private fields
- * of the pinned version, re-checked on an upgrade, KI-61); a pinch's document listeners then stay until the page
- * unloads, doing nothing.
+ * of the pinned version, re-checked on an upgrade, KI-61). Release the pinch's document listeners directly, since
+ * Leaflet's touch-end handler can start another zoom.
  */
-export function removeLeafletMap(map: LMap): void {
+export function removeLeafletMap(map: LMap, { DomEvent }: LeafletModule): void {
   const internals = map as unknown as ZoomInternals;
   internals._animatingZoom = false;
   const pinch = internals.touchZoom;
@@ -54,6 +54,10 @@ export function removeLeafletMap(map: LMap): void {
       cancelAnimationFrame(pinch._animRequest);
     }
     pinch._zooming = false;
+    // Leaflet registers these on document even though its type declarations only accept HTMLElement.
+    const documentEvents = DomEvent as { off(target: EventTarget, types: string, listener: (event: TouchEvent) => void, context: object): void };
+    documentEvents.off(document, "touchmove", pinch._onTouchMove, pinch);
+    documentEvents.off(document, "touchend touchcancel", pinch._onTouchEnd, pinch);
   }
   clearTimeout(internals.scrollWheelZoom?._timer);
   map.off();

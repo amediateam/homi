@@ -2,7 +2,7 @@
 
 import type { Polygon } from "@homi/search";
 import type { MapMouseEvent, StyleSpecification } from "maplibre-gl";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { launchMapOptions } from "@/lib/deeplinks/launch";
 
@@ -23,6 +23,7 @@ import {
   writeFit,
 } from "../camera";
 import { hasGlFailed } from "../engine";
+import { createMapRun, removePartialMap } from "../mapRun";
 import { osmTransformRequest } from "../tiles";
 import type { CityView, MapFailReason, MapGroup } from "../types";
 import { resetBasemapForTests } from "../useBasemap";
@@ -132,16 +133,16 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
   const background = useEffectEvent(() => onBackground());
   const vectorError = useEffectEvent(() => onVectorError());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = container.current;
     if (element === null) {
       return;
     }
-    let cancelled = false;
+    const { isCurrent, end } = createMapRun(container, element);
     let failed = false;
     let created: { map: GlMap; detach(): void } | null = null;
     const failOnce = (reason: MapFailReason) => {
-      if (!cancelled && !failed) {
+      if (isCurrent() && !failed) {
         failed = true;
         fail(reason);
       }
@@ -149,7 +150,7 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
 
     loadMapLibre().then(
       (maplibre) => {
-        if (cancelled) {
+        if (!isCurrent()) {
           return;
         }
         if (hasGlFailed()) {
@@ -157,9 +158,9 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
           return;
         }
         const { style: first, view, pixelRatio } = initial();
-        let map: GlMap;
+        let remove: (() => void) | undefined;
         try {
-          map = new maplibre.Map({
+          const map = new maplibre.Map({
             container: element,
             style: first,
             validateStyle: false,
@@ -175,41 +176,51 @@ export function useMapInstance(container: RefObject<HTMLElement | null>, input: 
             attributionControl: false,
             transformRequest: osmTransformRequest,
           });
+          remove = () => map.remove();
+          if (!isCurrent()) {
+            removePartialMap(remove);
+            return;
+          }
+          map.touchZoomRotate.disableRotation();
+          const onClick = (event: MapMouseEvent) => {
+            if (markerRoot(event.originalEvent.target) === null) {
+              background();
+            }
+          };
+          map.on("click", onClick);
+          const disposeFailure = watchGlFailure(map, {
+            isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
+            onFail: failOnce,
+            onVectorError: () => {
+              if (isCurrent()) {
+                vectorError();
+              }
+            },
+          });
+          created = {
+            map,
+            detach() {
+              disposeFailure();
+              map.off("click", onClick);
+            },
+          };
         } catch (error) {
+          removePartialMap(remove);
           failOnce(error instanceof maplibre.GPUInitializationError ? "webgl" : "style");
           return;
         }
-        map.touchZoomRotate.disableRotation();
-        const disposeFailure = watchGlFailure(map, {
-          isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
-          onFail: failOnce,
-          onVectorError: vectorError,
-        });
-        const onClick = (event: MapMouseEvent) => {
-          if (markerRoot(event.originalEvent.target) === null) {
-            background();
-          }
-        };
-        map.on("click", onClick);
         if (launchMapOptions().debug) {
-          (window as DebugWindow).homiMap = map;
+          (window as DebugWindow).homiMap = created.map;
         }
-        created = {
-          map,
-          detach() {
-            disposeFailure();
-            map.off("click", onClick);
-          },
-        };
         applied.current = first;
-        mapRef.current = { map, maplibre };
+        mapRef.current = { map: created.map, maplibre };
         setGeneration((value) => value + 1);
       },
       () => failOnce("chunk"),
     );
 
     return () => {
-      cancelled = true;
+      end();
       if (created === null) {
         return;
       }
