@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | TODO |
+| Status | WAITING (#248 merged; the regular Mini App deploy) |
 | Depends on | [WP-91](WP-91-catch-up-gl-failure.md), [WP-28](WP-28-map-leaflet-lasso.md), [WP-81](WP-81-owner-form.md) |
 | Size | About 350–450 changed lines with tests, S |
 | Behaviour reference | WP-91 Handoff; SCR-011 (search), SCR-018 and SCR-021 (listing spots), SCR-051 (owner picker) |
@@ -89,10 +89,10 @@ The picker hook holds one pending location and applies it through the attached i
 
 ## Acceptance checklist
 
-- [ ] Detached or retired runs create no map. A stale failure starts no replacement and sends no map diagnostic.
-- [ ] Normal initialization and WP-91 live recovery still pass for every map.
-- [ ] The picker applies the latest pending position once before confirmation becomes available.
-- [ ] Frontend checks pass.
+- [x] Detached or retired runs create no map. A stale failure starts no replacement and sends no map diagnostic.
+- [x] Normal initialization and WP-91 live recovery still pass for every map.
+- [x] The picker applies the latest pending position once before confirmation becomes available.
+- [x] Frontend checks pass.
 
 ## Handoff
 
@@ -103,6 +103,10 @@ The picker hook holds one pending location and applies it through the attached i
 - S1–S2 passed 190 targeted Vitest tests across 10 files. ESLint on the changed TypeScript files and
   `tsc --noEmit --incremental false` exited 0. The picker tests caught skipped teardown, an escaping removal error,
   a missing opaque background and a pin rendered on failure.
+- Lead gates on the final code (#248): `make ci-frontend` → exit 0 (app: 281 files, 4 697 tests);
+  `HOMI_E2E_API_PORT=8091 scripts/dev/e2e-local.sh app/e2e/map.spec.ts app/e2e/map-leaflet.spec.ts
+  app/e2e/map-lasso.spec.ts app/e2e/spot-map.spec.ts app/e2e/owner-form.spec.ts` → 83 passed. A third Codex review
+  found no defect in S1–S2. The Codex mutation counts above are reported, not re-run by the lead.
 
 ### Found by the review, not fixed here
 

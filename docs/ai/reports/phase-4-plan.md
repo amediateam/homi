@@ -189,3 +189,8 @@ intake сразу WP-91 через Codex») the new legacy release `index-Bu4n8z
 - Codex built WP-91; the lead's local e2e run found two test defects, a Codex review (Gemini was out of quota) two
   test gaps and two older races; Codex fixed F1–F4; `make ci-frontend` and 66 e2e cases passed locally (#247).
 - A Codex run that calls `pnpm` in a linked worktree breaks its `node_modules` (KI-81).
+- The developer then asked for the two older races as their own package («отдай две гонки из ревью Codex отдельным
+  пакетом»): the lead wrote decisions N1–N4 into the brief, Codex wrote the WP-92 specification and the code; three
+  Codex reviews gave fix rounds R1–R6 and S1–S2 and a clean third pass; the lead's gates (`make ci-frontend`, five map
+  e2e specs, 83 passed) ran after each round (#248). Briefs now forbid `pnpm` and name the `node_modules/.bin`
+  binaries, and no further `node_modules` breakage happened.
