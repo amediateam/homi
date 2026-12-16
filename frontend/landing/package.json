@@ -11,12 +11,19 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@homi/api-client": "workspace:*",
+    "@homi/config": "workspace:*",
+    "@homi/i18n": "workspace:*",
+    "@homi/search": "workspace:*",
+    "@homi/types": "workspace:*",
+    "@homi/ui": "workspace:*",
     "next": "16.5.1",
     "next-intl": "4.16.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@homi/testing": "workspace:*",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^26",
     "@types/react": "^19",

@@ -88,6 +88,147 @@ Out:
 | 15 | DEC-124 | The block «Хозяевам» shows legacy's figures «×11» and «40 %» as fixed texts of the catalogue, with legacy's wording (*added by the landing intake of 2026-12-03*) |
 | 16 | DEC-40, `25` §2 rule 5 | `Organization.sameAs` lists HOMI's own profiles from `brand.profiles` (`@homi/config`), empty until the product owner names them; while it is empty the structured data has no `sameAs`. Legacy's profiles (`03b` LND-033, landing releases `45883ce0211e` and `d82e3a08283c`) are never copied (*added by the landing intake of 2026-12-03*) |
 
+## Decided by the lead (2026-12-16)
+
+On 2026-12-15 a Codex read-only check compared this specification with the code it builds on (WP-20 … WP-23, WP-32,
+WP-52, WP-60, WP-62, WP-80) and with the installed Next.js. The lead spot-checked it against the sources:
+
+- the bot's visit suffix and nine-digit rule in `backend/app/Telegram/DeepLinks/StartPayloadParser.php`;
+- the inputs of `frontend/packages/i18n/scripts/import-legacy.mjs`;
+- `owner_enabled` in `ReferenceResource.php`;
+- the docs path;
+- the legacy text file `landing-i18n.js` of landing release `d82e3a08283c`:
+  - 158 keys per language;
+  - JSON after `window.LANDING_TEXTS = `;
+  - plural arrays;
+  - the entities `&nbsp;` and `&#8209;`;
+  - the tags `<br>` and `<b>`;
+  - 27 brand mentions.
+
+The decisions below bind the build and override the sections after them where the two differ. DEC-08 (rendering and
+CSP) gets its own section when it is answered.
+
+**Split and order**
+
+- **D1. Part A is two PRs.** The wave allows 1 500 … 3 000 changed lines per PR, and Codex estimates part A at
+  3 000 … 4 000.
+  - **A1** holds the libraries, the catalogue and their unit tests, and no route:
+    - the workspace packages and the brand layer;
+    - the importer and the landing catalogue, and `RichText`;
+    - the links and the visit id;
+    - the formats and the districts;
+    - the data loader and the owner switch reader;
+    - the flags and the demo marker.
+  - **A2** holds the application surface:
+    - routes, `proxy.ts`, the frame and blocks of step 9;
+    - head, robots, sitemap and manifest;
+    - the headers and the CSP;
+    - the 404 and error pages;
+    - the assets;
+    - the Playwright landing server and the e2e specs.
+
+    A2 starts after DEC-08 is answered.
+- **D2. The installed docs.** Next.js is 16.5.1, and its docs are in `node_modules/next/dist/docs/app/` without number
+  prefixes. Read the paths of "Next.js: read first" accordingly: `01-getting-started` is `getting-started`,
+  `02-guides` is `guides`, `03-api-reference/03-file-conventions` is `api-reference/file-conventions`, and so on.
+
+**Packages**
+
+- **D3. The landing's packages.** The landing depends on `@homi/api-client`, `@homi/config`, `@homi/i18n`,
+  `@homi/search`, `@homi/types` and `@homi/ui`, and on `@homi/testing` for tests. These are workspace links under
+  decision 10, added by the lead's first commit.
+  - `next-intl` stays at 4.16.2. The Mini App has 4.16.3, but aligning them is a dependency change this package does
+    not need.
+  - `posthog-js` is added in step 15 (part C), at the Mini App's exact version at that time: 1.457.5 today, not the
+    1.434.15 of WP-03.
+
+**Brand and assets**
+
+- **D4. Assets are placeholders for now** (developer, 2026-12-15: «Заглушки сейчас»).
+  - The files are neutral HOMI placeholders, as in the Mini App: a text logo, plain icons, OG images with the name.
+  - They carry the file names of "Brand", and only `lib/brand.ts` names them, so the product owner's files replace
+    them without a code change.
+  - A bot's QR file is a placeholder until the product owner supplies the real ones. The build still fails when the
+    file for `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` is missing.
+  - The assets belong to A2.
+- **D5. No profiles.** `brand.profiles` is empty, so the structured data has no `sameAs` (decision 16).
+- **D6. No public rollout yet.** The production track does not point `homi.uz` at this landing until both hold:
+  - the product owner's assets have replaced the placeholders;
+  - part C is merged.
+
+  Staging may serve it before that.
+
+**Texts**
+
+- **D7. The importer.** `packages/i18n/scripts/import-landing.mjs` follows the importer of WP-20. It reads a **copy**
+  of `landing-i18n.js` as text and parses the JSON after `window.LANDING_TEXTS = `; it never runs the file. It writes
+  `messages/landing/{ru,uz,en}.json`, `keys.json` and `leaf-and-prefix.json`. Rules:
+  1. A dotted key becomes a nested path; a key that is also the prefix of other keys moves to `<key>._`.
+  2. A plural array becomes an ICU plural on `n`:
+     - ru `[one, few, many]`, with the third form also as `other`;
+     - en `[one, other]`;
+     - uz `[other]`.
+  3. Numeric entities and `&nbsp;` become their characters (U+00A0, U+2011 …). Any other named entity stops the
+     import.
+  4. `<br>` and `<b>…</b>` become tags that `t.rich` of the installed next-intl renders. Any other tag stops the
+     import.
+  5. Characters ICU treats specially are escaped, and `{name}` placeholders stay arguments. Every changed value is
+     reported.
+  6. Otherwise values stay byte-identical; uz keeps U+02BB and U+02BC.
+
+  The lead runs it on a scratch copy of the release, and only the generated JSON is committed (DEC-32). The privacy
+  texts are imported in part C, with the privacy pages.
+- **D8. The landing catalogue stands apart.** Landing messages never merge into the Mini App's tree, because their
+  key names overlap (`own.*`).
+  - `@homi/i18n` exports `getLandingMessages(locale)`: the generated `landing` layer with a hand-written override layer
+    `messages/homi-landing/{ru,uz,en}.json` over it.
+  - The override layer rewrites every value that matches a `brand-words.json` pattern.
+  - The catalogue test scans the merged landing messages as well.
+
+**Links**
+
+- **D9. Bot links follow "Links into Telegram", with two additions:**
+  - A tag is dropped when the payload would hold nine digits in a row once `-` and `_` are removed: the bot treats
+    such a payload as unknown (`StartPayloadParser.php`).
+  - The visit suffix `--v<id>` is added only after hydration. The server HTML, and a page without JavaScript, carry
+    `s_web[_<tag>]`.
+- **D10. One guarded wrapper for showcase links.** `encodeLaunchFilter` is called only through one wrapper in
+  `lib/links/telegram.ts`.
+  - A district code first passes through `lib/landing/districts.ts`.
+  - An invalid value, or any throw, gives the plain bot link `s_web[_<tag>]`.
+
+**Data**
+
+- **D11. Districts.** `lib/landing/districts.ts` holds two things:
+  - the showcase's twelve Tashkent codes, in the legacy order;
+  - the alias map `chilanzar → chilonzor`.
+
+  Counts, pins, savings rows and links all go through it. A code that is neither canonical nor an alias stays out of
+  district filters and savings rows; a card may still show the API's district name.
+- **D12. The data loader.** `lib/landing-data.ts` works as "Data" says. It uses:
+  - a server-only typed client, `createTypedClient(createApiClient(…))`;
+  - the page's locale;
+  - a 3 s abort;
+  - a runtime shape check, where a failure counts as `null`;
+  - `API_URL`, falling back to `NEXT_PUBLIC_API_URL` as in `frontend/app/lib/session/server.ts`.
+
+  In A1 its functions are plain async functions. A2 wraps them in the cache that DEC-08 settles.
+- **D13. The owner switch reader.** The landing has its own reader of the switch, not the Mini App's reference store.
+  Any failure gives `false`. How long a cached `true` may live is set with DEC-08 in A2.
+- **D14. An invalid `?lang=` counts as absent.** There is no redirect, and the hint bar behaves as for a bare `/`.
+- **D15. No privacy or owners' links before part C.** Until part C ships those pages:
+  - no page links them;
+  - the sitemap lists only the three home pages;
+  - the owners' addresses answer the 404 page, as when the switch is off.
+
+  The 404 page's link to the privacy page comes in part C.
+
+**For the production track**
+
+- **D16. One Referrer-Policy.** The landing sends `no-referrer` ("Head, robots, headers"). The nginx templates
+  `infra/{production,staging}/nginx/*homi.conf` send `strict-origin-when-cross-origin`. Only one policy may stand: the
+  production track drops nginx's header on the landing hosts. A2's PR names this.
+
 ## Design
 
 ### Next.js: read first
