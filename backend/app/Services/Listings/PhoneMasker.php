@@ -16,8 +16,8 @@ use Closure;
  *   `8 371 …` becomes `+998 ** *** ** NN`, any other `+** *** ** NN`.
  * - Any other number written with `+` and 10 to 15 digits becomes `+** *** ** NN`.
  * - Prices, areas, floors, dates and post numbers stay: a number without a prefix needs a known code, a grouping of a
- *   phone, and it must not end in `000` (`900 000 000`, `950000000 сум` are prices). A slash and a comma are not
- *   separators (`3/9`, `54/30`, `1,200,000`).
+ *   phone, and it must not end in `000` (`900 000 000`, `950000000 сум` are prices). Slash and comma are separators
+ *   only after a literal `+998`, so `3/9`, `54/30` and `1,200,000` stay as written.
  * - A number without `+` starts after anything but a digit or `+`: a slash (`+998…/+998…`) or asterisks (Markdown
  *   bold) too. A `+` starts a number wherever it stands (`кв45+998…`, `++998…`), so a price glued to a `+`
  *   (`2+1 850 000 000 сум`) reads as another country's number and is masked.
@@ -138,9 +138,11 @@ final class PhoneMasker
     private static function patterns(array $codes): array
     {
         $bareCodes = implode('|', array_map(fn (string $code): string => preg_quote($code, '/'), [...self::AREA_CODES, ...$codes]));
+        $national = self::SEPARATOR.'\d{2}'.self::SEPARATOR.self::SUBSCRIBER;
+        $plus998National = str_replace(self::SEPARATOR, '['.self::SEPARATORS.'\/,]{0,3}', $national);
 
         return [
-            'prefixed' => '/(?:\+998|'.self::NOT_AFTER_DIGIT.'(?:998|8))'.self::SEPARATOR.'\d{2}'.self::SEPARATOR.self::SUBSCRIBER.'(?!\d)/u',
+            'prefixed' => '/(?:\+998'.$plus998National.'|'.self::NOT_AFTER_DIGIT.'(?:998|8)'.$national.')(?!\d)/u',
             'trunk' => '/'.self::NOT_AFTER_DIGIT.'8'.self::SEPARATOR.'\(?\d{3}\)?'.self::SEPARATOR.'\d{3}'.self::SEPARATOR.'\d{2}'.self::SEPARATOR.'\d{2}(?!\d)/u',
             'foreign' => '/\+(?!998)\d(?:'.self::SEPARATOR.'\d){9,14}(?!\d)/u',
             'bare' => '/'.self::NOT_AFTER_DIGIT.'\(?(?:'.$bareCodes.')\)?'.self::SEPARATOR.self::SUBSCRIBER.'(?!\d)/u',

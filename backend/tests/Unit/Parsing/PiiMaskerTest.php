@@ -56,9 +56,9 @@ it('numbers the placeholders per kind in order of appearance', function (): void
 });
 
 it('gives the same phone the same placeholder whatever its written form', function (): void {
-    $masked = piiMask('+998 00 765 43 21, 8 00 765-43-21, (00) 765 43 21 и 00 765 43 22');
+    $masked = piiMask('+998 00 765 43 21, +998/00/765/43/21, 8 00 765-43-21, (00) 765 43 21 и 00 765 43 22');
 
-    expect($masked->text)->toBe('⟦PHONE_1⟧, ⟦PHONE_1⟧, ⟦PHONE_1⟧ и ⟦PHONE_2⟧')
+    expect($masked->text)->toBe('⟦PHONE_1⟧, ⟦PHONE_1⟧, ⟦PHONE_1⟧, ⟦PHONE_1⟧ и ⟦PHONE_2⟧')
         ->and($masked->placeholders)->toBe(['⟦PHONE_1⟧', '⟦PHONE_2⟧']);
 });
 
