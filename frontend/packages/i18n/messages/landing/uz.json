@@ -1,0 +1,238 @@
+{
+  "meta": {
+    "title": "Toshkentda ijara va sotuvga kvartiralar — uy-joy qidirish xizmati | kvadro²",
+    "desc": "Toshkent, Andijon, Namangan, Qoʻqon va Fargʻonada ijara va sotuvga kvartiralar — yangi uylar va uy egalaridan eʼlonlar oʻnlab Telegram-kanallardan bitta lentada. Takrorlarsiz va reklamasiz, bepul."
+  },
+  "lang": {
+    "aria": "Til"
+  },
+  "cta": "Telegramda ochish",
+  "story": {
+    "aria": "Kanallardagi postlar Mini Appʼda bitta kartochkaga yigʻiladi"
+  },
+  "hero": {
+    "kicker": "Toshkentda ijara va sotuvga kvartiralar",
+    "h1": "Telegramdagi barcha ijara.<br></br>Bitta lentada.",
+    "lead": "Takrorlarsiz, reklamasiz va tartibsizliksiz."
+  },
+  "about": {
+    "line": "<b>kvadro²</b> — uy qidirish xizmati: Telegram kanallaridagi ijara va sotuv eʼlonlari bir joyda, uy egasidan kvartiralar alohida. Saytda, Telegram-bot @KvadroAppBot va ilovada."
+  },
+  "cap": "Yettita post — bitta kartochka",
+  "app": {
+    "h2": "Ilovadek. Telegramning oʻzida."
+  },
+  "st": {
+    "feed": {
+      "_": "Lenta",
+      "s": "Barcha eʼlonlar bir joyda, yangilari yuqorida."
+    },
+    "filters": {
+      "_": "Filtrlar",
+      "s": "Tuman, narx, xonalar, maklersiz."
+    },
+    "map": {
+      "_": "Xarita",
+      "s": "Narxlar xaritada — yaqin atrofda nima ijaraga berilayotgani koʻrinadi."
+    }
+  },
+  "cue": "Pastga aylantiring",
+  "try": {
+    "h": "Oʻzingiz sinab koʻring",
+    "text": "Bu jonli xarita: narxlar yangi eʼlonlardan. Istalganini bosing yoki xaritani suring.",
+    "short": "Narxni bosing yoki xaritani suring"
+  },
+  "phone": {
+    "aria": "Telegramdagi kvadro² Mini App: kvartiralar lentasi, filtrlar va narxli xarita"
+  },
+  "lock": {
+    "h2": "Birinchi boʻlib biling",
+    "lead": "Endi kanallarni varaqlash shart emas: mos kvartiralar paydo boʻlishi bilan oʻzi Telegramga keladi."
+  },
+  "count": {
+    "what": "{n, plural, other {ta yangi kvartira}}",
+    "week": "bir haftada",
+    "day": "bir kunda"
+  },
+  "or2": {
+    "title": "Uy egasimi yoki maklermi?",
+    "owner": "Uy egasi",
+    "agent": "Makler",
+    "lead": {
+      "owner": "Uy egasi buni eʼlonda oʻzi yozadi. Har bir kvartira ostida — nega shunday deb hisoblaganimiz.",
+      "agent": "Maklerni matndagi komissiya yoki koʻp eʼlonlarda uchraydigan raqam fosh qiladi. Ularni bir teginishda yashiring."
+    },
+    "showAgents": "Maklerlarni koʻrsatish",
+    "showOwners": "Uy egalarini koʻrsatish"
+  },
+  "rooms": {
+    "short": "{n} xonali"
+  },
+  "ev": {
+    "ownerSays": "Matnda: «egasi ijaraga beradi»",
+    "ownerTag": "Matnda: #uyegasidan",
+    "agentPhone": "Raqam yana 12 ta eʼlonda bor. <b>Matndan bilib boʻlmaydi</b>",
+    "agentFee": "Matnda: «komissiya 50%»",
+    "agentSeen": "Raqam avval makler eʼlonlarida boʻlgan"
+  },
+  "pc": {
+    "h2": "Bozordan arzonini darhol koʻrasiz",
+    "pre": "Kvartirani odatdagi narxdan 20% arzonga ijaraga olish — bu",
+    "year": "yiliga tejash",
+    "kind": {
+      "1": "1 xonali kvartira",
+      "2": "2 xonali kvartira",
+      "3": "3 xonali kvartira"
+    },
+    "what": "{district} tumanida {kind} odatda oyiga {median} turadi. Har bir kvartirani atrofdagi va tumandagi oʻxshashlari bilan solishtiramiz va sezilarli arzonlarini belgilaymiz — masalan, oyiga {cheap}.",
+    "rooms": {
+      "1": "1 xonali",
+      "2": "2 xonali",
+      "3": "3 xonali"
+    },
+    "roomsAria": "Xonalar",
+    "districtAria": "Tuman",
+    "week": "{n, plural, other {ta kvartira}}",
+    "weekRest": " odatiy narxdan 20% va undan ham arzon — Toshkentda bir haftada topildi"
+  },
+  "faq": {
+    "h2": "Savollar",
+    "q0": "Toshkentda kvartira qidirish uchun Telegram bot bormi?",
+    "a0": "Ha — @KvadroAppBot, bepul. U oʻnlab Telegram-kanallardagi eʼlonlarni takrorlarsiz bitta lentaga yigʻadi va uy egasining oʻzi ijaraga berayotganini belgilaydi. Radar kanallarni siz uchun kuzatadi va mos yangi kvartiralarni chiqishi bilan chatga yuboradi.",
+    "q1": "Bu qancha turadi?",
+    "a1": "Hech narsa — kvadro² mutlaqo bepul.",
+    "q2": "Yangi kvartiralarni qanday darhol olaman?",
+    "a2": "Filtrlarni tanlang — tuman, narx, xonalar — va «Radarni yoqish»ni bosing. Radar kanallarni siz uchun kecha-kunduz tekshiradi va mos yangi kvartiralarni darhol Telegramga yuboradi. Istalgan vaqtda oʻchirish mumkin yoki ertalab va kechqurun toʻplam qilib olish mumkin. Yoki botga nima qidirayotganingizni yozing — masalan, «Chilonzorda 600$ gacha 2 xonali» — yoki ovozli xabar bilan ayting.",
+    "q3": "Eʼlonlar qayerdan?",
+    "a3": "Uy-joy ijarasi va sotuvi boʻyicha ochiq Telegram-kanallardan. Har bir kartochkada asl postga havola bor.",
+    "q4": "Takrorlarni qanday olib tashlaysiz?",
+    "a4": "Kvartiraning rasmlari, matni va parametrlarini solishtiramiz. Bitta kvartira — uning barcha postlariga havolalar bilan bitta kartochka.",
+    "q5": "Sotuv ham bormi?",
+    "a5": "Ha. Sotuvdagi kvartira va uylar — oʻsha lentada, «Sotuv» boʻlimida: m² narxi va tumandagi odatiy narx bilan solishtirish bilan. Sotuv boʻyicha radar ham yangilarini darhol yuboradi.",
+    "q6": "Kvartira allaqachon ijaraga berilgan boʻlsa-chi?",
+    "a6": "«Allaqachon band»ni bosing — uni boshqa koʻrmaysiz. Uzoq vaqt chiqmagan eʼlonlarni oʻzimiz yashiramiz.",
+    "q7": "Biror narsa oʻrnatish kerakmi?",
+    "a7": "Yoʻq. kvadro² toʻgʻridan-toʻgʻri Telegramda ishlaydi — oʻzbek, rus va ingliz tillarida.",
+    "q8": "Maʼlumotlarimni koʻrasizmi?",
+    "a8": "Faqat ishlash uchun keraklisini: Telegram ID, til, radarlar va sevimlilar. Ism, telefon va kontaktlarni saqlamaymiz va hech kimga hech narsa bermaymiz. Oʻzingiz haqingizdagi hamma narsani bitta tugma bilan oʻchirish mumkin — botda /privacy buyrugʻi.",
+    "q9": "Narx tushsa, koʻrinadimi?",
+    "a9": "Ha. Har bir kvartiraning narx tarixi bor: qachon va qaysi kanalda joylangan va qancha soʻralgan. Radar yuborgan kvartiraning narxi tushsa — bot «Narx tushdi: eski → yangi» deb yozadi. Tuman uchun juda arzon eʼlonlarni belgilaymiz: «shubhali arzon — tekshiring, oldindan toʻlov qilmang»."
+  },
+  "final": {
+    "free": "Bepul",
+    "h2": "Kvartirani bugun toping",
+    "qr": "Telefonda oching"
+  },
+  "qr": {
+    "title": "Telefonda",
+    "alt": "QR-kod: Telegramdagi kvadro²",
+    "aside": "QR-kod: kvadro²ni telefonda ochish",
+    "close": "QR-kodni yashirish"
+  },
+  "foot": {
+    "support": "Yordam",
+    "privacy": "Maxfiylik",
+    "rent": {
+      "_": "Ijaraga kvartira",
+      "all": "Barcha shahar va tumanlar",
+      "owners": "Maklersiz",
+      "index": "Toshkent ijara indeksi"
+    },
+    "sale": {
+      "_": "Kvartira sotuvi",
+      "new": "Toshkentdagi yangi uylar",
+      "owners": "Egasidan",
+      "prices": "Toshkentda kvartira narxlari"
+    },
+    "about": {
+      "_": "Xizmat haqida",
+      "what": "kvadro² nima va qanday ishlaydi"
+    },
+    "districts": "Toshkent tumanlari",
+    "prices": "Narxlar",
+    "owners": {
+      "_": "Uy egalariga",
+      "list": "Kvartirani ijaraga berish"
+    },
+    "map": "Xarita"
+  },
+  "city": {
+    "tashkent": "Toshkent",
+    "tashkent_region": "Toshkent viloyati",
+    "andijan": "Andijon",
+    "namangan": "Namangan",
+    "kokand": "Qoʻqon",
+    "fergana": "Fargʻona"
+  },
+  "top": {
+    "tabs_aria": "Ijaraga olish yoki berish",
+    "rent": "Ijaraga olish",
+    "rent_out": "Ijaraga berish"
+  },
+  "own": {
+    "kicker": "Uy egalariga",
+    "h2": "Kvartirangizni oʻzingiz ijaraga berasizmi?",
+    "text": "Uni bizda bepul joylang. Ijarachilar botda ariza qoldiradi, raqamingizni esa faqat siz bergan odamlar koʻradi.",
+    "cta": "Kvartirani joylash",
+    "calls": "ilovada uy egalarining kvartiralariga maklerlarnikidan shuncha baravar koʻp qoʻngʻiroq qilishadi",
+    "radars": "Ijara Radarlarining <b>40%</b> «maklersiz» sozlangan"
+  },
+  "dist": {
+    "yunusobod": "Yunusobod",
+    "chilonzor": "Chilonzor",
+    "mirzo_ulugbek": "Mirzo Ulugʻbek",
+    "yakkasaroy": "Yakkasaroy",
+    "mirobod": "Mirobod",
+    "yashnobod": "Yashnobod",
+    "shayxontohur": "Shayxontohur",
+    "olmazor": "Olmazor",
+    "sergeli": "Sergeli",
+    "uchtepa": "Uchtepa",
+    "yangihayot": "Yangihayot",
+    "bektemir": "Bektemir"
+  },
+  "vit": {
+    "h2": "Hozir eʼlon qilingan kvartiralar",
+    "lead": {
+      "_": "Telegram-kanallardan yangi kvartiralar, takrorlarsiz",
+      "n": "{n} {what} {when} — Telegram-kanallardan, takrorlarsiz"
+    },
+    "seg": "Nima qidiryapsiz",
+    "rent": "Ijaraga olish",
+    "sale": "Sotib olish",
+    "pill": {
+      "_": "Qayerdan qidiramiz?",
+      "s": "Toshkent · xonalar · byudjet"
+    },
+    "search": "Kvartira qidirish",
+    "sheet": "Qidiruv",
+    "close": "Yopish",
+    "where": "Qayerda",
+    "anywhere": "Toshkent, istalgan tuman",
+    "rooms": "Xonalar",
+    "any": "Istalgan",
+    "r1": "1 xonali",
+    "r2": "2 xonali",
+    "r3": "3 xonali",
+    "r4": "4 va undan koʻp",
+    "budget": {
+      "_": "Oylik byudjet",
+      "sale": "Byudjet"
+    },
+    "anyb": "Istalgan",
+    "upto": "{price} gacha",
+    "owners": {
+      "_": "Faqat uy egalari",
+      "s": "Makler va komissiyasiz"
+    },
+    "go": "Qidirish",
+    "show": "Kvartiralarni koʻrsatish",
+    "row": {
+      "rent": "Toshkentda yangi ijara eʼlonlari",
+      "sale": "Toshkentda yangi sotuv eʼlonlari"
+    },
+    "prev": "Orqaga",
+    "next": "Keyingi",
+    "flats": "{n, plural, other {ta kvartira}}"
+  }
+}

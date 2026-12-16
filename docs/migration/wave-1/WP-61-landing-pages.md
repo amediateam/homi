@@ -811,4 +811,79 @@ Run in ru, uz and en, at 1 366 × 860 and 390 × 844, on staging and on producti
 
 ## Handoff
 
-Empty — nobody has started this package.
+### Build A1 (Codex, 2026-12-16)
+
+#### Changed files
+
+- `frontend/packages/config/src/brand.ts` — shared HOMI name, canonical site, Instagram and typed profiles.
+- `frontend/packages/config/src/index.ts` — public export for the shared brand.
+- `frontend/app/lib/brand/index.ts` — use the shared name and Instagram value in the Mini App.
+- `frontend/packages/i18n/scripts/import-landing.mjs` — validate and convert the copied landing dictionary, write the catalogue and inventories, report each changed value.
+- `frontend/packages/i18n/tests/fixtures/landing-i18n.sample.js` — synthetic import copy and rejection samples.
+- `frontend/packages/i18n/tests/import-landing.test.ts` — exercise the CLI and D7 conversions and rejection rules.
+- `frontend/packages/i18n/src/landing-messages.ts` — merge the generated locale with the landing's HOMI overrides.
+- `frontend/packages/i18n/src/index.ts` — export `getLandingMessages` and `LandingMessages`.
+- `frontend/packages/i18n/messages/homi-landing/ru.json` — Russian demo label and hint.
+- `frontend/packages/i18n/messages/homi-landing/uz.json` — Uzbek demo label and hint.
+- `frontend/packages/i18n/messages/homi-landing/en.json` — English demo label and hint.
+- `frontend/packages/i18n/tests/landing-catalogue.test.ts` — test key parity, scan every message value for legacy branding and check the Mini App owner tree.
+- `frontend/landing/lib/brand.ts` — resolve and validate the environment's public brand.
+- `frontend/landing/lib/flags.ts` — define the three development switches with off defaults.
+- `frontend/landing/lib/analytics/visit.ts` — generate and reuse a visit ID with a per-page fallback for blocked storage.
+- `frontend/landing/lib/links/telegram.ts` — build bot, QR and showcase links and validate listing links for passthrough.
+- `frontend/landing/lib/landing/format.ts` — number and USD formatting, age units against a supplied clock and the Tashkent date.
+- `frontend/landing/lib/landing/districts.ts` — Tashkent showcase order and canonical district lookup.
+- `frontend/landing/lib/landing-data.ts` — read and validate live, pins and owner-switch responses on the server.
+- `frontend/landing/components/RichText.tsx` — render catalogue emphasis and line breaks as React elements.
+- `frontend/landing/components/BotLink.tsx` — render an attributed bot link and add its visit after mount.
+- `frontend/landing/components/DemoMarker.tsx` — render the localized marker beside stub data.
+- `frontend/landing/tests/brand.test.ts` — check shared defaults, environment overrides and username validation.
+- `frontend/landing/tests/districts.test.ts` — check district order, the alias and excluded codes.
+- `frontend/landing/tests/telegram.test.ts` — test attribution, listing passthrough, QR defaults and the guarded showcase encoder.
+- `frontend/landing/tests/visit.test.ts` — test crypto, stored ID reuse, regeneration and blocked storage.
+- `frontend/landing/tests/BotLink.test.tsx` — check the server and first client href and the href after mount.
+- `frontend/landing/tests/RichText.test.tsx` — check rendered elements and text interpolation.
+- `frontend/landing/tests/DemoMarker.test.tsx` — check SSR markup, the hint and visibility by source.
+- `frontend/landing/tests/format.test.ts` — check number grouping, USD, age thresholds, Uzbek dates, the room-label hyphen and the imported ICU plurals.
+- `frontend/landing/tests/fixtures/landing-data.ts` — synthetic, contract-shaped responses with nullable floors, an alias and a point median.
+- `frontend/landing/tests/landing-data.test.ts` — mocked fetch coverage for both endpoints and the owner switch.
+- `frontend/landing/README.md` — document the A1 layout and import command.
+- `docs/migration/wave-1/WP-61-landing-pages.md` — record the A1 implementation and pending checks.
+
+#### Decisions and coverage
+
+| Decision | Implementation | Unit coverage |
+| --- | --- | --- |
+| D3 | Existing workspace links in `frontend/landing/package.json:14` and next-intl pin at `:21`. A1 uses the installed packages, including the API client at `frontend/landing/lib/landing-data.ts:3` and next-intl at `frontend/landing/components/RichText.tsx:1`. | `landing-data.test.ts:37` exercises the typed client, `telegram.test.ts:54` exercises the shared search encoder and `RichText.test.tsx:9` exercises next-intl. |
+| D5 | Empty typed profiles in `frontend/packages/config/src/brand.ts:7`. Environment resolution in `frontend/landing/lib/brand.ts:14`. | `frontend/landing/tests/brand.test.ts:16` checks profiles and defaults. |
+| D7 | `frontend/packages/i18n/scripts/import-landing.mjs:21` parses JSON only. Entity and tag handling starts at `:31`, plural conversion at `:71`, nested paths at `:86` and reporting at `:157`. `frontend/landing/components/RichText.tsx:3` maps the two rich tags. | `frontend/packages/i18n/tests/import-landing.test.ts:14` covers the importer, including plain text preservation and the CLI. `frontend/landing/tests/RichText.test.tsx:9` checks the DOM output. |
+| D8 | `frontend/packages/i18n/src/landing-messages.ts:21` merges each locale's generated and override layers. `frontend/packages/i18n/src/index.ts:9` exports the landing API. | `frontend/packages/i18n/tests/landing-catalogue.test.ts:16` checks parity, brand patterns, the demo override and Mini App isolation. `frontend/landing/tests/format.test.ts:46` checks generated messages through next-intl. |
+| D9 | `frontend/landing/lib/links/telegram.ts:12` reads attribution, checks the nine-digit rule and bounds the payload. `frontend/landing/lib/analytics/visit.ts:26` supplies the visit and `frontend/landing/components/BotLink.tsx:13` adds it after mount. | `frontend/landing/tests/telegram.test.ts:12`, `visit.test.ts:16`, `BotLink.test.tsx:13` and the missing-username cases in `brand.test.ts:39`. |
+| D10 | `frontend/landing/lib/links/telegram.ts:41` canonicalizes the district and guards the shared encoder call. | `frontend/landing/tests/telegram.test.ts:54` covers the expected payloads, the length bound, invalid input and encoder failure. |
+| D11 | `frontend/landing/lib/landing/districts.ts:2` takes the order from the landing audit's Tashkent district links and the spellings from the stub reference. `frontend/landing/lib/landing-data.ts:131` normalizes card districts and filters counts and medians. Unknown card codes become null on the district object so the name remains available. | `frontend/landing/tests/districts.test.ts:5`, `landing-data.test.ts:37`, `:58` and `:74`, and `telegram.test.ts:54`. |
+| D12 | `frontend/landing/lib/landing-data.ts:146` selects the API URL, sets the locale and aborts after three seconds. Shape checks at `:80` and `:123` gate the public reads at `:170` and `:188`. The source feeds `frontend/landing/components/DemoMarker.tsx:5`. | `frontend/landing/tests/landing-data.test.ts:36` exercises valid answers, source metadata, nullable floors, 503, shape errors and the abort. `frontend/landing/tests/DemoMarker.test.tsx:21` covers marker rendering. |
+| D13 | `frontend/landing/lib/landing-data.ts:203` reads the public reference's boolean owner switch and returns false for failed or malformed responses. | `frontend/landing/tests/landing-data.test.ts:118` covers true, false, malformed data and a failed reference request. |
+
+#### Installed rich-text behavior
+
+The local `frontend/landing/node_modules/next-intl/dist/esm/development/index.react-client.js:1` delegates to
+`use-intl`. The installed `frontend/node_modules/.pnpm/use-intl@4.15.1_@types+react@19.3.3_react@19.3.1/node_modules/use-intl/dist/esm/development/initializeConfig-Ii9ZQd7L.js:167`
+assigns `t.rich` to its base translator. Its `format-message/index.js:1` imports `intl-messageformat`, whose
+`frontend/node_modules/.pnpm/intl-messageformat@12.1.5/node_modules/intl-messageformat/index.js:120` invokes
+the React renderer for a tag node. In
+`frontend/node_modules/.pnpm/@formatjs+icu-messageformat-parser@3.5.23/node_modules/@formatjs/icu-messageformat-parser/index.js:1546`,
+`<br/>` parses as a literal string. The paired `<br></br>` parses as a tag node, so the importer emits that form.
+
+#### Lead checks
+
+- Real importer run — **not run**. The lead's scratch copy of release `d82e3a08283c` is required. Generate the
+  landing JSON before running the full suite or build. The generated modules are static imports of `@homi/i18n`.
+- Brand-word check — **not run**. Expect matches after the real import until the lead adds the three sets of HOMI
+  value overrides. Verify the generated `count.what` and `rooms.short` assertions against the real release.
+- `pnpm --filter @homi/i18n test`, `pnpm --filter landing test`, lint, typecheck and `make ci-frontend` —
+  **not run** under the delegated execution rules. The importer and API paths were traced by reading their sources,
+  installed packages and contract fixtures.
+- `rg -n 'dangerouslySetInnerHTML|\.innerHTML' frontend/landing/{app,components,lib,tests}` — exit 1, no matches.
+- A2 needs to call `getLandingBrand()` while the landing builds so a missing or invalid username fails the build.
+  A2 also owns the cached reads, routes and page-level checks. Confirm locale-specific age key wiring when rendering
+  the age units from `formatAge`.

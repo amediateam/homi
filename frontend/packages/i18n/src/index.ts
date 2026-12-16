@@ -6,6 +6,7 @@
 export { type LabelTable, labelFor, labelTables } from "./labels";
 export { htmlLang, numberLocale } from "./locale";
 export { createIntlHandlers } from "./handlers";
+export { getLandingMessages, type LandingMessages } from "./landing-messages";
 export {
   getMessages,
   type MessageKey,

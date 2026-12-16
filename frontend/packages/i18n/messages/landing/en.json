@@ -1,0 +1,238 @@
+{
+  "meta": {
+    "title": "Apartments for rent and sale in Tashkent — home search service | kvadro²",
+    "desc": "Apartments for rent and sale in Tashkent, Andijan, Namangan, Kokand and Fergana — new builds and owner listings from dozens of Telegram channels in one feed. No duplicates or ads, free."
+  },
+  "lang": {
+    "aria": "Language"
+  },
+  "cta": "Open in Telegram",
+  "story": {
+    "aria": "Posts from channels come together into one card in the Mini App"
+  },
+  "hero": {
+    "kicker": "Apartments for rent and sale in Tashkent",
+    "h1": "All Telegram rentals.<br></br>In one feed.",
+    "lead": "No duplicates, no ads, no chaos."
+  },
+  "about": {
+    "line": "<b>kvadro²</b> is a home search service: rental and sale listings from Telegram channels in one place, with owner listings kept separate. On the website, in the Telegram bot @KvadroAppBot and in the app."
+  },
+  "cap": "Seven posts — one card",
+  "app": {
+    "h2": "Like an app. Right in Telegram."
+  },
+  "st": {
+    "feed": {
+      "_": "Feed",
+      "s": "All listings in one place, newest first."
+    },
+    "filters": {
+      "_": "Filters",
+      "s": "District, price, rooms, no agents."
+    },
+    "map": {
+      "_": "Map",
+      "s": "Prices on the map — see what’s for rent nearby."
+    }
+  },
+  "cue": "Keep scrolling",
+  "try": {
+    "h": "Try it yourself",
+    "text": "This is a live map: prices come from fresh listings. Tap any of them or drag the map.",
+    "short": "Tap a price or drag the map"
+  },
+  "phone": {
+    "aria": "kvadro² Mini App in Telegram: apartment feed, filters and a map with prices"
+  },
+  "lock": {
+    "h2": "Be the first to know",
+    "lead": "No more scrolling through channels: matching apartments come to Telegram on their own as soon as they appear."
+  },
+  "count": {
+    "what": "{n, plural, one {new apartment} other {new apartments}}",
+    "week": "in the past week",
+    "day": "in the past 24 hours"
+  },
+  "or2": {
+    "title": "Owner or agent?",
+    "owner": "Owner",
+    "agent": "Agent",
+    "lead": {
+      "owner": "Owners say so themselves in the listing. Under each apartment we show why we think so.",
+      "agent": "Agents give themselves away with a commission in the text or a phone number that appears in many listings. Hide them with one tap."
+    },
+    "showAgents": "Show agents",
+    "showOwners": "Show owners"
+  },
+  "rooms": {
+    "short": "{n}‑room"
+  },
+  "ev": {
+    "ownerSays": "In the text: “rented by the owner”",
+    "ownerTag": "In the text: #owner",
+    "agentPhone": "The number is in 12 more listings. <b>You can’t tell from the text</b>",
+    "agentFee": "In the text: “50% commission”",
+    "agentSeen": "The number has appeared in an agent’s listings before"
+  },
+  "pc": {
+    "h2": "See what’s below market at a glance",
+    "pre": "Renting 20% below the usual price means",
+    "year": "saved a year",
+    "kind": {
+      "1": "1-room apartment",
+      "2": "2-room apartment",
+      "3": "3-room apartment"
+    },
+    "what": "A {kind} in {district} usually costs {median} a month. We compare every apartment with similar ones nearby and in the district and mark the noticeably cheaper ones — say, at {cheap}.",
+    "rooms": {
+      "1": "1 room",
+      "2": "2 rooms",
+      "3": "3 rooms"
+    },
+    "roomsAria": "Rooms",
+    "districtAria": "District",
+    "week": "{n, plural, one {apartment} other {apartments}}",
+    "weekRest": " 20% or more below the typical price found in Tashkent this week"
+  },
+  "faq": {
+    "h2": "Questions",
+    "q0": "Is there a Telegram bot for apartment search in Tashkent?",
+    "a0": "Yes — @KvadroAppBot, free. It collects listings from dozens of Telegram channels into one feed without duplicates and marks where the owner rents out directly. Radar checks the channels for you around the clock and sends new matching apartments straight to the chat.",
+    "q1": "How much does it cost?",
+    "a1": "Nothing — kvadro² is completely free.",
+    "q2": "How do I get new apartments right away?",
+    "a2": "Pick filters — district, price, rooms — and tap “Turn on radar”. Radar checks the channels for you around the clock and sends new matching apartments to Telegram right away. You can turn it off at any time or get a digest in the morning and evening instead. Or just tell the bot what you’re looking for — say, “2-room in Chilonzor up to $600” — in text or by voice.",
+    "q3": "Where do the listings come from?",
+    "a3": "From public Telegram channels with homes for rent and for sale. Every card links to the original post.",
+    "q4": "How do you remove duplicates?",
+    "a4": "We compare photos, text and apartment details. One apartment — one card with links to all its posts.",
+    "q5": "Is there anything for sale?",
+    "a5": "Yes. Apartments and houses for sale are in the same feed, on the “Buy” tab, with the price per m² and a comparison with the usual price in the district. A radar for sales also sends new ones right away.",
+    "q6": "What if the apartment is already rented?",
+    "a6": "Tap “Already rented” and you won’t see it again. Listings that haven’t shown up for a while are hidden automatically.",
+    "q7": "Do I need to install anything?",
+    "a7": "No. kvadro² works right inside Telegram — in English, Russian and Uzbek.",
+    "q8": "Can you see my data?",
+    "a8": "Only what’s needed to work: your Telegram ID, language, radars and favorites. We don’t store your name, phone or contacts and don’t share anything with anyone. You can delete everything about you with one button — the /privacy command in the bot.",
+    "q9": "Can I see when the price drops?",
+    "a9": "Yes. Every apartment has a price history: when and in which channel it was posted and what was asked. If the price drops on an apartment Radar has already sent you, the bot tells you “Price dropped: old → new”. Listings that are too cheap for the district get a mark: “suspiciously cheap — check before paying anything”."
+  },
+  "final": {
+    "free": "Free",
+    "h2": "Find an apartment today",
+    "qr": "Open on your phone"
+  },
+  "qr": {
+    "title": "On your phone",
+    "alt": "QR code: kvadro² in Telegram",
+    "aside": "QR code: open kvadro² on your phone",
+    "close": "Hide QR code"
+  },
+  "foot": {
+    "support": "Support",
+    "privacy": "Privacy",
+    "rent": {
+      "_": "Apartments for rent",
+      "all": "All cities and districts",
+      "owners": "By owner",
+      "index": "Tashkent rent index"
+    },
+    "sale": {
+      "_": "Apartments for sale",
+      "new": "New builds in Tashkent",
+      "owners": "By owner",
+      "prices": "Apartment prices in Tashkent"
+    },
+    "about": {
+      "_": "About",
+      "what": "What kvadro² is and how it works"
+    },
+    "districts": "Tashkent districts",
+    "prices": "Prices",
+    "owners": {
+      "_": "For owners",
+      "list": "List your apartment"
+    },
+    "map": "Map"
+  },
+  "city": {
+    "tashkent": "Tashkent",
+    "tashkent_region": "Tashkent Region",
+    "andijan": "Andijan",
+    "namangan": "Namangan",
+    "kokand": "Kokand",
+    "fergana": "Fergana"
+  },
+  "top": {
+    "tabs_aria": "Rent or rent out",
+    "rent": "Rent",
+    "rent_out": "Rent out"
+  },
+  "own": {
+    "kicker": "For owners",
+    "h2": "Renting out your apartment yourself?",
+    "text": "List it with us for free. Tenants reply in the bot, and only the people you give your number to will see it.",
+    "cta": "List your apartment",
+    "calls": "times more calls in the app for owners’ apartments than for agents’",
+    "radars": "<b>40%</b> of rental Radars are set to «no agents»"
+  },
+  "dist": {
+    "yunusobod": "Yunusabad",
+    "chilonzor": "Chilanzar",
+    "mirzo_ulugbek": "Mirzo Ulugbek",
+    "yakkasaroy": "Yakkasaray",
+    "mirobod": "Mirabad",
+    "yashnobod": "Yashnabad",
+    "shayxontohur": "Shaykhantakhur",
+    "olmazor": "Almazar",
+    "sergeli": "Sergeli",
+    "uchtepa": "Uchtepa",
+    "yangihayot": "Yangihayot",
+    "bektemir": "Bektemir"
+  },
+  "vit": {
+    "h2": "Apartments right now",
+    "lead": {
+      "_": "Fresh apartments from Telegram channels, no duplicates",
+      "n": "{n} {what} {when} — from Telegram channels, no duplicates"
+    },
+    "seg": "What are you looking for",
+    "rent": "Rent",
+    "sale": "Buy",
+    "pill": {
+      "_": "Where to look?",
+      "s": "Tashkent · rooms · budget"
+    },
+    "search": "Apartment search",
+    "sheet": "Search",
+    "close": "Close",
+    "where": "Where",
+    "anywhere": "Tashkent, any district",
+    "rooms": "Rooms",
+    "any": "Any",
+    "r1": "1 room",
+    "r2": "2 rooms",
+    "r3": "3 rooms",
+    "r4": "4 or more",
+    "budget": {
+      "_": "Budget per month",
+      "sale": "Budget"
+    },
+    "anyb": "Any",
+    "upto": "up to {price}",
+    "owners": {
+      "_": "Owners only",
+      "s": "No agents, no commission"
+    },
+    "go": "Search",
+    "show": "Show apartments",
+    "row": {
+      "rent": "New rentals in Tashkent",
+      "sale": "New sales in Tashkent"
+    },
+    "prev": "Previous",
+    "next": "Next",
+    "flats": "{n, plural, one {apartment} other {apartments}}"
+  }
+}
