@@ -244,6 +244,23 @@ CSP) is D17.
     - JSON-LD escapes `<`.
     - A unit test pins the cache profile.
 
+**Part A2 (lead, 2026-12-16)**
+
+- **D18. The QR file outside staging and production.** A `NEXT_PUBLIC_APP_ENV` of `staging` or `production` needs
+  `img/qr-<bot username>.svg`, and the build fails without it. Any other environment (local, CI) falls back to
+  `img/qr-placeholder.svg`. This keeps machine-specific bot names out of the repository (ADR-0022), and keeps local
+  builds working.
+- **D19. The CI bot.** The landing builds and runs in CI with `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME=homi_ci_bot`, set in
+  `.github/workflows/frontend.yml` (the build), in `frontend-e2e.yml`, and in the landing web server of
+  `frontend/playwright.config.ts`. Playwright's landing projects run against `http://127.0.0.1:3000`.
+- **D20. Privacy addresses come with part C.** `/privacy`, `/privacy/`, `/privacy.html` and their locale forms answer
+  the 404 page in A2. Their redirects and the page arrive with part C (D15).
+- **D21. Placeholder images.**
+  - The build writes SVG and code only.
+  - The lead renders the bitmap placeholders (`logo-512.png`, the favicons, `apple-touch-icon.png`, `icon-192.png`,
+    `icon-512.png`, `og-{ru,uz,en}.jpg`) from text with ImageMagick and commits them under the names of "Brand" (D4).
+  - The lead also adds the env keys of the field table to `frontend/landing/.env.example`.
+
 **For the production track**
 
 - **D16. One Referrer-Policy.** The landing sends `no-referrer` ("Head, robots, headers"). The nginx templates
