@@ -229,6 +229,63 @@ CSP) gets its own section when it is answered.
   `infra/{production,staging}/nginx/*homi.conf` send `strict-origin-when-cross-origin`. Only one policy may stand: the
   production track drops nginx's header on the landing hosts. A2's PR names this.
 
+## Fix round A1 (2026-12-16)
+
+A Codex review of the A1 diff (`af8f5fc4`, `6832552d`) found no High finding: six Medium, five Low, five mutations the
+tests would miss, and one Mini App note. The lead decided them below. They bind the round and override the
+sections after them where the two differ.
+
+**Links**
+
+- **F1. Listing links are built, not passed through.** A card's link is
+  `https://t.me/<configured bot>?startapp=l_<number>-web`, built from the pin's or the latest row's `number` (a
+  positive safe integer) and the bot of `lib/brand.ts`. The data's `link` is not used. A number that is not a positive
+  safe integer gives no link, and the card falls back to the bot link (spec "Behaviour to reproduce": a pin without
+  `link`).
+- **F2. A tag cannot carry a bot suffix.** After the rule of BR-LND-001, runs of `-` collapse to one `-`, so no tag can
+  hold `--`. The bot reserves `--v<visit>` and `--l<number>` (`StartPayloadParser.php`), so `?s=campaign--l123` must not
+  ask for a listing, and `?s=x--vabcdefghij` must not forge a visit. This departs from legacy on purpose.
+
+**Data**
+
+- **F3. No redirects.** The landing's API reads pass `redirect: "error"`, so a redirect counts as a failure (`null`, and
+  the owner switch `false`).
+- **F4. Field values are checked, not only types.**
+  - A pin's `x` and `y` lie in 0 … 100.
+  - Timestamps (`now`, `generated_at`, `seen_at`) carry an explicit offset (`Z` or `±hh:mm`).
+  - A `photo_url` that is not an absolute `https:` URL becomes `null`, so the card hides the image. The host allow-list
+    for images is the CSP's `img-src` (A2).
+- **F5. The owner switch needs a whole reference answer.** `true` counts only when the response is a success with a
+  valid `meta.source`, `data` is an object, and `owner_enabled` is exactly `true`.
+- **F6. One row per canonical district.** When an alias and its canonical code both appear:
+  - showcase counts are summed;
+  - for the same district and room count, the median with the larger `n` is kept.
+- **Declined: a byte cap on the API body.** The landing reads only HOMI's own API. That API bounds what it takes from
+  legacy (WP-60: 2 MiB), and the 3 s abort covers a stalled body. A cap belongs in `@homi/api-client` for every app if
+  it is ever needed.
+
+**Texts**
+
+- **F7. An entity cannot make ICU syntax.** The importer stops on an entity that decodes to `{`, `}`, `<` or `>`.
+- **F8. English place names follow the reference** (fix of LB-LND-011). Every English value that names a Tashkent
+  district with a spelling other than the reference's English name gets an override in `messages/homi-landing/en.json`.
+  Examples are `Shaykhantakhur` → `Shaykhantahur`, and `Chilonzor` → `Chilanzar` in the FAQ. Take the names from
+  `backend/resources/fixtures/v1/reference/default.en.json`. A test pins each override against the reference names.
+- **Declined: a link renderer in `RichText`.** No landing message has a link today (D7's whitelist is `b` and `br`).
+  Part C adds one, with a destination from trusted configuration, when a message needs it.
+- **Declined: symlinked output files of the importer.** Only the lead runs it, into the repository.
+
+**Tests the review showed could not fail**
+
+- **F9.** Two fresh visit ids differ (with a real `crypto`). The English plural test checks the English words
+  themselves. The Mini App's `own` tree is exactly the Mini App's: the landing keys never leak into it. `getPins` and
+  `getOwnerEnabled` time out like `getLive`. A valid `legacy` answer keeps `source: "legacy"`.
+
+**For the production track**
+
+- **F10.** `NEXT_PUBLIC_SUPPORT_USERNAME` of the landing must equal the backend's support username: the Mini App takes
+  support from `GET /reference`. A2's PR names this next to D16.
+
 ## Design
 
 ### Next.js: read first
