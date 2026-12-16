@@ -154,6 +154,24 @@ importers:
 
   landing:
     dependencies:
+      '@homi/api-client':
+        specifier: workspace:*
+        version: link:../packages/api-client
+      '@homi/config':
+        specifier: workspace:*
+        version: link:../packages/config
+      '@homi/i18n':
+        specifier: workspace:*
+        version: link:../packages/i18n
+      '@homi/search':
+        specifier: workspace:*
+        version: link:../packages/search
+      '@homi/types':
+        specifier: workspace:*
+        version: link:../packages/types
+      '@homi/ui':
+        specifier: workspace:*
+        version: link:../packages/ui
       next:
         specifier: 16.5.1
         version: 16.5.1(@babel/core@7.29.13(supports-color@10.2.2))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -167,6 +185,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@homi/testing':
+        specifier: workspace:*
+        version: link:../packages/testing
       '@tailwindcss/turbopack':
         specifier: ^4
         version: 4.3.5

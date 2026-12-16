@@ -2,7 +2,7 @@
 
 | Field | Value |
 | ----- | ----- |
-| Status | TODO |
+| Status | DONE — run in WP-61 on 2026-12-15/16; result and decision in ADR-0023 |
 | Owner | Frontend (track: development); security review |
 | Complexity | S |
 | Milestone | FE-0 (M9, decision input for S2) |

@@ -3,6 +3,8 @@
  * Environment-specific values come from NEXT_PUBLIC_* variables in each app, never from here.
  */
 
+export { brand, type BrandProfile } from "./brand";
+
 export const locales = ["ru", "uz", "en"] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = "ru";

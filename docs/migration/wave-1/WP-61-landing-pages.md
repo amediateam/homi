@@ -79,7 +79,7 @@ Out:
 | 6 | DEC-47, `25` §3.9 | HOMI's own PostHog project per environment; an absent key means no analytics code is loaded |
 | 7 | `25` §4.4, RK-27 | When an answer has `meta.source = stub`, the block that shows it carries the "demo data" marker of WP-20 |
 | 8 | `25` §4.1 | The API answers `503 source_unavailable` → the page renders without that block's numbers; it never fails |
-| 9 | DEC-08 (open: CSP for the landing) | Baseline of its recommendation: a policy without nonces, set in `next.config.ts`. The developer and the security review confirm it, or the hash-based option, in part A |
+| 9 | DEC-08 (answered 2026-12-16, ADR-0023) | A policy without nonces, set in `next.config.ts`, with `'unsafe-inline'` scripts as a recorded residual risk; documents prerendered and cached; the hash-based option is not viable (D17) |
 | 10 | DEC-49 | No new package beyond the approved batch. `next-intl` is in `frontend/landing/package.json` since WP-03; `posthog-js` (installed by WP-03 for `app` only) is added to it at the same exact version, with the `@homi/*` workspace packages the landing imports — a `package.json` and lockfile change the PR names for the first developer; a QR generator is **not** added (static files, see "Brand") |
 | 11 | DEC-46, `25` §9 | Functional parity; the checklist is run in ru, uz and en at 1 366 × 860 and 390 × 844 |
 | 12 | DEC-95, DEV-067 | The whole showcase; its links lead into HOMI's Mini App (cards `l_<number>-web`, search and districts `f_…` of WP-62), not to SEO pages |
@@ -87,6 +87,225 @@ Out:
 | 14 | DEC-121 (supersedes DEC-97), DEV-070 | The owners' page (from a copy of legacy's production page the developer brings, else HOMI's own) and the call to owners of legacy landing release `1f7feec3b575` — the header switch, the block «Хозяевам», the footer column «Хозяевам» — all of them only while `owner_enabled` of `GET /reference` is true (DEC-81) (*added by the landing intake of 2026-12-03*) |
 | 15 | DEC-124 | The block «Хозяевам» shows legacy's figures «×11» and «40 %» as fixed texts of the catalogue, with legacy's wording (*added by the landing intake of 2026-12-03*) |
 | 16 | DEC-40, `25` §2 rule 5 | `Organization.sameAs` lists HOMI's own profiles from `brand.profiles` (`@homi/config`), empty until the product owner names them; while it is empty the structured data has no `sameAs`. Legacy's profiles (`03b` LND-033, landing releases `45883ce0211e` and `d82e3a08283c`) are never copied (*added by the landing intake of 2026-12-03*) |
+
+## Decided by the lead (2026-12-16)
+
+On 2026-12-15 a Codex read-only check compared this specification with the code it builds on (WP-20 … WP-23, WP-32,
+WP-52, WP-60, WP-62, WP-80) and with the installed Next.js. The lead spot-checked it against the sources:
+
+- the bot's visit suffix and nine-digit rule in `backend/app/Telegram/DeepLinks/StartPayloadParser.php`;
+- the inputs of `frontend/packages/i18n/scripts/import-legacy.mjs`;
+- `owner_enabled` in `ReferenceResource.php`;
+- the docs path;
+- the legacy text file `landing-i18n.js` of landing release `d82e3a08283c`:
+  - 158 keys per language;
+  - JSON after `window.LANDING_TEXTS = `;
+  - plural arrays;
+  - the entities `&nbsp;` and `&#8209;`;
+  - the tags `<br>` and `<b>`;
+  - 27 brand mentions.
+
+The decisions below bind the build and override the sections after them where the two differ. DEC-08 (rendering and
+CSP) is D17.
+
+**Split and order**
+
+- **D1. Part A is two PRs.** The wave allows 1 500 … 3 000 changed lines per PR, and Codex estimates part A at
+  3 000 … 4 000.
+  - **A1** holds the libraries, the catalogue and their unit tests, and no route:
+    - the workspace packages and the brand layer;
+    - the importer and the landing catalogue, and `RichText`;
+    - the links and the visit id;
+    - the formats and the districts;
+    - the data loader and the owner switch reader;
+    - the flags and the demo marker.
+  - **A2** holds the application surface:
+    - routes, `proxy.ts`, the frame and blocks of step 9;
+    - head, robots, sitemap and manifest;
+    - the headers and the CSP;
+    - the 404 and error pages;
+    - the assets;
+    - the Playwright landing server and the e2e specs.
+
+    A2 starts after DEC-08 is answered.
+- **D2. The installed docs.** Next.js is 16.5.1, and its docs are in `node_modules/next/dist/docs/app/` without number
+  prefixes. Read the paths of "Next.js: read first" accordingly: `01-getting-started` is `getting-started`,
+  `02-guides` is `guides`, `03-api-reference/03-file-conventions` is `api-reference/file-conventions`, and so on.
+
+**Packages**
+
+- **D3. The landing's packages.** The landing depends on `@homi/api-client`, `@homi/config`, `@homi/i18n`,
+  `@homi/search`, `@homi/types` and `@homi/ui`, and on `@homi/testing` for tests. These are workspace links under
+  decision 10, added by the lead's first commit.
+  - `next-intl` stays at 4.16.2. The Mini App has 4.16.3, but aligning them is a dependency change this package does
+    not need.
+  - `posthog-js` is added in step 15 (part C), at the Mini App's exact version at that time: 1.457.5 today, not the
+    1.434.15 of WP-03.
+
+**Brand and assets**
+
+- **D4. Assets are placeholders for now** (developer, 2026-12-15: «Заглушки сейчас»).
+  - The files are neutral HOMI placeholders, as in the Mini App: a text logo, plain icons, OG images with the name.
+  - They carry the file names of "Brand", and only `lib/brand.ts` names them, so the product owner's files replace
+    them without a code change.
+  - A bot's QR file is a placeholder until the product owner supplies the real ones. The build still fails when the
+    file for `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` is missing.
+  - The assets belong to A2.
+- **D5. No profiles.** `brand.profiles` is empty, so the structured data has no `sameAs` (decision 16).
+- **D6. No public rollout yet.** The production track does not point `homi.uz` at this landing until both hold:
+  - the product owner's assets have replaced the placeholders;
+  - part C is merged.
+
+  Staging may serve it before that.
+
+**Texts**
+
+- **D7. The importer.** `packages/i18n/scripts/import-landing.mjs` follows the importer of WP-20. It reads a **copy**
+  of `landing-i18n.js` as text and parses the JSON after `window.LANDING_TEXTS = `; it never runs the file. It writes
+  `messages/landing/{ru,uz,en}.json`, `keys.json` and `leaf-and-prefix.json`. Rules:
+  1. A dotted key becomes a nested path; a key that is also the prefix of other keys moves to `<key>._`.
+  2. A plural array becomes an ICU plural on `n`:
+     - ru `[one, few, many]`, with the third form also as `other`;
+     - en `[one, other]`;
+     - uz `[other]`.
+  3. Numeric entities and `&nbsp;` become their characters (U+00A0, U+2011 …). Any other named entity stops the
+     import.
+  4. `<br>` and `<b>…</b>` become tags that `t.rich` of the installed next-intl renders. Any other tag stops the
+     import.
+  5. Characters ICU treats specially are escaped, and `{name}` placeholders stay arguments. Every changed value is
+     reported.
+  6. Otherwise values stay byte-identical; uz keeps U+02BB and U+02BC.
+
+  The lead runs it on a scratch copy of the release, and only the generated JSON is committed (DEC-32). The privacy
+  texts are imported in part C, with the privacy pages.
+- **D8. The landing catalogue stands apart.** Landing messages never merge into the Mini App's tree, because their
+  key names overlap (`own.*`).
+  - `@homi/i18n` exports `getLandingMessages(locale)`: the generated `landing` layer with a hand-written override layer
+    `messages/homi-landing/{ru,uz,en}.json` over it.
+  - The override layer rewrites every value that matches a `brand-words.json` pattern.
+  - The catalogue test scans the merged landing messages as well.
+
+**Links**
+
+- **D9. Bot links follow "Links into Telegram", with two additions:**
+  - A tag is dropped when the payload would hold nine digits in a row once `-` and `_` are removed: the bot treats
+    such a payload as unknown (`StartPayloadParser.php`).
+  - The visit suffix `--v<id>` is added only after hydration. The server HTML, and a page without JavaScript, carry
+    `s_web[_<tag>]`.
+- **D10. One guarded wrapper for showcase links.** `encodeLaunchFilter` is called only through one wrapper in
+  `lib/links/telegram.ts`.
+  - A district code first passes through `lib/landing/districts.ts`.
+  - An invalid value, or any throw, gives the plain bot link `s_web[_<tag>]`.
+
+**Data**
+
+- **D11. Districts.** `lib/landing/districts.ts` holds two things:
+  - the showcase's twelve Tashkent codes, in the legacy order;
+  - the alias map `chilanzar → chilonzor`.
+
+  Counts, pins, savings rows and links all go through it. A code that is neither canonical nor an alias stays out of
+  district filters and savings rows; a card may still show the API's district name.
+- **D12. The data loader.** `lib/landing-data.ts` works as "Data" says. It uses:
+  - a server-only typed client, `createTypedClient(createApiClient(…))`;
+  - the page's locale;
+  - a 3 s abort;
+  - a runtime shape check, where a failure counts as `null`;
+  - `API_URL`, falling back to `NEXT_PUBLIC_API_URL` as in `frontend/app/lib/session/server.ts`.
+
+  In A1 its functions are plain async functions. A2 wraps them in the cache that DEC-08 settles.
+- **D13. The owner switch reader.** The landing has its own reader of the switch, not the Mini App's reference store.
+  Any failure gives `false`. How long a cached `true` may live is set with DEC-08 in A2.
+- **D14. An invalid `?lang=` counts as absent.** There is no redirect, and the hint bar behaves as for a bare `/`.
+- **D15. No privacy or owners' links before part C.** Until part C ships those pages:
+  - no page links them;
+  - the sitemap lists only the three home pages;
+  - the owners' addresses answer the 404 page, as when the switch is off.
+
+  The 404 page's link to the privacy page comes in part C.
+
+**Rendering and CSP (DEC-08, answered by the developer on 2026-12-16)**
+
+- **D17. Option A of ADR-0023.** The facts below come from the spike, the lead's re-checks and a Codex security
+  review; the ADR holds the measured table.
+  - **The CSP.** The policy of "Head, robots, headers" applies, set in `next.config.ts`, with no nonce:
+    `script-src 'self' 'unsafe-inline'`, plus `object-src 'none'`, `base-uri 'none'`,
+    `form-action 'self' https://t.me` and `frame-ancestors 'none'`.
+  - **Caching.** Documents are prerendered and cached. The landing's data and documents share one cache profile,
+    `{ stale: 300, revalidate: 60, expire: 300 }`. Because `expire` is 300, the owner switch and the numbers reach
+    visitors within five minutes; this replaces "with the same cache" of "Data". D13's bound is settled by the same
+    profile.
+  - **The 404.** It comes from routing (`notFound()` and the catch-all) and is not decided in `proxy.ts`. Its body is
+    blank without JavaScript, which is a known gap: the specification asks for the status.
+  - **Hashes.** SRI with `script-src 'self'` blocks every inline script, because Next's inline Flight scripts change
+    with the data. KV-FE-006 and Q-SEC-013 are answered.
+  - **A2's tests.**
+    - The header test sees exactly one policy string.
+    - The `csp` e2e spec fails on any violation.
+    - JSON-LD escapes `<`.
+    - A unit test pins the cache profile.
+
+**For the production track**
+
+- **D16. One Referrer-Policy.** The landing sends `no-referrer` ("Head, robots, headers"). The nginx templates
+  `infra/{production,staging}/nginx/*homi.conf` send `strict-origin-when-cross-origin`. Only one policy may stand: the
+  production track drops nginx's header on the landing hosts. A2's PR names this.
+
+## Fix round A1 (2026-12-16)
+
+A Codex review of the A1 diff (`af8f5fc4`, `6832552d`) found no High finding: six Medium, five Low, five mutations the
+tests would miss, and one Mini App note. The lead decided them below. They bind the round and override the
+sections after them where the two differ.
+
+**Links**
+
+- **F1. Listing links are built, not passed through.** A card's link is
+  `https://t.me/<configured bot>?startapp=l_<number>-web`, built from the pin's or the latest row's `number` (a
+  positive safe integer) and the bot of `lib/brand.ts`. The data's `link` is not used. A number that is not a positive
+  safe integer gives no link, and the card falls back to the bot link (spec "Behaviour to reproduce": a pin without
+  `link`).
+- **F2. A tag cannot carry a bot suffix.** After the rule of BR-LND-001, runs of `-` collapse to one `-`, so no tag can
+  hold `--`. The bot reserves `--v<visit>` and `--l<number>` (`StartPayloadParser.php`), so `?s=campaign--l123` must not
+  ask for a listing, and `?s=x--vabcdefghij` must not forge a visit. This departs from legacy on purpose.
+
+**Data**
+
+- **F3. No redirects.** The landing's API reads pass `redirect: "error"`, so a redirect counts as a failure (`null`, and
+  the owner switch `false`).
+- **F4. Field values are checked, not only types.**
+  - A pin's `x` and `y` lie in 0 … 100.
+  - Timestamps (`now`, `generated_at`, `seen_at`) carry an explicit offset (`Z` or `±hh:mm`).
+  - A `photo_url` that is not an absolute `https:` URL becomes `null`, so the card hides the image. The host allow-list
+    for images is the CSP's `img-src` (A2).
+- **F5. The owner switch needs a whole reference answer.** `true` counts only when the response is a success with a
+  valid `meta.source`, `data` is an object, and `owner_enabled` is exactly `true`.
+- **F6. One row per canonical district.** When an alias and its canonical code both appear:
+  - showcase counts are summed;
+  - for the same district and room count, the median with the larger `n` is kept.
+- **Declined: a byte cap on the API body.** The landing reads only HOMI's own API. That API bounds what it takes from
+  legacy (WP-60: 2 MiB), and the 3 s abort covers a stalled body. A cap belongs in `@homi/api-client` for every app if
+  it is ever needed.
+
+**Texts**
+
+- **F7. An entity cannot make ICU syntax.** The importer stops on an entity that decodes to `{`, `}`, `<` or `>`.
+- **F8. English place names follow the reference** (fix of LB-LND-011). Every English value that names a Tashkent
+  district with a spelling other than the reference's English name gets an override in `messages/homi-landing/en.json`.
+  Examples are `Shaykhantakhur` → `Shaykhantahur`, and `Chilonzor` → `Chilanzar` in the FAQ. Take the names from
+  `backend/resources/fixtures/v1/reference/default.en.json`. A test pins each override against the reference names.
+- **Declined: a link renderer in `RichText`.** No landing message has a link today (D7's whitelist is `b` and `br`).
+  Part C adds one, with a destination from trusted configuration, when a message needs it.
+- **Declined: symlinked output files of the importer.** Only the lead runs it, into the repository.
+
+**Tests the review showed could not fail**
+
+- **F9.** Two fresh visit ids differ (with a real `crypto`). The English plural test checks the English words
+  themselves. The Mini App's `own` tree is exactly the Mini App's: the landing keys never leak into it. `getPins` and
+  `getOwnerEnabled` time out like `getLive`. A valid `legacy` answer keeps `source: "legacy"`.
+
+**For the production track**
+
+- **F10.** `NEXT_PUBLIC_SUPPORT_USERNAME` of the landing must equal the backend's support username: the Mini App takes
+  support from `GET /reference`. A2's PR names this next to D16.
 
 ## Design
 
@@ -328,7 +547,7 @@ a narrow `img-src`):
 
 ```text
 default-src 'self';
-script-src 'self' 'unsafe-inline';            // 'unsafe-eval' only in development; replaced by hashes if DEC-08 chooses them
+script-src 'self' 'unsafe-inline';            // 'unsafe-eval' only in development (DEC-08, ADR-0023)
 style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: https://<media host>;
 font-src 'self' data:;
@@ -670,4 +889,166 @@ Run in ru, uz and en, at 1 366 × 860 and 390 × 844, on staging and on producti
 
 ## Handoff
 
-Empty — nobody has started this package.
+### Build A1 (Codex, 2026-12-16)
+
+#### Changed files
+
+- `frontend/packages/config/src/brand.ts` — shared HOMI name, canonical site, Instagram and typed profiles.
+- `frontend/packages/config/src/index.ts` — public export for the shared brand.
+- `frontend/app/lib/brand/index.ts` — use the shared name and Instagram value in the Mini App.
+- `frontend/packages/i18n/scripts/import-landing.mjs` — validate and convert the copied landing dictionary, write the catalogue and inventories, report each changed value.
+- `frontend/packages/i18n/tests/fixtures/landing-i18n.sample.js` — synthetic import copy and rejection samples.
+- `frontend/packages/i18n/tests/import-landing.test.ts` — exercise the CLI and D7 conversions and rejection rules.
+- `frontend/packages/i18n/src/landing-messages.ts` — merge the generated locale with the landing's HOMI overrides.
+- `frontend/packages/i18n/src/index.ts` — export `getLandingMessages` and `LandingMessages`.
+- `frontend/packages/i18n/messages/homi-landing/ru.json` — Russian demo label and hint.
+- `frontend/packages/i18n/messages/homi-landing/uz.json` — Uzbek demo label and hint.
+- `frontend/packages/i18n/messages/homi-landing/en.json` — English demo label and hint.
+- `frontend/packages/i18n/tests/landing-catalogue.test.ts` — test key parity, scan every message value for legacy branding and check the Mini App owner tree.
+- `frontend/landing/lib/brand.ts` — resolve and validate the environment's public brand.
+- `frontend/landing/lib/flags.ts` — define the three development switches with off defaults.
+- `frontend/landing/lib/analytics/visit.ts` — generate and reuse a visit ID with a per-page fallback for blocked storage.
+- `frontend/landing/lib/links/telegram.ts` — build bot, QR and showcase links and validate listing links for passthrough.
+- `frontend/landing/lib/landing/format.ts` — number and USD formatting, age units against a supplied clock and the Tashkent date.
+- `frontend/landing/lib/landing/districts.ts` — Tashkent showcase order and canonical district lookup.
+- `frontend/landing/lib/landing-data.ts` — read and validate live, pins and owner-switch responses on the server.
+- `frontend/landing/components/RichText.tsx` — render catalogue emphasis and line breaks as React elements.
+- `frontend/landing/components/BotLink.tsx` — render an attributed bot link and add its visit after mount.
+- `frontend/landing/components/DemoMarker.tsx` — render the localized marker beside stub data.
+- `frontend/landing/tests/brand.test.ts` — check shared defaults, environment overrides and username validation.
+- `frontend/landing/tests/districts.test.ts` — check district order, the alias and excluded codes.
+- `frontend/landing/tests/telegram.test.ts` — test attribution, listing passthrough, QR defaults and the guarded showcase encoder.
+- `frontend/landing/tests/visit.test.ts` — test crypto, stored ID reuse, regeneration and blocked storage.
+- `frontend/landing/tests/BotLink.test.tsx` — check the server and first client href and the href after mount.
+- `frontend/landing/tests/RichText.test.tsx` — check rendered elements and text interpolation.
+- `frontend/landing/tests/DemoMarker.test.tsx` — check SSR markup, the hint and visibility by source.
+- `frontend/landing/tests/format.test.ts` — check number grouping, USD, age thresholds, Uzbek dates, the room-label hyphen and the imported ICU plurals.
+- `frontend/landing/tests/fixtures/landing-data.ts` — synthetic, contract-shaped responses with nullable floors, an alias and a point median.
+- `frontend/landing/tests/landing-data.test.ts` — mocked fetch coverage for both endpoints and the owner switch.
+- `frontend/landing/README.md` — document the A1 layout and import command.
+- `docs/migration/wave-1/WP-61-landing-pages.md` — record the A1 implementation and pending checks.
+
+#### Decisions and coverage
+
+| Decision | Implementation | Unit coverage |
+| --- | --- | --- |
+| D3 | Existing workspace links in `frontend/landing/package.json:14` and next-intl pin at `:21`. A1 uses the installed packages, including the API client at `frontend/landing/lib/landing-data.ts:3` and next-intl at `frontend/landing/components/RichText.tsx:1`. | `landing-data.test.ts:37` exercises the typed client, `telegram.test.ts:54` exercises the shared search encoder and `RichText.test.tsx:9` exercises next-intl. |
+| D5 | Empty typed profiles in `frontend/packages/config/src/brand.ts:7`. Environment resolution in `frontend/landing/lib/brand.ts:14`. | `frontend/landing/tests/brand.test.ts:16` checks profiles and defaults. |
+| D7 | `frontend/packages/i18n/scripts/import-landing.mjs:21` parses JSON only. Entity and tag handling starts at `:31`, plural conversion at `:71`, nested paths at `:86` and reporting at `:157`. `frontend/landing/components/RichText.tsx:3` maps the two rich tags. | `frontend/packages/i18n/tests/import-landing.test.ts:14` covers the importer, including plain text preservation and the CLI. `frontend/landing/tests/RichText.test.tsx:9` checks the DOM output. |
+| D8 | `frontend/packages/i18n/src/landing-messages.ts:21` merges each locale's generated and override layers. `frontend/packages/i18n/src/index.ts:9` exports the landing API. | `frontend/packages/i18n/tests/landing-catalogue.test.ts:16` checks parity, brand patterns, the demo override and Mini App isolation. `frontend/landing/tests/format.test.ts:46` checks generated messages through next-intl. |
+| D9 | `frontend/landing/lib/links/telegram.ts:12` reads attribution, checks the nine-digit rule and bounds the payload. `frontend/landing/lib/analytics/visit.ts:26` supplies the visit and `frontend/landing/components/BotLink.tsx:13` adds it after mount. | `frontend/landing/tests/telegram.test.ts:12`, `visit.test.ts:16`, `BotLink.test.tsx:13` and the missing-username cases in `brand.test.ts:39`. |
+| D10 | `frontend/landing/lib/links/telegram.ts:41` canonicalizes the district and guards the shared encoder call. | `frontend/landing/tests/telegram.test.ts:54` covers the expected payloads, the length bound, invalid input and encoder failure. |
+| D11 | `frontend/landing/lib/landing/districts.ts:2` takes the order from the landing audit's Tashkent district links and the spellings from the stub reference. `frontend/landing/lib/landing-data.ts:131` normalizes card districts and filters counts and medians. Unknown card codes become null on the district object so the name remains available. | `frontend/landing/tests/districts.test.ts:5`, `landing-data.test.ts:37`, `:58` and `:74`, and `telegram.test.ts:54`. |
+| D12 | `frontend/landing/lib/landing-data.ts:146` selects the API URL, sets the locale and aborts after three seconds. Shape checks at `:80` and `:123` gate the public reads at `:170` and `:188`. The source feeds `frontend/landing/components/DemoMarker.tsx:5`. | `frontend/landing/tests/landing-data.test.ts:36` exercises valid answers, source metadata, nullable floors, 503, shape errors and the abort. `frontend/landing/tests/DemoMarker.test.tsx:21` covers marker rendering. |
+| D13 | `frontend/landing/lib/landing-data.ts:203` reads the public reference's boolean owner switch and returns false for failed or malformed responses. | `frontend/landing/tests/landing-data.test.ts:118` covers true, false, malformed data and a failed reference request. |
+
+#### Installed rich-text behavior
+
+The local `frontend/landing/node_modules/next-intl/dist/esm/development/index.react-client.js:1` delegates to
+`use-intl`. The installed `frontend/node_modules/.pnpm/use-intl@4.15.1_@types+react@19.3.3_react@19.3.1/node_modules/use-intl/dist/esm/development/initializeConfig-Ii9ZQd7L.js:167`
+assigns `t.rich` to its base translator. Its `format-message/index.js:1` imports `intl-messageformat`, whose
+`frontend/node_modules/.pnpm/intl-messageformat@12.1.5/node_modules/intl-messageformat/index.js:120` invokes
+the React renderer for a tag node. In
+`frontend/node_modules/.pnpm/@formatjs+icu-messageformat-parser@3.5.23/node_modules/@formatjs/icu-messageformat-parser/index.js:1546`,
+`<br/>` parses as a literal string. The paired `<br></br>` parses as a tag node, so the importer emits that form.
+
+#### Lead checks
+
+- Real importer run — **not run**. The lead's scratch copy of release `d82e3a08283c` is required. Generate the
+  landing JSON before running the full suite or build. The generated modules are static imports of `@homi/i18n`.
+- Brand-word check — **not run**. Expect matches after the real import until the lead adds the three sets of HOMI
+  value overrides. Verify the generated `count.what` and `rooms.short` assertions against the real release.
+- `pnpm --filter @homi/i18n test`, `pnpm --filter landing test`, lint, typecheck and `make ci-frontend` —
+  **not run** under the delegated execution rules. The importer and API paths were traced by reading their sources,
+  installed packages and contract fixtures.
+- `rg -n 'dangerouslySetInnerHTML|\.innerHTML' frontend/landing/{app,components,lib,tests}` — exit 1, no matches.
+- A2 needs to call `getLandingBrand()` while the landing builds so a missing or invalid username fails the build.
+  A2 also owns the cached reads, routes and page-level checks. Confirm locale-specific age key wiring when rendering
+  the age units from `formatAge`.
+
+#### Round 2
+
+- `frontend/packages/i18n/messages/homi-landing/{ru,uz,en}.json` adds nine brand overrides per locale from release
+  `d82e3a08283c`, using HOMI and `@{bot}`.
+- `frontend/packages/i18n/tests/landing-catalogue.test.ts` checks override keys, ICU arguments and the same two bot
+  keys in every locale. `demo.label` and `demo.hint` are the two hand-written additions.
+- `frontend/landing/tests/brand-words.test.ts` scans landing source and asset files for legacy brand patterns.
+- `frontend/landing/components/RichText.tsx` defaults the ICU `bot` argument to an empty string.
+  `frontend/landing/tests/RichText.test.tsx` renders `about.line` from the merged catalogue with a bot username.
+  A2 passes `getLandingBrand().botUsername` as `values.bot` to `RichText` for `about.line` and as the `bot`
+  argument when translating `faq.a0`.
+- `frontend/landing/lib/landing/format.ts` emits an unpadded Uzbek day. `frontend/landing/tests/format.test.ts`
+  covers 1 January, 13 October and 10 October.
+- Lead checks from `frontend/`: `pnpm --filter @homi/i18n test`, `pnpm --filter landing test`,
+  `pnpm --filter @homi/config test` and `pnpm --filter app test`, followed by `make ci-frontend` from the root.
+  **Not run** in this round. The lead owns verification.
+
+#### Fix round
+
+- **F1** — `frontend/landing/lib/links/telegram.ts:35` builds a listing URL from the configured bot and a positive
+  safe integer. `frontend/landing/lib/landing-data.ts:139` drops the API link from the card and
+  `frontend/landing/README.md:9` documents the fallback. `frontend/landing/tests/telegram.test.ts:45` covers valid
+  and invalid numbers. `frontend/landing/tests/landing-data.test.ts:94` covers pins with missing and different-bot links.
+- **F2** — `frontend/landing/lib/links/telegram.ts:15` collapses hyphen runs before the length and digit checks and
+  trims any hyphen at the cut. `frontend/landing/tests/telegram.test.ts:13` covers the listing and visit suffix
+  examples, plus three consecutive hyphens. The tests at `:29` and `:39` cover the payload bound and operation order.
+- **F3** — `frontend/landing/lib/landing-data.ts:186` sets `redirect: "error"` through the landing's fetch wrapper.
+  `frontend/landing/tests/landing-data.test.ts:217` checks the fetch option and mocked redirect fallbacks for live,
+  pins and reference.
+- **F4** — `frontend/landing/lib/landing-data.ts:52` validates timestamp offsets, `:58` validates coordinates,
+  and `:62` filters photo URLs. `frontend/landing/tests/landing-data.test.ts:155` covers both coordinate bounds,
+  `:169` and `:178` cover offsetless timestamps, and `:183` covers HTTP, relative and other invalid photo values.
+- **F5** — `frontend/landing/lib/landing-data.ts:237` checks the reference source before accepting a boolean switch.
+  `frontend/landing/tests/landing-data.test.ts:256` covers a string switch, and `:261` covers missing and invalid source metadata.
+- **F6** — `frontend/landing/lib/landing-data.ts:158` sums counts by canonical district, and `:166` keeps the
+  largest median sample per district and room count. `frontend/landing/tests/landing-data.test.ts:111` and `:134`
+  cover alias and canonical collisions for counts and medians.
+- **F7** — `frontend/packages/i18n/scripts/import-landing.mjs:41` rejects entities that decode to ICU syntax.
+  `frontend/packages/i18n/tests/import-landing.test.ts:60` checks each of the four characters before any output is written.
+- **F8** — `frontend/packages/i18n/messages/homi-landing/en.json:14` and `:18` apply the reference spellings
+  for Chilanzar in the FAQ and Shaykhantahur in the district list.
+  `frontend/packages/i18n/tests/landing-catalogue.test.ts:82` compares the full `dist` tree with the reference
+  fixture, and `:89` verifies that each override changes only the district name.
+- **F9** — `frontend/landing/tests/visit.test.ts:37` compares two fresh IDs from real crypto.
+  `frontend/landing/tests/format.test.ts:62` pins the English plural words.
+  `frontend/packages/i18n/tests/landing-catalogue.test.ts:134` checks exact Mini App owner trees in all locales.
+  `frontend/landing/tests/landing-data.test.ts:223` covers the pins and owner switch timeouts.
+  `frontend/landing/tests/landing-data.test.ts:88` checks that a valid live answer keeps its legacy source.
+
+- **Lead checks** — From `frontend/`, run `pnpm --filter @homi/i18n test` and `pnpm --filter landing test`, then
+  `make ci-frontend` from the root. **Not run** under the delegated verification rules. Reimporting release
+  `d82e3a08283c` with the stricter entity check is also **not run**. It needs the lead's scratch copy.
+- **A2 PR note (F10)** — Record next to D16 that the landing's `NEXT_PUBLIC_SUPPORT_USERNAME` must match the
+  backend support username returned by `GET /reference` for the Mini App.
+
+### As built A1 (lead, 2026-12-16)
+
+- **Catalogue.** The lead ran `import-landing.mjs` on a scratch copy of `landing-i18n.js` of landing release
+  `d82e3a08283c`. The result has 158 keys per language, as legacy. After the fix round, a second run produced the same
+  files byte for byte. Brand words appear in nine keys per language. Each of the 27 overrides differs from the
+  generated value only by the name (`HOMI`) and the bot handle (`@{bot}`); the lead checked this by reversing the two
+  substitutions. The English layer also holds two F8 place-name overrides (`dist.shayxontohur`, `faq.a2`); the
+  reference test pins those, not the reversal check.
+- **Real stub answers.** The lead saved the local API's answers of `/landing/live`, `/landing/pins?deal=rent|sale` and
+  `/reference` and fed them through the loader in a throwaway test. Results:
+  - live: `stub` source, 5 latest rows, showcase 12 and 11 rows;
+  - rent pins: 6, all 6 photos kept, 4 medians;
+  - sale pins: 2, both photos kept;
+  - owner switch: `false` as served, and `true` with `owner_enabled` set to true.
+
+  The timestamps carry `+00:00`, and the stub photos are `https://cdn.homi.loc/…`, which is also the media base of CI
+  (`backend/.env.example`). The legacy translator already drops a pin outside 0 … 100
+  (`LandingPinsTranslator.php:30`), so F4's whole-answer rejection only meets a broken contract.
+- **For the product owner and legal, before the public rollout (D6).** The imported FAQ repeats legacy's promises.
+  For example, `faq.a8` says no name, phone or contacts are stored, while HOMI's owner cabinet asks owners for a
+  phone. The texts need a check against what HOMI stores.
+- **Gate on the final code.** `make ci-frontend` → exit 0, with `landing` 103 tests, `@homi/i18n` 163 and `app` 4644,
+  plus lint, typecheck and the build of every app.
+- **Mutations.** The lead ran 46 mutations of `telegram.ts`, `visit.ts`, `districts.ts`, `brand.ts`, `BotLink`,
+  `RichText`, `landing-data.ts` and `import-landing.mjs`, which include every rule of F1–F7. 44 were caught. Two are
+  equivalent:
+  - Dropping the district guard of `showcaseUrl` changes nothing, because `encodeLaunchFilter` throws on a `null`
+    district (`frontend/packages/search/src/launch.ts:28`), so the wrapper still falls back.
+  - Dropping `result.success === true` changes nothing, because `@homi/api-client` already throws on a failure
+    envelope (`isApiFailure`). The lead added an assertion for that case anyway.
+- **Not part of A1:** routes, pages, assets, the CSP and the e2e specs. These are A2, which waits for DEC-08.

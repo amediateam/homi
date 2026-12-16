@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Apartments for rent and sale in Tashkent — home search service | HOMI"
+  },
+  "about": {
+    "line": "<b>HOMI</b> is a home search service: rental and sale listings from Telegram channels in one place, with owner listings kept separate. On the website, in the Telegram bot @{bot} and in the app."
+  },
+  "phone": {
+    "aria": "HOMI Mini App in Telegram: apartment feed, filters and a map with prices"
+  },
+  "faq": {
+    "a0": "Yes — @{bot}, free. It collects listings from dozens of Telegram channels into one feed without duplicates and marks where the owner rents out directly. Radar checks the channels for you around the clock and sends new matching apartments straight to the chat.",
+    "a1": "Nothing — HOMI is completely free.",
+    "a2": "Pick filters — district, price, rooms — and tap “Turn on radar”. Radar checks the channels for you around the clock and sends new matching apartments to Telegram right away. You can turn it off at any time or get a digest in the morning and evening instead. Or just tell the bot what you’re looking for — say, “2-room in Chilanzar up to $600” — in text or by voice.",
+    "a7": "No. HOMI works right inside Telegram — in English, Russian and Uzbek."
+  },
+  "dist": {
+    "shayxontohur": "Shaykhantahur"
+  },
+  "qr": {
+    "alt": "QR code: HOMI in Telegram",
+    "aside": "QR code: open HOMI on your phone"
+  },
+  "foot": {
+    "about": {
+      "what": "What HOMI is and how it works"
+    }
+  },
+  "demo": {
+    "label": "Demo data",
+    "hint": "This section still runs on test data"
+  }
+}
