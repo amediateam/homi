@@ -788,9 +788,9 @@ The [WP-91 tests](WP-91-catch-up-gl-failure.md#end-to-end) reproduce them on stu
 | 5 | SCR-051 | `gl-crash-picker` | `e2e/owner-form.spec.ts` | the live picker switches to Leaflet and becomes ready to confirm |
 
 WP-91 supplies the five browser journeys, the reverse spot-to-search journey and the delayed SDK case under the
-nonce policy. The targeted Vitest run passed 157 tests. The app run passed 4,654 tests across 279 files after
-excluding the brand and Telegram adapter source scans blocked by `.env.example` permissions. Playwright, the full
-frontend CI gate and the Android device pass are pending.
+nonce policy (`e2e/map-leaflet.spec.ts`, `e2e/spot-map.spec.ts`, `e2e/owner-form.spec.ts`, `e2e/boot-failure.spec.ts`).
+Local run on the merged code (#247): 66 passed in both session modes; `make ci-frontend` exit 0. The Android device
+pass belongs to the manual pass inside Telegram.
 
 ### Statements
 

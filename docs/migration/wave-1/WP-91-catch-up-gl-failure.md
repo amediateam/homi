@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | TODO |
+| Status | WAITING (#247 merged; the deploy and the pass inside Telegram on Android) |
 | Depends on | intake `index-Bu4n8zm5` ([baseline.md](baseline.md#built-code-behind-the-pin), rows 70–73), WP-21, WP-28, WP-37, WP-81, WP-32 |
 | Size | about 450–700 changed lines with tests, S/M |
 | Behaviour reference | `03` SCR-001, SCR-002, SCR-011, SCR-018, SCR-021, SCR-051, BR-APP-132, LB-APP-019 and LB-APP-095 … LB-APP-098; `05` TMA-049; `08` API-034, RES-007, RES-008; WP-33's five r52 GL scenarios |
@@ -252,15 +252,15 @@ that it completes the fake's pending share.
 
 ## Acceptance checklist
 
-- [ ] The five r52 journeys and the reverse journey pass. The old GL renderer is removed and subsequent
+- [x] The five r52 journeys and the reverse journey pass. The old GL renderer is removed and subsequent
       maps open on Leaflet until reload, including with a forced or saved GL choice.
-- [ ] Map-local and window error cases demonstrate L1–L4. No GL instance is created from a stale pending
+- [x] Map-local and window error cases demonstrate L1–L4. No GL instance is created from a stale pending
       import. Every watcher and every late handle is disposed.
-- [ ] The worker, raster fallback, render retry, lasso and picker readiness regressions pass. The
+- [x] The worker, raster fallback, render retry, lasso and picker readiness regressions pass. The
       ordinary window report and one per-document GL report are both present.
-- [ ] Delayed SDK bootstrap passes with enforced nonce CSP. Outside stays outside with the stub alone,
+- [x] Delayed SDK bootstrap passes with enforced nonce CSP. Outside stays outside with the stub alone,
       a late SDK can launch the session, and a preinstalled fake keeps its callback.
-- [ ] `make ci-frontend` and the targeted Playwright specs are green. WP-33 has the automated evidence
+- [x] `make ci-frontend` and the targeted Playwright specs are green. WP-33 has the automated evidence
       and baseline rows 70–73 are closed when this package merges.
 - [ ] After the regular Mini App deploy, launch inside Telegram Android. Check startup, viewport/theme
       callbacks and Back with a slow SDK, and confirm the update screen does not appear because of the
@@ -277,10 +277,13 @@ that it completes the fake's pending share.
   handle now identifies Leaflet and the GL renderer is gone. The browser journeys share a canvas observer.
 - The unit freshness assertion compares both source scripts to their inline exports. The generator has no
   `--check` mode.
-- All eight targeted Vitest files passed (157 tests). The app run selected 279 files and passed 4,654 tests.
-  The brand and Telegram adapter source scans require access to `.env.example` in this checkout. ESLint
-  passed. Whole-app TypeScript reported three missing generated Next.js route globals, and the scoped
-  TypeScript check passed. The full CI gate, browser and device results are pending in WP-33.
+- Codex's sandbox checks (157 targeted tests; 4,654 app tests without two source scans) were replaced by the
+  lead's local gates on the final code: `make ci-frontend` → exit 0 (app: 281 files, 4 669 tests passed);
+  `scripts/dev/e2e-local.sh` with `app/e2e/map-leaflet.spec.ts`, `spot-map.spec.ts`, `owner-form.spec.ts` and
+  `boot-failure.spec.ts` → 66 passed in both session modes. The first local run failed four cases on two test
+  defects (a zero-size `.leaflet-map-pane` asserted visible; a toggle tap on collapsed chrome only expands it),
+  fixed in round F1–F4 with the review's exact-listener assertion and the «Готово» click-through. Open: the pass
+  inside Telegram on Android (the last checklist item).
 
 ### Found by the review, not fixed here
 
