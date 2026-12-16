@@ -1,4 +1,14 @@
 {
+  "lang": {
+    "name": "Oʻzbekcha",
+    "hint": "Oʻzbek tilida ochish"
+  },
+  "errors": {
+    "notFound": "Sahifa topilmadi",
+    "error": "Sahifani yuklab boʻlmadi",
+    "retry": "Qayta urinish",
+    "home": "Bosh sahifaga"
+  },
   "meta": {
     "title": "Toshkentda ijara va sotuvga kvartiralar — uy-joy qidirish xizmati | HOMI"
   },
@@ -18,6 +28,9 @@
     "aside": "QR-kod: HOMIni telefonda ochish"
   },
   "foot": {
+    "copyright": "© {year} {brand}",
+    "instagram": "Instagram",
+    "map": "Xarita: © OpenStreetMap",
     "about": {
       "what": "HOMI nima va qanday ishlaydi"
     }

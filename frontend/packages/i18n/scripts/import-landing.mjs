@@ -29,7 +29,8 @@ export function parseLandingModule(/** @type {string} */ source) {
  * @param {string} key
  */
 function decodeEntities(text, key) {
-  return text.replace(/&(#[^&;\s]*|[A-Za-z][A-Za-z0-9]*);/g, (entity, body) => {
+  return text.replace(/&(#[^&;\s]*|[A-Za-z][A-Za-z0-9]*);?/g, (entity, body) => {
+    if (!entity.endsWith(";")) throw new Error(`${key}: entity ${entity} is missing its semicolon`);
     if (body === "nbsp") return "\u00a0";
 
     const decimal = /^#([0-9]+)$/.exec(body);

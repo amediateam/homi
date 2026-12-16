@@ -41,6 +41,10 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 function isNullableNumber(value: unknown): value is number | null {
   return value === null || isNumber(value);
 }
@@ -50,9 +54,13 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 function isTimestamp(value: unknown): value is string {
-  return typeof value === "string"
-    && /\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-    && Number.isFinite(Date.parse(value));
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) return false;
+  const match = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return false;
+
+  // Check the local calendar day independently of the timestamp's offset.
+  const day = new Date(match[1]);
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === match[1];
 }
 
 function isPercentage(value: unknown): value is number {
@@ -80,19 +88,19 @@ function isLatest(value: unknown): value is Latest {
 }
 
 function isSheetCount(value: unknown): boolean {
-  return isRecord(value) && isNumber(value.count) && isNumber(value.per_day);
+  return isRecord(value) && isCount(value.count) && isNumber(value.per_day);
 }
 
 function isDistrictCount(value: unknown): value is DistrictCount {
-  return isRecord(value) && typeof value.district_code === "string" && isNumber(value.count);
+  return isRecord(value) && typeof value.district_code === "string" && isCount(value.count);
 }
 
 function isLive(value: unknown): value is Omit<Live, "latest"> & { latest: Latest[] } {
   return isRecord(value)
     && isTimestamp(value.now)
     && isTimestamp(value.generated_at)
-    && isNumber(value.day)
-    && isNumber(value.week)
+    && isCount(value.day)
+    && isCount(value.week)
     && Array.isArray(value.latest) && value.latest.every(isLatest)
     && isRecord(value.sheet) && isSheetCount(value.sheet.all) && isSheetCount(value.sheet.demo)
     && isRecord(value.showcase)
@@ -125,13 +133,13 @@ function isMedian(value: unknown): value is Median {
     && typeof value.district_code === "string"
     && isNumber(value.rooms)
     && isNumber(value.median_usd)
-    && isNumber(value.n);
+    && isCount(value.n);
 }
 
 function isPins(value: unknown): value is Omit<Pins, "pins"> & { pins: IncomingPin[] } {
   return isRecord(value)
     && isTimestamp(value.generated_at)
-    && isNullableNumber(value.bargains_week)
+    && (value.bargains_week === null || isCount(value.bargains_week))
     && Array.isArray(value.pins) && value.pins.every(isPin)
     && Array.isArray(value.medians) && value.medians.every(isMedian);
 }
@@ -155,10 +163,12 @@ function canonicalizeRows<T extends { district_code: string }>(rows: readonly T[
   });
 }
 
-function sumDistrictCounts(rows: readonly DistrictCount[]): WithCanonicalCode<DistrictCount>[] {
+function sumDistrictCounts(rows: readonly DistrictCount[]): WithCanonicalCode<DistrictCount>[] | null {
   const counts = new Map<TashkentDistrict, number>();
   for (const { district_code, count } of canonicalizeRows(rows)) {
-    counts.set(district_code, (counts.get(district_code) ?? 0) + count);
+    const total = (counts.get(district_code) ?? 0) + count;
+    if (!Number.isSafeInteger(total)) return null;
+    counts.set(district_code, total);
   }
   return Array.from(counts, ([district_code, count]) => ({ district_code, count }));
 }
@@ -203,15 +213,15 @@ export async function getLive(locale: Locale): Promise<LandingResult<LandingLive
   const source = response?.meta?.source;
   const data: unknown = response?.data;
   if (!isSource(source) || !isLive(data)) return null;
+  const rent = sumDistrictCounts(data.showcase.rent);
+  const sale = sumDistrictCounts(data.showcase.sale);
+  if (!rent || !sale) return null;
   return {
     source,
     data: {
       ...data,
       latest: data.latest.map(canonicalizeDistrict),
-      showcase: {
-        rent: sumDistrictCounts(data.showcase.rent),
-        sale: sumDistrictCounts(data.showcase.sale),
-      },
+      showcase: { rent, sale },
     },
   };
 }

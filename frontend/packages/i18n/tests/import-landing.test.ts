@@ -63,6 +63,17 @@ describe("landing catalogue importer", () => {
     expect(existsSync(to)).toBe(false);
   });
 
+  it.each(["&copy", "&nbsp", "&#8209", "&#x2011"])("rejects the unterminated entity %s", (entity) => {
+    expect(() => importVariant(source.replace("&nbsp;", `${entity} `)))
+      .toThrow(`ru.card.facts.room: entity ${entity} is missing its semicolon`);
+    expect(existsSync(to)).toBe(false);
+  });
+
+  it("keeps a literal ampersand surrounded by spaces", () => {
+    importVariant(source.replace("Don't change this.", "Homes & apartments"));
+    expect(read("en.json").card.note).toBe("Homes & apartments");
+  });
+
   it("escapes ICU braces, adjacent apostrophes and plural # while preserving arguments and ordinary apostrophes", () => {
     importVariant(source
       .replace("It's {name}'s marker: {1, 2}.", "It's {name}'s marker: '{1, 2}.")

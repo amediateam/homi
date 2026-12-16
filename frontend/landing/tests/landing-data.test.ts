@@ -85,8 +85,8 @@ describe("landing data", () => {
     ]);
   });
 
-  it("keeps valid legacy data and its source with an explicit numeric offset", async () => {
-    const now = "2026-12-15T14:00:00+05:00";
+  it("keeps a valid leap day, fractional seconds and an explicit numeric offset", async () => {
+    const now = "2024-02-29T01:15:00.123+05:00";
     mockFetch(answer({ ...live, now }, "legacy"));
     await expect(getLive("ru")).resolves.toMatchObject({ source: "legacy", data: { now, day: live.day } });
   });
@@ -178,6 +178,71 @@ describe("landing data", () => {
   it("rejects an offsetless pins timestamp", async () => {
     mockFetch(answer({ ...pins, generated_at: offsetless }));
     await expect(getPins("en", "rent")).resolves.toBeNull();
+  });
+
+  const impossibleDate = "2026-02-30T08:45:00Z";
+  it.each([
+    ["now", { ...live, now: impossibleDate }],
+    ["generated_at", { ...live, generated_at: impossibleDate }],
+    ["seen_at", { ...live, latest: [{ ...live.latest[0], seen_at: impossibleDate }] }],
+  ] as const)("rejects an impossible calendar date in live %s", async (_field, data) => {
+    mockFetch(answer(data));
+    await expect(getLive("en")).resolves.toBeNull();
+  });
+
+  it("rejects an impossible calendar date with a numeric offset in pins", async () => {
+    mockFetch(answer({ ...pins, generated_at: "2026-02-29T08:45:00+05:00" }));
+    await expect(getPins("en", "rent")).resolves.toBeNull();
+  });
+
+  it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1])("rejects invalid live and pins counts of %s", async (count) => {
+    const liveCases = {
+      day: { ...live, day: count },
+      week: { ...live, week: count },
+      all: { ...live, sheet: { ...live.sheet, all: { ...live.sheet.all, count } } },
+      demo: { ...live, sheet: { ...live.sheet, demo: { ...live.sheet.demo, count } } },
+      rent: { ...live, showcase: { ...live.showcase, rent: [{ district_code: "chilonzor", count }] } },
+      sale: { ...live, showcase: { ...live.showcase, sale: [{ district_code: "chilonzor", count }] } },
+    };
+    for (const [field, data] of Object.entries(liveCases)) {
+      mockFetch(answer(data));
+      await expect(getLive("en"), field).resolves.toBeNull();
+    }
+
+    const pinCases = {
+      bargains_week: { ...pins, bargains_week: count },
+      n: { ...pins, medians: [{ ...pins.medians[0], n: count }] },
+    };
+    for (const [field, data] of Object.entries(pinCases)) {
+      mockFetch(answer(data));
+      await expect(getPins("en", "rent"), field).resolves.toBeNull();
+    }
+  });
+
+  it("rejects an unsafe total when valid showcase counts are merged", async () => {
+    mockFetch(answer({
+      ...live,
+      showcase: {
+        ...live.showcase,
+        rent: [{ district_code: "chilanzar", count: Number.MAX_SAFE_INTEGER }, { district_code: "chilonzor", count: 1 }],
+      },
+    }));
+    await expect(getLive("en")).resolves.toBeNull();
+  });
+
+  it("keeps safe count boundaries, decimal prices and medians, and fractional daily averages", async () => {
+    const latest = { ...live.latest[0], price_usd: 750.25 };
+    mockFetch(answer({ ...live, day: 0, week: Number.MAX_SAFE_INTEGER, latest: [latest] }));
+    await expect(getLive("en")).resolves.toMatchObject({
+      data: { day: 0, week: Number.MAX_SAFE_INTEGER, latest: [{ price_usd: 750.25 }], sheet: { demo: { per_day: 11.5 } } },
+    });
+
+    const median = { ...pins.medians[0], median_usd: 800.5, n: 0 };
+    const pin = { ...pins.pins[0], price_usd: 750.25 };
+    mockFetch(answer({ ...pins, bargains_week: 0, pins: [pin], medians: [median] }));
+    await expect(getPins("en", "rent")).resolves.toMatchObject({
+      data: { bargains_week: 0, pins: [{ price_usd: 750.25 }], medians: [{ median_usd: 800.5, n: 0 }] },
+    });
   });
 
   it.each(["http://media.example.test/photo.webp", "/photo.webp", "https:photo.webp", 42])(
