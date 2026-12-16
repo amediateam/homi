@@ -23,3 +23,40 @@ export function getLandingBrand() {
     supportUsername: support ? requireUsername(support, "NEXT_PUBLIC_SUPPORT_USERNAME") : null,
   };
 }
+
+export const landingAssets = {
+  logo: "/logo.svg",
+  organizationLogo: "/logo-512.png",
+  favicon: "/favicon.ico",
+  icons: {
+    favicon32: { url: "/favicon-32.png", sizes: "32x32" },
+    favicon48: { url: "/favicon-48.png", sizes: "48x48" },
+    favicon96: { url: "/favicon-96.png", sizes: "96x96" },
+    app: { url: "/icon-192.png", sizes: "192x192" },
+  },
+  appleIcon: "/apple-touch-icon.png",
+  manifestIcon: "/icon-512.png",
+  og: { ru: "/og-ru.jpg", uz: "/og-uz.jpg", en: "/og-en.jpg" },
+  qr: {
+    forBot: (botUsername: string) => `/img/qr-${botUsername}.svg`,
+    placeholder: "/img/qr-placeholder.svg",
+  },
+} as const;
+
+const publicAssets = new Set<string>([
+  landingAssets.logo,
+  landingAssets.organizationLogo,
+  landingAssets.favicon,
+  ...Object.values(landingAssets.icons).map(({ url }) => url),
+  landingAssets.appleIcon,
+  landingAssets.manifestIcon,
+  ...Object.values(landingAssets.og),
+  landingAssets.qr.placeholder,
+]);
+
+export function isLandingAsset(pathname: string): boolean {
+  const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
+  return publicAssets.has(pathname) || Boolean(botUsername && pathname === landingAssets.qr.forBot(botUsername));
+}
+
+export const mapAttributionUrl = "https://www.openstreetmap.org/copyright";

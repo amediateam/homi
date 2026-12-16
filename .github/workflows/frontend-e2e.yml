@@ -127,6 +127,8 @@ jobs:
           cat "$RUNNER_TEMP/api.log"
           exit 1
 
+      # The default selection includes landing-desktop and landing-phone on port 3000; the landing's web server in
+      # `frontend/playwright.config.ts` sets its own bot (`homi_ci_bot`, WP-61 D19).
       - name: End-to-end tests
         run: pnpm test:e2e
         env:

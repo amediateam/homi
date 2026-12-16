@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
+
+import { securityHeaders } from "./lib/security-headers";
+
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const nextConfig: NextConfig = {
   experimental: {
@@ -8,6 +13,21 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  cacheLife: { landing: { stale: 300, revalidate: 60, expire: 300 } },
+  trailingSlash: true,
+  // Let the proxy canonicalize homes while both forms of a missing path can answer 404.
+  skipTrailingSlashRedirect: true,
+  skipProxyUrlNormalize: true,
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: securityHeaders({
+        development: process.env.NODE_ENV === "development",
+        mediaUrl: process.env.NEXT_PUBLIC_CDN_URL,
+        reportUri: process.env.CSP_REPORT_URI,
+      }),
+    }];
+  },
   // Served through nginx as https://homi.loc in development (ADR-0008); Next rejects
   // cross-origin dev requests (HMR, RSC payloads) unless the host is listed here.
   allowedDevOrigins: ["homi.loc"],
@@ -29,4 +49,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

@@ -1,4 +1,14 @@
 {
+  "lang": {
+    "name": "English",
+    "hint": "Open in English"
+  },
+  "errors": {
+    "notFound": "Page not found",
+    "error": "The page couldn’t load",
+    "retry": "Try again",
+    "home": "Back to home"
+  },
   "meta": {
     "title": "Apartments for rent and sale in Tashkent — home search service | HOMI"
   },
@@ -22,6 +32,9 @@
     "aside": "QR code: open HOMI on your phone"
   },
   "foot": {
+    "copyright": "© {year} {brand}",
+    "instagram": "Instagram",
+    "map": "Map: © OpenStreetMap",
     "about": {
       "what": "What HOMI is and how it works"
     }

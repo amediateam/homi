@@ -20,7 +20,7 @@ import { defineConfig } from "@playwright/test";
  *     page as its row asks (CPU × 4 and slow 4G, `app/e2e/support/perf.ts`), with no trace recording to disturb the
  *     timings; every other project leaves `@perf` out. The unthrottled rows (`@budget`, rows 3 to 6) run in
  *     `miniapp-cookie` and `miniapp-header`. `app/scripts/check-budgets.mjs` judges what a run measured, right after it.
- * - `landing-desktop`, `landing-phone`: declared, empty until WP-61 adds the specs and the `landing` web server.
+ * - `landing-desktop`, `landing-phone`: the WP-61 landing specs on port 3000, in the default and full runs.
  * - Tests tagged `@flaky` are left out of CI runs (`15` §5.5).
  * - Tests tagged `@radars-off` (WP-30, DEC-51) need an API with radars switched off (`RADAR_CREATION_ENABLED=false` in
  *   its env), unlike the default run's: they run only with `E2E_RADARS_OFF=1`, and then alone. Tests tagged
@@ -33,9 +33,11 @@ import { defineConfig } from "@playwright/test";
  *   existing e2e job, not a job of its own).
  */
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3001";
+const landingBaseURL = "http://127.0.0.1:3000";
 const ci = Boolean(process.env.CI);
 const radarsOff = process.env.E2E_RADARS_OFF === "1";
 const analytics = process.env.E2E_ANALYTICS === "1";
+const withLanding = !radarsOff && !analytics;
 /** The manual run (DEC-100): the projects of other clients. */
 const full = process.env.E2E_FULL === "1";
 /** `app/scripts/e2e-coverage.mjs` lists every test of every run, the special runs' tags included (WP-33). */
@@ -86,6 +88,9 @@ function serverEnv(): Record<string, string> {
   }
   return env;
 }
+
+const miniappEnv = serverEnv();
+const { API_URL, NODE_EXTRA_CA_CERTS } = miniappEnv;
 
 export default defineConfig({
   forbidOnly: ci,
@@ -160,24 +165,39 @@ export default defineConfig({
           },
         ]
       : []),
-    {
-      name: "landing-desktop",
-      testDir: "./landing/e2e",
-      use: { browserName: "chromium", viewport: { width: 1366, height: 860 } },
-    },
-    {
-      name: "landing-phone",
-      testDir: "./landing/e2e",
-      use: { browserName: "chromium", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-    },
-  ],
-  webServer: process.env.E2E_BASE_URL
-    ? undefined
-    : {
-        command: "pnpm --filter app build && pnpm --filter app exec next start -p 3001",
-        env: serverEnv(),
-        url: baseURL,
-        reuseExistingServer: !ci,
-        timeout: 300_000,
+    ...(withLanding ? [
+      {
+        name: "landing-desktop",
+        testDir: "./landing/e2e",
+        use: { baseURL: landingBaseURL, browserName: "chromium" as const, viewport: { width: 1366, height: 860 } },
       },
+      {
+        name: "landing-phone",
+        testDir: "./landing/e2e",
+        use: { baseURL: landingBaseURL, browserName: "chromium" as const, ...phone },
+      },
+    ] : []),
+  ],
+  webServer: [
+    ...(!process.env.E2E_BASE_URL ? [{
+      command: "pnpm --filter app build && pnpm --filter app exec next start -p 3001",
+      env: miniappEnv,
+      url: baseURL,
+      reuseExistingServer: !ci,
+      timeout: 300_000,
+    }] : []),
+    ...(withLanding ? [{
+      command: "pnpm --filter landing build && pnpm --filter landing exec next start -p 3000",
+      env: {
+        API_URL,
+        ...(NODE_EXTRA_CA_CERTS && { NODE_EXTRA_CA_CERTS }),
+        NEXT_PUBLIC_APP_ENV: ci ? "ci" : "local",
+        NEXT_PUBLIC_SITE_URL: landingBaseURL,
+        NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: "homi_ci_bot",
+      },
+      url: landingBaseURL,
+      reuseExistingServer: !ci,
+      timeout: 300_000,
+    }] : []),
+  ],
 });

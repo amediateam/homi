@@ -66,5 +66,10 @@ jobs:
         env:
           TZ: Asia/Tashkent
 
-      - name: Build
-        run: pnpm -r build
+      - name: Build workspace apps and packages
+        run: pnpm -r --filter '!landing' build
+
+      - name: Build the landing
+        run: pnpm --filter landing build
+        env:
+          NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: homi_ci_bot

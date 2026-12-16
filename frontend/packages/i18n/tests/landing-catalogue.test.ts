@@ -51,13 +51,25 @@ function icuArguments(message: string): Set<string> {
 describe("the landing overrides", () => {
   const generated = { ru: landingRu, uz: landingUz, en: landingEn };
   const overrides = { ru: overrideRu, uz: overrideUz, en: overrideEn };
-  const demoKeys = new Set(["demo.label", "demo.hint"]);
+  const homiOnlyKeys = new Map<string, string[]>([
+    ["demo.label", []],
+    ["demo.hint", []],
+    ["lang.name", []],
+    ["lang.hint", []],
+    ["errors.notFound", []],
+    ["errors.error", []],
+    ["errors.retry", []],
+    ["errors.home", []],
+    ["foot.copyright", ["year", "brand"]],
+    ["foot.instagram", []],
+    ["foot.map", []],
+  ]);
 
-  it.each(locales)("has only generated keys and the demo copy in %s", (locale) => {
+  it.each(locales)("has only generated keys and known HOMI additions in %s", (locale) => {
     const generatedKeys = new Set(flatten(generated[locale]).map(([key]) => key));
     const strayKeys = flatten(overrides[locale])
       .map(([key]) => key)
-      .filter((key) => !generatedKeys.has(key) && !demoKeys.has(key));
+      .filter((key) => !generatedKeys.has(key) && !homiOnlyKeys.has(key));
 
     expect(strayKeys).toEqual([]);
   });
@@ -66,7 +78,8 @@ describe("the landing overrides", () => {
     const base = new Map(flatten(generated[locale]));
 
     for (const [key, value] of flatten(overrides[locale])) {
-      const expected = icuArguments(base.get(key) ?? "");
+      const original = base.get(key);
+      const expected = original === undefined ? new Set(homiOnlyKeys.get(key)) : icuArguments(original);
       const actual = icuArguments(value);
       if (!expected.has("bot")) actual.delete("bot");
       expect(actual, key).toEqual(expected);

@@ -1069,3 +1069,151 @@ the React renderer for a tag node. In
   - Dropping `result.success === true` changes nothing, because `@homi/api-client` already throws on a failure
     envelope (`isApiFailure`). The lead added an assertion for that case anyway.
 - **Not part of A1:** routes, pages, assets, the CSP and the e2e specs. These are A2, which waits for DEC-08.
+
+### Build A2 (Codex, 2026-12-16)
+
+#### Changed files
+
+- `.github/workflows/frontend.yml` — set the CI bot username for the landing build step.
+- `.github/workflows/frontend-e2e.yml` — set the CI bot username for the default Playwright run, which includes both landing projects.
+- `frontend/playwright.config.ts` — bind landing viewports to port 3000 and start the landing with the stub API and CI bot while preserving the Mini App CI bot setting.
+- `frontend/landing/README.md` — describe the routes, frame, cache and local Playwright command.
+- `frontend/landing/next.config.ts` — configure next-intl, the named cache profile, URL normalization and response headers.
+- `frontend/landing/proxy.ts` — keep the locale in the address, canonicalize the legacy aliases and route dotted misses.
+- `frontend/landing/i18n/routing.ts` — declare prefix, detection, cookie and alternate-link behavior.
+- `frontend/landing/i18n/request.ts` — load the landing catalogue from the root locale parameter.
+- `frontend/landing/i18n/navigation.ts` — build localized logo destinations through next-intl.
+- `frontend/landing/app/layout.tsx` — delete the starter root layout and Geist imports.
+- `frontend/landing/app/page.tsx` — delete the starter page.
+- `frontend/landing/app/favicon.ico` — delete the starter favicon so the HOMI public icons can take its place.
+- `frontend/landing/app/globals.css` — style the responsive frame with shared radii, accent and shadows.
+- `frontend/landing/app/[locale]/layout.tsx` — enumerate locales and wire the document language, icons and viewport.
+- `frontend/landing/app/[locale]/page.tsx` — render and cache the localized home with live numbers.
+- `frontend/landing/app/[locale]/[...missing]/page.tsx` — raise the localized routing 404.
+- `frontend/landing/app/[locale]/not-found.tsx` — show the localized 404, robots directive and recovery links.
+- `frontend/landing/app/[locale]/error.tsx` — localize the error boundary and retry button.
+- `frontend/landing/app/[locale]/sdat-kvartiru/page.tsx` — reserve the Russian owner's address.
+- `frontend/landing/app/[locale]/kvartira-ijaraga-berish/page.tsx` — reserve the Uzbek owner's address.
+- `frontend/landing/app/[locale]/list-your-apartment/page.tsx` — reserve the English owner's address.
+- `frontend/landing/app/manifest.ts` — serve the Russian HOMI manifest with both app icon sizes.
+- `frontend/landing/app/robots.ts` — allow indexing on the production site URL and disallow elsewhere.
+- `frontend/landing/app/sitemap.ts` — list the three public homes.
+- `frontend/landing/lib/brand.ts` — centralize asset names and the attribution destination.
+- `frontend/landing/lib/cached-landing-data.ts` — apply the landing profile to the three A1 data readers.
+- `frontend/landing/lib/landing/langHint.ts` — resolve language precedence, the hint and preserved query and hash.
+- `frontend/landing/lib/landing/owner-route.ts` — read the owner switch before answering the A2 404.
+- `frontend/landing/lib/landing/qrAsset.ts` — choose the bot's local SVG and apply the environment-specific fallback.
+- `frontend/landing/lib/seo/metadata.ts` — build the canonical, language, social and robots metadata.
+- `frontend/landing/lib/security-headers.ts` — build one CSP string and the referrer and sniffing headers.
+- `frontend/landing/components/BotLink.tsx` — opt into reading attribution from the current address after mount.
+- `frontend/landing/components/JsonLd.tsx` — serialize the Organization and WebSite graph with escaped less-than signs.
+- `frontend/landing/components/landing/Header.tsx` — render the brand, language menu and Russian home hint.
+- `frontend/landing/components/landing/LanguageMenu.tsx` — implement keyboard navigation, ARIA states and persistent language selection.
+- `frontend/landing/components/landing/LangHint.tsx` — emit the hint links and parser-time language script.
+- `frontend/landing/components/landing/Hero.tsx` — render the localized hero text and first Telegram CTA.
+- `frontend/landing/components/landing/HeroCount.tsx` — share the day or week counter and stub marker with the final block.
+- `frontend/landing/components/landing/FinalBlock.tsx` — render the closing CTA and desktop QR panel.
+- `frontend/landing/components/landing/Footer.tsx` — render attribution, support, language choices and the wordmark.
+- `frontend/landing/components/landing/FloatingQr.tsx` — show the dismissible desktop QR when the hero has passed.
+- `frontend/landing/components/landing/Dock.tsx` — show the sticky CTA between the hero and the final CTA or QR.
+- `frontend/landing/components/landing/useLandingVisibility.ts` — observe the element and viewport boundaries for both fixed controls.
+- `frontend/landing/public/logo.svg` — add the HOMI text placeholder.
+- `frontend/landing/public/img/qr-placeholder.svg` — add the neutral QR placeholder.
+- `frontend/packages/i18n/messages/homi-landing/ru.json` — add Russian frame and error labels.
+- `frontend/packages/i18n/messages/homi-landing/uz.json` — add Uzbek frame and error labels.
+- `frontend/packages/i18n/messages/homi-landing/en.json` — add English frame and error labels.
+- `frontend/packages/i18n/tests/landing-catalogue.test.ts` — pin the new HOMI-only keys and copyright arguments.
+- `frontend/landing/tests/langHint.test.ts` — test precedence, supported browser language families and link preservation.
+- `frontend/landing/tests/landing-frame.test.tsx` — test menu and hint interaction, QR dismissal and count fallbacks.
+- `frontend/landing/tests/head.test.tsx` — test head and metadata routes, graph fields and script-tag escaping.
+- `frontend/landing/tests/security-headers.test.ts` — pin the policy, header values and cache life.
+- `frontend/landing/tests/qr-asset.test.ts` — exercise the local fallback and staging and production requirements.
+- `frontend/landing/e2e/addresses.ts` — share the address cases between the routing and CSP specs.
+- `frontend/landing/e2e/routing.spec.ts` — cover statuses, redirects, HTML brand words, live values and metadata.
+- `frontend/landing/e2e/landing-language.spec.ts` — cover the language order, parser-time hint and switching.
+- `frontend/landing/e2e/csp.spec.ts` — assert one CSP policy and zero browser violations across A2.
+- `docs/migration/wave-1/WP-61-landing-pages.md` — record implementation decisions, coverage and lead checks.
+
+#### Decisions and coverage
+
+| Decision | Implementation | Test |
+| --- | --- | --- |
+| D12 | `frontend/landing/lib/cached-landing-data.ts:9` wraps all three A1 readers and `frontend/landing/app/[locale]/page.tsx:25` caches the rendered home. | `frontend/landing/tests/landing-data.test.ts` covers the underlying readers. `frontend/landing/e2e/routing.spec.ts:14` compares both server-rendered counts to the locale's stub answer and checks the cache header. |
+| D13 | `frontend/landing/lib/cached-landing-data.ts:21` caches the reference switch. `frontend/landing/lib/landing/owner-route.ts:6` reads it for the three owner addresses. | `frontend/landing/tests/landing-data.test.ts` covers true, false and failed reads. `frontend/landing/e2e/routing.spec.ts:60` covers the 404s against the CI stub with its owner switch enabled. |
+| D14 | `frontend/landing/lib/landing/langHint.ts:5` treats an invalid choice as absent. The parser-time script at `frontend/landing/components/landing/LangHint.tsx:14` shares that rule. | `frontend/landing/tests/langHint.test.ts` and `frontend/landing/e2e/landing-language.spec.ts:16` and `:62`. |
+| D15 | `frontend/landing/app/sitemap.ts:6` lists only the homes. The frame in `frontend/landing/app/[locale]/page.tsx:33` has no privacy or owners' links and the owner stub throws the 404. | `frontend/landing/e2e/routing.spec.ts:14`, `:60` and `:91`. |
+| D16 | `frontend/landing/lib/security-headers.ts:43` sets `Referrer-Policy: no-referrer`. Production still needs the landing host's nginx header adjustment. | `frontend/landing/tests/security-headers.test.ts` and `frontend/landing/e2e/csp.spec.ts:5`. |
+| D17 | `frontend/landing/next.config.ts:16` declares the profile and `:21` installs the CSP. `frontend/landing/app/[locale]/[...missing]/page.tsx:3` throws before doing any dynamic work. `frontend/landing/components/JsonLd.tsx:33` escapes less-than signs. | `frontend/landing/tests/security-headers.test.ts:35`, `frontend/landing/tests/head.test.tsx`, `frontend/landing/e2e/routing.spec.ts:60` and `frontend/landing/e2e/csp.spec.ts`. |
+| D18 | `frontend/landing/lib/landing/qrAsset.ts:8` selects the public QR and requires a bot-specific file on staging and production. | `frontend/landing/tests/qr-asset.test.ts:10` and the SVG responses in `frontend/landing/e2e/routing.spec.ts`. |
+| D19 | `.github/workflows/frontend.yml:72`, `.github/workflows/frontend-e2e.yml:130` and `frontend/playwright.config.ts:172` wire the bot and both landing projects. | The projects run `frontend/landing/e2e/routing.spec.ts:14`, which checks the bot and QR hrefs without opening them. |
+| D20 | `frontend/landing/next.config.ts:17` gives the proxy control of trailing slashes. `frontend/landing/proxy.ts:18` redirects only the three named aliases. The catch-all handles each privacy form. | `frontend/landing/e2e/addresses.ts:3` enumerates the variants and `frontend/landing/e2e/routing.spec.ts:60` asserts direct 404s. |
+| D21 | The SVGs are at `frontend/landing/public/logo.svg:1` and `frontend/landing/public/img/qr-placeholder.svg:1`. `frontend/landing/lib/brand.ts:27` names the bitmap assets. The lead supplies them and updates the environment example. | `frontend/landing/tests/head.test.tsx` covers the head references and `frontend/landing/e2e/routing.spec.ts` checks SVGs and icon sizes. |
+
+#### Address table in A2
+
+| Address | Implementation | Test |
+| --- | --- | --- |
+| `/`, `/uz/`, `/en/` | `frontend/landing/i18n/routing.ts:4`, `frontend/landing/app/[locale]/layout.tsx:14` and `frontend/landing/app/[locale]/page.tsx:50`. | `frontend/landing/e2e/routing.spec.ts:14`. |
+| `/privacy/`, `/uz/privacy/`, `/en/privacy/` | `frontend/landing/app/[locale]/[...missing]/page.tsx:3`. | `frontend/landing/e2e/routing.spec.ts:60`. |
+| `/sdat-kvartiru/`, `/uz/kvartira-ijaraga-berish/`, `/en/list-your-apartment/` | The three address pages delegate to `frontend/landing/lib/landing/owner-route.ts:6`. | `frontend/landing/e2e/routing.spec.ts:60`. |
+| `/uz`, `/en`, `/privacy` | `frontend/landing/proxy.ts:18` issues the two 308s. The privacy paths use `frontend/landing/app/[locale]/[...missing]/page.tsx:3`. | `frontend/landing/e2e/routing.spec.ts:81` for redirects and `:60` for direct privacy 404s. |
+| `/ru/…` | `frontend/landing/proxy.ts:23` strips the prefix with a 308. | `frontend/landing/e2e/routing.spec.ts:81` includes a root, privacy and dotted example. |
+| `/index.html`, `/privacy.html` | `frontend/landing/proxy.ts:18` sends the index alias to `/`. The privacy HTML forms use `frontend/landing/app/[locale]/[...missing]/page.tsx:3`. | `frontend/landing/e2e/routing.spec.ts:81` and `:60`. |
+| Any other page path, including `/foo.bar` | `frontend/landing/proxy.ts:43` lets dotted paths reach locale routing. The catch-all invokes `frontend/landing/app/[locale]/not-found.tsx:7` through `notFound()`. | `frontend/landing/e2e/routing.spec.ts:60` checks 404, robots metadata and the localized HTML screen and links. |
+
+#### Installed references and implementation choices
+
+Paths in this list are relative to `frontend/landing/node_modules/next/dist/docs/app/`.
+
+- `guides/internationalization.md`, `api-reference/file-conventions/dynamic-routes.md`, and
+  `api-reference/functions/{generate-static-params,next-root-params}.md` describe the locale layout, its static
+  parameters and the locale parameter getter used by next-intl's request config.
+- `getting-started/proxy.md`, `api-reference/file-conventions/proxy.md`, `guides/redirecting.md` and
+  `api-reference/config/next-config-js/{redirects,trailingSlash,skipTrailingSlashRedirect,skipProxyUrlNormalize}.md`
+  describe the request order and normalization. A custom redirect rule can match an optional trailing slash.
+  The proxy checks the original address and uses a native URL to emit the slashed redirects without a loop.
+  `?lang=` can override a prefixed home. A redirect to Russian from a prefixed home keeps `lang=ru` so the root
+  script honors that explicit choice ahead of storage.
+- `api-reference/file-conventions/{not-found,error}.md` describes status behavior before streaming, automatic
+  `noindex`, the global fallback's role for unmatched routes and the error boundary's `retry()`. The locale
+  catch-all throws without reading its missing-path parameter. The matcher checks public asset names instead of
+  excluding dots, so `/foo.bar` and `/en/foo.bar` reach the same routing boundary. The blank no-JS 404 body
+  remains the accepted ADR-0023 gap.
+- `guides/preventing-flash-before-hydration.md`, `guides/scripts.md` and `api-reference/components/script.md`
+  describe parser-time scripts and the head placement of `beforeInteractive` scripts. The language boot runs
+  immediately after the hidden hint markup and before the visible header and hero. Only the fixed helper source and
+  app constants enter the script. The markup allows React to keep the pre-hydration hint attributes.
+- `guides/content-security-policy.md` and `api-reference/config/next-config-js/headers.md` describe the non-nonce
+  policy and response-wide headers. ADR-0023 permits the language script and Next's inline Flight scripts.
+- `api-reference/directives/use-cache.md`, `api-reference/functions/cacheLife.md` and
+  `api-reference/config/next-config-js/cacheComponents.md` describe cache keys, root parameters and the 300-second
+  expiration floor for inclusion in prerenders.
+- `getting-started/metadata-and-og-images.md`,
+  `api-reference/functions/{generate-metadata,generate-viewport}.md`,
+  `api-reference/file-conventions/metadata/{robots,sitemap,manifest,app-icons,opengraph-image}.md` and
+  `guides/json-ld.md` describe the metadata base, viewport and static route conventions, the asset descriptors and
+  the JSON-LD escape.
+- Under `frontend/landing/node_modules/next-intl/dist/esm/development/`, read `routing/defineRouting.js`,
+  `middleware/{middleware,resolveLocale,syncCookie}.js`, `navigation/{react-server/createNavigation,shared/createSharedNavigationFns}.js`,
+  `plugin/getNextConfig.js` and `server/react-server/getConfig.js`. These define the default-locale rewrite,
+  disabled browser and cookie negotiation, address generation, trailing-slash config forwarded by the plugin, and
+  explicit locale config without header access.
+- The A1 readers are called through cached wrappers. The A1 BotLink gains an opt-in for browser attribution.
+  Prerendered links carry `s_web` before JavaScript. Attribution from the current URL and the visit ID are added
+  after hydration so the server HTML can stay cacheable across queries.
+
+#### Lead checks
+
+- From `frontend/`, `pnpm --filter landing test`, `pnpm --filter @homi/i18n test`,
+  `pnpm --filter landing lint`, `pnpm --filter landing typecheck`, and `pnpm --filter landing build` —
+  **not run**, delegated sandbox restrictions. Supply the CI bot for the build.
+- `make ci-frontend` — **not run**, delegated sandbox restrictions.
+- `pnpm test:e2e --project=landing-desktop --project=landing-phone` — **not run**, delegated sandbox
+  restrictions on builds, browsers and the stub API. Verify the 404 shell hydrates in the right language on
+  dotted and unslashed paths, the raw responses are 404 with noindex, and both desktop and phone keep the language
+  hint and redirects under the single CSP. Check the live prerender cache header and exercise the owner addresses
+  again with the stub owner switch off.
+- Verify the lead-supplied bitmap responses and final layout in both viewports. The two SVGs are present and the
+  bitmap placeholders and environment example are assigned to the lead by D21.
+- Production track (D16 and F10) — remove the nginx referrer policy on the landing hosts and match the landing
+  support username to the backend public reference. The delegated task leaves production configuration to that track.
