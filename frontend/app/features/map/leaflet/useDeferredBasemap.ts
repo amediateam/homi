@@ -66,7 +66,7 @@ export function useDeferredBasemap({ mapRef, generation }: LeafletHandle, input:
             lite,
             locale,
             onError: () => {
-              if (live) {
+              if (live && instance.isCurrent()) {
                 vectorFailed();
               }
             },

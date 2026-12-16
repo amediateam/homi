@@ -1,9 +1,10 @@
 "use client";
 
 import type { Locale } from "@homi/config";
-import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { currentEngine, type Engine, hasGlFailed, markGlFailed } from "@/features/map/engine";
+import { createMapRun } from "@/features/map/mapRun";
 import type { Basemap } from "@/features/map/tiles";
 import type { MapFailReason, MapScheme } from "@/features/map/types";
 import { useBasemap } from "@/features/map/useBasemap";
@@ -72,8 +73,8 @@ function loadEngine(engine: Engine): Promise<SpotEngine> {
  * The listing's spot map in `containerRef` (WP-28 "Spot map"), the only owner of that container (fix of LB-APP-001,
  * «Map container is already initialized»). One effect per spot and look: it takes the session's engine
  * (`currentEngine`), imports `spotGL.ts` or `spotLeaflet.ts` — each loads its library and CSS only then — and creates
- * the map with the circle. Every run has its own cancellation flag: an import that resolves after the cleanup creates
- * nothing, and the cleanup removes the map before the next run creates one. With `cacheComponents` a hidden route's
+ * the map with the circle. Each run checks that it still owns a connected container after loading. Layout cleanup
+ * ends the run and removes its map before the next run creates one. With `cacheComponents` a hidden route's
  * effects are cleaned up and re-created when it shows again (`cacheComponents.md`, "Navigation with Activity"), so a
  * hidden listing holds no map. A GL failure — the chunk or the library rejecting, the map failing to be made or
  * failing later — calls `markGlFailed` (the rest of the session is Leaflet) and the same run continues with Leaflet;
@@ -92,29 +93,22 @@ export function useSpotMap(containerRef: RefObject<HTMLElement | null>, spot: Sp
   const radius = spot?.radius ?? null;
   const vectorFailed = useEffectEvent(() => failVector());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const found = containerRef.current;
     if (found === null || lat === null || lon === null || radius === null) {
       return undefined;
     }
     const element: HTMLElement = found;
-    let cancelled = false;
+    const { isCurrent, end } = createMapRun(containerRef, element);
     let instance: SpotInstance | null = null;
     let vectorReported = false;
-    const input: SpotInput = {
+    const input = {
       spot: { lat, lon, radius },
       basemap,
       interactive,
       scheme,
       locale,
       lite,
-      user: null,
-      onVectorError() {
-        if (!cancelled && !vectorReported) {
-          vectorReported = true;
-          vectorFailed();
-        }
-      },
     };
 
     function drop(): void {
@@ -124,6 +118,9 @@ export function useSpotMap(containerRef: RefObject<HTMLElement | null>, spot: Sp
     }
 
     function fallBack(engine: Engine, reason: MapFailReason): void {
+      if (!isCurrent()) {
+        return;
+      }
       if (engine === "gl") {
         markGlFailed(reason);
         start("leaflet");
@@ -133,9 +130,12 @@ export function useSpotMap(containerRef: RefObject<HTMLElement | null>, spot: Sp
     }
 
     function start(engine: Engine): void {
+      if (!isCurrent()) {
+        return;
+      }
       loadEngine(engine).then(
         (loaded) => {
-          if (cancelled) {
+          if (!isCurrent()) {
             return;
           }
           if (engine === "gl" && hasGlFailed()) {
@@ -144,7 +144,7 @@ export function useSpotMap(containerRef: RefObject<HTMLElement | null>, spot: Sp
           }
           let failed = false;
           const onFail = (reason: MapFailReason) => {
-            if (cancelled || failed) {
+            if (!isCurrent() || failed) {
               return;
             }
             failed = true;
@@ -152,8 +152,21 @@ export function useSpotMap(containerRef: RefObject<HTMLElement | null>, spot: Sp
             setStatus("loading");
             fallBack(engine, reason);
           };
-          const created = loaded.create(element, { ...input, user: userRef.current }, onFail);
-          if (created === null || failed) {
+          const created = loaded.create(
+            element,
+            {
+              ...input,
+              user: userRef.current,
+              onVectorError() {
+                if (isCurrent() && !failed && !vectorReported) {
+                  vectorReported = true;
+                  vectorFailed();
+                }
+              },
+            },
+            onFail,
+          );
+          if (created === null || failed || !isCurrent()) {
             created?.remove();
             return;
           }
@@ -161,17 +174,13 @@ export function useSpotMap(containerRef: RefObject<HTMLElement | null>, spot: Sp
           instanceRef.current = created;
           setStatus("ready");
         },
-        () => {
-          if (!cancelled) {
-            fallBack(engine, "chunk");
-          }
-        },
+        () => fallBack(engine, "chunk"),
       );
     }
 
     start(currentEngine());
     return () => {
-      cancelled = true;
+      end();
       drop();
       setStatus("loading");
     };

@@ -79,7 +79,7 @@ function mount(): LeafletHandle {
       return layer;
     },
   } as unknown as LeafletLibrary["protomaps"];
-  return { mapRef: { current: { map: live, L: library.L, MarkerClusterGroup: library.MarkerClusterGroup, protomaps } }, generation: 1 };
+  return { mapRef: { current: { map: live, ...library, protomaps, isCurrent: () => container.isConnected } }, generation: 1 };
 }
 
 type Props = Partial<DeferredBasemapInput> & { handle: LeafletHandle };

@@ -467,6 +467,54 @@ describe("MapViewGL: engine loading (WP-27 'States')", () => {
 });
 
 describe("MapViewGL: failures (LB-APP-019)", () => {
+  it.each(["resolves", "rejects", "resolves after another GL failure"] as const)(
+    "after detachment, a pending library that %s cannot create a map or trigger fallback",
+    async (outcome) => {
+      const pending = Promise.withResolvers<MapLibreModule>();
+      state.load.mockReturnValue(pending.promise);
+      const onFail = vi.fn();
+      const { container } = await mount({ onFail });
+      expect(state.load).toHaveBeenCalledOnce();
+
+      // Remove an ancestor while keeping the React tree mounted to hold cleanup open.
+      container.remove();
+      if (outcome === "resolves after another GL failure") {
+        markGlFailed("webgl");
+      }
+      await act(async () => {
+        if (outcome === "rejects") {
+          pending.reject(new Error("chunk"));
+        } else {
+          pending.resolve(maplibre);
+        }
+      });
+
+      expect(FakeMap.created).toHaveLength(0);
+      expect(onFail).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores a watcher's GL failure after detachment and before effect cleanup", async () => {
+    const onFail = vi.fn(markGlFailed);
+    const { container, map } = await mount({ onFail });
+    container.remove();
+    map.fire("error", { error: new Error("WebGL context lost") });
+
+    expect(onFail).not.toHaveBeenCalled();
+    expect(state.reportError).not.toHaveBeenCalled();
+  });
+
+  it("ignores a vector source error after detachment and before effect cleanup", async () => {
+    const tiles = "https://tiles.homi.test/basemap.pmtiles";
+    const { container, map } = await mount({ tiles });
+    container.remove();
+    act(() => map.fire("error", { error: new Error("404"), sourceId: BASEMAP_SOURCE }));
+    expect(state.reportError).not.toHaveBeenCalled();
+
+    const next = await mount({ tiles });
+    expect((next.map.options.style as StyleSpecification).sources).toHaveProperty(BASEMAP_SOURCE);
+  });
+
   it("does not construct GL when another map fails while the library is pending", async () => {
     let loaded: (module: MapLibreModule) => void = () => undefined;
     state.load.mockReturnValue(new Promise((resolve) => (loaded = resolve)));

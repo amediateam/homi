@@ -46,7 +46,7 @@ function mount(center: [number, number], zoom: number): LeafletHandle {
   Object.defineProperty(container, "clientHeight", { value: 800 });
   document.body.append(container);
   map = library.L.map(container, { center, zoom, maxZoom: LEAFLET_MAX_ZOOM, zoomControl: false, attributionControl: false });
-  return { mapRef: { current: { map, ...library } }, generation: 1 };
+  return { mapRef: { current: { map, ...library, isCurrent: () => true } }, generation: 1 };
 }
 
 /** The view's wiring: the selection is the screen's state, the spread is the hook's. */

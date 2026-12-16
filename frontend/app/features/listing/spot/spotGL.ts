@@ -6,7 +6,8 @@ import { GL_MAX_ZOOM, LOCATE_MS, type Padding, toGlZoom } from "@/features/map/c
 import { watchGlFailure } from "@/features/map/gl/glFailure";
 import { loadMapLibre, type MapLibreModule } from "@/features/map/gl/library";
 import { buildStyle, ME_ACCURACY_LAYER } from "@/features/map/gl/style";
-import { type GlMap, pixelRatioOf } from "@/features/map/gl/useMapInstance";
+import { pixelRatioOf } from "@/features/map/gl/useMapInstance";
+import { removePartialMap } from "@/features/map/mapRun";
 import { paletteOf } from "@/features/map/palette";
 import { osmTransformRequest } from "@/features/map/tiles";
 import type { MapFailReason } from "@/features/map/types";
@@ -94,9 +95,9 @@ function fitOptions(element: HTMLElement, interactive: boolean): { padding: Padd
  */
 function create(maplibre: MapLibreModule, element: HTMLElement, input: SpotInput, onFail: (reason: MapFailReason) => void): SpotInstance | null {
   const { spot } = input;
-  let map: GlMap;
+  let remove: (() => void) | undefined;
   try {
-    map = new maplibre.Map({
+    const map = new maplibre.Map({
       container: element,
       style: spotStyle(input, input.user),
       validateStyle: false,
@@ -115,31 +116,33 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: SpotInput
       attributionControl: false,
       transformRequest: osmTransformRequest,
     });
+    remove = () => map.remove();
+    if (input.interactive) {
+      map.touchZoomRotate.disableRotation();
+    }
+    const disposeFailure = watchGlFailure(map, {
+      isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
+      onFail,
+      onVectorError: input.onVectorError,
+    });
+
+    return {
+      showUser(user) {
+        map.setStyle(spotStyle(input, user), { diff: true });
+      },
+      fit(user) {
+        map.fitBounds(boundsOf(input, user), { ...fitOptions(element, input.interactive), duration: LOCATE_MS });
+      },
+      remove() {
+        disposeFailure();
+        map.remove();
+      },
+    };
   } catch (error) {
+    removePartialMap(remove);
     onFail(error instanceof maplibre.GPUInitializationError ? "webgl" : "style");
     return null;
   }
-  if (input.interactive) {
-    map.touchZoomRotate.disableRotation();
-  }
-  const disposeFailure = watchGlFailure(map, {
-    isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
-    onFail,
-    onVectorError: input.onVectorError,
-  });
-
-  return {
-    showUser(user) {
-      map.setStyle(spotStyle(input, user), { diff: true });
-    },
-    fit(user) {
-      map.fitBounds(boundsOf(input, user), { ...fitOptions(element, input.interactive), duration: LOCATE_MS });
-    },
-    remove() {
-      disposeFailure();
-      map.remove();
-    },
-  };
 }
 
 /** Loads `maplibre-gl` (once per session, `gl/library.ts`); a rejection is the GL failure `chunk` of `useSpotMap`. */

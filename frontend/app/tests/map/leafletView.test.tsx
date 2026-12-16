@@ -4,6 +4,7 @@ import { Activity, type ActivityProps, createElement, StrictMode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type CameraMemory, DEFAULT_CITY_VIEW, FIT_MAX_ZOOM, forgetCameras, LOCATE_ZOOM, readFit } from "@/features/map/camera";
+import * as leafletBasemap from "@/features/map/leaflet/basemap";
 import { RASTER_CLASS } from "@/features/map/leaflet/basemap";
 import { type LeafletLibrary, loadLeaflet } from "@/features/map/leaflet/library";
 import MapViewLeaflet from "@/features/map/leaflet/MapViewLeaflet";
@@ -14,11 +15,12 @@ import { ME_DOT_RADIUS, useMyLocation } from "@/features/map/leaflet/useMyLocati
 import { paletteOf } from "@/features/map/palette";
 import type { MapGroup, MapPoint, MapScheme, MapViewProps, MePosition } from "@/features/map/types";
 import { resetBasemapForTests } from "@/features/map/useBasemap";
+import { reportError } from "@/lib/errors/report";
 
 import { stubLeafletBrowserApis } from "./leafletBrowser";
 
 vi.mock("@/lib/deeplinks/launch", () => ({ launchMapOptions: () => ({ override: null, debug: false }) }));
-vi.mock("@/lib/errors/report", () => ({ reportError: () => undefined }));
+vi.mock("@/lib/errors/report", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/telegram", () => ({ tg: { haptic: { impact: () => undefined } } }));
 // The lasso is another part of WP-28; drawing is off in these tests.
 vi.mock("@/features/map/leaflet/lassoHandlers", () => ({ useLassoHost: () => null }));
@@ -51,6 +53,7 @@ afterAll(() => {
 
 beforeEach(() => {
   resetBasemapForTests();
+  vi.mocked(reportError).mockClear();
   forgetCameras();
   window.localStorage.clear();
 });
@@ -98,6 +101,49 @@ function memoryOf(cameraKey = "city=tashkent"): { cameraKey: string; memoryRef: 
 }
 
 describe("MapViewLeaflet (WP-28 'Leaflet view')", () => {
+  it("does not construct Leaflet when the container detaches before the library continuation", async () => {
+    const created = vi.spyOn(library.L, "map");
+    const onFail = vi.fn();
+    const { container } = render(<MapViewLeaflet {...viewProps({ onFail })} />);
+    expect(container.querySelector('[data-map-view="leaflet"]')).not.toBeNull();
+    // The cached library promise resumes on a microtask. Leave React mounted to hold cleanup open.
+    container.remove();
+    await flush();
+
+    expect(created).not.toHaveBeenCalled();
+    expect(container.querySelector(".leaflet-map-pane")).toBeNull();
+    expect(onFail).not.toHaveBeenCalled();
+  });
+
+  it.each(["detached", "retired"] as const)("ignores vector errors from a %s map before passive cleanup", async (state) => {
+    const tiles = "https://tiles.homi.test/basemap.pmtiles";
+    const vector = vi.spyOn(leafletBasemap, "vectorLayer").mockImplementation(() => library.L.layerGroup());
+    const props = viewProps({ groups: GROUPS, responseId: 1, tiles });
+    const tree = (mode: "visible" | "hidden") => createElement(Activity, { mode } as ActivityProps, <MapViewLeaflet {...props} />);
+    const view = render(tree("visible"));
+    await flush();
+    const { onError } = vector.mock.calls[0][1];
+
+    if (state === "retired") {
+      const remove = library.L.Map.prototype.remove;
+      vi.spyOn(library.L.Map.prototype, "remove").mockImplementationOnce(function (this: LMap) {
+        expect(this.getContainer().isConnected).toBe(true);
+        onError();
+        return remove.call(this);
+      });
+      view.rerender(tree("hidden"));
+    } else {
+      view.container.remove();
+      act(onError);
+    }
+    expect(reportError).not.toHaveBeenCalled();
+
+    const onBasemap = vi.fn();
+    render(<MapViewLeaflet {...props} onBasemap={onBasemap} />);
+    await flush();
+    expect(onBasemap).toHaveBeenLastCalledWith({ kind: "pmtiles", url: tiles });
+  });
+
   it("leaves one map after StrictMode's double effect, and none after unmount", async () => {
     const created = vi.spyOn(library.L, "map");
     const removed = vi.spyOn(library.L.Map.prototype, "remove");
@@ -299,7 +345,7 @@ describe("useLeafletCamera (WP-28 'Camera')", () => {
     document.body.append(container);
     const [lat, lon] = DEFAULT_CITY_VIEW.center;
     map = library.L.map(container, { center: [lat, lon], zoom: DEFAULT_CITY_VIEW.zoom, maxZoom: LEAFLET_MAX_ZOOM, zoomControl: false, attributionControl: false });
-    return { current: { map, ...library } };
+    return { current: { map, ...library, isCurrent: () => true } };
   }
 
   afterEach(() => {
@@ -354,7 +400,7 @@ describe("useLeafletMask and useMyLocation (WP-28 'Leaflet view')", () => {
     container = document.createElement("div");
     document.body.append(container);
     map = library.L.map(container, { center: [41.3111, 69.2797], zoom: 12, maxZoom: LEAFLET_MAX_ZOOM, zoomControl: false, attributionControl: false });
-    handle = { mapRef: { current: { map, ...library } }, generation: 1 };
+    handle = { mapRef: { current: { map, ...library, isCurrent: () => true } }, generation: 1 };
   });
 
   afterEach(() => {
@@ -449,7 +495,7 @@ describe("useLeafletMask and useMyLocation (WP-28 'Leaflet view')", () => {
     document.body.append(container);
     map = library.L.map(container, { center: [41.2, 69.2], zoom: 11, maxZoom: LEAFLET_MAX_ZOOM, zoomControl: false, attributionControl: false });
 
-    rerender({ current: { mapRef: { current: { map, ...library } }, generation: 2 } });
+    rerender({ current: { mapRef: { current: { map, ...library, isCurrent: () => true } }, generation: 2 } });
 
     expect(map.getZoom()).toBe(11);
     expect(map.getCenter().lat).toBeCloseTo(41.2, 4);

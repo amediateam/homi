@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MapFailReason } from "@/features/map/types";
@@ -71,6 +72,7 @@ import { resetBasemapForTests } from "@/features/map/useBasemap";
 const SPOT: Spot = { lat: 41.36512, lon: 69.28431, radius: 500 };
 const OPTIONS: SpotMapOptions = { interactive: false, tiles: null, scheme: "light", locale: "ru", lite: false };
 
+let host: HTMLDivElement;
 let container: HTMLDivElement;
 
 beforeEach(() => {
@@ -83,13 +85,13 @@ beforeEach(() => {
     gl: { loads: [], maps: [], failCreate: null },
     leaflet: { loads: [], maps: [], failCreate: null },
   };
-  container = document.createElement("div");
-  document.body.append(container);
+  host = document.body.appendChild(document.createElement("div"));
+  container = host.appendChild(document.createElement("div"));
 });
 
 afterEach(() => {
   cleanup();
-  container.remove();
+  host.remove();
 });
 
 const live = (name: Engine) => state.engines[name].maps.filter((map) => !map.removed);
@@ -124,6 +126,72 @@ function mount(props: Props = { spot: SPOT, options: OPTIONS }, strict = false, 
 }
 
 describe("useSpotMap (LB-APP-001: the only owner of the container)", () => {
+  it.each(["gl", "leaflet"] as const)("skips initial %s construction after detachment and before effect cleanup", async (engine) => {
+    state.engine = engine;
+    mount();
+    await flush();
+    expect(state.engines[engine].loads).toHaveLength(1);
+
+    container.remove();
+    await settle(engine);
+
+    expect(state.engines[engine].maps).toHaveLength(0);
+    expect(state.engines.leaflet.loads).toHaveLength(0);
+    expect(markGlFailed).not.toHaveBeenCalled();
+  });
+
+  it("skips the Leaflet replacement if the container detaches while it loads", async () => {
+    mount();
+    await settle("gl");
+    act(() => state.engines.gl.maps[0].onFail("webgl"));
+    await flush();
+    expect(state.engines.leaflet.loads).toHaveLength(1);
+
+    container.remove();
+    await settle("leaflet");
+
+    expect(state.engines.leaflet.maps).toHaveLength(0);
+    expect(markGlFailed).toHaveBeenCalledExactlyOnceWith("webgl");
+  });
+
+  it("ignores a GL failure after detachment and before effect cleanup", async () => {
+    mount();
+    await settle("gl");
+    container.remove();
+
+    act(() => state.engines.gl.maps[0].onFail("webgl"));
+    await flush();
+
+    expect(state.engines.leaflet.loads).toHaveLength(0);
+    expect(markGlFailed).not.toHaveBeenCalled();
+    expect(state.reportError).not.toHaveBeenCalled();
+  });
+
+  it("retires the previous run during a theme commit while the container is still connected", async () => {
+    const ref = { current: container };
+    const { rerender } = renderHook(
+      ({ scheme }: Pick<SpotMapOptions, "scheme">) => {
+        useSpotMap(ref, SPOT, { ...OPTIONS, scheme });
+        useLayoutEffect(() => {
+          if (scheme === "dark") {
+            state.engines.gl.maps[0].onFail("webgl");
+          }
+        }, [scheme]);
+      },
+      { initialProps: { scheme: "light" } },
+    );
+    await settle("gl");
+
+    rerender({ scheme: "dark" });
+    await settle("gl");
+
+    expect(container.isConnected).toBe(true);
+    expect(markGlFailed).not.toHaveBeenCalled();
+    expect(state.engines.leaflet.loads).toHaveLength(0);
+    expect(live("gl")).toHaveLength(1);
+    expect(live("gl")[0].input.scheme).toBe("dark");
+  });
+
   it("creates one map with the circle's input once the engine has loaded, and is ready", async () => {
     const { result } = mount();
     expect(result.current.status).toBe("loading");
@@ -258,6 +326,22 @@ describe("useSpotMap basemap (WP-27 \"Basemap and tiles\", as the search map)", 
     expect(state.reportError).toHaveBeenCalledOnce();
     expect(markGlFailed).not.toHaveBeenCalled();
   });
+
+  it("ignores a retired GL map's vector error during the Leaflet replacement", async () => {
+    const { result } = mount({ spot: SPOT, options: { ...OPTIONS, tiles: PMTILES } });
+    await settle("gl");
+    const gl = live("gl")[0];
+    act(() => gl.onFail("webgl"));
+    expect(gl.removed).toBe(true);
+    state.reportError.mockClear();
+
+    act(() => gl.input.onVectorError());
+    await settle("leaflet");
+
+    expect(state.reportError).not.toHaveBeenCalled();
+    expect(live("leaflet")).toHaveLength(1);
+    expect(result.current.basemap).toEqual({ kind: "pmtiles", url: PMTILES });
+  });
 });
 
 describe("useSpotMap GL failures (LB-APP-019)", () => {
@@ -324,7 +408,7 @@ describe("useSpotMap GL failures (LB-APP-019)", () => {
 
   it("another open spot keeps GL after a local failure, while a later spot starts on Leaflet", async () => {
     mount();
-    mount(undefined, false, document.createElement("div"));
+    mount(undefined, false, host.appendChild(document.createElement("div")));
     await settle("gl");
     const [first, second] = live("gl");
 
@@ -333,7 +417,7 @@ describe("useSpotMap GL failures (LB-APP-019)", () => {
     expect(live("gl")).toEqual([second]);
     expect(live("leaflet")).toHaveLength(1);
 
-    mount(undefined, false, document.createElement("div"));
+    mount(undefined, false, host.appendChild(document.createElement("div")));
     await settle("leaflet");
     expect(live("gl")).toEqual([second]);
     expect(live("leaflet")).toHaveLength(2);

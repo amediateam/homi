@@ -1,11 +1,12 @@
 import "leaflet/dist/leaflet.css";
 
-import type { CircleMarker, FitBoundsOptions, LatLngBounds, Layer, Map as LMap } from "leaflet";
+import type { CircleMarker, FitBoundsOptions, LatLngBounds, Layer } from "leaflet";
 
 import { LOCATE_MS } from "@/features/map/camera";
 import { rasterLayer, vectorLayer } from "@/features/map/leaflet/basemap";
 import { type LeafletLibrary, loadLeaflet, removeLeafletMap } from "@/features/map/leaflet/library";
 import { LEAFLET_MAX_ZOOM } from "@/features/map/leaflet/useLeafletMap";
+import { removePartialMap } from "@/features/map/mapRun";
 import { paletteOf } from "@/features/map/palette";
 import type { MapFailReason } from "@/features/map/types";
 
@@ -53,9 +54,9 @@ function create(library: LeafletLibrary, element: HTMLElement, input: SpotInput,
     return L.latLngBounds([box.south, box.west], [box.north, box.east]);
   };
 
-  let map: LMap;
+  let remove: (() => void) | undefined;
   try {
-    map = L.map(element, {
+    const map = L.map(element, {
       maxZoom: LEAFLET_MAX_ZOOM,
       zoomControl: false,
       attributionControl: false,
@@ -67,52 +68,52 @@ function create(library: LeafletLibrary, element: HTMLElement, input: SpotInput,
       scrollWheelZoom: interactive,
       boxZoom: interactive,
     });
+    remove = () => removeLeafletMap(map, L);
     map.fitBounds(boundsOf(input.user), { ...fitOptions(), animate: false });
+
+    basemapLayer(library, input)?.addTo(map);
+    L.circle([spot.lat, spot.lon], {
+      radius: spot.radius,
+      color: palette.mask.outline,
+      weight: SPOT_LINE_WIDTH,
+      fillColor: palette.mask.outline,
+      fillOpacity: SPOT_FILL_OPACITY,
+      interactive: false,
+    }).addTo(map);
+
+    let dot: CircleMarker | null = null;
+    const showUser = (user: GeoPoint | null) => {
+      dot?.remove();
+      dot =
+        user === null
+          ? null
+          : L.circleMarker([user.lat, user.lon], {
+              radius: USER_DOT_RADIUS,
+              color: palette.me.ring,
+              weight: 2.5,
+              fillColor: palette.me.dot,
+              fillOpacity: 1,
+              interactive: false,
+            }).addTo(map);
+    };
+    showUser(input.user);
+
+    return {
+      showUser,
+      fit(user) {
+        if (reducedMotion()) {
+          map.fitBounds(boundsOf(user), { ...fitOptions(), animate: false });
+        } else {
+          map.flyToBounds(boundsOf(user), { ...fitOptions(), duration: LOCATE_MS / 1000 });
+        }
+      },
+      remove,
+    };
   } catch {
+    removePartialMap(remove);
     onFail("chunk");
     return null;
   }
-
-  basemapLayer(library, input)?.addTo(map);
-  L.circle([spot.lat, spot.lon], {
-    radius: spot.radius,
-    color: palette.mask.outline,
-    weight: SPOT_LINE_WIDTH,
-    fillColor: palette.mask.outline,
-    fillOpacity: SPOT_FILL_OPACITY,
-    interactive: false,
-  }).addTo(map);
-
-  let dot: CircleMarker | null = null;
-  const showUser = (user: GeoPoint | null) => {
-    dot?.remove();
-    dot =
-      user === null
-        ? null
-        : L.circleMarker([user.lat, user.lon], {
-            radius: USER_DOT_RADIUS,
-            color: palette.me.ring,
-            weight: 2.5,
-            fillColor: palette.me.dot,
-            fillOpacity: 1,
-            interactive: false,
-          }).addTo(map);
-  };
-  showUser(input.user);
-
-  return {
-    showUser,
-    fit(user) {
-      if (reducedMotion()) {
-        map.fitBounds(boundsOf(user), { ...fitOptions(), animate: false });
-      } else {
-        map.flyToBounds(boundsOf(user), { ...fitOptions(), duration: LOCATE_MS / 1000 });
-      }
-    },
-    remove() {
-      removeLeafletMap(map);
-    },
-  };
 }
 
 /**

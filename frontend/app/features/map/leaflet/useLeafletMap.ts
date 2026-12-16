@@ -2,7 +2,7 @@
 
 import type { Polygon } from "@homi/search";
 import type { Map as LMap } from "leaflet";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { launchMapOptions } from "@/lib/deeplinks/launch";
 
@@ -19,6 +19,7 @@ import {
   robustBounds,
   writeFit,
 } from "../camera";
+import { createMapRun, removePartialMap } from "../mapRun";
 import type { CityView, MapFailReason, MapGroup } from "../types";
 import { type LeafletLibrary, loadLeaflet, removeLeafletMap } from "./library";
 
@@ -32,7 +33,9 @@ import { type LeafletLibrary, loadLeaflet, removeLeafletMap } from "./library";
 
 export type LeafletInstance = { map: LMap } & LeafletLibrary;
 
-export type LeafletHandle = { mapRef: RefObject<LeafletInstance | null>; generation: number };
+type RunningLeafletInstance = LeafletInstance & { isCurrent(): boolean };
+
+export type LeafletHandle = { mapRef: RefObject<RunningLeafletInstance | null>; generation: number };
 
 /** The deepest zoom of the Leaflet map (the raster tiles go one further, `RASTER_MAX_ZOOM`). */
 export const LEAFLET_MAX_ZOOM = 18;
@@ -69,7 +72,7 @@ export type LeafletMapInput = {
  */
 export function useLeafletMap(container: RefObject<HTMLElement | null>, input: LeafletMapInput): LeafletHandle {
   const { cityView, cityKnown, onFail, onBackground, cameraKey, memoryRef } = input;
-  const mapRef = useRef<LeafletInstance | null>(null);
+  const mapRef = useRef<RunningLeafletInstance | null>(null);
   const kept = useRef<CityView | null>(null);
   const [generation, setGeneration] = useState(0);
 
@@ -92,56 +95,63 @@ export function useLeafletMap(container: RefObject<HTMLElement | null>, input: L
   const fail = useEffectEvent((reason: MapFailReason) => onFail(reason));
   const background = useEffectEvent(() => onBackground());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = container.current;
     if (element === null) {
       return;
     }
-    let cancelled = false;
-    let created: LMap | null = null;
+    const { isCurrent, end } = createMapRun(container, element);
+    let created: RunningLeafletInstance | null = null;
+    const failIfCurrent = () => {
+      if (isCurrent()) {
+        fail("chunk");
+      }
+    };
 
     loadLeaflet().then(
       (library) => {
-        if (cancelled) {
+        if (!isCurrent()) {
           return;
         }
         const view = initial();
-        let map: LMap;
+        let remove: (() => void) | undefined;
         try {
-          map = library.L.map(element, {
-            center: [view.center[0], view.center[1]],
-            zoom: view.zoom,
+          const map = library.L.map(element, {
             maxZoom: LEAFLET_MAX_ZOOM,
             zoomControl: false,
             attributionControl: false,
             keyboard: false,
             worldCopyJump: false,
           });
+          remove = () => removeLeafletMap(map, library.L);
+          // Keep the instance available for cleanup if the first camera update throws.
+          map.setView([view.center[0], view.center[1]], view.zoom, { animate: false });
+          if (!isCurrent()) {
+            removePartialMap(remove);
+            return;
+          }
+          map.on("click", () => background());
+          created = { map, ...library, isCurrent };
         } catch {
-          fail("chunk");
+          removePartialMap(remove);
+          failIfCurrent();
           return;
         }
-        map.on("click", () => background());
         if (launchMapOptions().debug) {
-          (window as DebugWindow).homiMap = map;
+          (window as DebugWindow).homiMap = created.map;
         }
-        created = map;
-        mapRef.current = { map, ...library };
+        mapRef.current = created;
         setGeneration((value) => value + 1);
       },
-      () => {
-        if (!cancelled) {
-          fail("chunk");
-        }
-      },
+      failIfCurrent,
     );
 
     return () => {
-      cancelled = true;
+      end();
       if (created === null) {
         return;
       }
-      const map = created;
+      const { map, L } = created;
       const center = map.getCenter();
       kept.current = { center: [center.lat, center.lng], zoom: map.getZoom() };
       save(kept.current);
@@ -149,7 +159,7 @@ export function useLeafletMap(container: RefObject<HTMLElement | null>, input: L
         delete (window as DebugWindow).homiMap;
       }
       mapRef.current = null;
-      removeLeafletMap(map);
+      removeLeafletMap(map, L);
     };
   }, [container]);
 
