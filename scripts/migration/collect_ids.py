@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Collect the audit identifiers defined in docs/migration/*.md into docs/migration/data/ids.csv.
 
-A line *defines* an ID when the ID is the first thing on it (after list, table, heading or bold markup), e.g.
-`- **Q-API-001** — …`, `| BR-APP-001 | … |`, `### SCR-004 — Feed`. Every other occurrence is a reference.
-Exit status 1 when an ID is defined twice or referenced without being defined anywhere.
+An ID can be defined by a table row, a heading, or a bold lead. When an ID has a table row,
+its headings and bold leads are references.
+With --check, exit 1 for definitions in different documents or references without a definition.
 
     python3 scripts/migration/collect_ids.py [--check]
 """
@@ -21,7 +21,7 @@ DOCS = ROOT / "docs" / "migration"
 OUT = DOCS / "data" / "ids.csv"
 
 ID_RE = re.compile(
-    r"\b(?:(?:BR|LB|Q|TXT)-[A-Z]+-\d{3}|SEC-REQ-\d{3}|(?:DEC|RK)-\d{2}|(?:API|RES|SCR|TMA|BOT|BTN|LND|URL|ENT|DEV|CF|GAP|SEC)-\d{3}"
+    r"\b(?:(?:BR|LB|Q|TXT)-[A-Z]+-\d{3}|SEC-REQ-\d{3}|(?:DEC|RK)-\d{2,3}|(?:API|RES|SCR|TMA|BOT|BTN|LND|URL|ENT|DEV|CF|GAP|SEC)-\d{3}"
     r"|F-[A-Z]+-\d{3}|KV-[A-Z]+-\d{3})\b"
 )
 _ID = "(" + ID_RE.pattern + ")"
@@ -36,6 +36,11 @@ TAG_RE = re.compile(r"`(bug|decision)`")
 
 def kind_of(ident: str) -> str:
     return ident.split("-")[0] if not ident.startswith(("BR-", "LB-", "Q-", "TXT-", "F-", "KV-", "SEC-REQ-")) else "-".join(ident.split("-")[:2])
+
+
+def id_sort_key(ident: str) -> tuple[str, int, str]:
+    kind, number = ident.rsplit("-", 1)
+    return kind, int(number), ident
 
 
 def block_text(lines: list[str], i: int) -> str:
@@ -53,8 +58,8 @@ def block_text(lines: list[str], i: int) -> str:
 
 
 def main() -> int:
-    defined: dict[str, list[tuple[str, int, str]]] = defaultdict(list)
     referenced: dict[str, set[str]] = defaultdict(set)
+    table_ids: set[str] = set()
     rows = []
     for doc in sorted(DOCS.rglob("*.md")):
         rel = doc.relative_to(DOCS).as_posix()
@@ -69,43 +74,50 @@ def main() -> int:
             if in_code:
                 continue
             head = HEAD_RE.match(line)
+            ident = None
             if head:
                 ident = next(g for g in head.groups() if g)
+                is_table_row = head.group(1) is not None
+                if is_table_row:
+                    table_ids.add(ident)
                 text = block_text(lines, i)
                 status = STATUS_RE.search(text)
                 tag = TAG_RE.search(text)
-                defined[ident].append((rel, i + 1, text))
-                rows.append(
-                    {
-                        "id": ident,
-                        "kind": kind_of(ident),
-                        "doc": rel,
-                        "line": i + 1,
-                        "status": status.group(1) if status else "",
-                        "tag": tag.group(1) if tag else "",
-                        "text": text[:400],
-                    }
-                )
+                row = {
+                    "id": ident,
+                    "kind": kind_of(ident),
+                    "doc": rel,
+                    "line": i + 1,
+                    "status": status.group(1) if status else "",
+                    "tag": tag.group(1) if tag else "",
+                    "text": text[:400],
+                }
+                rows.append((is_table_row, row))
             for ref in ID_RE.findall(line):
-                if not (head and ref == next(g for g in head.groups() if g)):
+                if ref != ident:
                     referenced[ref].add(rel)
 
+    defined: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    unique_rows = []
+    for is_table_row, row in rows:
+        ident = row["id"]
+        # Package specs restate decisions already defined in registry tables.
+        if ident in table_ids and not is_table_row:
+            referenced[ident].add(row["doc"])
+            continue
+        if ident not in defined:
+            unique_rows.append(row)
+        defined[ident].append((row["doc"], row["line"]))
+
     # The same ID in two places of one document is usually an index or summary table; across documents it is a clash.
-    duplicates = {k: v for k, v in defined.items() if len({d for d, _, _ in v}) > 1}
+    duplicates = {k: v for k, v in defined.items() if len({d for d, _ in v}) > 1}
     undefined = {k: v for k, v in referenced.items() if k not in defined}
 
-    seen = set()
-    unique_rows = []
-    for row in rows:
-        if row["id"] in seen:
-            continue
-        seen.add(row["id"])
-        unique_rows.append(row)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=["id", "kind", "doc", "line", "status", "tag", "text"])
         writer.writeheader()
-        writer.writerows(sorted(unique_rows, key=lambda r: (r["kind"], r["id"])))
+        writer.writerows(sorted(unique_rows, key=lambda row: id_sort_key(row["id"])))
 
     by_kind: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for row in unique_rows:
@@ -116,12 +128,12 @@ def main() -> int:
         print(f"  {kind:8} {sum(by_kind[kind].values()):5}  ({counts})")
     if duplicates:
         print(f"\nIDs defined in more than one document: {len(duplicates)}")
-        for k, v in sorted(duplicates.items())[:40]:
-            print(f"  {k}: " + "; ".join(f"{d}:{n}" for d, n, _ in v))
+        for ident in sorted(duplicates, key=id_sort_key)[:40]:
+            print(f"  {ident}: " + "; ".join(f"{d}:{n}" for d, n in duplicates[ident]))
     if undefined:
         print(f"\nIDs referenced but never defined: {len(undefined)}")
-        for k, v in sorted(undefined.items())[:60]:
-            print(f"  {k}: referenced in {', '.join(sorted(v))}")
+        for ident in sorted(undefined, key=id_sort_key)[:60]:
+            print(f"  {ident}: referenced in {', '.join(sorted(undefined[ident]))}")
     return 1 if ("--check" in sys.argv and (duplicates or undefined)) else 0
 
 

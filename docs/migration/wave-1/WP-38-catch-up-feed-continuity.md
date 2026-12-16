@@ -199,7 +199,7 @@ Changed, under `frontend/app/`:
   `features/radars/RadarSheetRoute.tsx`, `features/gallery/UiGallery.tsx` (`ArrowUp`)
 - tests: `tests/nudges/visits.test.ts`, `tests/feed/{FeedScreen.test.tsx,FeedServer.test.ts}`,
   `tests/shell/{TopBar,TabBar}.test.tsx`, `tests/radars/{RadarSheetRoute,RadarSheet}.test.tsx`,
-  `tests/deeplinks/launch.test.tsx`, `tests/listing/closeListing.test.ts`, `tests/nudges/ReturnNudge.test.tsx`
+  `tests/deeplinks/launch.test.tsx`, `tests/listing/closeListing.test.ts`, `tests/nudges/ReturnNudgeView.test.tsx`
 
 Changed in `frontend/packages/ui/`: `src/icons/index.ts`, `src/components/BottomSheet.tsx`,
 `tests/{controls,BottomSheet}.test.tsx`. *As built:* only `src/icons/index.ts` and `tests/controls.test.tsx`; also
@@ -270,7 +270,7 @@ Component (Vitest + Testing Library):
 - `tests/shell/TabBar.test.tsx`: no scroll to 0 on arrival with a matching memory; a press of the active tab forgets.
 - `tests/shell/TopBar.test.tsx`: the pill with a count and nudges allowed, also with radars off; none with 0 or under
   a layer; its text in ru, uz and en; a tap bumps and scrolls.
-- `tests/nudges/ReturnNudge.test.tsx`: a bump of the feed epoch keeps the banner's candidate (the filters stay), and
+- `tests/nudges/ReturnNudgeView.test.tsx`: a bump of the feed epoch keeps the banner's candidate (the filters stay), and
   the banner still shows after the silent reload.
 - `tests/listing/closeListing.test.ts`: each close path of the marked listing ends in back, then the replace.
 - `tests/radars/RadarSheetRoute.test.tsx`: the instant opening restores the strip's `scrollLeft` and the sheet's
