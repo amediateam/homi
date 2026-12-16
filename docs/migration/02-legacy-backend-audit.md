@@ -19,9 +19,11 @@ contract is in `08-api-inventory.md` (`API-NNN`, `RES-NNN`).
   of `index-CIa0Ldj2.js` are cited at r33. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release
   `index-YX9bFVws.js`, and the client files in text of that intake are cited at r38. "Doc r47:" cites
   `$KVADRO_ROOT/docs/api.md` at r47 (its last change), the pinned release's own state, and the client files in text of
-  the intake of 2026-12-03 are cited at r47. The intake of 2026-12-10 brought the audit to the pinned release
+  the intake of 2026-12-03 are cited at r47. The intake of 2026-12-10 brought the audit to
   `index-BUU2_cHg.js` (source at SVN r50); "Doc r50:" cites `$KVADRO_ROOT/docs/api.md` at r50, and the client files in
-  its text are cited at r50. Nothing was run (`RUNTIME_VERIFIED` is not used).
+  its text are cited at r50. The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (SVN r52). Its API notes
+  cover GL recovery, the Android callback stub and static CSP, with the same 56 method/path pairs.
+  `$KVADRO_ROOT/docs/api.md:17`. Nothing was run (`RUNTIME_VERIFIED` is not used).
 - **Labels:** `CONFIRMED` — visible in client code or in a contract the code agrees with (for a server rule this means
   the client depends on it or produces it); `DOCUMENTED_ONLY` — stated as fact (✅) in legacy docs, no implementation
   visible; `UNVERIFIED` — 🔶 in legacy docs or our inference, always with a `Q-API` item.
@@ -1067,7 +1069,10 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
 
 - **BR-API-122** · `CONFIRMED` — `POST /api/events` accepts `{name, …props}` with properties at the top level from
   two producers (React `fetch` with `keepalive`; boot `XMLHttpRequest`), tolerates unknown fields and answers `204`.
-  *Evidence:* Doc:972-1046; `src/lib/api/events.js:9-35`; `index.html:69-90`.
+  At r52 a GL-triggering window error still uses ordinary `app_error` (kind `error`), and a map-local event
+  sends nothing to this endpoint. The WebView stub prevents pre-SDK Android callback TypeErrors. The event
+  contract stays the same. `$KVADRO_ROOT/docs/api.md:1306`
+  *Evidence:* Doc:972-1046; `src/lib/api/events.js:9-35`; `$KVADRO_ROOT/demo/app/index.html:76`.
 - **BR-API-123** · `CONFIRMED` — The event catalogue is closed in the current client: `app_launch`, `app_opened`,
   `app_error`, `follow_prompt_shown|expired|closed`, `home_screen_offered|added|closed`,
   `chat_access_declined|allowed`, `listing_shared`, `original_opened`, `original_copied`, `contact_call`,
@@ -1561,6 +1566,9 @@ the transition (About:437-440).
   - **Old-client impact:** none for the Mini App; the legacy landing only needs `pins[].photo` to resolve.
 
 ## 25. Summary
+
+The r52 intake adds client error-handling evidence to BR-API-122. The API still has 56 method/path pairs.
+`$KVADRO_ROOT/docs/api.md:17`
 
 ### Findings that matter most for the migration
 

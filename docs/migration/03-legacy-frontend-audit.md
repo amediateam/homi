@@ -16,10 +16,11 @@ releases at once and brought the audit to `index-BWBs2Kjq.js` (prod `Last-Modifi
 `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47; [`wave-1/baseline.md`](wave-1/baseline.md)). The four are
 `index-D95lzbQ1.js` (prod `Last-Modified` Sat, 21 Nov 2026 23:06:19 GMT, SVN r40), `index-K96obfF-.js` (Mon, 23 Nov
 2026 21:05:48 GMT, r41), `index-B8IA72mi.js` (Mon, 30 Nov 2026 21:35:43 GMT, r45) and `index-BWBs2Kjq.js`, the previous pin. The intake
-of 2026-12-10 brought it to the pinned release `index-BUU2_cHg.js` (prod `Last-Modified` Wed, 09 Dec 2026 21:05:52 GMT
+of 2026-12-10 brought it to `index-BUU2_cHg.js` (prod `Last-Modified` Wed, 09 Dec 2026 21:05:52 GMT
 by the legacy documents, not checked against production; source at SVN r50; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28`
-at r50). Text added
-for a later release names that release. "At the pin" in text
+at r50). The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (production `Last-Modified` Tue, 15 Dec 2026
+21:36:03 GMT from the legacy documents, source at SVN r52, `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`).
+Text added for a later release names that release. "At the pin" in text
 written before those intakes cites the code at r27. Text of the intake of `index-BnFvC-Ft.js` cites a file at r29 when
 it had not changed since ("at r29"; `svn info` Last Changed Rev), else the release's delta units
 (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-17_index-BnFvC-Ft/delta/units/`) or the file at r31 ("at r31"). Text of
@@ -34,7 +35,7 @@ at r39, whose source is unchanged since r38 (`svn info` Last Changed Rev). Text 
 the changelog and the four sync reports as they stand at r47; the checkout is at r46, and r48 changes only parity
 snapshot files. Text of the intake of `index-BUU2_cHg.js` cites the source, `$KVADRO_ROOT/docs/api.md`,
 `$KVADRO_ROOT/demo/app/docs/RECOVERY.md`, the changelog and the sync report at r50 ("at r50"), the release's only
-revision; the working copy holds every file r50 changed at r50. Other line numbers are those of the audited tree. The
+revision; the working copy holds every file r50 changed at r50. The 2026-12-16 intake cites r52 from the supplied source and diffs. Other line numbers are those of the audited tree. The
 Telegram WebApp integration is in [`05-telegram-miniapp-audit.md`](05-telegram-miniapp-audit.md) (`TMA-NNN`). Endpoints
 are named by `METHOD path`; their `API-NNN` ids are in `08-api-inventory.md`. The machine-readable screen list is
 [`data/screens.json`](data/screens.json).
@@ -58,7 +59,9 @@ reproduced here), and by 214 at `index-BWBs2Kjq.js` (158 screens and sheets, 28 
 `2026-12-02_index-BWBs2Kjq/REPORT.md:77,84` at r47; legacy's own figures, not reproduced here), and by 228 at `index-BUU2_cHg.js` (172 screens and sheets, 14 of them
 new for the step «Уточним радар»; 36 filter; 20 GL, of which `gl-card-close` differed in one run against production and
 is recorded by legacy as unstable; `$KVADRO_ROOT/demo/app/docs/releases/2026-12-10_index-BUU2_cHg/REPORT.md:92,103` at
-r50; legacy's own figures). Those ran on mocks that
+r50; legacy's own figures), and by 233 at `index-Bu4n8zm5.js` (172 base, 36 filter and 25 GL).
+The supplied r52 sync report records all as identical after the sync, including the five new live-failure cases
+(`$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:220`). Those ran on mocks that
 the recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
 `$KVADRO_ROOT/CLAUDE.md` "Commands"); the mocks of the owner cabinet and of the contact request are theirs too
 (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:253-301` at r31), and since `index-CIa0Ldj2.js` the mocks take the
@@ -77,7 +80,7 @@ behaviour in §1–§4 stays exact.
    stack (`$KVADRO_ROOT/demo/app/src/lib/telegram/buttons.js:5-35`). A Next.js App Router port must reproduce
    "Back closes the top layer" and survive without URLs (§1.2, `TMA-022`).
 2. **Startup is tuned for slow Telegram WebViews.** The pieces are inline ES5 boot scripts allowed by CSP sha256
-   (`$KVADRO_ROOT/demo/app/index.html:9-143`), a prefetch of `/api/meta` and the first feed page before React mounts,
+   (`$KVADRO_ROOT/demo/app/index.html:9`, `$KVADRO_ROOT/demo/app/index.html:28`), a prefetch of `/api/meta` and the first feed page before React mounts,
    a 3 s SDK wait, a `window.__kvBoot.ok` watchdog, and old-WebView build targets (`chrome80 / safari13.1`). Next.js
    defaults (hydration, framework runtime, modern targets) break most of this; it needs an explicit design (§1.3–§1.5).
 3. **Much display text is pre-formatted by the server, but not all of it.** Card price, `age`, `title`, `status_text`
@@ -313,19 +316,21 @@ behaviour in §1–§4 stays exact.
 
 ### 1.3 Startup sequence
 
-1. **`index.html`, before any module** (`$KVADRO_ROOT/demo/app/index.html:9-20`): stubs
+1. **`index.html`, before any module** (`$KVADRO_ROOT/demo/app/index.html:9`): stubs
    `window.__tg__postBackgroundChange` and `window.TelegramGameProxy.receiveEvent`. These are crashes seen in analytics
-   on Telegram Android 12.10+ and old iOS (TMA-002).
-2. **Boot IIFE** (`index.html:21-143`):
+   on Telegram Android 12.10+ and old iOS (TMA-002). Since r52 this script also stubs
+   `Telegram.WebView.receiveEvent` for Android before the SDK, leaving `WebApp` absent (TMA-049,
+   `$KVADRO_ROOT/demo/app/index.html:20`).
+2. **Boot IIFE** (`$KVADRO_ROOT/demo/app/index.html:28`):
    - creates `window.__kvBoot = { ok: false }` and installs a capturing `error` listener;
    - on its own script failing to load, or an error before `__kvBoot.ok`, it reports `app_error` with `kind: "boot"`
      by XHR to `POST /api/events` (only when initData exists) and replaces `#root` with the "Update Telegram" screen
      (SCR-001);
-   - errors from `telegram.org` scripts are reported but do not show that screen (`:140`);
-   - a failed `#tg-sdk` load sets `__kvBoot.sdk = "error"` (`:131`).
+   - errors from `telegram.org` scripts are reported but do not show that screen (`$KVADRO_ROOT/demo/app/index.html:147`);
+   - a failed `#tg-sdk` load sets `__kvBoot.sdk = "error"` (`$KVADRO_ROOT/demo/app/index.html:138`).
 3. **SDK tag** `<script id="tg-sdk" async crossorigin="anonymous" src="https://telegram.org/js/telegram-web-app.js">`
-   with `preconnect` (`index.html:151-152`). Then `<script type="module" src="/src/main.jsx">`. A `nomodule` fallback
-   calls `__kvBoot.show()` (`:158-160`).
+   with `preconnect` (`$KVADRO_ROOT/demo/app/index.html:158`). Then `<script type="module" src="/src/main.jsx">`. A `nomodule` fallback
+   calls `__kvBoot.show()` (`$KVADRO_ROOT/demo/app/index.html:165`).
 4. **`main.jsx` module body** (`$KVADRO_ROOT/demo/app/src/main.jsx:20-39`):
    - `installGlobalErrorHandlers()`, which sets `__kvBoot.watching = true` and takes over error reporting;
    - `applyGraphicsMode()` (adds `html.lite`) and `measureScrollPerformance()`;
@@ -390,16 +395,18 @@ While meta is still loading, the shell renders with `meta = null`. Consequences:
 
 ### 1.5 Inline boot script and the CSP constraint
 
-- **The constraint.** The server's CSP allows the two inline scripts by sha256, so `index.html` must stay byte-identical
-  (`$KVADRO_ROOT/CLAUDE.md` "Hard constraints"; `$KVADRO_ROOT/docs/about.md` §9.1). The legacy CSP header itself is
-  set server-side and is not in the material we have (Q-APP-016).
-- **What the boot script contains** (`index.html:27-143`):
-  - its own texts in ru / uz_Latn / en (`:30-34`);
+- **The constraint.** The static shell's CSP allows three inline scripts by SHA-256. r52 replaces the first hash with
+  `sha256-wT4dHzRDLF5rnW55fHrU59XZ4LrRu/luCZjp/TXcG1s=` after adding TMA-049. The other two are
+  `sha256-8T6A1Ff9NzqMRC286kEM82vtWqWR1VAGnfnkloT5EpE=` and
+  `sha256-MhzfTlFAM9aOHabL85TlYPGi7QBXUOfvhKqKCcyYgmQ=`. The served bytes must match the hashes. The live
+  header was not checked (Q-APP-016). `$KVADRO_ROOT/docs/api.md:1510`
+- **What the boot script contains** (`$KVADRO_ROOT/demo/app/index.html:34`):
+  - its own texts in ru / uz_Latn / en (`$KVADRO_ROOT/demo/app/index.html:37`);
   - language detection from `kv-locale`, then the Telegram user's `language_code`, where `uz*` gives `uz_Latn` and
-    anything else gives `ru` (`:44-59`);
-  - a token sanitizer and a stripper for `?…` / `#…` (with `tgWebAppData`) in error sources (`:60-68`);
+    anything else gives `ru` (`$KVADRO_ROOT/demo/app/index.html:51`);
+  - a token sanitizer and a stripper for `?…` / `#…` (with `tgWebAppData`) in error sources (`$KVADRO_ROOT/demo/app/index.html:67`);
   - "to the bot": `Telegram.WebApp.close()`, or without the SDK, `GET /api/bot` and a redirect to `https://t.me/<username>`
-    (`:91-103`);
+    (`$KVADRO_ROOT/demo/app/index.html:98`);
   - "try again": `location.reload()`.
 - **Port impact.** A Next.js port must either recompute the hashes for every inline script (Next injects its own) or
   move to nonces. TMA-001 and Q-APP-016 track this.
@@ -408,11 +415,12 @@ While meta is still loading, the shell renders with `meta = null`. Consequences:
 
 | Layer | Behaviour | Evidence |
 | ----- | --------- | -------- |
-| Boot script | `error` (capture) before `__kvBoot.ok`: XHR `app_error` (kind `boot`), then the "Update Telegram" screen | `index.html:69-142` |
+| Boot script | `error` (capture) before `__kvBoot.ok`: XHR `app_error` (kind `boot`), then the "Update Telegram" screen | `$KVADRO_ROOT/demo/app/index.html:76` |
 | Global handlers | `error` and `unhandledrejection`. Ignored: "Script error.", errors without text, `ApiError` rejections, `AbortError`. Dedup by `kind|name|message`; max 5 per session. `stage` is `boot` until meta succeeds, then `app`. `screen` comes from `useScreenTracking`. | `$KVADRO_ROOT/demo/app/src/lib/errors.js:68-123` |
 | Render errors | `ErrorBoundary` reports `render` (and `posthog.captureException` once analytics is loaded) and shows the crash screen (SCR-045) | `$KVADRO_ROOT/demo/app/src/app/ErrorBoundary.jsx:11-42`, `$KVADRO_ROOT/demo/app/src/lib/analytics.js:192` |
 | Lazy pages | Since release `index-CBlEKxdL.js` `LazyErrorBoundary` reports `render` for an error inside a lazy page or block; a chunk that fails to load shows an `ErrorState` whose retry imports it again (§1.9); since release `index-BWBs2Kjq.js` a failed preload first reloads the page, at most once a minute (BR-APP-127) | `$KVADRO_ROOT/demo/app/src/components/LazyPage.jsx:81-83,146-209` (at r31) |
 | Map views | Since release `index-CIa0Ldj2.js` `MapErrorBoundary` wraps the map views: it reports `render` and shows «Не загрузилось» with «Повторить» in place of the map (SCR-011), so a render error of a map view stays inside the map | `$KVADRO_ROOT/demo/app/src/features/map/MapScreen.jsx:21-41,44-76,81-112` (at r33) |
+| GL runtime | Since `index-Bu4n8zm5.js`, matching map and window errors dispatch a local fallback and set the document flag (BR-APP-132). An uncaught window error remains an ordinary `app_error` subject to the existing filters. A map's own error event sends no journal event. | `$KVADRO_ROOT/demo/app/src/features/map/engine.js:96`, `$KVADRO_ROOT/docs/api.md:1306` |
 | Missing i18n key | Since release `index-CIa0Ldj2.js` `t()` and `plural()` report a missing key once per key as `app_error` with `kind: "error"`, `source: "i18n"` and `message: "i18n: no key <key> (<locale>)"`, inside the limit of 5 distinct errors per session, and return the ru entry or the key (§3.1, LB-APP-002) | `$KVADRO_ROOT/demo/app/src/i18n/index.js:110-125,180-193` (at r33); `errors.js:68-94` |
 | Telegram callbacks | `safeCallback` re-throws asynchronously so a throw inside an SDK event does not break the SDK | `webApp.js:167-177` |
 | API | `ApiError(status, detail)`; `status 0` with `detail` `timeout` or `network`; 15 s timeout; `detail` is taken only when it is a string | `client.js:9-111` |
@@ -432,28 +440,31 @@ While meta is still loading, the shell renders with `meta = null`. Consequences:
 - **CSS effects** (`$KVADRO_ROOT/demo/app/src/styles/lite.css`): no `backdrop-filter`, solid glass, simpler shadows,
   translate-only chrome collapse, no mini title, `content-visibility: auto` on cards, no radar animation.
 - **JS effects:**
-  - forces Leaflet (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:92-97`);
+  - selects Leaflet in auto mode (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:142`);
   - map pixel ratio 1 and smaller tile prefetch budgets;
   - small photos only (`$KVADRO_ROOT/demo/app/src/lib/images.js:24-31`);
   - no PostHog session replay (`analytics.js:126`).
 
 ### 1.8 Map engine choice
 
-- **Decision logic** (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:63-97`):
+- **Decision logic** (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:123`, `$KVADRO_ROOT/demo/app/src/features/map/engine.js:142`):
   - `?map=gl|leaflet` persists in `kv-map-v2`; `?map=auto` clears it;
   - a saved `leaflet` gives Leaflet;
-  - a saved `gl` gives GL if WebGL is available;
-  - otherwise GL needs a WebGL2 context with `failIfMajorPerformanceCaveat: true` **and** no lite mode, else Leaflet.
+  - a saved `gl` requires the WebGL2 probe with `failIfMajorPerformanceCaveat: true`. Auto mode also requires lite mode off;
+  - a watched GL failure overrides both choices until reload and bypasses the cached probe result (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:65`, `$KVADRO_ROOT/demo/app/src/features/map/engine.js:139`).
 - **MapLibre is not bundled.** It is loaded with `import(__MAPLIBRE_URL__)`, which resolves to
   `/assets/maplibre-gl-6.11.2/maplibre-gl.mjs` (`$KVADRO_ROOT/demo/app/vite.config.js:18-40`).
-- **Fallback.** If the GL chunk fails to load, Leaflet is used. A runtime `onFail` switches the current mount to
-  Leaflet; it is not persisted (`$KVADRO_ROOT/demo/app/src/features/map/MapScreen.jsx:17-50`). Since release
+- **Fallback.** If the GL chunk fails to load, Leaflet is used. At r52 a watched runtime failure switches its source
+  map and sets the document flag. A matching window event reaches every mounted watcher (BR-APP-132, LB-APP-098).
+  A generic startup error can still use the local fallback without setting the watcher flag.
+  `$KVADRO_ROOT/demo/app/src/features/map/engine.js:96` and `$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:98`
+- **Render retry.** Since release
   `index-CIa0Ldj2.js` the lazy map views are created by `createMapViews`, and «Повторить» of the map's error boundary
   (§1.6) creates new lazy components and mounts the map again, so a chunk that failed to load is requested again. A
   failed GL chunk still falls back to the Leaflet chunk without a message (`MapScreen.jsx:21-41,44-76,81-112` at r33).
   Up to `index-CBlEKxdL.js` the lazy components were module-level and had no boundary (the release's units `042` to
   `044`); that a rejected chunk then stayed rejected for the session is `inferred`.
-- The listing mini-map uses the same engine choice (`$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:19-58`).
+- The listing mini-map uses the same engine choice (`$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:46`).
 - Since release `index-CBlEKxdL.js` the place picker of the owner form follows the same engine choice and falls back to
   Leaflet when GL fails (SCR-051; `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:98-114`,
   `$KVADRO_ROOT/demo/app/src/features/owner/pickMap.js:30-66,143-157` at r31).
@@ -591,12 +602,12 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Opens:**
   - a script under `/assets/` or `/src/` fails to load;
   - an uncaught error (not «Script error.», not from `telegram.org`) before `__kvBoot.ok`;
-  - the `nomodule` path (`$KVADRO_ROOT/demo/app/index.html:127-160`).
+  - the `nomodule` path (`$KVADRO_ROOT/demo/app/index.html:134`, `$KVADRO_ROOT/demo/app/index.html:165`).
 - **Closes:** never; only reload or leaving.
 - **Layout:** full-height centred block, built as inline HTML with inline styles: 🔄 emoji 44 px, h1 22 px, hint
   paragraph, two 48 px pill buttons. Bot button `#ffd23f`; retry button `#f0f0f3` light / `#1c1c1f` dark.
-  Dark when `Telegram.WebApp.colorScheme === "dark"` or `prefers-color-scheme: dark` (`index.html:104-125`).
-- **Texts** (hard-coded in `index.html:31-33`, not i18n):
+  Dark when `Telegram.WebApp.colorScheme === "dark"` or `prefers-color-scheme: dark` (`$KVADRO_ROOT/demo/app/index.html:111`).
+- **Texts** (hard-coded in `$KVADRO_ROOT/demo/app/index.html:38`, not i18n):
   - ru «Обновите Telegram» / «Вернуться в бота» / «Попробовать ещё раз»;
   - uz_Latn «Telegramni yangilang» / «Botga qaytish» / «Qayta urinish»;
   - en «Update Telegram» / «Back to the bot» / «Try again»;
@@ -606,12 +617,15 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   - «Попробовать ещё раз»: `location.reload()`.
 - **APIs:** `POST /api/events` (XHR, `app_error` kind `boot`, only with initData); `GET /api/bot` (no auth).
 - **Storage:** reads `kv-locale`.
-- **Analytics:** `app_error` (boot), with 7 keys, empty values as `""` (`index.html:80-88`).
+- **Analytics:** `app_error` (boot), with 7 keys, empty values as `""` (`$KVADRO_ROOT/demo/app/index.html:87`).
 - **Localization:** language is `kv-locale` if it is a known locale, else `uz_Latn` when the Telegram language is
   `uz*`, else `ru`. English is shown only when `kv-locale` is `en`.
 - **Edge cases:** a `#tg-sdk` load failure only marks `__kvBoot.sdk = "error"` and does not show the screen
-  (`index.html:130-132`). Errors inside the Telegram SDK are reported but tolerated (`:140`).
-- **Sources:** `$KVADRO_ROOT/demo/app/index.html:21-160`.
+  (`$KVADRO_ROOT/demo/app/index.html:137`). Errors inside the Telegram SDK are reported but tolerated
+  (`$KVADRO_ROOT/demo/app/index.html:147`).
+- **Sources:** `$KVADRO_ROOT/demo/app/index.html:28` and `$KVADRO_ROOT/demo/app/index.html:165`.
+  The r52 pre-SDK WebView stub prevents the Android native callback TypeError (TMA-049, LB-APP-097).
+  `$KVADRO_ROOT/demo/app/index.html:20`
 - **Status:** CONFIRMED.
 
 ### SCR-002 — Outside Telegram: «Откройте приложение через бота» (`state`)
@@ -629,6 +643,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Edge cases:** hooks still run before the gate. Without initData, `useAppBootstrap` returns early
   (`$KVADRO_ROOT/demo/app/src/app/useAppBootstrap.js:50-52`). The dev-only emulator overlays an initData form on this
   screen (`$KVADRO_ROOT/demo/app/tools/dev/telegram-client.js:1-14`); that is not product behaviour.
+- **r52:** The pre-SDK stub leaves `Telegram.WebApp` absent, so a WebView-only namespace still takes this gate
+  without initData (TMA-049). `$KVADRO_ROOT/demo/app/index.html:20`
 - **Sources:** `App.jsx:228-230`.
 - **Status:** CONFIRMED.
 
@@ -1024,6 +1040,9 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Closes:** «Список» toggle or a tab switch. There is no Back handler for the map itself.
 - **Engine:** GL (MapLibre) or Leaflet, see §1.8. While the chunk loads, a Suspense spinner shows
   (`$KVADRO_ROOT/demo/app/src/features/map/MapScreen.jsx:39-51`).
+  At r52 a matching error switches the live map and makes a return from the list open on Leaflet (BR-APP-132,
+  WP-33 `gl-crash` and `gl-crash-return`). `$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:103`
+  `$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:221`
 - **Data:** `GET /api/map?<filter params>` returns `{points:[{id,lat,lon,label,usd?,tone?,priced?}], total}`. Since
   release `index-CIa0Ldj2.js` the answer may also carry `with_point`, the number of listings of `total` that have
   coordinates (`02` BR-API-192; `$KVADRO_ROOT/demo/app/src/lib/api/feed.js:142-149` at r33).
@@ -1340,7 +1359,10 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
       fullscreen map), the hint «Место примерное: по кварталу, ориентиру или метро из объявления», place row, centre
       distance, and «Рядом» (metro ≤ 1.5 km plus server `nearby[]` with `~` distances)
       (`$KVADRO_ROOT/demo/app/src/features/listing/sections/LocationSection.jsx`, `NearbySection.jsx`,
-      `$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:86-126`); since release `index-CBlEKxdL.js` the
+      `$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:102`). A live GL preview switches to Leaflet under
+      BR-APP-132, and a preview opened after a failure starts on Leaflet (WP-33 `gl-crash-then-spot`).
+      `$KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:48`
+      `$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:225`. Since release `index-CBlEKxdL.js` the
       spot-map buttons (`.lmap-expand`, `.lmap-attrib`, `.lmap-close`, `.lmap-locate`) have `z-index: 1000`
       (`$KVADRO_ROOT/demo/app/src/styles/spot-map.css:31-46` at r31);
     - **claimed owner** (since release `index-CBlEKxdL.js`): the section «Хозяин — со слов объявления» with «Мы не
@@ -1512,6 +1534,9 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   - Yandex `yandex.uz/maps/?ll=…&z=…&pt=…,pm2rdm`, with zoom 17 / 16 / 15 / 13 for radius ≤ 250 / 600 / 1500 m / more;
   - Google `google.com/maps/search/?api=1&query=…`;
   - both open with `openLink` (external browser) (`spot/spotGeometry.js:66-86`).
+- **Engine recovery:** at r52 both mounted spot maps switch on the same matching window error, through separate
+  watchers (BR-APP-132, WP-33 `gl-crash-spot`). `$KVADRO_ROOT/demo/app/src/features/listing/spot/spotGL.js:99`
+  `$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:224`
 - **Locate:** fits both the spot and the user.
 - **Status:** CONFIRMED.
 
@@ -2460,9 +2485,15 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
     with the title `own.whereTitle`, a hint line (`own.pickHint` or a status hint), the primary «Готово» (disabled until
     the map is mounted) and the text button «Указать вручную» / «Отмена»;
   - the map attribution.
-- **Map engine** (`PlacePicker.jsx:98-114`; `$KVADRO_ROOT/demo/app/src/features/owner/pickMap.js:30-66,143-157`):
+- **Map engine** (r52, `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:101`,
+  `$KVADRO_ROOT/demo/app/src/features/owner/pickMap.js:31`, `$KVADRO_ROOT/demo/app/src/features/owner/pickMap.js:149`):
   - GL (MapLibre) when the app's engine is `gl` (§1.8). If GL fails, the picker falls back to Leaflet. PMTiles are
     registered for a `.pmtiles` URL.
+  - At r52 the picker also recovers from a watched error on a live GL map (WP-33 `gl-crash-picker`). The replacement
+    starts at the original view. «Готово» stays enabled without a live map during the swap (LB-APP-096).
+    `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:101`
+    `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:110`
+    `$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:228`
   - GL is set up without rotation, pitch, keyboard or world copies. Its pixel ratio is 1 in lite graphics, else at
     most 2. A tap eases the centre to the tapped point (300 ms).
   - Leaflet uses `zoomSnap: 0.25` and the shared basemap (raster when `tiles` is `null`).
@@ -2471,11 +2502,11 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   - «Найти меня» follows BR-APP-097.
   - «Готово» with the centre outside the rectangle gives a warning haptic and the hint `own.pickOutside`. Otherwise it
     gives a medium haptic, rounds the coordinates to 5 decimals and continues with BR-APP-078
-    (`PlacePicker.jsx:142-154`).
+    (`$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:160`).
   - «Указать вручную» (light haptic) leads to the questionnaire. «Отмена» closes the picker.
-- **States:** while waiting for the map start, a spinner. While the map mounts, «Готово» is disabled. If both engines
-  fail, the map stays blank and «Готово» stays disabled with no message (`inferred`: the Leaflet mount rejection is not
-  handled, `PlacePicker.jsx:103-114`; Q-APP-028). Offline: the lookup fails and the label shows `own.pickNoAddr`.
+- **States:** while waiting for the map start, a spinner. «Готово» is initially disabled. If both engines fail before
+  either is ready, a blank map with disabled confirmation is inferred (Q-APP-028). A failed replacement after live
+  GL leaves the ready flag set at r52 (LB-APP-096). Offline: the lookup fails and shows `own.pickNoAddr`.
 - **Haptics:** light on opening (from the form) and on «Найти меня»; warning on a denied or failed location and on a
   centre outside the rectangle; medium on «Готово».
 - **Texts** (`$KVADRO_ROOT/demo/app/src/features/owner/owner.js:27-47`): `own.whereTitle` «Где квартира?» (en «Where is
@@ -3210,7 +3241,7 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
 
 - **Locales:** `ru`, `uz_Latn`, `en`. Intl locales are `ru-RU`, `uz-Latn-UZ`, `en-GB`. Numbers in `uz_Latn` are
   formatted with `ru-RU` (space thousands separator, decimal comma) (`$KVADRO_ROOT/demo/app/src/i18n/index.js:16-74`).
-- **Keys:** **604 top-level keys in each locale** at the pinned release `index-BUU2_cHg.js` (597 from `index-YX9bFVws.js`
+- **Keys:** **604 top-level keys in each locale** at the pinned release `index-Bu4n8zm5.js` (unchanged from `index-BUU2_cHg.js`) (597 from `index-YX9bFVws.js`
   to `index-BWBs2Kjq.js`, 587 at
   `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`), 604 in the union. No key is missing in any locale (CONFIRMED). A
   plural object counts as one key.
@@ -3458,7 +3489,7 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   SCR-031 replaced the toast that was its only use, and at r38 only the three locale files name it (`ru.js:538`,
   `uz_Latn.js:507`, `en.js:508`; LB-APP-091).
 - **Strings outside the dictionaries:**
-  - the boot screen (`index.html:31-33`);
+  - the boot screen (`$KVADRO_ROOT/demo/app/index.html:38`);
   - the language picker headings (`$KVADRO_ROOT/demo/app/src/features/onboarding/LanguagePicker.jsx:12-16`);
   - the Instagram handle `@kvadro.app`;
   - the methodology URLs (`MarketSheet.jsx:37-41`);
@@ -3487,7 +3518,7 @@ with a 1.5 s timeout per key (`storage.js:59-87`).
 
 | Key | Values | Written by | Read by | DeviceStorage mirror | Restored on start |
 | --- | ------ | ---------- | ------- | -------------------- | ----------------- |
-| `kv-locale` | `ru` / `uz_Latn` / `en` | `setLocale(persist)`, `saveLocale` (`i18n/index.js:43-55`) | `detectLocale` (`:25-34`); boot script `index.html:46` | yes | **no** |
+| `kv-locale` | `ru` / `uz_Latn` / `en` | `setLocale(persist)`, `saveLocale` (`i18n/index.js:43-55`) | `detectLocale` (`:25-34`); boot script `$KVADRO_ROOT/demo/app/index.html:53` | yes | **no** |
 | `kv-theme` | `auto` / `light` / `dark` | `setThemePreference` (`$KVADRO_ROOT/demo/app/src/lib/telegram/theme.js:56-62`), directly | `theme.js:7-17` | no | — |
 | `kv-city` | city code | `saveCity` (`$KVADRO_ROOT/demo/app/src/lib/city.js:20-27`) | `getSavedCity` (main.jsx prefetch, App initial filters, filters sheet apply) | yes | yes, but after first use (LB-APP-021) |
 | `kv-nudge` | JSON `{asked: string[≤40], closed, quietUntil, lastShown}`; since `index-DY_DH7h-.js` also `back: {<filters hash>: ms}` (the return banner per filter set, ≤ 40) and `feedOff: ms` (end of the in-feed card's snooze) | `$KVADRO_ROOT/demo/app/src/features/feed/followNudge.js:30-92`; at the pin also `:198-216`, `:239-244` | `followNudge.js:16-28`; at the pin also `:179-195`, `:232-237` | yes | yes |
@@ -3498,7 +3529,7 @@ with a 1.5 s timeout per key (`storage.js:59-87`).
 | `kv-owner-tip` | the number of times the tip of the owner chip was shown, then `done`; since `index-CBlEKxdL.js` (BR-APP-101) | `$KVADRO_ROOT/demo/app/src/features/listing/OwnerChip.jsx:10-62` (at r31) | same | yes | yes (`storage.js:6` at r31) |
 | `kv-graphics` | `full` / `lite` (absent = auto) | `setGraphicsMode` (`$KVADRO_ROOT/demo/app/src/lib/graphics.js:97-103`) | `getGraphicsMode` | no | — |
 | `kv-graphics-measured` | `lite` | `measureScrollPerformance` (`graphics.js:134`) | `prefersLite` (`:62`) | no | — |
-| `kv-map-v2` | `gl` / `leaflet` | `?map=` (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:74-87`) | same | no | — |
+| `kv-map-v2` | `gl` / `leaflet` | `?map=` (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:123`) | same | no | — |
 | `kv-map-fit:<lat>,<lon>` | JSON `[lat, lon, zoom]` (4 dp) | Leaflet first fit (`$KVADRO_ROOT/demo/app/src/features/map/tilePrefetch.js:187-201`) | tile prefetch (`:205`) | no | — |
 
 - **Dev only:** `kvdev-initData`, written by the Vite dev emulator (`$KVADRO_ROOT/demo/app/tools/dev/telegram-client.js:6`).
@@ -4014,6 +4045,7 @@ BR-APP-127, BR-APP-128) the same way (`decisions/2026-12-03-developer-answers.md
 | BR-APP-129 | **Noisy radar** (since release `index-BUU2_cHg.js`). A radar is noisy when `GET /api/feed/flow` for its filters answers `days > 0` and `week / days ≥ 15` (`NOISY_RADAR_PER_DAY`); `days: 0`, no answer and an error are not noisy. A noisy radar is not created at once: «Включить радар» of the feed's radar card and «Включить» of the return banner, with custom filters, first read the flow and open the create-radar sheet directly on the step «Уточним радар» with their `entry` (`feed`, `return`); «Включить» of the follow nudge uses the flow it was shown with and opens the sheet so with `entry: 'prompt'`; the create-radar sheet itself checks on its first «Включить радар» (BR-APP-130). Default filters, the search sheet's «Включить радар», the few-results note and the radar editor are unchanged. | `$KVADRO_ROOT/demo/app/src/features/feed/followNudge.js:245-257`; `App.jsx:208-217,660-675,1141-1153`; `FiltersSheet.jsx:205-225` (at r50); `$KVADRO_ROOT/docs/api.md:652-667,989-993` (r50); parity `narrow-custom`, `narrow-follow`, `follow-nudge-enable` |
 | BR-APP-130 | **The step «Уточним радар»** (since release `index-BUU2_cHg.js`). In the create-radar sheet only. The first «Включить радар» of an opening re-reads the flow with the button `busy` (an error keeps the sheet's last flow); when noisy it shows the step instead of saving, with a light haptic, the body scrolled to the top and `narrow_step_shown`; the step is offered at most once per opening. On the step: a back arrow, the title «Уточним радар», no «Сбросить»; the subtitle with the rate at the step's entry (rounded, shown from one a day, frozen once the filters change); the budget chips «до N» (city presets, else `meta.price_presets`; a chip sets `price_max` and clears `price_min`, a second tap clears it); rooms where they apply; the relax chips of the flow; no count line. The button reads «Включить как есть» while the filters equal those at the step's entry, else «Включить радар»; «Включить как есть» sends `narrow_step_skipped` before the save. The arrow, and Back on a step opened by a tap, return to the full sheet, whose next «Включить радар» saves without a check; a sheet opened on the step is closed whole by Back (LB-APP-092). | `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:87-112,177-225,254-296`; `sheet/NarrowStep.jsx:17-33`; `PriceSection.jsx:27-61` (at r50); `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:186-189` (r50); parity `narrow-setup*`, `narrow-sheet` |
 | BR-APP-131 | **The create-radar footer** (since release `index-BUU2_cHg.js`). In the create-radar sheet the save button spans the width and carries «≈{n} в день» (`alert.day`, the rate rounded and rolled) under its label at one a day or more; the flow line above is then hidden. The count «Сейчас подходит: {n}» stands as a line above the button and is hidden on the step. The label of every sheet's save button sits in a two-line span, which changes nothing for the radar editor. | `$KVADRO_ROOT/demo/app/src/features/filters/sheet/SheetFooter.jsx:32-101`; `FiltersSheet.jsx:333-344`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:314-349` (at r50); `$KVADRO_ROOT/docs/api.md:664-667` (r50); parity `narrow-sheet` |
+| BR-APP-132 | **Live GL failure** (since `index-Bu4n8zm5.js`). Each mounted GL map watches map errors and window error events for string messages containing `webgl`, `shader` or `could not compile`, case-insensitively. The window handler falls back from the error object's message to the event message. The watcher marks GL failed before one local fallback callback and detaches on cleanup. Search, spot preview/fullscreen and picker recover through the same rule, and maps opened later choose Leaflet even with a saved GL override. See LB-APP-095 … LB-APP-098 and WP-91. | `$KVADRO_ROOT/demo/app/src/features/map/engine.js:78`, `$KVADRO_ROOT/demo/app/src/features/map/engine.js:96`, `$KVADRO_ROOT/demo/app/src/features/map/engine.js:139` |
 
 ## 5. Known legacy bugs (LB-APP, tag `bug`)
 
@@ -4197,11 +4229,14 @@ These items reproduce production behaviour 1:1 in the recovered code. RECOVERY.m
 - **Proposed fix:** move the warm-up into an effect or an idle callback triggered by intent (list view idle, hover or
   touch on «Карта»).
 
-#### LB-APP-019 — A GL map failure is retried on every map open (`bug`, CONFIRMED)
+#### LB-APP-019 — A GL map failure was retried on every map open (`bug`, CONFIRMED)
 
-- **Symptom:** the fallback to Leaflet is per mount only.
-- **Evidence:** `MapScreen.jsx:33,47`.
-- **Proposed fix:** remember a runtime GL failure for the session, and report it.
+- **Status at r52:** fixed in legacy for watched runtime failures. The document flag makes later mounts use Leaflet.
+  Generic startup failures can still take the local fallback without setting that flag.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/map/engine.js:96`,
+  `$KVADRO_ROOT/demo/app/src/features/map/engine.js:139` and
+  `$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:98`.
+- **HOMI:** already remembers recognized GL failures and reports once. WP-91 expands trigger coverage.
 
 #### LB-APP-020 — Server pin labels injected as HTML (`bug`, CONFIRMED; impact UNVERIFIED, Q-APP-012)
 
@@ -4596,7 +4631,7 @@ are proposals.
 - **Symptom:**
   - Before meta, `detectLocale` maps only `uz` (English Telegram users get Russian) (`$KVADRO_ROOT/demo/app/src/i18n/index.js:25-34`).
   - `getTelegramLanguage` maps `en` too (`$KVADRO_ROOT/demo/app/src/lib/telegram/webApp.js:137-155`).
-  - The boot screen maps only `uz` / `ru` (`index.html:44-59`).
+  - The boot screen maps only `uz` / `ru` (`$KVADRO_ROOT/demo/app/index.html:51`).
 - **Proposed fix:** one detector (`uz → uz_Latn`, `en → en`, else `ru`) used everywhere.
 
 #### LB-APP-033 — Three texts for "no new listings this week" (`decision`, CONFIRMED)
@@ -5021,9 +5056,37 @@ are proposals.
 - **Proposed fix:** look for the twin first and skip the step for an existing radar. HOMI keeps legacy's
   behaviour (DEC-134, WP-65).
 
+#### LB-APP-095 — A matching window error from unrelated code disables GL (`decision`, CONFIRMED)
+
+- **Since:** r52. Each mounted watcher sees matching text regardless of where the window error came from.
+- **Evidence:** `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:190` and `$KVADRO_ROOT/demo/app/src/features/map/engine.js:105`.
+- **HOMI:** keeps the rule for parity, accepting the rest-of-document Leaflet fallback (WP-91, L1).
+
+#### LB-APP-096 — «Готово» stays enabled while the picker replaces GL (`bug`, CONFIRMED)
+
+- **Since:** r52. The live handle is cleared while the ready flag stays set. A tap has no effect until Leaflet attaches.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:113`,
+  `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:160` and `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:194`.
+- **HOMI:** retains the disabled button during loading and the same start view (WP-91, L7).
+
+#### LB-APP-097 — Early Android SDK callbacks could throw (`bug`, CONFIRMED, fixed in legacy r52)
+
+- **Symptom before r52:** the native callback could call the missing `Telegram.WebView.receiveEvent` before the
+  SDK loaded, throwing a TypeError. r52 supplies the no-op (TMA-049).
+- **Evidence:** `$KVADRO_ROOT/demo/app/index.html:20` and `$KVADRO_ROOT/docs/api.md:1306`.
+- **HOMI:** the early no-op is scoped to WP-91, L6. The real Android pass follows the deploy.
+
+#### LB-APP-098 — A map-local error replaces only its own map (`decision`, CONFIRMED)
+
+- **Since:** r52. An already-open map stays on GL after another map's local error. A matching window error reaches
+  every mounted watcher, and maps opened later start on Leaflet.
+- **Evidence:** `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:190` and `$KVADRO_ROOT/demo/app/src/features/map/engine.js:96`.
+- **HOMI:** keeps source-map recovery and the existing search subscription. An open spot or picker switches on its
+  own failure or its window watcher (WP-91, L3).
+
 ## 6. Reconstruction guesses and open questions
 
-### 6.1 `// TODO: inferred from build` spots (4)
+### 6.1 `// TODO: inferred from build` spots (5)
 
 | # | Location | What was guessed | Status |
 | - | -------- | ---------------- | ------ |
@@ -5031,6 +5094,7 @@ are proposals.
 | 2 | `$KVADRO_ROOT/demo/app/src/features/map/MapScreen.jsx:7` | an engine-name debug badge stripped from the build (`SHOW_ENGINE_BADGE = false`; `.map-kind` CSS is dead) | UNVERIFIED (Q-APP-002) |
 | 3 | `$KVADRO_ROOT/demo/app/src/features/map/gl/style.js:306` | the rationale of the label-halo width formula (`stroke/2 + 0.25`); the value matches the bundle, the reasoning is guessed | UNVERIFIED (Q-APP-003) |
 | 4 | `$KVADRO_ROOT/demo/app/src/lib/geo/location.js:118` | `zoom < 11` (default 12) marks a "region", not a city, for nearest-city search; `$KVADRO_ROOT/docs/api.md:499-500` (r31) now states the rule, the code comment is unchanged | UNVERIFIED (Q-APP-004) |
+| 5 | `$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:105` | The recovered search map keeps an empty second `error` listener beside its watcher. Its purpose was not found. | UNVERIFIED (r52) |
 
 The recovery also states that file names, module boundaries and the versions of four range-pinned libraries are
 guesses (`$KVADRO_ROOT/demo/app/docs/RECOVERY.md:88-95`).
@@ -5072,12 +5136,12 @@ guesses (`$KVADRO_ROOT/demo/app/docs/RECOVERY.md:88-95`).
 | Kind | Count | Status |
 | ---- | ----- | ------ |
 | Screens and states (SCR) | 63: 24 `screen`, 14 `sheet`, 11 `overlay`, 2 `modal`, 12 `state` (SCR-046 and SCR-047 since `index-DY_DH7h-.js`, SCR-048 since `index-BnFvC-Ft.js`, SCR-049 to SCR-062 since `index-CBlEKxdL.js`, SCR-063 since `index-CIa0Ldj2.js`) | 63 CONFIRMED in the client (SCR-011 contains 2 inferred style details; for SCR-048 the bot side is UNVERIFIED; the server and bot sides of SCR-049 to SCR-062 are DOCUMENTED_ONLY or UNVERIFIED) |
-| i18n keys | 604 per locale (ru, uz_Latn, en) at the pinned release `index-BUU2_cHg.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) | CONFIRMED |
+| i18n keys | 604 per locale (ru, uz_Latn, en) at the pinned release `index-Bu4n8zm5.js` (unchanged from `index-BUU2_cHg.js`), 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) | CONFIRMED |
 | Client storage keys | 13 `kv-*` in localStorage at the pin (8 mirrored to DeviceStorage, 6 restored; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 3 in sessionStorage (`kv-own-focus`, `kv-start-done`, and `kv-stale-reload` since `index-BWBs2Kjq.js`) + 1 dev-only | CONFIRMED |
 | Analytics | 32 journal events (`POST /api/events`) at the pinned release (`narrow_step_shown` and `narrow_step_skipped` since `index-BUU2_cHg.js`; 30 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, with `owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
-| Business rules (BR-APP) | 131 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
-| Legacy bugs (LB-APP, `bug`) | 45 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087; 14 from RECOVERY.md §7, 31 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017; partly: 002, 008, 011, 022, 046 | 33 CONFIRMED; 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 2 CONFIRMED with the effect derived from the code, not seen running (085, 087) |
-| Questionable decisions (LB-APP, `decision`) | 49 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091, and 092 to 094 since `index-BUU2_cHg.js`); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90), 092 (DEC-131), 093 (DEC-132), 094 (DEC-134), each kept as legacy | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
-| `TODO: inferred from build` | 4 (3 in `src`, 1 in `vite.config.js`); the owner files of `index-CBlEKxdL.js` have none | UNVERIFIED |
+| Business rules (BR-APP) | 132 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`, BR-APP-132 since `index-Bu4n8zm5.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
+| Legacy bugs (LB-APP, `bug`) | 47 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087, 096, 097; 15 from RECOVERY.md §7, 32 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017; partly: 002, 008, 011, 022, 046. At r52, 097 is fixed and 019 is fixed for watched runtime failures | 34 CONFIRMED; 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 3 CONFIRMED with the effect derived from the code, not seen running (085, 087, 096) |
+| Questionable decisions (LB-APP, `decision`) | 51 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091, 092 to 094 since `index-BUU2_cHg.js`, 095 and 098 since `index-Bu4n8zm5.js`); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90), 092 (DEC-131), 093 (DEC-132), 094 (DEC-134), each kept as legacy | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
+| `TODO: inferred from build` | 5 (4 in `src`, 1 in `vite.config.js`); the owner files of `index-CBlEKxdL.js` have none | UNVERIFIED |
 | Open questions (Q-APP) | 27 (Q-APP-001 to 022, 026 to 029 and 031 here; Q-APP-023 to 025 and 030 are in `24`) | open |
-| Telegram integration points (TMA) | 48 in `05-telegram-miniapp-audit.md` (43 used, 5 confirmed absences; TMA-048, `shareText`, since `index-YX9bFVws.js`) | CONFIRMED (2 server-side parts DOCUMENTED_ONLY, and the bot side of TMA-034) |
+| Telegram integration points (TMA) | 49 in `05-telegram-miniapp-audit.md` (44 used, 5 confirmed absences; TMA-049 since `index-Bu4n8zm5.js`) | CONFIRMED (2 server-side parts DOCUMENTED_ONLY, and the bot side of TMA-034) |

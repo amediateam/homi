@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -145,7 +145,7 @@ header `X-Stub-Scenario: <name>`, read only by the stub driver, and it leaves th
 | 15 | Telegram's answers: write access yes / no, confirm, location granted / denied / silent, home-screen status, stale share window | options of the fake Telegram | end to end |
 | 16 | Old Telegram client | project `miniapp-old` | end to end |
 | 17 | Bundle cannot start | the test aborts an app chunk | end to end |
-| 18 | GL engine and Leaflet engine | headless Chromium falls to Leaflet by the legacy rule; `?map=gl` forces GL (WP-27) | end to end |
+| 18 | GL engine and Leaflet engine | headless Chromium in the existing suite passes the WebGL2 probe (`frontend/app/e2e/map-leaflet.spec.ts:997`); force Leaflet with `?map=leaflet` and exercise live GL fallback in WP-91 | end to end |
 | 19 | Radars switched off on the server | not a scenario: the API's env value `RADAR_CREATION_ENABLED=false`, in the workflow step that runs the specs tagged `@radars-off` against a rebuilt app (WP-30). The cached reference call never forwards the scenario cookie | end to end |
 | 20 | A second page of favourites and of history | the default fixtures of WP-13, 25 entries each | end to end |
 | 21 | Return banner: a previous visit 7 h back; nothing new; one new; a visit too recent | `homi-visits` (and `homi-nudge`) seeded in local storage before launch; `new_none`, `new_one` and the default answer of `GET /listings/new` (WP-12) | end to end |
@@ -372,7 +372,7 @@ Since the intake of `index-BUU2_cHg.js` the audit also holds BR-APP-129 … BR-A
 lines are in the specification of WP-65 and join this checklist with it, with the release's scenarios under the
 acceptance checklist. The numbers in the headings below are unchanged (*added by the intake of `index-BUU2_cHg.js`*).
 
-### Rules (74)
+### Rules (75)
 
 | # | Rules | Package | Proved by |
 | - | ----- | ------- | --------- |
@@ -389,8 +389,9 @@ acceptance checklist. The numbers in the headings below are unchanged (*added by
 | 11 | BR-APP-067 | WP-29 | `saved.spec.ts` |
 | 12 | BR-APP-041 … BR-APP-043, BR-APP-046 … BR-APP-049, BR-APP-063, BR-APP-070 … BR-APP-073 | WP-30 | the six radar and nudge specs, journey 3 |
 | 13 | BR-APP-045, BR-APP-051 … BR-APP-053, BR-APP-074 | WP-31 | `settings.spec.ts`, `settings-cards.spec.ts`, `home-nudge.spec.ts`, journey 5 |
+| 14 | BR-APP-132 | WP-91 | Five live GL recovery scenarios and the pending-construction regressions |
 
-### Defects (53)
+### Defects and decisions (57)
 
 "Fixed" means fixed without a switch and checked as such. "Flagged" means both branches exist, the flag is off,
 the legacy branch is what the checklist sees and the other branch is proven by a unit or component test.
@@ -415,7 +416,7 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 16 | LB-APP-016 | unknown or repeated nearby kinds | WP-26 | fixed |
 | 17 | LB-APP-017 | map card spinning forever | WP-27 | fixed |
 | 18 | LB-APP-018 | map warm-up during render | WP-27 | fixed |
-| 19 | LB-APP-019 | GL failure retried on every open | WP-27 | fixed |
+| 19 | LB-APP-019 | GL failure retried on every open | WP-27, WP-91 | legacy r52 and HOMI remember recognized failures; WP-91 adds HOMI's missing live triggers and pending-import checks |
 | 20 | LB-APP-020 | pin labels inserted as HTML | WP-27 | fixed |
 | 21 | LB-APP-021 | restored values arrive too late | WP-21 | fixed |
 | 22 | LB-APP-022 | saved lists re-request a cursor | WP-29 | fixed (the cursor guard of the list hook; the lists are paged by decision, DEC-53) |
@@ -450,8 +451,12 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 51 | LB-APP-051 | unknown card style crashes the settings | WP-31 | fixed (and refused by the contract, WP-11) |
 | 52 | LB-APP-052 | sample button hangs on an answer without JSON | WP-31 | fixed (and never sent by the contract, WP-11) |
 | 53 | LB-APP-053 | sample result outlives the sub-page | WP-31 | legacy behaviour kept, `decision` open |
+| 54 | LB-APP-095 | matching window errors from unrelated code | WP-91 | keep the r52 behaviour, lead decision L1 |
+| 55 | LB-APP-096 | picker confirmation enabled during swap | WP-91 | disabled until Leaflet is ready |
+| 56 | LB-APP-097 | Android callback before the SDK | WP-91 | fixed in legacy r52; HOMI boot and Android passes pending |
+| 57 | LB-APP-098 | map-local error replaces its source | WP-91 | HOMI propagation per lead decision L3 |
 
-Totals: 39 fixed, 13 flagged, 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
+For the original 53 rows, 39 are fixed, 13 flagged and 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
 them — off, except the five that legacy adopted (DEC-58): of these four `dev051RentedUndo`, of the 13 above
 rows 25, 27 and the pets half of 29, and the new `dev010AgentMarkedToast` of WP-34 — (paged saved lists, the paging part of DEV-003, are not among them: DEC-53
 made them plain behaviour). WP-34 adds rows 5 and 6 when it splits two flags. The approved differences without a
@@ -466,11 +471,11 @@ flag gain DEV-053 (DEC-67):
 | 5 | `dev010AgentMarkedToast` | DEV-010, the toast half; on by default (DEC-58) | WP-34 |
 | 6 | `dev016SuccessToastOnDestructive` | DEV-016, the success half; off | WP-34 |
 
-### Telegram points (45)
+### Telegram points (46)
 
 | # | Points | Group | Package | Automated by | By hand in Telegram |
 | - | ------ | ----- | ------- | ------------ | ------------------- |
-| 1 | TMA-001 … TMA-005 | SDK loading and boot | WP-21 | `launch.spec.ts`, `boot-failure.spec.ts`; fake without SDK and with a late SDK | no white screen on any client |
+| 1 | TMA-001 … TMA-005, TMA-049 | SDK loading and boot | WP-21, WP-91 | `launch.spec.ts` and `boot-failure.spec.ts`, including delayed SDK without a fake | no white screen; the early Android callback is callable and the outside gate holds without launch data |
 | 2 | TMA-006 … TMA-009 | launch data, sign-in, language, privacy | WP-21 | `session.spec.ts`; the address holds no launch data after boot; `analytics.spec.ts` | — |
 | 3 | TMA-010 … TMA-013 | launch parameters and links the app builds | WP-21 | journey 2; link-builder unit tests | open a shared listing link from a chat |
 | 4 | TMA-014 … TMA-016 | ready, expand, vertical swipes, fullscreen | WP-21 | the fake's call log per version | fullscreen on iOS and Android; a downward swipe does not close the app |
@@ -482,7 +487,7 @@ flag gain DEV-053 (DEC-67):
 | 10 | TMA-033 … TMA-040 | write access, contact, location, home screen, storage, closing, visibility | WP-21 | fake answers for each; DeviceStorage restore unit tests | location prompt; home-screen dialog; reopen after closing |
 | 11 | TMA-041 … TMA-045 | platform, version gates, outside Telegram, callback isolation, emulator | WP-21 | `miniapp-old`; `gates.spec.ts` outside case; bundle check | — |
 
-Six of the 45 are confirmed absences — nothing is built, and the check is that the adapter exposes no such call:
+In the original TMA-001 … TMA-045 list, six points were recorded as confirmed absences:
 viewport height, main button, other popups, other hand-offs, contact request, cloud and sensor interfaces (`05`
 §5). Since WP-81 the contact request is no longer one of them: `tg.requestContact()` serves the phone step of the
 owner form (*added by the owner-cabinet plan*). The `no_chat` flow that uses the write-access call is WP-30's code; the report endpoint of the boot watchdog
@@ -621,7 +626,7 @@ switches it on there (DEC-81; *added by the owner-cabinet plan*).
 | - | ------ | ---- | ------- | ------------------ | -------------- |
 | 1 | SCR-049 | Limit sheet | WP-82 | `/owner/limit` from Settings or the list | the numbers from `max`; «Мои объявления» or «Понятно» by the entry |
 | 2 | SCR-050 | Owner form | WP-81 | `/owner/new`, `/owner/<id>` | loading, error with retry, the limit state, the cross without the SDK; the same draft on a second opening (DEV-054) |
-| 3 | SCR-051 | Place picker | WP-81 | `/owner/<id>/place` | GL and Leaflet; the label; «Найти меня»; the fill and its «Вернуть»; edge swipe |
+| 3 | SCR-051 | Place picker | WP-81 | `/owner/<id>/place` | GL and Leaflet; the label; «Найти меня»; the fill and its «Вернуть»; edge swipe; WP-91 live fallback with confirmation disabled until ready |
 | 4 | SCR-052 | Questionnaire | WP-81 | `/owner/<id>` | every section; autosave; the gate; photos with undo (DEV-057); «Вернуть» after a city change (DEV-058) |
 | 5 | SCR-053 | Phone confirmation | WP-81 | `/owner/<id>/phone` | yes, no, old client, late hint, `not_uz`, `not_own` |
 | 6 | SCR-054 | Rejection | WP-81 | the phone step of a rejected listing | `denied` and `limit` (default 32), the support button (DEV-056); no realtor text and no waitlist (default 26; DEC-82) |
@@ -768,6 +773,20 @@ follow DEC-132 (*added by the intake of `index-BUU2_cHg.js`*).
 | 13 | 40 | `narrow-follow` | WP-65 | a noisy flow: the follow nudge's «Включить» opens the sheet directly on the step |
 | 14 | 40 | `narrow-follow-asis` | WP-65 | then «Включить как есть»: the create with `entry: prompt` |
 
+### Scenarios of legacy release `index-Bu4n8zm5.js` (5)
+
+Legacy added five GL scenarios that dispatch a matching window error after the GL renderer has mounted.
+The [WP-91 tests](WP-91-catch-up-gl-failure.md#end-to-end) reproduce them on stubs.
+`$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:220`
+
+| # | Screens | Legacy scenario | WP-91 spec | What to tick |
+| - | ------- | --------------- | ---------- | ------------ |
+| 1 | SCR-011 | `gl-crash` | `e2e/map-leaflet.spec.ts` | search switches from the running GL view to Leaflet |
+| 2 | SCR-011 | `gl-crash-return` | `e2e/map-leaflet.spec.ts` | search → list → search opens directly on Leaflet |
+| 3 | SCR-018, SCR-021 | `gl-crash-spot` | `e2e/spot-map.spec.ts` | preview and fullscreen both switch on the same window error |
+| 4 | SCR-011, SCR-018, SCR-021 | `gl-crash-then-spot` | `e2e/spot-map.spec.ts` | after live search failure the preview and fullscreen start on Leaflet |
+| 5 | SCR-051 | `gl-crash-picker` | `e2e/owner-form.spec.ts` | the live picker switches to Leaflet and becomes ready to confirm |
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -780,13 +799,17 @@ follow DEC-132 (*added by the intake of `index-BUU2_cHg.js`*).
       the cabinet on, rows 23 – 25 with radars on, rows 1 – 6 on stubs (*added by the intake of `index-BWBs2Kjq.js`*).
 - [ ] The 14 scenarios of `index-BUU2_cHg.js` are ticked on stubs with radars on locally and inside Telegram in WP-57
       (*added by the intake of `index-BUU2_cHg.js`*).
+- [ ] The five r52 journeys and the reverse spot-to-search journey pass. WP-91 has automated evidence of
+      the pre-SDK callback, outside gate and late SDK under enforced CSP. After the Mini App deploy, record
+      the Android pass and, if a device where GL fails is available, the physical GL recovery pass in
+      `docs/testing/wave-1-telegram-pass.md`.
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.
 - [ ] The mode assertions pass after every test: cookie attributes in cookie mode; bearer header and no stored
       token in header mode.
 - [ ] `e2e-coverage.mjs` reports no screen without a test; the tables of this file name every rule, defect and
-      Telegram point once (the check of step 10 and a count: 47, 73, 50, 45).
+      Telegram point once (step 10, including the intake cases above).
 - [ ] The 37 fixed defects each have a passing test that would fail on the legacy behaviour; the 13 flagged ones
       and the 4 other flags each have tests for both branches; before WP-34 `lib/flags.ts` had 17 flags, all `false`.
       After WP-34 and WP-35: 20 flags, each with tests for both branches; five are `true` — the behaviours legacy

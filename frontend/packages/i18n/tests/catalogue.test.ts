@@ -184,8 +184,9 @@ describe("the legacy layer", () => {
   const layers = { ru: legacyRu, uz: legacyUz, en: legacyEn } as Record<string, Tree>;
 
   it("matches the key list of the pinned release, which keeps the legacy names", () => {
-    expect(keyList.release).toBe("index-BUU2_cHg.js");
-    // 598 keys of the main dictionary (the seven `sheet.narrow*` names of `index-BUU2_cHg.js` among them) and the 210
+    expect(keyList.release).toBe("index-Bu4n8zm5.js");
+    // 598 keys of the main dictionary (the seven `sheet.narrow*` names of `index-BUU2_cHg.js` among them; the release
+    // `index-Bu4n8zm5.js` changes no text) and the 210
     // of the owner dictionary (WP-81; the three price hints of `index-B8IA72mi.js` among them), which keep their
     // legacy names.
     expect(keyList.keys).toHaveLength(808);

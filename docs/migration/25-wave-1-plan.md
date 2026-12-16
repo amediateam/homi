@@ -28,15 +28,15 @@ The legacy product is the description of the behaviour, not a source of code (DE
 | ------- | --------- | --------------------- |
 | Mini App screens, sheets, overlays, states | 63 (SCR-001 … SCR-063) | `03` §2, `data/screens.json` |
 | Client business rules | 131 (`BR-APP`) | `03` §4 |
-| Client defects to fix | 94 (`LB-APP`) | `03` §5, §5b |
-| Telegram integration points | 48, of which 43 in use (TMA-001 … TMA-048) | `05` |
+| Client defects and decisions | 98 (`LB-APP`) | `03` §5, §5b |
+| Telegram integration points | 49, of which 44 in use (TMA-001 … TMA-049) | `05` |
 | API methods the client uses | 56 (API-001 … API-056) | `08` §2 |
 | Bot handlers, buttons, texts | 91, 76, 88 | `04`, `data/bot-handlers.json` |
 | Landing items | 47 of the 72 `LND` items at landing release `d82e3a08283c` (44 of 69 at `d9bbbc696337`, 39 of 64 at the audit); the other 25 are SEO pages (Wave 3) | `03b` |
-| Texts | 604 keys per locale at the baseline `index-BUU2_cHg.js` (597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`), and 210 of the owner cabinet's dictionary (`03` §3.1); the bot catalogue of `04` | `$KVADRO_ROOT/demo/app/src/i18n/locales/` |
+| Texts | 604 keys per locale at the baseline `index-Bu4n8zm5.js` (unchanged from `index-BUU2_cHg.js`) (597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`), and 210 of the owner cabinet's dictionary (`03` §3.1); the bot catalogue of `04` | `$KVADRO_ROOT/demo/app/src/i18n/locales/` |
 
-The audit describes legacy release `index-BUU2_cHg.js`, pinned in `wave-1/baseline.md` by its intake of 2026-12-10
-(before it `index-BWBs2Kjq.js`, `index-YX9bFVws.js`, `index-CIa0Ldj2.js`, `index-CBlEKxdL.js` and `index-BnFvC-Ft.js`; the pin of WP-02, `index-DY_DH7h-.js`, answered Q-APP-024).
+The audit describes legacy release `index-Bu4n8zm5.js`, pinned in `wave-1/baseline.md` by its intake of 2026-12-16
+(before it `index-BUU2_cHg.js`, `index-BWBs2Kjq.js`, `index-YX9bFVws.js`, `index-CIa0Ldj2.js`, `index-CBlEKxdL.js` and `index-BnFvC-Ft.js`; the pin of WP-02, `index-DY_DH7h-.js`, answered Q-APP-024).
 Each later release is read into the audit as described in section 8.
 
 The owner cabinet «Сдать квартиру» and the contact request to an owner arrived with `index-CBlEKxdL.js`: SCR-049 …
@@ -141,7 +141,8 @@ owner's own listing (SCR-059, a state of SCR-018), the request signals (SCR-060)
 
 One adapter module owns every call to `window.Telegram.WebApp`; components never touch the SDK.
 
-1. A small inline script in the root layout tests the engine. An engine below the Next.js floor gets the
+1. The first nonce-bearing inline script provides the early native callbacks (WP-21, WP-91, TMA-049).
+   The boot script tests the engine. An engine below the Next.js floor gets the
    «Обновите Telegram» screen in three languages (DEC-44, SCR-001).
 2. The SDK is loaded from `https://telegram.org/js/telegram-web-app.js`.
 3. The adapter reads `initData` once, removes it from the address before any analytics code runs (TMA-009), applies
@@ -210,7 +211,8 @@ here).
 ### 3.8 Maps
 
 Both engines (DEC-44): MapLibre GL with supercluster and PMTiles as the main engine, Leaflet with markercluster and
-protomaps-leaflet as the fallback, chosen by the legacy rule (`03` §1.8). Both are client-only and loaded on demand.
+protomaps-leaflet as the fallback. Both are client-only and loaded on demand. WP-27 defines the initial engine
+choice and [WP-91](wave-1/WP-91-catch-up-gl-failure.md) defines live recovery and pending construction at r52.
 Tiles: the address comes from the reference data; until HOMI hosts its own PMTiles file (KV-INF-021, production
 track) the value is `null` and both engines use the raster fallback the legacy client already has. That fallback is
 the public OpenStreetMap tile server, which is not meant to carry a product's traffic: hosting the tile file is a
@@ -224,7 +226,8 @@ The owner's place picker uses the same two engines (WP-81).
 - PostHog: HOMI's own projects, one per environment (DEC-47); loaded lazily under the legacy rules (not on
   Save-Data or 2g); `initData` and session tokens are scrubbed; replay masks everything by default (SEC-021).
 - Screen names sent to PostHog are the legacy names, derived from the route, so one vocabulary serves both products.
-- Errors: route-level `error.tsx`, a global handler, and the boot guard, all reporting `app_error`.
+- Errors: route-level `error.tsx`, a global handler, and the boot guard, all reporting `app_error`. WP-91
+  covers the existing `map_gl_failed` diagnostic alongside ordinary window error reporting.
 
 ### 3.10 Browser floor and security headers
 
@@ -547,7 +550,9 @@ photos and the requests with the seeker's first name, and the relay to the opera
    radar, the reload after a stale chunk; three decisions DEC-118 … DEC-120, the catch-up package WP-90 with HOMI's
    public `POST /no-access`; `wave-1/baseline.md`). Then `index-BUU2_cHg.js` on 2026-12-10 (the release of 9 Dec 2026:
    the step «Уточним радар» before a radar of 15 or more listings a day, two journal events; six decisions DEC-129 …
-   DEC-134, the catch-up package WP-65, no contract change; `wave-1/baseline.md`). The legacy landing has its own changelog and pin: its
+   DEC-134, the catch-up package WP-65, no contract change; `wave-1/baseline.md`). Then `index-Bu4n8zm5.js`
+   on 2026-12-16 (the release of 15 Dec 2026: live GL recovery and the Android pre-SDK callback, WP-91,
+   no contract change). The legacy landing has its own changelog and pin: its
    intake on 2026-11-20 read four landing releases (`67b3942a8340` … `d9bbbc696337`; three decisions DEC-95 …
    DEC-97, the package WP-62, the `showcase` counts and a nullable pin `floor` on stubs; `wave-1/baseline.md`, "The
    landing pin"); its intake on 2026-12-03 read three more (`1f7feec3b575` … `d82e3a08283c`: the call to owners,
@@ -634,16 +639,16 @@ needs from that track, and a migration reaches production only with that track's
 
 ## 12. The queue in outline
 
-Sixty-two work packages in seven stages (0, A … F), worked strictly in order by whoever holds the relay (DEC-45). The
+Sixty-eight work packages in seven stages (0, A … F), worked strictly in order by whoever holds the relay (DEC-45). The
 table of record with statuses is `wave-1/README.md`.
 
 | Stage | Packages | Content |
 | ----- | -------- | ------- |
 | 0 Start | WP-00 … WP-03 | Media ownership fix; ADRs and shared files; operator request and baseline pin; dependencies and test tooling |
 | A Contract | WP-10 … WP-13 | Source drivers, flags, stubs, OpenAPI, generated types; the stub contract of every method |
-| B Mini App on stubs | WP-20 … WP-39, WP-80 … WP-83, WP-90, WP-65 | Foundation, Telegram layer and session, data layer, gates and shell, feed, filters, listing, both map engines, saved, radars, settings, analytics, acceptance on stubs; the legacy intakes and the catch-up packages WP-34 … WP-39 and WP-90 that bring merged screens up to the pin; the owner cabinet on stubs: contract, owner form, owner lists and signals, seeker side |
+| B Mini App on stubs | WP-20 … WP-39, WP-80 … WP-83, WP-90, WP-65, WP-91 | Foundation, Telegram layer and session, data layer, gates and shell, feed, filters, listing, both map engines, saved, radars, settings, analytics, acceptance on stubs; the legacy intakes and the catch-up packages WP-34 … WP-39, WP-90, WP-65 and WP-91 that bring merged screens up to the pin; the owner cabinet on stubs: contract, owner form, owner lists and signals, seeker side |
 | C API | WP-40 … WP-48, WP-84 … WP-87 | Sign-in and users, legacy driver, listings, contact and share, personal lists, radars, matching, action log, stubs off; owner listings, contact requests, the mixed feed, the relay |
-| D Bot | WP-50 … WP-59, WP-88, WP-89 | Webhook and client, router and texts, commands, cards, wizard, radar screens, settings and privacy, sending, profile and tests, the support bot; the owner's phone, requests and answers, the cabinet's switch-on |
+| D Bot | WP-50 … WP-59, WP-64, WP-66, WP-88, WP-89 | Webhook and client, router and texts, commands, cards, wizard, radar screens, settings and privacy, sending, profile and tests, the support bot; the owner's phone, requests and answers, the cabinet's switch-on |
 | E Landing | WP-60 … WP-63 | Landing data, landing pages, the Mini App launch with a search filter, Meta ads |
 | F Launch | WP-70, WP-71 | Hardening, launch and watch |
 

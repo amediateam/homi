@@ -413,7 +413,7 @@ Part D — gates and error screens (two commits: D1 steps 12, 13, 18, 19 and `cr
 
 ### Gate order and timers (03 §1.4, BR-APP-054, BR-APP-055)
 
-- Legacy order: no `initData` → outside; access refused → no access; language not chosen → language picker;
+- Legacy order: no `initData` → outside, including a WebView-only namespace (TMA-049, [WP-91](WP-91-catch-up-gl-failure.md)); access refused → no access; language not chosen → language picker;
   otherwise the shell. The first-launch city choice comes after the language and waits while a listing is open
   (BR-APP-055): a launch by a listing link shows the listing first and the city page after the listing is closed.
 - While the session is being created the shell renders with skeletons (legacy: the shell with `meta = null`).
@@ -862,7 +862,7 @@ run over the stub user's API limit (120 a minute). The default stub `me` says `l
 `city_chosen: true`, so every earlier spec passes the gates untouched; `gates.spec.ts` uses the stub scenario
 `first_launch` (both marks `false`), `crash.spec.ts` the scenario `uz`.
 
-- `gates.spec.ts` (8 tests): no Telegram object → `/ru/outside` with the one sentence, no button or link, no
+- `gates.spec.ts` (8 tests): no SDK or fragment launch data, including with the pre-SDK WebView stub → `/ru/outside` with the one sentence, no button or link, no
   request to `/bff/*`; `POST /bff/session` fulfilled with a `join` refusal twice and then passed through → the
   refusal at `/en/no-access?reason=join` for a Telegram `en` user (D-S-5), the checking line after each refusal,
   then the feed at `/ru` without a reload (a window mark survives); `blocked` → no checking line and no `/bff`

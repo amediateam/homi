@@ -337,7 +337,7 @@ New, under `frontend/app/`:
 - `tests/owner/{rules,normalize,autosave,photos,shrinkPhoto,demand,applyPlace,phonePoll,closeOwnerForm,events}.test.ts`,
   `tests/owner/{OwnerFormLayer,Questionnaire,PlacePicker,PhoneStep,RejectionState,ModeStep,DoneStep}.test.tsx`,
   `tests/actions/owner.test.ts`, `tests/telegram/contact.test.ts`, `tests/deeplinks/owner.test.ts`.
-- End to end: `e2e/owner-form.spec.ts`, `e2e/owner-picker.spec.ts`, `e2e/owner-phone.spec.ts`,
+- End to end: `e2e/owner-form.spec.ts` (including the picker), `e2e/owner-phone.spec.ts`,
   `e2e/owner-off.spec.ts` (tag `@owner-off`).
 
 Changed:
@@ -397,14 +397,14 @@ Changed:
 
 - A full-screen map with a fixed pin (house glyph, lifted while the map moves, a centre dot), the label under the
   pin, the round «Найти меня», a glass panel with «Где квартира?» (`own.whereTitle`), the hint `own.pickHint`, the
-  primary «Готово» (disabled until the map is mounted) and «Указать вручную» (step «where») or «Отмена» (from the
+  primary «Готово» (disabled until the map is ready, including during fallback) and «Указать вручную» (step «where») or «Отмена» (from the
   questionnaire), and the attribution of `MapAttribution`.
 - Start view: a saved point at zoom 17; else the centre of the form's city, or of the first city of the reference
   data, at that city's `zoom + 1` (12 when it has none). No `map-start` call exists (DEV-061). After «Найти меня» the
   view flies to the user's position.
-- Engine: the session's engine (`currentEngine()` of `features/map/engine.ts`); a GL failure calls `markGlFailed`
-  and the picker continues on Leaflet; both failing leaves «Готово» disabled and shows `own.pickFailed` instead of a
-  blank map. GL without rotation, pitch, keyboard or world copies, pixel ratio 1 in lite graphics, else at most 2; a
+- Engine: the session's engine (`currentEngine()` of `features/map/engine.ts`). [WP-91](WP-91-catch-up-gl-failure.md)
+  specifies which GL failures switch the picker to Leaflet, the pending-load check and late handle cleanup. If both
+  fail, «Готово» stays disabled and `own.pickFailed` shows. GL without rotation, pitch, keyboard or world copies, pixel ratio 1 in lite graphics, else at most 2; a
   tap eases the centre to the tapped point in 300 ms. Leaflet with `zoomSnap: 0.25` and the basemap of `useBasemap`.
 - The label (BR-APP-077, DEC-79): `GET /owner/place` 400 ms after each stop of the map, aborting the previous read,
   only inside the rectangle (`inUzbekistanBox`); outside it the label is `own.pickNoAddr` at once. «…» while the read
@@ -672,8 +672,9 @@ without confetti or any reason.
   a new draft and shows «С возвращением!» (WP-80's scenarios);
   `owner_limit` → the limit state; `publish_missing` → the highlights; `listing_locked` → «Мои объявления»; the
   eleventh photo → «Не больше 10 фото.»; an edit of the active fixture listing → «Готово» → «Сохранили».
-- `owner-picker.spec.ts`: the picker on GL and with `?map=leaflet`; the label after a stop; «Указать вручную»;
-  the replace toast and «Вернуть».
+- Picker cases in `owner-form.spec.ts`: the picker on GL and with `?map=leaflet`, the label after a stop,
+  «Указать вручную», the replace toast and «Вернуть». [WP-91](WP-91-catch-up-gl-failure.md#tests) adds live
+  failure coverage in this spec and the disabled «Готово» regression in component tests.
 - `owner-phone.spec.ts`: `phone_not_uz` and `phone_not_own` inline; `rejected_denied`, `rejected_limit` with «Мои
   объявления»; `held_check` → «На проверке» after «Опубликовать», no confetti; the old-client path at version 6.8 opens
   `?start=owner_phone`; a launch with `startapp=o_<id>` opens the phone step; a launch with `startapp=owner_new` opens

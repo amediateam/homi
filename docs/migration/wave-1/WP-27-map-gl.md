@@ -119,9 +119,12 @@ type MapViewProps = {
   `?mapdebug`). The view toggle keeps only the search keys, so the map reads the query captured when
   `lib/deeplinks/launch.ts` loads, through `launchMapOptions()`. `?mapdebug` sets `window.homiMap` to the map object
   only when `NEXT_PUBLIC_APP_ENV` is not `production`.
-- The probe context is released at once. The key is local-only in `lib/storage.ts`.
+- The probe context is released at once. The key is local-only in `lib/storage.ts`. HOMI's saved or forced GL
+  choice uses the plain WebGL2 probe. Legacy r52 still requires the no-caveat probe for that choice.
+  `frontend/app/features/map/engine.ts:104` and `$KVADRO_ROOT/demo/app/src/features/map/engine.js:142`
 - `markGlFailed(reason)` sets the session flag and calls `reportError(new Error('map_gl_failed'), { kind: 'error' })`
-  once (LB-APP-019). The engine never changes mid-session for any other reason.
+  once (LB-APP-019). The engine changes mid-session only on GL failure. [WP-91](WP-91-catch-up-gl-failure.md)
+  specifies the r52 live signals, watcher lifetime and pre-construction check.
 - `warmMap()` loads the view chunk, `maplibre-gl` and `pmtiles` once (`gl/library.ts`: the worker URL, the
   `pmtiles://` protocol and `prewarm()`, which also keeps the worker alive while the route is hidden); a failed load
   may be retried. It is called only from an effect, an idle callback or a pointer event, never while rendering
@@ -426,6 +429,7 @@ the selection, or entering drawing mode closes the card; the map sends no analyt
 
 **Component (Testing Library, map library mocked).**
 
+- [WP-91](WP-91-catch-up-gl-failure.md#tests) covers the r52 runtime triggers and pending GL construction.
 - `MapScreen.test.tsx`: engine → view; `onFail` switches to the fallback, the second mount goes straight to it and
   one error is reported; pills for loading, empty, error and retry; note timing with fake timers; card closes on
   new filters; selection cleared when the view effect re-runs; an opened `draw` layer is closed at once and a

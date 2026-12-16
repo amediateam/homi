@@ -26,11 +26,12 @@ renumbers nothing. The three releases after it add no method: the registry still
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5` at r36) and, by the intake of 2026-11-20, to the pinned release
   `index-YX9bFVws.js` (source at SVN r38, the previous pin; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-36` at r39)
   and, by the intake of 2026-12-03, which took in four releases at once, to `index-BWBs2Kjq.js`, and by the intake of
-  2026-12-10 to the pinned release `index-BUU2_cHg.js` (source at SVN r50; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28`
+  2026-12-10 to `index-BUU2_cHg.js` (source at SVN r50; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28`
   at r50; no new method or field; `wave-1/baseline.md`); `index-BWBs2Kjq.js` was read at SVN r47
   (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47). Text changed for a
-  later release
-  names it; "Doc:" line numbers are those of the audited tree, "current Doc:" and "at the pin" those of SVN r27.
+  later release names it. The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (SVN r52). The 56 method/path
+  pairs and their fields are unchanged. The delta documents GL error reporting, the pre-SDK callback and the
+  three inline CSP hashes. `$KVADRO_ROOT/docs/api.md:17`. In older notes, "Doc:" line numbers are those of the audited tree, "current Doc:" and "at the pin" those of SVN r27.
   "Doc r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of
   `index-BnFvC-Ft.js` cites the same state, because `api.md` of r29 cannot be read, and client files at r29 when they
   have not changed since. Text of the intake of `index-CBlEKxdL.js` cites client files "at r31", the state the release
@@ -1722,7 +1723,9 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
 - **DB Changes:** insert action-log/event row. — UNVERIFIED
 - **Side Effects:** server-side PostHog capture (Q-API-046).
 - **Response:** recommended `204` (Doc:1046); never read.
-- **Errors:** never surfaced.
+- **Errors:** never surfaced. At r52 an uncaught window error that triggers GL recovery still takes the ordinary
+  `app_error` path (kind `error`). A map-local error sends no event. The early WebView stub prevents Android
+  callback TypeErrors before the SDK. No event or schema change. `$KVADRO_ROOT/docs/api.md:1306`
 - **Legacy Source:** Doc:137, Doc:970-1046; current Doc:1076-1107; client `src/lib/api/events.js:9-35`,
   `index.html:69-90`, `src/lib/errors.js:80`, call sites listed above. Parity excludes it from comparison
   (`tools/parity/README.md:28-29`).
@@ -2519,7 +2522,8 @@ resources.
 ### RES-007 — Telegram Web App SDK (external)
 
 - **Method / URL:** `GET https://telegram.org/js/telegram-web-app.js` (`async`, `crossorigin="anonymous"`,
-  preconnect) — `index.html:151-152`. The app waits ≤ 3 s for it (`src/main.jsx:19`, `:40`).
+  preconnect). The tag follows the early stubs, including TMA-049 in r52. The app waits ≤ 3 s for the SDK
+  (`src/main.jsx:19`, `:40`). `$KVADRO_ROOT/demo/app/index.html:158`
 - **Served by:** Telegram. CSP of the Mini App must allow it.
 - **Legacy Source:** Doc:1059.
 - **Migration Target:** unchanged (external).
@@ -2528,13 +2532,17 @@ resources.
 ### RES-008 — Mini App shell and static assets
 
 - **Method / URL:** `GET /` (and `/?listing=<id>`, `/?news=<code>`, `/?map=gl|leaflet|auto` — client-only params) on
-  `app.kvadro.app` serving `index.html` with two inline scripts allowed by CSP **sha256 hashes**; `/assets/*` (hashed
+  `app.kvadro.app` serving `index.html` with three inline scripts allowed by CSP **SHA-256 hashes**; `/assets/*` (hashed
   Vite chunks incl. lazy `posthog-js` and `pmtiles` chunks); `/maplibre-gl.mjs` (vendored ES module loaded with a
   dynamic `import()`, `vite.config.js:18-26`, `src/features/map/engine.js:4-36`); `/favicon.svg`, `/favicon.ico`.
 - **Auth:** none.
 - **Behaviour:** static hosting on the same origin as `/api`, `/media`, `/tiles`, `/call`. The Telegram `initData` is
   in the URL hash (`#tgWebAppData=…`) and never reaches the server through the URL.
-- **Legacy Source:** `index.html:1-162`; `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:30`, `:39-40`;
+- **Boot order:** the callback stubs run before the watchdog and async SDK. r52 adds the WebView no-op to the
+  first script and changes its hash to `sha256-wT4dHzRDLF5rnW55fHrU59XZ4LrRu/luCZjp/TXcG1s=`. The two other
+  hashes are `sha256-8T6A1Ff9NzqMRC286kEM82vtWqWR1VAGnfnkloT5EpE=` and
+  `sha256-MhzfTlFAM9aOHabL85TlYPGi7QBXUOfvhKqKCcyYgmQ=`. `$KVADRO_ROOT/docs/api.md:1510`
+- **Legacy Source:** `$KVADRO_ROOT/demo/app/index.html:20`; `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:30`, `:39-40`;
   `$KVADRO_ROOT/docs/about.md:351`, `:455`, `:500-502`.
 - **Migration Target:** the legacy Mini App build must keep being served unchanged during the backend transition
   (`about.md:437-440`). Hosting: TBD (`17-infrastructure-and-deployment.md`).
