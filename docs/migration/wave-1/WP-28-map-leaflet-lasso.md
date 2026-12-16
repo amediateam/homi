@@ -77,7 +77,8 @@ versions; the list is in step 1.
   (AM-90).
 - `MapScreen` changes: `MapUnavailable.tsx` and the key `map.unavailable` are deleted. The Leaflet view mounts when
   `pickEngine` says so, when the GL chunk fails to load, or when the GL view calls `onFail` (then `markGlFailed`
-  of WP-27 runs once). A fallback during drawing closes the `draw` layer; filters are kept. If the Leaflet chunk
+  of WP-27 records the document failure). [WP-91](WP-91-catch-up-gl-failure.md) specifies live triggers and
+  which open maps switch. A fallback during drawing closes the `draw` layer; filters are kept. If the Leaflet chunk
   fails too, the error pill of WP-27 is shown and «Повторить» retries the import. `warmMap()` warms the chunk of
   the engine `pickEngine` picks.
 - Map: maximum zoom 18; no attribution control: `MapAttribution` of `MapScreen` draws «© OpenStreetMap», plus
@@ -161,7 +162,8 @@ versions; the list is in step 1.
   container (fix of LB-APP-001). One effect: pick the engine with `pickEngine`, import `spotGL.ts` or
   `spotLeaflet.ts`, create the map, draw the circle (fill opacity 0.12, outline per theme) and the attribution.
   Each run has a cancellation flag: an import that resolves after cleanup creates nothing; cleanup disposes the
-  instance before any new run. A GL rejection calls `markGlFailed` and continues with Leaflet in the same run.
+  instance before any new run. A GL rejection or live failure calls `markGlFailed` and continues with Leaflet
+  in the same run. See [WP-91](WP-91-catch-up-gl-failure.md) for runtime signals, pending imports and disposal.
   Returns `{ status, showUser(point), fitSpotAndUser() }`.
 - `SpotMap.tsx` (mini map) replaces `sections/SpotMapSlot.tsx` of WP-26, which is deleted: a button (aria
   `listing.mapOpen`) around a 2:1 box with an expand icon; the map mounts when the box comes within 300 px of the
@@ -331,7 +333,8 @@ No new i18n keys. `map.unavailable` (added by WP-27) is removed.
 - `spotGeometry.test.ts`: default radius for missing, 0 and negative; zoom 17 / 16 / 15 / 13 at 250 / 600 / 1 500 /
   1 501 m; link formats and 6-decimal rounding.
 - `useSpotMap.test.ts` (engines mocked): StrictMode double effect → one live instance; unmount disposes; unmount
-  during the import → nothing created; GL rejection → Leaflet and one `markGlFailed`.
+  during the import → nothing created; GL rejection → Leaflet and one `markGlFailed`. The live preview and
+  fullscreen cases and the pending-import race are in [WP-91](WP-91-catch-up-gl-failure.md#tests).
 
 **Component (Testing Library, map libraries mocked).**
 
@@ -464,8 +467,8 @@ Run in ru, uz, en and in light and dark; on a GL-capable profile and on a non-GL
   - The spot circle uses the mask outline colour of the palette (the theme's text colour), fill 0.12; the palette has
     no spot colour of its own.
   - The fullscreen spot map shows no spinner while an engine loads (the spec rules one out only for the mini map).
-  - A GL failure first met on the spot map moves the whole session, the search map included, to Leaflet
-    (`markGlFailed`, as the spec says).
+  - A GL failure first met on the spot map changes the document's engine choice to Leaflet. An open search map
+    follows the subscription. [WP-91](WP-91-catch-up-gl-failure.md) specifies open spot and picker behaviour.
   - KI-61 (library internals at the pinned versions) and KI-62 (a template's 404 tile on Leaflet).
   - Not automated: two-finger pan and pinch while drawing, whole versus fractional zoom, a lost pointer capture, the
     native location sheet, the vector basemap and its prefetch (no tile file is hosted), the restyle on a theme or

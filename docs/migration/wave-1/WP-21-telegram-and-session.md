@@ -63,7 +63,7 @@ routing"), `preventing-flash-before-hydration.md`, `data-security.md`; and
 
 | # | Element | Purpose |
 | - | ------- | ------- |
-| 1 | inline script: stubs (`boot/stubs.js`) | `window.__tg__postBackgroundChange` and `window.TelegramGameProxy.receiveEvent` as no-ops when absent (TMA-002) |
+| 1 | inline script: stubs (`boot/stubs.js`) | `window.__tg__postBackgroundChange` and `window.TelegramGameProxy.receiveEvent` as no-ops when absent (TMA-002), plus the absent-only `window.Telegram.WebView.receiveEvent` in [WP-91](WP-91-catch-up-gl-failure.md) (TMA-049) |
 | 2 | development only: emulator script | must run before the SDK; it keeps its double against the SDK's own assignment |
 | 3 | inline script: boot (`<script id="homi-boot" data-bot>`) | engine test, watchdog, pre-paint theme and lite class, the update screen (below); at its end it **inserts** `<script id="tg-sdk" async crossorigin="anonymous" src="https://telegram.org/js/telegram-web-app.js">` with its own nonce |
 | 4 | `preconnect` to `https://telegram.org` | `async` so a hanging host cannot keep the page white; `crossorigin` so SDK errors are readable (TMA-001) |
@@ -104,13 +104,13 @@ SDK tag itself (with `'strict-dynamic'` a script inserted by a nonce-carrying sc
 
 ### Telegram adapter (`frontend/app/lib/telegram/`)
 
-`sdk.ts` is the only file that reads `window.Telegram`. `types.ts` declares the narrow interface used (no types
+Within the adapter, `sdk.ts` reads `window.Telegram`. The pre-SDK boot stub is specified in [WP-91](WP-91-catch-up-gl-failure.md). `types.ts` declares the narrow interface used (no types
 package). `gates.ts` holds the one version table. `index.ts` exports the facade `tg`. Outside Telegram every
 member is a no-op or returns `null` / `false` and never throws.
 
 | # | Point | Facade member | Gate | Behaviour |
 | - | ----- | ------------- | ---- | --------- |
-| 1 | TMA-001, TMA-002 | layout tags | — | see the table above |
+| 1 | TMA-001, TMA-002, TMA-049 | layout tags | — | see the table above |
 | 2 | TMA-003 | `__homiBoot`, `BootGuard` | — | watchdog and hand-over |
 | 3 | TMA-004 | `waitForSdk(3000, onLate)` | — | resolves at once when the SDK exists, the tag is missing or `sdk = 'error'`; else on load, error or 3 s. A late SDK that carries launch data is adopted once and `initTelegramApp` runs again |
 | 4 | TMA-005 | inside `waitForSdk` | — | without an SDK post `web_app_ready` and `web_app_expand` through `TelegramWebviewProxy.postEvent`, then `external.notify`, then `parent.postMessage` |
@@ -511,6 +511,8 @@ constants exported for tests.
 
 **Unit (Vitest), `frontend/app/tests/`.**
 
+- [WP-91](WP-91-catch-up-gl-failure.md#tests) extends boot coverage for a delayed or blocked SDK, the
+  outside gate with the stub alone, and a preinstalled fake under nonce CSP.
 - `telegram/wait.test.ts`: SDK present; late with and without launch data (adopted once); tag error; 3 s timeout;
   bridge order; two `load` events.
 - `telegram/gates.test.ts`: the table for 6.0, 6.1, 6.2, 6.9, 7.0, 7.7, 8.0, 9.0 and an unparsable version.

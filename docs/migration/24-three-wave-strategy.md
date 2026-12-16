@@ -290,6 +290,9 @@ release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`).
 | DEC-133 | Which flow the follow nudge's «Включить» uses (2026-12-10) | The flow it read when it was shown, with no new request; the feed's radar card and the return banner read the flow before the create. «Принять все (Рекомендуется)» | — | WP-65 |
 | DEC-134 | Whether the step comes before the check for an existing radar (2026-12-10) | As legacy (`03` LB-APP-094): the flow is checked first, so the step can be offered for a search whose radar is already on, and «Включить как есть» then gives the «уже включён» answer (`kind: existing`). «Принять все (Рекомендуется)» | — | WP-65 |
 
+The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
+L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).
+
 ### 8.2 Questions
 
 | ID | Question | Check that closes it | Who can answer |

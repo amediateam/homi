@@ -61,6 +61,8 @@ Out:
   while rendering `MapViewGL` or `MapViewLeaflet` shows the existing `MapStatusPill` in its error state with
   «Повторить» (`common.loadFailed`, `error.retry`) and calls `reportError(error, { kind: "render" })`
   (`lib/errors/report.ts:17`). «Повторить» gives a light haptic and remounts the view with a new key.
+- [WP-91](WP-91-catch-up-gl-failure.md) covers GL engine recovery. Render errors still use this boundary,
+  and vector-source failures use the raster fallback in WP-28.
 - The boundary sits inside the map screen, so the tab bar, the view toggle and the list stay usable;
   `app/[locale]/error.tsx` is no longer reached by a map view's render error.
 

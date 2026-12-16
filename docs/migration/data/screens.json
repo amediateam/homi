@@ -21,7 +21,8 @@
     "analytics_events": [
       "app_error"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "At r52 the early WebView callback prevents Android TypeErrors before the SDK (TMA-049). $KVADRO_ROOT/demo/app/index.html:20."
   },
   {
     "id": "SCR-002",
@@ -36,7 +37,8 @@
     "apis": [],
     "storage_keys": [],
     "analytics_events": [],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "The r52 stub provides no WebApp or launch data. The outside gate still applies without initData (TMA-049). $KVADRO_ROOT/demo/app/index.html:23."
   },
   {
     "id": "SCR-003",
@@ -281,7 +283,8 @@
     "analytics_events": [
       "$pageview"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "At r52 the live GL view switches to Leaflet on a watched error, and stays on Leaflet on return from the list (BR-APP-132; gl-crash, gl-crash-return). $KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:221."
   },
   {
     "id": "SCR-012",
@@ -502,7 +505,8 @@
       "owner_info_opened",
       "owner_entry"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "At r52 the spot preview recovers from a watched GL error and opens on Leaflet after a GL failure elsewhere (BR-APP-132; gl-crash-then-spot). $KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:48."
   },
   {
     "id": "SCR-019",
@@ -557,7 +561,8 @@
     "apis": [],
     "storage_keys": [],
     "analytics_events": [],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "At r52 both spot views recover from a matching window error through their own GL watchers (BR-APP-132; gl-crash-spot). $KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:224."
   },
   {
     "id": "SCR-022",
@@ -1289,7 +1294,8 @@
     "analytics_events": [
       "owner_place_set"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "At r52 the picker recovers to Leaflet while confirmation stays enabled without a live map (BR-APP-132, LB-APP-096; gl-crash-picker). WP-91 keeps HOMI's readiness guard. $KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:113."
   },
   {
     "id": "SCR-052",

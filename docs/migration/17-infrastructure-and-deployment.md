@@ -291,7 +291,7 @@ inside every `location` because `add_header` is not inherited when a location de
 
 | Host / route class | CSP | Other |
 | ------------------ | --- | ----- |
-| Mini App origin, legacy artefacts (S1–S3) | header computed from the exact served `index.html`: two sha256 hashes, `https://telegram.org`, `connect-src 'self'` + PostHog + tile host, `img-src 'self' data: blob:` + tile/OSM hosts, `worker-src blob:` if needed, `style-src 'self' 'unsafe-inline'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors` allowing Telegram Web (Q-SEC-012), `report-uri /api/csp-report` (SEC-REQ-030). Start from the captured legacy header — **still to be captured** (Q-APP-016): `curl -sI https://app.kvadro.app/` from an allowed machine, recorded in this section | — |
+| Mini App origin, legacy artefacts (S1–S3) | header computed from the exact served `index.html`: three SHA-256 hashes, `https://telegram.org`, `connect-src 'self'` + PostHog + tile host, `img-src 'self' data: blob:` + tile/OSM hosts, `worker-src blob:` if needed, `style-src 'self' 'unsafe-inline'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors` allowing Telegram Web (Q-SEC-012), `report-uri /api/csp-report` (SEC-REQ-030). Start from the captured legacy header — **still to be captured** (Q-APP-016): `curl -sI https://app.kvadro.app/` from an allowed machine, recorded in this section | — |
 | Mini App origin, HOMI Mini App (S4) | nonce + `'strict-dynamic'` from `proxy.ts` with `'self'` and the SDK host as fallbacks (SEC-REQ-031), or build-time hashes for option B | — |
 | Legacy `/api/*` | `default-src 'none'; frame-ancestors 'none'` | `Cache-Control: private, no-store`; no ACAO |
 | `/media/*` | none needed (images) | `nosniff`, robots disallow |
@@ -299,6 +299,10 @@ inside every `location` because `add_header` is not inherited when a location de
 | Landing host, legacy files (S1–S3) | the legacy landing header with its hashes and `https://eu-assets.i.posthog.com` (RES-009) | — |
 | Landing host, SEO pages and the S4 landing | DEC-08 (`10` §5.13) | `frame-ancestors 'none'` |
 | `arm.*`, `api.*`, `hook.*` | `default-src 'none'; frame-ancestors 'none'` for API hosts; a nonce CSP for ARM | ARM `noindex` |
+
+The static legacy shell at r52 requires `sha256-wT4dHzRDLF5rnW55fHrU59XZ4LrRu/luCZjp/TXcG1s=` for the first
+script, which now includes TMA-049. The other two hashes are `sha256-8T6A1Ff9NzqMRC286kEM82vtWqWR1VAGnfnkloT5EpE=`
+and `sha256-MhzfTlFAM9aOHabL85TlYPGi7QBXUOfvhKqKCcyYgmQ=`. `$KVADRO_ROOT/docs/api.md:1510`
 
 ## 15. Production-track checklist (all **[PT]**, first developer approves)
 

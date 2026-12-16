@@ -16,9 +16,11 @@ r39, and by the intake of 2026-12-03 to `index-BWBs2Kjq.js` (source at SVN r47;
 and cites the source and `$KVADRO_ROOT/docs/api.md` "at r47". None of the four changes a Telegram integration point:
 the no-access screen's report is a request of the app's own API and a plain `fetch` option, not an SDK call, and the
 other three touch no SDK call (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47). The intake of 2026-12-10 brought
-it to the pinned release `index-BUU2_cHg.js` (source at SVN r50), cited "at r50": it adds no SDK call; the step
+it to `index-BUU2_cHg.js` (source at SVN r50), cited "at r50": it adds no SDK call; the step
 «Уточним радар» pushes a handler onto the Back stack (TMA-022) and the Settings handler resets one more state
-(TMA-023) (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28` at r50).
+(TMA-023) (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28` at r50). The intake of 2026-12-16 pins
+`index-Bu4n8zm5.js` (SVN r52). It adds the pre-SDK Android callback target (TMA-049) and changes the first static
+CSP hash. No bot behaviour or SDK call changed. `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`
 
 Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defects are tracked as `LB-APP-NNN` in
 `03-legacy-frontend-audit.md` §5 and §5b.
@@ -30,12 +32,13 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
 #### TMA-001 — Official SDK script tag (CONFIRMED)
 
 - **Tag:** `<script id="tg-sdk" async crossorigin="anonymous" src="https://telegram.org/js/telegram-web-app.js">` with
-  `<link rel="preconnect" href="https://telegram.org" crossorigin>` (`$KVADRO_ROOT/demo/app/index.html:145-152`).
+  `<link rel="preconnect" href="https://telegram.org" crossorigin>` (`$KVADRO_ROOT/demo/app/index.html:152` and `$KVADRO_ROOT/demo/app/index.html:158`).
 - **`async`:** a hanging telegram.org must not keep the page white.
 - **`crossorigin`:** makes SDK errors readable instead of «Script error.»; about 30% of Android sessions had that
   according to the comment.
 - **Version:** the SDK is unpinned; it is whatever telegram.org serves.
-- **CSP:** the inline boot scripts are allowed by sha256, so `index.html` must stay byte-identical.
+- **CSP:** the static host allows three inline scripts by SHA-256. The first hash changed with TMA-049.
+  `$KVADRO_ROOT/docs/api.md:1510`
 - **Port note:** a Next.js port must keep `connect-src` / `script-src` for telegram.org and either recompute hashes or
   use nonces (Q-APP-016).
 
@@ -44,15 +47,25 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
 - **`window.__tg__postBackgroundChange = … || function(){}`:** Telegram Android 12.10+ calls it on return from
   background; per the comment it caused about 60% of «Script error.» reports.
 - **`window.TelegramGameProxy = … || {receiveEvent(){}}`:** old iOS clients call it at start.
-- **Evidence:** `index.html:9-20`.
-- **Port note:** keep both as the first inline script, before any framework code.
+- **Evidence:** `$KVADRO_ROOT/demo/app/index.html:9`.
+- **Port note:** keep these with TMA-049 in the first inline script, before any framework code.
+
+#### TMA-049 — Android WebView callback before the SDK (CONFIRMED)
+
+- **Since r52:** Android can call `window.Telegram.WebView.receiveEvent(...)` before the SDK loads. The first
+  inline script preserves an existing namespace and bridge and supplies a no-op when WebView is absent. This fixes
+  the early TypeError (LB-APP-097). When the SDK loads, it supplies its own WebView. `$KVADRO_ROOT/demo/app/index.html:20`
+- **SDK readiness:** the stub leaves `WebApp` absent and carries no initData. TMA-004 and the outside gate
+  still use the SDK and launch data. `$KVADRO_ROOT/demo/app/index.html:23`
+- **Port note:** WP-91 adds the stub to HOMI's first nonce-bearing script. The legacy static shell requires the
+  new first hash, `sha256-wT4dHzRDLF5rnW55fHrU59XZ4LrRu/luCZjp/TXcG1s=`. `$KVADRO_ROOT/docs/api.md:1510`
 
 #### TMA-003 — Boot watchdog and boot error reporting (CONFIRMED)
 
-- **State:** `window.__kvBoot = {ok, watching, sdk, show}` (`index.html:28,126,131`).
+- **State:** `window.__kvBoot = {ok, watching, sdk, show}` (`$KVADRO_ROOT/demo/app/index.html:35`, `$KVADRO_ROOT/demo/app/index.html:133`, `$KVADRO_ROOT/demo/app/index.html:138`).
 - **Before `ok`:** errors are posted as `app_error` with `kind: "boot"`. The payload includes `tg: WebApp.version` and
   `platform: WebApp.platform`, and the error source is stripped of `?…` / `#…`, because Telegram's own code reports the
-  page URL with `#tgWebAppData` (`index.html:63-90`).
+  page URL with `#tgWebAppData` (`$KVADRO_ROOT/demo/app/index.html:70`).
 - **Handover:** `installGlobalErrorHandlers()` sets `watching` (`$KVADRO_ROOT/demo/app/src/lib/errors.js:101-104`);
   `main.jsx` sets `ok` after mount (`$KVADRO_ROOT/demo/app/src/main.jsx:50-52`).
 - **SDK failure:** marked as `sdk = "error"` and does not show the boot screen.
@@ -159,8 +172,9 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   - `?listing=<id>` (TMA-010);
   - `?news=<a-z_{1,32}>`: entry `news`; `pets` opens the pets filter (`$KVADRO_ROOT/demo/app/src/lib/newFeatures.js:24-30`;
     `$KVADRO_ROOT/demo/app/src/app/useAppBootstrap.js:115-124`);
-  - `?map=gl|leaflet|auto`: map engine override (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:74-87`);
-  - `?mapdebug`: exposes `window.kvGL` (`$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:118-120`);
+  - `?map=gl|leaflet|auto`: map engine override. A watched runtime GL failure wins until reload.
+    `$KVADRO_ROOT/demo/app/src/features/map/engine.js:123` and `$KVADRO_ROOT/demo/app/src/features/map/engine.js:139`
+  - `?mapdebug`: exposes `window.kvGL` (`$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:133`);
   - `?owner=new`: since release `index-CBlEKxdL.js` it opens the owner form on a new draft, like the `start_param`
     `owner_new` (TMA-046; `$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:60-71` at r31);
   - `?radar=<id>`: since release `index-CIa0Ldj2.js` it replaces the search by the filters of the radar with that id.
@@ -710,7 +724,7 @@ How it works:
 - **Back stack.** Keep a single navigation model where Telegram Back closes the top layer, and swipe-back works on iOS
   and desktop. If URLs are introduced, Back must still call the in-app handler, not `history.back()` beyond the app.
 - **Boot shell.** Keep the pre-framework stubs, the watchdog and the ES5 failure screen as the first inline scripts, and
-  allow them by hash or nonce in CSP (TMA-001 to TMA-003).
+  allow them by hash or nonce in CSP (TMA-001 to TMA-003, TMA-049).
 - **Version gates.** Keep each gate per §1.9; old clients must degrade, not crash.
 - **Storage keys.** Keep the `kv-*` names and the DeviceStorage behaviour, or migrate them explicitly
   (`03-legacy-frontend-audit.md` §3.2).
@@ -720,7 +734,7 @@ How it works:
 
 | Group | Items | Status |
 | ----- | ----- | ------ |
-| SDK loading and boot | TMA-001 to TMA-005 | CONFIRMED |
+| SDK loading and boot | TMA-001 to TMA-005, TMA-049 | CONFIRMED |
 | Identity, auth, language, privacy | TMA-006 to TMA-009 | CONFIRMED (server signature check DOCUMENTED_ONLY) |
 | Launch parameters and deep links | TMA-010 to TMA-013, TMA-046 | CONFIRMED |
 | Window, viewport, safe areas, theme | TMA-014 to TMA-021 | CONFIRMED (TMA-018 is an absence) |
@@ -729,4 +743,4 @@ How it works:
 | Links, calls, sharing | TMA-028 to TMA-032, TMA-048 | CONFIRMED (TMA-030 server side DOCUMENTED_ONLY; TMA-032 is an absence) |
 | Permissions, device, storage | TMA-033 to TMA-040 | CONFIRMED (TMA-038 is an absence; TMA-034 was one up to `index-BnFvC-Ft.js`, its bot side is DOCUMENTED_ONLY) |
 | Platform, gates, outside Telegram, dev tooling | TMA-041 to TMA-045 | CONFIRMED |
-| **Total** | **48** (43 used integration points, 5 confirmed absences) | — |
+| **Total** | **49** (44 used integration points, 5 confirmed absences) | — |

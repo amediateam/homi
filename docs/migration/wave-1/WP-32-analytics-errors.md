@@ -342,6 +342,10 @@ without a session (legacy sent an empty credential that the server rejected); th
 | Error while the bundle cannot start | the boot guard posts `/bff/boot-error`; the update screen is WP-21's |
 | Outside Telegram, refused or expired session | the queue is discarded; nothing is sent |
 
+[WP-91](WP-91-catch-up-gl-failure.md#tests) pins the count for a window error that also triggers GL recovery.
+The existing `map_gl_failed` diagnostic is reported once per document alongside ordinary window error reporting.
+The raster fallback reports `map_tiles_failed`, and WP-37 covers the render retry.
+
 ### PostHog (`03` §3.3, §1.7, §1.9)
 
 | Rule | Value |
