@@ -261,6 +261,47 @@ CSP) is D17.
     `icon-512.png`, `og-{ru,uz,en}.jpg`) from text with ImageMagick and commits them under the names of "Brand" (D4).
   - The lead also adds the env keys of the field table to `frontend/landing/.env.example`.
 
+**Part B (lead, 2026-12-17)**
+
+- **D22. Part B is two PRs.** Part B passes the wave's 3 000-line bound as one PR.
+  - **B1** holds steps 10 and 11: the display versions, the posts scene, the phone replica, the steps, the lock phase,
+    the theme colour, the map image and the `pins` route handler. The map step shows the rent pins, and nothing in the
+    phone answers a tap yet.
+  - **B2** holds step 12: the live map with its card, drag, filters, feed, favourites, radar tile and sale pins, the demo
+    finger, the v2 tap cursor and the «Попробуйте сами» hint.
+- **D23. One phone, one state.** The phone is one React component driven by one state: `feed` → `filters` → `map` →
+  `lock` (B2 adds `live` after `map`), each with its beats (the sheet opens, two rooms, the two districts, «Без
+  риелторов»). In v1 the scroll progress gives the state, in v2 a clock does, through the same pure function and table
+  (`lib/motion/scene.ts`). Changes inside the phone are short CSS transitions between states, not scrubbed by the
+  scroll: this departs from legacy on purpose, and every step label shows the same screen. The posts, the hero, the
+  captions and the phone's own movement stay scroll-driven in v1 (CSS scroll timelines).
+- **D24. Who gets which version.** The inline script writes `data-display` on `<html>`:
+  - `v2` for `?v=2`, or a coarse pointer without `?v=1`; with `data-simple` when BR-LND-019 asks for it;
+  - `v1` for the rest, when motion is allowed and both `animation-timeline: view()` and `timeline-scope` are
+    supported. Legacy also runs v1 without the lock phase when only `timeline-scope` is missing; that is one Chrome
+    version (115), and it gets the static layout here;
+  - `static` otherwise. A page without JavaScript has no attribute and is laid out as `static`.
+
+  The page itself never reads `searchParams`, so it stays prerendered (D17).
+- **D25. The phone's scale is CSS.** `--ps` comes from `svh` and `vw` lengths (`tan(atan2(…))` gives the ratio), with a
+  fixed value where that is not supported. Nothing measures the viewport in JavaScript, so there is no toolbar jitter to
+  settle (LND-025). The ranges of legacy stay: 0.36 … 0.8 in the scene, 0.3 … 0.58 in landscape on a phone.
+- **D26. The map image is HOMI's own.** Legacy's image is not copied (DEC-32, Q-APP-025). `scripts/render-map.mjs` of the
+  landing draws one from OpenStreetMap data (ODbL, credited in the footer and on the map) at legacy's extent:
+  west 69.08, south 41.22, east 69.42, north 41.38, Web Mercator, 1 800 × 1 125 points. The bounds were fitted to the
+  roads of legacy's image and checked on streets left out of the fit: no quadrant is off by one pixel or more.
+  KV-BE-155 needs the same bounds to place HOMI's own pins.
+- **D27. The example photos are drawings.** The four photos of the posts and the photos of the phone's example cards are
+  neutral SVG drawings of rooms, named only in `lib/brand.ts` (D4).
+- **D28. The phone's words.** They come from the Mini App's catalogue, picked on the server by
+  `lib/landing/phoneMessages.ts`; only that subset reaches the browser (D8). Words the Mini App does not have (the flat
+  titles, «/мес», the example card) are `phone.*` keys of `messages/homi-landing`.
+- **D29. Both deals' pins come through `app/api/pins`.** The rent pins are not in the cached HTML either: 150 pins are
+  about 40 KB that most visitors never see. The answer holds the fields the phone draws, and no medians. `proxy.ts` lets
+  the route pass.
+- **D30. The scroll hold of v2** stops wheel, touch and key scrolling while the posts fly, for at most five seconds. It ends at
+  once when the page is hidden.
+
 **For the production track**
 
 - **D16. One Referrer-Policy.** The landing sends `no-referrer` ("Head, robots, headers"). The nginx templates
