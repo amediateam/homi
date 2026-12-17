@@ -130,6 +130,9 @@ Static files `GET /data/pins-rent.json`, `GET /data/pins-sale.json` (query ignor
 
 - SEC-REQ-021 (texts rendered as text), SEC-REQ-025 and SEC-REQ-040 (photos only through the media pipeline, removed on
   takedown and withdrawal), SEC-REQ-045 (no suspicion labels on a public page), no phones or listing texts in the file.
+- A pin is public without a sign-in, so it must not be finer than what the Mini App shows: an owner's listing uses its
+  shown point (`ShownPoint`), never the true one, or is left out. Test it (`owner_pin_uses_the_shown_point`). The landing
+  rounds `x` and `y` to one decimal (about 25 m).
 
 ## Definition of done
 

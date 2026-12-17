@@ -26,6 +26,8 @@ it.each<[string, DisplayEnv, string]>([
   ["a mouse", mouse, "v1"],
   ["a mouse without scroll timelines", { ...mouse, scrollTimelines: false }, "static"],
   ["a mouse with reduced motion", { ...mouse, reducedMotion: true }, "static"],
+  ["a mouse in a 499 px window", { ...mouse, height: 499 }, "static"],
+  ["a mouse in a 500 px window", { ...mouse, height: 500 }, "v1"],
   ["a mouse with ?v=2", { ...mouse, search: "?v=2" }, "v2"],
   ["a finger", touch, "v2"],
   ["a finger with ?v=1", { ...touch, search: "?s=tg&v=1" }, "v1"],
@@ -48,14 +50,22 @@ it.each<[string, Partial<DisplayEnv>, boolean]>([
   expect(chooseDisplay({ ...touch, ...change })).toEqual({ display: "v2", simple });
 });
 
-it("marks <html> before the first paint", () => {
+it.each([
+  ["a weak phone on 2g", { userAgent: "Android", hardwareConcurrency: 2, connection: { effectiveType: "slow-2g" } }, "", ""],
+  ["a weak phone that saves data", { userAgent: "Android", deviceMemory: 2, connection: { saveData: true, effectiveType: "4g" } }, "", ""],
+  ["a strong phone", { userAgent: "Android", hardwareConcurrency: 8, deviceMemory: 8 }, undefined, undefined],
+])("marks <html> before the first paint on %s", (_name, navigator, simple, saveData) => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
   vi.stubGlobal("CSS", { supports: () => false });
-  vi.stubGlobal("navigator", { userAgent: "Android", hardwareConcurrency: 2, connection: { saveData: false, effectiveType: "slow-2g" } });
+  vi.stubGlobal("IntersectionObserver", class {});
+  Element.prototype.animate = vi.fn();
+  vi.stubGlobal("navigator", navigator);
 
   new Function(displayBootScript)();
 
-  expect(document.documentElement.dataset).toMatchObject({ display: "v2", simple: "", saveData: "" });
+  expect(document.documentElement.dataset.display).toBe("v2");
+  expect(document.documentElement.dataset.simple).toBe(simple);
+  expect(document.documentElement.dataset.saveData).toBe(saveData);
 });
 
 it("falls back to the static layout in a browser without CSS.supports", () => {

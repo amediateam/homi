@@ -15,6 +15,7 @@ export function holdScroll(): () => void {
   const onHidden = () => {
     if (document.hidden) release();
   };
+  const root = document.documentElement;
   const timer = window.setTimeout(release, MAX_HOLD_MS);
 
   function release() {
@@ -23,7 +24,11 @@ export function holdScroll(): () => void {
     window.removeEventListener("touchmove", stop);
     window.removeEventListener("keydown", stop);
     document.removeEventListener("visibilitychange", onHidden);
+    root.style.removeProperty("overflow");
   }
+
+  // A swipe that has begun, and its momentum, cannot be cancelled by an event: only this stops them.
+  root.style.overflow = "hidden";
 
   window.addEventListener("wheel", stop, { passive: false });
   window.addEventListener("touchmove", stop, { passive: false });

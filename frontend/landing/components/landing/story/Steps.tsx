@@ -8,7 +8,7 @@ export function Steps({ title, steps }: {
   title: string;
   steps: readonly { id: ShownStep; name: string; text: string }[];
 }) {
-  const { scene, showStep } = useStory();
+  const { scene, plays, showStep } = useStory();
   const current = scene?.step === "filters" || scene?.step === "map" ? scene.step : "feed";
 
   return (
@@ -17,7 +17,14 @@ export function Steps({ title, steps }: {
       <ol className="steps-list">
         {steps.map(({ id, name, text }) => (
           <li key={id}>
-            <button type="button" className="step" aria-current={id === current ? "step" : undefined} onClick={() => showStep(id)}>
+            <button
+              type="button"
+              className="step"
+              data-step-id={id}
+              aria-current={id === current ? "step" : undefined}
+              onClick={() => showStep(id)}
+            >
+              {scene?.step === id && <span key={plays} className="step-bar" />}
               <span className="step-name">{name}</span>
               <span className="step-text">{text}</span>
             </button>

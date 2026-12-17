@@ -67,6 +67,18 @@ function isPercentage(value: unknown): value is number {
   return isNumber(value) && value >= 0 && value <= 100;
 }
 
+const PUBLIC_TONES = new Set(["good", "high", "same", "mixed", "no_repair"]);
+
+/** SEC-REQ-045: a label that casts doubt on a listing (`suspicious`) never reaches a public page. */
+function publicTone(tone: string | null): string | null {
+  return tone !== null && PUBLIC_TONES.has(tone) ? tone : null;
+}
+
+/** One decimal is about 25 m on the ground: enough for the map, and no finer than the page needs. */
+function publicPercentage(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
 function photoUrl(value: unknown): string | null {
   return typeof value === "string" && /^https:\/\/[^/\\?#\s]/i.test(value) && URL.canParse(value) ? value : null;
 }
@@ -220,7 +232,7 @@ export async function getLive(locale: Locale): Promise<LandingResult<LandingLive
     source,
     data: {
       ...data,
-      latest: data.latest.map(canonicalizeDistrict),
+      latest: data.latest.map((card) => ({ ...canonicalizeDistrict(card), tone: publicTone(card.tone) })),
       showcase: { rent, sale },
     },
   };
@@ -237,6 +249,9 @@ export async function getPins(locale: Locale, deal: LandingDeal): Promise<Landin
       ...data,
       pins: data.pins.map((pin) => ({
         ...canonicalizeDistrict(pin),
+        x: publicPercentage(pin.x),
+        y: publicPercentage(pin.y),
+        tone: publicTone(pin.tone),
         photo_url: photoUrl(pin.photo_url),
       })),
       medians: keepLargestSamples(data.medians),

@@ -41,10 +41,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function startShow(simple = false) {
+function startShow({ simple = false, forced = false } = {}) {
   const scenes: string[] = [];
   const story = document.querySelector("section")!;
-  const show = playShow(story, simple, ({ step, beat }: Scene) => scenes.push(`${step} ${beat}`));
+  const show = playShow(story, { simple, forced }, ({ step, beat }: Scene) => scenes.push(`${step} ${beat}`));
   running.push(show);
   return { show, scenes };
 }
@@ -54,7 +54,7 @@ const wheelIsHeld = () => !window.dispatchEvent(new WheelEvent("wheel", { cancel
 it("plays once from the trigger: posts, then the steps by the clock", () => {
   const { scenes } = startShow();
   expect(scenes).toEqual(["posts 0"]);
-  expect(observers[0].options).toEqual({ rootMargin: "0px 0px -40% 0px" });
+  expect(observers[0].options).toEqual({ rootMargin: "0px 0px -60% 0px" });
   observers[0].fire(false);
   expect(animate).not.toHaveBeenCalled();
 
@@ -87,8 +87,18 @@ it("replays from a chosen step and stops the running clock", () => {
   expect(scenes).toHaveLength(4);
 });
 
+it("plays the steps without a flight or a hold when the phone is reached from below", () => {
+  const { scenes } = startShow();
+  observers[0].fire(true, -700);
+  expect(animate).not.toHaveBeenCalled();
+  expect(wheelIsHeld()).toBe(false);
+  expect(scenes).toEqual(["posts 0", "feed 0"]);
+  vi.advanceTimersByTime(60_000);
+  expect(scenes.at(-1)).toBe("map 1");
+});
+
 it("goes straight to the map in the simple version, and a step shows its result", () => {
-  const { show, scenes } = startShow(true);
+  const { show, scenes } = startShow({ simple: true });
   expect(scenes).toEqual([]);
   expect(observers[0].options).toEqual({ threshold: 0.3 });
   observers[0].fire(true);
@@ -100,14 +110,15 @@ it("goes straight to the map in the simple version, and a step shows its result"
 });
 
 it.each([
-  ["a device that draws too few frames falls back to the simple version", false, true],
-  ["a hidden tab says nothing about the device", true, false],
-])("%s", (_name, tabHidden, simple) => {
+  ["a device that draws too few frames falls back to the simple version", false, false, true],
+  ["a hidden tab says nothing about the device", true, false, false],
+  ["?anim=on plays on any device", false, true, false],
+])("%s", (_name, tabHidden, forced, simple) => {
   // One frame in 100 ms: ten in a second.
   vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => window.setTimeout(() => run(performance.now()), 100));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
   hidden = tabHidden;
-  const { scenes } = startShow();
+  const { scenes } = startShow({ forced });
   observers[0].fire(true);
   vi.advanceTimersByTime(700);
   expect(document.documentElement.dataset.simple).toBe(simple ? "" : undefined);
@@ -120,8 +131,10 @@ it("lets the scroll go after five seconds, or when the page is hidden", () => {
   holdScroll();
   vi.advanceTimersByTime(4999);
   expect(wheelIsHeld()).toBe(true);
+  expect(document.documentElement.style.overflow).toBe("hidden");
   vi.advanceTimersByTime(1);
   expect(wheelIsHeld()).toBe(false);
+  expect(document.documentElement.style.overflow).toBe("");
 
   holdScroll();
   hidden = true;
@@ -145,13 +158,13 @@ it("turns the browser's toolbar white after the dark scene and dark again on the
   document.head.innerHTML = `<meta name="theme-color" content="#0e0e10">`;
   const meta = document.querySelector("meta")!;
   const stop = followThemeColor(document.querySelector("section")!, "#0e0e10");
-  observers[0].fire(false, 76);
+  observers[0].fire(false);
   expect(meta.content).toBe("#0e0e10");
-  observers[0].fire(false, -900);
-  expect(meta.content).toBe("#ffffff");
   observers[0].fire(true);
+  expect(meta.content).toBe("#ffffff");
+  observers[0].fire(false);
   expect(meta.content).toBe("#0e0e10");
-  observers[0].fire(false, -900);
+  observers[0].fire(true);
   stop();
   expect(meta.content).toBe("#0e0e10");
 });

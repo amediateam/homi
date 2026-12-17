@@ -57,11 +57,15 @@ function flyPosts(story: HTMLElement, phone: HTMLElement, target: HTMLElement): 
 export type Show = { playFrom: (step: ShownStep) => void; stop: () => void };
 
 /**
- * The timed show of touch screens (LND-023). It starts once, when the phone's top passes 60 % of the viewport: the
- * posts fly into the first card, the phone grows, then the steps play by the clock. The simple version goes straight
- * to the map.
+ * The timed show of touch screens (LND-023). It starts once, when the phone's top passes 40 % of the viewport, so
+ * that the held page shows nearly the whole phone (D30): the posts fly into the first card, the phone grows, then the
+ * steps play by the clock. The simple version goes straight to the map.
  */
-export function playShow(story: HTMLElement, simple: boolean, onScene: (scene: Scene) => void): Show {
+export function playShow(
+  story: HTMLElement,
+  { simple, forced }: { simple: boolean; forced: boolean },
+  onScene: (scene: Scene) => void,
+): Show {
   const phone = story.querySelector<HTMLElement>("[data-phone]");
   const timers: number[] = [];
   let flights: Animation[] = [];
@@ -118,7 +122,7 @@ export function playShow(story: HTMLElement, simple: boolean, onScene: (scene: S
 
     release = holdScroll();
     flights = flyPosts(story, phone, target);
-    probeFrames();
+    if (!forced) probeFrames();
     // Timers, not the animations' promises: those wait for frames, which a hidden tab does not get.
     later(() => onScene({ step: "posts", beat: LANDED }), FLIGHT_MS);
     later(() => playFrom("feed"), FLIGHT_MS + GROW_MS);
@@ -127,10 +131,13 @@ export function playShow(story: HTMLElement, simple: boolean, onScene: (scene: S
   if (phone && typeof IntersectionObserver !== "undefined") {
     if (!simple) onScene({ step: "posts", beat: 0 });
     observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
+      const arrived = entries.find((entry) => entry.isIntersecting);
+      if (!arrived) return;
       observer?.disconnect();
-      start();
-    }, simple ? { threshold: 0.3 } : { rootMargin: "0px 0px -40% 0px" });
+      // Reached from below, the posts would fly out of sight.
+      if (arrived.boundingClientRect.top < 0) playFrom("feed");
+      else start();
+    }, simple ? { threshold: 0.3 } : { rootMargin: "0px 0px -60% 0px" });
     observer.observe(phone);
   } else {
     finishSimply();

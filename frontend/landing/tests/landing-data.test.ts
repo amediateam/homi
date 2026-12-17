@@ -160,6 +160,21 @@ describe("landing data", () => {
     },
   );
 
+  it.each([["suspicious", null], ["a new label", null], ["no_repair", "no_repair"], [null, null]])(
+    "lets the tone %j out as %j",
+    async (tone, shown) => {
+      mockFetch(answer({ ...pins, pins: [{ ...pins.pins[0], tone }] }));
+      expect((await getPins("ru", "rent"))?.data.pins[0].tone).toBe(shown);
+      mockFetch(answer({ ...live, latest: [{ ...live.latest[0], tone }] }));
+      expect((await getLive("ru"))?.data.latest[0].tone).toBe(shown);
+    },
+  );
+
+  it("gives a pin's place to one decimal", async () => {
+    mockFetch(answer({ ...pins, pins: [{ ...pins.pins[0], x: 41.23456, y: 99.96 }] }));
+    expect((await getPins("ru", "rent"))?.data.pins[0]).toMatchObject({ x: 41.2, y: 100 });
+  });
+
   it("accepts pins at the map edges", async () => {
     mockFetch(answer({ ...pins, pins: [{ ...pins.pins[0], x: 0, y: 100 }] }));
     await expect(getPins("ru", "rent")).resolves.toMatchObject({ data: { pins: [{ x: 0, y: 100 }] } });

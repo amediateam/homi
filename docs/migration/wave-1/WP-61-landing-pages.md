@@ -280,7 +280,8 @@ CSP) is D17.
   - `v1` for the rest, when motion is allowed and both `animation-timeline: view()` and `timeline-scope` are
     supported. Legacy also runs v1 without the lock phase when only `timeline-scope` is missing; that is one Chrome
     version (115), and it gets the static layout here;
-  - `static` otherwise. A page without JavaScript has no attribute and is laid out as `static`.
+  - `static` otherwise, and in a window lower than 500 px (a small or a zoomed one), where the pinned scene would cut
+    its own text; a window that gets that low later switches too. A page without JavaScript has no attribute and is laid out as `static`.
 
   The page itself never reads `searchParams`, so it stays prerendered (D17).
 - **D25. The phone's scale is CSS.** `--ps` comes from `svh` and `vw` lengths (`tan(atan2(…))` gives the ratio), with a
@@ -300,7 +301,10 @@ CSP) is D17.
   about 40 KB that most visitors never see. The answer holds the fields the phone draws, and no medians. `proxy.ts` lets
   the route pass.
 - **D30. The scroll hold of v2** stops wheel, touch and key scrolling while the posts fly, for at most five seconds. It ends at
-  once when the page is hidden.
+  once when the page is hidden. A swipe that has begun cannot be cancelled by an event, so `<html>` also gets
+  `overflow: hidden` for that time. Since the page now really stops, the show starts when the phone's top passes 40 % of
+  the viewport, not legacy's 60 %: at 60 % the visitor would watch it with half of the phone below the screen. Reached
+  from below, the steps play without the flight and the hold.
 - **D31. No count-up in the hero.** The number is in the server HTML and on the first screen, so counting it up would
   take a painted number away and bring it back. The final block, which is reached by scrolling, gets it in part C.
 - **D32. The dock waits for the end of the first scene.** Legacy shows it for a moment while the posts fly, between the
@@ -310,6 +314,11 @@ CSP) is D17.
   got its dialogs and toasts too: the page's own script went from 39 KB to 15 KB (gzip).
 - **D34. Map copy.** «Карта» in the phone carries «© OpenStreetMap» besides the footer's link, since the image is drawn
   from its data.
+- **D35. The phone is not a lazy chunk.** The table of blocks and the fix of LB-LND-010 name one. The phone's first card
+  is in the server HTML (the page without JavaScript shows it), and the page's whole own script is 15 KB, so a second
+  request would win nothing. The live map of B2 is the part to load lazily.
+- **D36. Faded layers of v1 stay reachable.** The steps and the lock text are faded by opacity only: screen readers
+  keep them (LND-007), and a layer that the Tab key reaches is scrolled into view.
 
 **For the production track**
 
@@ -1378,6 +1387,17 @@ The pinned catalogue import was not run here because its source copy is outside 
   - the opening layer lay over the step list and the cue in v1 and took their clicks;
   - the cue's smooth scroll stopped half way, because the focused cue hides on the way: the scene takes the focus first;
   - the toolbar colour was white at the very top of the page in v2, where the header lies above the scene.
+- **Independent review (Claude `executor`, Chromium):** 3 medium and 8 low defects, all fixed. The medium ones: the v2
+  show froze the page when the phone was reached from below; the hold did not stop the swipe that started it (it moved
+  790 px, now 0); v1 cut the hero in low and zoomed windows.
+- **Not checked:** Safari and Firefox, on a real device or in an engine of their own. Look at the v2 hold on an iPhone
+  in the staging pass.
 - **Not in B1 (B2):** the live map and its card, the filters, favourites, the radar tile, sale pins in the phone, the
   demo finger, the tap cursor, «Попробуйте сами».
-- **For the production track:** nothing new to configure. `NEXT_PUBLIC_*` and `API_URL` are those of part A.
+- **Security review (Claude `security-reviewer`):** nothing high or medium; three low findings fixed in the landing:
+  a tone outside the public set (`suspicious`) is dropped from the pins and the latest cards (SEC-REQ-045), a failed
+  pins answer is cached for 10 s instead of a minute, and a pin's place has one decimal. The rule for owners' pins went
+  into KV-BE-155.
+- **For the production track:** the environment does not change. The landing has its first public route, `/api/pins`:
+  give `/api/` of the landing host a `limit_req` by address in nginx (for example 60 a minute with a burst), and watch
+  its share of `503`.

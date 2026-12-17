@@ -15,7 +15,11 @@ export type DisplayEnv = {
   height: number;
 };
 
-/** BR-LND-018 and BR-LND-019. The inline script runs this function's source, so it may not name anything outside itself. */
+/**
+ * BR-LND-018 and BR-LND-019. Below 500 px of height (a small or a zoomed window) the pinned scene of v1 would cut its
+ * own text, so a mouse gets the static layout there. The inline script runs this function's source, so it may not name
+ * anything outside itself.
+ */
 export function chooseDisplay(env: DisplayEnv): { display: Display; simple: boolean } {
   const query = new URLSearchParams(env.search);
   const version = query.get("v");
@@ -27,7 +31,8 @@ export function chooseDisplay(env: DisplayEnv): { display: Display; simple: bool
       : forced === "off" || env.reducedMotion || weak || env.height < 500 || !env.timedAnimations;
     return { display: "v2", simple };
   }
-  return { display: env.scrollTimelines && !env.reducedMotion ? "v1" : "static", simple: false };
+  const pinned = env.scrollTimelines && !env.reducedMotion && env.height >= 500;
+  return { display: pinned ? "v1" : "static", simple: false };
 }
 
 /**

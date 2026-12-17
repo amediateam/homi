@@ -50,7 +50,7 @@ test("v1 plays by the scroll, forwards and backwards", async ({ page }) => {
   await expect.poll(phoneTop).toBeLessThan(rising - 100);
   await expectPhoneInside(page);
   await expect(page.locator(".story-caption")).toBeVisible();
-  await expect(page.locator("#landing-hero-cta")).toBeHidden();
+  await expect(page.locator(".landing-hero")).toHaveCSS("opacity", "0");
 
   for (const [share, name, shown] of [[0.4, "Лента", "feed"], [0.78, "Фильтры", "filters"], [0.95, "Карта", "map"]] as const) {
     await scrollStory(page, share);
@@ -70,7 +70,31 @@ test("v1 plays by the scroll, forwards and backwards", async ({ page }) => {
   await expect(page.locator(".phone-push")).toHaveCount(2);
   await scrollStory(page, 0);
   await expect(page.locator(".phone-push")).toHaveCount(0);
-  await expect(page.locator("#landing-hero-cta")).toBeVisible();
+  await expect(page.locator(".landing-hero")).toHaveCSS("opacity", "1");
+});
+
+test("v1 shows a faded layer that the Tab key reaches", async ({ page }) => {
+  await page.goto("/?v=1&motion=raw");
+  await expect(story(page)).toHaveAttribute("data-step", "posts");
+  await expect(step(page, "Фильтры")).toHaveCount(1);
+  await page.locator("#landing-hero-cta").focus();
+  await page.keyboard.press("Tab");
+  await expect(step(page, "Лента")).toBeFocused();
+  await expect(story(page)).toHaveAttribute("data-step", "feed");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#landing-hero-cta")).toBeFocused();
+  await expect(page.locator(".landing-hero")).toHaveCSS("opacity", "1");
+});
+
+test("v1 gives way to the static layout in a window too short for it", async ({ page }) => {
+  await page.goto("/?v=1");
+  await expect(story(page)).toHaveAttribute("data-step", "posts");
+  await page.setViewportSize({ width: 640, height: 400 });
+  await expect(html(page)).toHaveAttribute("data-display", "static");
+  await page.locator("#landing-hero-cta").scrollIntoViewIfNeeded();
+  await expect(page.locator("#landing-hero-cta")).toBeInViewport({ ratio: 1 });
+  await step(page, "Фильтры").click();
+  await expect(page.locator(".phone-sheet")).toHaveAttribute("data-open", "true");
 });
 
 test("v1 trails the wheel and then catches up", async ({ page }) => {
@@ -78,15 +102,17 @@ test("v1 trails the wheel and then catches up", async ({ page }) => {
   await page.goto("/");
   await expect(story(page)).toHaveAttribute("data-step", "posts");
   const lag = () => page.locator("[data-story-timeline]").evaluate((timeline) => parseFloat((timeline as HTMLElement).style.top));
-  await scrollStory(page, 0.3);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await scrollStory(page, 1);
   await expect.poll(lag).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
   await expect.poll(lag).toBe(0);
 });
 
-test("the theme colour turns white after the dark scene", async ({ page }) => {
-  await page.goto("/?v=1&motion=raw");
+for (const query of ["/?v=1&motion=raw", "/?v=2&anim=off"]) test(`the theme colour turns white after the dark scene on ${query}`, async ({ page }) => {
+  await page.goto(query);
   const meta = page.locator('meta[name="theme-color"]');
-  await expect(story(page)).toHaveAttribute("data-step", "posts");
+  await expect(page.locator(".phone-map-plane img")).toHaveCount(1);
   await expect(meta).toHaveAttribute("content", "#0e0e10");
   await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
   await expect(meta).toHaveAttribute("content", "#ffffff");
@@ -101,11 +127,12 @@ test("v2 plays once by the clock and lets the page go", async ({ page }) => {
   await page.locator("[data-phone]").evaluate((phone) =>
     scrollTo({ top: scrollY + phone.getBoundingClientRect().top - 110, behavior: "instant" }));
 
+  // The posts fly over a page that stands still.
+  await expect(html(page)).toHaveCSS("overflow-y", "hidden");
   await expect(story(page)).toHaveAttribute("data-step", "feed");
+  await expect(html(page)).toHaveCSS("overflow-y", "visible");
   await expect(page.locator("[data-post]").first()).toBeHidden();
   await expect(story(page)).toHaveAttribute("data-step", "filters");
-  const held = await page.evaluate(() => !window.dispatchEvent(new WheelEvent("wheel", { cancelable: true })));
-  expect(held).toBe(false);
 
   await step(page, "Карта").click();
   await expect(story(page)).toHaveAttribute("data-step", "map");

@@ -18,8 +18,23 @@
   }
 }
 
+/* Clipped, so that the shifted timeline of v1 cannot lengthen the page. */
+.story-rail {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
 .story-timeline {
   display: none;
+}
+
+.story-end {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
 }
 
 .story-opening {
@@ -231,7 +246,7 @@ html[data-display="v2"]:not([data-simple]) .story-phone {
   transition: scale .7s cubic-bezier(.3, .7, .2, 1);
 }
 
-html[data-display="v2"]:not([data-simple]) .story[data-step="posts"] .story-phone {
+html[data-display="v2"]:not([data-simple]) .story[data-step="posts"][data-beat="0"] .story-phone {
   scale: .88;
 }
 
@@ -239,18 +254,22 @@ html[data-display="v2"]:not([data-simple]) .story[data-step]:not([data-step="pos
   visibility: hidden;
 }
 
-html[data-display="v2"]:not([data-simple]) .step[aria-current]::after {
+.step-bar {
+  display: none;
+}
+
+html[data-display="v2"]:not([data-simple]) .step-bar {
   position: absolute;
   inset: 0 auto 0 -3px;
+  display: block;
   width: 3px;
   background: var(--accent);
-  content: "";
   transform-origin: 0 0;
   animation: step-fill var(--step-time, 2.9s) linear;
 }
 
 @media (max-width: 899px) {
-  html[data-display="v2"]:not([data-simple]) .step[aria-current]::after {
+  html[data-display="v2"]:not([data-simple]) .step-bar {
     --fill-from: 0 1;
     inset: -3px 0 auto;
     width: auto;
@@ -274,12 +293,17 @@ html[data-display="v2"]:not([data-simple]) .step[aria-current] {
 /* v1: pinned to the viewport, moved by the scroll. Shares are of the timeline less one viewport (LND-022). */
 html[data-display="v1"] {
   .story {
-    --ps-raw: min(tan(atan2(100svh - 150px, 868px)), tan(atan2(50vw, 414px)));
     --side: min(21cqw, 19rem);
     height: 9200px;
     margin-top: -76px;
     overflow: visible;
     timeline-scope: --story;
+  }
+
+  @supports (scale: tan(atan2(1svh, 1px))) {
+    .story {
+      --ps-raw: min(tan(atan2(100svh - 150px, 868px)), tan(atan2(50vw, 414px)));
+    }
   }
 
   .story-timeline {
@@ -306,12 +330,12 @@ html[data-display="v1"] {
     inset: 0;
   }
 
-  /* The opening lies over the demo: only its text takes the pointer, and it hides after the hero. */
+  /* The opening lies over the demo: only the hero takes the pointer, until it fades (its keyframes). */
   .story-opening {
     pointer-events: none;
   }
 
-  .landing-hero > * {
+  .landing-hero {
     pointer-events: auto;
   }
 
@@ -381,18 +405,20 @@ html[data-display="v1"] {
     animation-timeline: --story;
   }
 
+  .steps-title,
   .steps-list,
   .story-lock {
-    transition: opacity .4s, visibility .4s;
-  }
-
-  .steps-title {
     transition: opacity .4s;
   }
 
+  /* Faded layers stay for screen readers and the Tab key (StoryStage shows a focused one), not for the pointer. */
   .story-lock {
     opacity: 0;
-    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .story:is([data-step="posts"], [data-step="lock"]) .steps {
+    pointer-events: none;
   }
 
   .story-lock p {
@@ -405,12 +431,10 @@ html[data-display="v1"] {
     .steps-title,
     .steps-list {
       opacity: 0;
-      visibility: hidden;
     }
 
     .story-lock {
       opacity: 1;
-      visibility: visible;
     }
   }
 
@@ -430,8 +454,13 @@ html[data-display="v1"] {
 @media (max-width: 899px) {
   html[data-display="v1"] {
     .story {
-      --ps-raw: tan(atan2(100svh - 250px, 868px));
       --side: 0px;
+    }
+
+    @supports (scale: tan(atan2(1svh, 1px))) {
+      .story {
+        --ps-raw: tan(atan2(100svh - 250px, 868px));
+      }
     }
 
     .story-caption {
@@ -488,7 +517,7 @@ html[data-display="v1"] {
   to {
     opacity: 0;
     scale: .93;
-    visibility: hidden;
+    pointer-events: none;
   }
 }
 
@@ -504,7 +533,6 @@ html[data-display="v1"] {
     rotate: 0deg;
     scale: .45;
     opacity: 0;
-    visibility: hidden;
   }
 }
 
@@ -546,7 +574,6 @@ html[data-display="v1"] {
   from {
     opacity: 0;
     translate: -3rem 0;
-    visibility: hidden;
   }
   to {
     opacity: 1;
