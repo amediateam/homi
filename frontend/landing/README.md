@@ -47,7 +47,37 @@ Run the A1 unit projects from `frontend/` with `pnpm --filter @homi/i18n test` a
 The homes are prerendered. Campaign attribution from `?s=` requires JavaScript. With JavaScript
 disabled, the bot links use `s_web` and lose the campaign tag.
 
-## Run the A2 end-to-end checks
+## The first scene (B1)
+
+- `lib/motion/display.ts` chooses the display version: `v1` (moved by the scroll), `v2` (played by a clock, with a
+  `simple` form) or `static`. An inline script writes it to `data-display` on `<html>` before the first paint.
+  `?v=1|2`, `?anim=on|off` and `?motion=raw` override it for a check.
+- `components/landing/story/StoryStage.tsx` holds the one state of the scene, a step and a beat, and puts it on the
+  section as `data-step` and `data-beat`. `lib/motion/scene.ts` has the tables that map the scroll (v1) or the time
+  (v2) to it. `app/story.css` and `app/phone.css` draw each state.
+- The scroll shares in `app/story.css` and in `scene.ts` describe the same 6 950 px timeline. Change them together.
+  The CSS compiler writes `0s` for an omitted duration in a list of animations, so such a list needs
+  `animation-duration: auto, auto`.
+- `components/landing/phone/` is the phone. It is a picture (`role="img"`). Its words come from
+  `lib/landing/phoneMessages.ts`: the Mini App's own where it has them, else `phone.*` of `messages/homi-landing/`.
+- `app/api/pins/` answers the map's pins from the cached reader. The phone asks for them 600 ms after the page's load.
+
+## The map image
+
+`public/img/map-tashkent.webp` is drawn from OpenStreetMap data (ODbL; the credit is on the map and in the footer).
+The pins of `GET /landing/pins` are percentages of its extent: west 69.08, south 41.22, east 69.42, north 41.38 in Web
+Mercator. Keep the extent and the 1 800 × 1 125 proportions when you draw it again.
+
+1. Ask the [Overpass API](https://overpass-api.de/) for three files, with a margin around the extent. Each query starts with
+   `[out:json][timeout:50];` and ends with `out geom qt;`, with `(41.21,69.06,41.39,69.44)` as the box:
+   - roads: `way[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"]`
+   - areas: `way[natural=water]`, `relation[natural=water]` and `way[leisure=park]`
+   - lines: `way[waterway~"^(river|canal)$"]` and `way[railway=rail][!service]`
+2. `node scripts/render-map.mjs map.svg roads.json areas.json lines.json`
+3. Photograph `map.svg` in a browser at 1.5× (2 700 × 1 688 px), then
+   `magick map.png -quality 60 -define webp:method=6 public/img/map-tashkent.webp`.
+
+## Run the end-to-end checks
 
 Start the local API on stubs. Keep port 3000 free so Playwright builds and starts the landing with
 `homi_ci_bot`. Run from `frontend/`:

@@ -301,6 +301,15 @@ CSP) is D17.
   the route pass.
 - **D30. The scroll hold of v2** stops wheel, touch and key scrolling while the posts fly, for at most five seconds. It ends at
   once when the page is hidden.
+- **D31. No count-up in the hero.** The number is in the server HTML and on the first screen, so counting it up would
+  take a painted number away and bring it back. The final block, which is reached by scrolling, gets it in part C.
+- **D32. The dock waits for the end of the first scene.** Legacy shows it for a moment while the posts fly, between the
+  hero's button and the steps, and hides it again. Here it comes once the scene is behind (BR-LND-022: never over the
+  phone), and the floating QR by the same rule.
+- **D33. `@homi/ui` is marked free of side effects** (`"sideEffects": ["*.css"]`). The landing uses four of its icons and
+  got its dialogs and toasts too: the page's own script went from 39 KB to 15 KB (gzip).
+- **D34. Map copy.** «Карта» in the phone carries «© OpenStreetMap» besides the footer's link, since the image is drawn
+  from its data.
 
 **For the production track**
 
@@ -1360,3 +1369,15 @@ The pinned catalogue import was not run here because its source copy is outside 
   - Fix round (11): H1, H2 ×3 (hide by the unit tests, the 3 s fallback, `pageshow`), H3 ×2, H7, H8, H9, H10, H11.
   - H15: removing `og-uz.jpg` fails the e2e.
 
+### As built B1 (lead, 2026-12-17)
+
+- **Built by the lead** from the facts of `03b` and legacy screenshots; no legacy CSS, keyframe or image was copied.
+- **Found by the end-to-end tests and fixed:**
+  - the CSS compiler turned the two omitted durations of the phone's scroll animations into `0s`, which made the phone
+    jump to its place;
+  - the opening layer lay over the step list and the cue in v1 and took their clicks;
+  - the cue's smooth scroll stopped half way, because the focused cue hides on the way: the scene takes the focus first;
+  - the toolbar colour was white at the very top of the page in v2, where the header lies above the scene.
+- **Not in B1 (B2):** the live map and its card, the filters, favourites, the radar tile, sale pins in the phone, the
+  demo finger, the tap cursor, «Попробуйте сами».
+- **For the production track:** nothing new to configure. `NEXT_PUBLIC_*` and `API_URL` are those of part A.

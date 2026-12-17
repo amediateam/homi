@@ -21,8 +21,7 @@
     "flat": "{n}-room apartment",
     "perMonth": "/mo",
     "marketSame": "≈ market",
-    "marketDelta": "{delta} vs market",
-    "step": "Show on the phone: {name}"
+    "marketDelta": "{delta} vs market"
   },
   "faq": {
     "a0": "Yes — @{bot}, free. It collects listings from dozens of Telegram channels into one feed without duplicates and marks where the owner rents out directly. Radar checks the channels for you around the clock and sends new matching apartments straight to the chat.",

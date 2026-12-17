@@ -63,6 +63,11 @@ describe("the landing overrides", () => {
     ["foot.copyright", ["year", "brand"]],
     ["foot.instagram", []],
     ["foot.map", []],
+    ["phone.title", []],
+    ["phone.flat", ["n"]],
+    ["phone.perMonth", []],
+    ["phone.marketSame", []],
+    ["phone.marketDelta", ["delta"]],
   ]);
 
   it.each(locales)("has only generated keys and known HOMI additions in %s", (locale) => {
