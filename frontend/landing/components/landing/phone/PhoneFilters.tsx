@@ -1,76 +1,120 @@
-import type { Locale } from "@homi/config";
 import { useTranslations } from "next-intl";
+import type { KeyboardEvent, Ref } from "react";
 
 import { tashkentDistricts } from "../../../lib/landing/districts";
-import { exampleDistricts } from "../../../lib/landing/examples";
-import { sheetFooter, type Words } from "../../../lib/landing/market";
-import { filterBeat } from "../../../lib/motion/scene";
+import { formatMoney } from "../../../lib/landing/format";
+import { sheetFooter } from "../../../lib/landing/market";
+import {
+  exampleFilters,
+  MOST_ROOMS,
+  noFilters,
+  type PhoneFilters as Filters,
+  pricePresets,
+  sameFilters,
+  toggleRooms,
+} from "../../../lib/landing/phoneFilters";
+import { usePhone } from "./phoneContext";
 import type { PhoneLive } from "./PhoneDemo";
 
-const roomChoices = ["1", "2", "3", "4", "5+"];
+const roomChoices = Array.from({ length: MOST_ROOMS }, (_, index) => index + 1);
 
-/** The filter sheet of the scripted show; `beat` says how much is chosen, `null` closes it. */
-export function PhoneFilters({ locale, words, beat, counts }: {
-  locale: Locale;
-  words: Words;
-  beat: number | null;
+/** One button of a group; `tap` names it for the cursor of the show. */
+function Choice({ label, on, onClick, tap }: { label: string; on: boolean; onClick: () => void; tap?: string }) {
+  return <button type="button" aria-pressed={on} data-tap={tap} onClick={onClick}>{label}</button>;
+}
+
+/** The filter sheet (LND-008, BR-LND-011). `scrolled` is the show's own scroll. */
+export function PhoneFilters({ ref, counts, scrolled, onClose }: {
+  ref: Ref<HTMLDivElement>;
   counts: PhoneLive["sheet"];
+  scrolled: boolean;
+  onClose: () => void;
 }) {
+  const { locale, words, view, live, dispatch } = usePhone();
   const district = useTranslations("district");
-  // A closed sheet keeps its last choice while it slides away.
-  const chosen = beat ?? filterBeat.noAgents;
+  // In the show the sheet keeps its last choice while it slides away.
+  const filters = live || view.sheet ? view.filters : exampleFilters;
+  const { deal, rooms, price, districts, owner } = filters;
+  const change = (next: Partial<Filters>) => dispatch({ type: "filter", change: next });
   // BR-LND-015: numbers only for "nothing chosen" and for the whole example.
-  const known = chosen === filterBeat.open ? counts?.all : chosen === filterBeat.noAgents ? counts?.demo : null;
+  const known = sameFilters(filters, noFilters("rent")) ? counts?.all : sameFilters(filters, exampleFilters) ? counts?.demo : null;
   const footer = known ? sheetFooter(known, locale, words) : null;
-  const on = (isOn: boolean) => isOn || undefined;
+
+  function closeOnEscape(event: KeyboardEvent) {
+    if (event.key === "Escape") onClose();
+  }
 
   return (
-    <div className="phone-sheet" data-open={on(beat !== null)} data-scrolled={on(chosen >= filterBeat.scrolled)}>
+    <div
+      ref={ref}
+      className="phone-sheet"
+      role="dialog"
+      aria-label={words("filters")}
+      tabIndex={-1}
+      inert={!view.sheet}
+      data-open={view.sheet || undefined}
+      onKeyDown={closeOnEscape}
+    >
       <div className="phone-sheet-head">
-        <span>{words("reset")}</span>
+        <button type="button" onClick={() => change(noFilters(deal))}>{words("reset")}</button>
         <b>{words("filters")}</b>
-        <span aria-hidden="true">×</span>
+        <button type="button" aria-label={words("close")} onClick={onClose}>×</button>
       </div>
       <div className="phone-sheet-body">
-        <div className="phone-sheet-list">
+        <div className="phone-sheet-list" data-scrolled={scrolled || undefined}>
           <div className="phone-choice">
-            <span data-on="">{words("rent")}</span>
-            <span>{words("sale")}</span>
+            <Choice label={words("rent")} on={deal === "rent"} onClick={() => change({ deal: "rent" })} />
+            <Choice label={words("sale")} on={deal === "sale"} onClick={() => change({ deal: "sale" })} />
           </div>
           <b>{words("rooms")}</b>
           <div className="phone-choice">
-            <span data-on={on(chosen < filterBeat.rooms)}>{words("roomsAny")}</span>
-            {roomChoices.map((rooms) => (
-              <span key={rooms} data-on={on(rooms === "2" && chosen >= filterBeat.rooms)}>{rooms}</span>
+            <Choice label={words("roomsAny")} on={rooms === null} onClick={() => change({ rooms: null })} />
+            {roomChoices.map((count) => (
+              <Choice
+                key={count}
+                label={count === MOST_ROOMS ? `${count}+` : `${count}`}
+                on={rooms !== null && count >= rooms.min && count <= rooms.max}
+                onClick={() => change({ rooms: toggleRooms(rooms, count) })}
+                tap={`rooms-${count}`}
+              />
             ))}
           </div>
-          <b>{words("price", { cur: "$" })}</b>
-          <div className="phone-choice phone-choice-wide">
-            <span>{words("from")}</span>
-            <span>{words("to")}</span>
+          <b>{words(deal === "rent" ? "priceMonth" : "price", { cur: "$" })}</b>
+          <div className="phone-choice">
+            {pricePresets[deal].map((preset) => (
+              <Choice
+                key={preset}
+                label={words("priceUpTo", { amount: formatMoney(preset, locale) })}
+                on={preset === price}
+                onClick={() => change({ price: preset === price ? null : preset })}
+              />
+            ))}
           </div>
           <b>{words("districts")}</b>
           <div className="phone-choice">
-            {tashkentDistricts.map((code) => {
-              const place = exampleDistricts.indexOf(code);
-              return (
-                <span key={code} data-on={on(place !== -1 && chosen >= filterBeat.firstDistrict + place)}>
-                  {district(code)}
-                </span>
-              );
-            })}
+            {tashkentDistricts.map((code) => (
+              <Choice
+                key={code}
+                label={district(code)}
+                on={districts.includes(code)}
+                onClick={() => change({
+                  districts: districts.includes(code) ? districts.filter((each) => each !== code) : [...districts, code],
+                })}
+                tap={`district-${code}`}
+              />
+            ))}
           </div>
           <b>{words("who")}</b>
           <div className="phone-choice">
-            <span data-on={on(chosen < filterBeat.noAgents)}>{words("anyAuthor")}</span>
-            <span data-on={on(chosen >= filterBeat.noAgents)}>{words("noAgents")}</span>
-            <span>{words("ownersOnly")}</span>
+            <Choice label={words("anyAuthor")} on={owner === "any"} onClick={() => change({ owner: "any" })} />
+            <Choice label={words("noAgents")} on={owner === "no_agents"} onClick={() => change({ owner: "no_agents" })} tap="noAgents" />
+            <Choice label={words("ownersOnly")} on={owner === "owners"} onClick={() => change({ owner: "owners" })} />
           </div>
         </div>
       </div>
       <div className="phone-sheet-foot">
         <span className="phone-hint">{footer?.radar}</span>
-        <span className="phone-button">{footer?.show ?? words("show")}</span>
+        <button type="button" className="phone-button" data-tap="show" onClick={onClose}>{footer?.show ?? words("show")}</button>
       </div>
     </div>
   );

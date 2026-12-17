@@ -41,11 +41,12 @@ export function Story({ locale, botUsername, live }: { locale: Locale; botUserna
         <p className="story-caption">{t("cap")}</p>
         <Steps
           title={t("app.h2")}
+          tryIt={{ title: t("try.h"), text: t("try.text"), short: t("try.short") }}
           steps={shownSteps.map((id) => ({ id, name: t(`st.${id}._`), text: t(`st.${id}.s`) }))}
         />
         <div className="story-phone">
           <NextIntlClientProvider locale={locale} messages={phoneMessages(locale)}>
-            <PhoneDemo locale={locale} label={t("phone.aria")} live={phone} logo={landingAssets.logo} />
+            <PhoneDemo locale={locale} label={t("phone.aria")} live={phone} logo={landingAssets.logo} botUsername={botUsername} />
           </NextIntlClientProvider>
         </div>
         <div className="story-lock">

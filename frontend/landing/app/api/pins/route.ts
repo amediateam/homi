@@ -3,8 +3,15 @@ import type { NextRequest } from "next/server";
 
 import { getPins } from "@/lib/cached-landing-data";
 import type { PhonePins } from "@/lib/landing/pins";
+import { mediaOrigin } from "@/lib/security-headers";
 
-/** The phone's pins (D29): only what the map draws, from the page's own cached reader. */
+/** The policy lets the page show photos from the media host only, so no other address is worth sending. */
+function shownPhoto(url: string | null): string | null {
+  const origin = mediaOrigin(process.env.NEXT_PUBLIC_CDN_URL);
+  return url !== null && origin !== undefined && new URL(url).origin === origin ? url : null;
+}
+
+/** The phone's pins (D29): only what the phone shows, from the page's own cached reader. */
 export async function GET(request: NextRequest) {
   const deal = request.nextUrl.searchParams.get("deal");
   const locale = request.nextUrl.searchParams.get("locale") ?? "";
@@ -19,8 +26,25 @@ export async function GET(request: NextRequest) {
 
   const pins: PhonePins = {
     source: answer.source,
-    pins: answer.data.pins.filter((pin) => pin.in_all)
-      .map(({ number, x, y, price_usd, tone }) => ({ number, x, y, price_usd, tone })),
+    pins: answer.data.pins.filter((pin) => pin.in_all || pin.in_rooms).map((pin) => ({
+      number: pin.number,
+      x: pin.x,
+      y: pin.y,
+      rooms: pin.rooms,
+      price_usd: pin.price_usd,
+      delta_pct: pin.delta_pct,
+      tone: pin.tone,
+      area: pin.area,
+      floor: pin.floor,
+      floors_total: pin.floors_total,
+      district: pin.district && { code: pin.district.code, name: pin.district.name },
+      point: pin.point,
+      photo_url: shownPhoto(pin.photo_url),
+      age_min: pin.age_min,
+      is_owner: pin.is_owner,
+      in_all: pin.in_all,
+      in_rooms: pin.in_rooms,
+    })),
   };
   return Response.json(pins, { headers: { "Cache-Control": "public, max-age=60" } });
 }

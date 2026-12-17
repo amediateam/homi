@@ -63,7 +63,6 @@ describe("the landing overrides", () => {
     ["foot.copyright", ["year", "brand"]],
     ["foot.instagram", []],
     ["foot.map", []],
-    ["phone.title", []],
     ["phone.flat", ["n"]],
     ["phone.perMonth", []],
     ["phone.marketSame", []],

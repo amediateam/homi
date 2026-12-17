@@ -4,11 +4,13 @@ import type { ShownStep } from "../../../lib/motion/scene";
 import { useStory } from "./StoryStage";
 
 /** «Как приложение» (LND-007): the list follows the scene, and a step shows its screen on the phone. */
-export function Steps({ title, steps }: {
+export function Steps({ title, tryIt, steps }: {
   title: string;
+  /** «Попробуйте сами» (LND-010), shown while the map is live; narrow screens have room for the short text only. */
+  tryIt: { title: string; text: string; short: string };
   steps: readonly { id: ShownStep; name: string; text: string }[];
 }) {
-  const { scene, plays, showStep } = useStory();
+  const { scene, live, plays, showStep } = useStory();
   const current = scene?.step === "filters" || scene?.step === "map" ? scene.step : "feed";
 
   return (
@@ -31,6 +33,10 @@ export function Steps({ title, steps }: {
           </li>
         ))}
       </ol>
+      <p className="steps-try" data-shown={(live && scene?.step === "map") || undefined}>
+        <span className="steps-try-long"><b>{tryIt.title}</b> {tryIt.text}</span>
+        <span className="steps-try-short">{tryIt.short}</span>
+      </p>
     </div>
   );
 }

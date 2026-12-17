@@ -156,6 +156,33 @@ html:not([data-save-data]) .post-photo {
   color: white;
 }
 
+/* «Попробуйте сами» (LND-010) keeps its place, so that nothing moves when it comes. */
+.steps-try {
+  color: var(--scene-muted);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .4s, visibility .4s;
+}
+
+.steps-try[data-shown] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.steps-try-long {
+  display: block;
+  margin-top: 1.2rem;
+  padding-inline-start: 1.3rem;
+}
+
+.steps-try b {
+  color: white;
+}
+
+.steps-try-short {
+  display: none;
+}
+
 .story :is(.step, .story-cue):focus-visible {
   outline-color: var(--accent);
 }
@@ -184,8 +211,29 @@ html:not([data-save-data]) .post-photo {
     text-align: center;
   }
 
-  .story-caption {
+  /* The hint takes the caption's place when the map is live. */
+  .story-caption,
+  .steps-try {
+    grid-area: 1 / 1;
     order: -2;
+    transition: opacity .4s;
+  }
+
+  .story-demo:has(.steps-try[data-shown]) .story-caption {
+    opacity: 0;
+  }
+
+  .steps-try {
+    font-size: 1rem;
+    text-align: center;
+  }
+
+  .steps-try-long {
+    display: none;
+  }
+
+  .steps-try-short {
+    display: inline;
   }
 
   .steps-list {
@@ -417,7 +465,8 @@ html[data-display="v1"] {
     pointer-events: none;
   }
 
-  .story:is([data-step="posts"], [data-step="lock"]) .steps {
+  .story:is([data-step="posts"], [data-step="lock"]) .steps,
+  .story:is([data-step="posts"], [data-step="lock"]) .steps-list {
     pointer-events: none;
   }
 
@@ -429,7 +478,8 @@ html[data-display="v1"] {
 
   .story[data-step="lock"] {
     .steps-title,
-    .steps-list {
+    .steps-list,
+    .steps-try {
       opacity: 0;
     }
 
@@ -471,10 +521,16 @@ html[data-display="v1"] {
       text-align: center;
     }
 
+    /* Over the phone as a whole: only the list takes the pointer. */
     .steps {
       inset: 0;
       width: auto;
+      pointer-events: none;
       transform: none;
+    }
+
+    .steps-try {
+      display: none;
     }
 
     .steps-title {
@@ -485,6 +541,10 @@ html[data-display="v1"] {
 
     .story-cue {
       bottom: 4.4rem;
+    }
+
+    .story:not([data-step="posts"], [data-step="lock"]) .steps-list {
+      pointer-events: auto;
     }
 
     .steps-list {

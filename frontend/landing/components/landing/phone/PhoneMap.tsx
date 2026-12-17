@@ -1,82 +1,70 @@
-import type { Locale } from "@homi/config";
+import type { SourceDriver } from "@homi/types";
 import Image from "next/image";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type MouseEvent, type RefObject, useMemo } from "react";
 
 import { landingAssets } from "../../../lib/brand";
-import { exampleCards, examplePin } from "../../../lib/landing/examples";
+import { exampleCards } from "../../../lib/landing/examples";
 import { formatMoney } from "../../../lib/landing/format";
-import type { Words } from "../../../lib/landing/market";
-import { declutter, mapSize, type PhonePins } from "../../../lib/landing/pins";
+import { declutter, type Flat, mapSize } from "../../../lib/landing/pins";
 import { DemoMarker } from "../../DemoMarker";
-import { PhoneCard } from "./PhoneFeed";
+import { PhoneCard } from "./PhoneCard";
+import { usePhone } from "./phoneContext";
+import type { MapPan } from "./useMapPan";
 
-/** The map and its pins wait this long after the page's own load. */
-const AFTER_LOAD_MS = 600;
+const [example] = exampleCards;
 
-function useAfterLoad(): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let timer = 0;
-    const wait = () => {
-      timer = window.setTimeout(() => setReady(true), AFTER_LOAD_MS);
-    };
-    if (document.readyState === "complete") wait();
-    else window.addEventListener("load", wait, { once: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("load", wait);
-    };
-  }, []);
-  return ready;
-}
-
-function useRentPins(locale: Locale, wanted: boolean): PhonePins | null {
-  const [pins, setPins] = useState<PhonePins | null>(null);
-  useEffect(() => {
-    if (!wanted) return;
-    const abort = new AbortController();
-    fetch(`/api/pins/?deal=rent&locale=${locale}`, { signal: abort.signal })
-      .then((answer) => answer.ok ? answer.json() as Promise<PhonePins> : null)
-      .then(setPins)
-      // Without pins the map still shows the example flat.
-      .catch(() => {});
-    return () => abort.abort();
-  }, [locale, wanted]);
-  return pins;
-}
-
-const place = ({ x, y }: { x: number; y: number }) => ({ left: `${x}%`, top: `${y}%` });
-
-export function PhoneMap({ locale, words, shown }: { locale: Locale; words: Words; shown: boolean }) {
-  const ready = useAfterLoad();
-  const rent = useRentPins(locale, ready);
-  const example = exampleCards[0];
-  const exampleLabel = formatMoney(example.price, locale);
+/** The price map (LND-008). The pins leave the Tab order, as in the Mini App: the list has the same listings. */
+export function PhoneMap({ flats, ready, source, plane, pan }: {
+  flats: readonly Flat[];
+  ready: boolean;
+  source?: SourceDriver;
+  plane: RefObject<HTMLDivElement | null>;
+  pan: MapPan;
+}) {
+  const { locale, view: { map, chosen }, dispatch } = usePhone();
   const pins = useMemo(() => {
-    const label = (pin: { price_usd: number }) => formatMoney(pin.price_usd, locale);
-    return declutter(rent?.pins ?? [], label, [{ at: examplePin, label: exampleLabel }]);
-  }, [rent, locale, exampleLabel]);
+    const rest = flats.filter((flat) => flat.number !== chosen?.number);
+    return declutter(chosen ? [chosen, ...rest] : rest, (flat) => formatMoney(flat.price_usd, locale));
+  }, [flats, chosen, locale]);
+
+  function choose(event: MouseEvent) {
+    const number = event.target instanceof Element && event.target.closest<HTMLElement>("[data-number]")?.dataset.number;
+    dispatch({ type: "choose", flat: pins.find((flat) => `${flat.number}` === number) ?? null });
+  }
 
   return (
-    <div className="phone-map" data-shown={shown || undefined}>
+    <div className="phone-map" data-shown={map || undefined} inert={!map}>
+      {/* The pins inside are the controls; a click between them closes the card. */}
       <div
+        ref={plane}
         className="phone-map-plane"
-        style={{ "--map-w": `${mapSize.width}px`, "--map-h": `${mapSize.height}px`, "--pin-x": examplePin.x / 100, "--pin-y": examplePin.y / 100 } as CSSProperties}
+        style={{ "--map-w": `${mapSize.width}px`, "--map-h": `${mapSize.height}px`, "--pin-x": example.x / 100, "--pin-y": example.y / 100 } as CSSProperties}
+        onClick={choose}
+        {...pan.handlers}
       >
-        {ready && <Image src={landingAssets.map} width={mapSize.width} height={mapSize.height} alt="" unoptimized loading="eager" />}
-        {pins.map((pin) => (
-          <span key={pin.number} className="phone-pin" data-tone={pin.tone ?? undefined} style={place(pin)}>
-            {formatMoney(pin.price_usd, locale)}
-          </span>
+        {ready && <Image src={landingAssets.map} width={mapSize.width} height={mapSize.height} alt="" unoptimized loading="eager" draggable={false} />}
+        {pins.map((flat) => (
+          <button
+            key={flat.number}
+            type="button"
+            tabIndex={-1}
+            className="phone-pin"
+            data-number={flat.number}
+            data-tap={flat.number === example.number ? "example" : undefined}
+            data-tone={flat.tone ?? undefined}
+            data-chosen={flat.number === chosen?.number || undefined}
+            style={{ left: `${flat.x}%`, top: `${flat.y}%` }}
+          >
+            {formatMoney(flat.price_usd, locale)}
+          </button>
         ))}
-        <span className="phone-pin phone-pin-example" style={place(examplePin)}>{exampleLabel}</span>
       </div>
       <span className="phone-map-note">
-        <DemoMarker source={rent?.source} />
+        <DemoMarker source={source} />
         <span>© OpenStreetMap</span>
       </span>
-      <div className="phone-map-card">
-        <PhoneCard card={example} locale={locale} words={words} />
+      <div className="phone-map-card" data-open={chosen !== null || undefined} inert={chosen === null}>
+        <PhoneCard flat={chosen ?? example} />
       </div>
     </div>
   );

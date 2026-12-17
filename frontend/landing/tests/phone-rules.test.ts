@@ -13,7 +13,10 @@ vi.mock("@/lib/cached-landing-data", () => ({ getPins }));
 const { GET } = await import("../app/api/pins/route");
 const { NextRequest } = await import("next/server");
 
-afterEach(() => getPins.mockReset());
+afterEach(() => {
+  getPins.mockReset();
+  vi.unstubAllEnvs();
+});
 
 const words = (key: string, values: Record<string, string | number> = {}) =>
   [key, ...Object.values(values)].join(" ");
@@ -51,20 +54,19 @@ it("counts the radar by the day from one a day, else by the week", () => {
 
 it("leaves no label over another one and keeps the first pins", () => {
   const label = (pin: { label: string }) => pin.label;
+  const chosen = { number: -1, x: 37, y: 53, label: "$550" };
   const pins = Array.from({ length: 200 }, (_, index) => ({
     number: index,
     x: (index * 37) % 100,
     y: (index * 53) % 100,
     label: index % 3 === 0 ? "$1 500" : "$600",
   }));
-  const chosen = { at: { x: 37, y: 53 }, label: "$550" };
-  const kept = declutter(pins, label, [chosen]);
+  const kept = declutter([chosen, ...pins], label);
 
-  expect(kept[0]).toBe(pins[0]);
+  expect(kept.slice(0, 2)).toEqual([chosen, pins[0]]);
   expect(kept).not.toContain(pins[1]);
   expect(kept.length).toBeGreaterThan(20);
-  const boxes = [...kept.map((pin) => ({ ...toPoints(pin), half: labelHalfWidth(pin.label) })),
-    { ...toPoints(chosen.at), half: labelHalfWidth(chosen.label) }];
+  const boxes = kept.map((pin) => ({ ...toPoints(pin), half: labelHalfWidth(pin.label) }));
   for (const [index, a] of boxes.entries()) {
     for (const b of boxes.slice(index + 1)) {
       expect(Math.abs(a.x - b.x) >= a.half + b.half || Math.abs(a.y - b.y) >= 32).toBe(true);
@@ -82,16 +84,25 @@ it.each(locales)("gives the phone every word in %s without a legacy brand", (loc
 
 const ask = (query: string) => GET(new NextRequest(`https://homi.example/api/pins/?${query}`));
 
-it("answers the pins route with what the map draws", async () => {
-  const [pin] = apiPins.pins;
-  getPins.mockResolvedValue({ source: "stub", data: { ...apiPins, pins: [pin, { ...pin, number: 7, in_all: false }] } });
+it("answers the pins route with what the phone shows", async () => {
+  vi.stubEnv("NEXT_PUBLIC_CDN_URL", "https://media.example.test");
+  const [{ link: _link, ...pin }] = apiPins.pins;
+  const district = { code: "chilonzor", name: "Chilanzar" };
+  const pins = [{ ...pin, district }, { ...pin, number: 6, in_all: false, in_rooms: true, district: null }, { ...pin, number: 7, in_all: false }];
+  getPins.mockResolvedValue({ source: "stub", data: { ...apiPins, pins: pins.map((each) => ({ ...each, extra: "secret" })) } });
   const answer = await ask("deal=sale&locale=uz");
   expect(getPins).toHaveBeenCalledWith("uz", "sale");
   expect(answer.status).toBe(200);
   expect(await answer.json()).toEqual({
     source: "stub",
-    pins: [{ number: 125001, x: 45, y: 40, price_usd: 750, tone: "good" }],
+    pins: pins.slice(0, 2),
   });
+});
+
+it.each([undefined, "https://other.example.test"])("sends no photo that the page may not show (media host %s)", async (host) => {
+  vi.stubEnv("NEXT_PUBLIC_CDN_URL", host);
+  getPins.mockResolvedValue({ source: "stub", data: { pins: [{ ...apiPins.pins[0], district: null }] } });
+  expect((await (await ask("deal=rent&locale=ru")).json()).pins[0].photo_url).toBeNull();
 });
 
 it.each(["", "deal=rent", "deal=buy&locale=ru", "deal=rent&locale=fr", "deal=rent&locale=__proto__"])("refuses %j without asking the API", async (query) => {

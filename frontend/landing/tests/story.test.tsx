@@ -11,13 +11,18 @@ import { live } from "./fixtures/landing-data";
 
 const messages = getLandingMessages("en");
 const snapshot: LiveSnapshot = { source: "legacy", data: { ...live, latest: [], showcase: { rent: [], sale: [] } } };
+const pin = {
+  rooms: 2, delta_pct: -12, area: 60, floor: 3, floors_total: 9, district: { code: "chilonzor", name: "Chilanzar" }, point: null,
+  photo_url: null, age_min: 20, is_owner: null, in_all: true, in_rooms: true,
+};
 const pins = { source: "legacy", pins: [
-  { number: 1, x: 43.5, y: 55, price_usd: 700, tone: "good" },
-  { number: 2, x: 10, y: 10, price_usd: 820, tone: null },
+  { ...pin, number: 1, x: 43.5, y: 55, price_usd: 700, tone: "good" },
+  { ...pin, number: 2, x: 10, y: 10, price_usd: 820, tone: null, rooms: 3, age_min: 5 },
 ] };
+const sale = { source: "legacy", pins: [{ ...pin, number: 3, x: 50, y: 50, price_usd: 64_000, tone: "same" }] };
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json(pins)));
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("deal=sale") ? sale : pins)));
 });
 
 afterEach(() => {
@@ -25,6 +30,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+const step = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name} ?[A-Z]`) });
 
 function renderStory(data: LiveSnapshot = snapshot) {
   return render(
@@ -36,10 +43,8 @@ function renderStory(data: LiveSnapshot = snapshot) {
 
 it("shows a step's screen on the phone when the step is chosen", () => {
   const { container } = renderStory();
-  const phone = screen.getByRole("img", { name: messages.phone.aria });
   const sheet = container.querySelector(".phone-sheet")!;
-  const step = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
-  const chosen = () => [...sheet.querySelectorAll("[data-on]")].map((chip) => chip.textContent);
+  const chosen = () => [...sheet.querySelectorAll('[aria-pressed="true"]')].map((chip) => chip.textContent);
 
   expect(step("Feed").getAttribute("aria-current")).toBe("step");
   expect(sheet.hasAttribute("data-open")).toBe(false);
@@ -55,13 +60,122 @@ it("shows a step's screen on the phone when the step is chosen", () => {
   fireEvent.click(step("Map"));
   expect(sheet.hasAttribute("data-open")).toBe(false);
   expect(container.querySelector(".phone-map")!.hasAttribute("data-shown")).toBe(true);
-  expect(phone.querySelectorAll("a, button, input, [tabindex]")).toHaveLength(0);
+  expect(container.querySelector(".steps-try")!.hasAttribute("data-shown")).toBe(true);
+});
+
+it("is a picture that takes no focus while the show plays", () => {
+  const { container } = renderStory();
+  const phone = screen.getByRole("img", { name: messages.phone.aria });
+  expect(phone.querySelector(".phone-screen")!.hasAttribute("inert")).toBe(true);
+  expect(container.querySelector(".phone-feed .phone-price")!.textContent).toContain("$550");
+  fireEvent.click(step("Map"));
+  expect(screen.getByRole("group", { name: messages.phone.aria })).toBe(phone);
+  expect(phone.querySelector(".phone-screen")!.hasAttribute("inert")).toBe(false);
+});
+
+/** The live phone with its pins on the map. */
+async function renderLive() {
+  vi.useFakeTimers();
+  const { container } = renderStory();
+  fireEvent.click(step("Map"));
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  vi.useRealTimers();
+  const phone = within(container.querySelector<HTMLElement>("[data-phone]")!);
+  return {
+    container,
+    phone,
+    labels: () => [...container.querySelectorAll(".phone-pin")].map((each) => each.textContent),
+    card: () => container.querySelector<HTMLElement>(".phone-map-card")!,
+    prices: () => [...container.querySelectorAll(".phone-feed .phone-price")].map((each) => each.firstChild!.textContent),
+    tap: (name: string | RegExp) => fireEvent.click(phone.getByRole("button", { name })),
+  };
+}
+
+it("shows the card of a tapped price and opens the listing in the Mini App", async () => {
+  const { card, phone, tap } = await renderLive();
+  // The example has no listing: its card leads to the bot (BR-LND-017).
+  expect(within(card()).getByRole("link").getAttribute("href")).toMatch(/^https:\/\/t\.me\/homi_ci_bot\?start=s_web/);
+
+  tap("$820");
+  const link = within(card()).getByRole("link");
+  expect(link.textContent).toContain("$820");
+  expect(link.getAttribute("href")).toBe("https://t.me/homi_ci_bot?startapp=l_2-web");
+  expect(link).toMatchObject({ target: "_blank", rel: "noopener" });
+
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link);
+  tap("Saved");
+  fireEvent.click(phone.getByRole("button", { name: "Viewed" }));
+  expect(phone.getAllByRole("link")).toHaveLength(1);
+  expect(phone.getByRole("link").textContent).toContain("$820");
+});
+
+it("closes the card with a click between the prices, but not with a drag", async () => {
+  const { container, card } = await renderLive();
+  const plane = container.querySelector<HTMLElement>(".phone-map-plane")!;
+  const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp", clientX: number) =>
+    fireEvent[type](plane, { pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 0 });
+  pointer("pointerDown", 0);
+  pointer("pointerMove", 30);
+  pointer("pointerUp", 30);
+  fireEvent.click(plane);
+  expect(card().hasAttribute("data-open")).toBe(true);
+
+  pointer("pointerDown", 0);
+  pointer("pointerMove", 3);
+  pointer("pointerUp", 3);
+  fireEvent.click(plane);
+  expect(card().hasAttribute("data-open")).toBe(false);
+});
+
+it("filters the map and the list, and changes the deal", async () => {
+  const { labels, phone, prices, tap } = await renderLive();
+  expect(labels()).toEqual(["$550", "$820"]);
+
+  tap("Filters");
+  const sheet = within(phone.getByRole("dialog", { name: "Filters" }));
+  expect(document.activeElement).toBe(phone.getByRole("dialog"));
+  fireEvent.click(sheet.getByRole("button", { name: "3" }));
+  expect(sheet.queryByText(/^Show \d/)).toBeNull();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(phone.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement!.textContent).toBe("Filters");
+  expect(labels()).toEqual(["$820"]);
+
+  tap(/^3.room$/);
+  fireEvent.click(within(phone.getByRole("dialog")).getByRole("button", { name: "Reset" }));
+  fireEvent.click(within(phone.getByRole("dialog")).getByRole("button", { name: "Show 4,100" }));
+  tap("List");
+  // The examples give way to the listings, the freshest first.
+  expect(prices()).toEqual(["$820", "$700"]);
+
+  tap("Buy");
+  await waitFor(() => expect(prices()).toEqual(["$64,000"]));
+  expect(fetch).toHaveBeenLastCalledWith("/api/pins/?deal=sale&locale=en", expect.anything());
+});
+
+it("keeps favourites on the page and leads from the radar to its feed", async () => {
+  const { card, phone, prices, tap } = await renderLive();
+  tap("Saved");
+  expect(phone.getByText("Nothing here yet")).toBeTruthy();
+  tap("Search");
+  fireEvent.click(within(card()).getByRole("button", { name: "Save", pressed: false }));
+  tap("Saved");
+  expect(phone.getByRole("link").textContent).toContain("$550");
+
+  tap("Radar");
+  expect(phone.getByText(/≈12 a day/)).toBeTruthy();
+  fireEvent.click(phone.getByRole("switch", { checked: true }));
+  expect(phone.getByText("Paused")).toBeTruthy();
+  expect(phone.getByRole("link", { name: /New radar/ }).getAttribute("href")).toContain("homi_ci_bot?start=s_web");
+  tap(/Chilanzar · Mirabad/);
+  expect(prices()).toEqual(["$700"]);
 });
 
 it("shows no number in the sheet without live data", () => {
   const { container } = renderStory(null);
-  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
-  expect(container.querySelector(".phone-button")!.textContent).toBe("Show");
+  fireEvent.click(step("Filters"));
+  expect(container.querySelector(".phone-sheet .phone-button")!.textContent).toBe("Show");
   expect(container.querySelector(".phone-lock-counter")).toBeNull();
 });
 
@@ -76,7 +190,7 @@ it("asks for the map and the pins after the page has loaded, and keeps the examp
   await act(() => vi.advanceTimersByTimeAsync(1));
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/pins/?deal=rent&locale=en", expect.anything());
   expect(container.querySelector(".phone-map-plane img")).not.toBeNull();
-  expect(labels()).toEqual(["$820", "$550"]);
+  expect(labels()).toEqual(["$550", "$820"]);
 });
 
 it("keeps the example flat on the map when the pins do not come", async () => {
