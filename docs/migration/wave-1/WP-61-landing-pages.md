@@ -261,6 +261,65 @@ CSP) is D17.
     `icon-512.png`, `og-{ru,uz,en}.jpg`) from text with ImageMagick and commits them under the names of "Brand" (D4).
   - The lead also adds the env keys of the field table to `frontend/landing/.env.example`.
 
+**Part B (lead, 2026-12-17)**
+
+- **D22. Part B is two PRs.** Part B passes the wave's 3 000-line bound as one PR.
+  - **B1** holds steps 10 and 11: the display versions, the posts scene, the phone replica, the steps, the lock phase,
+    the theme colour, the map image and the `pins` route handler. The map step shows the rent pins, and nothing in the
+    phone answers a tap yet.
+  - **B2** holds step 12: the live map with its card, drag, filters, feed, favourites, radar tile and sale pins, the demo
+    finger, the v2 tap cursor and the «Попробуйте сами» hint.
+- **D23. One phone, one state.** The phone is one React component driven by one state: `feed` → `filters` → `map` →
+  `lock` (B2 adds `live` after `map`), each with its beats (the sheet opens, two rooms, the two districts, «Без
+  риелторов»). In v1 the scroll progress gives the state, in v2 a clock does, through the same pure function and table
+  (`lib/motion/scene.ts`). Changes inside the phone are short CSS transitions between states, not scrubbed by the
+  scroll: this departs from legacy on purpose, and every step label shows the same screen. The posts, the hero, the
+  captions and the phone's own movement stay scroll-driven in v1 (CSS scroll timelines).
+- **D24. Who gets which version.** The inline script writes `data-display` on `<html>`:
+  - `v2` for `?v=2`, or a coarse pointer without `?v=1`; with `data-simple` when BR-LND-019 asks for it;
+  - `v1` for the rest, when motion is allowed and both `animation-timeline: view()` and `timeline-scope` are
+    supported. Legacy also runs v1 without the lock phase when only `timeline-scope` is missing; that is one Chrome
+    version (115), and it gets the static layout here;
+  - `static` otherwise, and in a window lower than 500 px (a small or a zoomed one), where the pinned scene would cut
+    its own text; a window that gets that low later switches too. A page without JavaScript has no attribute and is laid out as `static`.
+
+  The page itself never reads `searchParams`, so it stays prerendered (D17).
+- **D25. The phone's scale is CSS.** `--ps` comes from `svh` and `vw` lengths (`tan(atan2(…))` gives the ratio), with a
+  fixed value where that is not supported. Nothing measures the viewport in JavaScript, so there is no toolbar jitter to
+  settle (LND-025). The ranges of legacy stay: 0.36 … 0.8 in the scene, 0.3 … 0.58 in landscape on a phone.
+- **D26. The map image is HOMI's own.** Legacy's image is not copied (DEC-32, Q-APP-025). `scripts/render-map.mjs` of the
+  landing draws one from OpenStreetMap data (ODbL, credited in the footer and on the map) at legacy's extent:
+  west 69.08, south 41.22, east 69.42, north 41.38, Web Mercator, 1 800 × 1 125 points. The bounds were fitted to the
+  roads of legacy's image and checked on streets left out of the fit: no quadrant is off by one pixel or more.
+  KV-BE-155 needs the same bounds to place HOMI's own pins.
+- **D27. The example photos are drawings.** The four photos of the posts and the photos of the phone's example cards are
+  neutral SVG drawings of rooms, named only in `lib/brand.ts` (D4).
+- **D28. The phone's words.** They come from the Mini App's catalogue, picked on the server by
+  `lib/landing/phoneMessages.ts`; only that subset reaches the browser (D8). Words the Mini App does not have (the flat
+  titles, «/мес», the example card) are `phone.*` keys of `messages/homi-landing`.
+- **D29. Both deals' pins come through `app/api/pins`.** The rent pins are not in the cached HTML either: 150 pins are
+  about 40 KB that most visitors never see. The answer holds the fields the phone draws, and no medians. `proxy.ts` lets
+  the route pass.
+- **D30. The scroll hold of v2** stops wheel, touch and key scrolling while the posts fly, for at most five seconds. It ends at
+  once when the page is hidden. A swipe that has begun cannot be cancelled by an event, so `<html>` also gets
+  `overflow: hidden` for that time. Since the page now really stops, the show starts when the phone's top passes 40 % of
+  the viewport, not legacy's 60 %: at 60 % the visitor would watch it with half of the phone below the screen. Reached
+  from below, the steps play without the flight and the hold.
+- **D31. No count-up in the hero.** The number is in the server HTML and on the first screen, so counting it up would
+  take a painted number away and bring it back. The final block, which is reached by scrolling, gets it in part C.
+- **D32. The dock waits for the end of the first scene.** Legacy shows it for a moment while the posts fly, between the
+  hero's button and the steps, and hides it again. Here it comes once the scene is behind (BR-LND-022: never over the
+  phone), and the floating QR by the same rule.
+- **D33. `@homi/ui` is marked free of side effects** (`"sideEffects": ["*.css"]`). The landing uses four of its icons and
+  got its dialogs and toasts too: the page's own script went from 39 KB to 15 KB (gzip).
+- **D34. Map copy.** «Карта» in the phone carries «© OpenStreetMap» besides the footer's link, since the image is drawn
+  from its data.
+- **D35. The phone is not a lazy chunk.** The table of blocks and the fix of LB-LND-010 name one. The phone's first card
+  is in the server HTML (the page without JavaScript shows it), and the page's whole own script is 15 KB, so a second
+  request would win nothing. The live map of B2 is the part to load lazily.
+- **D36. Faded layers of v1 stay reachable.** The steps and the lock text are faded by opacity only: screen readers
+  keep them (LND-007), and a layer that the Tab key reaches is scrolled into view.
+
 **For the production track**
 
 - **D16. One Referrer-Policy.** The landing sends `no-referrer` ("Head, robots, headers"). The nginx templates
@@ -1319,3 +1378,26 @@ The pinned catalogue import was not run here because its source copy is outside 
   - Fix round (11): H1, H2 ×3 (hide by the unit tests, the 3 s fallback, `pageshow`), H3 ×2, H7, H8, H9, H10, H11.
   - H15: removing `og-uz.jpg` fails the e2e.
 
+### As built B1 (lead, 2026-12-17)
+
+- **Built by the lead** from the facts of `03b` and legacy screenshots; no legacy CSS, keyframe or image was copied.
+- **Found by the end-to-end tests and fixed:**
+  - the CSS compiler turned the two omitted durations of the phone's scroll animations into `0s`, which made the phone
+    jump to its place;
+  - the opening layer lay over the step list and the cue in v1 and took their clicks;
+  - the cue's smooth scroll stopped half way, because the focused cue hides on the way: the scene takes the focus first;
+  - the toolbar colour was white at the very top of the page in v2, where the header lies above the scene.
+- **Independent review (Claude `executor`, Chromium):** 3 medium and 8 low defects, all fixed. The medium ones: the v2
+  show froze the page when the phone was reached from below; the hold did not stop the swipe that started it (it moved
+  790 px, now 0); v1 cut the hero in low and zoomed windows.
+- **Not checked:** Safari and Firefox, on a real device or in an engine of their own. Look at the v2 hold on an iPhone
+  in the staging pass.
+- **Not in B1 (B2):** the live map and its card, the filters, favourites, the radar tile, sale pins in the phone, the
+  demo finger, the tap cursor, «Попробуйте сами».
+- **Security review (Claude `security-reviewer`):** nothing high or medium; three low findings fixed in the landing:
+  a tone outside the public set (`suspicious`) is dropped from the pins and the latest cards (SEC-REQ-045), a failed
+  pins answer is cached for 10 s instead of a minute, and a pin's place has one decimal. The rule for owners' pins went
+  into KV-BE-155.
+- **For the production track:** the environment does not change. The landing has its first public route, `/api/pins`:
+  give `/api/` of the landing host a `limit_req` by address in nginx (for example 60 a minute with a burst), and watch
+  its share of `503`.

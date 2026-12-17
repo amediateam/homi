@@ -13,11 +13,11 @@ export function FloatingQr({ qr, label, title, closeLabel }: {
   closeLabel: string;
 }) {
   const [dismissed, setDismissed] = useState(false);
-  const heroPassed = useLandingVisibility("landing-hero-scene", "passed");
+  const storyPassed = useLandingVisibility("landing-story", "passed");
   const finalVisible = useLandingVisibility("landing-final", "half");
 
   return (
-    <aside aria-label={label} className="landing-floating-qr" hidden={dismissed || !heroPassed || finalVisible}>
+    <aside aria-label={label} className="landing-floating-qr" hidden={dismissed || !storyPassed || finalVisible}>
       <button type="button" className="landing-qr-close" aria-label={closeLabel} onClick={() => setDismissed(true)}>
         ×
       </button>

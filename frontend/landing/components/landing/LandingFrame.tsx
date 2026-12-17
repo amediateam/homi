@@ -7,8 +7,8 @@ import { FinalBlock, type QrLink } from "./FinalBlock";
 import { FloatingQr } from "./FloatingQr";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
-import { Hero } from "./Hero";
 import type { LiveSnapshot } from "./HeroCount";
+import { Story } from "./story/Story";
 
 export function LandingFrame({ locale, site, live, qr, labels }: {
   locale: Locale;
@@ -23,7 +23,7 @@ export function LandingFrame({ locale, site, live, qr, labels }: {
       <div className="landing-opening">
         <Header locale={locale} name={site.name} />
         <main id="main">
-          <Hero locale={locale} botUsername={site.botUsername} live={live} />
+          <Story locale={locale} botUsername={site.botUsername} live={live} />
           <FinalBlock locale={locale} botUsername={site.botUsername} live={live} qr={qr} />
         </main>
       </div>

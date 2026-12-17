@@ -49,6 +49,10 @@ export const landingAssets = {
     forBot: (botUsername: string) => `/img/qr-${botUsername}.svg`,
     placeholder: "/img/qr-placeholder.svg",
   },
+  // HOMI's own drawing of OpenStreetMap data, scripts/render-map.mjs (D26).
+  map: "/img/map-tashkent.webp",
+  // Neutral drawings until HOMI has photos of its own (D27).
+  rooms: ["/img/room-1.svg", "/img/room-2.svg", "/img/room-3.svg", "/img/room-4.svg"],
 } as const;
 
 const publicAssets = new Set<string>([
@@ -60,6 +64,8 @@ const publicAssets = new Set<string>([
   landingAssets.manifestIcon,
   ...Object.values(landingAssets.og),
   landingAssets.qr.placeholder,
+  landingAssets.map,
+  ...landingAssets.rooms,
 ]);
 
 export function isLandingAsset(pathname: string): boolean {

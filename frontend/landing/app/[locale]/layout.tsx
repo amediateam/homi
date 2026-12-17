@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 
 import { getLandingBrand } from "@/lib/brand";
+import { displayBootScript } from "@/lib/motion/display";
 import { darkSceneColor, landingMetadata } from "@/lib/seo/metadata";
 
 import "../globals.css";
@@ -27,6 +28,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>
+        <script id="landing-display-boot" dangerouslySetInnerHTML={{ __html: displayBootScript }} />
         <NextIntlClientProvider locale={locale} messages={{ errors }}>
           {children}
         </NextIntlClientProvider>

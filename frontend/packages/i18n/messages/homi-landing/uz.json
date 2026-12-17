@@ -16,7 +16,12 @@
     "line": "<b>HOMI</b> — uy qidirish xizmati: Telegram kanallaridagi ijara va sotuv eʼlonlari bir joyda, uy egasidan kvartiralar alohida. Saytda, Telegram-bot @{bot} va ilovada."
   },
   "phone": {
-    "aria": "Telegramdagi HOMI Mini App: kvartiralar lentasi, filtrlar va narxli xarita"
+    "aria": "Telegramdagi HOMI Mini App: kvartiralar lentasi, filtrlar va narxli xarita",
+    "title": "Ijara · Toshkent",
+    "flat": "{n} xonali kvartira",
+    "perMonth": "/oy",
+    "marketSame": "≈ bozor",
+    "marketDelta": "bozorga nisbatan {delta}"
   },
   "faq": {
     "a0": "Ha — @{bot}, bepul. U oʻnlab Telegram-kanallardagi eʼlonlarni takrorlarsiz bitta lentaga yigʻadi va uy egasining oʻzi ijaraga berayotganini belgilaydi. Radar kanallarni siz uchun kuzatadi va mos yangi kvartiralarni chiqishi bilan chatga yuboradi.",
