@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17 (`main` at `f2b643af`: WP-92 #248 and #249 merged; WP-61 part B1 open as #250) — before: 2026-12-16 (intake of legacy `index-Bu4n8zm5` #246, WP-91 #247, WP-92 #248; #243 … #245 merged)
+updated: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged) — before: 2026-12-16 (intake of legacy `index-Bu4n8zm5` #246, WP-91 #247, WP-92 #248; #243 … #245 merged)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
