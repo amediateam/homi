@@ -210,6 +210,9 @@ export function createListingLayer({ map, L, MarkerClusterGroup }: LeafletInstan
       }
     },
     destroy() {
+      // A zoom leaves its last step to a timer, which reads the clusters that `clearLayers` deletes and throws (a
+      // private field of the pinned version, re-checked on an upgrade, KI-61).
+      clearTimeout((clusters as unknown as { _queueTimeout?: ReturnType<typeof setTimeout> | null })._queueTimeout ?? undefined);
       clusters.off();
       clusters.clearLayers();
       clusters.remove();
