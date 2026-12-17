@@ -5,7 +5,7 @@ import { holdScroll } from "../lib/motion/scrollHold";
 import { followThemeColor } from "../lib/motion/themeColor";
 import { playShow } from "../lib/motion/v2Show";
 
-type Observer = { options?: IntersectionObserverInit; fire: (isIntersecting: boolean) => void; stopped: boolean };
+type Observer = { options?: IntersectionObserverInit; fire: (isIntersecting: boolean, top?: number) => void; stopped: boolean };
 let observers: Observer[];
 let animate: ReturnType<typeof vi.fn>;
 let hidden = false;
@@ -17,8 +17,8 @@ beforeEach(() => {
   hidden = false;
   vi.stubGlobal("IntersectionObserver", class {
     readonly record: Observer;
-    constructor(callback: (entries: { isIntersecting: boolean }[]) => void, options?: IntersectionObserverInit) {
-      this.record = { options, stopped: false, fire: (isIntersecting) => callback([{ isIntersecting }]) };
+    constructor(callback: (entries: { isIntersecting: boolean; boundingClientRect: { top: number } }[]) => void, options?: IntersectionObserverInit) {
+      this.record = { options, stopped: false, fire: (isIntersecting, top = 0) => callback([{ isIntersecting, boundingClientRect: { top } }]) };
       observers.push(this.record);
     }
     observe() {}
@@ -145,11 +145,13 @@ it("turns the browser's toolbar white after the dark scene and dark again on the
   document.head.innerHTML = `<meta name="theme-color" content="#0e0e10">`;
   const meta = document.querySelector("meta")!;
   const stop = followThemeColor(document.querySelector("section")!, "#0e0e10");
-  observers[0].fire(false);
+  observers[0].fire(false, 76);
+  expect(meta.content).toBe("#0e0e10");
+  observers[0].fire(false, -900);
   expect(meta.content).toBe("#ffffff");
   observers[0].fire(true);
   expect(meta.content).toBe("#0e0e10");
-  observers[0].fire(false);
+  observers[0].fire(false, -900);
   stop();
   expect(meta.content).toBe("#0e0e10");
 });

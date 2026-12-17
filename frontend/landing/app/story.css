@@ -8,6 +8,7 @@
   --ps: clamp(.36, var(--ps-raw), .8);
   position: relative;
   overflow-x: clip;
+  outline: none;
 }
 
 /* The scale is the free height, or the free width, over the phone's own size (D25). */
@@ -303,6 +304,15 @@ html[data-display="v1"] {
   .story-demo {
     position: absolute;
     inset: 0;
+  }
+
+  /* The opening lies over the demo: only its text takes the pointer, and it hides after the hero. */
+  .story-opening {
+    pointer-events: none;
+  }
+
+  .landing-hero > * {
+    pointer-events: auto;
   }
 
   .story-demo {

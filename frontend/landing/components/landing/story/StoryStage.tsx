@@ -76,13 +76,16 @@ export function StoryStage({ darkColor, pushTotal, children }: {
     pushes,
     showStep: (step) => playFrom.current?.(step),
     scrollToLock: () => {
-      const geometry = root.current && storyGeometry(root.current);
-      if (geometry) window.scrollTo({ top: window.scrollY + geometry.top + lockScrollOffset(geometry), behavior: "smooth" });
+      if (!root.current) return;
+      const geometry = storyGeometry(root.current);
+      // The cue hides on the way. Losing a focused element would stop the smooth scroll, so the scene takes the focus.
+      root.current.focus({ preventScroll: true });
+      window.scrollTo({ top: window.scrollY + geometry.top + lockScrollOffset(geometry), behavior: "smooth" });
     },
   };
 
   return (
-    <section ref={root} id="landing-story" className="story" data-step={scene?.step} data-beat={scene?.beat}>
+    <section ref={root} id="landing-story" className="story" tabIndex={-1} data-step={scene?.step} data-beat={scene?.beat}>
       <div className="story-timeline" data-story-timeline="" aria-hidden="true" />
       <div className="story-stage">
         <StoryContext value={story}>{children}</StoryContext>

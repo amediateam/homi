@@ -4,7 +4,9 @@ export function followThemeColor(story: HTMLElement, dark: string, light = "#fff
   if (!meta || typeof IntersectionObserver === "undefined") return () => {};
   // The margin leaves one line at the top of the viewport.
   const observer = new IntersectionObserver((entries) => {
-    meta.content = entries[entries.length - 1].isIntersecting ? dark : light;
+    const { isIntersecting, boundingClientRect } = entries[entries.length - 1];
+    // Above the scene lies the dark header.
+    meta.content = isIntersecting || boundingClientRect.top > 0 ? dark : light;
   }, { rootMargin: "0px 0px -100% 0px" });
   observer.observe(story);
   return () => {
