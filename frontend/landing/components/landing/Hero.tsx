@@ -10,7 +10,7 @@ export function Hero({ locale, botUsername, live }: { locale: Locale; botUsernam
 
   return (
     <section className="landing-hero" aria-labelledby="landing-title">
-      <div id="landing-hero-scene" className="landing-width">
+      <div className="landing-width">
         <h1 id="landing-title">{t("hero.kicker")}</h1>
         <p className="landing-hero-title"><RichText message="hero.h1" values={{ bot: botUsername }} /></p>
         <p className="landing-hero-lead"><RichText message="hero.lead" values={{ bot: botUsername }} /></p>
@@ -18,7 +18,6 @@ export function Hero({ locale, botUsername, live }: { locale: Locale; botUsernam
           {t("cta")}
         </BotLink>
         <HeroCount locale={locale} live={live} />
-        <p className="landing-caption">{t("cap")}</p>
       </div>
     </section>
   );

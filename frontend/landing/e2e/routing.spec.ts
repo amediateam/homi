@@ -35,7 +35,7 @@ for (const [path, locale] of homes) {
     const renderedCounts = [...html.matchAll(/<span data-live-count="">([^<]+)<\/span>/g)].map((match) => match[1]);
     expect(renderedCounts).toEqual(Array(2).fill(formatNumber(count, locale)));
     assertBrandWords(html);
-    await expect(page.locator("[data-demo-marker]")).toHaveCount(2);
+    await expect(page.locator(".landing-count [data-demo-marker]")).toHaveCount(2);
 
     const messages = getLandingMessages(locale);
     await expect(page).toHaveTitle(messages.meta.title);

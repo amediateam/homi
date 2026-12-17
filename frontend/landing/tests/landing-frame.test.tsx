@@ -112,14 +112,14 @@ it("shows the floating QR only after the hero and keeps it dismissed on scroll",
 
   render(
     <>
-      <div id="landing-hero-scene" />
+      <div id="landing-story" />
       <div id="landing-final" />
       <FloatingQr qr={{ src: "/img/qr-placeholder.svg", href: "https://t.me/homi_ci_bot" }}
         label="QR code: open HOMI on your phone" title="On your phone" closeLabel="Hide QR code" />
     </>,
   );
   expect(screen.queryByRole("complementary")).toBeNull();
-  report("landing-hero-scene", false, 0);
+  report("landing-story", false, 0);
   const panel = screen.getByRole("complementary", { name: "QR code: open HOMI on your phone" });
   expect(within(panel).getByRole("link").getAttribute("href")).toBe("https://t.me/homi_ci_bot");
 
@@ -177,8 +177,8 @@ function renderHome(snapshot: LiveSnapshot) {
   );
 }
 
-it.each([["legacy", 0], ["native", 0], ["stub", 2]] as const)(
-  "renders both home counters and %s data with %d demo markers",
+it.each([["legacy", 0], ["native", 0], ["stub", 3]] as const)(
+  "renders both home counters and %s data with %d demo markers (the counters and the lock screen)",
   (source, markers) => {
     const { container } = renderHome({ source, data: { ...live, latest: [], showcase: { rent: [], sale: [] } } });
     expect([...container.querySelectorAll("[data-live-count]")].map((count) => count.textContent)).toEqual(["110", "110"]);

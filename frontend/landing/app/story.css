@@ -1,0 +1,545 @@
+/*
+ * The dark first scene (LND-005 … LND-011, LND-021 … LND-025). Without a version on <html> it is the static layout:
+ * the hero with the posts around it, then the phone beside the steps. `v2` keeps that flow and plays in it by the
+ * clock; `v1` pins the scene to the viewport and moves it by the scroll.
+ */
+.story {
+  --ps-raw: .62;
+  --ps: clamp(.36, var(--ps-raw), .8);
+  position: relative;
+  overflow-x: clip;
+}
+
+/* The scale is the free height, or the free width, over the phone's own size (D25). */
+@supports (scale: tan(atan2(1svh, 1px))) {
+  .story {
+    --ps-raw: min(tan(atan2(100svh - 190px, 868px)), tan(atan2(100vw - 32px, 414px)));
+  }
+}
+
+.story-timeline {
+  display: none;
+}
+
+.story-opening {
+  position: relative;
+  z-index: 1;
+}
+
+.story-phone {
+  width: calc(414px * var(--ps));
+  height: calc(868px * var(--ps));
+}
+
+.story-caption {
+  color: var(--scene-muted);
+  font-size: clamp(1rem, 2.5vw, 1.25rem);
+  text-align: center;
+}
+
+.story-lock,
+.story-cue {
+  display: none;
+}
+
+/* Posts */
+.story-posts {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.post {
+  --w: clamp(138px, 14vw, 190px);
+  position: absolute;
+  top: calc(var(--y) * 1%);
+  left: calc(var(--x) * 1% - var(--w) / 2);
+  display: grid;
+  width: var(--w);
+  overflow: hidden;
+  border-radius: 16px;
+  color: #f1f1f4;
+  background: #26262c;
+  box-shadow: 0 14px 40px #0007;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: start;
+  rotate: var(--turn);
+}
+
+.post-text {
+  padding: 9px 12px 11px;
+}
+
+.post-photo {
+  height: 104px;
+  background: #3a3a42 center / cover;
+}
+
+html:not([data-save-data]) .post-photo {
+  background-image: var(--photo);
+}
+
+.post:nth-child(1) { --x: 12; --y: 12; --turn: -6deg; }
+.post:nth-child(2) { --x: 87; --y: 10; --turn: 5deg; }
+.post:nth-child(3) { --x: 9; --y: 53; --turn: 4deg; }
+.post:nth-child(4) { --x: 91; --y: 49; --turn: -4deg; }
+.post:nth-child(5) { --x: 20; --y: 78; --turn: -3deg; }
+.post:nth-child(6) { --x: 78; --y: 76; --turn: 6deg; }
+.post:nth-child(7) { --x: 49; --y: 88; --turn: 2deg; }
+
+/* Steps */
+.story-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 30rem) auto;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5rem clamp(2rem, 7vw, 7rem);
+  padding: 3rem 1rem 5rem;
+}
+
+.story-caption {
+  grid-column: 1 / -1;
+}
+
+.steps-title,
+.story-lock h2 {
+  font-size: clamp(1.7rem, 3.7vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.steps-list {
+  display: grid;
+  gap: .4rem;
+  margin-top: 1.6rem;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  width: 100%;
+  gap: .15rem;
+  padding: .8rem 1.1rem;
+  border-inline-start: 3px solid #ffffff2b;
+  color: var(--scene-muted);
+  text-align: start;
+  transition: color .3s, border-color .3s;
+}
+
+.step-name {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.step[aria-current] {
+  border-color: var(--accent);
+  color: white;
+}
+
+.story :is(.step, .story-cue):focus-visible {
+  outline-color: var(--accent);
+}
+
+@media (max-width: 899px) {
+  /* The caption, the title and the step bar share the screen with the phone. */
+  @supports (scale: tan(atan2(1svh, 1px))) {
+    .story {
+      --ps-raw: min(tan(atan2(100svh - 235px, 868px)), tan(atan2(100vw - 32px, 414px)));
+    }
+  }
+
+  .story-demo {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 1.1rem;
+    padding-top: 2rem;
+  }
+
+  .steps {
+    display: contents;
+  }
+
+  .steps-title {
+    order: -1;
+    text-align: center;
+  }
+
+  .story-caption {
+    order: -2;
+  }
+
+  .steps-list {
+    order: 1;
+    grid-template-columns: repeat(3, 1fr);
+    width: min(100%, 26rem);
+    margin: 0;
+  }
+
+  .step {
+    justify-items: center;
+    min-height: 44px;
+    padding: .6rem .3rem;
+    border: 0;
+    border-top: 3px solid #ffffff2b;
+  }
+
+  .step-name {
+    font-size: 1rem;
+  }
+
+  /* The name carries the step on a narrow screen; the sentence stays for screen readers. */
+  .step-text {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .post {
+    --w: 138px;
+    font-size: 11.5px;
+  }
+
+  .post-photo {
+    height: 66px;
+  }
+
+  .post:nth-child(1) { --x: 20; --y: 7; }
+  .post:nth-child(2) { --x: 79; --y: 6; }
+  .post:nth-child(3) { --x: 18; --y: 75; }
+  .post:nth-child(4) { --x: 81; --y: 75; }
+  .post:nth-child(5) { --x: 48; --y: 80; }
+  .post:nth-child(6) { --x: 24; --y: 85; }
+  .post:nth-child(7) { --x: 77; --y: 92; }
+}
+
+/* A phone on its side has no room around the text. */
+@media (max-height: 499px) {
+  .post {
+    display: none;
+  }
+}
+
+/* v2: the same flow, played by the clock */
+html[data-display="v2"]:not([data-simple]) .story-phone {
+  transition: scale .7s cubic-bezier(.3, .7, .2, 1);
+}
+
+html[data-display="v2"]:not([data-simple]) .story[data-step="posts"] .story-phone {
+  scale: .88;
+}
+
+html[data-display="v2"]:not([data-simple]) .story[data-step]:not([data-step="posts"][data-beat="0"]) .post {
+  visibility: hidden;
+}
+
+html[data-display="v2"]:not([data-simple]) .step[aria-current]::after {
+  position: absolute;
+  inset: 0 auto 0 -3px;
+  width: 3px;
+  background: var(--accent);
+  content: "";
+  transform-origin: 0 0;
+  animation: step-fill var(--step-time, 2.9s) linear;
+}
+
+@media (max-width: 899px) {
+  html[data-display="v2"]:not([data-simple]) .step[aria-current]::after {
+    --fill-from: 0 1;
+    inset: -3px 0 auto;
+    width: auto;
+    height: 3px;
+  }
+}
+
+html[data-display="v2"]:not([data-simple]) .step[aria-current] {
+  border-color: #ffffff2b;
+}
+
+.steps-list li:nth-child(2) { --step-time: 8.5s; }
+.steps-list li:nth-child(3) { --step-time: 2.1s; }
+
+@keyframes step-fill {
+  from {
+    scale: var(--fill-from, 1 0);
+  }
+}
+
+/* v1: pinned to the viewport, moved by the scroll. Shares are of the timeline less one viewport (LND-022). */
+html[data-display="v1"] {
+  .story {
+    --ps-raw: min(tan(atan2(100svh - 150px, 868px)), tan(atan2(50vw, 414px)));
+    --side: min(21cqw, 19rem);
+    height: 9200px;
+    margin-top: -76px;
+    overflow: visible;
+    timeline-scope: --story;
+  }
+
+  .story-timeline {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block;
+    width: 1px;
+    height: 6950px;
+    view-timeline: --story;
+  }
+
+  .story-stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: clip;
+    container-type: size;
+  }
+
+  .story-opening,
+  .story-demo {
+    position: absolute;
+    inset: 0;
+  }
+
+  .story-demo {
+    display: block;
+    padding: 0;
+  }
+
+  .landing-hero {
+    min-height: 100%;
+    padding: 76px 0 0;
+    animation: story-hero-out linear both;
+    animation-range: contain .8% contain 6.5%;
+    animation-timeline: --story;
+  }
+
+  .post {
+    animation: story-gather cubic-bezier(.5, 0, .6, 1) both;
+    animation-range: contain var(--from) contain 17.4%;
+    animation-timeline: --story;
+  }
+
+  .post:nth-child(odd) { --from: 6%; }
+  .post:nth-child(even) { --from: 7.5%; }
+  .post:nth-child(3n) { --from: 9%; }
+
+  .story-phone {
+    position: absolute;
+    top: calc(50% - 434px * var(--ps));
+    left: calc(50% - 207px * var(--ps));
+    animation: story-phone-rise cubic-bezier(.2, .6, .3, 1) both, story-phone-aside ease-in-out both;
+    /* The CSS compiler writes `0s` for the two omitted durations, which would skip the whole range. */
+    animation-duration: auto, auto;
+    animation-composition: replace, add;
+    animation-range: contain 5% contain 15.5%, contain 28% contain 36.4%;
+    animation-timeline: --story;
+  }
+
+  .story-caption {
+    position: absolute;
+    top: 50%;
+    left: calc(50% + 250px * var(--ps));
+    width: 13rem;
+    color: white;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: start;
+    animation: story-caption linear both;
+    animation-range: contain 18.2% contain 30.6%;
+    animation-timeline: --story;
+  }
+
+  .steps,
+  .story-lock {
+    position: absolute;
+    top: 50%;
+    right: calc(50% - var(--side) + 250px * var(--ps));
+    display: block;
+    width: min(31rem, 40cqw);
+    transform: translateY(-50%);
+  }
+
+  .steps {
+    animation: story-steps-in linear both;
+    animation-range: contain 30.6% contain 35%;
+    animation-timeline: --story;
+  }
+
+  .steps-list,
+  .story-lock {
+    transition: opacity .4s, visibility .4s;
+  }
+
+  .steps-title {
+    transition: opacity .4s;
+  }
+
+  .story-lock {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .story-lock p {
+    margin-top: 1.2rem;
+    color: var(--scene-muted);
+    font-size: 1.2rem;
+  }
+
+  .story[data-step="lock"] {
+    .steps-title,
+    .steps-list {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .story-lock {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+
+  .story-cue {
+    position: absolute;
+    bottom: 1.4rem;
+    left: 50%;
+    display: block;
+    padding: .55rem 1.1rem;
+    border-radius: 99px;
+    color: white;
+    background: #ffffff1f;
+    translate: -50% 0;
+  }
+}
+
+@media (max-width: 899px) {
+  html[data-display="v1"] {
+    .story {
+      --ps-raw: tan(atan2(100svh - 250px, 868px));
+      --side: 0px;
+    }
+
+    .story-caption {
+      top: auto;
+      bottom: 1.2rem;
+      left: 0;
+      width: 100%;
+      text-align: center;
+    }
+
+    .steps {
+      inset: 0;
+      width: auto;
+      transform: none;
+    }
+
+    .steps-title {
+      position: absolute;
+      inset: 1.2rem 1rem auto;
+      font-size: 1.7rem;
+    }
+
+    .story-cue {
+      bottom: 4.4rem;
+    }
+
+    .steps-list {
+      position: absolute;
+      bottom: 1rem;
+      left: 50%;
+      margin-left: max(-13rem, -50cqw);
+    }
+
+    .story-lock {
+      top: 1rem;
+      right: 1rem;
+      width: calc(100% - 2rem);
+      transform: none;
+      text-align: center;
+    }
+
+    .story-lock h2 {
+      font-size: 1.7rem;
+    }
+
+    .story-lock p {
+      margin-top: .3rem;
+      font-size: .9rem;
+    }
+  }
+}
+
+@keyframes story-hero-out {
+  to {
+    opacity: 0;
+    scale: .93;
+    visibility: hidden;
+  }
+}
+
+/* From the post's place to the photo of the phone's first card, which stands 270 points under the phone's top. */
+@keyframes story-gather {
+  70% {
+    opacity: 1;
+  }
+  to {
+    translate:
+      calc((50 - var(--x)) * 1cqw)
+      calc(50cqh - var(--y) * 1cqh - 50% - 160px * var(--ps));
+    rotate: 0deg;
+    scale: .45;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes story-phone-rise {
+  from {
+    translate: 0 110cqh;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+@keyframes story-phone-aside {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--side) 0;
+  }
+}
+
+@keyframes story-caption {
+  from {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+  20%,
+  75% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -2rem;
+  }
+}
+
+@keyframes story-steps-in {
+  from {
+    opacity: 0;
+    translate: -3rem 0;
+    visibility: hidden;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "@homi/ui/styles.css";
+@import "./story.css";
+@import "./phone.css";
 
 :root {
   --scene: #0e0e10;
@@ -146,9 +148,10 @@ button {
 }
 
 .landing-hero {
-  min-height: max(39rem, calc(112svh - 76px));
-  padding: clamp(5rem, 12vh, 9rem) 0 4rem;
-  background: radial-gradient(ellipse at 50% 38%, #222228 0%, var(--scene) 64%);
+  min-height: max(46rem, calc(112svh - 76px));
+  display: grid;
+  align-items: center;
+  padding: 4.5rem 0 3rem;
   text-align: center;
 }
 
@@ -162,7 +165,7 @@ button {
 .landing-hero-title,
 .landing-final h2,
 .landing-message h1 {
-  font-size: clamp(2.5rem, 7vw, 6.2rem);
+  font-size: clamp(2.5rem, min(6.4vw, 12svh), 6.2rem);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -.055em;
@@ -208,17 +211,12 @@ button {
   white-space: nowrap;
 }
 
-.landing-caption {
-  margin-top: 2rem;
-  color: var(--scene-muted);
-  font-size: .875rem;
-}
-
 .landing-final {
   display: grid;
   min-height: 88svh;
   align-items: center;
   padding: clamp(4rem, 12vw, 9rem) 0;
+  border-radius: 2rem 2rem 0 0;
   color: var(--landing-text);
   background: white;
 }
@@ -375,6 +373,13 @@ button {
 
   .landing-dock a {
     width: min(100%, 30rem);
+  }
+}
+
+@media (max-height: 499px) {
+  .landing-hero {
+    min-height: auto;
+    padding: 3rem 0;
   }
 }
 
