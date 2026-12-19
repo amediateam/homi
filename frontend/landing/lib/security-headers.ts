@@ -1,4 +1,5 @@
-function mediaOrigin(value?: string): string | undefined {
+/** The origin the page may show photos from; `undefined` when none is configured. */
+export function mediaOrigin(value?: string): string | undefined {
   if (!value) return;
   const url = new URL(value);
   if (url.protocol !== "https:" || /[\s;,]/u.test(url.origin)) {

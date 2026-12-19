@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 const messages = getLandingMessages("ru");
 const html = (page: Page) => page.locator("html");
 const story = (page: Page) => page.locator("#landing-story");
-const step = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) });
+const step = (page: Page, name: string) => page.locator(".steps-list").getByRole("button", { name: new RegExp(`^${name}`) });
 
 /** Scrolls v1 to a share of its timeline; `phase` is a share of the lock phase instead. */
 async function scrollStory(page: Page, share: number, phase = false) {
@@ -136,7 +136,11 @@ test("v2 plays once by the clock and lets the page go", async ({ page }) => {
 
   await step(page, "Карта").click();
   await expect(story(page)).toHaveAttribute("data-step", "map");
-  await expect(page.locator(".phone-pin-example")).toBeVisible();
+  const example = page.locator('[data-phone] [data-tap="example"]');
+  await expect(example).toBeVisible();
+  await expect(example).toHaveText("$550");
+  await expect(story(page)).toHaveAttribute("data-beat", "2", { timeout: 8000 });
+  await expect(page.locator(".phone-screen")).not.toHaveAttribute("inert");
   await expect(page.locator(".story-lock")).toBeHidden();
 });
 
@@ -171,9 +175,19 @@ test("the pins route answers the phone and refuses anything else", async ({ requ
   const answer = await request.get("/api/pins/?deal=sale&locale=uz");
   expect(answer.status()).toBe(200);
   expect(answer.headers()["set-cookie"]).toBeUndefined();
-  const { source, pins } = await answer.json();
+  const body = await answer.json();
+  expect(Object.keys(body).sort()).toEqual(["pins", "source"]);
+  const { source, pins } = body;
   expect(source).toBe("stub");
-  expect(Object.keys(pins[0]).sort()).toEqual(["number", "price_usd", "tone", "x", "y"]);
+  expect(pins.length).toBeGreaterThan(0);
+  for (const pin of pins) {
+    expect(Object.keys(pin).sort()).toEqual([
+      "age_min", "area", "delta_pct", "district", "floor", "floors_total", "in_all", "in_rooms",
+      "is_owner", "number", "photo_url", "point", "price_usd", "rooms", "tone", "x", "y",
+    ]);
+    if (pin.district !== null) expect(Object.keys(pin.district).sort()).toEqual(["code", "name"]);
+    expect(pin.in_all || pin.in_rooms).toBe(true);
+  }
   expect((await request.get("/api/pins?deal=rent&locale=ru", { maxRedirects: 0 })).status()).toBe(200);
   expect((await request.get("/api/pins/?deal=rent&locale=xx")).status()).toBe(400);
   expect((await request.get("/api/pins/more/", { maxRedirects: 0 })).status()).toBe(404);

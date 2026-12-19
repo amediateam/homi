@@ -6,6 +6,7 @@ import { exampleCards } from "../../../lib/landing/examples";
 import { formatAge, formatLockDate, formatMoney } from "../../../lib/landing/format";
 import { marketMark, type Words } from "../../../lib/landing/market";
 import { DemoMarker } from "../../DemoMarker";
+import { ageKeys } from "./PhoneCard";
 import type { PhoneLive, PhonePush } from "./PhoneDemo";
 
 const TICK_MS = 30_000;
@@ -24,8 +25,6 @@ const useClock = () => useSyncExternalStore(
 
 const clockFormat = new Intl.DateTimeFormat("ru", { timeZone: displayTimeZone, hour: "2-digit", minute: "2-digit" });
 
-const ageKeys = { now: "ageNow", minute: "ageMinute", hour: "ageHour", day: "ageDay" } as const;
-
 /** The lock screen of v1 (LND-011). `shown` is the number of pushes, `null` while the phone is unlocked. */
 export function PhoneLock({ locale, words, live, shown }: {
   locale: Locale;
@@ -41,10 +40,10 @@ export function PhoneLock({ locale, words, live, shown }: {
   const pushes: PhonePush[] = live.latest.length > 0 ? live.latest : [{
     number: 0,
     rooms: example.rooms,
-    price_usd: example.price,
+    price_usd: example.price_usd,
     delta_pct: example.delta_pct,
     tone: example.tone,
-    district: district(example.district),
+    district: district(example.district!.code!),
     seen_at: now,
   }];
   // `latest` is newest first; the newest arrives last, at the bottom (BR-LND-014).

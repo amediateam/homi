@@ -1,5 +1,5 @@
 import type { Scene, ShownStep } from "./scene";
-import { isLocked, sceneAt, scrollScenes } from "./scene";
+import { isLive, isLocked, keepsLive, LIVE, sceneAt, scrollScenes } from "./scene";
 
 /** The still map before the lock phase, in px of scroll (LND-011). */
 const LOCK_DWELL = 250;
@@ -12,12 +12,13 @@ export type V1State = Scene & { lockPhase: number };
 type Geometry = { top: number; height: number; timeline: number; viewport: number };
 
 /** What the scene shows when it has been scrolled by `scrolled` px. */
-export function v1StateAt(scrolled: number, { height, timeline, viewport }: Omit<Geometry, "top">, wasLocked: boolean): V1State {
+export function v1StateAt(scrolled: number, { height, timeline, viewport }: Omit<Geometry, "top">, was: Scene | null): V1State {
   const length = timeline - viewport;
   const progress = Math.min(1, Math.max(0, scrolled / length));
   const phase = (scrolled - length - LOCK_DWELL) / (height - timeline - LOCK_DWELL);
-  if (isLocked(phase, wasLocked)) return { step: "lock", beat: 0, lockPhase: phase };
-  return { ...sceneAt(scrollScenes, progress), lockPhase: phase };
+  if (isLocked(phase, was?.step === "lock")) return { step: "lock", beat: 0, lockPhase: phase };
+  const scene = keepsLive(progress, was !== null && isLive(was)) ? { step: "map", beat: LIVE } as const : sceneAt(scrollScenes, progress);
+  return { ...scene, lockPhase: phase };
 }
 
 /** Where the cue leads: a little into the lock phase (LND-010). */
@@ -25,9 +26,13 @@ export function lockScrollOffset({ height, timeline, viewport }: Omit<Geometry, 
   return timeline - viewport + LOCK_DWELL + (height - timeline - LOCK_DWELL) * 0.15;
 }
 
-/** Where a step begins, for the links of the step list; a little past the border, so that the step is on. */
+/**
+ * Where a step begins, for the links of the step list; a little past the border, so that the step is on. «Карта» leads
+ * to the live map, which is what the visitor asks for.
+ */
 export function stepScrollOffset(step: ShownStep, { timeline, viewport }: Omit<Geometry, "top">): number {
-  const start = scrollScenes.find((row) => row[1] === step)?.[0] ?? 0;
+  const rows = scrollScenes.filter((row) => row[1] === step);
+  const start = (step === "map" ? rows.at(-1) : rows[0])?.[0] ?? 0;
   return (timeline - viewport) * (start + 0.01);
 }
 
@@ -50,7 +55,7 @@ export function followScroll(story: HTMLElement, onState: (state: V1State) => vo
   let shown: number | null = null;
   let frame = 0;
   let last = 0;
-  let locked = false;
+  let state: V1State | null = null;
 
   function tick(now: number) {
     frame = 0;
@@ -69,8 +74,7 @@ export function followScroll(story: HTMLElement, onState: (state: V1State) => vo
     }
     if (smooth) timeline.style.top = `${scrolled - shown}px`;
 
-    const state = v1StateAt(shown, geometry, locked);
-    locked = state.step === "lock";
+    state = v1StateAt(shown, geometry, state);
     onState(state);
     if (shown !== scrolled) request();
     else last = 0;

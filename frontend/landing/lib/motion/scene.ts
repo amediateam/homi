@@ -7,12 +7,14 @@ export type Scene = { step: SceneStep; beat: number };
 /** The three steps of «Как приложение». */
 export const shownSteps = ["feed", "filters", "map"] as const;
 export type ShownStep = (typeof shownSteps)[number];
-type Row = readonly [at: number, step: SceneStep, beat: number];
+type Row = readonly [at: number, step: SceneStep, beat: number, boundary?: "after"];
 
 /** Posts: the card has landed. Feed: scrolled to the next cards. Map: the example flat is chosen. */
 export const LANDED = 1;
 export const FEED_SCROLLED = 1;
 export const PIN_CHOSEN = 1;
+/** Map: the phone answers the visitor (LND-008). */
+export const LIVE = 2;
 
 /** The beats of the filter sheet, in order; a later beat keeps what the earlier ones chose. */
 export const filterBeat = { open: 0, rooms: 1, scrolled: 2, firstDistrict: 3, secondDistrict: 4, noAgents: 5 } as const;
@@ -31,6 +33,7 @@ export const scrollScenes: readonly Row[] = [
   [0.752, "filters", filterBeat.noAgents],
   [0.817, "map", 0],
   [0.876, "map", PIN_CHOSEN],
+  [0.9256, "map", LIVE, "after"],
 ];
 
 /** v2: milliseconds since the steps began (LND-023). */
@@ -45,12 +48,27 @@ export const timedScenes: readonly Row[] = [
   [9200, "filters", filterBeat.noAgents],
   [11_400, "map", 0],
   [13_500, "map", PIN_CHOSEN],
+  [15_500, "map", LIVE],
 ];
+
+/** What the clock brings after a moment of the show, and when. */
+export function nextTimed({ step, beat }: Scene): (Scene & { delay: number }) | null {
+  const index = timedScenes.findIndex((row) => row[1] === step && row[2] === beat);
+  const next = index === -1 ? undefined : timedScenes[index + 1];
+  return next ? { step: next[1], beat: next[2], delay: next[0] - timedScenes[index][0] } : null;
+}
+
+export const isLive = ({ step, beat }: Scene) => step === "map" && beat === LIVE;
+
+/** v1 leaves the live map a little earlier than it enters it, so that the phone never flickers on the border. */
+export function keepsLive(progress: number, wasLive: boolean): boolean {
+  return wasLive && progress > 0.9008;
+}
 
 export function sceneAt(rows: readonly Row[], at: number): Scene {
   let [, step, beat] = rows[0];
-  for (const [from, nextStep, nextBeat] of rows) {
-    if (at < from) break;
+  for (const [from, nextStep, nextBeat, boundary] of rows) {
+    if (at < from || (boundary === "after" && at === from)) break;
     step = nextStep;
     beat = nextBeat;
   }
