@@ -5,6 +5,8 @@ import { cacheLife } from "next/cache";
 
 import type { LandingDeal } from "./landing-data";
 import * as landingData from "./landing-data";
+import { showcaseRows } from "./landing/showcase";
+import { mediaOrigin } from "./security-headers";
 
 export async function getLive(locale: Locale) {
   "use cache";
@@ -14,8 +16,8 @@ export async function getLive(locale: Locale) {
 
 /**
  * A failure is cached too, so that an outage does not turn every visitor into an API call, but only for seconds: it
- * must not hide the pins for a minute after the API is back. Next.js leaves an entry this short out of a prerender, so
- * only a route may read the pins through here; a prerendered page needs the full profile.
+ * must not hide the pins for a minute after the API is back. A prerendered caller must set its own explicit
+ * cacheLife("landing") so that a short failure entry cannot shorten the page's lifetime.
  */
 export async function getPins(locale: Locale, deal: LandingDeal) {
   "use cache";
@@ -23,6 +25,13 @@ export async function getPins(locale: Locale, deal: LandingDeal) {
   if (pins) cacheLife("landing");
   else cacheLife({ stale: 0, revalidate: 10, expire: 60 });
   return pins;
+}
+
+/** Read the clock after the pins, inside LandingHome's explicit cache for rent and at route time for sale. */
+export async function getShowcase(locale: Locale, deal: LandingDeal) {
+  const pins = await getPins(locale, deal);
+  if (!pins) return null;
+  return showcaseRows(pins, locale, deal, Date.now(), mediaOrigin(process.env.NEXT_PUBLIC_CDN_URL));
 }
 
 export async function getOwnerEnabled(locale: Locale) {

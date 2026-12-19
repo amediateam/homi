@@ -172,13 +172,13 @@ function renderHome(snapshot: LiveSnapshot) {
   };
   return render(
     <NextIntlClientProvider locale="en" messages={homeMessages} timeZone="UTC">
-      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} qr={qr} labels={labels} />
+      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} rent={null} qr={qr} labels={labels} />
     </NextIntlClientProvider>,
   );
 }
 
-it.each([["legacy", 0], ["native", 0], ["stub", 3]] as const)(
-  "renders both home counters and %s data with %d demo markers (the counters and the lock screen)",
+it.each([["legacy", 0], ["native", 0], ["stub", 4]] as const)(
+  "renders both home counters and %s data with %d demo markers (counters, lock screen and showcase)",
   (source, markers) => {
     const { container } = renderHome({ source, data: { ...live, latest: [], showcase: { rent: [], sale: [] } } });
     expect([...container.querySelectorAll("[data-live-count]")].map((count) => count.textContent)).toEqual(["110", "110"]);

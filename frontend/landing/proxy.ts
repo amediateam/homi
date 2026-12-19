@@ -11,7 +11,7 @@ export function proxy(request: NextRequest) {
   const url = new URL(request.url);
   const { pathname } = url;
   if (isLandingAsset(pathname) || pathname === "/robots.txt" || pathname === "/sitemap.xml" ||
-      pathname === "/manifest.webmanifest" || /^\/api\/pins\/?$/.test(pathname)) {
+      pathname === "/manifest.webmanifest" || /^\/api\/(pins|showcase)\/?$/.test(pathname)) {
     return NextResponse.next();
   }
 
