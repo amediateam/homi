@@ -1,9 +1,7 @@
 import { expect, it } from "vitest";
 
-import { liveCount } from "../components/landing/HeroCount";
 import { formatMoney } from "../lib/landing/format";
 import { type Median, savings, savingsRows, selectMedian, weeklyBargains } from "../lib/landing/savings";
-import { live } from "./fixtures/landing-data";
 
 it.each([
   [600, 480, 1440],
@@ -57,13 +55,3 @@ it.each([[null, null], [0, null], [99, null], [100, 100], [1241, 1241]])(
     expect(weeklyBargains(count)).toBe(expected);
   },
 );
-
-it.each([
-  [120, 450, { count: 120, period: "day" }],
-  [100, 450, { count: 100, period: "day" }],
-  [80, 450, { count: 450, period: "week" }],
-  [99, 100, { count: 100, period: "week" }],
-  [99, 99, null],
-] as const)("uses the live counter rule for %i today and %i this week", (day, week, expected) => {
-  expect(liveCount({ source: "stub", data: { ...live, day, week, latest: [], showcase: { rent: [], sale: [] } } })).toEqual(expected);
-});

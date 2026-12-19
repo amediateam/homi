@@ -100,6 +100,23 @@ test.describe("server HTML", () => {
   }
 });
 
+test("the final count returns to the server value after scrolling it into view", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const response = await page.goto("/?v=2&anim=off");
+  expect(response?.status()).toBe(200);
+  const html = await response!.text();
+  const finalHtml = html.match(/<section id="landing-final"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  const serverCount = finalHtml?.match(/<span data-live-count="">([^<]+)<\/span>/)?.[1];
+  expect(serverCount).toBeTruthy();
+
+  const section = page.locator("#landing-final");
+  const count = section.locator("[data-live-count]");
+  await expect(page.locator("#landing-final-cta")).toHaveAttribute("href", /--v[a-z0-9]{10}$/);
+  await expect(count).toHaveText(serverCount!);
+  await Promise.all([expect(count).not.toHaveText(serverCount!), section.scrollIntoViewIfNeeded()]);
+  await expect(count).toHaveText(serverCount!);
+});
+
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`owner-agent by keyboard with ${reducedMotion}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });

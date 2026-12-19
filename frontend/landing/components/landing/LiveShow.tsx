@@ -4,9 +4,9 @@ import type { Locale } from "@homi/config";
 import { useTranslations } from "next-intl";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { formatNumber } from "../../lib/landing/format";
 import { listingUrl } from "../../lib/links/telegram";
 import { BotLink } from "../BotLink";
+import { CountUp } from "./CountUp";
 import type { PhonePush } from "./phone/PhoneDemo";
 import { LockTime, PushContent } from "./phone/PhoneLock";
 
@@ -98,24 +98,6 @@ function useLiveShow(total: number) {
   }, [total]);
 
   return { section, shown, clock, elapsed, animateCount };
-}
-
-/** BR-LND-007. Only the number re-renders at frame rate, not the date and every push. */
-function CountUp({ count, locale, animate }: { count: number; locale: Locale; animate: boolean }) {
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    if (!animate) return;
-    const from = performance.now();
-    function step(at: number) {
-      const progress = Math.max(0, Math.min(1, (at - from) / 1200));
-      setValue(Math.round(count * (1 - (1 - progress) ** 3)));
-      if (progress < 1) frame = requestAnimationFrame(step);
-    }
-    let frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [count, animate]);
-
-  return <b>{formatNumber(animate ? value : count, locale)}</b>;
 }
 
 export function LiveShow({ locale, brand, botUsername, logo, latest, example, now, count, suffix, children }: {
