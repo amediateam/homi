@@ -77,26 +77,56 @@ it("is a picture that takes no focus while the show plays", () => {
 async function renderLive() {
   vi.useFakeTimers();
   const { container } = renderStory();
+  // A step chosen before the static version's first frame must survive that frame.
   fireEvent.click(step("Map"));
   await act(() => vi.advanceTimersByTimeAsync(600));
   vi.useRealTimers();
-  const phone = within(container.querySelector<HTMLElement>("[data-phone]")!);
+  const phone = screen.getByRole("group", { name: messages.phone.aria });
+  expect(phone.querySelector(".phone-map")!.hasAttribute("data-shown")).toBe(true);
+  const layer = (selector: string) => phone.querySelector<HTMLElement>(selector)!;
+  // jsdom's role queries include controls behind an inert layer.
+  function active(selector: string) {
+    const element = layer(selector);
+    expect(element.closest("[inert]")).toBeNull();
+    return element;
+  }
+  const sheet = layer(".phone-sheet");
+  const search = layer(".phone-search");
+  const tabs = layer(".phone-tabs");
+  const tap = (selector: string, name: string | RegExp) =>
+    fireEvent.click(within(active(selector)).getByRole("button", { name }));
   return {
     container,
-    phone,
-    labels: () => [...container.querySelectorAll(".phone-pin")].map((each) => each.textContent),
-    card: () => container.querySelector<HTMLElement>(".phone-map-card")!,
-    prices: () => [...container.querySelectorAll(".phone-feed .phone-price")].map((each) => each.firstChild!.textContent),
-    tap: (name: string | RegExp) => fireEvent.click(phone.getByRole("button", { name })),
+    sheet,
+    search,
+    tabs,
+    labels: () => {
+      expect(layer(".phone-feed").hasAttribute("inert")).toBe(true);
+      return [...active(".phone-map").querySelectorAll(".phone-pin")].map((each) => each.textContent);
+    },
+    card: () => layer(".phone-map-card"),
+    prices: () => {
+      expect(layer(".phone-map").hasAttribute("inert")).toBe(true);
+      return [...active(".phone-feed").querySelectorAll(".phone-price")].map((each) => each.firstChild!.textContent);
+    },
+    tabScreen: () => {
+      expect(search.hasAttribute("inert")).toBe(true);
+      expect(sheet.hasAttribute("inert")).toBe(true);
+      return within(active(".phone-tab-screen"));
+    },
+    tab: (name: string) => tap(".phone-tabs", name),
+    tapSearch: (name: string | RegExp) => tap(".phone-search", name),
+    tapPin: (name: string) => tap(".phone-map-plane", name),
   };
 }
 
 it("shows the card of a tapped price and opens the listing in the Mini App", async () => {
-  const { card, phone, tap } = await renderLive();
+  const { card, tab, tabScreen, tapPin } = await renderLive();
   // The example has no listing: its card leads to the bot (BR-LND-017).
   expect(within(card()).getByRole("link").getAttribute("href")).toMatch(/^https:\/\/t\.me\/homi_ci_bot\?start=s_web/);
 
-  tap("$820");
+  tapPin("$820");
+  expect(card().closest("[inert]")).toBeNull();
   const link = within(card()).getByRole("link");
   expect(link.textContent).toContain("$820");
   expect(link.getAttribute("href")).toBe("https://t.me/homi_ci_bot?startapp=l_2-web");
@@ -104,10 +134,11 @@ it("shows the card of a tapped price and opens the listing in the Mini App", asy
 
   link.addEventListener("click", (event) => event.preventDefault());
   fireEvent.click(link);
-  tap("Saved");
-  fireEvent.click(phone.getByRole("button", { name: "Viewed" }));
-  expect(phone.getAllByRole("link")).toHaveLength(1);
-  expect(phone.getByRole("link").textContent).toContain("$820");
+  tab("Saved");
+  const saved = tabScreen();
+  fireEvent.click(saved.getByRole("button", { name: "Viewed" }));
+  expect(saved.getAllByRole("link")).toHaveLength(1);
+  expect(saved.getByRole("link").textContent).toContain("$820");
 });
 
 it("closes the card with a click between the prices, but not with a drag", async () => {
@@ -129,46 +160,61 @@ it("closes the card with a click between the prices, but not with a drag", async
 });
 
 it("filters the map and the list, and changes the deal", async () => {
-  const { labels, phone, prices, tap } = await renderLive();
+  const { labels, search, sheet, tabs, prices, tapSearch } = await renderLive();
   expect(labels()).toEqual(["$550", "$820"]);
 
-  tap("Filters");
-  const sheet = within(phone.getByRole("dialog", { name: "Filters" }));
-  expect(document.activeElement).toBe(phone.getByRole("dialog"));
-  fireEvent.click(sheet.getByRole("button", { name: "3" }));
-  expect(sheet.queryByText(/^Show \d/)).toBeNull();
+  const opener = within(search).getByRole("button", { name: "Filters" });
+  fireEvent.click(opener);
+  expect(search.hasAttribute("inert")).toBe(true);
+  expect(tabs.hasAttribute("inert")).toBe(true);
+  expect(sheet.hasAttribute("inert")).toBe(false);
+  expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Filters" }));
+  const choices = within(sheet);
+  fireEvent.click(choices.getByRole("button", { name: "3" }));
+  expect(choices.queryByText(/^Show \d/)).toBeNull();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  expect(phone.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement!.textContent).toBe("Filters");
+  expect(sheet.hasAttribute("inert")).toBe(true);
+  expect(sheet.hasAttribute("data-open")).toBe(false);
+  expect(tabs.hasAttribute("inert")).toBe(false);
+  expect(document.activeElement).toBe(opener);
   expect(labels()).toEqual(["$820"]);
 
-  tap(/^3.room$/);
-  fireEvent.click(within(phone.getByRole("dialog")).getByRole("button", { name: "Reset" }));
-  fireEvent.click(within(phone.getByRole("dialog")).getByRole("button", { name: "Show 4,100" }));
-  tap("List");
+  tapSearch(/^3.room$/);
+  expect(sheet.hasAttribute("inert")).toBe(false);
+  fireEvent.click(choices.getByRole("button", { name: "Reset" }));
+  fireEvent.click(choices.getByRole("button", { name: "Show 4,100" }));
+  expect(sheet.hasAttribute("inert")).toBe(true);
+  tapSearch("List");
   // The examples give way to the listings, the freshest first.
   expect(prices()).toEqual(["$820", "$700"]);
 
-  tap("Buy");
+  tapSearch("Buy");
   await waitFor(() => expect(prices()).toEqual(["$64,000"]));
   expect(fetch).toHaveBeenLastCalledWith("/api/pins/?deal=sale&locale=en", expect.anything());
+  // Switching deals in the list reuses the sale pins preloaded on entry to the map.
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+    "/api/pins/?deal=rent&locale=en",
+    "/api/pins/?deal=sale&locale=en",
+  ]);
 });
 
 it("keeps favourites on the page and leads from the radar to its feed", async () => {
-  const { card, phone, prices, tap } = await renderLive();
-  tap("Saved");
-  expect(phone.getByText("Nothing here yet")).toBeTruthy();
-  tap("Search");
+  const { card, prices, tab, tabScreen } = await renderLive();
+  tab("Saved");
+  expect(tabScreen().getByText("Nothing here yet")).toBeTruthy();
+  tab("Search");
+  expect(card().closest("[inert]")).toBeNull();
   fireEvent.click(within(card()).getByRole("button", { name: "Save", pressed: false }));
-  tap("Saved");
-  expect(phone.getByRole("link").textContent).toContain("$550");
+  tab("Saved");
+  expect(tabScreen().getByRole("link").textContent).toContain("$550");
 
-  tap("Radar");
-  expect(phone.getByText(/≈12 a day/)).toBeTruthy();
-  fireEvent.click(phone.getByRole("switch", { checked: true }));
-  expect(phone.getByText("Paused")).toBeTruthy();
-  expect(phone.getByRole("link", { name: /New radar/ }).getAttribute("href")).toContain("homi_ci_bot?start=s_web");
-  tap(/Chilanzar · Mirabad/);
+  tab("Radar");
+  const radar = tabScreen();
+  expect(radar.getByText(/≈12 a day/)).toBeTruthy();
+  fireEvent.click(radar.getByRole("switch", { checked: true }));
+  expect(radar.getByText("Paused")).toBeTruthy();
+  expect(radar.getByRole("link", { name: /New radar/ }).getAttribute("href")).toContain("homi_ci_bot?start=s_web");
+  fireEvent.click(radar.getByRole("button", { name: /Chilanzar · Mirabad/ }));
   expect(prices()).toEqual(["$700"]);
 });
 

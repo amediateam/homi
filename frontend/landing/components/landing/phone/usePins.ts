@@ -31,14 +31,17 @@ const NONE: DealPins = { flats: [] };
 /** The pins of one deal, asked for once it is `wanted`. Without an answer the phone keeps its examples. */
 export function usePins(locale: Locale, deal: LandingDeal, wanted: boolean): DealPins {
   const [pins, setPins] = useState(NONE);
+  // Keep the preload alive when the visitor switches to the list, and reuse it on the next deal change.
+  const [requested, setRequested] = useState(wanted);
+  if (wanted && !requested) setRequested(true);
   useEffect(() => {
-    if (!wanted) return;
+    if (!requested) return;
     const abort = new AbortController();
     fetch(`/api/pins/?deal=${deal}&locale=${locale}`, { signal: abort.signal })
       .then((answer) => answer.ok ? answer.json() as Promise<PhonePins> : null)
       .then((answer) => answer && setPins({ source: answer.source, flats: answer.pins.map((pin) => ({ ...pin, deal })) }))
       .catch(() => {});
     return () => abort.abort();
-  }, [locale, deal, wanted]);
+  }, [locale, deal, requested]);
   return pins;
 }

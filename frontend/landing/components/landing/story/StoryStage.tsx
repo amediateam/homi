@@ -111,8 +111,12 @@ export function StoryStage({ darkColor, pushTotal, children }: {
       };
     }
 
-    playFrom.current = (step) => onScene(sceneOfStep(step));
     const start = requestAnimationFrame(() => onScene(sceneOfStep("feed")));
+    playFrom.current = (step) => {
+      // An early step choice takes precedence over the static layout's initial feed.
+      cancelAnimationFrame(start);
+      onScene(sceneOfStep(step));
+    };
     return () => {
       cancelAnimationFrame(start);
       unfollow();
