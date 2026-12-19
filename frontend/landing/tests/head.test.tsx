@@ -23,6 +23,7 @@ const site = {
   siteUrl: "https://homi.uz",
   botUsername: "homi_ci_bot",
   llmVendor: null,
+  transcriptionVendor: null,
   supportUsername: null,
   instagramUrl: null,
   profiles: [],

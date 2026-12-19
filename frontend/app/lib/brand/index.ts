@@ -1,7 +1,26 @@
-import { brand as sharedBrand, type Locale } from "@homi/config";
+import { brand as sharedBrand, sitePaths, type Locale } from "@homi/config";
 
 /** A link per locale; `null` hides the row that would show it. */
 export type LocaleLink = Record<Locale, string | null>;
+
+function landingOrigin(value: string | undefined): string | null {
+  if (!value || !/^https?:\/\/[^/\\?#@\s*]+\/?$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if (url.hostname.includes("*")) return null;
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname.endsWith(".loc");
+    return url.protocol === "https:" || local ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+const siteOrigin = landingOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+
+function landingLinks(paths: Record<Locale, string>): LocaleLink {
+  if (!siteOrigin) return { ru: null, uz: null, en: null };
+  return { ru: siteOrigin + paths.ru, uz: siteOrigin + paths.uz, en: siteOrigin + paths.en };
+}
 
 /**
  * The brand layer (WP-20, DEC-40): the only place where HOMI's name, bot, links and artwork are spelled. The
@@ -13,7 +32,6 @@ export const brand = {
   botUsername: process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "",
   /** Client storage keys are `homi-*` (WP-21). */
   storagePrefix: "homi",
-  /** All `null` until the product owner supplies them. */
   links: {
     methodology: { ru: null, uz: null, en: null } satisfies LocaleLink as LocaleLink,
     instagram: {
@@ -21,9 +39,8 @@ export const brand = {
       uz: sharedBrand.instagramUrl,
       en: sharedBrand.instagramUrl,
     } satisfies LocaleLink,
-    privacy: { ru: null, uz: null, en: null } satisfies LocaleLink as LocaleLink,
-    /** The owners' landing page (WP-61; its content DEC-97): `null` until it is built, so the landlord block offers the bot link only (DEC-91). */
-    owners: { ru: null, uz: null, en: null } satisfies LocaleLink as LocaleLink,
+    privacy: landingLinks(sitePaths.privacy),
+    owners: landingLinks(sitePaths.owners),
   },
   /**
    * Neutral placeholders of the legacy sizes (mascots 120 px, `hooray` 132 px); the final artwork is a product-owner

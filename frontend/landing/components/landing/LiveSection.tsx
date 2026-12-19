@@ -2,7 +2,7 @@ import type { Locale } from "@homi/config";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
 
 import { landingAssets } from "../../lib/brand";
-import { devFlags } from "../../lib/flags";
+import { examplePush } from "../../lib/landing/examples";
 import { phoneMessages } from "../../lib/landing/phoneMessages";
 import { DemoMarker } from "../DemoMarker";
 import { liveCount, type LiveSnapshot } from "./HeroCount";
@@ -25,10 +25,7 @@ export function LiveSection({ locale, live, name, botUsername }: {
       number, rooms, price_usd, delta_pct, tone, seen_at,
       district: district?.code ? t(`dist.${district.code}`) : district?.name ?? null,
     })) ?? [];
-  const example: PhonePush | null = devFlags.dev039NoPlaceholderNumbers ? latest[0] ?? null : {
-    number: 0, rooms: 2, price_usd: 600, tone: "good", delta_pct: -23,
-    district: t("dist.mirobod"), seen_at: live?.data.now ?? "1970-01-01T00:00:00Z",
-  };
+  const example = examplePush(t("dist.mirobod"), live?.data.now) ?? latest[0] ?? null;
 
   return (
     <NextIntlClientProvider locale={locale} messages={messages}>

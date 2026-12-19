@@ -9,6 +9,13 @@ export const locales = ["ru", "uz", "en"] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = "ru";
 
+/** Public landing paths used by both the site and the Mini App. */
+export const sitePaths = {
+  home: { ru: "/", uz: "/uz/", en: "/en/" },
+  privacy: { ru: "/privacy/", uz: "/uz/privacy/", en: "/en/privacy/" },
+  owners: { ru: "/sdat-kvartiru/", uz: "/uz/kvartira-ijaraga-berish/", en: "/en/list-your-apartment/" },
+} as const satisfies Record<string, Record<Locale, string>>;
+
 export const currencies = ["UZS", "USD"] as const;
 export type Currency = (typeof currencies)[number];
 export const defaultCurrency: Currency = "UZS";

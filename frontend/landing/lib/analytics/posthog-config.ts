@@ -4,7 +4,7 @@ export function postHogOrigin(key?: string, host?: string): string | undefined {
 
   try {
     const url = new URL(host);
-    if (url.protocol !== "https:" || url.username || url.password || /[\s;,]/u.test(url.origin)) return;
+    if (url.protocol !== "https:" || url.username || url.password || /[\s;,*]/u.test(url.origin)) return;
 
     // The SDK routes PostHog Cloud aliases to their regional ingestion origins.
     const cloud = /^(app|us|eu|us-assets|eu-assets)(?:\.i)?\.posthog\.com$/u.exec(url.hostname);

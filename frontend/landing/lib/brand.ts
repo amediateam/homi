@@ -25,6 +25,7 @@ export function getLandingBrand() {
     ...brand,
     siteUrl: requireSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL ?? brand.siteUrl),
     llmVendor: process.env.NEXT_PUBLIC_LLM_VENDOR?.trim() || null,
+    transcriptionVendor: process.env.NEXT_PUBLIC_TRANSCRIPTION_VENDOR?.trim() || null,
     botUsername: requireUsername(
       process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME,
       "NEXT_PUBLIC_TELEGRAM_BOT_USERNAME",

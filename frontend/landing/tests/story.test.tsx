@@ -7,6 +7,7 @@ import type { LiveSnapshot } from "../components/landing/HeroCount";
 import { PhoneLock } from "../components/landing/phone/PhoneLock";
 import { usePins } from "../components/landing/phone/usePins";
 import { Story } from "../components/landing/story/Story";
+import { devFlags } from "../lib/flags";
 import { phoneMessages } from "../lib/landing/phoneMessages";
 import { live } from "./fixtures/landing-data";
 
@@ -605,13 +606,46 @@ it("drops the oldest push first and tells ages by the snapshot's clock", () => {
   expect(both[1].querySelector(".phone-mark")!.textContent).toBe("marketDelta −12%");
 });
 
-it("shows Tashkent time, and the example flat where there is no data", () => {
+it("shows Tashkent time without inventing a push for an empty snapshot", () => {
   vi.useFakeTimers({ now: new Date("2026-12-15T20:05:00Z") });
   const { container, pushes } = renderLock([], 4);
   expect(container.querySelector(".phone-lock-clock")!.textContent).toBe("01:05");
   expect(container.querySelector(".phone-lock-date")!.textContent).toBe("Wednesday 16 December");
-  expect(pushes).toHaveLength(1);
-  expect(pushes[0].textContent).toContain("Chilanzar");
+  expect(pushes).toHaveLength(0);
+});
+
+it.each([
+  { data: snapshot, noPlaceholders: false, count: 0 },
+  { data: null, noPlaceholders: true, count: 0 },
+  { data: null, noPlaceholders: false, count: 1 },
+])("shows $count example pushes in v1 for $data with DEV-039=$noPlaceholders", async ({ data, noPlaceholders, count }) => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  document.documentElement.dataset.display = "v1";
+  const previous = devFlags.dev039NoPlaceholderNumbers;
+  try {
+    Object.assign(devFlags, { dev039NoPlaceholderNumbers: noPlaceholders });
+    const { container } = renderStory(data);
+    const story = container.querySelector<HTMLElement>("#landing-story")!;
+    const bounds = vi.spyOn(story, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -3000, 390, 4000));
+    Object.defineProperty(story.querySelector("[data-story-timeline]"), "offsetHeight", { value: 2500 });
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(story.dataset.step).toBe("lock");
+    const lock = story.querySelector(".phone-lock")!;
+    expect(lock.querySelectorAll(".phone-push")).toHaveLength(count);
+    expect(lock.querySelectorAll("[data-demo-marker]")).toHaveLength(count);
+    if (count) expect(lock.textContent).toContain(messages.dist.mirobod);
+
+    // Rewind to 8% of the lock phase, before the first push. Its marker should disappear with it.
+    const beforePush = 2500 - window.innerHeight + 250 + (4000 - 2500 - 250) * 0.08;
+    bounds.mockReturnValue(new DOMRect(0, -beforePush, 390, 4000));
+    fireEvent.scroll(window);
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(story.dataset.step).toBe("lock");
+    expect(lock.querySelector(".phone-push, [data-demo-marker]")).toBeNull();
+  } finally {
+    Object.assign(devFlags, { dev039NoPlaceholderNumbers: previous });
+  }
 });
 
 it("is dark while the phone is unlocked", () => {

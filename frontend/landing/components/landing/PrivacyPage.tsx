@@ -35,9 +35,14 @@ export function PrivacyPage({ locale, site, ownerEnabled }: {
         <section>
           <h2>{t("telegram", { brand })}</h2>
           <p>{t("data")}</p>
+          <p>{t("purpose")}</p>
           <p>{t("safety")}</p>
           <p>{t("location")}</p>
-          <p>{site.llmVendor ? t("model", { vendor: site.llmVendor }) : t("noModel")}</p>
+          <p>{t("botAnalytics")}</p>
+          <p>{t("botAnalyticsStatus")}</p>
+          {site.llmVendor && <p>{t("model", { vendor: site.llmVendor })}</p>}
+          {site.transcriptionVendor && <p>{t("voice", { vendor: site.transcriptionVendor })}</p>}
+          <p>{site.llmVendor || site.transcriptionVendor ? t("modelLog") : t("noModel", { brand })}</p>
           <h3>{t("owners")}</h3>
           <p>{t("verify")}</p>
           <p>{t("number", { brand })}</p>

@@ -60,7 +60,9 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
     if (!dialog.current?.open) return;
     closeSheet(dialog.current, back);
     // On Back the router handles the same popstate after us; focus the pill once it is done.
-    if (back) requestAnimationFrame(() => pill.current?.focus({ preventScroll: true }));
+    if (back) requestAnimationFrame(() => {
+      if (!dialog.current?.open) pill.current?.focus({ preventScroll: true });
+    });
     else pill.current?.focus({ preventScroll: true });
   }
 
@@ -71,10 +73,13 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
       focusInline.current = false;
       return;
     }
-    const onBack = () => close(true);
-    window.addEventListener("popstate", onBack);
+    const onPopState = () => {
+      if (history.state?.showcaseSheet) open();
+      else close(true);
+    };
+    window.addEventListener("popstate", onPopState);
     return () => {
-      window.removeEventListener("popstate", onBack);
+      window.removeEventListener("popstate", onPopState);
       // A wider viewport has replaced the pill with the inline form.
       if (sheet.open) {
         closeSheet(sheet, false);

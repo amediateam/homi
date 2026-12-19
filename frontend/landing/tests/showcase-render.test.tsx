@@ -178,6 +178,21 @@ it("adds one history step without changing the address or router data, then rest
   await waitFor(() => expect(document.activeElement).toBe(pill));
 });
 
+it("reopens the phone sheet on Forward without pushing a second entry", async () => {
+  const push = vi.spyOn(history, "pushState");
+  const { sheet } = phone();
+  history.back();
+  await waitFor(() => expect(sheet.open).toBe(false));
+  history.forward();
+  await waitFor(() => expect(sheet.open).toBe(true));
+  expect(history.state).toEqual({ router: "kept", showcaseSheet: true });
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(screen.getByRole("search"));
+  history.back();
+  await waitFor(() => expect(sheet.open).toBe(false));
+  expect(history.state).toEqual({ router: "kept" });
+});
+
 it("does not navigate away if another history entry has replaced the sheet's", () => {
   const back = vi.spyOn(history, "back");
   const { pill, sheet } = phone();

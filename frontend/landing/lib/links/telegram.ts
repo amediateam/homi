@@ -23,6 +23,11 @@ function normalizeTag(value: string): string {
   return /[0-9]{9}/.test(tag.replace(/[-_]/g, "")) ? "" : tag;
 }
 
+/** Keep the original case for analytics only if the bot would accept the whole tag unchanged apart from case. */
+export function isSourceTag(value: string): boolean {
+  return /^[a-z0-9_-]+$/i.test(value) && normalizeTag(value) === value.toLowerCase();
+}
+
 /** Link builders take the username already validated by the landing brand. */
 export function botStartUrl(botUsername: string, tag = "", visit?: string): string {
   const cleanTag = normalizeTag(tag);

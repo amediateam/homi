@@ -1,8 +1,6 @@
 import { displayTimeZone, type Locale } from "@homi/config";
-import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 
-import { exampleCards } from "../../../lib/landing/examples";
 import { formatAge, formatLockDate, formatMoney } from "../../../lib/landing/format";
 import { marketMark, type Words } from "../../../lib/landing/market";
 import { DemoMarker } from "../../DemoMarker";
@@ -66,32 +64,19 @@ export function PhoneLock({ locale, words, live, shown }: {
   live: PhoneLive;
   shown: number | null;
 }) {
-  const district = useTranslations("district");
   const clock = useClock();
-  const example = exampleCards[0];
-  const now = live.now ?? "1970-01-01T00:00:00Z";
-  // Without data the example flat is the one push.
-  const pushes: PhonePush[] = live.latest.length > 0 ? live.latest : [{
-    number: 0,
-    rooms: example.rooms,
-    price_usd: example.price_usd,
-    delta_pct: example.delta_pct,
-    tone: example.tone,
-    district: district(example.district!.code!),
-    seen_at: now,
-  }];
   // `latest` is newest first; the newest arrives last, at the bottom (BR-LND-014).
-  const oldestFirst = pushes.toReversed();
+  const pushes = live.latest.toReversed().slice(0, shown ?? 0);
 
   return (
     <div className="phone-lock" data-shown={shown !== null || undefined}>
       <LockTime clock={clock} locale={locale} />
       {live.counter && <span className="phone-lock-counter">{live.counter}</span>}
-      <DemoMarker source={live.source} />
+      {(live.counter || pushes.length > 0) && <DemoMarker source={live.source} />}
       <div className="phone-pushes">
-        {oldestFirst.slice(0, shown ?? 0).map((push) => (
+        {pushes.map((push) => (
           <div key={push.number} className="phone-push">
-            <PushContent push={push} now={now} locale={locale} words={words} />
+            <PushContent push={push} now={live.now ?? push.seen_at} locale={locale} words={words} />
           </div>
         ))}
       </div>

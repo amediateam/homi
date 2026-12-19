@@ -20,18 +20,22 @@ function pinsResponse(data: PhonePins | ShowcaseRows | null) {
 
 /** The phone and the showcase share the cached reader, but have different selections and card fields. */
 export async function GET(request: NextRequest) {
-  const deal = request.nextUrl.searchParams.get("deal");
-  const locale = request.nextUrl.searchParams.get("locale") ?? "";
-  if ((deal !== "rent" && deal !== "sale") || !isLocale(locale)) {
+  const params = request.nextUrl.searchParams;
+  const deal = params.get("deal");
+  const locale = params.get("locale") ?? "";
+  const view = params.get("view");
+  if ((deal !== "rent" && deal !== "sale") || !isLocale(locale)
+    || params.getAll("deal").length > 1 || params.getAll("view").length > 1
+    || (view !== null && (view !== "showcase" || deal !== "sale"))) {
     return Response.json({ error: "bad_request" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
   // A card needs the snapshot time and can come from outside both map selections (BR-LND-025).
-  if (deal === "sale" && request.nextUrl.searchParams.get("view") === "showcase") {
-    return pinsResponse(await getShowcase(locale, deal));
+  if (view === "showcase") {
+    return pinsResponse(await getShowcase(locale, deal, "route"));
   }
 
-  const answer = await getPins(locale, deal);
+  const answer = await getPins(locale, deal, "route");
   if (!answer) return pinsResponse(null);
   const pins: PhonePins = {
     source: answer.source,

@@ -1,5 +1,6 @@
 import type { CaptureResult, PostHogConfig } from "posthog-js/dist/module.slim.no-external.js";
 
+import { isSourceTag } from "../links/telegram";
 import { postHogOrigin } from "./posthog-config";
 
 const AFTER_LOAD_MS = 1_500;
@@ -11,7 +12,7 @@ function cleanUrl(value: string, keepSource: boolean): string {
   try {
     const url = new URL(value, window.location.origin);
     const source = keepSource ? url.searchParams.get("s") : null;
-    const query = source ? `?${new URLSearchParams({ s: source })}` : "";
+    const query = source && isSourceTag(source) ? `?${new URLSearchParams({ s: source })}` : "";
     return `${relative ? "" : url.origin}${url.pathname}${query}`;
   } catch {
     return value;

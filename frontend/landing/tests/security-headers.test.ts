@@ -45,6 +45,8 @@ describe("landing security headers", () => {
     { postHogKey: "phc_test" },
     { postHogKey: "phc_test", postHogHost: "https://analytics.example;script-src" },
     { postHogKey: "phc_test", postHogHost: "http://analytics.example" },
+    { postHogKey: "phc_test", postHogHost: "https://*.example.test" },
+    { postHogKey: "phc_test", postHogHost: "https://%2A.example.test:8443" },
   ])("keeps the policy for an incomplete or invalid PostHog configuration %o", (env) => {
     expect(securityHeaders(env)).toEqual(securityHeaders());
   });

@@ -11,7 +11,9 @@ import { sitePaths } from "../lib/links/site";
 
 afterEach(cleanup);
 
-const site = { ...brand, botUsername: "example_bot", supportUsername: "ExampleSupport", llmVendor: null };
+const site = {
+  ...brand, botUsername: "example_bot", supportUsername: "ExampleSupport", llmVendor: null, transcriptionVendor: null,
+};
 
 function translated(locale: Locale, children: ReactNode) {
   return (
@@ -51,10 +53,18 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(within(main).getByRole("heading", { level: 3, name: privacy.requests })).toBeTruthy();
   expect(main.textContent).toContain(privacy.review);
   expect(main.textContent).toContain(new URL(site.siteUrl).host);
-  expect(main.textContent).toContain(privacy.noModel);
+  expect(main.textContent).toContain(privacy.noModel.replace("{brand}", site.name));
+  expect(main.textContent).toContain(privacy.botAnalytics);
+  expect(privacy.botAnalytics).toMatch(/PostHog.*Telegram ID/);
+  expect(main.textContent).toContain(privacy.botAnalyticsStatus);
+  expect(privacy.botAnalyticsStatus).toContain("/privacy");
+  expect(main.textContent).toContain(privacy.purpose);
+  expect(privacy.purpose).toContain({ ru: "не продаём", uz: "sotmaymiz", en: "do not sell" }[locale]);
   expect(main.textContent).toContain(privacy.retention);
   expect(main.textContent).toContain(privacy.answers);
-  expect(main.textContent).toContain("/privacy");
+  expect(main.textContent).toContain(privacy.delete);
+  expect(privacy.delete).toContain("/privacy");
+  expect(main.textContent).toContain(privacy.record);
   expect(main.textContent).toContain(privacy.relay);
   expect(privacy.retention).toMatch(/180.*90/);
   expect(privacy.answers).toContain("90");
@@ -69,10 +79,36 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   const configured = { ...site, llmVendor: "Example AI", supportUsername: null };
   rerender(translated(locale, <PrivacyPage site={configured} locale={locale} ownerEnabled />));
   expect(main.textContent).toContain("Example AI");
-  expect(main.textContent).not.toContain(privacy.noModel);
+  expect(main.textContent).not.toContain(privacy.noModel.replace("{brand}", site.name));
   expect(main.textContent).toContain(privacy.unavailable);
   expect(main.querySelector('a[href*="t.me"]')).toBeNull();
   const tabs = screen.getByRole("navigation", { name: top.tabs_aria });
   expect(tabs.querySelector("[aria-current]")).toBeNull();
   expect(within(tabs).getByRole("link", { name: top.rent_out }).getAttribute("href")).toBe(sitePaths.owners[locale]);
+});
+
+it.each(locales)("discloses text and unmasked voice processing independently in %s", (locale) => {
+  const { privacy } = getLandingMessages(locale);
+  const policy = (llmVendor: string | null, transcriptionVendor: string | null) => translated(locale,
+    <PrivacyPage site={{ ...site, llmVendor, transcriptionVendor }} locale={locale} ownerEnabled={false} />,
+  );
+  const { rerender } = render(policy(null, null));
+  const main = screen.getByRole("main");
+  const none = privacy.noModel.replace("{brand}", site.name);
+  const model = privacy.model.replace("{vendor}", "Text Provider");
+  const voice = privacy.voice.replace("{vendor}", "Speech Provider");
+  expect(voice).toContain({ ru: "без скрытия номеров", uz: "raqamlarini yashirmasdan", en: "without masking phone numbers" }[locale]);
+  expect(voice).toContain({ ru: "бот не сохраняет", uz: "audioning oʻzini saqlamaydi", en: "does not store the audio" }[locale]);
+  expect(main.textContent).toContain(none);
+  expect(main.textContent).not.toContain(privacy.modelLog);
+  for (const text of [false, true]) {
+    for (const audio of [false, true]) {
+      rerender(policy(text ? "Text Provider" : null, audio ? "Speech Provider" : null));
+      expect(main.textContent?.includes(none)).toBe(!text && !audio);
+      expect(main.textContent?.includes(model)).toBe(text);
+      expect(main.textContent?.includes(voice)).toBe(audio);
+      expect(main.textContent?.includes(privacy.modelLog)).toBe(text || audio);
+      expect(main.textContent).toContain(privacy.review);
+    }
+  }
 });

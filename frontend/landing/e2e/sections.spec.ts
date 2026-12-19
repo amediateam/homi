@@ -6,9 +6,7 @@ import type { APIRequestContext } from "@playwright/test";
 
 import { canonicalDistrict } from "../lib/landing/districts";
 import { formatMoney, formatNumber } from "../lib/landing/format";
-import { homes } from "./addresses";
-
-const owners = { ru: "/sdat-kvartiru/", uz: "/uz/kvartira-ijaraga-berish/", en: "/en/list-your-apartment/" };
+import { homes, pages } from "./addresses";
 
 async function stub<T>(request: APIRequestContext, path: string, locale: Locale): Promise<T> {
   const api = new URL(process.env.API_URL ?? "https://api.homi.loc/api/v1");
@@ -57,7 +55,7 @@ test.describe("server HTML", () => {
       if (reference.owner_enabled) {
         await expect(block.getByRole("heading")).toHaveText(messages.own.h2);
         await expect(block).toContainText(messages.own.text);
-        await expect(block.getByRole("link", { name: messages.own.cta })).toHaveAttribute("href", owners[locale]);
+        await expect(block.getByRole("link", { name: messages.own.cta })).toHaveAttribute("href", pages.owners[locale]);
         await expect(block.locator("b")).toHaveText(["×11", "40%"]);
       } else {
         await expect(block).toHaveCount(0);

@@ -164,6 +164,23 @@ describe("landing analytics", () => {
     expect(clean({ ...event, event: "$autocapture" })?.properties.$current_url).toBe("https://homi.uz/en/owners/");
   });
 
+  it("drops sensitive and invalid s values without substituting utm_source on pageviews", async () => {
+    await mountAnalytics();
+    window.dispatchEvent(new Event("load"));
+    await advance(1_500);
+    const clean = init.mock.calls[0][1].before_send;
+    if (typeof clean !== "function") throw new Error("Expected a before_send function");
+
+    for (const s of ["+998 90 123 45 67", "998-90_1234567", "person@example.test", "x".repeat(41), "a--b", ""]) {
+      const query = new URLSearchParams({ s, utm_source: "private" });
+      const event = {
+        uuid: "test-event", event: "$pageview",
+        properties: { $current_url: `https://homi.uz/?${query}#main`, visit: "abcd0123xy" },
+      };
+      expect(clean(event)?.properties, s).toEqual({ $current_url: "https://homi.uz/", visit: "abcd0123xy" });
+    }
+  });
+
   it("captures the pageview and clicks with the installed SDK without browser storage writes", async () => {
     vi.doUnmock("posthog-js/dist/module.slim.no-external.js");
     vi.doUnmock("posthog-js/dist/extension-bundles.js");

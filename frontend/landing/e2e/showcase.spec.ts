@@ -138,7 +138,16 @@ test("vit-sheet-phone closes on Back, Escape, backdrop, cross and resize without
     await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
     await expect(page.locator(".landing-dock")).toBeHidden();
     await expect(page).toHaveURL(address);
-    if (method === "back") await page.goBack();
+    if (method === "back") {
+      await page.goBack();
+      await expect(dialog).toBeHidden();
+      await expect(pill).toBeFocused();
+      await page.goForward();
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("search")).toBeFocused();
+      await expect(page).toHaveURL(address);
+      await page.goBack();
+    }
     if (method === "escape") await page.keyboard.press("Escape");
     if (method === "backdrop") await page.touchscreen.tap(24, 24);
     if (method === "cross") await dialog.getByRole("button", { name: vit.close }).click();
