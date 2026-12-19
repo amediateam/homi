@@ -5,6 +5,8 @@ import { cacheLife } from "next/cache";
 
 import type { LandingDeal } from "./landing-data";
 import * as landingData from "./landing-data";
+import { showcaseRows } from "./landing/showcase";
+import { mediaOrigin } from "./security-headers";
 
 export async function getLive(locale: Locale) {
   "use cache";
@@ -23,6 +25,13 @@ export async function getPins(locale: Locale, deal: LandingDeal, forRender: "rou
   if (pins || forRender === "page") cacheLife("landing");
   else cacheLife({ stale: 0, revalidate: 10, expire: 60 });
   return pins;
+}
+
+/** Read the clock after the pins, inside LandingHome's explicit cache for rent and at route time for sale. */
+export async function getShowcase(locale: Locale, deal: LandingDeal, forRender: "route" | "page" = "route") {
+  const pins = await getPins(locale, deal, forRender);
+  if (!pins) return null;
+  return showcaseRows(pins, locale, deal, Date.now(), mediaOrigin(process.env.NEXT_PUBLIC_CDN_URL));
 }
 
 export async function getOwnerEnabled(locale: Locale) {

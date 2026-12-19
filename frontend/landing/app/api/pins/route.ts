@@ -1,8 +1,9 @@
 import { isLocale } from "@homi/config";
 import type { NextRequest } from "next/server";
 
-import { getPins } from "@/lib/cached-landing-data";
+import { getPins, getShowcase } from "@/lib/cached-landing-data";
 import type { PhonePins } from "@/lib/landing/pins";
+import type { ShowcaseRows } from "@/lib/landing/showcase";
 import { mediaOrigin } from "@/lib/security-headers";
 
 /** The policy lets the page show photos from the media host only, so no other address is worth sending. */
@@ -11,7 +12,13 @@ function shownPhoto(url: string | null): string | null {
   return url !== null && origin !== undefined && new URL(url).origin === origin ? url : null;
 }
 
-/** The phone's pins (D29): only what the phone shows, from the page's own cached reader. */
+function pinsResponse(data: PhonePins | ShowcaseRows | null) {
+  return data
+    ? Response.json(data, { headers: { "Cache-Control": "public, max-age=60" } })
+    : Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+}
+
+/** The phone and the showcase share the cached reader, but have different selections and card fields. */
 export async function GET(request: NextRequest) {
   const deal = request.nextUrl.searchParams.get("deal");
   const locale = request.nextUrl.searchParams.get("locale") ?? "";
@@ -19,11 +26,13 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "bad_request" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
-  const answer = await getPins(locale, deal);
-  if (!answer) {
-    return Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  // A card needs the snapshot time and can come from outside both map selections (BR-LND-025).
+  if (deal === "sale" && request.nextUrl.searchParams.get("view") === "showcase") {
+    return pinsResponse(await getShowcase(locale, deal));
   }
 
+  const answer = await getPins(locale, deal);
+  if (!answer) return pinsResponse(null);
   const pins: PhonePins = {
     source: answer.source,
     pins: answer.data.pins.filter((pin) => pin.in_all || pin.in_rooms).map((pin) => ({
@@ -46,5 +55,5 @@ export async function GET(request: NextRequest) {
       in_rooms: pin.in_rooms,
     })),
   };
-  return Response.json(pins, { headers: { "Cache-Control": "public, max-age=60" } });
+  return pinsResponse(pins);
 }

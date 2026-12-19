@@ -172,13 +172,13 @@ function renderHome(snapshot: LiveSnapshot, ownersHref: string | null = null) {
   };
   return render(
     <NextIntlClientProvider locale="en" messages={homeMessages} timeZone="UTC">
-      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} rent={null} ownersHref={ownersHref} qr={qr} labels={labels} />
+      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} rentPins={null} showcase={null} ownersHref={ownersHref} qr={qr} labels={labels} />
     </NextIntlClientProvider>,
   );
 }
 
-it.each([["legacy", 0], ["native", 0], ["stub", 4]] as const)(
-  "renders the home counters and %s data with %d demo markers (two counters and two lock screens)",
+it.each([["legacy", 0], ["native", 0], ["stub", 5]] as const)(
+  "renders the home counters and %s data with %d demo markers (counters, lock screens and showcase)",
   (source, markers) => {
     const { container } = renderHome({ source, data: { ...live, latest: [], showcase: { rent: [], sale: [] } } });
     expect([...container.querySelectorAll("[data-live-count]")].map((count) => count.textContent)).toEqual(["110", "110"]);
