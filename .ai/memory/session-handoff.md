@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16 (#243 … #247 merged — intake of legacy `index-Bu4n8zm5` #246, WP-91 #247; WP-92 is #248, merge on green CI authorized; end of the day)
+updated: 2026-12-17 (WP-61 part B1 #250 and the Leaflet cluster fix #251 merged, part B2 in progress; end of the day)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -10,35 +10,38 @@ Written for whoever continues the **development track**. The production track's 
 - In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md`; questions «по одному и с вариантами ответа».
 - 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать». Ask only for sudo, staging/production, destructive or paid actions, dependency changes.
 - 2026-12-12: ADR-0022: HOMI's own local `.env*` are readable, an edit asks first. Values never go into a commit, doc, PR or external brief.
-- 2026-12-16: «посмотри что нужно нам перенести … CHANGELOG.md оркестрируй задачу Codex»; «да, после intake сразу WP-91 через Codex»; «отдай две гонки из ревью Codex отдельным пакетом»; «после WP-92 сохрани сессию на сегодня все». Codex researches, builds and reviews; the lead decides, gates, runs e2e and opens the PR. «сливай … после зелёного CI» is given per PR (2026-12-16: #243 … #247, WP-92).
+- 2026-12-17: «Обнови проект из git … продолжим разработку там где остоновились все сам сделай codex занят» — no work goes to Codex. Then: «На сегодня все! завтра продолжим!».
+- «сливай … после зелёного CI» is given per PR (2026-12-17: #250, #251, #252). The PR of part B2 needs its own.
 
 ## State at handoff
-- Merged 2026-12-16, each after `ci` and `e2e` SUCCESS: #244 `05880d49`, #243 `5b926b76`, #245 `d3a9cb76`, #246 `764f2a98` (intake), #247 `1e9c6250` (WP-91; branch and worktree removed).
-- **#248 (WP-92, branch `feat/wp-92-map-races`, worktree `.worktrees/wp92`) carries this memory; the developer said «сливай WP-92 после зелёного CI».** If it is still open: `gh pr view 248 --json statusCheckRollup`, then `gh pr merge 248 --merge --match-head-commit <head>`, remove the worktree (its `backend/.env` is a gitignored symlink; `backend/vendor` is its own install) and both branch copies.
-- Legacy pin: `index-Bu4n8zm5.js` (SVN r52); landing pin `d82e3a08283c` unchanged (changelog head checked 2026-12-16).
-- `.worktrees/wp61` (`feat/wp-61-landing-a2`, merged as #245, remote branch deleted) belongs to another session: left in place. WP-61 is `TODO` with parts A1 (#242) and A2 (#245) merged; its next step is in its specification (not read by this session).
-- Main checkout: at `ef8b94be` (behind `main`), with the developer's own `backend/composer.lock`, `frontend/*/AGENTS.md`, `prompt.md`, `writing-block.md` and `backend/.env.bak-20261212-045239` (**not gitignored**, never `git add -A`). Run `git pull --ff-only` there.
-- Next numbers: DEC-135, AM-140, KI-82, ADR-0024, WP-93; audit ids BR-APP-133, LB-APP-099, TMA-050.
-- Queue: WP-66 waits for Q-BOT-046; WP-61 (landing pages) continues; WP-91 and WP-92 wait for the deploy (WP-91 also for the Android pass).
-- Verify: from a worktree's `frontend/`, after a Codex write see KI-81 first; `make ci-frontend`; `HOMI_E2E_API_PORT=8091 scripts/dev/e2e-local.sh <specs>` (port 8080 is taken here; the worktree needs its own `composer install` in `backend/` and the `backend/.env` symlink, which must be removed before a Codex `--write` run).
+- `main` = `01e2c010`, after two merges on 2026-12-17, each with `ci` and `e2e` green:
+  - **#251** `b56f359d`: the pending cluster step of the Leaflet map outlived the map and made green unit runs exit 1 now and then (KI-61).
+  - **#250** `01e2c010`: WP-61 part B1 (the first scene, the phone, the pins route). Decisions D22–D36 and "As built B1" are in its specification.
+- This memory is #252, merged last. The branches of all three are deleted; the main checkout needs `git pull --ff-only` if it is behind.
+- **Part B2** (the live map): local branch `feat/wp-61-live-map` on top of #250's last commit (merge `origin/main` into it first), worktree `.worktrees/wp61b`, one WIP commit, **not pushed**. Types and lint pass; 7 unit tests fail:
+  - `tests/motion.test.ts` (4): the show now ends at `map 2` (the live beat), the tests still say `map 1`;
+  - `tests/story.test.tsx` (3): queries find layers that are `inert`. Query inside the shown layer; the component may be right.
+- Left in B2, in this order: those tests; `e2e/landing-versions.spec.ts` (the pins route's fields, `.phone-pin-example` is gone) and a new `e2e/live-map.spec.ts`; a look at uz, en, narrow and low windows; decisions from D37 on, "As built B2", `frontend/landing/README.md`, CLAUDE.md; a review by `executor` and of the wider pins route by `security-reviewer`; the PR.
+- D37, not written down yet: one phone and one set of screens. The state comes from the show (`scriptedView`) or, once the map is live, from the visitor (`phoneReducer`); during the show the screen is `inert`.
+- After B2: part C of WP-61 (steps 13–17 of its specification).
+- Next numbers: DEC-135, AM-140, KI-82, ADR-0024, WP-93.
+- Verify: in `.worktrees/wp61b/frontend`, `pnpm exec vitest run --project landing` → the 7 failures above and no other.
 
 ## Done this session
-- **Intake of `index-Bu4n8zm5.js` (#246):** Codex gap table → lead decisions L1–L8 → Codex docs → lead re-stamp of `legacy` (808 names, no text change), `ids.csv`, `20`, 648 references moved. `collect_ids.py --check` → 0; `@homi/i18n` → 168 passed; CI green.
-- **WP-91 (#247):** `make ci-frontend` → exit 0 (4 669 tests); four map/boot e2e specs → 66 passed after Codex's F1–F4; CI green; merged.
-- **WP-92 (#248):** lead decisions N1–N4 in the brief; Codex built it; three Codex reviews → fix rounds R1–R6, S1–S2, then clean. Lead gates after each round, final: `make ci-frontend` → exit 0 (281 files, 4 697 tests); `map`, `map-leaflet`, `map-lasso`, `spot-map`, `owner-form` e2e → 83 passed. Codex's mutation counts are reported, not re-run.
+- B1 built, reviewed (code and security) and fixed. Local: types, lint and the three builds → exit 0; landing unit tests 256 passed; landing e2e on the production build: desktop 71 passed and 1 skipped, phone 70 passed. The full `pnpm test` exited 1 because of the timer that #251 fixes.
+- #251: the new test fails without the fix and passes with it; app suite 4 699 passed, exit 0. Its browser specs ran in CI only, and passed.
+- Local `homi_db`: 10 pending migrations applied after a dump (`~/Documents/homi-db-backups/homi_db-20261217-070846.dump`; a restore was not tried).
 
 ## Waiting for the developer (do NOT start on your own)
-1. **Production track:** deploy #203–#248; WP-91: then inside Telegram on Android (startup, viewport/theme, Back with a slow SDK) and, if at hand, a device where GL fails (WP-33 manual pass); WP-92: deploy only. WP-60 and WP-59 items unchanged (`docs/ai/reports/production-notes.md`, the PR bodies of #237 and #233).
-2. **Product owner:** two pre-existing owner-picker issues in WP-92's Handoff — «Готово» during the 800 ms Locate flight (disable while the camera moves, or mark `located` at the flight's end) and the camera reset on a theme/basemap restart. WP-60 L18; WP-59 R7, S14 and the bot texts (unchanged).
-3. **Developer:** the local `backend/composer.lock`; remove the two `.env` backups; `dropdb homi_nonexistent_test`.
+1. The production track: the deploy of #203 and later, now with #250 and #251.
+2. Unchanged: the product owner's items of WP-92, WP-60 L18 and WP-59 R7, S14; the owners' page copy for WP-61.
+3. Template keys missing from the local `backend/.env`, `frontend/landing/.env.local` and `frontend/app/.env.local` (files not changed).
 
 ## Gotchas learned this session
-- **KI-81:** a Codex `--write` run that calls `pnpm` in a linked worktree breaks `frontend/node_modules`. Briefs that forbid `pnpm` and name `node_modules/.bin/vitest|eslint|tsc` avoided it in all three WP-92 runs.
-- A delegate cannot read the legacy checkout: attach the release's `REPORT.md`, `svn diff -c <rev>` and the changed files (`cat -n`) from the scratchpad.
-- `collect_ids.py --help` regenerates `ids.csv`; only `--check` is read-only.
-- Playwright: `.leaflet-map-pane` has an empty box (assert `.leaflet-container`); with `html.chrome-mini` the first toggle tap only expands the chrome.
-- Review every fix round again: WP-92's R4 (keep the host mounted) created S1 (a partial Leaflet map blocking the retry).
-- Gemini is out of quota until 2026-12-20 07:00; use `--provider codex` for reviews.
+- The landing e2e needs the API on stubs; how to run it is in `frontend/landing/README.md`.
+- A page's scroll-driven ranges are measured on a page that has stopped: at first the timed show began with half of the phone visible.
+- Not checked for B1: Safari, Firefox, real devices.
+- Gemini is out of quota until 2026-12-20 07:00.
 
 ## Active subagent work at handoff
-- None. The lead's session may be waiting on #248's checks.
+- None. The stub API and the dev servers of this session are stopped.

@@ -219,4 +219,19 @@ describe("createListingLayer (WP-28 'Listings layer', SCR-011)", () => {
     });
     expect(layers).toBe(0);
   });
+
+  it.each([[12, 16], [16, 12]])("drops the cluster step that waits for a zoom from %i to %i when the map goes", (from, to) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    mount([41.31, 69.28], from);
+    layer.update({ groups: [group(41.31, 69.28, [11]), group(41.3105, 69.2805, [21])], spread: null, active: null });
+    map.setView([41.31, 69.28], to, { animate: false });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    // Removing a map takes its layers off first; React destroys the listings layer after it.
+    map.eachLayer((each) => each.remove());
+    layer.destroy();
+
+    expect(() => vi.runAllTimers()).not.toThrow();
+    vi.useRealTimers();
+  });
 });
