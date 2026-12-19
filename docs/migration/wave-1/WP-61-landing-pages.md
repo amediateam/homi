@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | TODO |
+| Status | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255 and the PR of part C); production track: the landing at `https://homi.uz` and `https://staging.homi.uz`, its env keys, the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); product owner: the owners' page texts (DEV-070) and `faq.a8`; the privacy texts' legal review (WP-70) |
 | Depends on | WP-60, WP-20, WP-62, WP-80 (`owner_enabled` of `GET /reference`) |
 | Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, the owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
 | Behaviour reference | `03b` at legacy landing release `d82e3a08283c` (the landing intake of 2026-12-03; `d9bbbc696337` before it): §1 (LND-001 … LND-039, LND-065 … LND-072), §1.5, §1.6 (the 47 parity scenarios), §3.1 (BR-LND-001 … BR-LND-030), §4.1 (LB-LND-001 … LB-LND-020), §5.1; `04` §6.1 (payloads the bot accepts); `25` §3.6, §3.7, §3.9, §4.4, §7; task files KV-FE-100, KV-FE-102 … KV-FE-113. Not used: KV-FE-101 and KV-FE-114 … KV-FE-129 (SEO, Wave 3) |
@@ -361,7 +361,9 @@ CSP) is D17.
   fallback prices that `03b` gives (BR-LND-008). The other districts have no fallback rows.
 - **D51. The landing's owner links wait for `owner_enabled`.** The header's `OwnerTabs`, the button in `OwnersBlock`
   and the footer column show only while it is true. `app/[locale]/owners-route.tsx` answers 404 otherwise.
-  `app/sitemap.ts` checks the switch per locale. A failed read leaves out that locale's owners' entry.
+  `app/sitemap.ts` checks the switch per locale. A failed read leaves out that locale's owners' entry, and the
+  same check limits the owners' page's language choices and `hreflang` alternates (no `x-default` when the Russian
+  read fails), so no language link leads to a 404.
 - **D52. The privacy pages** (`app/[locale]/privacy/page.tsx`, `components/landing/PrivacyPage.tsx`, the `privacy`
   catalogue layer of `@homi/i18n`) are dated 19 December 2026 and marked as pending legal review (WP-70). They
   follow the bot's privacy text in `backend/app/Telegram/Rendering/PrivacyText.php`. The landing cannot read the
@@ -375,7 +377,10 @@ CSP) is D17.
   `lib/analytics/posthog.ts`, with memory persistence and cookieless mode. A key and a valid ingestion host are
   required. The ingestion origin enters `connect-src` only with a key. `lib/analytics/posthog-config.ts` refuses
   wildcard hosts. The pageview keeps `s` only if it passes `isSourceTag` in `lib/links/telegram.ts`. Step 15 asks
-  for the keyless browser check in `e2e/analytics.spec.ts`. There is no browser run with a key.
+  for the keyless browser check in `e2e/analytics.spec.ts`. There is no browser run with a key. Before an event
+  leaves, every URL is cut down: a path outside the landing's public pages becomes `/404`, fragments go, referrers
+  keep their origin, and search-term and campaign properties are removed in every form (`ph_keyword`, `utm_*`, click
+  ids, their `$initial_` and `$session_entry_` copies).
 - **D55. The Mini App links the landing's owners' and privacy pages.** `frontend/app/lib/brand/index.ts` uses
   the Mini App's own `NEXT_PUBLIC_SITE_URL` and the paths of `sitePaths` in `@homi/config`. A blank or invalid
   origin hides the links.
@@ -1503,8 +1508,16 @@ The pinned catalogue import was not run here because its source copy is outside 
   scroll-button test that clicked a button the smooth scroll had just disabled, and a selector that found the
   second phone of `#live`.
 - **Lead checks (2026-12-19):** `vitest --project landing --project @homi/i18n --project app --project @homi/config`
-  → 5 337 passed. `tsc --noEmit` in landing, app and config and `eslint` → clean.
-- **End-to-end and second review:** TODO-LEAD
+  → 5 358 passed. `tsc --noEmit` in landing, app and config and `eslint` → clean.
+- **Second independent review (Codex GPT-6.3 Astra):** 2 high, 4 medium and 2 low defects, all fixed in round R2.
+  High: PostHog could receive search terms (`ph_keyword`) and the raw path of a 404 (D54). Medium: SCN-17 and SCN-18
+  still followed the B2 work in progress (D41, D39), the log-retention sentence hid when no model was set, the
+  owners' page offered a language whose switch read had failed (D51), and several parity cases asserted too little.
+- **Found by the end-to-end tests and fixed by the lead:** with a fragment in the address, a close of the showcase
+  sheet by its cross let the router's `popstate` take the focus from the pill (D49).
+- **End-to-end (2026-12-19):** the landing on the production build against the stub API, `landing-desktop` and
+  `landing-phone` → 296 passed, 28 skipped (the device-bound scenarios on the other project); the `@owner-off` run
+  against a stub API with the cabinet off → 6 passed.
 - **Not checked:** Safari, Firefox and real devices. Lighthouse on staging (step 16) and the checklist with
   screenshots (step 17) come after the deploy.
 - **For the production track:** set the landing's `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_USERNAME`,
