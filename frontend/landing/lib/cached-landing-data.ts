@@ -15,12 +15,12 @@ export async function getLive(locale: Locale) {
 /**
  * A failure is cached too, so that an outage does not turn every visitor into an API call, but only for seconds: it
  * must not hide the pins for a minute after the API is back. Next.js leaves an entry this short out of a prerender, so
- * only a route may read the pins through here; a prerendered page needs the full profile.
+ * the prerendered home uses the full profile even for a failed read.
  */
-export async function getPins(locale: Locale, deal: LandingDeal) {
+export async function getPins(locale: Locale, deal: LandingDeal, forRender: "route" | "page" = "route") {
   "use cache";
   const pins = await landingData.getPins(locale, deal);
-  if (pins) cacheLife("landing");
+  if (pins || forRender === "page") cacheLife("landing");
   else cacheLife({ stale: 0, revalidate: 10, expire: 60 });
   return pins;
 }

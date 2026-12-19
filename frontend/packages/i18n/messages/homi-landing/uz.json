@@ -25,7 +25,8 @@
   "faq": {
     "a0": "Ha — @{bot}, bepul. U oʻnlab Telegram-kanallardagi eʼlonlarni takrorlarsiz bitta lentaga yigʻadi va uy egasining oʻzi ijaraga berayotganini belgilaydi. Radar kanallarni siz uchun kuzatadi va mos yangi kvartiralarni chiqishi bilan chatga yuboradi.",
     "a1": "Hech narsa — HOMI mutlaqo bepul.",
-    "a7": "Yoʻq. HOMI toʻgʻridan-toʻgʻri Telegramda ishlaydi — oʻzbek, rus va ingliz tillarida."
+    "a7": "Yoʻq. HOMI toʻgʻridan-toʻgʻri Telegramda ishlaydi — oʻzbek, rus va ingliz tillarida.",
+    "a8": "Sayt cookie fayllarini oʻrnatmaydi va botga tashrif raqamini uzatadi. Bot Telegram ID raqamingiz va sozlamalaringizni saqlaydi. Kvartirangizni ijaraga bersangiz, telefon raqamingizni eʼlon bilan birga ochiq matn shaklida saqlaymiz. Raqamni oʻzingiz va siz javob berganlar koʻradi. «Raqamni koʻrsatish»ni yoqsangiz, tugmani bosganlar ham uni koʻradi. Eʼlon lentadan butunlay olib tashlanganidan 90 kun oʻtgach, raqamni oʻchiramiz. Batafsil maʼlumot uchun botga /privacy buyrugʻini yuboring."
   },
   "qr": {
     "alt": "QR-kod: Telegramdagi HOMI",
@@ -42,5 +43,8 @@
   "demo": {
     "label": "Demo maʼlumotlar",
     "hint": "Boʻlim hozircha sinov maʼlumotlarida ishlaydi"
+  },
+  "own": {
+    "calls": "<b>×11</b> ilovada uy egalarining kvartiralariga maklerlarnikidan shuncha baravar koʻp qoʻngʻiroq qilishadi"
   }
 }

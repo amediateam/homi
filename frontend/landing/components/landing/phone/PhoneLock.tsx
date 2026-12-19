@@ -25,6 +25,40 @@ const useClock = () => useSyncExternalStore(
 
 const clockFormat = new Intl.DateTimeFormat("ru", { timeZone: displayTimeZone, hour: "2-digit", minute: "2-digit" });
 
+export function LockTime({ clock, locale, fallback }: { clock: number | null; locale: Locale; fallback?: string }) {
+  return (
+    <>
+      <span className="phone-lock-date">{clock !== null && formatLockDate(new Date(clock), locale)}</span>
+      <span className="phone-lock-clock">{clock !== null ? clockFormat.format(clock) : fallback}</span>
+    </>
+  );
+}
+
+/** The picture in the story and the links in #live share the same price, mark and snapshot age. */
+export function PushContent({ push, now, locale, words, brand }: {
+  push: PhonePush;
+  now: string | number;
+  locale: Locale;
+  words: Words;
+  brand?: string;
+}) {
+  const mark = push.tone === "same" ? null : marketMark(push.tone, push.delta_pct, words);
+  return (
+    <>
+      <span className="phone-push-logo" />
+      <span className="phone-push-text">
+        {brand && <strong>{brand}</strong>}
+        <b>{[words(brand ? "flat" : "roomsShort", { n: push.rooms }), push.district].filter(Boolean).join(" · ")}</b>
+        <span>
+          {formatMoney(push.price_usd, locale)}{words("perMonth")}
+          {mark && <span className="phone-mark" data-kind={mark.kind}>{mark.text}</span>}
+        </span>
+      </span>
+      <span className="phone-hint">{formatAge(push.seen_at, now, (unit, values) => words(ageKeys[unit], values))}</span>
+    </>
+  );
+}
+
 /** The lock screen of v1 (LND-011). `shown` is the number of pushes, `null` while the phone is unlocked. */
 export function PhoneLock({ locale, words, live, shown }: {
   locale: Locale;
@@ -51,27 +85,15 @@ export function PhoneLock({ locale, words, live, shown }: {
 
   return (
     <div className="phone-lock" data-shown={shown !== null || undefined}>
-      <span className="phone-lock-date">{clock !== null && formatLockDate(new Date(clock), locale)}</span>
-      <span className="phone-lock-clock">{clock !== null && clockFormat.format(clock)}</span>
+      <LockTime clock={clock} locale={locale} />
       {live.counter && <span className="phone-lock-counter">{live.counter}</span>}
       <DemoMarker source={live.source} />
       <div className="phone-pushes">
-        {oldestFirst.slice(0, shown ?? 0).map((push) => {
-          const mark = push.tone === "same" ? null : marketMark(push.tone, push.delta_pct, words);
-          return (
-            <div key={push.number} className="phone-push">
-              <span className="phone-push-logo" />
-              <span className="phone-push-text">
-                <b>{[words("roomsShort", { n: push.rooms }), push.district].filter(Boolean).join(" · ")}</b>
-                <span>
-                  {formatMoney(push.price_usd, locale)}{words("perMonth")}
-                  {mark && <span className="phone-mark" data-kind={mark.kind}>{mark.text}</span>}
-                </span>
-              </span>
-              <span className="phone-hint">{formatAge(push.seen_at, now, (unit, values) => words(ageKeys[unit], values))}</span>
-            </div>
-          );
-        })}
+        {oldestFirst.slice(0, shown ?? 0).map((push) => (
+          <div key={push.number} className="phone-push">
+            <PushContent push={push} now={now} locale={locale} words={words} />
+          </div>
+        ))}
       </div>
     </div>
   );
