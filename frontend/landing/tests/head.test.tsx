@@ -1,22 +1,24 @@
 import { getLandingMessages } from "@homi/i18n";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import manifest from "../app/manifest";
 import { generateMetadata as uzOwnerHead } from "../app/[locale]/kvartira-ijaraga-berish/page";
-import { generateMetadata as enOwnerHead } from "../app/[locale]/list-your-apartment/page";
+import EnOwnersPage, { generateMetadata as enOwnerHead } from "../app/[locale]/list-your-apartment/page";
 import { generateMetadata as ruOwnerHead } from "../app/[locale]/sdat-kvartiru/page";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
 import { JsonLd, organizationGraph, serializeJsonLd } from "../components/JsonLd";
 import { getLandingBrand } from "../lib/brand";
-import { getOwnerEnabled } from "../lib/cached-landing-data";
+import { getOwnerEnabled } from "../lib/landing-data";
 import { landingMetadata, pageMetadata } from "../lib/seo/metadata";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn() }));
-vi.mock("../lib/cached-landing-data", () => ({ getOwnerEnabled: vi.fn() }));
+vi.mock("../lib/landing-data", () => ({ getOwnerEnabled: vi.fn() }));
 
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 const site = {
   name: "HOMI",
@@ -106,7 +108,7 @@ describe("landing head", () => {
     expect(pageMetadata("home", "ru", site).robots).toEqual({ index: true, follow: true });
   });
 
-  it("omits an owner URL if that locale's reference read failed closed", async () => {
+  it("omits a failed owner locale from the sitemap, alternates and both language controls", async () => {
     vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", site.siteUrl);
     vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
@@ -116,6 +118,35 @@ describe("landing head", () => {
     expect(urls).not.toContain("/uz/kvartira-ijaraga-berish/");
     expect(urls).toContain("/sdat-kvartiru/");
     expect(urls).toContain("/en/list-your-apartment/");
+
+    const props = { params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) };
+    expect((await enOwnerHead(props)).alternates?.languages).toEqual({
+      ru: "/sdat-kvartiru/", en: "/en/list-your-apartment/", "x-default": "/sdat-kvartiru/",
+    });
+    const messages = getLandingMessages("en");
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        {await EnOwnersPage(props)}
+      </NextIntlClientProvider>,
+    );
+    const footer = screen.getByRole("group", { name: messages.lang.aria });
+    expect(within(footer).getAllByRole("button").map((button) => button.lang)).toEqual(["ru", "en"]);
+    const trigger = screen.getByRole("button", { name: /EN —/ });
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    const items = screen.getAllByRole("menuitemradio");
+    expect(items.map((item) => item.lang)).toEqual(["ru", "en"]);
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it("omits the Russian x-default when only the English owner page is available", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
+    vi.mocked(getOwnerEnabled).mockImplementation(async (locale) => locale === "en");
+    const props = { params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) };
+    expect((await enOwnerHead(props)).alternates).toEqual({
+      canonical: "/en/list-your-apartment/", languages: { en: "/en/list-your-apartment/" },
+    });
   });
 
   it.each([

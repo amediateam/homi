@@ -1,7 +1,8 @@
 import "server-only";
 
-import type { Locale } from "@homi/config";
+import { locales, type Locale } from "@homi/config";
 import { cacheLife } from "next/cache";
+import { cache } from "react";
 
 import type { LandingDeal } from "./landing-data";
 import * as landingData from "./landing-data";
@@ -39,3 +40,9 @@ export async function getOwnerEnabled(locale: Locale) {
   cacheLife("landing");
   return landingData.getOwnerEnabled(locale);
 }
+
+/** Share one view of the per-locale switches between the route and its metadata. */
+export const getOwnerLocales = cache(async () => {
+  const enabled = await Promise.all(locales.map((locale) => getOwnerEnabled(locale)));
+  return locales.filter((_, index) => enabled[index]);
+});

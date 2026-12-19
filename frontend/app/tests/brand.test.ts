@@ -22,8 +22,8 @@ it("links each language to the public owners and privacy pages without adding at
   });
 });
 
-it.each(["http://localhost:3000", "http://127.0.0.1", "http://landing.homi.loc:3000"])(
-  "accepts the local landing origin %s",
+it.each(["https://localhost:3000", "https://127.0.0.1", "https://homi.loc"])(
+  "accepts the local HTTPS landing origin %s",
   async (origin) => {
     const links = await linksFor(origin);
     expect(links.owners.ru).toBe(`${origin}/sdat-kvartiru/`);
@@ -33,6 +33,7 @@ it.each(["http://localhost:3000", "http://127.0.0.1", "http://landing.homi.loc:3
 
 it.each([
   undefined, "", "  ", "landing.example", "https:landing.example", "https:///landing.example",
+  "http://localhost:3000", "http://127.0.0.1", "http://homi.loc", "http://landing.homi.loc:3000",
   "http://landing.example", "http://localhost.example", "http://127.0.0.2", "http://homi.loc.example",
   "https://example.test/.", "https://example.test/path", "https://example.test/?", "https://example.test/#main",
   "https://user:pass@example.test", "https://*.example.test", "https://example.test:65536", "ftp://localhost",

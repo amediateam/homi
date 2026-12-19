@@ -4,12 +4,10 @@ import { brand as sharedBrand, sitePaths, type Locale } from "@homi/config";
 export type LocaleLink = Record<Locale, string | null>;
 
 function landingOrigin(value: string | undefined): string | null {
-  if (!value || !/^https?:\/\/[^/\\?#@\s*]+\/?$/i.test(value)) return null;
+  if (!value || !/^https:\/\/[^/\\?#@\s*]+\/?$/i.test(value)) return null;
   try {
     const url = new URL(value);
-    if (url.hostname.includes("*")) return null;
-    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname.endsWith(".loc");
-    return url.protocol === "https:" || local ? url.origin : null;
+    return url.hostname.includes("*") ? null : url.origin;
   } catch {
     return null;
   }

@@ -42,7 +42,8 @@ export function PrivacyPage({ locale, site, ownerEnabled }: {
           <p>{t("botAnalyticsStatus")}</p>
           {site.llmVendor && <p>{t("model", { vendor: site.llmVendor })}</p>}
           {site.transcriptionVendor && <p>{t("voice", { vendor: site.transcriptionVendor })}</p>}
-          <p>{site.llmVendor || site.transcriptionVendor ? t("modelLog") : t("noModel", { brand })}</p>
+          {!site.llmVendor && !site.transcriptionVendor && <p>{t("noModel", { brand })}</p>}
+          <p>{t("modelLog")}</p>
           <h3>{t("owners")}</h3>
           <p>{t("verify")}</p>
           <p>{t("number", { brand })}</p>

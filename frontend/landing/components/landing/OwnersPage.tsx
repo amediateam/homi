@@ -8,13 +8,17 @@ import { Footer } from "./Footer";
 import { Header } from "./Header";
 
 // WP-61 DEV-070. The owners.* copy in all three languages awaits product owner approval.
-export function OwnersPage({ locale, site }: { locale: Locale; site: ReturnType<typeof getLandingBrand> }) {
+export function OwnersPage({ locale, site, availableLocales }: {
+  locale: Locale;
+  site: ReturnType<typeof getLandingBrand>;
+  availableLocales: readonly Locale[];
+}) {
   const t = useTranslations("owners");
   const brand = site.name;
 
   return (
     <div className="landing-page">
-      <Header locale={locale} name={brand} page="owners" ownerEnabled />
+      <Header locale={locale} name={brand} page="owners" ownerEnabled availableLocales={availableLocales} />
       <main id="main" className="landing-width owners-page">
         <div className="owners-intro">
           <h1>{t("title")}</h1>
@@ -46,7 +50,7 @@ export function OwnersPage({ locale, site }: { locale: Locale; site: ReturnType<
           <a href={ownerBotUrl(site.botUsername)}>{t("bot")}</a>
         </div>
       </main>
-      <Footer locale={locale} site={site} page="owners" ownerEnabled />
+      <Footer locale={locale} site={site} page="owners" ownerEnabled availableLocales={availableLocales} />
     </div>
   );
 }

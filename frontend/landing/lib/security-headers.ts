@@ -4,7 +4,7 @@ import { postHogOrigin } from "./analytics/posthog-config";
 export function mediaOrigin(value?: string): string | undefined {
   if (!value) return;
   const url = new URL(value);
-  if (url.protocol !== "https:" || /[\s;,]/u.test(url.origin)) {
+  if (url.protocol !== "https:" || url.hostname.includes("*") || /[\s;,]/u.test(url.origin)) {
     throw new Error("NEXT_PUBLIC_CDN_URL must have a valid HTTPS origin");
   }
   return url.origin;
@@ -13,7 +13,8 @@ export function mediaOrigin(value?: string): string | undefined {
 function reportEndpoint(value?: string): string | undefined {
   if (!value) return;
   // A report URI is one CSP token. Reject characters that could start another directive or policy.
-  if (/[\s;,]/u.test(value) || !/^(?:https?:\/\/|\/(?![\/\\]))/u.test(value)) {
+  const url = URL.parse(value, "https://localhost");
+  if (!url || url.hostname.includes("*") || /[\s;,]/u.test(value) || !/^(?:https?:\/\/|\/(?![\/\\]))/u.test(value)) {
     throw new Error("CSP_REPORT_URI must be a single HTTP(S) or root-relative URI");
   }
   return value;

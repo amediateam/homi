@@ -33,6 +33,21 @@ describe("landing security headers", () => {
     expect(securityHeaders()[0].value).toContain("img-src 'self' data: blob:;");
   });
 
+  it.each(["*.example.test", "%2A.example.test:8443", "cdn%2a.example.test"])(
+    "rejects a parsed wildcard hostname %s for photos, reports and analytics",
+    (host) => {
+      const origin = `https://${host}`;
+      expect(() => securityHeaders({ mediaUrl: `${origin}/media` })).toThrow("NEXT_PUBLIC_CDN_URL");
+      expect(() => securityHeaders({ reportUri: `${origin}/report` })).toThrow("CSP_REPORT_URI");
+      expect(securityHeaders({ postHogKey: "phc_test", postHogHost: origin })).toEqual(securityHeaders());
+    },
+  );
+
+  it("checks only the report hostname for wildcards", () => {
+    const reportUri = "https://reports.example.test/csp?scope=*";
+    expect(securityHeaders({ reportUri })[0].value).toContain(`report-uri ${reportUri}`);
+  });
+
   it("allows only the PostHog ingestion origin and only in connect-src when configured", () => {
     const headers = securityHeaders({ postHogKey: "phc_test", postHogHost: "https://eu.posthog.com/" });
     const baseline = securityHeaders();

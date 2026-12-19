@@ -16,11 +16,12 @@ export function languageNames(): Record<Locale, string> {
   };
 }
 
-export function Header({ locale, name, page, ownerEnabled }: {
+export function Header({ locale, name, page, ownerEnabled, availableLocales }: {
   locale: Locale;
   name: string;
   page: SitePage;
   ownerEnabled: boolean;
+  availableLocales?: readonly Locale[];
 }) {
   return (
     <header className="landing-header">
@@ -30,7 +31,8 @@ export function Header({ locale, name, page, ownerEnabled }: {
           <Image src={landingAssets.logo} width={100} height={31} alt={name} unoptimized />
         </a>
         {ownerEnabled && <OwnerTabs locale={locale} page={page} />}
-        <LanguageMenu page={page} locale={locale} names={languageNames()} label={getLandingMessages(locale).lang.aria} />
+        <LanguageMenu page={page} locale={locale} availableLocales={availableLocales}
+          names={languageNames()} label={getLandingMessages(locale).lang.aria} />
       </div>
     </header>
   );

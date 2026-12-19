@@ -7,11 +7,12 @@ import { supportUrl } from "../../lib/links/telegram";
 import { languageNames } from "./Header";
 import { FooterLanguages } from "./LanguageMenu";
 
-export function Footer({ locale, site, page, ownerEnabled }: {
+export function Footer({ locale, site, page, ownerEnabled, availableLocales }: {
   locale: Locale;
   site: ReturnType<typeof getLandingBrand>;
   page: SitePage;
   ownerEnabled: boolean;
+  availableLocales?: readonly Locale[];
 }) {
   const t = useTranslations();
 
@@ -32,7 +33,7 @@ export function Footer({ locale, site, page, ownerEnabled }: {
             <a href={sitePaths.privacy[locale]}>{t("foot.privacy")}</a>
             <a href={mapAttributionUrl}>{t("foot.map")}</a>
           </div>
-          <FooterLanguages page={page} locale={locale} names={languageNames()} label={t("lang.aria")} />
+          <FooterLanguages page={page} locale={locale} availableLocales={availableLocales} names={languageNames()} label={t("lang.aria")} />
         </div>
         <div aria-hidden="true" className="landing-footer-wordmark">{site.name}</div>
       </div>

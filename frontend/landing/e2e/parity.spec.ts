@@ -4,6 +4,8 @@ import { expect, stubMedia, test } from "@homi/testing/playwright";
 import type { components } from "@homi/types";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
+import liveFixture from "../../../backend/resources/fixtures/v1/landing/live.json";
+import saleFixture from "../../../backend/resources/fixtures/v1/landing/pins.sale.json";
 import { formatMoney, formatNumber } from "../lib/landing/format";
 import { phoneMessages } from "../lib/landing/phoneMessages";
 import type { PhonePin, PhonePins } from "../lib/landing/pins";
@@ -223,7 +225,12 @@ async function expectSale(page: Page, v1: boolean) {
   await expect(demo.control("Продажа")).toHaveAttribute("aria-pressed", "true");
   await expectFeed(demo.feed, numbers(salePins));
   await demo.control("Карта").click();
-  await expect(demo.map.locator("[data-number]").first()).toBeVisible();
+  const expected = saleFixture.pins.filter((pin) => pin.in_all);
+  await expect(demo.map.locator("[data-number]")).toHaveCount(expected.length);
+  for (const { number, price_usd } of expected) {
+    await expect(demo.pin(number)).toBeVisible();
+    await expect(demo.pin(number)).toHaveText(formatMoney(price_usd, "ru"));
+  }
   await expect(demo.pin(0)).toHaveCount(0);
   await demo.control("Список").click();
   await demo.control("Аренда").click();
@@ -256,6 +263,13 @@ for (const [index, [path, locale]] of homes.entries()) {
     await scrollStory(page, 0.95);
     const demo = phoneOf(page);
     await expect(demo.phone).toHaveRole("group");
+    // Stop the demo finger before it replaces the first card from 03b LND-008.
+    await demo.control(phoneMessages(locale).phone.map).focus();
+    const copy = getLandingMessages(locale);
+    await expect(demo.pin(0)).toHaveAttribute("data-chosen", "true");
+    await expect(demo.card.locator(".phone-price")).toContainText("$550");
+    await expect(demo.card).toContainText(copy.phone.flat.replace("{n}", "2"));
+    await expect(demo.card.locator(".phone-hint")).toContainText(copy.dist.chilonzor);
     await expect(demo.map.locator("[data-demo-marker]")).toBeVisible();
     const response = await rentReply;
     expect(response.status()).toBe(200);
@@ -353,26 +367,37 @@ test("SCN-16 sheet-toggles", async ({ page }) => {
 
 test("SCN-17 sheet-sale", async ({ page }) => {
   const { control, sheet, pin } = await openMap(page);
+  const presets = sheet.getByRole("button", { name: /^до \$/ });
+  const priceLabel = (amount: number) => `до ${formatMoney(amount, "ru")}`;
   await control("Фильтры").click();
+  await expect(button(sheet, "Продажа")).toBeDisabled();
   await button(sheet, "до $500").click();
-  await button(sheet, "Продажа").click();
-  await expect(button(sheet, "Продажа")).toHaveAttribute("aria-pressed", "true");
-  await expect(button(sheet, "до $500")).toHaveCount(0);
-  const saleBudget = button(sheet, "до " + formatMoney(40_000, "ru"));
-  await expect(saleBudget).toHaveAttribute("aria-pressed", "false");
-  await expect(sheet.locator(".phone-sheet-foot .phone-hint")).toBeEmpty();
   await button(sheet, "Показать").click();
+  await control("Продажа").click();
   await expect(control("Продажа")).toHaveAttribute("aria-pressed", "true");
   await expect(pin(0)).toHaveCount(0);
   await control("Фильтры").click();
-  await button(sheet, "Аренда").click();
+  await expect(button(sheet, "Продажа")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(sheet, "Аренда")).toBeDisabled();
+  await expect(presets).toHaveText([40_000, 60_000, 80_000, 100_000, 150_000, 200_000].map(priceLabel));
+  await expect(button(sheet, priceLabel(40_000))).toHaveAttribute("aria-pressed", "false");
+  const footer = sheet.locator(".phone-sheet-foot");
+  await expect(footer.locator(".phone-hint")).toBeEmpty();
+  await expect(button(footer, "Показать")).toBeVisible();
+  await button(sheet, priceLabel(40_000)).click();
+  await button(footer, "Показать").click();
+  await control("Аренда").click();
+  await control("Фильтры").click();
+  await expect(button(sheet, "Аренда")).toHaveAttribute("aria-pressed", "true");
+  await expect(presets).toHaveText([300, 400, 500, 600, 800, 1000, 1500].map(priceLabel));
   await expect(button(sheet, "до $500")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("SCN-18 pin-card", async ({ page }) => {
   await nearbyPins(page);
-  const { map, pin, card } = await openMap(page);
-  await expect(map.getByRole("button", { name: "$500", exact: true })).toHaveAttribute("data-tone", "good");
+  const { pin, card } = await openMap(page);
+  await expect(pin(101)).toHaveAccessibleName("$500 · 2‑комн.");
+  await expect(pin(101)).toHaveAttribute("data-tone", "good");
   await tap(pin(101));
   await expect(pin(101)).toHaveAttribute("data-chosen", "true");
   const link = card.getByRole("link");
@@ -520,11 +545,25 @@ async function expectShowcaseSale(page: Page, locale: "ru" | "uz") {
   const row = block.locator(".showcase-row");
   const cards = row.getByRole("link");
   const districts = block.getByRole("navigation", { name: foot.districts });
-  const counts = districts.locator("small");
+  async function expectCounts(deal: "rent" | "sale") {
+    const rows = liveFixture.showcase[deal];
+    await expect(districts.locator("small")).toHaveCount(rows.length);
+    for (const [code, label] of Object.entries(dist)) {
+      const link = districts.getByRole("link").filter({ hasText: label });
+      await expect(link).toHaveAttribute("href", `${bot}?startapp=f_${deal}-ctashkent-d${code}-web`);
+      const row = rows.find(({ district_code }) => district_code === code);
+      const count = link.locator("small");
+      if (row) {
+        await expect(count).toBeVisible();
+        await expect(count).toHaveText(new RegExp(`^${row.count}\\s`));
+      } else {
+        await expect(count).toHaveCount(0);
+      }
+    }
+  }
   await expect(block.getByRole("heading", { name: vit.h2 })).toBeVisible();
   await expect(cards).toHaveCount(6);
-  await expect(counts.first()).toBeVisible();
-  const rentCounts = await counts.allTextContents();
+  await expectCounts("rent");
   const next = button(block, vit.next);
   const prev = button(block, vit.prev);
   await expect(prev).toBeDisabled();
@@ -551,10 +590,7 @@ async function expectShowcaseSale(page: Page, locale: "ru" | "uz") {
   await expect(cards.first()).toContainText(firstSale.facts);
   await expect(cards.first()).toContainText(firstSale.age!);
   await expect(block.getByRole("link", { name: vit.row.sale })).toHaveAttribute("href", `${bot}?startapp=f_sale-ctashkent-web`);
-  await expect(districts.getByRole("link", { name: new RegExp(dist.yunusobod) }))
-    .toHaveAttribute("href", `${bot}?startapp=f_sale-ctashkent-dyunusobod-web`);
-  await expect(counts.first()).toBeVisible();
-  expect(await counts.allTextContents()).not.toEqual(rentCounts);
+  await expectCounts("sale");
   if (phoneProject()) await block.getByRole("button", { name: vit.pill._ }).click();
   const form = block.getByRole("search", { name: vit.search });
   await expect(form.getByRole("combobox", { name: vit.budget.sale })).toBeVisible();
@@ -761,6 +797,8 @@ async function expectPrivacy(page: Page, locale: "ru" | "uz", suffix = "") {
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: copy.title })).toBeVisible();
   await expect(main.getByText(copy.review)).toBeVisible();
+  await expect(main.getByText(copy.purpose, { exact: true })).toBeVisible();
+  await expect(main.getByText(copy.modelLog, { exact: true })).toBeVisible();
   await expect(main.getByRole("heading", { level: 2 })).toHaveCount(5);
   await expect(main.getByRole("link", { name: copy.home })).toHaveAttribute("href", locale === "ru" ? "/" : "/uz/");
   await expect(hint(page)).toHaveCount(0);

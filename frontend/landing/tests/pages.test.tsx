@@ -25,7 +25,7 @@ function translated(locale: Locale, children: ReactNode) {
 
 it.each(locales)("renders the %s owner page with the right current tab and untagged links", (locale) => {
   const { top, owners, foot } = getLandingMessages(locale);
-  render(translated(locale, <OwnersPage site={site} locale={locale} />));
+  render(translated(locale, <OwnersPage site={site} locale={locale} availableLocales={locales} />));
   const tabs = within(screen.getByRole("navigation", { name: top.tabs_aria }));
   const active = tabs.getByRole("link", { current: "page" });
   expect(active.textContent).toBe(top.rent_out);
@@ -100,14 +100,14 @@ it.each(locales)("discloses text and unmasked voice processing independently in 
   expect(voice).toContain({ ru: "без скрытия номеров", uz: "raqamlarini yashirmasdan", en: "without masking phone numbers" }[locale]);
   expect(voice).toContain({ ru: "бот не сохраняет", uz: "audioning oʻzini saqlamaydi", en: "does not store the audio" }[locale]);
   expect(main.textContent).toContain(none);
-  expect(main.textContent).not.toContain(privacy.modelLog);
+  expect(main.textContent).toContain(privacy.modelLog);
   for (const text of [false, true]) {
     for (const audio of [false, true]) {
       rerender(policy(text ? "Text Provider" : null, audio ? "Speech Provider" : null));
       expect(main.textContent?.includes(none)).toBe(!text && !audio);
       expect(main.textContent?.includes(model)).toBe(text);
       expect(main.textContent?.includes(voice)).toBe(audio);
-      expect(main.textContent?.includes(privacy.modelLog)).toBe(text || audio);
+      expect(within(main).getByText(privacy.modelLog)).toBeTruthy();
       expect(main.textContent).toContain(privacy.review);
     }
   }

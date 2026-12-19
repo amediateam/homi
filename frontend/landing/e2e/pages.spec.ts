@@ -60,6 +60,8 @@ for (const [home, locale] of homes) {
         await expect(page.locator('a[href*="tenant"]')).toHaveCount(0);
       } else {
         await expect(main.getByText(messages.privacy.review)).toBeVisible();
+        await expect(main.getByText(messages.privacy.purpose, { exact: true })).toBeVisible();
+        await expect(main.getByText(messages.privacy.modelLog, { exact: true })).toBeVisible();
         await expect(main.getByRole("heading", { level: 2 })).toHaveCount(5);
         await expect(main.getByRole("link", { name: messages.privacy.home })).toHaveAttribute("href", home);
         await expect(page.locator("#landing-language-hint")).toHaveCount(0);

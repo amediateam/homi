@@ -1,6 +1,6 @@
 "use client";
 
-import { locales, type Locale } from "@homi/config";
+import { locales as allLocales, type Locale } from "@homi/config";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { LANDING_LANGUAGE_KEY, languageHref } from "../../lib/landing/langHint";
@@ -9,6 +9,7 @@ import { sitePaths, type SitePage } from "../../lib/links/site";
 type LanguageProps = {
   page: SitePage;
   locale: Locale;
+  availableLocales?: readonly Locale[];
   names: Record<Locale, string>;
   label: string;
 };
@@ -31,7 +32,7 @@ function Globe() {
   return <span className="landing-globe" aria-hidden="true" />;
 }
 
-export function LanguageMenu({ page, locale, names, label }: LanguageProps) {
+export function LanguageMenu({ page, locale, names, label, availableLocales: locales = allLocales }: LanguageProps) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -129,7 +130,7 @@ export function LanguageMenu({ page, locale, names, label }: LanguageProps) {
   );
 }
 
-export function FooterLanguages({ page, locale, names, label }: LanguageProps) {
+export function FooterLanguages({ page, locale, names, label, availableLocales: locales = allLocales }: LanguageProps) {
   return (
     <div className="landing-footer-languages" role="group" aria-label={label}>
       <Globe />
