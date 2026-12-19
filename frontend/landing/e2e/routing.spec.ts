@@ -3,7 +3,7 @@ import brandWords from "@homi/i18n/brand-words.json";
 import { expect, test } from "@homi/testing/playwright";
 
 import { formatNumber } from "../lib/landing/format";
-import { homes, metadataRoutes, missingPages, permanentRedirects } from "./addresses";
+import { homes, metadataRoutes, missingPages, pages, permanentRedirects } from "./addresses";
 
 const forbidden = brandWords.patterns.map((pattern) => new RegExp(pattern, "iu"));
 
@@ -77,7 +77,8 @@ for (const [path, locale] of homes) {
     await expect(page.locator("#landing-hero-cta")).toHaveAttribute("href", /^https:\/\/t\.me\/homi_ci_bot\?start=s_web_insta_1--v[a-z0-9]{10}$/);
     await expect(page.locator("#landing-final-cta")).toHaveAttribute("href", /^https:\/\/t\.me\/homi_ci_bot\?start=s_web_insta_1--v[a-z0-9]{10}$/);
     await expect(page.locator("#landing-final-qr")).toHaveAttribute("href", "https://t.me/homi_ci_bot");
-    await expect(page.locator('a[href*="privacy"], a[href*="sdat-kvartiru"], a[href*="kvartira-ijaraga-berish"], a[href*="list-your-apartment"]')).toHaveCount(0);
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: messages.foot.privacy }))
+      .toHaveAttribute("href", pages.privacy[locale]);
     expect(await page.context().cookies()).toEqual([]);
   });
 }
@@ -98,6 +99,7 @@ for (const [path, locale] of missingPages) {
     await expect(page.getByRole("heading", { name: messages.errors.notFound })).toBeVisible();
     await expect(page.locator('meta[name="robots"][content*="follow"]').first()).toHaveAttribute("content", /noindex/);
     await expect(page.getByRole("link", { name: messages.errors.home })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("link", { name: messages.foot.privacy })).toHaveAttribute("href", pages.privacy[locale]);
     await expect(page.getByRole("link", { name: messages.cta })).toHaveAttribute("href", /^https:\/\/t\.me\/homi_ci_bot\b/);
     expect(await page.context().cookies()).toEqual([]);
   });

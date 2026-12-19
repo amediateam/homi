@@ -43,6 +43,27 @@
       "what": "What HOMI is and how it works"
     }
   },
+  "owners": {
+    "meta": {
+      "title": "List your apartment — {brand}",
+      "desc": "List your apartment on {brand} for free. Get requests in Telegram and choose who can see your number."
+    },
+    "title": "List your apartment",
+    "lead": "Post your listing for free. Tenants’ requests come to the bot, and you decide who gets your number.",
+    "open": "Open the owner dashboard in the {brand} Mini App on Telegram.",
+    "details": "Mark your building on the map, fill in the details and add photos of the apartment.",
+    "publish": "Confirm your phone number, choose how tenants can contact you and publish your listing.",
+    "contact": "Who can see your number",
+    "via": "Through {brand}",
+    "viaText": "Only people whose requests you approve by tapping “Give my number” can see your number.",
+    "show": "Show my number",
+    "showText": "Anyone who taps “Show number” on your listing can see your phone number.",
+    "requests": "Requests",
+    "requestsText": "Requests arrive in the bot and the app. You’ll see who would live in the apartment and their preferred move-in date if they provided one.",
+    "privacy": "How we handle your data",
+    "list": "Post a listing",
+    "bot": "Open in the bot"
+  },
   "demo": {
     "label": "Demo data",
     "hint": "This section still runs on test data"

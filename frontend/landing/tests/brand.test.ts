@@ -8,6 +8,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);
   vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", "homi_example_bot");
   vi.stubEnv("NEXT_PUBLIC_SUPPORT_USERNAME", undefined);
+  vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", undefined);
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -22,9 +23,17 @@ describe("landing brand", () => {
     });
     expect(getLandingBrand()).toEqual({
       ...brand,
+      llmVendor: null,
       botUsername: "homi_example_bot",
       supportUsername: null,
     });
+  });
+
+  it("uses a configured model vendor and treats a blank display name as absent", () => {
+    vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", "  Example AI  ");
+    expect(getLandingBrand().llmVendor).toBe("Example AI");
+    vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", "   ");
+    expect(getLandingBrand().llmVendor).toBeNull();
   });
 
   it("uses the public site and support username for the environment", () => {

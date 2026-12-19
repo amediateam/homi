@@ -22,7 +22,7 @@ afterEach(() => {
 const names = { ru: "Русский", uz: "Oʻzbekcha", en: "English" };
 
 it("opens the language menu by keyboard, moves focus and restores it on Escape", () => {
-  render(<LanguageMenu locale="ru" names={names} label="Язык" />);
+  render(<LanguageMenu page="home" locale="ru" names={names} label="Язык" />);
   const trigger = screen.getByRole("button", { name: "RU — Язык: Русский" });
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
@@ -60,6 +60,21 @@ it("unhides and updates the hint links from the parser-time script", () => {
   expect(place.replace).not.toHaveBeenCalled();
   expect(screen.getByRole("link", { name: "Oʻzbek tilida ochish" }).getAttribute("href")).toMatch(/\/uz\/\?s=Campaign#main$/);
   expect(screen.getByRole("link", { name: "Open in English" }).getAttribute("lang")).toBe("en");
+});
+
+it("redirects the Russian privacy page to the stored language without a hint or a redirect loop", () => {
+  const place = { pathname: "/privacy/", search: "?s=web", hash: "#main", replace: vi.fn() };
+  const boot = new Function("location", "localStorage", "navigator", "document", "window", languageBootScript);
+  const run = () => boot(place, { getItem: () => "uz" }, { languages: ["en"] },
+    document.implementation.createHTMLDocument(), { addEventListener: vi.fn(), setTimeout: vi.fn() });
+  run();
+  expect(place.replace).toHaveBeenCalledWith("/uz/privacy/?s=web#main");
+  place.search = "?lang=ru";
+  run();
+  place.pathname = "/en/privacy/";
+  place.search = "";
+  run();
+  expect(place.replace).toHaveBeenCalledTimes(1);
 });
 
 it.each(["persisted pageshow", "three-second timeout"])("restores the redirecting document on %s", (trigger) => {
@@ -161,7 +176,7 @@ it("uses the weekly count when the day is too small and hides counts without dat
 
 const homeMessages = getLandingMessages("en");
 
-function renderHome(snapshot: LiveSnapshot) {
+function renderHome(snapshot: LiveSnapshot, ownerEnabled = false) {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);
   vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", "homi_ci_bot");
   vi.stubEnv("NEXT_PUBLIC_SUPPORT_USERNAME", undefined);
@@ -172,10 +187,18 @@ function renderHome(snapshot: LiveSnapshot) {
   };
   return render(
     <NextIntlClientProvider locale="en" messages={homeMessages} timeZone="UTC">
-      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} qr={qr} labels={labels} />
+      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} qr={qr} labels={labels} ownerEnabled={ownerEnabled} />
     </NextIntlClientProvider>,
   );
 }
+
+it.each([true, false])("gates all three server-rendered owner links together (enabled: %s)", (enabled) => {
+  const { container } = renderHome(null, enabled);
+  expect(container.querySelectorAll('a[href="/en/list-your-apartment/"]')).toHaveLength(enabled ? 3 : 0);
+  expect(container.querySelector('footer a[href="/en/privacy/"]')).toBeTruthy();
+  expect(container.querySelector('header [aria-current="page"]')?.getAttribute("href"))
+    .toBe(enabled ? "/en/" : undefined);
+});
 
 it.each([["legacy", 0], ["native", 0], ["stub", 3]] as const)(
   "renders both home counters and %s data with %d demo markers (the counters and the lock screen)",

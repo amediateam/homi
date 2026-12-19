@@ -37,6 +37,19 @@ export function listingUrl(botUsername: string, number: number): string | null {
   return `https://t.me/${botUsername}?startapp=l_${number}-web`;
 }
 
+// Both entry points match owner_new exactly. Neither accepts a source or visit suffix.
+export function ownerAppUrl(botUsername: string): string {
+  return `https://t.me/${botUsername}?startapp=owner_new`;
+}
+
+export function ownerBotUrl(botUsername: string): string {
+  return `https://t.me/${botUsername}?start=owner_new`;
+}
+
+export function supportUrl(username: string): string {
+  return `https://t.me/${username}`;
+}
+
 export function qrUrl(botUsername: string): string {
   return devFlags.dev040AttributedQr ? botStartUrl(botUsername, "qr") : `https://t.me/${botUsername}`;
 }

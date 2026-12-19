@@ -37,7 +37,8 @@ const landingBaseURL = "http://127.0.0.1:3000";
 const ci = Boolean(process.env.CI);
 const radarsOff = process.env.E2E_RADARS_OFF === "1";
 const analytics = process.env.E2E_ANALYTICS === "1";
-const withLanding = !radarsOff && !analytics;
+// The landing also needs a fresh build against the second API for its @owner-off pages.
+const withLanding = !analytics;
 /** The manual run (DEC-100): the projects of other clients. */
 const full = process.env.E2E_FULL === "1";
 /** `app/scripts/e2e-coverage.mjs` lists every test of every run, the special runs' tags included (WP-33). */

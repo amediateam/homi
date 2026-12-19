@@ -1,6 +1,6 @@
 import { expect, test } from "@homi/testing/playwright";
 
-import { homes, metadataRoutes, missingPages, permanentRedirects } from "./addresses";
+import { homes, metadataRoutes, missingPages, pages, permanentRedirects } from "./addresses";
 
 function assertPolicy(headers: { name: string; value: string }[]) {
   const values = (key: string) => headers.filter(({ name }) => name.toLowerCase() === key).map(({ value }) => value);
@@ -14,7 +14,8 @@ function assertPolicy(headers: { name: string; value: string }[]) {
   expect(values("x-content-type-options")).toEqual(["nosniff"]);
 }
 
-for (const [path] of [...homes, ...missingPages]) {
+for (const path of [...homes.map(([path]) => path), ...Object.values(pages.privacy),
+  ...Object.values(pages.owners), ...missingPages.map(([path]) => path)]) {
   test(`${path} runs without CSP violations under one policy`, async ({ page }) => {
     await page.addInitScript(() => {
       const violations: string[] = [];

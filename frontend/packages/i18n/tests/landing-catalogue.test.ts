@@ -67,6 +67,23 @@ describe("the landing overrides", () => {
     ["phone.perMonth", []],
     ["phone.marketSame", []],
     ["phone.marketDelta", ["delta"]],
+    ["owners.meta.title", ["brand"]],
+    ["owners.meta.desc", ["brand"]],
+    ["owners.title", []],
+    ["owners.lead", []],
+    ["owners.open", ["brand"]],
+    ["owners.details", []],
+    ["owners.publish", []],
+    ["owners.contact", []],
+    ["owners.via", ["brand"]],
+    ["owners.viaText", []],
+    ["owners.show", []],
+    ["owners.showText", []],
+    ["owners.requests", []],
+    ["owners.requestsText", []],
+    ["owners.privacy", []],
+    ["owners.list", []],
+    ["owners.bot", []],
   ]);
 
   it.each(locales)("has only generated keys and known HOMI additions in %s", (locale) => {
@@ -123,6 +140,12 @@ describe("the merged landing catalogue", () => {
     const keys = (locale: (typeof locales)[number]) => entries[locale].map(([key]) => key).sort();
     expect(keys("uz")).toEqual(keys("ru"));
     expect(keys("en")).toEqual(keys("ru"));
+  });
+
+  it.each(["uz", "en"] as const)("keeps every privacy placeholder in %s", (locale) => {
+    const args = (language: "ru" | "uz" | "en") =>
+      Object.fromEntries(flatten(getLandingMessages(language).privacy).map(([key, value]) => [key, icuArguments(value)]));
+    expect(args(locale)).toEqual(args("ru"));
   });
 
   it("uses bot in the same messages in ru, uz and en", () => {
