@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       headers: securityHeaders({
         development: process.env.NODE_ENV === "development",
         mediaUrl: process.env.NEXT_PUBLIC_CDN_URL,
+        postHogKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+        postHogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST,
         reportUri: process.env.CSP_REPORT_URI,
       }),
     }];

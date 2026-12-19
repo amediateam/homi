@@ -1,3 +1,5 @@
+import { postHogOrigin } from "./analytics/posthog-config";
+
 /** The origin the page may show photos from; `undefined` when none is configured. */
 export function mediaOrigin(value?: string): string | undefined {
   if (!value) return;
@@ -20,9 +22,12 @@ function reportEndpoint(value?: string): string | undefined {
 export function securityHeaders(env: {
   development?: boolean;
   mediaUrl?: string;
+  postHogKey?: string;
+  postHogHost?: string;
   reportUri?: string;
 } = {}) {
   const media = mediaOrigin(env.mediaUrl);
+  const analytics = postHogOrigin(env.postHogKey, env.postHogHost);
   const report = reportEndpoint(env.reportUri);
   const policy = [
     "default-src 'self'",
@@ -30,7 +35,7 @@ export function securityHeaders(env: {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:" + (media ? ` ${media}` : ""),
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self'" + (analytics ? ` ${analytics}` : ""),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
