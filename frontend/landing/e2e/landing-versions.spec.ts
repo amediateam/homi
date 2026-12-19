@@ -140,7 +140,7 @@ test("v2 plays once by the clock and lets the page go", async ({ page }) => {
   await expect(example).toBeVisible();
   await expect(example).toHaveText("$550");
   await expect(story(page)).toHaveAttribute("data-beat", "2", { timeout: 8000 });
-  await expect(page.locator(".phone-screen")).not.toHaveAttribute("inert");
+  await expect(story(page).locator("[data-phone] .phone-screen")).not.toHaveAttribute("inert");
   await expect(page.locator(".story-lock")).toBeHidden();
 });
 

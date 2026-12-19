@@ -109,6 +109,12 @@ test("the two scroll buttons stop at the ends of the rent row", async ({ page })
     const before = await list.evaluate((node) => node.scrollLeft);
     await next.click();
     await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(before);
+    // The row scrolls smoothly: let it settle before the next isEnabled(), or the button can turn disabled under the click.
+    await expect.poll(async () => {
+      const start = await list.evaluate((node) => node.scrollLeft);
+      await page.waitForTimeout(120);
+      return (await list.evaluate((node) => node.scrollLeft)) === start;
+    }).toBe(true);
   }
   await expect(next).toBeDisabled();
   await expect(prev).toBeEnabled();

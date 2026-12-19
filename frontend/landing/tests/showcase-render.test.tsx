@@ -174,7 +174,8 @@ it("adds one history step without changing the address or router data, then rest
   await waitFor(() => expect(sheet.open).toBe(false));
   expect(history.state).toEqual({ router: "kept" });
   expect(back).toHaveBeenCalledTimes(1);
-  expect(document.activeElement).toBe(pill);
+  // The pill is focused in the next frame, after the router's own popstate handling.
+  await waitFor(() => expect(document.activeElement).toBe(pill));
 });
 
 it("does not navigate away if another history entry has replaced the sheet's", () => {

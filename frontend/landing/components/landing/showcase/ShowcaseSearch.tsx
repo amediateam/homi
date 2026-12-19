@@ -59,7 +59,9 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
   function close(back = false) {
     if (!dialog.current?.open) return;
     closeSheet(dialog.current, back);
-    pill.current?.focus({ preventScroll: true });
+    // On Back the router handles the same popstate after us; focus the pill once it is done.
+    if (back) requestAnimationFrame(() => pill.current?.focus({ preventScroll: true }));
+    else pill.current?.focus({ preventScroll: true });
   }
 
   useEffect(() => {
