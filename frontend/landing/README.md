@@ -57,9 +57,23 @@ disabled, the bot links use `s_web` and lose the campaign tag.
 - The scroll shares in `app/story.css` and in `scene.ts` describe the same 6 950 px timeline. Change them together.
   The CSS compiler writes `0s` for an omitted duration in a list of animations, so such a list needs
   `animation-duration: auto, auto`.
-- `components/landing/phone/` is the phone. It is a picture (`role="img"`). Its words come from
-  `lib/landing/phoneMessages.ts`: the Mini App's own where it has them, else `phone.*` of `messages/homi-landing/`.
-- `app/api/pins/` answers the map's pins from the cached reader. The phone asks for them 600 ms after the page's load.
+- `components/landing/phone/` is the phone. During the show it is a picture (`role="img"`) with an `inert` screen.
+  `lib/landing/phoneMessages.ts` takes its words from the Mini App's catalogue or `phone.*` of `messages/homi-landing/`.
+
+## The live phone (B2)
+
+- `lib/landing/phoneView.ts` supplies `scriptedView` during the show. At `map 2` the same phone takes visitor input
+  through `phoneReducer`. `components/landing/phone/phoneContext.ts` shares the view and `lib/landing/phoneFilters.ts`
+  defines the filter rules.
+- In `components/landing/phone/`, `PhoneMap.tsx` draws the live price buttons, `PhoneCard.tsx` draws the listing card,
+  `PhoneFilters.tsx` draws the demo filters and `PhoneTabs.tsx` has the favourites and radar tile. `PhoneTaps.tsx`
+  draws the scripted cursor and the demo finger. `useMapPan.ts` handles panning and `usePins.ts` loads the pins.
+- `app/api/pins/route.ts` answers with `source` and `pins` from the cached reader. Each pin has `number`, `x`, `y`,
+  `rooms`, `price_usd`, `delta_pct`, `tone`, `area`, `floor`, `floors_total`, `district`, `point`, `photo_url`,
+  `age_min`, `is_owner`, `in_all` and `in_rooms`. Rent pins wait 600 ms after page load. Sale pins wait for that delay
+  and for first use of the live map or sale view. The phone requests them once per mount.
+- `e2e/live-map.spec.ts` covers the handover to the visitor, keyboard and drag controls, filters, sale pins,
+  favourites and the radar tile.
 
 ## The map image
 

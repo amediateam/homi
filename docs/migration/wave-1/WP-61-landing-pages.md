@@ -319,6 +319,26 @@ CSP) is D17.
   request would win nothing. The live map of B2 is the part to load lazily.
 - **D36. Faded layers of v1 stay reachable.** The steps and the lock text are faded by opacity only: screen readers
   keep them (LND-007), and a layer that the Tab key reaches is scrolled into view.
+- **D37. One phone, one set of screens.** The show sets the phone's state with `scriptedView` in
+  `lib/landing/phoneView.ts`. The screen is `inert` during the show. In v1, v2 and simple, the show ends at the live
+  beat `map 2`. The visitor takes over the same map through `phoneReducer`.
+- **D38. The live map is not a lazy chunk either.** D35 expected a lazy chunk. D37 makes the live map a state of
+  the same phone. The page's own script is 21 KB gzip (15 KB after B1), so a second request would win nothing.
+- **D39. Pins are buttons.** Every shown pin is a `<button>` named by price and rooms. Tab follows map order.
+  Enter or Space selects a pin. Escape closes its card and returns focus to the pin. The `inert` screen keeps all
+  controls out of reach during the show. Legacy's pins take no keyboard input (LND-008).
+- **D40. Four rooms means four or more.** The rooms filter treats four as open-ended, also in a range that ends
+  at four (BR-LND-011, `lib/landing/phoneFilters.ts`).
+- **D41. Display-only rows.** The filter sheet shows legacy's deal, city, housing, term, zones, metro, tenants
+  and below-market rows. The map shows «Где я». These controls are disabled with the `phone.displayOnly`
+  explanation. A tap opens nothing (BR-LND-017, `03b` lines 505–510, 536–537 and 1683).
+- **D42. The weekly forecast keeps legacy's words without «≈».** `03b` line 1714 writes «≈». Legacy's catalogue
+  (`messages/legacy/{ru,uz,en}.json`, line 163) leaves it out. The catalogue wins.
+- **D43. One sale request per phone.** `usePins` asks for sale pins once per mounted phone, failures included.
+  A request already started keeps running when the visitor leaves for the list or the lock screen.
+- **D44. A real listing without an allowed photo shows none.** This also holds when the image fails to load.
+  The room drawings are for the examples only (`components/landing/phone/PhoneCard.tsx`).
+
 - **D45. The showcase search works without JavaScript.** `components/landing/showcase/ShowcaseSearch.tsx` renders
   an inline GET form for rent. `app/api/showcase/route.ts` answers `303` with the same filter the interactive form
   would use, through WP-62's encoder in `lib/links/telegram.ts`. Valid filters and the fallback both go to
@@ -1449,6 +1469,27 @@ The pinned catalogue import was not run here because its source copy is outside 
 - **For the production track:** the environment does not change. The landing has its first public route, `/api/pins`:
   give `/api/` of the landing host a `limit_req` by address in nginx (for example 60 a minute with a burst), and watch
   its share of `503`.
+
+### As built B2 (lead, 2026-12-19)
+
+- **Built by the lead** (WIP of 2026-12-17) and finished by Codex (GPT-6.3 Astra). Seven failing unit tests were
+  corrected to D37. Four in `tests/motion.test.ts` expected the old end at `map 1`. Three in
+  `tests/story.test.tsx` queried `inert` layers. `e2e/landing-versions.spec.ts` now checks the wider pins route.
+  `e2e/live-map.spec.ts` covers the live phone.
+- **Independent review (Codex GPT-6.3 Astra):** the WIP had 2 high, 10 medium and 5 low defects against the spec.
+  Round R1 fixed all of them. The covered feed stayed focusable under the map, and no pin was reachable by keyboard
+  (D39). Medium defects included a selected pin bypassing the filters, four rooms excluding five (D40), repeated
+  sale requests (D43), an early step choice lost to the first static frame, a visitor's pan surviving a replay,
+  an interrupted demo pan jumping, the filter sheet leaving focus on an outside step, unrelated drawings for real
+  listings (D44) and stub data without the demo marker. The review also checked `app/api/pins/route.ts`. Its
+  validation, cache and media-origin restriction hold.
+- **Found by the end-to-end tests and fixed:** viewport assertions allow sub-pixel rounding (`ratio: 0.99`).
+- **Lead checks (2026-12-19):** `vitest run --project landing --project @homi/i18n` passed 481 tests.
+  `tsc --noEmit` and `eslint .` were clean in `frontend/landing`. The landing end-to-end tests on the production
+  build against the stub API passed 165 tests with 1 skipped across `landing-desktop` and `landing-phone`.
+- **Not checked:** Safari, Firefox and real devices, as for B1.
+- **For the production track:** B1's `limit_req` on `/api/` of the landing host still applies. The pins route now
+  answers the phone's 17 public fields per pin from the same cache.
 
 ### As built C (lead, 2026-12-19)
 
