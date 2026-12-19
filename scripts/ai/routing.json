@@ -150,6 +150,61 @@
         }
       }
     },
+    "codex-astra": {
+      "//": "The same Codex CLI and permission profiles as \"codex\", with the stronger model. In no chain: pick it with --provider codex-astra (complex work, reviews); \"codex\" (gpt-6.2-sol) stays the model of the chains and of mechanical work.",
+      "kind": "codex",
+      "bin": [
+        "codex"
+      ],
+      "label": "Codex GPT-6.3 Astra",
+      "model": "gpt-6.3-astra",
+      "efforts": [
+        "high",
+        "xhigh"
+      ],
+      "profiles": {
+        "isolated": {
+          "filesystem": {
+            ":minimal": "read",
+            "@toolchains": "read",
+            ":workspace_roots": {
+              ".": "read"
+            }
+          },
+          "network": {
+            "enabled": false
+          }
+        },
+        "repo-read": {
+          "filesystem": {
+            ":minimal": "read",
+            "@toolchains": "read",
+            ":tmpdir": "write",
+            ":workspace_roots": {
+              ".": "read",
+              "@secrets": "deny"
+            }
+          },
+          "network": {
+            "enabled": false
+          }
+        },
+        "repo-write": {
+          "filesystem": {
+            ":minimal": "read",
+            "@toolchains": "read",
+            ":tmpdir": "write",
+            ":workspace_roots": {
+              ".": "write",
+              "@secrets": "deny"
+            }
+          },
+          "network": {
+            "enabled": false
+          }
+        }
+      }
+    },
     "gemini": {
       "kind": "agy",
       "bin": [
