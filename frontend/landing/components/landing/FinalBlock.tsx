@@ -19,7 +19,7 @@ export function FinalBlock({ locale, botUsername, live, qr }: {
     <section id="landing-final" className="landing-final" aria-labelledby="landing-final-title">
       <div className="landing-width landing-final-row">
         <div>
-          <HeroCount locale={locale} live={live} />
+          <HeroCount locale={locale} live={live} whenVisible="landing-final" />
           <h2 id="landing-final-title">{t("final.h2")}</h2>
           <BotLink className="landing-cta" id="landing-final-cta" botUsername={botUsername} tagFromLocation>
             {t("cta")}
