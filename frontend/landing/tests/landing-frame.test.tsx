@@ -161,7 +161,7 @@ it("uses the weekly count when the day is too small and hides counts without dat
 
 const homeMessages = getLandingMessages("en");
 
-function renderHome(snapshot: LiveSnapshot) {
+function renderHome(snapshot: LiveSnapshot, ownersHref: string | null = null) {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);
   vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", "homi_ci_bot");
   vi.stubEnv("NEXT_PUBLIC_SUPPORT_USERNAME", undefined);
@@ -172,19 +172,33 @@ function renderHome(snapshot: LiveSnapshot) {
   };
   return render(
     <NextIntlClientProvider locale="en" messages={homeMessages} timeZone="UTC">
-      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} qr={qr} labels={labels} />
+      <LandingFrame locale="en" site={getLandingBrand()} live={snapshot} rent={null} ownersHref={ownersHref} qr={qr} labels={labels} />
     </NextIntlClientProvider>,
   );
 }
 
-it.each([["legacy", 0], ["native", 0], ["stub", 3]] as const)(
-  "renders both home counters and %s data with %d demo markers (the counters and the lock screen)",
+it.each([["legacy", 0], ["native", 0], ["stub", 4]] as const)(
+  "renders the home counters and %s data with %d demo markers (two counters and two lock screens)",
   (source, markers) => {
     const { container } = renderHome({ source, data: { ...live, latest: [], showcase: { rent: [], sale: [] } } });
     expect([...container.querySelectorAll("[data-live-count]")].map((count) => count.textContent)).toEqual(["110", "110"]);
+    expect(container.querySelector("#live-count b")?.textContent).toBe("110");
     expect(container.querySelectorAll("[data-demo-marker]")).toHaveLength(markers);
   },
 );
+
+it.each([null, "/en/list-your-apartment/"])("mounts the owners block only with an enabled address (%s)", (href) => {
+  const { container } = renderHome(null, href);
+  const owners = screen.queryByRole("region", { name: homeMessages.own.h2 });
+  if (!href) {
+    expect(owners).toBeNull();
+    expect(container.querySelector("[data-owner-link]")).toBeNull();
+    return;
+  }
+  expect(within(owners!).getByRole("link", { name: homeMessages.own.cta }).getAttribute("href")).toBe(href);
+  expect(owners!.previousElementSibling?.classList.contains("comparison")).toBe(true);
+  expect(owners!.nextElementSibling?.classList.contains("savings")).toBe(true);
+});
 
 it("renders the home without either counter when live data is null", () => {
   const { container } = renderHome(null);

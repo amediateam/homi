@@ -1,0 +1,476 @@
+/* The light sections between the story and the final invitation. */
+.landing-section {
+  --paper: #f5f5f7;
+  padding-block: clamp(3.5rem, 7vw, 6.5rem);
+  color: var(--landing-text);
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.landing-section h2,
+.comparison-toggle {
+  font-size: clamp(2rem, 4.5vw, 4rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+
+.section-lead {
+  margin-top: 1.2rem;
+  color: var(--landing-muted);
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.landing-section [data-demo-marker] {
+  display: inline-block;
+  margin-top: .75rem;
+  padding: .15rem .65rem;
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  color: var(--landing-muted);
+  font-size: .8rem;
+}
+
+/* Only the scroll version of the first scene already has a lock phase. */
+html[data-display="v1"] .live {
+  display: none;
+}
+
+.live,
+.owners {
+  background: var(--paper);
+}
+
+.live {
+  overflow: clip;
+}
+
+.live-row,
+.owners-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: center;
+}
+
+#live-count {
+  margin-top: 1.75rem;
+  font-size: 1.125rem;
+}
+
+#live-count b {
+  font-variant-numeric: tabular-nums;
+}
+
+.live-device {
+  --ps: .67;
+  position: relative;
+  justify-self: center;
+  width: calc(414px * var(--ps));
+  height: calc(868px * var(--ps));
+  filter: drop-shadow(0 18px 24px #10101320);
+}
+
+.live-device .phone {
+  position: absolute;
+  box-shadow: inset 0 0 0 1px #4a4a52;
+}
+
+html[data-display="v2"] .live-device {
+  height: calc(812px * var(--ps));
+  overflow: clip;
+}
+
+html[data-display="v2"] .live-device .phone {
+  top: calc(-56px * var(--ps));
+}
+
+@supports (scale: tan(atan2(1svh, 1px))) {
+  .live-device {
+    --ps: min(.72, tan(atan2(100vw - 40px, 414px)));
+  }
+
+  html[data-display="v2"] .live-device {
+    --ps: min(.82, tan(atan2(100vw - 40px, 414px)));
+  }
+}
+
+.live-device .phone-lock-date {
+  min-height: 1.35em;
+  font-size: 18px;
+}
+
+.live-device .phone-pushes {
+  margin-block: 50px auto;
+}
+
+.live-push {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 22px;
+  color: var(--landing-text);
+  background: #f5f5f8f5;
+  font-size: 16px;
+}
+
+.live-push .phone-hint {
+  position: absolute;
+  inset: 14px 14px auto auto;
+  color: var(--landing-muted);
+}
+
+.live-push .phone-push-text {
+  gap: 2px;
+}
+
+.live-push .phone-mark {
+  font-size: 14px;
+}
+
+.live-push:hover {
+  background: white;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-display="v2"]:not([data-simple]) .live-push {
+    animation: phone-push-in .45s cubic-bezier(.2, .8, .2, 1);
+  }
+}
+
+/* Both sets occupy one grid cell so the next section stays put during a switch. */
+.comparison {
+  overflow: clip;
+}
+
+.comparison-toggle {
+  display: flex;
+  gap: .35em;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-inline: auto;
+  font-size: clamp(1.4rem, 6vw, 4rem);
+}
+
+.comparison-toggle[aria-checked="false"] span:last-child,
+.comparison-toggle[aria-checked="true"] span:first-child {
+  color: var(--landing-muted);
+  font-weight: 500;
+}
+
+.comparison-toggle [aria-hidden] {
+  display: flex;
+  flex: none;
+  width: 1.55em;
+  padding: .09em;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
+.comparison-toggle [aria-hidden]::after {
+  content: "";
+  width: .685em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--scene);
+}
+
+.comparison-toggle[aria-checked="true"] [aria-hidden]::after {
+  translate: 100%;
+}
+
+.comparison-sets {
+  display: grid;
+}
+
+.comparison-sets > div {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.comparison-sets > [aria-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+  translate: -12% 0;
+}
+
+.comparison-sets > [aria-hidden="true"]:last-child {
+  translate: 12% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .comparison-toggle [aria-hidden]::after {
+    transition: translate 200ms;
+  }
+
+  .comparison-sets > div {
+    transition: opacity 380ms 200ms, translate 380ms 200ms ease-out, visibility 0s 200ms;
+  }
+
+  .comparison-sets > [aria-hidden="true"] {
+    transition: opacity 200ms, translate 200ms ease-in, visibility 0s 200ms;
+  }
+}
+
+.comparison .section-lead {
+  max-width: 42rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.comparison-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.8rem, 2vw, 1.5rem);
+  margin-top: 2rem;
+}
+
+.comparison-cards li {
+  position: relative;
+  border-radius: var(--r-l);
+  overflow: hidden;
+  background: var(--paper);
+  padding-bottom: 1.25rem;
+  color: var(--landing-muted);
+}
+
+.comparison-cards img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.comparison-badge,
+.owners-kicker {
+  display: inline-block;
+  padding: .35rem .85rem;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.comparison-badge {
+  position: absolute;
+  inset: .85rem auto auto .85rem;
+}
+
+.comparison-sets > :last-child .comparison-badge {
+  color: white;
+  background: var(--scene);
+}
+
+.comparison-cards p {
+  margin-inline: 1.25rem;
+}
+
+.comparison-price {
+  margin-block: 1rem .2rem;
+  color: var(--landing-text);
+  font-size: clamp(1.125rem, 2vw, 1.4rem);
+  font-weight: 750;
+}
+
+.comparison-evidence {
+  border-top: 1px solid var(--landing-border);
+  padding-top: .85rem;
+  margin-top: .85rem;
+  color: var(--landing-text);
+}
+
+.owners-kicker {
+  margin-bottom: 1.2rem;
+}
+
+.owners .landing-cta {
+  margin-top: 1.75rem;
+  background: var(--scene);
+  color: white;
+}
+
+.owners .landing-cta:hover {
+  background: #36363b;
+}
+
+.owners-facts {
+  padding: clamp(1.5rem, 3vw, 3rem);
+  border-radius: var(--r-l);
+  background: white;
+  font-size: 1.125rem;
+}
+
+.owners-facts p + p {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--landing-border);
+  padding-top: 1.5rem;
+}
+
+.owners-facts b {
+  font-size: 2.6rem;
+  line-height: 1;
+  letter-spacing: -.05em;
+  vertical-align: middle;
+}
+
+.savings,
+.faq h2 {
+  text-align: center;
+}
+
+.savings h2,
+.savings-description,
+.savings-week {
+  max-width: 44rem;
+  margin-inline: auto;
+  text-wrap: balance;
+}
+
+.savings-total {
+  margin-block: 1rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.savings-total strong {
+  display: block;
+  font-size: clamp(3.6rem, 10vw, 8rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.06em;
+}
+
+.savings-description {
+  margin-bottom: 1.5rem;
+  color: var(--landing-muted);
+  font-size: 1.125rem;
+}
+
+.savings-choices {
+  display: flex;
+  gap: .45rem;
+  padding: .4rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.savings-choices button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: clamp(.65rem, 2vw, 1.2rem);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  font-weight: 600;
+}
+
+.savings-choices button:first-child {
+  margin-inline-start: auto;
+}
+
+.savings-choices button:last-child {
+  margin-inline-end: auto;
+}
+
+.savings-choices button[aria-pressed="true"] {
+  color: var(--accent-text);
+  background: var(--accent);
+}
+
+.savings-choices button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.savings-week {
+  margin-top: 1.5rem;
+}
+
+.faq {
+  background: var(--paper);
+}
+
+.faq-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+  margin-top: 2rem;
+}
+
+.faq details {
+  background: white;
+  border-radius: var(--r-m);
+}
+
+.faq details + details {
+  margin-top: 1rem;
+}
+
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: 1.2rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary::after {
+  content: "+";
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.faq details[open] summary::after {
+  content: "−";
+}
+
+.faq details p {
+  padding: 0 1.2rem 1.2rem;
+  color: var(--landing-muted);
+  line-height: 1.55;
+}
+
+@media (max-width: 759px) {
+  .live-row,
+  .owners-row,
+  .faq-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .live-row {
+    text-align: center;
+  }
+
+  .comparison-cards {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(84%, 21rem);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+
+  .comparison-cards li {
+    scroll-snap-align: start;
+  }
+
+  .owners .landing-cta {
+    width: 100%;
+  }
+}
