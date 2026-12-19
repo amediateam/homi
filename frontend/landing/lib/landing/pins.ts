@@ -28,7 +28,8 @@ export type PhonePin = Place & {
 };
 /** The answer of `app/api/pins`. */
 export type PhonePins = { source: SourceDriver; pins: PhonePin[] };
-export type Flat = PhonePin & { deal: LandingDeal };
+/** Saved cards retain their origin even after switching deals. Examples have no source. */
+export type Flat = PhonePin & { deal: LandingDeal; source?: SourceDriver };
 
 const LABEL_HALF_HEIGHT = 16;
 

@@ -12,8 +12,8 @@ export type PhoneFilters = {
   owner: "any" | "no_agents" | "owners";
 };
 
-/** The last room button, «5+», has no upper bound. */
-export const MOST_ROOMS = 5;
+/** The last room button, «4+», has no upper bound (BR-LND-011). */
+export const MOST_ROOMS = 4;
 export const pricePresets: Record<LandingDeal, readonly number[]> = {
   rent: [300, 400, 500, 600, 800, 1000, 1500],
   sale: [40_000, 60_000, 80_000, 100_000, 150_000, 200_000],

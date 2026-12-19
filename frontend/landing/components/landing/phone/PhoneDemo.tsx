@@ -4,14 +4,14 @@ import type { Locale } from "@homi/config";
 import type { SourceDriver } from "@homi/types";
 import { Heart, RadarIcon, Search, Settings } from "@homi/ui";
 import { useTranslations } from "next-intl";
-import { type CSSProperties, type MouseEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent, useCallback, useMemo, useRef } from "react";
 
 import type { LandingLiveData } from "../../../lib/landing-data";
 import { exampleCards } from "../../../lib/landing/examples";
 import { formatMoney } from "../../../lib/landing/format";
 import type { Words } from "../../../lib/landing/market";
 import { pickFlats, roomsLabel } from "../../../lib/landing/phoneFilters";
-import { phoneReducer, type PhoneTab, phoneTabs, scriptedView, startView } from "../../../lib/landing/phoneView";
+import { type PhoneTab, phoneTabs, startView } from "../../../lib/landing/phoneView";
 import type { Flat } from "../../../lib/landing/pins";
 import { FEED_SCROLLED, filterBeat } from "../../../lib/motion/scene";
 import { useStory } from "../story/StoryStage";
@@ -68,25 +68,13 @@ export function PhoneDemo({ locale, label, live: data, logo, botUsername }: {
 }) {
   const t = useTranslations("phone");
   const words: Words = (key, values) => t(key, values);
-  const { scene, mode, live, plays, pushes } = useStory();
+  const { scene, mode, live, plays, pushes, phone } = useStory();
+  const { view, dispatch, sheetElement, rememberOpener, stopFinger } = phone;
   const step = scene?.step ?? "feed";
-  const [own, dispatch] = useReducer(phoneReducer, startView);
-  const [entered, setEntered] = useState<string | null>(null);
-  const [touched, setTouched] = useState(false);
-
-  // The visitor takes the phone over with the screen of the step that is on.
-  const entry = live ? `${step} ${plays}` : null;
-  if (entry !== entered) {
-    setEntered(entry);
-    if (entry === null) setTouched(true);
-    else if (step === "feed" || step === "filters" || step === "map") dispatch({ type: "enter", step });
-  }
-
-  const view = live ? own : scriptedView(scene);
   const { tab, map, sheet, filters } = view;
   const ready = useAfterLoad();
-  const rent = usePins(locale, "rent", ready);
-  const sale = usePins(locale, "sale", ready && live && (map || filters.deal === "sale"));
+  const rent = usePins(locale, "rent", true, ready);
+  const sale = usePins(locale, "sale", live && (map || filters.deal === "sale"), ready);
   const pins = filters.deal === "rent" ? rent : sale;
   // In the show the map has all its prices, whatever the sheet has chosen.
   const wanted = live ? filters : startView.filters;
@@ -94,34 +82,21 @@ export function PhoneDemo({ locale, label, live: data, logo, botUsername }: {
   const onMap = useMemo(() => [...pickFlats([example], wanted), ...picked], [picked, wanted]);
   const inFeed = useMemo(() => {
     if (!live) return exampleCards;
-    const flats = pins.flats.length > 0 ? picked : pickFlats(exampleCards, wanted);
+    const flats = pins.source ? picked : pickFlats(exampleCards, wanted);
     return flats.toSorted((a, b) => a.age_min - b.age_min).slice(0, FEED_SIZE);
   }, [live, pins, picked, wanted]);
 
   const screen = useRef<HTMLDivElement>(null);
   const plane = useRef<HTMLDivElement>(null);
-  const sheetElement = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const pan = useMapPan(plane);
-  const choose = useCallback((flat: Flat) => dispatch({ type: "choose", flat }), []);
+  const pan = useMapPan(plane, live);
+  const choose = useCallback((flat: Flat) => dispatch({ type: "choose", flat }), [dispatch]);
 
-  // The focus goes into the sheet with the visitor and back to the button that opened it.
-  useEffect(() => {
-    if (!opener.current) return;
-    if (sheet) {
-      sheetElement.current?.focus({ preventScroll: true });
-    } else {
-      opener.current.focus({ preventScroll: true });
-      opener.current = null;
-    }
-  }, [sheet]);
   function openSheet({ currentTarget }: MouseEvent<HTMLElement>) {
-    opener.current = currentTarget;
+    rememberOpener(currentTarget);
     dispatch({ type: "sheet", open: true });
   }
 
-  const finger = live && mode !== "still" && !touched && map && !sheet && tab === "search" && rent.flats.length > 0;
-  const stopFinger = touched ? undefined : () => setTouched(true);
+  const finger = live && mode !== "still" && stopFinger && map && !sheet && tab === "search" && rent.flats.length > 0;
 
   return (
     <PhoneContext value={{ locale, words, botUsername, view, live, dispatch }}>
@@ -170,11 +145,15 @@ export function PhoneDemo({ locale, label, live: data, logo, botUsername }: {
               </button>
             </div>
             <div className="phone-body">
-              <PhoneFeed flats={inFeed} scrolled={!live && (map || sheet || (step === "feed" && scene?.beat === FEED_SCROLLED))} />
+              <PhoneFeed
+                flats={inFeed}
+                source={live ? pins.source : undefined}
+                scrolled={!live && (map || sheet || (step === "feed" && scene?.beat === FEED_SCROLLED))}
+              />
               <PhoneMap flats={onMap} ready={ready} source={pins.source} plane={plane} pan={pan} />
             </div>
           </div>
-          <PhoneTabScreen flats={rent.flats} counts={data.sheet} />
+          <PhoneTabScreen rent={rent} data={data} />
           <div className="phone-tabs" inert={sheet}>
             {phoneTabs.map((id) => {
               const Icon = tabIcons[id];
@@ -187,12 +166,12 @@ export function PhoneDemo({ locale, label, live: data, logo, botUsername }: {
           </div>
           <PhoneFilters
             ref={sheetElement}
-            counts={data.sheet}
+            data={data}
             scrolled={!live && (map || (sheet && (scene?.beat ?? 0) >= filterBeat.scrolled))}
             onClose={() => dispatch({ type: "sheet", open: false })}
           />
           <PhoneLock locale={locale} words={words} live={data} shown={step === "lock" ? pushes : null} />
-          {scene && mode === "clock" && !live && <ScriptCursor screen={screen} scene={scene} />}
+          {scene && mode === "clock" && !live && <ScriptCursor key={plays} screen={screen} scene={scene} />}
           {finger && <DemoFinger screen={screen} plane={plane} pan={pan} pins={onMap} choose={choose} />}
         </div>
       </div>

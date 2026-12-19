@@ -18,6 +18,7 @@
   "phone": {
     "aria": "Mini App HOMI в Telegram: лента квартир, фильтры и карта с ценами",
     "flat": "{n}-комн. квартира",
+    "displayOnly": "В демо доступно только для просмотра",
     "perMonth": "/мес",
     "marketSame": "≈ рынок",
     "marketDelta": "{delta} к рынку"

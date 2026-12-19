@@ -7,7 +7,7 @@ export type Scene = { step: SceneStep; beat: number };
 /** The three steps of «Как приложение». */
 export const shownSteps = ["feed", "filters", "map"] as const;
 export type ShownStep = (typeof shownSteps)[number];
-type Row = readonly [at: number, step: SceneStep, beat: number];
+type Row = readonly [at: number, step: SceneStep, beat: number, boundary?: "after"];
 
 /** Posts: the card has landed. Feed: scrolled to the next cards. Map: the example flat is chosen. */
 export const LANDED = 1;
@@ -33,7 +33,7 @@ export const scrollScenes: readonly Row[] = [
   [0.752, "filters", filterBeat.noAgents],
   [0.817, "map", 0],
   [0.876, "map", PIN_CHOSEN],
-  [0.9256, "map", LIVE],
+  [0.9256, "map", LIVE, "after"],
 ];
 
 /** v2: milliseconds since the steps began (LND-023). */
@@ -67,8 +67,8 @@ export function keepsLive(progress: number, wasLive: boolean): boolean {
 
 export function sceneAt(rows: readonly Row[], at: number): Scene {
   let [, step, beat] = rows[0];
-  for (const [from, nextStep, nextBeat] of rows) {
-    if (at < from) break;
+  for (const [from, nextStep, nextBeat, boundary] of rows) {
+    if (at < from || (boundary === "after" && at === from)) break;
     step = nextStep;
     beat = nextBeat;
   }

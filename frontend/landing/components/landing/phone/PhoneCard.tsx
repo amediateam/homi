@@ -1,22 +1,26 @@
 import { Heart } from "@homi/ui";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
-import { landingAssets } from "../../../lib/brand";
 import { formatAge, formatMoney } from "../../../lib/landing/format";
 import { cardTag, flatFacts, marketMark } from "../../../lib/landing/market";
 import { isFavorite } from "../../../lib/landing/phoneView";
 import type { Flat } from "../../../lib/landing/pins";
 import { listingUrl } from "../../../lib/links/telegram";
 import { BotLink } from "../../BotLink";
+import { DemoMarker } from "../../DemoMarker";
 import { usePhone } from "./phoneContext";
 
 export const ageKeys = { now: "ageNow", minute: "ageMinute", hour: "ageHour", day: "ageDay" } as const;
 
-/** A drawing stands in for a photo that the listing does not have. */
-export const photoOf = ({ photo_url, number }: Flat) =>
-  photo_url ?? landingAssets.rooms[Math.abs(number) % landingAssets.rooms.length];
+/** Only examples supply drawings. A missing or broken photo leaves the space to the listing's text. */
+export function PhonePhoto({ src, first, collage }: { src: string; first?: boolean; collage?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  const image = <Image src={src} width={600} height={400} alt="" unoptimized draggable={false} onError={() => setFailed(true)} />;
+  return collage ? image : <span className="phone-photo" data-first-photo={first ? "" : undefined}>{image}</span>;
+}
 
 /** BR-LND-017: a listing opens in the Mini App; an example, which has none, leads to the bot. */
 function FlatLink({ flat, children }: { flat: Flat; children: ReactNode }) {
@@ -34,7 +38,7 @@ function FlatLink({ flat, children }: { flat: Flat; children: ReactNode }) {
 }
 
 /** A listing in the feed, under the map and in the saved lists (BR-LND-012, BR-LND-013). */
-export function PhoneCard({ flat, first = false }: { flat: Flat; first?: boolean }) {
+export function PhoneCard({ flat, first = false, markSource }: { flat: Flat; first?: boolean; markSource?: boolean }) {
   const { locale, words, view, dispatch } = usePhone();
   const district = useTranslations("district");
   const mark = marketMark(flat.tone, flat.delta_pct, words);
@@ -46,16 +50,17 @@ export function PhoneCard({ flat, first = false }: { flat: Flat; first?: boolean
   return (
     <div className="phone-flat" data-first={first || undefined}>
       <FlatLink flat={flat}>
-        <span className="phone-photo" data-first-photo={first ? "" : undefined}>
-          <Image src={photoOf(flat)} width={600} height={400} alt="" unoptimized draggable={false} />
-          {tag && <span className="phone-tag">{tag}</span>}
-        </span>
+        {flat.photo_url && <PhonePhoto key={flat.photo_url} src={flat.photo_url} first={first} />}
         <span className="phone-price">
           {formatMoney(flat.price_usd, locale)}{flat.deal === "rent" && <small>{words("perMonth")}</small>}
           {mark && <span className="phone-mark" data-kind={mark.kind}>{mark.text}</span>}
         </span>
         <span>{flatFacts(flat, locale, words)}</span>
         <span className="phone-hint">{[place, flat.point, age].filter(Boolean).join(" · ")}</span>
+        {(tag || markSource) && <span className="phone-badges">
+          {tag && <span className="phone-tag">{tag}</span>}
+          {markSource && <DemoMarker source={flat.source} />}
+        </span>}
       </FlatLink>
       <button
         type="button"

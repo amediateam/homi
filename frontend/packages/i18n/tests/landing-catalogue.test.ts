@@ -64,6 +64,7 @@ describe("the landing overrides", () => {
     ["foot.instagram", []],
     ["foot.map", []],
     ["phone.flat", ["n"]],
+    ["phone.displayOnly", []],
     ["phone.perMonth", []],
     ["phone.marketSame", []],
     ["phone.marketDelta", ["delta"]],

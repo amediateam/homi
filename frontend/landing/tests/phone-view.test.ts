@@ -26,8 +26,9 @@ describe("the demo filters (BR-LND-011)", () => {
     ["another deal", { deal: "sale" }, {}, false],
     ["the number of rooms", { rooms: exact(2) }, {}, true],
     ["too few rooms", { rooms: { min: 3, max: 4 } }, {}, false],
-    ["too many rooms", { rooms: { min: 1, max: 4 } }, { rooms: 5 }, false],
-    ["no upper bound at 5+", { rooms: { min: 3, max: 5 } }, { rooms: 9 }, true],
+    ["too many rooms", { rooms: { min: 1, max: 3 } }, { rooms: 5 }, false],
+    ["four means four or more", { rooms: exact(4) }, { rooms: 5 }, true],
+    ["a range ending at four has no upper bound", { rooms: { min: 3, max: 4 } }, { rooms: 9 }, true],
     ["the price itself", { price: 550 }, {}, true],
     ["a lower price", { price: 500 }, {}, false],
     ["one of the districts", { districts: ["mirobod", "chilonzor"] }, {}, true],
@@ -56,7 +57,7 @@ describe("the demo filters (BR-LND-011)", () => {
     expect(toggleRooms(exact(2), 2)).toBeNull();
     expect(toggleRooms({ min: 2, max: 4 }, 4)).toBeNull();
     expect(toggleRooms({ min: 2, max: 4 }, 3)).toEqual(exact(3));
-    expect([exact(2), { min: 2, max: 3 }, { min: 3, max: 5 }, exact(5)].map(roomsLabel)).toEqual(["2", "2–3", "3+", "5+"]);
+    expect([exact(2), { min: 2, max: 3 }, { min: 3, max: 4 }, exact(4)].map(roomsLabel)).toEqual(["2", "2–3", "3+", "4+"]);
   });
 
   it("knows the example's filters in any order of the districts", () => {
@@ -99,6 +100,14 @@ describe("the phone's state", () => {
     expect(play(rent, { type: "filter", change: { price: 500 } }).chosen).toBeNull();
     const sale = play(rent, { type: "filter", change: { deal: "sale" } });
     expect(sale).toMatchObject({ chosen: null, filters: { deal: "sale", price: null } });
+  });
+
+  it("clears selection when the room pool changes in either direction", () => {
+    const all = flat({ number: 100014, rooms: 3, in_rooms: false });
+    const single = { type: "filter", change: { rooms: exact(3) } } as const;
+    expect(play(startView, { type: "choose", flat: all }, single).chosen).toBeNull();
+    const rooms = flat({ rooms: 3, in_all: false });
+    expect(play(startView, single, { type: "choose", flat: rooms }, { type: "filter", change: { rooms: null } }).chosen).toBeNull();
   });
 
   it("keeps favourites by listing and deal, and the last opened first", () => {

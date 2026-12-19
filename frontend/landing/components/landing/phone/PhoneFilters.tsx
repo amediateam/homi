@@ -13,6 +13,7 @@ import {
   sameFilters,
   toggleRooms,
 } from "../../../lib/landing/phoneFilters";
+import { DemoMarker } from "../../DemoMarker";
 import { usePhone } from "./phoneContext";
 import type { PhoneLive } from "./PhoneDemo";
 
@@ -24,14 +25,16 @@ function Choice({ label, on, onClick, tap }: { label: string; on: boolean; onCli
 }
 
 /** The filter sheet (LND-008, BR-LND-011). `scrolled` is the show's own scroll. */
-export function PhoneFilters({ ref, counts, scrolled, onClose }: {
+export function PhoneFilters({ ref, data, scrolled, onClose }: {
   ref: Ref<HTMLDivElement>;
-  counts: PhoneLive["sheet"];
+  data: PhoneLive;
   scrolled: boolean;
   onClose: () => void;
 }) {
   const { locale, words, view, live, dispatch } = usePhone();
   const district = useTranslations("district");
+  const counts = data.sheet;
+  const preview = { disabled: true, title: words("displayOnly") };
   // In the show the sheet keeps its last choice while it slides away.
   const filters = live || view.sheet ? view.filters : exampleFilters;
   const { deal, rooms, price, districts, owner } = filters;
@@ -62,9 +65,15 @@ export function PhoneFilters({ ref, counts, scrolled, onClose }: {
       </div>
       <div className="phone-sheet-body">
         <div className="phone-sheet-list" data-scrolled={scrolled || undefined}>
+          {/* The top bar changes the deal. The sheet only reflects it (BR-LND-011). */}
           <div className="phone-choice">
-            <Choice label={words("rent")} on={deal === "rent"} onClick={() => change({ deal: "rent" })} />
-            <Choice label={words("sale")} on={deal === "sale"} onClick={() => change({ deal: "sale" })} />
+            <button type="button" {...preview} aria-pressed={deal === "rent"}>{words("rent")}</button>
+            <button type="button" {...preview} aria-pressed={deal === "sale"}>{words("sale")}</button>
+          </div>
+          <div className="phone-preview">
+            <button type="button" {...preview}>{words("city")} <span>{words("tashkent")}</span></button>
+            {deal === "rent" && <button type="button" {...preview}>{words("term")} <span>{words("longTerm")}</span></button>}
+            <button type="button" {...preview}>{words("housing")} <span>{words("apartment")}</span></button>
           </div>
           <b>{words("rooms")}</b>
           <div className="phone-choice">
@@ -110,10 +119,26 @@ export function PhoneFilters({ ref, counts, scrolled, onClose }: {
             <Choice label={words("noAgents")} on={owner === "no_agents"} onClick={() => change({ owner: "no_agents" })} tap="noAgents" />
             <Choice label={words("ownersOnly")} on={owner === "owners"} onClick={() => change({ owner: "owners" })} />
           </div>
+          <div className="phone-choice">
+            {["center", "nearCenter", "metro", "belowMedian"].map((key) => (
+              <button key={key} type="button" {...preview}>{words(key)}</button>
+            ))}
+          </div>
+          {deal === "rent" && <>
+            <b>{words("tenants")}</b>
+            <div className="phone-choice">
+              {["family", "men", "women"].map((key) => (
+                <button key={key} type="button" {...preview}>{words(key)}</button>
+              ))}
+            </div>
+          </>}
         </div>
       </div>
       <div className="phone-sheet-foot">
-        <span className="phone-hint">{footer?.radar}</span>
+        <div>
+          <span className="phone-hint">{footer?.radar}</span>
+          {view.sheet && footer && <> <DemoMarker source={data.source} /></>}
+        </div>
         <button type="button" className="phone-button" data-tap="show" onClick={onClose}>{footer?.show ?? words("show")}</button>
       </div>
     </div>

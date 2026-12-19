@@ -1,6 +1,6 @@
 import { filterBeat, PIN_CHOSEN, type Scene, type ShownStep } from "../motion/scene";
 import { exampleCards } from "./examples";
-import { exampleFilters, matches, noFilters, type PhoneFilters } from "./phoneFilters";
+import { exampleFilters, noFilters, type PhoneFilters, pickFlats } from "./phoneFilters";
 import type { Flat } from "./pins";
 
 export const phoneTabs = ["search", "favorites", "radar", "settings"] as const;
@@ -72,7 +72,8 @@ const without = (flats: readonly Flat[], { number, deal }: Flat) =>
 export const isFavorite = (view: PhoneView, flat: Flat) => has(view.favorites, flat);
 
 function withFilters(view: PhoneView, filters: PhoneFilters): PhoneView {
-  return { ...view, filters, chosen: view.chosen && matches(view.chosen, filters) ? view.chosen : null };
+  const chosen = view.chosen && (pickFlats([view.chosen], filters)[0] ?? null);
+  return { ...view, filters, chosen };
 }
 
 export function phoneReducer(view: PhoneView, action: PhoneAction): PhoneView {

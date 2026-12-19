@@ -1,10 +1,11 @@
 import { getLandingMessages } from "@homi/i18n";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { LiveSnapshot } from "../components/landing/HeroCount";
 import { PhoneLock } from "../components/landing/phone/PhoneLock";
+import { usePins } from "../components/landing/phone/usePins";
 import { Story } from "../components/landing/story/Story";
 import { phoneMessages } from "../lib/landing/phoneMessages";
 import { live } from "./fixtures/landing-data";
@@ -27,6 +28,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete document.documentElement.dataset.display;
+  delete document.documentElement.dataset.simple;
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -74,9 +78,9 @@ it("is a picture that takes no focus while the show plays", () => {
 });
 
 /** The live phone with its pins on the map. */
-async function renderLive() {
+async function renderLive(data: LiveSnapshot = snapshot) {
   vi.useFakeTimers();
-  const { container } = renderStory();
+  const { container } = renderStory(data);
   // A step chosen before the static version's first frame must survive that frame.
   fireEvent.click(step("Map"));
   await act(() => vi.advanceTimersByTimeAsync(600));
@@ -116,9 +120,226 @@ async function renderLive() {
     },
     tab: (name: string) => tap(".phone-tabs", name),
     tapSearch: (name: string | RegExp) => tap(".phone-search", name),
-    tapPin: (name: string) => tap(".phone-map-plane", name),
+    tapPin: (price: string) => fireEvent.click(within(active(".phone-map-plane")).getByText(price)),
   };
 }
+
+it.each(["static", "v2"])("keeps an early Filters choice and restores its step in %s", async (display) => {
+  vi.useFakeTimers();
+  document.documentElement.dataset.display = display;
+  if (display === "v2") document.documentElement.dataset.simple = "";
+  renderStory();
+  const opener = step("Filters");
+  fireEvent.click(opener);
+  await act(() => vi.advanceTimersByTimeAsync(50));
+  const dialog = screen.getByRole("dialog", { name: "Filters" });
+  expect(document.activeElement).toBe(dialog);
+  expect(dialog.closest("[inert]")).toBeNull();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(dialog.hasAttribute("inert")).toBe(true);
+  expect(document.activeElement).toBe(opener);
+});
+
+it("shows the hint only on an uncovered live map, including one opened from Feed", async () => {
+  const { container, tab, tapSearch, sheet } = await renderLive();
+  const hinted = () => container.querySelector(".steps-try")!.hasAttribute("data-shown");
+  for (const other of ["Saved", "Settings", "Radar"]) {
+    tab(other);
+    expect(hinted()).toBe(false);
+    tab("Search");
+    expect(hinted()).toBe(true);
+  }
+  tapSearch("Filters");
+  expect(hinted()).toBe(false);
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  expect(hinted()).toBe(true);
+  tapSearch("List");
+  expect(hinted()).toBe(false);
+  fireEvent.click(step("Feed"));
+  tapSearch("Map");
+  expect(hinted()).toBe(true);
+});
+
+it("keeps named pins in map order, skips the covered feed and returns focus on Escape", async () => {
+  const { search, card, tapSearch } = await renderLive();
+  const feed = search.querySelector(".phone-feed")!;
+  const plane = search.querySelector<HTMLElement>(".phone-map-plane")!;
+  const prices = within(plane).getAllByRole("button");
+  expect(prices.map((button) => button.tabIndex)).toEqual([0, 0]);
+  expect(within(plane).getByRole("button", { name: /^\$820 · 3.room$/ })).toBe(prices[1]);
+  expect(feed.hasAttribute("inert")).toBe(true);
+  expect(plane.closest("[inert]")).toBeNull();
+  fireEvent.click(prices[1], { detail: 0 });
+  expect(within(plane).getAllByRole("button")).toEqual(prices);
+  expect(document.activeElement).toBe(within(card()).getByRole("link"));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(document.activeElement).toBe(prices[1]);
+  expect(card().hasAttribute("inert")).toBe(true);
+  tapSearch("List");
+  expect(feed.closest("[inert]")).toBeNull();
+  expect(plane.closest("[inert]")).not.toBeNull();
+});
+
+it("never reinserts a selected in_all-only listing into the three-room map", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    ...pins, pins: [{ ...pins.pins[1], number: 100014, in_rooms: false }],
+  }));
+  const { tapPin, tapSearch, sheet, labels, card } = await renderLive();
+  tapPin("$820");
+  expect(card().textContent).toContain("$820");
+  tapSearch("Filters");
+  fireEvent.click(within(sheet).getByRole("button", { name: "3" }));
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  expect(labels()).toEqual([]);
+  expect(card().hasAttribute("inert")).toBe(true);
+  expect(card().textContent).not.toContain("$820");
+});
+
+it("keeps preview rows and location disabled while four rooms includes five", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...pins, pins: [{ ...pins.pins[1], rooms: 5 }] }));
+  const { search, tapSearch, sheet, labels } = await renderLive();
+  const locate = within(search).getByRole("button", { name: "My location" });
+  expect(locate).toHaveProperty("disabled", true);
+  fireEvent.click(locate);
+  expect(labels()).toEqual(["$550", "$820"]);
+  tapSearch("Filters");
+  const choices = within(sheet);
+  for (const name of [/City Tashkent/, /Rental term Long-term/, /Property Apartment/, "Buy", /Centre/, /Near the centre/,
+    /Near the metro/, "Family", "Men", "Women", /Not above the market/]) {
+    const button = choices.getByRole("button", { name });
+    expect(button).toHaveProperty("disabled", true);
+    expect(button.title).toBe(messages.phone.displayOnly);
+    fireEvent.click(button);
+  }
+  expect(choices.getByRole("button", { name: "Show 4,100" })).toBeTruthy();
+  expect(choices.queryByRole("button", { name: "5+" })).toBeNull();
+  fireEvent.click(choices.getByRole("button", { name: "4+" }));
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  expect(labels()).toEqual(["$820"]);
+});
+
+it("keeps a pending preload through List and lock, caches by locale and deal and aborts on unmount", async () => {
+  const pending = Promise.withResolvers<Response>();
+  vi.mocked(fetch).mockReturnValueOnce(pending.promise);
+  type Demand = { locale: "en" | "uz"; deal: "sale" | "rent"; wanted: boolean };
+  const initialProps: Demand = { locale: "en", deal: "sale", wanted: true };
+  const { result, rerender, unmount } = renderHook(
+    ({ locale, deal, wanted }: Demand) => usePins(locale, deal, wanted),
+    { initialProps },
+  );
+  const signal = () => vi.mocked(fetch).mock.calls.at(-1)![1]!.signal!;
+  rerender({ ...initialProps, wanted: false });
+  expect(signal().aborted).toBe(false);
+  rerender(initialProps);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve(Response.json(sale)));
+  expect(result.current.flats[0].number).toBe(3);
+  rerender({ ...initialProps, locale: "uz", wanted: false });
+  expect(result.current.flats).toEqual([]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => rerender({ ...initialProps, locale: "uz" }));
+  await act(async () => rerender({ ...initialProps, deal: "rent" }));
+  expect(result.current.flats[0].number).toBe(1);
+  rerender(initialProps);
+  expect(result.current.flats[0].number).toBe(3);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  vi.mocked(fetch).mockReturnValueOnce(new Promise(() => {}));
+  rerender({ ...initialProps, locale: "uz", deal: "rent" });
+  expect(signal().aborted).toBe(false);
+  unmount();
+  expect(signal().aborted).toBe(true);
+});
+
+it("remembers a map visit that ends before the pins can load", async () => {
+  vi.useFakeTimers();
+  const { container } = renderStory();
+  fireEvent.click(step("Map"));
+  const search = within(container.querySelector<HTMLElement>(".phone-search")!);
+  fireEvent.click(search.getByRole("button", { name: "List" }));
+  expect(fetch).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+    "/api/pins/?deal=rent&locale=en",
+    "/api/pins/?deal=sale&locale=en",
+  ]);
+  fireEvent.click(search.getByRole("button", { name: "Map" }));
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("hides missing and failed real photos and keeps the compact card's priority tag", async () => {
+  const listing = { ...pins.pins[1], photo_url: "https://cdn.homi.loc/flat.webp", is_owner: true };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...pins, pins: [
+    { ...listing, tone: "good" }, { ...listing, x: 35, number: 4, price_usd: 950, photo_url: null },
+  ] }));
+  const { card, tapPin, tapSearch, search } = await renderLive();
+  expect(card().querySelector("img")).not.toBeNull();
+  tapPin("$820");
+  expect(card().querySelector(".phone-tag")?.textContent).toBe(phoneMessages("en").phone.belowMarket);
+  const photo = card().querySelector("img")!;
+  expect(photo.src).toBe(listing.photo_url);
+  fireEvent.error(photo);
+  expect(card().querySelector(".phone-photo")).toBeNull();
+  tapPin("$950");
+  expect(card().querySelector("img")).toBeNull();
+  expect(card().querySelector(".phone-tag")?.textContent).toBe(phoneMessages("en").phone.owner);
+  tapSearch("List");
+  expect(search.querySelectorAll(".phone-feed img")).toHaveLength(1);
+});
+
+it("marks stub listings, saved cards, radar photos and counts with their own sources", async () => {
+  const photo = "https://cdn.homi.loc/rent.webp";
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ source: "stub", pins: [
+    { ...pins.pins[0], x: 30, photo_url: photo },
+    { ...pins.pins[0], number: 8, photo_url: "https://cdn.homi.loc/other.webp", in_rooms: false },
+    ...Array.from({ length: 4 }, (_, i) => ({ ...pins.pins[0], number: 9 + i, photo_url: null })),
+    { ...pins.pins[0], number: 13, photo_url: "https://cdn.homi.loc/last.webp" },
+  ] }));
+  const { tapPin, tapSearch, search, sheet, tab, card, container } = await renderLive();
+  const marked = (layer: string) => container.querySelector(`${layer} [data-demo-marker]`);
+  expect(marked(".phone-map-note")).toBeTruthy();
+  tapPin("$700");
+  expect(marked(".phone-map-card")).toBeTruthy();
+  fireEvent.click(within(card()).getByRole("button", { name: "Save" }));
+  const link = within(card()).getByRole("link");
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link);
+  tapSearch("List");
+  expect(marked(".phone-feed")).toBeTruthy();
+  tapSearch("Filters");
+  expect(marked(".phone-sheet-foot")).toBeNull();
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  tapSearch("Buy");
+  expect(marked(".phone-feed")).toBeNull();
+  tab("Saved");
+  expect(marked(".phone-tab-screen")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Viewed" }));
+  expect(marked(".phone-tab-screen")).toBeTruthy();
+  tab("Radar");
+  expect(search.hasAttribute("inert")).toBe(true);
+  expect([...container.querySelectorAll<HTMLImageElement>(".phone-collage img")].map((img) => img.src))
+    .toEqual([photo, "https://cdn.homi.loc/last.webp"]);
+  expect(marked(".phone-collage")).toBeTruthy();
+  expect(marked(".phone-radar .phone-hint")).toBeNull();
+});
+
+it("marks only visible stub forecasts and keeps the legacy weekly text with no example collage", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...pins, pins: [pins.pins[1]] }));
+  const data = { ...snapshot.data, sheet: { ...live.sheet, demo: { count: 2, per_day: 0.5 } } };
+  const { container, tab, tapSearch, sheet } = await renderLive({ source: "stub", data });
+  tapSearch("Filters");
+  const marker = () => sheet.querySelector(".phone-sheet-foot [data-demo-marker]");
+  expect(marker()).toBeTruthy();
+  fireEvent.click(within(sheet).getByRole("button", { name: "2" }));
+  expect(marker()).toBeNull();
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  tab("Radar");
+  expect(container.querySelector(".phone-collage")).toBeNull();
+  const forecast = container.querySelector(".phone-radar .phone-hint")!;
+  expect(forecast.firstChild?.textContent).toBe("📡 Radar: 4 a week");
+  expect(forecast.querySelector("[data-demo-marker]")).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch"));
+  expect(forecast.querySelector("[data-demo-marker]")).toBeNull();
+});
 
 it("shows the card of a tapped price and opens the listing in the Mini App", async () => {
   const { card, tab, tabScreen, tapPin } = await renderLive();
@@ -157,6 +378,112 @@ it("closes the card with a click between the prices, but not with a drag", async
   pointer("pointerUp", 3);
   fireEvent.click(plane);
   expect(card().hasAttribute("data-open")).toBe(false);
+});
+
+it("checks release distance, ignores foreign pointers and finishes outside before capture", async () => {
+  const { container, card } = await renderLive();
+  const plane = container.querySelector<HTMLElement>(".phone-map-plane")!;
+  const down = { pointerId: 1, button: 0, isPrimary: true, clientX: 10, clientY: 10 };
+  fireEvent.pointerDown(plane, down);
+  fireEvent.pointerUp(document.body, { ...down, pointerId: 2 });
+  fireEvent.pointerCancel(plane, { ...down, pointerId: 2 });
+  fireEvent.pointerUp(plane, { ...down, clientX: 13, clientY: 14 });
+  fireEvent.click(plane, { detail: 1 });
+  expect(card().hasAttribute("data-open")).toBe(true);
+
+  fireEvent.pointerDown(plane, down);
+  fireEvent.pointerUp(document.body, down);
+  fireEvent.pointerMove(plane, { ...down, clientX: 40 });
+  fireEvent.click(plane, { detail: 1 });
+  expect(card().hasAttribute("data-open")).toBe(false);
+});
+
+function timedMap() {
+  vi.useFakeTimers();
+  document.documentElement.dataset.display = "v2";
+  vi.stubGlobal("IntersectionObserver", class {
+    observe() {}
+    disconnect() {}
+  });
+  const { container } = renderStory();
+  const screen = container.querySelector<HTMLElement>(".phone-screen")!;
+  const plane = container.querySelector<HTMLElement>(".phone-map-plane")!;
+  Object.defineProperty(screen, "offsetWidth", { value: 390 });
+  vi.spyOn(screen, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 390, 844));
+  vi.spyOn(plane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1800, 1125));
+  Object.defineProperties(plane, {
+    offsetParent: { value: plane.parentElement },
+    offsetLeft: { value: -588 },
+    offsetTop: { value: -369 },
+  });
+  const example = plane.querySelector<HTMLElement>("[data-tap=example]")!;
+  vi.spyOn(example, "getBoundingClientRect").mockReturnValue(new DOMRect(160, 300, 70, 30));
+  const replay = () => fireEvent.click(step("Map"));
+  replay();
+  return {
+    plane, replay, screen,
+    tap: () => screen.querySelector<HTMLElement>(".phone-tap"),
+    advance: (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms)),
+  };
+}
+
+it("restarts cursor timers on a same-beat replay and fades the dot before removal", async () => {
+  const { tap, replay, screen, advance } = timedMap();
+  await advance(1000);
+  replay();
+  await advance(400);
+  expect(tap()).toBeNull();
+  await advance(950);
+  expect(tap()?.style.translate).toBe("195px 315px");
+  await advance(620);
+  expect(tap()?.hasAttribute("data-down")).toBe(true);
+  await advance(130);
+  await advance(130);
+  expect(tap()?.hasAttribute("data-fading")).toBe(true);
+  expect(screen.hasAttribute("inert")).toBe(true);
+  await advance(250);
+  expect(tap()).toBeNull();
+  await advance(1620);
+  expect(screen.hasAttribute("inert")).toBe(false);
+});
+
+it.each([
+  ["-32.5px 9px", -32.5, 9],
+  ["none", 0, 0],
+] as const)("freezes a demo pan at %s, drags from there and resets on replay", async (painted, x, y) => {
+  const { plane, replay, screen, advance, tap } = timedMap();
+  await advance(4100);
+  expect(screen.hasAttribute("inert")).toBe(false);
+  const price = plane.querySelector<HTMLElement>('[data-number="2"]')!;
+  vi.spyOn(price, "getBoundingClientRect").mockReturnValue(new DOMRect(120, 400, 60, 30));
+  await advance(3050);
+  expect(plane.style.transition).toContain("900ms");
+  expect(plane.style.translate).toBe("-80px 22px");
+  const computed = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((node) =>
+    node === plane ? { translate: painted } as CSSStyleDeclaration : computed(node));
+  const position = () => {
+    const [left, top = 0] = plane.style.translate.split(/\s+/).map(parseFloat);
+    return [left, top];
+  };
+  const down = { pointerId: 1, button: 0, isPrimary: true, clientX: 10, clientY: 10 };
+  fireEvent.pointerDown(plane, down);
+  expect(tap()).toBeNull();
+  expect(plane.style.transition).toBe("none");
+  expect(position()).toEqual([x, y]);
+  fireEvent.pointerMove(plane, { ...down, clientX: 17 });
+  expect(position()).toEqual([x + 7, y]);
+  replay();
+  expect(screen.hasAttribute("inert")).toBe(true);
+  expect(plane.style.translate).toBe("");
+  expect(plane.style.transition).toBe("");
+  fireEvent.pointerMove(plane, { ...down, clientX: 800 });
+  expect(plane.style.translate).toBe("");
+  await advance(4100);
+  fireEvent.pointerDown(plane, down);
+  fireEvent.pointerMove(plane, { ...down, clientX: 20, clientY: 15 });
+  expect(plane.style.translate).toBe("10px 5px");
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("filters the map and the list, and changes the deal", async () => {

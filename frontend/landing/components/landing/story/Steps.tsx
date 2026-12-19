@@ -10,7 +10,8 @@ export function Steps({ title, tryIt, steps }: {
   tryIt: { title: string; text: string; short: string };
   steps: readonly { id: ShownStep; name: string; text: string }[];
 }) {
-  const { scene, live, plays, showStep } = useStory();
+  const { scene, live, plays, showStep, phone: { view } } = useStory();
+  const showHint = live && view.tab === "search" && view.map && !view.sheet;
   const current = scene?.step === "filters" || scene?.step === "map" ? scene.step : "feed";
 
   return (
@@ -24,7 +25,7 @@ export function Steps({ title, tryIt, steps }: {
               className="step"
               data-step-id={id}
               aria-current={id === current ? "step" : undefined}
-              onClick={() => showStep(id)}
+              onClick={(event) => showStep(id, event.currentTarget)}
             >
               {scene?.step === id && <span key={plays} className="step-bar" />}
               <span className="step-name">{name}</span>
@@ -33,7 +34,7 @@ export function Steps({ title, tryIt, steps }: {
           </li>
         ))}
       </ol>
-      <p className="steps-try" data-shown={(live && scene?.step === "map") || undefined}>
+      <p className="steps-try" data-shown={showHint || undefined}>
         <span className="steps-try-long"><b>{tryIt.title}</b> {tryIt.text}</span>
         <span className="steps-try-short">{tryIt.short}</span>
       </p>
