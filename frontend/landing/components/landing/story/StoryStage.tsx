@@ -7,6 +7,7 @@ import { isLive, pushesAt, type Scene, sceneOfStep, type ShownStep } from "../..
 import { followThemeColor } from "../../../lib/motion/themeColor";
 import { followScroll, lockScrollOffset, stepScrollOffset, storyGeometry } from "../../../lib/motion/v1Scroll";
 import { playShow } from "../../../lib/motion/v2Show";
+import { useStoryPhone } from "../phone/phoneContext";
 
 /** What moves the scene: the scroll (v1), the clock (v2), or only the visitor (static and simple v2). */
 type Mode = "scroll" | "clock" | "still";
@@ -26,21 +27,18 @@ type Story = {
   pushes: number;
   /** Counts the steps the visitor has chosen, so that a step chosen again starts its bar again. */
   plays: number;
-  showStep: (step: ShownStep) => void;
+  phone: ReturnType<typeof useStoryPhone>;
+  showStep: (step: ShownStep, button: HTMLButtonElement) => void;
   scrollToLock: () => void;
 };
 
-const StoryContext = createContext<Story>({
-  scene: null,
-  mode: null,
-  live: false,
-  pushes: 0,
-  plays: 0,
-  showStep: () => {},
-  scrollToLock: () => {},
-});
+const StoryContext = createContext<Story | null>(null);
 
-export const useStory = () => use(StoryContext);
+export function useStory() {
+  const story = use(StoryContext);
+  if (!story) throw new Error("The story's parts are drawn inside StoryStage");
+  return story;
+}
 
 /** v1 keeps its faded layers for screen readers and the Tab key; this tells whether one can be seen. */
 function isFaded(element: Element, root: Element): boolean {
@@ -123,13 +121,17 @@ export function StoryStage({ darkColor, pushTotal, children }: {
     };
   }, [darkColor, pushTotal, display]);
 
+  const live = scene !== null && scene.step !== "posts" && (mode === "still" || isLive(scene));
+  const phone = useStoryPhone(scene, live, plays);
   const story: Story = {
     scene,
     mode,
-    live: scene !== null && scene.step !== "posts" && (mode === "still" || isLive(scene)),
+    live,
+    phone,
     pushes,
     plays,
-    showStep: (step) => {
+    showStep: (step, button) => {
+      phone.rememberOpener(step === "filters" && readMode() === "still" ? button : null);
       setPlays((count) => count + 1);
       playFrom.current?.(step);
     },

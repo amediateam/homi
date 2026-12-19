@@ -85,9 +85,11 @@ it("keeps the live map before the lock phase", () => {
 });
 
 it.each([
-  ["comes on past 0.9256", 0.9255, null, PIN_CHOSEN],
+  ["is still scripted at 0.9256", 0.9256, null, PIN_CHOSEN],
+  ["comes on past 0.9256", 0.925601, null, LIVE],
   ["is on at 0.926", 0.926, null, LIVE],
   ["stays on down to 0.9008", 0.901, live, LIVE],
+  ["goes off at 0.9008", 0.9008, live, PIN_CHOSEN],
   ["goes off at 0.9", 0.9, live, PIN_CHOSEN],
 ])("the live map %s", (_name, at, was, beat) => {
   expect(v1StateAt(length * at, geometry, was)).toMatchObject({ step: "map", beat });

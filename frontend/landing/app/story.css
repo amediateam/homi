@@ -330,7 +330,7 @@ html[data-display="v2"]:not([data-simple]) .step[aria-current] {
 }
 
 .steps-list li:nth-child(2) { --step-time: 8.5s; }
-.steps-list li:nth-child(3) { --step-time: 2.1s; }
+.steps-list li:nth-child(3) { --step-time: 4.1s; } /* Map 0 through the handover at map 2. */
 
 @keyframes step-fill {
   from {
@@ -530,7 +530,13 @@ html[data-display="v1"] {
     }
 
     .steps-try {
-      display: none;
+      position: absolute;
+      inset: 1.2rem 1rem auto;
+      text-wrap: balance;
+    }
+
+    .steps:has(.steps-try[data-shown]) .steps-title {
+      opacity: 0;
     }
 
     .steps-title {

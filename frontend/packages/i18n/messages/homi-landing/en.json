@@ -18,6 +18,7 @@
   "phone": {
     "aria": "HOMI Mini App in Telegram: apartment feed, filters and a map with prices",
     "flat": "{n}-room apartment",
+    "displayOnly": "Preview only in this demo",
     "perMonth": "/mo",
     "marketSame": "≈ market",
     "marketDelta": "{delta} vs market"

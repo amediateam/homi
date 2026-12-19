@@ -1,6 +1,6 @@
 import type { Locale } from "@homi/config";
 import type { SourceDriver } from "@homi/types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { LandingDeal } from "../../../lib/landing-data";
 import type { Flat, PhonePins } from "../../../lib/landing/pins";
@@ -28,20 +28,34 @@ export function useAfterLoad(): boolean {
 export type DealPins = { source?: SourceDriver; flats: readonly Flat[] };
 const NONE: DealPins = { flats: [] };
 
-/** The pins of one deal, asked for once it is `wanted`. Without an answer the phone keeps its examples. */
-export function usePins(locale: Locale, deal: LandingDeal, wanted: boolean): DealPins {
-  const [pins, setPins] = useState(NONE);
-  // Keep the preload alive when the visitor switches to the list, and reuse it on the next deal change.
-  const [requested, setRequested] = useState(wanted);
-  if (wanted && !requested) setRequested(true);
+/** Remember the first demand even if the visitor leaves the map during the post-load delay. */
+export function usePins(locale: Locale, deal: LandingDeal, wanted: boolean, ready = true): DealPins {
+  const url = `/api/pins/?deal=${deal}&locale=${locale}`;
+  const [results, setResults] = useState<Record<string, DealPins>>({});
+  // A null entry is waiting for the delay. A started request belongs to the phone until unmount.
+  const requested = useRef(new Map<string, AbortController | null>());
   useEffect(() => {
-    if (!requested) return;
+    const requests = requested.current;
+    return () => {
+      for (const request of requests.values()) request?.abort();
+      requests.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const requests = requested.current;
+    if (wanted && !requests.has(url)) requests.set(url, null);
+    if (!ready || requests.get(url) !== null) return;
     const abort = new AbortController();
-    fetch(`/api/pins/?deal=${deal}&locale=${locale}`, { signal: abort.signal })
+    requests.set(url, abort);
+    fetch(url, { signal: abort.signal })
       .then((answer) => answer.ok ? answer.json() as Promise<PhonePins> : null)
-      .then((answer) => answer && setPins({ source: answer.source, flats: answer.pins.map((pin) => ({ ...pin, deal })) }))
+      .then((answer) => {
+        if (!answer || abort.signal.aborted) return;
+        const { source, pins } = answer;
+        const flats = pins.map((pin) => ({ ...pin, deal, source }));
+        setResults((previous) => ({ ...previous, [url]: { source, flats } }));
+      })
       .catch(() => {});
-    return () => abort.abort();
-  }, [locale, deal, requested]);
-  return pins;
+  }, [url, deal, wanted, ready]);
+  return results[url] ?? NONE;
 }

@@ -4,7 +4,7 @@ import { getLandingMessages, getMessages } from "@homi/i18n";
 /** The words of the phone replica (D28): the Mini App's own where it has them. Only these reach the browser. */
 export function phoneMessages(locale: Locale) {
   const app = getMessages(locale);
-  const { phone, dist, demo, rooms } = getLandingMessages(locale);
+  const { phone, dist, demo, rooms, city } = getLandingMessages(locale);
   return {
     demo,
     phone: {
@@ -19,6 +19,22 @@ export function phoneMessages(locale: Locale) {
       tabSettings: app.tab.settings,
       list: app.app.view.list,
       map: app.app.view.map,
+      locate: app.map.locate,
+      displayOnly: phone.displayOnly,
+      city: app.sheet.city,
+      tashkent: city.tashkent,
+      term: app.sheet.rentTerm,
+      longTerm: app.rent.long,
+      housing: app.sheet.housing,
+      apartment: app.type.apartment,
+      center: app.sheet.zone.center,
+      nearCenter: app.sheet.zone.near_center,
+      metro: app.sheet.nearMetro,
+      tenants: app.sheet.tenant,
+      family: app.tenant.family,
+      men: app.tenant.men,
+      women: app.tenant.women,
+      belowMedian: app.sheet.belowMedian,
       rent: app.deal.rent_long,
       sale: app.deal.sale,
       filters: app.sheet.title,

@@ -18,6 +18,7 @@
   "phone": {
     "aria": "Telegramdagi HOMI Mini App: kvartiralar lentasi, filtrlar va narxli xarita",
     "flat": "{n} xonali kvartira",
+    "displayOnly": "Demo rejimida faqat koʻrish mumkin",
     "perMonth": "/oy",
     "marketSame": "≈ bozor",
     "marketDelta": "bozorga nisbatan {delta}"

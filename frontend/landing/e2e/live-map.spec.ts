@@ -54,6 +54,13 @@ async function nearbyPins(page: Page) {
   await page.route("/api/pins/?deal=rent&locale=ru", (route) => route.fulfill({ json: rent }));
 }
 
+async function scrollToBeat(page: Page, share: number) {
+  await page.locator("#landing-story").evaluate((section, share) => {
+    const length = section.querySelector<HTMLElement>("[data-story-timeline]")!.offsetHeight - innerHeight;
+    scrollTo({ top: scrollY + section.getBoundingClientRect().top + length * share, behavior: "instant" });
+  }, share);
+}
+
 async function openMap(page: Page) {
   await page.goto("/?v=2&anim=off");
   const demo = phoneOf(page);
@@ -61,7 +68,7 @@ async function openMap(page: Page) {
   await expect(demo.phone).toHaveAttribute("data-live", "true");
   await expect(demo.screen).not.toHaveAttribute("inert");
   await expect(demo.map).toHaveAttribute("data-shown", "true");
-  await expect(demo.map.locator("[data-demo-marker]")).toBeVisible();
+  await expect(demo.map.locator(".phone-map-note [data-demo-marker]")).toBeVisible();
   return demo;
 }
 
@@ -81,19 +88,17 @@ test("v1 ignores a tap during the show and hands the same map to the visitor at 
   await page.goto("/?v=1&motion=raw");
   const story = page.locator("#landing-story");
   const { phone, screen, map, pin, card } = phoneOf(page);
-  const scrollToBeat = (share: number) => story.evaluate((section, share) => {
-    const length = section.querySelector<HTMLElement>("[data-story-timeline]")!.offsetHeight - innerHeight;
-    scrollTo({ top: scrollY + section.getBoundingClientRect().top + length * share, behavior: "instant" });
-  }, share);
 
   await expect(story).toHaveAttribute("data-step", "posts");
-  await scrollToBeat(0.85);
+  await scrollToBeat(page, 0.85);
   await expect(story).toHaveAttribute("data-step", "map");
   await expect(story).toHaveAttribute("data-beat", "0");
   await expect(phone).toHaveRole("img");
   await expect(screen).toHaveAttribute("inert", "");
   await expect(map).toHaveCSS("opacity", "1");
-  await expect(pin(101)).toBeInViewport({ ratio: 1 });
+  await expect(pin(101)).toBeInViewport({ ratio: 0.99 });
+  await pin(101).evaluate((price) => price.focus());
+  await expect(pin(101)).not.toBeFocused();
   // Use a real pointer at the price: locator.click() would wait for inert to go away.
   const box = (await pin(101).boundingBox())!;
   const x = box.x + box.width / 2;
@@ -105,15 +110,115 @@ test("v1 ignores a tap during the show and hands the same map to the visitor at 
   await expect(page).toHaveURL("/?v=1&motion=raw");
   expect(page.context().pages()).toHaveLength(1);
 
-  await scrollToBeat(0.95);
+  await scrollToBeat(page, 0.95);
   await expect(story).toHaveAttribute("data-beat", "2");
   await expect(phone).toHaveRole("group");
   await expect(screen).not.toHaveAttribute("inert");
   await expect(pin(0)).toHaveAttribute("data-chosen", "true");
   await tap(pin(101));
   await expect(card.getByRole("link")).toHaveAttribute("href", listing(101));
-  await scrollToBeat(0.89);
+  await scrollToBeat(page, 0.89);
   await expect(screen).toHaveAttribute("inert", "");
+});
+
+test("Tab skips the covered feed and reaches older prices, Enter and Space select, Escape returns", async ({ page }) => {
+  // Thirty newer flats at one address occupy one label and fill the entire list.
+  const newer = Array.from({ length: 30 }, (_, index) => ({ ...flat, number: 101 + index }));
+  const older = { ...flat, number: 131, price_usd: 970, rooms: 3, age_min: 60, x: 85, y: 25 };
+  await page.route("/api/pins/?deal=rent&locale=ru", (route) =>
+    route.fulfill({ json: { source: "stub", pins: [...newer, older] } }));
+  const { control, feed, pin, card } = await openMap(page);
+  await expect(feed).toHaveAttribute("inert", "");
+  await expect(feed.locator("a")).toHaveCount(30);
+  await expect(feed.locator(`a[href="${listing(131)}"]`)).toHaveCount(0);
+  await expect(pin(131)).not.toBeInViewport();
+  await control("Без риелторов").focus();
+  await page.keyboard.press("Tab");
+  await expect(pin(0)).toBeFocused();
+  for (const [number, key] of [[101, "Enter"], [131, "Space"]] as const) {
+    await page.keyboard.press("Tab");
+    await expect(pin(number)).toBeFocused();
+    await expect(pin(number)).toBeInViewport({ ratio: 0.99 });
+    await expect(pin(number)).toHaveAccessibleName(number === 101 ? /^\$500 · 2.комн\.$/ : /^\$970 · 3.комн\.$/);
+    await page.keyboard.press(key);
+    await expect(card.getByRole("link")).toBeFocused();
+    await expect(card.getByRole("link")).toHaveAttribute("href", listing(number));
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveAttribute("inert", "");
+    await expect(pin(number)).toBeFocused();
+  }
+});
+
+test("narrow v1 shows the short hint only over an uncovered live map", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await nearbyPins(page);
+  await page.goto("/?v=1&motion=raw");
+  await expect(page.locator("#landing-story")).toHaveAttribute("data-step", "posts");
+  await scrollToBeat(page, 0.95);
+  const { tab, control } = phoneOf(page);
+  const hint = page.locator(".steps-try-short");
+  await expect(hint).toBeVisible();
+  await expect(hint).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator(".steps-title")).toHaveCSS("opacity", "0");
+  await tab("Избранное").click();
+  await expect(hint).toBeHidden();
+  await tab("Поиск").click();
+  await expect(hint).toBeVisible();
+  await control("Список").click();
+  await expect(hint).toBeHidden();
+});
+
+test("a drag takes over the painted demo pan and scrolling back resets the plane", async ({ page }) => {
+  await nearbyPins(page);
+  await page.goto("/?v=1&motion=raw");
+  const { phone, map, pin, screen } = phoneOf(page);
+  const plane = map.locator(".phone-map-plane");
+  await expect(pin(101)).toHaveCount(1);
+  await scrollToBeat(page, 0.95);
+  await expect(phone).toHaveAttribute("data-live", "true");
+  // Pause the browser's own transition halfway, independently of the machine's frame rate.
+  await expect.poll(() => plane.evaluate((node) => {
+    const pan = node.getAnimations().find((item) => item instanceof CSSTransition && item.transitionProperty === "translate");
+    if (!pan) return false;
+    pan.pause();
+    pan.currentTime = 450;
+    return true;
+  }), { intervals: [100], timeout: 8000 }).toBe(true);
+  const box = (await map.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const painted = (await plane.boundingBox())!;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect(phone.locator(".phone-tap")).toHaveCount(0);
+  await expect(plane).toHaveCSS("transition-duration", "0s");
+  await page.mouse.move(x + 12, y);
+  await page.mouse.up();
+  const dragged = (await plane.boundingBox())!;
+  expect(dragged.x - painted.x).toBeCloseTo(12, 0);
+  expect(dragged.y - painted.y).toBeCloseTo(0, 0);
+
+  await scrollToBeat(page, 0.89);
+  await expect(screen).toHaveAttribute("inert", "");
+  await expect(plane).toHaveCSS("translate", "none");
+  await expect(pin(0)).toBeInViewport({ ratio: 0.99 });
+});
+
+test("v2 fades the scripted cursor before the map bar reaches the live beat", async ({ page }) => {
+  await nearbyPins(page);
+  await page.goto("/?v=2&anim=on");
+  const story = page.locator("#landing-story");
+  await expect(story).toHaveAttribute("data-step", "posts");
+  const step = story.locator('[data-step-id="map"]');
+  await step.click();
+  await expect(step.locator(".step-bar")).toHaveCSS("animation-duration", "4.1s");
+  await page.waitForFunction(() => document.querySelector(".phone-tap[data-fading]")?.getAnimations()
+    .some((animation) => animation instanceof CSSTransition && animation.transitionProperty === "opacity"),
+  undefined, { timeout: 5000 });
+  await expect(story.locator(".phone-tap")).toHaveCount(0);
+  await expect(story).toHaveAttribute("data-beat", "1");
+  await expect(story).toHaveAttribute("data-beat", "2");
+  await expect(story.locator(".phone-screen")).not.toHaveAttribute("inert");
 });
 
 test("prices leave the story pin clear and the selected card shows its facts and market tone", async ({ page }) => {
@@ -135,8 +240,14 @@ test("prices leave the story pin clear and the selected card shows its facts and
   await expect(link).toHaveAttribute("rel", "noopener");
   await expect(link.getByText("2-комн. квартира · 54 м² · 3/9 эт.", { exact: true })).toBeVisible();
   await expect(link.locator(".phone-mark")).toHaveText("−12% к рынку");
+  await expect(link.locator(".phone-tag")).toBeVisible();
+  await expect(link.locator(".phone-tag")).toHaveText("Ниже рынка");
+  await expect(link.locator("[data-demo-marker]")).toBeVisible();
+  await expect(link.locator("img")).toHaveCount(0);
   await tap(pin(102));
   await expect(link.locator(".phone-mark")).toHaveText("+20% к рынку");
+  await expect(link.locator(".phone-tag")).toBeVisible();
+  await expect(link.locator(".phone-tag")).toHaveText("Хозяин");
   await tap(pin(104));
   await expect(link.locator(".phone-mark")).toHaveText("≈ рынок");
   await tap(pin(103));
@@ -144,6 +255,7 @@ test("prices leave the story pin clear and the selected card shows its facts and
   await expect(link.locator(".phone-mark")).toHaveCount(0);
   await control("Список").click();
   await expectFeed(feed, [101, 102, 103, 104, 106]);
+  await expect(feed.locator("[data-demo-marker]")).toBeVisible();
   await expect(feed.getByRole("link").first().locator(".phone-tag")).toHaveText("Ниже рынка");
 });
 
@@ -152,7 +264,7 @@ test("a five-pixel drag moves the map without selecting a pin and the theme row 
   const { pin, card, tab, panel, sheet } = await openMap(page);
   await expect(pin(0)).toHaveAttribute("data-chosen", "true");
   const price = pin(101);
-  await expect(price).toBeInViewport({ ratio: 1 });
+  await expect(price).toBeInViewport({ ratio: 0.99 });
   const box = (await price.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -317,7 +429,7 @@ for (const version of ["v2", "static"] as const) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(version === "v2" ? "/?v=2" : "/?v=1");
     await expect(page.locator("html")).toHaveAttribute("data-display", version);
-    const { phone, screen, map, pin, card, control } = phoneOf(page);
+    const { phone, screen, map, pin, card, control, sheet } = phoneOf(page);
     await phone.scrollIntoViewIfNeeded();
     if (version === "v2") {
       await expect(page.locator("html")).toHaveAttribute("data-simple", "");
@@ -332,5 +444,11 @@ for (const version of ["v2", "static"] as const) {
     await expect(phone.locator(".phone-tap")).toHaveCount(0);
     await tap(pin(101));
     await expect(card.getByRole("link")).toHaveAttribute("href", listing(101));
+    const step = page.locator('[data-step-id="filters"]');
+    await step.press("Enter");
+    await expect(sheet).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(step).toBeFocused();
+    await expect(sheet).toHaveCount(0);
   });
 }

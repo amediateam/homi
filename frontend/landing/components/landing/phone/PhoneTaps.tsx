@@ -4,7 +4,7 @@ import type { Flat } from "../../../lib/landing/pins";
 import { nextTimed, type Scene } from "../../../lib/motion/scene";
 import type { MapPan } from "./useMapPan";
 
-type Tap = { x: number; y: number; down: boolean };
+type Tap = { x: number; y: number; down: boolean; fading?: boolean };
 
 /** The middle of an element in points of the phone's screen; `null` when it is not drawn. */
 function middleOf(screen: HTMLElement, selector: string): { x: number; y: number } | null {
@@ -22,6 +22,7 @@ function TapDot({ tap }: { tap: Tap | null }) {
       className="phone-tap"
       aria-hidden="true"
       data-down={tap.down || undefined}
+      data-fading={tap.fading || undefined}
       style={{ translate: `${tap.x}px ${tap.y}px` }}
     />
   );
@@ -39,6 +40,7 @@ const pressed: Record<string, string> = {
 };
 const GLIDE_MS = 750;
 const PRESS_MS = 130;
+const FADE_MS = 250;
 
 /** The cursor of the timed show (LND-009): it glides to the next button and presses it just before the change. */
 export function ScriptCursor({ screen, scene }: { screen: RefObject<HTMLElement | null>; scene: Scene }) {
@@ -46,7 +48,9 @@ export function ScriptCursor({ screen, scene }: { screen: RefObject<HTMLElement 
   useEffect(() => {
     const next = nextTimed(scene);
     const target = next && pressed[`${next.step} ${next.beat}`];
-    const timers = [window.setTimeout(() => setTap((shown) => shown && target ? { ...shown, down: false } : null), PRESS_MS)];
+    const timers = [window.setTimeout(() => {
+      setTap((shown) => shown && { ...shown, down: false, fading: !target });
+    }, PRESS_MS)];
     if (next && target) {
       timers.push(
         window.setTimeout(() => {
@@ -55,7 +59,7 @@ export function ScriptCursor({ screen, scene }: { screen: RefObject<HTMLElement 
         }, Math.max(PRESS_MS, next.delay - GLIDE_MS)),
         window.setTimeout(() => setTap((shown) => shown && { ...shown, down: true }), next.delay - PRESS_MS),
       );
-    }
+    } else timers.push(window.setTimeout(() => setTap(null), PRESS_MS + FADE_MS));
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [screen, scene]);
   return <TapDot tap={tap} />;
@@ -110,7 +114,10 @@ export function DemoFinger({ screen, plane, pan, pins, choose }: {
     }
 
     for (let index = 0; index < CYCLES; index += 1) later(cycle, 700 + index * CYCLE_MS);
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      pan.freeze();
+    };
   }, [screen, plane, pan, pins, choose]);
   return <TapDot tap={tap} />;
 }

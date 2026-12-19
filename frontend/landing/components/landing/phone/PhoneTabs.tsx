@@ -1,15 +1,16 @@
-import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { exampleCards } from "../../../lib/landing/examples";
 import { sheetFooter } from "../../../lib/landing/market";
-import { exampleFilters, matches, roomsLabel } from "../../../lib/landing/phoneFilters";
-import type { Flat } from "../../../lib/landing/pins";
+import { exampleFilters, pickFlats, roomsLabel } from "../../../lib/landing/phoneFilters";
 import { BotLink } from "../../BotLink";
-import { PhoneCard, PhoneEmpty, photoOf } from "./PhoneCard";
+import { DemoMarker } from "../../DemoMarker";
+import { PhoneCard, PhoneEmpty, PhonePhoto } from "./PhoneCard";
 import { usePhone } from "./phoneContext";
 import type { PhoneLive } from "./PhoneDemo";
+import type { DealPins } from "./usePins";
+
+type TabData = { rent: DealPins; data: PhoneLive };
 
 /** «Избранное» and «Смотрели»: what the visitor did on this page, kept nowhere else. */
 function Saved() {
@@ -22,30 +23,33 @@ function Saved() {
         <button type="button" aria-pressed={!seen} onClick={() => setSeen(false)}>{words("tabFavorites")}</button>
         <button type="button" aria-pressed={seen} onClick={() => setSeen(true)}>{words("seen")}</button>
       </div>
-      {flats.map((flat) => <PhoneCard key={`${flat.deal}-${flat.number}`} flat={flat} />)}
+      {flats.map((flat) => <PhoneCard key={`${flat.deal}-${flat.number}`} flat={flat} markSource />)}
       {flats.length === 0 && <PhoneEmpty hint={seen ? undefined : words("emptyHint")} />}
     </>
   );
 }
 
 /** The radar of the example (BR-LND-016): its tile opens the feed with the same filters, «+» leads to the bot. */
-function Radar({ flats, counts }: { flats: readonly Flat[]; counts: PhoneLive["sheet"] }) {
+function Radar({ rent, data }: TabData) {
   const { locale, words, view, botUsername, dispatch } = usePhone();
   const district = useTranslations("district");
   const { rooms, districts } = exampleFilters;
-  const found = flats.filter((flat) => matches(flat, exampleFilters));
-  const photos = (found.length > 0 ? found : exampleCards).slice(0, 4);
+  const photos = pickFlats(rent.flats, exampleFilters)
+    .flatMap(({ number, photo_url }) => photo_url ? [{ number, src: photo_url }] : []).slice(0, 4);
   return (
     <>
       <div className="phone-radar">
         <button type="button" className="phone-radar-open" onClick={() => dispatch({ type: "radarFeed" })}>
-          <span className="phone-collage">
-            {photos.map((flat) => <Image key={flat.number} src={photoOf(flat)} width={600} height={400} alt="" unoptimized />)}
-          </span>
+          {photos.length > 0 && <span className="phone-collage">
+            {photos.map(({ number, src }) => <PhonePhoto key={number} src={src} collage />)}
+            <DemoMarker source={rent.source} />
+          </span>}
           <b>{[words("roomsShort", { n: roomsLabel(rooms!) }), ...districts.map((code) => district(code))].join(" · ")}</b>
           <span>{words("noAgents")}</span>
           <span className="phone-hint">
-            {view.radarOn ? counts && sheetFooter(counts.demo, locale, words).radar : words("radarPaused")}
+            {view.radarOn ? data.sheet && <>
+              {sheetFooter(data.sheet.demo, locale, words).radar} <DemoMarker source={data.source} />
+            </> : words("radarPaused")}
           </span>
         </button>
         <button
@@ -77,7 +81,7 @@ function Settings() {
 }
 
 /** The screens of the other tabs, over the search. */
-export function PhoneTabScreen({ flats, counts }: { flats: readonly Flat[]; counts: PhoneLive["sheet"] }) {
+export function PhoneTabScreen({ rent, data }: TabData) {
   const { words, view: { tab } } = usePhone();
   if (tab === "search") return null;
   return (
@@ -86,7 +90,7 @@ export function PhoneTabScreen({ flats, counts }: { flats: readonly Flat[]; coun
         {words(tab === "favorites" ? "tabFavorites" : tab === "radar" ? "tabRadar" : "tabSettings")}
       </b>
       {tab === "favorites" && <Saved />}
-      {tab === "radar" && <Radar flats={flats} counts={counts} />}
+      {tab === "radar" && <Radar rent={rent} data={data} />}
       {tab === "settings" && <Settings />}
     </div>
   );
