@@ -16,10 +16,13 @@ function subscribe(change: () => void) {
   return () => media?.removeEventListener("change", change);
 }
 
-function closeSheet(sheet: HTMLDialogElement, back: boolean) {
-  if (!sheet.open) return;
+/** Closes the sheet; on a close of its own (not Back) it also leaves the sheet's history entry. True when it did. */
+function closeSheet(sheet: HTMLDialogElement, back: boolean): boolean {
+  if (!sheet.open) return false;
   sheet.close();
-  if (!back && history.state?.showcaseSheet) history.back();
+  if (back || !history.state?.showcaseSheet) return false;
+  history.back();
+  return true;
 }
 
 export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
@@ -39,6 +42,7 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
   const pill = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const focusInline = useRef(false);
+  const refocusAfterPop = useRef(false);
   // The server always supplies a working, inline GET form, including on a phone without JavaScript.
   const mode = useSyncExternalStore(subscribe,
     () => window.matchMedia?.(phoneQuery).matches ? "phone" : "desktop", () => "server");
@@ -58,7 +62,8 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
 
   function close(back = false) {
     if (!dialog.current?.open) return;
-    closeSheet(dialog.current, back);
+    // The router handles the popstate of that history.back() later and, with a fragment in the address, moves the focus.
+    refocusAfterPop.current = closeSheet(dialog.current, back);
     // On Back the router handles the same popstate after us; focus the pill once it is done.
     if (back) requestAnimationFrame(() => {
       if (!dialog.current?.open) pill.current?.focus({ preventScroll: true });
@@ -74,8 +79,13 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
       return;
     }
     const onPopState = () => {
-      if (history.state?.showcaseSheet) open();
-      else close(true);
+      if (history.state?.showcaseSheet) return open();
+      if (dialog.current?.open) return close(true);
+      if (!refocusAfterPop.current) return;
+      refocusAfterPop.current = false;
+      requestAnimationFrame(() => {
+        if (!dialog.current?.open) pill.current?.focus({ preventScroll: true });
+      });
     };
     window.addEventListener("popstate", onPopState);
     return () => {
