@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import * as search from "@homi/search";
 
-import { botStartUrl, listingUrl, qrUrl, readSourceTag, showcaseUrl } from "../lib/links/telegram";
+import {
+  botStartUrl, listingUrl, ownerAppUrl, ownerBotUrl, qrUrl, readSourceTag, showcaseUrl, supportUrl,
+} from "../lib/links/telegram";
 import type { LandingDeal } from "../lib/landing-data";
 
 const bot = "homi_example_bot";
@@ -52,6 +54,12 @@ describe("landing Telegram links", () => {
 
   it("keeps QR links plain", () => {
     expect(qrUrl(bot)).toBe(base);
+  });
+
+  it("opens the owner form with the exact Mini App and bot payloads", () => {
+    expect(ownerAppUrl(bot)).toBe(`${base}?startapp=owner_new`);
+    expect(ownerBotUrl(bot)).toBe(`${base}?start=owner_new`);
+    expect(supportUrl("ExampleSupport")).toBe("https://t.me/ExampleSupport");
   });
 
   it("encodes showcase searches and canonicalizes district aliases", () => {

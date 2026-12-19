@@ -1,9 +1,10 @@
 import createMiddleware from "next-intl/middleware";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { homePaths, routing } from "./i18n/routing";
+import { routing } from "./i18n/routing";
 import { isLandingAsset } from "./lib/brand";
 import { readLandingLanguage, resolveLandingLanguage } from "./lib/landing/langHint";
+import { sitePaths } from "./lib/links/site";
 
 const routeLocale = createMiddleware(routing);
 
@@ -26,12 +27,21 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url, 308);
   }
 
-  const homeLocale = routing.locales.find((locale) => homePaths[locale] === pathname);
-  if (homeLocale) {
+  const privacyAlias = routing.locales.find((locale) =>
+    pathname === sitePaths.privacy[locale].slice(0, -1) || pathname === sitePaths.home[locale] + "privacy.html",
+  );
+  if (privacyAlias) {
+    url.pathname = sitePaths.privacy[privacyAlias];
+    return NextResponse.redirect(url, 308);
+  }
+
+  for (const paths of [sitePaths.home, sitePaths.privacy]) {
+    const prefix = routing.locales.find((locale) => paths[locale] === pathname);
+    if (!prefix) continue;
     const query = readLandingLanguage(url.searchParams.get("lang"));
-    const locale = resolveLandingLanguage(query, homeLocale, null);
-    if (locale !== homeLocale) {
-      url.pathname = homePaths[locale];
+    const locale = resolveLandingLanguage(query, prefix, null);
+    if (locale !== prefix) {
+      url.pathname = paths[locale];
       // A Russian override must still suppress the stored choice when the root loads.
       if (locale !== "ru") url.searchParams.delete("lang");
       return NextResponse.redirect(url);

@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { startTransition } from "react";
 
-import { homePaths } from "@/i18n/routing";
+import { sitePaths } from "@/lib/links/site";
 
 export default function ErrorPage({ retry }: { retry: () => void }) {
   const t = useTranslations("errors");
@@ -13,7 +13,7 @@ export default function ErrorPage({ retry }: { retry: () => void }) {
       <button type="button" className="landing-cta" onClick={() => startTransition(retry)}>
         {t("retry")}
       </button>
-      <a href={homePaths.ru}>{t("home")}</a>
+      <a href={sitePaths.home.ru}>{t("home")}</a>
     </main>
   );
 }

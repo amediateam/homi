@@ -29,9 +29,10 @@ export function shouldShowLanguageHint(
   return english;
 }
 
-export function languageHref(pathname: string, search: string, hash: string): string {
+export function languageHref(pathname: string, search: string, hash: string, omitSource = false): string {
   var params = new URLSearchParams(search);
   params.delete("lang");
+  if (omitSource) params.delete("s");
   var query = params.toString();
   return pathname + (query ? "?" + query : "") + hash;
 }

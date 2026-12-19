@@ -1,9 +1,10 @@
 import { brand, type Locale } from "@homi/config";
 import { getLandingMessages } from "@homi/i18n";
 import type { Metadata } from "next";
+import { createTranslator } from "next-intl";
 
-import { homePaths } from "../../i18n/routing";
 import { getLandingBrand, landingAssets } from "../brand";
+import { sitePaths, type SitePage } from "../links/site";
 
 type LandingBrand = ReturnType<typeof getLandingBrand>;
 
@@ -26,15 +27,20 @@ export function landingMetadata(site: LandingBrand): Metadata {
   };
 }
 
-export function homeMetadata(locale: Locale, site: LandingBrand): Metadata {
-  const { title, desc: description } = getLandingMessages(locale).meta;
-  const canonical = homePaths[locale];
+export function pageMetadata(page: SitePage, locale: Locale, site: LandingBrand): Metadata {
+  const messages = getLandingMessages(locale);
+  const meta = page === "home" ? messages.meta : messages[page].meta;
+  const t = createTranslator({ locale, messages: meta });
+  const title = t("title", { brand: site.name });
+  const description = t("desc", { brand: site.name });
+  const paths = sitePaths[page];
+  const canonical = paths[locale];
   const images = [landingAssets.og[locale]];
 
   return {
     title,
     description,
-    alternates: { canonical, languages: { ...homePaths, "x-default": homePaths.ru } },
+    alternates: { canonical, languages: { ...paths, "x-default": paths.ru } },
     openGraph: {
       type: "website",
       siteName: site.name,

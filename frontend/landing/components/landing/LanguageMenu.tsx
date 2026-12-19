@@ -3,16 +3,17 @@
 import { locales, type Locale } from "@homi/config";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { homePaths } from "../../i18n/routing";
 import { LANDING_LANGUAGE_KEY, languageHref } from "../../lib/landing/langHint";
+import { sitePaths, type SitePage } from "../../lib/links/site";
 
 type LanguageProps = {
+  page: SitePage;
   locale: Locale;
   names: Record<Locale, string>;
   label: string;
 };
 
-function chooseLanguage(locale: Locale) {
+function chooseLanguage(page: SitePage, locale: Locale) {
   try {
     localStorage.setItem(LANDING_LANGUAGE_KEY, locale);
   } catch {
@@ -22,7 +23,7 @@ function chooseLanguage(locale: Locale) {
   if (hint) hint.hidden = true;
 
   const { search, hash } = window.location;
-  const href = languageHref(homePaths[locale], search, hash);
+  const href = languageHref(sitePaths[page][locale], search, hash, page === "owners");
   window.location.assign(href);
 }
 
@@ -30,7 +31,7 @@ function Globe() {
   return <span className="landing-globe" aria-hidden="true" />;
 }
 
-export function LanguageMenu({ locale, names, label }: LanguageProps) {
+export function LanguageMenu({ page, locale, names, label }: LanguageProps) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -118,7 +119,7 @@ export function LanguageMenu({ locale, names, label }: LanguageProps) {
             aria-checked={choice === locale}
             tabIndex={-1}
             lang={choice}
-            onClick={() => chooseLanguage(choice)}
+            onClick={() => chooseLanguage(page, choice)}
           >
             {names[choice]}
           </button>
@@ -128,7 +129,7 @@ export function LanguageMenu({ locale, names, label }: LanguageProps) {
   );
 }
 
-export function FooterLanguages({ locale, names, label }: LanguageProps) {
+export function FooterLanguages({ page, locale, names, label }: LanguageProps) {
   return (
     <div className="landing-footer-languages" role="group" aria-label={label}>
       <Globe />
@@ -138,7 +139,7 @@ export function FooterLanguages({ locale, names, label }: LanguageProps) {
           type="button"
           lang={choice}
           aria-pressed={choice === locale}
-          onClick={() => chooseLanguage(choice)}
+          onClick={() => chooseLanguage(page, choice)}
         >
           {names[choice]}
         </button>

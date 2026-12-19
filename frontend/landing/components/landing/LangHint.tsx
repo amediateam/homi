@@ -1,6 +1,5 @@
 import { getLandingMessages } from "@homi/i18n";
 
-import { homePaths } from "../../i18n/routing";
 import {
   LANDING_LANGUAGE_KEY,
   languageHref,
@@ -8,6 +7,7 @@ import {
   resolveLandingLanguage,
   shouldShowLanguageHint,
 } from "../../lib/landing/langHint";
+import { sitePaths } from "../../lib/links/site";
 
 const hintId = "landing-language-hint";
 
@@ -17,20 +17,21 @@ export const languageBootScript = `{
   var resolveLanguage = (${resolveLandingLanguage.toString()});
   var shouldShowHint = (${shouldShowLanguageHint.toString()});
   var toLanguageHref = (${languageHref.toString()});
-  if (location.pathname === "/") {
+  var paths = location.pathname === ${JSON.stringify(sitePaths.privacy.ru)}
+    ? ${JSON.stringify(sitePaths.privacy)} : ${JSON.stringify(sitePaths.home)};
+  if (location.pathname === paths.ru) {
     var query = readLanguage(new URLSearchParams(location.search).get("lang"));
     var stored = null;
     try { stored = readLanguage(localStorage.getItem(${JSON.stringify(LANDING_LANGUAGE_KEY)})); } catch (error) {}
     var locale = resolveLanguage(query, null, stored);
     if (locale !== "ru") {
-      var paths = ${JSON.stringify(homePaths)};
       var root = document.documentElement;
       var show = function () { root.style.visibility = ""; };
       root.style.visibility = "hidden";
       window.addEventListener("pageshow", function (event) { if (event.persisted) show(); });
       window.setTimeout(show, 3000);
       location.replace(toLanguageHref(paths[locale], location.search, location.hash));
-    } else if (shouldShowHint("/", query, stored, navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language])) {
+    } else if (shouldShowHint(location.pathname, query, stored, navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language])) {
       var hint = document.getElementById(${JSON.stringify(hintId)});
       if (hint) {
         var links = hint.querySelectorAll("a");
@@ -43,18 +44,18 @@ export const languageBootScript = `{
   }
 }`;
 
-export function LangHint() {
+export function LangHint({ privacy = false }: { privacy?: boolean }) {
   return (
     <>
-      <p id={hintId} className="landing-lang-hint" hidden suppressHydrationWarning>
-        <a href={homePaths.uz} lang="uz" hrefLang="uz" suppressHydrationWarning>
+      {!privacy && <p id={hintId} className="landing-lang-hint" hidden suppressHydrationWarning>
+        <a href={sitePaths.home.uz} lang="uz" hrefLang="uz" suppressHydrationWarning>
           {getLandingMessages("uz").lang.hint}
         </a>
         <span aria-hidden="true"> · </span>
-        <a href={homePaths.en} lang="en" hrefLang="en" suppressHydrationWarning>
+        <a href={sitePaths.home.en} lang="en" hrefLang="en" suppressHydrationWarning>
           {getLandingMessages("en").lang.hint}
         </a>
-      </p>
+      </p>}
       <script id="landing-language-boot" dangerouslySetInnerHTML={{ __html: languageBootScript }} />
     </>
   );

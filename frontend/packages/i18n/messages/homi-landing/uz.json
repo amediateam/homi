@@ -40,6 +40,27 @@
       "what": "HOMI nima va qanday ishlaydi"
     }
   },
+  "owners": {
+    "meta": {
+      "title": "Kvartirani ijaraga berish — {brand}",
+      "desc": "Kvartirangizni {brand} xizmatida bepul joylang. Soʻrovlarni Telegramda oling va raqamingizni kimga berishni oʻzingiz tanlang."
+    },
+    "title": "Kvartirani ijaraga berish",
+    "lead": "Eʼlonni bepul joylang. Ijarachilarning soʻrovlari botga keladi. Raqamingizni kimga berishni oʻzingiz hal qilasiz.",
+    "open": "Telegramdagi {brand} mini-ilovasida uy egasi kabinetini oching.",
+    "details": "Uyingizni xaritada belgilang, anketani toʻldiring va kvartiraning suratlarini qoʻshing.",
+    "publish": "Raqamingizni tasdiqlang, bogʻlanish usulini tanlang va eʼlonni chop eting.",
+    "contact": "Raqamingizni kim koʻradi",
+    "via": "{brand} orqali",
+    "viaText": "Raqamingizni faqat siz «Raqamni berish» tugmasi bilan soʻrovini maʼqullagan odam koʻradi.",
+    "show": "Raqamni koʻrsatish",
+    "showText": "Eʼlonda «Raqamni koʻrsatish» tugmasini bosgan har bir kishi telefon raqamingizni koʻradi.",
+    "requests": "Soʻrovlar",
+    "requestsText": "Soʻrovlar bot va ilovaga keladi. Kvartirada kim yashashini va agar koʻrsatilgan boʻlsa, koʻchib kelish sanasini koʻrasiz.",
+    "privacy": "Maʼlumotlaringizni qanday saqlaymiz",
+    "list": "Kvartirani joylash",
+    "bot": "Botda ochish"
+  },
   "demo": {
     "label": "Demo maʼlumotlar",
     "hint": "Boʻlim hozircha sinov maʼlumotlarida ishlaydi"

@@ -1,4 +1,4 @@
-import { defaultLocale, locales, type Locale } from "@homi/config";
+import { defaultLocale, locales } from "@homi/config";
 import { defineRouting } from "next-intl/routing";
 
 export const routing = defineRouting({
@@ -9,5 +9,3 @@ export const routing = defineRouting({
   localeCookie: false,
   alternateLinks: false,
 });
-
-export const homePaths = { ru: "/", uz: "/uz/", en: "/en/" } as const satisfies Record<Locale, string>;

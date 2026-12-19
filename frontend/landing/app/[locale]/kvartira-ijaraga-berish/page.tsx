@@ -1,5 +1,6 @@
-import { notFound } from "next/navigation";
+import { ownersRoute } from "../owners-route";
 
-export default function Page() {
-  notFound();
-}
+const { Page, generateMetadata } = ownersRoute("uz");
+
+export const viewport = { themeColor: "#ffffff" };
+export { Page as default, generateMetadata };

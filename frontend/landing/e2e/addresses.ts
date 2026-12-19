@@ -1,18 +1,17 @@
 export const homes = [["/", "ru"], ["/uz/", "uz"], ["/en/", "en"]] as const;
 
+export const pages = {
+  privacy: { ru: "/privacy/", uz: "/uz/privacy/", en: "/en/privacy/" },
+  owners: { ru: "/sdat-kvartiru/", uz: "/uz/kvartira-ijaraga-berish/", en: "/en/list-your-apartment/" },
+} as const;
+
 export const missingPages = [
-  ["/privacy", "ru"],
-  ["/privacy/", "ru"],
-  ["/privacy.html", "ru"],
-  ["/uz/privacy", "uz"],
-  ["/uz/privacy/", "uz"],
-  ["/uz/privacy.html", "uz"],
-  ["/en/privacy", "en"],
-  ["/en/privacy/", "en"],
-  ["/en/privacy.html", "en"],
-  ["/sdat-kvartiru/", "ru"],
-  ["/uz/kvartira-ijaraga-berish/", "uz"],
-  ["/en/list-your-apartment/", "en"],
+  ["/kvartira-ijaraga-berish/", "ru"],
+  ["/list-your-apartment/", "ru"],
+  ["/uz/sdat-kvartiru/", "uz"],
+  ["/uz/list-your-apartment/", "uz"],
+  ["/en/sdat-kvartiru/", "en"],
+  ["/en/kvartira-ijaraga-berish/", "en"],
   ["/missing/deep/", "ru"],
   ["/uz/missing/", "uz"],
   ["/en/missing/", "en"],
@@ -27,6 +26,12 @@ export const permanentRedirects = [
   ["/ru/privacy/", "/privacy/"],
   ["/ru/foo.bar", "/foo.bar"],
   ["/index.html", "/"],
+  ["/privacy", "/privacy/"],
+  ["/privacy.html", "/privacy/"],
+  ["/uz/privacy", "/uz/privacy/"],
+  ["/uz/privacy.html", "/uz/privacy/"],
+  ["/en/privacy", "/en/privacy/"],
+  ["/en/privacy.html", "/en/privacy/"],
 ] as const;
 
 export const metadataRoutes = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"] as const;
