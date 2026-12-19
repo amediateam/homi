@@ -1,6 +1,7 @@
 # External model dispatcher — `scripts/ai/run.py`
 
-One command hands a self-contained task to an external AI CLI — Codex (GPT-6.2 Sol) or Antigravity `agy`
+One command hands a self-contained task to an external AI CLI — Codex (GPT-6.2 Sol, or GPT-6.3 Astra as the provider
+`codex-astra`) or Antigravity `agy`
 (Gemini 4 Neon) — and moves on to the next provider when one is out of quota. The lead session stays the
 lead: it writes the brief, reads the answer and checks it. Python 3.9+, standard library only (ADR-0021).
 
@@ -88,6 +89,11 @@ python3 scripts/ai/run.py chain mechanical codex gemini claude:mechanic
 python3 scripts/ai/run.py chain mechanical --reset
 python3 scripts/ai/run.py exec --role review --provider gemini --diff --prompt "…"   # once
 ```
+
+- `codex-astra` is the same Codex CLI with the same permission profiles and the stronger model `gpt-6.3-astra`. It is
+  in no chain: name it with `--provider codex-astra` for complex writing work and for reviews; `codex` (`gpt-6.2-sol`)
+  stays the model of the chains and of mechanical work. The writing roles start with a Claude agent, so a Codex
+  writer always needs `--provider`.
 
 - The chain for everyone is changed in `routing.json`, through a PR.
 
