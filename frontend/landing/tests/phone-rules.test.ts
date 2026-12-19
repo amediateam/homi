@@ -86,10 +86,10 @@ const ask = (query: string) => GET(new NextRequest(`https://homi.example/api/pin
 
 it("answers the pins route with what the phone shows", async () => {
   vi.stubEnv("NEXT_PUBLIC_CDN_URL", "https://media.example.test");
-  const [{ link: _link, ...pin }] = apiPins.pins;
+  const [{ link, ...pin }] = apiPins.pins;
   const district = { code: "chilonzor", name: "Chilanzar" };
   const pins = [{ ...pin, district }, { ...pin, number: 6, in_all: false, in_rooms: true, district: null }, { ...pin, number: 7, in_all: false }];
-  getPins.mockResolvedValue({ source: "stub", data: { ...apiPins, pins: pins.map((each) => ({ ...each, extra: "secret" })) } });
+  getPins.mockResolvedValue({ source: "stub", data: { ...apiPins, pins: pins.map((each) => ({ ...each, link, extra: "secret" })) } });
   const answer = await ask("deal=sale&locale=uz");
   expect(getPins).toHaveBeenCalledWith("uz", "sale");
   expect(answer.status).toBe(200);

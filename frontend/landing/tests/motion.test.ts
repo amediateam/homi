@@ -70,7 +70,7 @@ it("plays once from the trigger: posts, then the steps by the clock", () => {
   expect(scenes.at(-1)).toBe("feed 0");
   expect(wheelIsHeld()).toBe(false);
   vi.advanceTimersByTime(60_000);
-  expect(scenes.at(-1)).toBe("map 1");
+  expect(scenes.slice(-3)).toEqual(["map 0", "map 1", "map 2"]);
 });
 
 it("replays from a chosen step and stops the running clock", () => {
@@ -94,7 +94,7 @@ it("plays the steps without a flight or a hold when the phone is reached from be
   expect(wheelIsHeld()).toBe(false);
   expect(scenes).toEqual(["posts 0", "feed 0"]);
   vi.advanceTimersByTime(60_000);
-  expect(scenes.at(-1)).toBe("map 1");
+  expect(scenes.slice(-3)).toEqual(["map 0", "map 1", "map 2"]);
 });
 
 it("goes straight to the map in the simple version, and a step shows its result", () => {
@@ -102,11 +102,11 @@ it("goes straight to the map in the simple version, and a step shows its result"
   expect(scenes).toEqual([]);
   expect(observers[0].options).toEqual({ threshold: 0.3 });
   observers[0].fire(true);
-  expect(scenes).toEqual(["map 1"]);
+  expect(scenes).toEqual(["map 2"]);
   expect(animate).not.toHaveBeenCalled();
   expect(wheelIsHeld()).toBe(false);
   show.playFrom("filters");
-  expect(scenes).toEqual(["map 1", "filters 5"]);
+  expect(scenes).toEqual(["map 2", "filters 5"]);
 });
 
 it.each([
@@ -122,7 +122,7 @@ it.each([
   observers[0].fire(true);
   vi.advanceTimersByTime(700);
   expect(document.documentElement.dataset.simple).toBe(simple ? "" : undefined);
-  expect(scenes).toEqual(simple ? ["posts 0", "map 1"] : ["posts 0"]);
+  expect(scenes).toEqual(simple ? ["posts 0", "map 2"] : ["posts 0"]);
   expect(wheelIsHeld()).toBe(!simple);
   if (simple) expect(animate.mock.results.every(({ value }) => value.cancel.mock.calls.length === 1)).toBe(true);
 });
