@@ -27,7 +27,8 @@
     "a0": "Yes — @{bot}, free. It collects listings from dozens of Telegram channels into one feed without duplicates and marks where the owner rents out directly. Radar checks the channels for you around the clock and sends new matching apartments straight to the chat.",
     "a1": "Nothing — HOMI is completely free.",
     "a2": "Pick filters — district, price, rooms — and tap “Turn on radar”. Radar checks the channels for you around the clock and sends new matching apartments to Telegram right away. You can turn it off at any time or get a digest in the morning and evening instead. Or just tell the bot what you’re looking for — say, “2-room in Chilanzar up to $600” — in text or by voice.",
-    "a7": "No. HOMI works right inside Telegram — in English, Russian and Uzbek."
+    "a7": "No. HOMI works right inside Telegram — in English, Russian and Uzbek.",
+    "a8": "The site sets no cookies and sends a visit number to the bot. The bot stores your Telegram ID and settings. If you list an apartment, we store your phone number in plain text with the listing. You and the people you reply to can see it. If you turn on “Show number”, anyone who taps the button can also see it. We delete the number 90 days after the listing permanently leaves the feed. Send /privacy to the bot for details."
   },
   "dist": {
     "shayxontohur": "Shaykhantahur"
@@ -44,8 +45,32 @@
       "what": "What HOMI is and how it works"
     }
   },
+  "owners": {
+    "meta": {
+      "title": "List your apartment — {brand}",
+      "desc": "List your apartment on {brand} for free. Get requests in Telegram and choose who can see your number."
+    },
+    "title": "List your apartment",
+    "lead": "Post your listing for free. Tenants’ requests come to the bot, and you decide who gets your number.",
+    "open": "Open the owner dashboard in the {brand} Mini App on Telegram.",
+    "details": "Mark your building on the map, fill in the details and add photos of the apartment.",
+    "publish": "Confirm your phone number, choose how tenants can contact you and publish your listing.",
+    "contact": "Who can see your number",
+    "via": "Through {brand}",
+    "viaText": "Only people whose requests you approve by tapping “Give my number” can see your number.",
+    "show": "Show my number",
+    "showText": "Anyone who taps “Show number” on your listing can see your phone number.",
+    "requests": "Requests",
+    "requestsText": "Requests arrive in the bot and the app. You’ll see who would live in the apartment and their preferred move-in date if they provided one.",
+    "privacy": "How we handle your data",
+    "list": "Post a listing",
+    "bot": "Open in the bot"
+  },
   "demo": {
     "label": "Demo data",
     "hint": "This section still runs on test data"
+  },
+  "own": {
+    "calls": "<b>×11</b> times more calls in the app for owners’ apartments than for agents’"
   }
 }

@@ -2,6 +2,7 @@ import type { Locale } from "@homi/config";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
 
 import { landingAssets } from "../../../lib/brand";
+import { examplePush } from "../../../lib/landing/examples";
 import { formatNumber } from "../../../lib/landing/format";
 import { phoneMessages } from "../../../lib/landing/phoneMessages";
 import { shownSteps } from "../../../lib/motion/scene";
@@ -21,18 +22,20 @@ const MAX_PUSHES = 4;
 export function Story({ locale, botUsername, live }: { locale: Locale; botUsername: string; live: LiveSnapshot }) {
   const t = useTranslations();
   const shown = liveCount(live);
+  // An empty snapshot is authoritative. Only a failed read may supply a marked example.
+  const fallback = live === null ? examplePush(t("dist.mirobod")) : null;
   const phone: PhoneLive = {
-    source: live?.source ?? null,
+    source: live?.source ?? (fallback ? "stub" : null),
     now: live?.data.now ?? null,
     latest: live?.data.latest.slice(0, MAX_PUSHES)
       .map(({ number, rooms, price_usd, delta_pct, tone, district, seen_at }) =>
-        ({ number, rooms, price_usd, delta_pct, tone, district: district?.name ?? null, seen_at })) ?? [],
+        ({ number, rooms, price_usd, delta_pct, tone, district: district?.name ?? null, seen_at })) ?? (fallback ? [fallback] : []),
     sheet: live?.data.sheet ?? null,
     counter: shown && `${formatNumber(shown.count, locale)} ${t("count.what", { n: shown.count })} ${t(`count.${shown.period}`)}`,
   };
 
   return (
-    <StoryStage darkColor={darkSceneColor} pushTotal={Math.max(1, phone.latest.length)}>
+    <StoryStage darkColor={darkSceneColor} pushTotal={phone.latest.length}>
       <div className="story-opening">
         <Hero locale={locale} botUsername={botUsername} live={live} />
         <Posts label={t("story.aria")} />

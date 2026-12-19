@@ -52,6 +52,10 @@ Backend (`backend/.env.example` is the authoritative list; `dev:check` compares 
 
 Frontend (`frontend/*/.env.example`, Phase 2): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_CDN_URL`, `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `NEXT_PUBLIC_POSTHOG_KEY`/`HOST` (if PostHog is confirmed).
 
+Landing (WP-61): `NEXT_PUBLIC_SITE_URL` (public site origin for canonical links and indexing), `NEXT_PUBLIC_APP_URL` (public Mini App URL reserved in the landing configuration), `NEXT_PUBLIC_SUPPORT_USERNAME` (Telegram support username without `@`, blank hides the link), `NEXT_PUBLIC_LLM_VENDOR` and `NEXT_PUBLIC_TRANSCRIPTION_VENDOR` (public names of the bot's text model and speech-to-text providers for the privacy page, blank when the respective service is off), `API_URL` (server-side API base including `/api/v1`, falls back to `NEXT_PUBLIC_API_URL`), `CSP_REPORT_URI` (optional HTTP(S) or root-relative endpoint for CSP reports).
+
+Mini App (WP-61 C): `NEXT_PUBLIC_SITE_URL` (public landing origin for the localized owners' and privacy links, blank or invalid hides them).
+
 ## Not decided yet
 
 - ~~Where Next.js SSR runs in production~~ — decided: SSR (`next start`) behind nginx, ports 3100–3102 (staging 3200–3202), ADR-0013; vhost templates and process manager in Phase 6.

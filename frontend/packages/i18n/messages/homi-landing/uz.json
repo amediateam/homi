@@ -26,7 +26,8 @@
   "faq": {
     "a0": "Ha — @{bot}, bepul. U oʻnlab Telegram-kanallardagi eʼlonlarni takrorlarsiz bitta lentaga yigʻadi va uy egasining oʻzi ijaraga berayotganini belgilaydi. Radar kanallarni siz uchun kuzatadi va mos yangi kvartiralarni chiqishi bilan chatga yuboradi.",
     "a1": "Hech narsa — HOMI mutlaqo bepul.",
-    "a7": "Yoʻq. HOMI toʻgʻridan-toʻgʻri Telegramda ishlaydi — oʻzbek, rus va ingliz tillarida."
+    "a7": "Yoʻq. HOMI toʻgʻridan-toʻgʻri Telegramda ishlaydi — oʻzbek, rus va ingliz tillarida.",
+    "a8": "Sayt cookie fayllarini oʻrnatmaydi va botga tashrif raqamini uzatadi. Bot Telegram ID raqamingiz va sozlamalaringizni saqlaydi. Kvartirangizni ijaraga bersangiz, telefon raqamingizni eʼlon bilan birga ochiq matn shaklida saqlaymiz. Raqamni oʻzingiz va siz javob berganlar koʻradi. «Raqamni koʻrsatish»ni yoqsangiz, tugmani bosganlar ham uni koʻradi. Eʼlon lentadan butunlay olib tashlanganidan 90 kun oʻtgach, raqamni oʻchiramiz. Batafsil maʼlumot uchun botga /privacy buyrugʻini yuboring."
   },
   "qr": {
     "alt": "QR-kod: Telegramdagi HOMI",
@@ -40,8 +41,32 @@
       "what": "HOMI nima va qanday ishlaydi"
     }
   },
+  "owners": {
+    "meta": {
+      "title": "Kvartirani ijaraga berish — {brand}",
+      "desc": "Kvartirangizni {brand} xizmatida bepul joylang. Soʻrovlarni Telegramda oling va raqamingizni kimga berishni oʻzingiz tanlang."
+    },
+    "title": "Kvartirani ijaraga berish",
+    "lead": "Eʼlonni bepul joylang. Ijarachilarning soʻrovlari botga keladi. Raqamingizni kimga berishni oʻzingiz hal qilasiz.",
+    "open": "Telegramdagi {brand} mini-ilovasida uy egasi kabinetini oching.",
+    "details": "Uyingizni xaritada belgilang, anketani toʻldiring va kvartiraning suratlarini qoʻshing.",
+    "publish": "Raqamingizni tasdiqlang, bogʻlanish usulini tanlang va eʼlonni chop eting.",
+    "contact": "Raqamingizni kim koʻradi",
+    "via": "{brand} orqali",
+    "viaText": "Raqamingizni faqat siz «Raqamni berish» tugmasi bilan soʻrovini maʼqullagan odam koʻradi.",
+    "show": "Raqamni koʻrsatish",
+    "showText": "Eʼlonda «Raqamni koʻrsatish» tugmasini bosgan har bir kishi telefon raqamingizni koʻradi.",
+    "requests": "Soʻrovlar",
+    "requestsText": "Soʻrovlar bot va ilovaga keladi. Kvartirada kim yashashini va agar koʻrsatilgan boʻlsa, koʻchib kelish sanasini koʻrasiz.",
+    "privacy": "Maʼlumotlaringizni qanday saqlaymiz",
+    "list": "Kvartirani joylash",
+    "bot": "Botda ochish"
+  },
   "demo": {
     "label": "Demo maʼlumotlar",
     "hint": "Boʻlim hozircha sinov maʼlumotlarida ishlaydi"
+  },
+  "own": {
+    "calls": "<b>×11</b> ilovada uy egalarining kvartiralariga maklerlarnikidan shuncha baravar koʻp qoʻngʻiroq qilishadi"
   }
 }

@@ -8,6 +8,8 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);
   vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", "homi_example_bot");
   vi.stubEnv("NEXT_PUBLIC_SUPPORT_USERNAME", undefined);
+  vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", undefined);
+  vi.stubEnv("NEXT_PUBLIC_TRANSCRIPTION_VENDOR", undefined);
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -22,9 +24,27 @@ describe("landing brand", () => {
     });
     expect(getLandingBrand()).toEqual({
       ...brand,
+      llmVendor: null,
+      transcriptionVendor: null,
       botUsername: "homi_example_bot",
       supportUsername: null,
     });
+  });
+
+  it("uses a configured model vendor and treats a blank display name as absent", () => {
+    vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", "  Example AI  ");
+    expect(getLandingBrand().llmVendor).toBe("Example AI");
+    vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", "   ");
+    expect(getLandingBrand().llmVendor).toBeNull();
+  });
+
+  it("reads transcription independently, including voice-only and blank configurations", () => {
+    vi.stubEnv("NEXT_PUBLIC_TRANSCRIPTION_VENDOR", "  Example Speech  ");
+    expect(getLandingBrand()).toMatchObject({ llmVendor: null, transcriptionVendor: "Example Speech" });
+    vi.stubEnv("NEXT_PUBLIC_LLM_VENDOR", "Example AI");
+    expect(getLandingBrand()).toMatchObject({ llmVendor: "Example AI", transcriptionVendor: "Example Speech" });
+    vi.stubEnv("NEXT_PUBLIC_TRANSCRIPTION_VENDOR", "  ");
+    expect(getLandingBrand().transcriptionVendor).toBeNull();
   });
 
   it("uses the public site and support username for the environment", () => {

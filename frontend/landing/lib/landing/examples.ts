@@ -1,6 +1,16 @@
 import { landingAssets } from "../brand";
+import { devFlags } from "../flags";
 import type { TashkentDistrict } from "./districts";
 import type { Flat } from "./pins";
+
+/** The no-JS push of #live and the single fallback during an outage (WP-61, DEV-039). */
+export function examplePush(mirobod: string, now = "1970-01-01T00:00:00Z") {
+  if (devFlags.dev039NoPlaceholderNumbers) return null;
+  return {
+    number: 0, rooms: 2, price_usd: 600, tone: "good", delta_pct: -23,
+    district: mirobod, seen_at: now,
+  };
+}
 
 /** The posts of the first scene: example texts, the same in every language, as channels write them (LND-005). */
 export const examplePosts: readonly { text: string; photo?: number }[] = [

@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | TODO |
+| Status | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255 and the PR of part C); production track: the landing at `https://homi.uz` and `https://staging.homi.uz`, its env keys, the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); product owner: the owners' page texts (DEV-070) and `faq.a8`; the privacy texts' legal review (WP-70) |
 | Depends on | WP-60, WP-20, WP-62, WP-80 (`owner_enabled` of `GET /reference`) |
 | Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, the owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
 | Behaviour reference | `03b` at legacy landing release `d82e3a08283c` (the landing intake of 2026-12-03; `d9bbbc696337` before it): §1 (LND-001 … LND-039, LND-065 … LND-072), §1.5, §1.6 (the 47 parity scenarios), §3.1 (BR-LND-001 … BR-LND-030), §4.1 (LB-LND-001 … LB-LND-020), §5.1; `04` §6.1 (payloads the bot accepts); `25` §3.6, §3.7, §3.9, §4.4, §7; task files KV-FE-100, KV-FE-102 … KV-FE-113. Not used: KV-FE-101 and KV-FE-114 … KV-FE-129 (SEO, Wave 3) |
@@ -338,6 +338,60 @@ CSP) is D17.
   A request already started keeps running when the visitor leaves for the list or the lock screen.
 - **D44. A real listing without an allowed photo shows none.** This also holds when the image fails to load.
   The room drawings are for the examples only (`components/landing/phone/PhoneCard.tsx`).
+
+- **D45. The showcase search works without JavaScript.** `components/landing/showcase/ShowcaseSearch.tsx` renders
+  an inline GET form for rent. `app/api/showcase/route.ts` answers `303` with the same filter the interactive form
+  would use, through WP-62's encoder in `lib/links/telegram.ts`. Valid filters and the fallback both go to
+  `https://t.me/<configured bot>`. The form inputs cannot change that destination.
+- **D46. Sale cards come from a projection of the pins route.** `/api/pins/?deal=sale&locale=ru&view=showcase`
+  returns `source` and the formatted `cards`. `lib/landing/showcase.ts` uses the snapshot time to format ages and
+  leaves it out of the answer. Rent rows are in the cached HTML through `getShowcase(locale, "rent", "page")`.
+  `app/api/pins/route.ts` answers `400` with `no-store` for an unsupported deal or view before reading the cache.
+- **D47. Freshness.** The home's `landing` cache profile in `next.config.ts` sets `stale: 300`, `revalidate: 60`
+  and `expire: 300` seconds. `lib/cached-landing-data.ts` computes rent card ages on the server inside the home
+  render and sale card ages at route time. Successful sale answers carry `Cache-Control: public, max-age=60`.
+- **D48. Missing pins and missing counts degrade apart** (BR-LND-024). `ShowcaseDeals` hides the card row when it
+  has no cards. `ShowcaseDistricts` keeps the district links and leaves out counts it has not received. The search
+  stays available in both cases. Both components are in `components/landing/showcase/`.
+- **D49. The phone's search sheet is a native `<dialog>`.** `components/landing/showcase/ShowcaseSearch.tsx` adds
+  one history entry, keeping the address and the router's state. Back closes it and returns focus to the pill on
+  the frame after Next handles `popstate`. Forward reopens it.
+- **D50. The savings block reads its medians from the rent pins.** On a failed read, with DEV-039 off,
+  `lib/landing/savings.ts` uses Chilonzor's $500, $600 and $650 for one, two and three rooms. Those are all the
+  fallback prices that `03b` gives (BR-LND-008). The other districts have no fallback rows.
+- **D51. The landing's owner links wait for `owner_enabled`.** The header's `OwnerTabs`, the button in `OwnersBlock`
+  and the footer column show only while it is true. `app/[locale]/owners-route.tsx` answers 404 otherwise.
+  `app/sitemap.ts` checks the switch per locale. A failed read leaves out that locale's owners' entry, and the
+  same check limits the owners' page's language choices and `hreflang` alternates (no `x-default` when the Russian
+  read fails), so no language link leads to a 404.
+- **D52. The privacy pages** (`app/[locale]/privacy/page.tsx`, `components/landing/PrivacyPage.tsx`, the `privacy`
+  catalogue layer of `@homi/i18n`) are dated 19 December 2026 and marked as pending legal review (WP-70). They
+  follow the bot's privacy text in `backend/app/Telegram/Rendering/PrivacyText.php`. The landing cannot read the
+  bot's configuration, so it names the text and speech-to-text providers separately from `NEXT_PUBLIC_LLM_VENDOR`
+  and `NEXT_PUBLIC_TRANSCRIPTION_VENDOR`. With both blank, the page says no model is used. It describes the bot's
+  analytics in both states and points to the bot's `/privacy` for the current state.
+- **D53. The owners' page is HOMI's own.** No copy of legacy's page came (DEC-121, DEV-070).
+  `components/landing/OwnersPage.tsx` has texts pending product owner approval. Its language switch drops `s`
+  and `lang` and keeps the rest of the query and the fragment (`lib/landing/langHint.ts`).
+- **D54. Analytics.** `components/SiteAnalytics.tsx` schedules PostHog 1.5 s after `load` through
+  `lib/analytics/posthog.ts`, with memory persistence and cookieless mode. A key and a valid ingestion host are
+  required. The ingestion origin enters `connect-src` only with a key. `lib/analytics/posthog-config.ts` refuses
+  wildcard hosts. The pageview keeps `s` only if it passes `isSourceTag` in `lib/links/telegram.ts`. Step 15 asks
+  for the keyless browser check in `e2e/analytics.spec.ts`. There is no browser run with a key. Before an event
+  leaves, every URL is cut down: a path outside the landing's public pages becomes `/404`, fragments go, referrers
+  keep their origin, and search-term and campaign properties are removed in every form (`ph_keyword`, `utm_*`, click
+  ids, their `$initial_` and `$session_entry_` copies).
+- **D55. The Mini App links the landing's owners' and privacy pages.** `frontend/app/lib/brand/index.ts` uses
+  the Mini App's own `NEXT_PUBLIC_SITE_URL` and the paths of `sitePaths` in `@homi/config`. A blank or invalid
+  origin hides the links.
+- **D56. An empty snapshot gives the first scene's lock screen no pushes.** `components/landing/story/Story.tsx`
+  shows one marked example only when the live read failed and DEV-039 is off. See the `null` row under "Data" and
+  row 6 of "Defects" (LB-LND-006). The separate `#live` block has its own no-JavaScript example in the block table.
+- **D57. The final block counts up once, in view.** It shares `components/landing/CountUp.tsx` with `#live`.
+  `lib/landing/counter.ts` gives it 1.2 s and ease-out cubic (BR-LND-007). With reduced motion and in the server
+  HTML the number is shown at once. The hero stays still (D31).
+- **D58. The parity scenarios are numbered** `SCN-01` … `SCN-47` in the order of the unnumbered table of
+  `03b` §1.6. A scenario tied to a device runs only on its Playwright project (`e2e/parity.spec.ts`).
 
 **For the production track**
 
@@ -1441,3 +1495,35 @@ The pinned catalogue import was not run here because its source copy is outside 
 - **Not checked:** Safari, Firefox and real devices, as for B1.
 - **For the production track:** B1's `limit_req` on `/api/` of the landing host still applies. The pins route now
   answers the phone's 17 public fields per pin from the same cache.
+
+### As built C (lead, 2026-12-19)
+
+- **Built by Codex (GPT-6.3 Astra)** in four parallel streams: the showcase, the sections, the pages and the
+  analytics. The lead merged them. Codex (GPT-6.2 Sol) built the scenario suite and the final block's count-up.
+  With the developer's approval, the landing added `posthog-js` 1.457.5, the version the Mini App uses.
+- **First independent review (Codex GPT-6.3 Astra):** 3 high, 6 medium and 4 low defects. The Mini App's owners'
+  links were still empty, the privacy pages left out voice messages and PostHog received any `s`. Round R1 fixed
+  the findings except the browser run with a PostHog key (D54) and the other districts' savings fallbacks (D50).
+- **Found by the end-to-end tests and fixed by the lead:** the focus after Back in the showcase sheet (D49), a
+  scroll-button test that clicked a button the smooth scroll had just disabled, and a selector that found the
+  second phone of `#live`.
+- **Lead checks (2026-12-19):** `vitest --project landing --project @homi/i18n --project app --project @homi/config`
+  → 5 358 passed. `tsc --noEmit` in landing, app and config and `eslint` → clean.
+- **Second independent review (Codex GPT-6.3 Astra):** 2 high, 4 medium and 2 low defects, all fixed in round R2.
+  High: PostHog could receive search terms (`ph_keyword`) and the raw path of a 404 (D54). Medium: SCN-17 and SCN-18
+  still followed the B2 work in progress (D41, D39), the log-retention sentence hid when no model was set, the
+  owners' page offered a language whose switch read had failed (D51), and several parity cases asserted too little.
+- **Found by the end-to-end tests and fixed by the lead:** with a fragment in the address, a close of the showcase
+  sheet by its cross let the router's `popstate` take the focus from the pill (D49).
+- **End-to-end (2026-12-19):** the landing on the production build against the stub API, `landing-desktop` and
+  `landing-phone` → 296 passed, 28 skipped (the device-bound scenarios on the other project); the `@owner-off` run
+  against a stub API with the cabinet off → 6 passed.
+- **Not checked:** Safari, Firefox and real devices. Lighthouse on staging (step 16) and the checklist with
+  screenshots (step 17) come after the deploy.
+- **For the production track:** set the landing's `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_USERNAME`,
+  `NEXT_PUBLIC_LLM_VENDOR`, `NEXT_PUBLIC_TRANSCRIPTION_VENDOR`, `NEXT_PUBLIC_POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_HOST`
+  (HOMI's own project, with cookieless mode on in the project) and `API_URL`, and the Mini App's new
+  `NEXT_PUBLIC_SITE_URL`. The bot's `BRAND_PRIVACY_URL` may stay blank. `<BRAND_SITE_URL>/privacy` is now served.
+  Apply B1's `limit_req` on `/api/`.
+- **For the product owner:** the owners' page texts (DEV-070), the FAQ answer `faq.a8` and the privacy texts
+  (legal review, WP-70).

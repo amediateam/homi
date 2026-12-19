@@ -1,0 +1,223 @@
+.landing-owner-tabs {
+  display: flex;
+  margin-inline: auto .75rem;
+  padding: 3px;
+  border: 1px solid #ffffff35;
+  border-radius: var(--r-pill);
+  background: #ffffff12;
+  backdrop-filter: blur(12px);
+}
+
+.landing-owner-tabs a {
+  display: grid;
+  min-height: 36px;
+  align-items: center;
+  padding-inline: 1rem;
+  border-radius: inherit;
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.landing-owner-tabs a:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.landing-owner-tabs a[aria-current] {
+  background: white;
+  color: var(--scene);
+}
+
+.landing-page .landing-header {
+  border-bottom: 1px solid var(--landing-border);
+}
+
+.landing-page .landing-header img {
+  filter: brightness(0);
+}
+
+.landing-page :is(.landing-owner-tabs, .landing-language-trigger) {
+  border-color: var(--landing-border);
+  background: #15151806;
+}
+
+.landing-page .landing-owner-tabs a[aria-current] {
+  background: var(--landing-text);
+  color: white;
+}
+
+.landing-footer-owners {
+  padding-block: 2rem;
+  font-size: .9375rem;
+}
+
+.landing-footer-owners h2 {
+  margin-bottom: .5rem;
+  color: var(--landing-text);
+  font-weight: 700;
+}
+
+.landing-page main {
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.landing-page h1 {
+  font-size: clamp(2rem, 7vw, 5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.landing-page main h2 {
+  margin-bottom: 1rem;
+  font-size: clamp(1.4rem, 3vw, 1.85rem);
+  font-weight: 750;
+  letter-spacing: -.03em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.landing-page main p {
+  margin-block: .85rem;
+  text-wrap: pretty;
+}
+
+.landing-page .privacy-page {
+  max-width: 44rem;
+  font-size: 1.0625rem;
+}
+
+.landing-page .privacy-page h1 {
+  font-size: clamp(1.5rem, 7.5vw, 3.75rem);
+}
+
+.privacy-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .5rem 1.25rem;
+  margin-top: 1.25rem;
+  color: var(--landing-muted);
+  font-size: .9375rem;
+}
+
+.privacy-status strong {
+  color: #755405;
+}
+
+.privacy-page section {
+  margin-block: 2rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--landing-border);
+}
+
+.privacy-page h3 {
+  margin-top: 1.75rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.owners-intro {
+  max-width: 53rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.owners-intro p {
+  max-width: 38rem;
+  margin-inline: auto;
+  font-size: clamp(1.1rem, 2vw, 1.35rem);
+  color: var(--landing-muted);
+}
+
+.owners-steps,
+.owners-details {
+  display: grid;
+  gap: clamp(1.25rem, 4vw, 4rem);
+  margin-block: clamp(2rem, 5vw, 4rem);
+}
+
+.owners-steps {
+  grid-template-columns: repeat(3, 1fr);
+  padding-block: 2rem;
+  border-block: 1px solid var(--landing-border);
+  list-style: decimal;
+  list-style-position: inside;
+  font-size: 1.125rem;
+  font-weight: 550;
+}
+
+.owners-steps li::marker {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.owners-details {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.owners-details dt {
+  margin-top: .85rem;
+  font-weight: 700;
+}
+
+.owners-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem 2rem;
+}
+
+@media (max-width: 760px) {
+  .landing-header .landing-header-row:has(.landing-owner-tabs) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .5rem;
+  }
+
+  .landing-owner-tabs {
+    margin: 0;
+  }
+
+  .landing-owner-tabs a {
+    padding-inline: clamp(.5rem, 2vw, 1rem);
+    font-size: .8125rem;
+  }
+
+  .landing-owner-tabs + .landing-language-menu {
+    justify-self: end;
+  }
+
+  .landing-owner-tabs + .landing-language-menu .landing-language-trigger {
+    padding-inline: .5rem;
+  }
+
+  .owners-steps,
+  .owners-details {
+    grid-template-columns: 1fr;
+  }
+
+  .owners-actions {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .owners-actions .landing-cta {
+    width: min(100%, 30rem);
+  }
+}
+
+@media (max-width: 375px) {
+  .landing-owner-tabs a {
+    padding-inline: .375rem;
+    font-size: .75rem;
+  }
+
+  .landing-owner-tabs + .landing-language-menu .landing-globe {
+    display: none;
+  }
+}

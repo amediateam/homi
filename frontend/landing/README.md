@@ -31,8 +31,7 @@ Run the A1 unit projects from `frontend/` with `pnpm --filter @homi/i18n test` a
 ## A2 routes and frame
 
 - `app/[locale]/` contains one prerendered home for each of `/`, `/uz/` and `/en/`, the localized
-  error boundary and a catch-all 404. The three owner addresses answer 404 until the owners' pages ship.
-  `proxy.ts` handles locale routing and the permanent redirects. The privacy addresses answer 404.
+  error boundary and a catch-all 404. `proxy.ts` handles locale routing and the permanent redirects.
 - `components/landing/` contains the header, hero, final section, footer, floating QR and dock.
   The inline language script runs during HTML parsing. It reads the browser's languages and
   `homi-landing-lang` without personalizing the server HTML.
@@ -90,6 +89,24 @@ Mercator. Keep the extent and the 1 800 × 1 125 proportions when you draw it ag
 2. `node scripts/render-map.mjs map.svg roads.json areas.json lines.json`
 3. Photograph `map.svg` in a browser at 1.5× (2 700 × 1 688 px), then
    `magick map.png -quality 60 -define webp:method=6 public/img/map-tashkent.webp`.
+
+## Part C
+
+- `components/landing/` has `LiveSection.tsx` and `LiveShow.tsx` for the live pushes and counter,
+  `OwnerAgentSwitch.tsx`, `OwnersBlock.tsx`, `SavingsBlock.tsx` and `Faq.tsx`.
+- `components/landing/showcase/` has the search, cards and district links. The rent cards are in the server
+  HTML. `app/api/showcase/route.ts` handles the GET form without JavaScript. `app/api/pins/route.ts` serves
+  the sale cards with `deal=sale`, `view=showcase` and a `locale`.
+- `app/[locale]/` serves the privacy and owners' pages. The owners' pages answer 404 while `owner_enabled`
+  is false. `lib/links/site.ts` re-exports their localized paths from `@homi/config`.
+- `components/SiteAnalytics.tsx` schedules PostHog with memory persistence and no cookies. Set
+  `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` to enable it.
+- `NEXT_PUBLIC_SITE_URL` sets the landing origin, `NEXT_PUBLIC_SUPPORT_USERNAME` the Telegram support
+  contact, and `NEXT_PUBLIC_LLM_VENDOR` and `NEXT_PUBLIC_TRANSCRIPTION_VENDOR` the providers named on the
+  privacy page. `API_URL` overrides the server's API base. `CSP_REPORT_URI` sets an optional CSP reporting
+  endpoint. The Mini App sets its own `NEXT_PUBLIC_SITE_URL` for the owners' and privacy links.
+- `e2e/{sections,showcase,pages,analytics,parity}.spec.ts` cover the sections, routes and pages, the keyless
+  analytics check and the 47 parity scenarios.
 
 ## Run the end-to-end checks
 

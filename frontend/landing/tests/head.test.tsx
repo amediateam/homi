@@ -1,20 +1,31 @@
 import { getLandingMessages } from "@homi/i18n";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import manifest from "../app/manifest";
+import { generateMetadata as uzOwnerHead } from "../app/[locale]/kvartira-ijaraga-berish/page";
+import EnOwnersPage, { generateMetadata as enOwnerHead } from "../app/[locale]/list-your-apartment/page";
+import { generateMetadata as ruOwnerHead } from "../app/[locale]/sdat-kvartiru/page";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
 import { JsonLd, organizationGraph, serializeJsonLd } from "../components/JsonLd";
 import { getLandingBrand } from "../lib/brand";
-import { homeMetadata, landingMetadata } from "../lib/seo/metadata";
+import { getOwnerEnabled } from "../lib/landing-data";
+import { landingMetadata, pageMetadata } from "../lib/seo/metadata";
 
-afterEach(() => { vi.unstubAllEnvs(); });
+vi.mock("next/cache", () => ({ cacheLife: vi.fn() }));
+vi.mock("../lib/landing-data", () => ({ getOwnerEnabled: vi.fn() }));
+
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 const site = {
   name: "HOMI",
   siteUrl: "https://homi.uz",
   botUsername: "homi_ci_bot",
+  llmVendor: null,
+  transcriptionVendor: null,
   supportUsername: null,
   instagramUrl: null,
   profiles: [],
@@ -24,7 +35,7 @@ describe("landing head", () => {
   it.each([["ru", "/", "ru_RU"], ["uz", "/uz/", "uz_UZ"], ["en", "/en/", "en_US"]] as const)(
     "uses the catalogue, language alternates and the %s OG asset",
     (locale, path, ogLocale) => {
-      const metadata = homeMetadata(locale, site);
+      const metadata = pageMetadata("home", locale, site);
       expect(metadata.title).toBe(getLandingMessages(locale).meta.title);
       expect(metadata.description).toBe(getLandingMessages(locale).meta.desc);
       expect(metadata.alternates).toEqual({
@@ -48,7 +59,41 @@ describe("landing head", () => {
     expect(metadata.manifest).toBe("/manifest.webmanifest");
   });
 
-  it("allows indexing and lists the three homes on the production site", () => {
+  it.each([
+    ["ru", ruOwnerHead, "/sdat-kvartiru/"],
+    ["uz", uzOwnerHead, "/uz/kvartira-ijaraga-berish/"],
+    ["en", enOwnerHead, "/en/list-your-apartment/"],
+  ] as const)("guards the %s owner route before emitting metadata", async (locale, head, canonical) => {
+    vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
+    const props = { params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) };
+    const enabled = vi.mocked(getOwnerEnabled).mockClear().mockResolvedValue(false);
+    await expect(head(props)).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/);
+    expect(enabled).toHaveBeenCalledWith(locale);
+    enabled.mockClear().mockResolvedValue(true);
+    const mismatch = Promise.resolve({ locale: locale === "ru" ? "uz" : "ru" });
+    await expect(head({ ...props, params: mismatch })).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/);
+    expect(enabled).not.toHaveBeenCalled();
+    await expect(head(props)).resolves.toMatchObject({ alternates: { canonical } });
+  });
+
+  it.each([
+    ["privacy", "/privacy/", "/uz/privacy/", "/en/privacy/"],
+    ["owners", "/sdat-kvartiru/", "/uz/kvartira-ijaraga-berish/", "/en/list-your-apartment/"],
+  ] as const)("gives %s its own localized head and Russian default", (page, ru, uz, en) => {
+    const paths = { ru, uz, en };
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "staging");
+    for (const locale of ["ru", "uz", "en"] as const) {
+      const metadata = pageMetadata(page, locale, site);
+      const copy = getLandingMessages(locale)[page].meta;
+      expect(metadata.title).toBe(copy.title.replace("{brand}", site.name));
+      expect(metadata.description).toBe(copy.desc.replace("{brand}", site.name));
+      expect(metadata.alternates).toEqual({ canonical: paths[locale], languages: { ...paths, "x-default": ru } });
+      expect(metadata.openGraph).toMatchObject({ url: paths[locale], images: [`/og-${locale}.jpg`] });
+      expect(metadata.robots).toEqual({ index: false, follow: true });
+    }
+  });
+
+  it.each([true, false])("lists only enabled pages on the production site (owners: %s)", async (enabled) => {
     vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", site.siteUrl);
     vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
@@ -56,8 +101,52 @@ describe("landing head", () => {
       rules: { userAgent: "*", allow: "/" },
       sitemap: "https://homi.uz/sitemap.xml",
     });
-    expect(sitemap()).toEqual(["/", "/uz/", "/en/"].map((path) => ({ url: `https://homi.uz${path}` })));
-    expect(homeMetadata("ru", site).robots).toEqual({ index: true, follow: true });
+    vi.mocked(getOwnerEnabled).mockResolvedValue(enabled);
+    const paths = ["/", "/uz/", "/en/", "/privacy/", "/uz/privacy/", "/en/privacy/"];
+    if (enabled) paths.push("/sdat-kvartiru/", "/uz/kvartira-ijaraga-berish/", "/en/list-your-apartment/");
+    expect(await sitemap()).toEqual(paths.map((path) => ({ url: `https://homi.uz${path}` })));
+    expect(pageMetadata("home", "ru", site).robots).toEqual({ index: true, follow: true });
+  });
+
+  it("omits a failed owner locale from the sitemap, alternates and both language controls", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", site.siteUrl);
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
+    vi.mocked(getOwnerEnabled).mockImplementation(async (locale) => locale !== "uz");
+    const urls = (await sitemap()).map(({ url }) => new URL(url).pathname);
+    expect(urls).toContain("/uz/privacy/");
+    expect(urls).not.toContain("/uz/kvartira-ijaraga-berish/");
+    expect(urls).toContain("/sdat-kvartiru/");
+    expect(urls).toContain("/en/list-your-apartment/");
+
+    const props = { params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) };
+    expect((await enOwnerHead(props)).alternates?.languages).toEqual({
+      ru: "/sdat-kvartiru/", en: "/en/list-your-apartment/", "x-default": "/sdat-kvartiru/",
+    });
+    const messages = getLandingMessages("en");
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        {await EnOwnersPage(props)}
+      </NextIntlClientProvider>,
+    );
+    const footer = screen.getByRole("group", { name: messages.lang.aria });
+    expect(within(footer).getAllByRole("button").map((button) => button.lang)).toEqual(["ru", "en"]);
+    const trigger = screen.getByRole("button", { name: /EN —/ });
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    const items = screen.getAllByRole("menuitemradio");
+    expect(items.map((item) => item.lang)).toEqual(["ru", "en"]);
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it("omits the Russian x-default when only the English owner page is available", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
+    vi.mocked(getOwnerEnabled).mockImplementation(async (locale) => locale === "en");
+    const props = { params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) };
+    expect((await enOwnerHead(props)).alternates).toEqual({
+      canonical: "/en/list-your-apartment/", languages: { en: "/en/list-your-apartment/" },
+    });
   });
 
   it.each([
@@ -65,13 +154,13 @@ describe("landing head", () => {
     ["ci", site.siteUrl],
     [undefined, site.siteUrl],
     ["production", "https://staging.homi.uz"],
-  ])("disallows indexing for environment %s with site URL %s", (env, siteUrl) => {
+  ])("disallows indexing for environment %s with site URL %s", async (env, siteUrl) => {
     vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BOT_USERNAME", site.botUsername);
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", siteUrl);
     vi.stubEnv("NEXT_PUBLIC_APP_ENV", env);
     expect(robots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
-    expect(sitemap()).toEqual([]);
-    expect(homeMetadata("ru", getLandingBrand()).robots).toEqual({ index: false, follow: true });
+    expect(await sitemap()).toEqual([]);
+    expect(pageMetadata("home", "ru", getLandingBrand()).robots).toEqual({ index: false, follow: true });
   });
 
   it("serves a Russian manifest", () => {

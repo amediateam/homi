@@ -23,6 +23,11 @@ function normalizeTag(value: string): string {
   return /[0-9]{9}/.test(tag.replace(/[-_]/g, "")) ? "" : tag;
 }
 
+/** Keep the original case for analytics only if the bot would accept the whole tag unchanged apart from case. */
+export function isSourceTag(value: string): boolean {
+  return /^[a-z0-9_-]+$/i.test(value) && normalizeTag(value) === value.toLowerCase();
+}
+
 /** Link builders take the username already validated by the landing brand. */
 export function botStartUrl(botUsername: string, tag = "", visit?: string): string {
   const cleanTag = normalizeTag(tag);
@@ -35,6 +40,19 @@ export function botStartUrl(botUsername: string, tag = "", visit?: string): stri
 export function listingUrl(botUsername: string, number: number): string | null {
   if (!Number.isSafeInteger(number) || number <= 0) return null;
   return `https://t.me/${botUsername}?startapp=l_${number}-web`;
+}
+
+// Both entry points match owner_new exactly. Neither accepts a source or visit suffix.
+export function ownerAppUrl(botUsername: string): string {
+  return `https://t.me/${botUsername}?startapp=owner_new`;
+}
+
+export function ownerBotUrl(botUsername: string): string {
+  return `https://t.me/${botUsername}?start=owner_new`;
+}
+
+export function supportUrl(username: string): string {
+  return `https://t.me/${username}`;
 }
 
 export function qrUrl(botUsername: string): string {

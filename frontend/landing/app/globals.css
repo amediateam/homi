@@ -2,6 +2,9 @@
 @import "@homi/ui/styles.css";
 @import "./story.css";
 @import "./phone.css";
+@import "./sections.css";
+@import "./showcase.css";
+@import "./pages.css";
 
 :root {
   --scene: #0e0e10;

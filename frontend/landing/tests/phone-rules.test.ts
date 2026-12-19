@@ -7,14 +7,15 @@ import { phoneMessages } from "../lib/landing/phoneMessages";
 import { declutter, labelHalfWidth, mapSize, toPoints } from "../lib/landing/pins";
 import { pins as apiPins } from "./fixtures/landing-data";
 
-const getPins = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/cached-landing-data", () => ({ getPins }));
+const { getPins, getShowcase } = vi.hoisted(() => ({ getPins: vi.fn(), getShowcase: vi.fn() }));
+vi.mock("@/lib/cached-landing-data", () => ({ getPins, getShowcase }));
 
 const { GET } = await import("../app/api/pins/route");
 const { NextRequest } = await import("next/server");
 
 afterEach(() => {
   getPins.mockReset();
+  getShowcase.mockReset();
   vi.unstubAllEnvs();
 });
 
@@ -91,7 +92,7 @@ it("answers the pins route with what the phone shows", async () => {
   const pins = [{ ...pin, district }, { ...pin, number: 6, in_all: false, in_rooms: true, district: null }, { ...pin, number: 7, in_all: false }];
   getPins.mockResolvedValue({ source: "stub", data: { ...apiPins, pins: pins.map((each) => ({ ...each, link, extra: "secret" })) } });
   const answer = await ask("deal=sale&locale=uz");
-  expect(getPins).toHaveBeenCalledWith("uz", "sale");
+  expect(getPins).toHaveBeenCalledWith("uz", "sale", "route");
   expect(answer.status).toBe(200);
   expect(await answer.json()).toEqual({
     source: "stub",
@@ -105,11 +106,23 @@ it.each([undefined, "https://other.example.test"])("sends no photo that the page
   expect((await (await ask("deal=rent&locale=ru")).json()).pins[0].photo_url).toBeNull();
 });
 
-it.each(["", "deal=rent", "deal=buy&locale=ru", "deal=rent&locale=fr", "deal=rent&locale=__proto__"])("refuses %j without asking the API", async (query) => {
+it("uses the same route cache arguments for the sale showcase as for the phone", async () => {
+  getShowcase.mockResolvedValue({ source: "stub", cards: [] });
+  expect((await ask("deal=sale&locale=uz&view=showcase")).status).toBe(200);
+  expect(getShowcase).toHaveBeenCalledExactlyOnceWith("uz", "sale", "route");
+  expect(getPins).not.toHaveBeenCalled();
+});
+
+it.each([
+  "", "deal=rent", "deal=buy&locale=ru", "deal=rent&locale=fr", "deal=rent&locale=__proto__",
+  "deal=rent&locale=ru&view=showcase", "deal=sale&locale=ru&view=unknown", "deal=rent&locale=uz&view=",
+  "deal=sale&locale=en&view=showcase&view=other", "deal=sale&deal=rent&locale=uz&view=showcase",
+])("refuses %j without asking the API", async (query) => {
   const answer = await ask(query);
   expect(answer.status).toBe(400);
   expect(answer.headers.get("cache-control")).toBe("no-store");
   expect(getPins).not.toHaveBeenCalled();
+  expect(getShowcase).not.toHaveBeenCalled();
 });
 
 it("answers 503 without data and lets no cache keep it", async () => {
