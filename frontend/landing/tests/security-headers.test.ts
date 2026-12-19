@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { securityHeaders } from "../lib/security-headers";
 import nextConfig from "../next.config";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("landing security headers", () => {
   it.each([false, true])("returns exactly one policy (development: %s)", (development) => {
@@ -29,6 +31,29 @@ describe("landing security headers", () => {
     expect(securityHeaders({ reportUri: "/csp-report" })[0].value.endsWith("; report-uri /csp-report")).toBe(true);
     expect(() => securityHeaders({ reportUri: "/csp-report; default-src *" })).toThrow("CSP_REPORT_URI");
     expect(securityHeaders()[0].value).toContain("img-src 'self' data: blob:;");
+  });
+
+  it("allows only the PostHog ingestion origin and only in connect-src when configured", () => {
+    const headers = securityHeaders({ postHogKey: "phc_test", postHogHost: "https://eu.posthog.com/" });
+    const baseline = securityHeaders();
+    expect(headers[0].value).toBe(baseline[0].value.replace("connect-src 'self'", "connect-src 'self' https://eu.i.posthog.com"));
+    expect(headers.slice(1)).toEqual(baseline.slice(1));
+  });
+
+  it.each([
+    { postHogHost: "https://analytics.example/" },
+    { postHogKey: "phc_test" },
+    { postHogKey: "phc_test", postHogHost: "https://analytics.example;script-src" },
+    { postHogKey: "phc_test", postHogHost: "http://analytics.example" },
+  ])("keeps the policy for an incomplete or invalid PostHog configuration %o", (env) => {
+    expect(securityHeaders(env)).toEqual(securityHeaders());
+  });
+
+  it("reads the PostHog configuration in Next's headers hook", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://analytics.example/");
+    const routes = await nextConfig.headers?.();
+    expect(routes?.[0].headers[0].value).toContain("connect-src 'self' https://analytics.example;");
   });
 });
 
