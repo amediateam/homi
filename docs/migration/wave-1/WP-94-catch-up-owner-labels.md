@@ -324,4 +324,23 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
 
 ## As built
 
-Filled in by the lead before the merge.
+- **Labels.** `features/feed/ownerMark.ts` (`ownerMarkOf`) is the one rule of the badge, the map card's shield, the chip
+  and the sheet; `chipMarkOf` (`features/listing/owner/ownerTier.ts`) reads the preview's flags until the card is there,
+  then `owner.tier`, through the same rule. An origin the client does not know reads «Разместил хозяин».
+- **Deposit note.** `depositNoteShown` / `useDepositNote` (`features/listing/cta/ListingCtaBar.tsx`) serve the bar and the
+  page's padding; the toast has the placements `cta-deposit` and `share-deposit`.
+- **Review.** `inReview` (`features/owner/status.ts`) is asked before `held` everywhere, and `withdrawn` wins over it.
+  The own listing's page leaves the bar out (`useOwnerBar`) and keeps 16 px below. The card of «Мои объявления» shows
+  the panel's note too, and a card without actions has no empty row. The success haptic belongs to the publish answer, so
+  a done step loaded directly has none. A listing in review is locked, so an edit reaches its done screen only by address.
+- **News launch.** `Launch.owner.from` (`greeting` | `news`) replaces WP-93's boolean.
+- **Backend.** `owner_self` through `ListingSummary`, the two listing drivers and the realtor overlay; `review` and
+  `review_code` on both owner answers, `false` and `null` from HOMI's own service; the scenarios `review` and
+  `review_no_code`; the nine owner events of L12.
+- **Checks before the pull request.** `php artisan test` 10 230 passed, 163 skipped (before L12; the analytics and
+  contract tests after it, 479 passed); `vitest` of the app and `@homi/i18n` 5 018 passed; end to end, cookie mode, the owner,
+  contact, form and map specs: 55 passed. One map scenario, "2.5 s on the list warms the map up", fails on the
+  developer's machine, on WP-93's branch as well, and passes in CI.
+- **Left to people.** The uz and en words of `owner.selfSource` and `owner.info.selfSourceText`, and the ru ones, are the
+  package's own: the product owner approves them. The privacy page still speaks of the mark of a verified owner
+  («отметки проверенного хозяина», WP-70).
