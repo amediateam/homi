@@ -18,16 +18,24 @@ describe("parseLaunch (TMA-010 … TMA-012)", () => {
       ["l_123-seo", 123, "seo"],
       ["l_123-seo-example_channel-45", 123, "seo"],
       ["l_123-seoul_flats-45", 123, "share"],
+      ["l_123-bot", 123, "share_bot"],
+      ["l_123-bot-example_channel-45", 123, "share_bot"],
+      ["l_123-bot-", 123, "share_bot"],
+      ["l_123-bots", 123, "share"],
+      ["l_123-bots_flats-45", 123, "share"],
     ];
     for (const [startParam, number, source] of cases) {
       expect(parseLaunch(launch(startParam), ""), startParam).toMatchObject({ listingNumber: number, source, entry: "link" });
     }
   });
 
-  it("a post address comes from l_<n>-[seo-]<channel>-<post>", () => {
+  it("a post address comes from l_<n>-[seo-|bot-]<channel>-<post>", () => {
     expect(parseLaunch(launch("l_123-seo-example_channel-45"), "").postUrl).toBe("https://t.me/example_channel/45");
     expect(parseLaunch(launch("l_9-homi_rent-123456"), "").postUrl).toBe("https://t.me/homi_rent/123456");
     expect(parseLaunch(launch("l_9-seoul_flats-45"), "").postUrl).toBe("https://t.me/seoul_flats/45");
+    expect(parseLaunch(launch("l_9-bot-example_channel-45"), "").postUrl).toBe("https://t.me/example_channel/45");
+    expect(parseLaunch(launch("l_9-bots_flats-45"), "").postUrl).toBe("https://t.me/bots_flats/45");
+    expect(parseLaunch(launch("l_9-bot"), "").postUrl).toBeNull();
     expect(parseLaunch(launch("l_9-abc-1"), "").postUrl).toBeNull();
     expect(parseLaunch(launch("l_9-web"), "").postUrl).toBeNull();
   });

@@ -132,7 +132,7 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     state.bot = "";
     const { result } = hook(100002);
     expect(result.current.shareable).toBe(false);
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     expect(haptics()).toEqual([]);
     expect(recentTracked()).toEqual([]);
     expect(state.prepareShare).not.toHaveBeenCalled();
@@ -144,10 +144,10 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     state.prepareShare.mockReturnValueOnce(prepared.promise);
     const { result } = hook(100001);
 
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
 
     expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
-    expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100001 } }]);
+    expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100001, src: "header" } }]);
     expect(state.prepareShare.mock.calls).toEqual([[{ number: 100001 }, undefined, "ru"]]);
 
     prepared.resolve(PREPARED);
@@ -161,13 +161,13 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     fake = fakeTelegram({ version: "7.10" });
     const { result } = hook(100003);
 
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     await settle();
 
     expect(state.prepareShare).not.toHaveBeenCalled();
     expect(calls("shareMessage")).toEqual([]);
     expect(calls("openTelegramLink")).toEqual([link(100003, RENT_TEXT)]);
-    expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100003 } }]);
+    expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100003, src: "header" } }]);
   });
 
   it("a failed prepareShare opens the share link", async () => {
@@ -175,7 +175,7 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     state.prepareShare.mockResolvedValueOnce(SHARE_FAILED);
     const { result } = hook(100004);
 
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     await settle();
 
     expect(calls("shareMessage")).toEqual([]);
@@ -190,7 +190,7 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     state.prepareShare.mockResolvedValueOnce(PREPARED);
     const { result } = hook(100005);
 
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     await settle();
 
     expect(calls("openTelegramLink")).toEqual([link(100005, RENT_TEXT)]);
@@ -202,7 +202,7 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     state.prepareShare.mockResolvedValueOnce(PREPARED);
     const { result } = hook(100006);
 
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     await settle();
 
     expect(calls("shareMessage")).toEqual(["stub-prepared-100001"]);
@@ -213,7 +213,7 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     fake = fakeTelegram({ version: "7.0" });
     const { result } = renderHook(() => useShareListing(100007, null), { wrapper });
 
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     await settle();
 
     expect(calls("openTelegramLink")).toEqual([link(100007, "")]);
@@ -226,26 +226,29 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     const { result } = hook(100008);
     expect(SHARE_LOCK_MS).toBe(1500);
 
-    act(() => result.current.share());
-    act(() => result.current.share());
+    // One lock for both buttons; the answer says whether the tap was taken (WP-93 L6, L15).
+    const taken: boolean[] = [];
+    act(() => void taken.push(result.current.share("header")));
+    act(() => void taken.push(result.current.share("fav")));
+    expect(taken).toEqual([true, false]);
     expect(state.prepareShare).toHaveBeenCalledTimes(1);
 
     prepared.resolve(PREPARED);
     await settle();
     await act(() => vi.advanceTimersByTimeAsync(1499));
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     expect(state.prepareShare).toHaveBeenCalledTimes(1);
     expect(recentTracked()).toHaveLength(1);
 
     await act(() => vi.advanceTimersByTimeAsync(1));
-    act(() => result.current.share());
+    act(() => void result.current.share("header"));
     await settle();
 
     expect(state.prepareShare).toHaveBeenCalledTimes(2);
     expect(calls("shareMessage")).toEqual(["stub-prepared-100001", "stub-prepared-100001"]);
     expect(recentTracked()).toEqual([
-      { name: "listing_shared", props: { listing_id: 100008 } },
-      { name: "listing_shared", props: { listing_id: 100008 } },
+      { name: "listing_shared", props: { listing_id: 100008, src: "header" } },
+      { name: "listing_shared", props: { listing_id: 100008, src: "header" } },
     ]);
     expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)", "HapticFeedback.impactOccurred(light)"]);
   });
@@ -255,7 +258,7 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     function Probe({ number }: { number: number }) {
       const { share } = useShareListing(number, previewOf({ number }));
       return (
-        <button type="button" onClick={share}>
+        <button type="button" onClick={() => share("header")}>
           share
         </button>
       );

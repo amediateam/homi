@@ -81,8 +81,8 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 
-function contactView(details: ListingDetails | null = listing(), number = 100001) {
-  return renderHook(({ n, d }: { n: number; d: ListingDetails | null }) => useListingContact(n, d), {
+function contactView(details: ListingDetails | null = listing(), number = 100001, onContacted?: () => void) {
+  return renderHook(({ n, d }: { n: number; d: ListingDetails | null }) => useListingContact(n, d, onContacted), {
     initialProps: { n: number, d: details },
     wrapper,
   });
@@ -222,6 +222,22 @@ describe("useListingContact: the phone control", () => {
     expect(events()).toEqual([]);
     // Legacy shows no text for a contact failure, also since `index-CIa0Ldj2.js`.
     expect(currentToast()).toBeNull();
+  });
+});
+
+describe("useListingContact: onContacted (WP-93)", () => {
+  it("runs once a call or a chat opened, after its event; not at the tap, a reveal or a failure", async () => {
+    const seen: string[][] = [];
+    const contacted = vi.fn(() => void seen.push(events().map(({ name }) => name)));
+    state.getContact.mockResolvedValueOnce(DOWN).mockResolvedValueOnce(reply());
+    const { result } = contactView(listing(), 100001, contacted);
+
+    await press(() => result.current.phone!.onReveal("author"));
+    await press(() => result.current.phone!.onReveal("author"));
+    expect(contacted).not.toHaveBeenCalled();
+
+    await press(() => result.current.phone!.onCall("author"));
+    expect(seen).toEqual([["contact_call"]]);
   });
 });
 
@@ -387,13 +403,15 @@ describe("useListingContact: «Позвонить»", () => {
 
 describe("useListingContact: «Написать» and «Открыть пост»", () => {
   it("«Написать»: medium haptic, the chat link, contact_write with the number only", async () => {
-    const { result } = contactView(listing(NO_PHONE));
+    const contacted = vi.fn();
+    const { result } = contactView(listing(NO_PHONE), 100001, contacted);
 
     await press(() => result.current.cta.onWrite());
 
     expect(haptics()).toEqual(["medium"]);
     expect(fake!.calls.filter((entry) => entry.member === "openTelegramLink").map((entry) => entry.args[0])).toEqual([writeUrl]);
     expect(events()).toStrictEqual([{ name: "contact_write", props: { listing_id: 100001 } }]);
+    expect(contacted).toHaveBeenCalledTimes(1);
     expect(state.getContact).not.toHaveBeenCalled();
   });
 

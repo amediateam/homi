@@ -31,17 +31,19 @@ renumbers nothing. The three releases after it add no method: the registry still
   (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47). Text changed for a
   later release names it. The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (SVN r52). The 56 method/path
   pairs and their fields are unchanged. The delta documents GL error reporting, the pre-SDK callback and the
-  three inline CSP hashes. `$KVADRO_ROOT/docs/api.md:17`. In older notes, "Doc:" line numbers are those of the audited tree, "current Doc:" and "at the pin" those of SVN r27.
-  "Doc r31:" cites `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of
-  `index-BnFvC-Ft.js` cites the same state, because `api.md` of r29 cannot be read, and client files at r29 when they
-  have not changed since. Text of the intake of `index-CBlEKxdL.js` cites client files "at r31", the state the release
-  was read in; the checkout has moved since (`wave-1/baseline.md`). "Doc r35:" cites `$KVADRO_ROOT/docs/api.md` at
-  r35, the state of release `index-CIa0Ldj2.js`. Text of the intake of `index-CIa0Ldj2.js` cites client files "at
-  r33", the state that release was read in. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release
-  `index-YX9bFVws.js`, and text of that intake cites client files "at r38". "Doc r47:" cites `$KVADRO_ROOT/docs/api.md`
-  at r47, and text of the intake of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` cites client files "at r47". "Doc r50:"
-  cites `$KVADRO_ROOT/docs/api.md` at r50, the pinned release's own state, and text of the intake of
-  `index-BUU2_cHg.js` cites client files "at r50".
+  three inline CSP hashes. `$KVADRO_ROOT/docs/api.md:17`. The intake of 2026-12-24 pins `index-iUBzVnPW.js` (SVN r53;
+  `$KVADRO_ROOT/docs/api.md:19-22`): the same 56 pairs and fields, three journal events, `src` on `listing_shared` and
+  the source `share_bot`; "Doc r53:" cites `$KVADRO_ROOT/docs/api.md` at r53. In older notes, "Doc:" line numbers are
+  those of the audited tree, "current Doc:" and "at the pin" those of SVN r27. "Doc r31:" cites
+  `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of `index-BnFvC-Ft.js` cites
+  the same state, because `api.md` of r29 cannot be read, and client files at r29 when they have not changed since. Text
+  of the intake of `index-CBlEKxdL.js` cites client files "at r31", the state the release was read in; the checkout has
+  moved since (`wave-1/baseline.md`). "Doc r35:" cites `$KVADRO_ROOT/docs/api.md` at r35, the state of release
+  `index-CIa0Ldj2.js`. Text of the intake of `index-CIa0Ldj2.js` cites client files "at r33", the state that release was
+  read in. "Doc r38:" cites `$KVADRO_ROOT/docs/api.md` at r38, the state of release `index-YX9bFVws.js`, and text of
+  that intake cites client files "at r38". "Doc r47:" cites `$KVADRO_ROOT/docs/api.md` at r47, and text of the intake of
+  `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` cites client files "at r47". "Doc r50:" cites `$KVADRO_ROOT/docs/api.md` at
+  r50, the pinned release's own state, and text of the intake of `index-BUU2_cHg.js` cites client files "at r50".
 - **Evidence base:** the legacy backend source and database are not available. The Mini App source is decompiled from
   the production bundle; the landing is a 1:1 production mirror. Nothing was run: `RUNTIME_VERIFIED` is not used.
 - **Status per endpoint** carries two labels: **Contract** (method, path, request construction, the response fields
@@ -1153,7 +1155,9 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
 - **Response:** `200 {"id": string}` (prepared message id) (Doc:711-715; mock `tools/parity/mocks.mjs:129`).
 - **Errors:** any failure (or `shareMessage` unavailable) → fallback: share link
   `https://t.me/<bot_username>?startapp=l_<id>` with text «title · price · kind · district»
-  (`src/features/listing/ListingTitleRow.jsx:28-49`). `listing_shared` is tracked before the attempt.
+  (`src/features/listing/ListingTitleRow.jsx:28-49`). `listing_shared` is tracked before the attempt. Since release
+  `index-iUBzVnPW.js` the call is made from the listing screen for two buttons, the title row's and the share strip's
+  (`src/features/listing/ListingScreen.jsx:238-276` at r53; `03` SCR-064, BR-APP-134).
 - **Legacy Source:** Doc:120, Doc:707-717; `$KVADRO_ROOT/docs/about.md:243-246`; client
   `src/lib/api/listings.js:97-100`, `src/features/listing/ListingTitleRow.jsx:35`.
 - **Migration Target:** legacy `POST /api/listings/:id/share` byte-compatible. Handler: TBD
@@ -1716,7 +1720,13 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   BR-APP-116); Doc r38:1276-1277, :1303-1305. Since release `index-BUU2_cHg.js` two more, without properties:
   `narrow_step_shown`, when the step «Уточним радар» shows, and `narrow_step_skipped`, on «Включить как есть» with the
   filters untouched, before `POST /api/subscriptions` (`src/features/filters/FiltersSheet.jsx:101-105,212-223` at
-  r50; Doc r50:1313-1314, :1351-1355; `03` BR-APP-130, LB-APP-093).
+  r50; Doc r50:1313-1314, :1351-1355; `03` BR-APP-130, LB-APP-093). Since release `index-iUBzVnPW.js` three more, of the
+  share strip: `share_prompt_shown`, `share_prompt_expired` and `share_prompt_closed`, each
+  `{listing_id, src: fav|contact}` (`src/features/listing/hooks/useSharePrompt.js:46-49`, `:61-64`,
+  `src/features/listing/ListingScreen.jsx:445-448`); `listing_shared` becomes `{listing_id, src: header|fav|contact}`
+  (`ListingScreen.jsx:242-245`); and `owner_entry` gains `src: greeting`, sent once per load without a tap
+  (`src/app/App.jsx:204-211`) — all at r53; Doc r53:1332-1334, :1346, :1381-1393; `03` BR-APP-133, BR-APP-134,
+  BR-APP-136.
 - **Validation:** must accept unknown extra fields without hard failure (Doc:1044). Size limits unknown (Q-API-045).
 - **Business Logic:** writes the action log (180 days, no texts) and forwards product events to PostHog under the
   user's random id (`$KVADRO_ROOT/docs/about.md:268`, `:375-376`, `:431`). — DOCUMENTED_ONLY
@@ -1737,7 +1747,7 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   `#tgWebAppData=` never stored (client strips it, server re-checks).
 - **Status:** Contract `CONFIRMED`; server logic `DOCUMENTED_ONLY`. Related: LB-API-001, LB-API-047; Q-API-045,
   Q-API-046; since release `index-CIa0Ldj2.js` `02` BR-API-123; since release `index-YX9bFVws.js` `03` BR-APP-115,
-  BR-APP-116.
+  BR-APP-116; since release `index-iUBzVnPW.js` `03` BR-APP-133, BR-APP-134, BR-APP-136.
 
 ### API-037 — `GET /api/owner/listings`
 
@@ -2378,7 +2388,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   "full" | "blocked" | "join" | "paused", "source": string | null}` (Doc r47:1352-1358). `action`: `shown` once per
   mount of the screen, `to_bot` and `back` the main button (the bot link, or closing the app), `post` the post in the
   channel, `support` the support account. `reason` is the refusal reason brought to a known one (an unknown `detail`
-  goes as `private`). `source` is the launch source as it came: `share`, `web`, `seo`, `fb<N>` / `tg<N>` / `ig<N>`, or
+  goes as `private`). `source` is the launch source as it came: `share`, `web`, `seo`, `fb<N>` / `tg<N>` / `ig<N>`,
+  since release `index-iUBzVnPW.js` `share_bot` for `l_<id>-bot…` (Doc r53:1422-1425), or
   `null` without an `l_…` start parameter; unlike the link into the bot it is not nulled for `blocked` and `paused`
   and not refined by language (`seo`, not `seo_en`) (`src/features/onboarding/NoAccessScreen.jsx:14`, `:23`, `:27`,
   `:32-35` at r47; `03` BR-APP-122). `keepalive: true`, because the buttons open a link or close the Mini App.
@@ -2784,7 +2795,7 @@ because a second `owner.js`, the cabinet's dictionary, lies in that folder. Row 
 | 34 | DELETE | `/api/history` | API-031 | yes | `user.js:29` | `ListingFeed.jsx:96` |
 | 35 | POST | `/api/found` | API-032 | yes | `found.js:9` | `FoundSheet.jsx:95` |
 | 36 | POST | `/api/found/where` | API-033 | yes | `found.js:22` | `FoundSheet.jsx:112` (`:141` at r38) |
-| 37 | POST | `/api/events` | API-034 | yes | `events.js:9`, `:25` | `index.html:77`, `errors.js:80`, 15 `trackEvent` sites at the audit, 20 at the pin, one more since release `index-CBlEKxdL.js` (the owner chip, `OwnerChip.jsx:54-62` at r31), and the sites of the six owner events since release `index-CIa0Ldj2.js` (§2 API-034); since release `index-YX9bFVws.js` also `owner_entry` (`App.jsx:171`) and `landlord_share` (`FoundSheet.jsx:147`) |
+| 37 | POST | `/api/events` | API-034 | yes | `events.js:9`, `:25` | `index.html:77`, `errors.js:80`, 15 `trackEvent` sites at the audit, 20 at the pin, one more since release `index-CBlEKxdL.js` (the owner chip, `OwnerChip.jsx:54-62` at r31), and the sites of the six owner events since release `index-CIa0Ldj2.js` (§2 API-034); since release `index-YX9bFVws.js` also `owner_entry` (`App.jsx:171`) and `landlord_share` (`FoundSheet.jsx:147`); since release `index-iUBzVnPW.js` also the three of the share strip and the greeting's `owner_entry` (at r53, §2 API-034) |
 | 38 | GET | `/api/owner/listings` | API-037 | yes | `src/lib/api/owner.js` (`:23` at r38) | `SettingsScreen.jsx:101-107`, `OwnerListings.jsx:307-320`, `:352`, `OwnerForm.jsx:214-219`; since release `index-YX9bFVws.js` also the owner invitations, `App.jsx:169-186` |
 | 39 | POST | `/api/owner/listings` | API-038 | yes | `src/lib/api/owner.js:30-34` | `OwnerForm.jsx:183-238` |
 | 40 | GET | `/api/owner/listings/:id` | API-039 | yes | `src/lib/api/owner.js` | `OwnerForm.jsx:183-238`, `:708-721`, `:1484-1620`, `OwnerPanel.jsx` |

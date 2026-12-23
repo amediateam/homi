@@ -35,7 +35,7 @@ vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: "
 vi.mock("@/lib/session/bootstrap", () => ({ onForbidden: vi.fn(), reauthenticate: vi.fn() }));
 vi.mock("@/lib/actions/favorites", () => ({ setFavorite: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@/lib/actions/listing", () => ({ getContact: state.getContact, translate: state.translate, prepareShare: state.prepareShare }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: state.push, replace: state.replace }) }));
+vi.mock("@/i18n/navigation", () => ({ usePathname: () => "/listing/100001", useRouter: () => ({ push: state.push, replace: state.replace }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ru/listing/100001" }));
 
 import { resetPendingFavorites } from "@/features/feed/FavButton";

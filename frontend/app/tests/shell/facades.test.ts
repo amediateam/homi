@@ -55,6 +55,9 @@ describe("track", () => {
         "chat_access_declined",
         "chat_access_allowed",
         "listing_shared",
+        "share_prompt_shown",
+        "share_prompt_expired",
+        "share_prompt_closed",
         "original_opened",
         "original_copied",
         "contact_call",
@@ -75,10 +78,10 @@ describe("track", () => {
   });
 
   it("is a no-op that keeps the last 20 calls", () => {
-    track("listing_shared", { listing_id: 1 });
+    track("listing_shared", { listing_id: 1, src: "header" });
     track("follow_prompt_shown");
     expect(recentTracked()).toEqual([
-      { name: "listing_shared", props: { listing_id: 1 } },
+      { name: "listing_shared", props: { listing_id: 1, src: "header" } },
       { name: "follow_prompt_shown", props: {} },
     ]);
 

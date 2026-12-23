@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * The addresses of the bot's `web_app` buttons (WP-52, "Mini App addresses"; SEC-REQ-019): built from
  * `Brand::miniAppUrl()` only. `listing()` appends `listing=<number>` and `radar()` `radar=<id>` (DEC-61), with `?` or,
- * when the address already has a query, `&`; the Mini App redirects them to their routes. Each answers null while the
+ * when the address already has a query, `&`; the Mini App redirects them to their routes. `ownerNew()` also marks the
+ * bot's greeting (`from=greeting`, WP-93), which the Mini App reports as `owner_entry`. Each answers null while the
  * address is empty or not `https` — the handler then sends its text without the button — and the first such answer of
  * an hour logs `bot.miniapp.unset` as an error.
  */
@@ -35,7 +36,9 @@ final class MiniAppUrl
 
     public static function ownerNew(): ?string
     {
-        return self::with('owner', 'new');
+        $url = self::with('owner', 'new');
+
+        return $url === null ? null : $url.'&from=greeting';
     }
 
     public static function startApp(string $param): ?string

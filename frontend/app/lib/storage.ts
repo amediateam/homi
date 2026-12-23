@@ -12,7 +12,7 @@ import { deviceStorage } from "@/lib/telegram/deviceStorage";
 export const NEW_FEATURES = ["pets"] as const;
 type NewFeature = (typeof NEW_FEATURES)[number];
 
-export type SyncedKey = "homi-city" | "homi-nudge" | "homi-visits" | "homi-home" | "homi-req-tip" | "homi-owner-tip" | `homi-new-${NewFeature}`;
+export type SyncedKey = "homi-city" | "homi-nudge" | "homi-visits" | "homi-home" | "homi-req-tip" | "homi-owner-tip" | "homi-share" | `homi-new-${NewFeature}`;
 export type LocalKey =
   | "homi-theme"
   | "homi-graphics"
@@ -31,6 +31,8 @@ export const STORAGE_POLICY = {
   "homi-req-tip": "synced",
   // The owner chip's tip (WP-83, TMA-037): the number of shows, or `done`.
   "homi-owner-tip": "synced",
+  // How often the share strip of the listing may come back (WP-93).
+  "homi-share": "synced",
   "homi-new-pets": "synced",
   "homi-theme": "local",
   "homi-graphics": "local",

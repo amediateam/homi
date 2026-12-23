@@ -21,9 +21,10 @@ use App\Telegram\Rendering\RequestMessageRenderer;
 | - `events` is the catalogue of the action log `user_action_log` (WP-47): an event name, then each property it may
 |   keep with its type — `int` (a JSON integer), `bool`, `enum` with its `values`, `string` with its `max` length in
 |   characters. `App\Services\Analytics\ActionLogger` keeps only these; a name outside the catalogue stores nothing.
-|   A dotted key names a property of a nested object (`error.kind` is `kind` of `error`). The 23 names a client may
-|   send are the legacy vocabulary of `03` §3.3 that WP-11 took and the noisy radar's `narrow_step_shown` and
-|   `narrow_step_skipped` (WP-65, no properties); their properties are the ones the Mini App sends
+|   A dotted key names a property of a nested object (`error.kind` is `kind` of `error`). The 26 names a client may
+|   send are the legacy vocabulary of `03` §3.3 that WP-11 took, the noisy radar's `narrow_step_shown` and
+|   `narrow_step_skipped` (WP-65, no properties) and the three `share_prompt_*` of the strip «Поделиться объявлением»
+|   (WP-93); their properties are the ones the Mini App sends
 |   (`frontend/app/lib/analytics/events.ts`, `lib/errors/report.ts`, `lib/session/bootstrap.ts`), and the caps the
 |   ones it cuts to (`lib/errors/sanitize.ts`, `lib/analytics/buildVersion.ts`). `app_error` never keeps
 |   `error.message` or `error.source`: its row stores their fingerprint instead.
@@ -61,6 +62,7 @@ $radar = [
 ];
 $alert = ['kind' => $enum('instant', 'digest')];
 $locale = $enum(...LanguageSwitcher::LOCALES);
+$sharePrompt = ['listing_id' => $int, 'src' => $enum('fav', 'contact')];
 $support = ['kind' => $enum('text', 'photo', 'document', 'voice', 'other')];
 $botEvents = [
     'bot_started' => [
@@ -148,7 +150,10 @@ return [
         'home_screen_closed' => [],
         'chat_access_declined' => [],
         'chat_access_allowed' => [],
-        'listing_shared' => ['listing_id' => $int],
+        'listing_shared' => ['listing_id' => $int, 'src' => $enum('header', 'fav', 'contact')],
+        'share_prompt_shown' => $sharePrompt,
+        'share_prompt_expired' => $sharePrompt,
+        'share_prompt_closed' => $sharePrompt,
         'original_copied' => ['listing_id' => $int],
         'contact_write' => ['listing_id' => $int],
         'original_opened' => [
