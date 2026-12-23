@@ -56,7 +56,7 @@ export function mainRow(reason: AccessReason, launch: NoAccessInput["launch"], l
 /**
  * The screen of one refusal, in the order of legacy release `index-BWBs2Kjq` (WP-90, BR-APP-122): the main button
  * first, then «📢 Открыть пост в канале» only when the start parameter named a channel and a post
- * (`l_<id>-[seo-]<channel>-<post>`, TMA-011), then «Написать в поддержку» only when the reference data knows a support
+ * (`l_<id>-[seo-|bot-]<channel>-<post>`, TMA-011), then «Написать в поддержку» only when the reference data knows a support
  * account — while it does not the row is absent, and nothing waits for it.
  */
 export function noAccessView({ reason, checking, launch, supportUsername, locale }: NoAccessInput): NoAccessView {

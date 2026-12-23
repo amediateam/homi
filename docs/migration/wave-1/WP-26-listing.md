@@ -589,6 +589,11 @@ the preview the link goes with an empty text. The lock holds during the share an
 is released when the listing is hidden or left. A rejection inside the flow is reported as
 `reportError(e, { kind: 'error', where: 'share' })`, with no text. No toast in any outcome.
 
+Since legacy release `index-iUBzVnPW.js` the share strip SCR-064 is a second button of the same action, with the same
+lock, and `listing_shared` carries `src` (`header`, `fav` or `contact`). The strip shows above the CTA bar after the
+heart is turned on or a contact opened; its rules, place and events are in
+[WP-93](WP-93-catch-up-share-prompt.md) (*added by the intake of `index-iUBzVnPW.js`*; rows 74 and 75).
+
 ### Photo viewer
 
 SCR-020. Opens at `i` (default 0; clamped to the photos there are, anything else is the first photo); closes with ×
@@ -733,12 +738,12 @@ always applies to the number the sheet was opened for.
 
 ### Events and privacy
 
-`listing_shared`, `original_opened` (`src`: `button`, `video`, `sources`, `price_history`, `offers`),
-`original_copied`, `contact_call`, `contact_write` go through `track()`; `listing_id` is the listing number. No
-phone, text, link token or position is ever passed to `track()` or `reportError()` (TMA-009, SEC-REQ-047). Phone
-texts, the original text and the phone block hint carry `ph-mask`; the block toast's label cannot (the toast takes
-plain text, D-26) and shows only the server-masked form. Links open only through `tg.openLink`, whose allow-list is
-WP-21's (SEC-REQ-019).
+`listing_shared` (with `src` since the intake of `index-iUBzVnPW.js`, WP-93), `original_opened` (`src`: `button`,
+`video`, `sources`, `price_history`, `offers`), `original_copied`, `contact_call`, `contact_write` go through `track()`;
+`listing_id` is the listing number. No phone, text, link token or position is ever passed to `track()` or
+`reportError()` (TMA-009, SEC-REQ-047). Phone texts, the original text and the phone block hint carry `ph-mask`; the
+block toast's label cannot (the toast takes plain text, D-26) and shows only the server-masked form. Links open only
+through `tg.openLink`, whose allow-list is WP-21's (SEC-REQ-019).
 
 ## Tests
 

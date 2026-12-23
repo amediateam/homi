@@ -11,13 +11,14 @@ import { dismissToast, type ShownToast, TOAST_ACTION_MS, type ToastScope, useToa
 /**
  * The legacy offsets by what is below the toast (`feedback.css:23-29,77-88`; literals there, so no token here): 20 px
  * above the tab bar and the bottom inset; 78 px above them while the view toggle is shown; 16 px above the bottom
- * inset over a sub-page; 88 px above it over the listing's CTA bar.
+ * inset over a sub-page; 88 px above it over the listing's CTA bar, and 156 px over the share strip on that bar.
  */
 const APP_BOTTOM: Record<ToastPlacement, string> = {
   tabbar: "bottom-[calc(var(--tabbar-h)+var(--bottom-inset)+20px)]",
   toggle: "bottom-[calc(var(--tabbar-h)+var(--bottom-inset)+78px)]",
   subpage: "bottom-[calc(var(--bottom-inset)+16px)]",
   cta: "bottom-[calc(var(--bottom-inset)+88px)]",
+  share: "bottom-[calc(var(--bottom-inset)+156px)]",
 };
 
 /** Inside a sheet (scope `sheet`): above its footer (`--fsheet-foot` of `useSheetChrome`), as legacy `.fsheet-tip .toast`. */

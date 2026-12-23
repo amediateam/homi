@@ -133,9 +133,10 @@ function tailOf(phone: string): string | null {
  * something opened, with `src` `author` from the author row, `text` from the original text and none from the CTA
  * (legacy). Each control ignores a tap while its previous one runs and for `LINK_DEBOUNCE_MS` after it — no haptic,
  * no request, no event — so a double tap is one open and one event, and `openLink` never refuses a repeat that would
- * read as a failure. `listing_id` is the number on screen.
+ * read as a failure. `listing_id` is the number on screen. `onContacted` runs after either event: a call or a chat with
+ * the author opened (WP-93, the share strip).
  */
-export function useListingContact(number: number, details: ListingDetails | null): ListingContactView {
+export function useListingContact(number: number, details: ListingDetails | null, onContacted?: () => void): ListingContactView {
   const { contact, reveal } = useContact(number);
   const lockedUntil = useRef<Partial<Record<Control, number>>>({});
 
@@ -157,6 +158,7 @@ export function useListingContact(number: number, details: ListingDetails | null
       return;
     }
     track("contact_call", { listing_id: number, via, ...(src && { src }) });
+    onContacted?.();
   };
 
   const call = async (src?: CallSource): Promise<void> => {
@@ -184,6 +186,7 @@ export function useListingContact(number: number, details: ListingDetails | null
     tg.haptic.impact("medium");
     if (url && tg.openLink(url)) {
       track("contact_write", { listing_id: number });
+      onContacted?.();
     } else {
       failed({ toast: false });
     }

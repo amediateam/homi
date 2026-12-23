@@ -50,9 +50,11 @@ vi.mock("@/lib/brand", async (importOriginal) => {
 
 import { resetPendingFavorites } from "@/features/feed/FavButton";
 import { ListingActionsRoute } from "@/features/listing/actions/ListingActionsRoute";
+import { listingKey } from "@/features/listing/listingData";
 import { ListingLayer } from "@/features/listing/ListingLayer";
 import { ListingScreen } from "@/features/listing/ListingScreen";
 import { MarketSheetRoute } from "@/features/listing/market/MarketSheetRoute";
+import { resetSharePromptMemory } from "@/features/listing/share/sharePrompt";
 import { resetMarkerShows } from "@/features/listing/sections/MarketBlock";
 import { resetTranslations } from "@/features/listing/translation/translationCache";
 import { useListingRecord } from "@/features/listing/useListing";
@@ -62,7 +64,7 @@ import { clearTracked, recentTracked } from "@/lib/analytics/events";
 import { getPreview, resetPreviews, setPreview } from "@/lib/data/previewCache";
 import { resetSessionMaps } from "@/lib/data/sessionMaps";
 import { resetSources } from "@/lib/data/sources";
-import { resetResources } from "@/lib/data/useResource";
+import { resetResources, seedResource } from "@/lib/data/useResource";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
 import { dismissToast } from "@/lib/ui/toast";
 
@@ -84,12 +86,12 @@ const initialOk = (details: ListingDetails = detailsOf()): ListingInitial => ({
 /** The layout's `params`, already settled the way React marks a promise it has read (as `ListingLayer.test.tsx`). */
 const PARAMS = Object.assign(Promise.resolve({ number: "100001" }), { status: "fulfilled", value: { number: "100001" } });
 
-/** The listing layer of the `@overlay` tree with the resolved screen and one child route, as the layout renders them. */
-async function mount({ initial = initialOk(), child = null }: { initial?: ListingInitial | null; child?: ReactNode } = {}) {
+/** The listing layer of the `@overlay` tree with the resolved screen (`fallback`: the one shown while it streams) and one child route, as the layout renders them. */
+async function mount({ initial = initialOk(), child = null, fallback = false }: { initial?: ListingInitial | null; child?: ReactNode; fallback?: boolean } = {}) {
   const view = render(
     <NextIntlClientProvider locale="ru" messages={getMessages("ru")} timeZone="Asia/Tashkent">
       <Suspense fallback={null}>
-        <ListingLayer params={PARAMS} presentation="layer" screen={<ListingScreen key={100001} number={100001} initial={initial} />}>
+        <ListingLayer params={PARAMS} presentation="layer" screen={<ListingScreen key={100001} number={100001} initial={fallback ? undefined : initial} />}>
           {child}
         </ListingLayer>
       </Suspense>
@@ -155,8 +157,11 @@ afterEach(() => {
   resetPendingFavorites();
   resetTranslations();
   resetMarkerShows();
+  resetSharePromptMemory();
+  window.localStorage.removeItem("homi-share");
   clearTracked();
   clearRecentErrors();
+  vi.unstubAllEnvs();
   window.history.replaceState(null, "", "/");
   fake?.uninstall();
   fake = null;
@@ -236,9 +241,78 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
       fireEvent.click(buttons[0]);
 
       expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
-      expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100001 } }]);
+      expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100001, src: "header" } }]);
       await act(async () => {});
       expect(state.prepareShare).toHaveBeenCalledWith({ number: 100001 }, undefined, "ru");
+    });
+
+    it("the heart brings the share strip over the CTA bar and gives the page room for it (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      await mount();
+      const page = document.querySelector("[data-title-row]")!.closest('[class*="pb-[calc("]')!;
+      expect(classes(page)).toContain("pb-[calc(88px+var(--bottom-inset))]");
+
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")?.getAttribute("data-share-strip")).toBe("fav");
+      expect(classes(page)).toContain("pb-[calc(164px+var(--bottom-inset))]");
+
+      fireEvent.click(document.querySelector('button[data-action="share-strip"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(recentTracked().map(({ name, props }) => [name, (props as { src?: string }).src])).toEqual([
+        ["share_prompt_shown", "fav"],
+        ["listing_shared", "fav"],
+      ]);
+    });
+
+    it("a call brings the strip, and the title row's share takes it away for 30 days (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      // The call page's host is allowed by the API's address.
+      vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.homi.loc/api/v1");
+      state.getContact.mockResolvedValue({ ok: true, data: contactOf(), meta: { source: "stub" } });
+      await mount();
+
+      fireEvent.click(document.querySelector('button[data-cta-action="call"]')!);
+      await act(async () => {});
+      expect(document.querySelector("[data-share-strip]")?.getAttribute("data-share-strip")).toBe("contact");
+
+      const before = Date.now();
+      fireEvent.click(document.querySelector('button[data-action="share"]')!);
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      const { quietUntil } = JSON.parse(window.localStorage.getItem("homi-share")!) as { quietUntil: number };
+      expect(quietUntil - before).toBeGreaterThanOrEqual(30 * 24 * 60 * 60 * 1000);
+    });
+
+    it("a heart on the preview neither shows nor counts a strip: the resolved screen would drop it (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      setPreview(100001, previewOf());
+      await mount({ initial: null });
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(recentTracked()).toEqual([]);
+      expect(window.localStorage.getItem("homi-share")).toBeNull();
+    });
+
+    it("neither does a heart on the fallback of a listing opened again, whose details are still held (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      seedResource(listingKey(100001), { listing: detailsOf(), source: "stub" });
+      await mount({ fallback: true });
+      expect(layer().querySelector("[data-listing-state]")?.getAttribute("data-listing-state")).toBe("loaded");
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(recentTracked()).toEqual([]);
+      expect(window.localStorage.getItem("homi-share")).toBeNull();
+    });
+
+    it("no bot name, no strip", async () => {
+      await mount();
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(window.localStorage.getItem("homi-share")).toBeNull();
     });
 
     it("is offered in the preview too", async () => {

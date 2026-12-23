@@ -349,6 +349,11 @@
     "negotiable": "Kelishiladi",
     "marketDelta": "Bozorga {delta}"
   },
+  "share": {
+    "together": "Birga tanlayapsizmi?",
+    "saved": "Saralanganlarda",
+    "cta": "Eʼlonni ulashish"
+  },
   "actions": {
     "menu": "Yana",
     "title": "Eʼlon",

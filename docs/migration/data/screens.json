@@ -46,7 +46,8 @@
     "kind": "screen",
     "entry_points": [
       "GET /api/meta answers 403 (private|invite|full|blocked|join)",
-      "403 detail paused (since index-CIa0Ldj2.js)"
+      "403 detail paused (since index-CIa0Ldj2.js)",
+      "a launch from l_<id>-bot… carries the source share_bot (since index-iUBzVnPW.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx",
@@ -480,7 +481,10 @@
       "$KVADRO_ROOT/demo/app/src/features/listing/minuteClock.js",
       "$KVADRO_ROOT/demo/app/src/features/feed/OwnerEntry.jsx",
       "$KVADRO_ROOT/demo/app/src/lib/leave.js",
-      "$KVADRO_ROOT/demo/app/src/styles/listing.css"
+      "$KVADRO_ROOT/demo/app/src/styles/listing.css",
+      "$KVADRO_ROOT/demo/app/src/features/listing/SharePromptStrip.jsx",
+      "$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js",
+      "$KVADRO_ROOT/demo/app/src/features/listing/sharePrompt.js"
     ],
     "apis": [
       "GET /api/listings/:id",
@@ -493,7 +497,8 @@
     ],
     "storage_keys": [
       "kv-owner-tip",
-      "kv-start-done"
+      "kv-start-done",
+      "kv-share"
     ],
     "analytics_events": [
       "$pageview",
@@ -503,10 +508,13 @@
       "contact_call",
       "contact_write",
       "owner_info_opened",
-      "owner_entry"
+      "owner_entry",
+      "share_prompt_shown",
+      "share_prompt_expired",
+      "share_prompt_closed"
     ],
     "status": "CONFIRMED",
-    "notes": "At r52 the spot preview recovers from a watched GL error and opens on Leaflet after a GL failure elsewhere (BR-APP-132; gl-crash-then-spot). $KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:48."
+    "notes": "At r52 the spot preview recovers from a watched GL error and opens on Leaflet after a GL failure elsewhere (BR-APP-132; gl-crash-then-spot). $KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:48. Since index-iUBzVnPW.js the share strip SCR-064 can show above the CTA bar, and listing_shared carries src (r53)."
   },
   {
     "id": "SCR-019",
@@ -1248,7 +1256,8 @@
     "entry_points": [
       "Сдать квартиру row of the group «Сдаю квартиру» in settings; «Продолжить» or «Изменить» on an owner listing (since index-CBlEKxdL.js)",
       "start_param owner_new or ?owner=new (since index-CBlEKxdL.js)",
-      "owner invitation at the end of the search feed, under an empty search or on a listing with owner_entry, when GET /api/owner/listings gives can_add or fails (since index-YX9bFVws.js)"
+      "owner invitation at the end of the search feed, under an empty search or on a listing with owner_entry, when GET /api/owner/listings gives can_add or fails (since index-YX9bFVws.js)",
+      "the same launch with ?from=greeting, which also sends owner_entry {src: greeting} (since index-iUBzVnPW.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx",
@@ -1269,7 +1278,8 @@
     "analytics_events": [
       "$pageview",
       "owner_place_set",
-      "owner_place_autofill"
+      "owner_place_autofill",
+      "owner_entry"
     ],
     "status": "CONFIRMED"
   },
@@ -1590,6 +1600,38 @@
     ],
     "storage_keys": [],
     "analytics_events": [],
+    "status": "CONFIRMED"
+  },
+  {
+    "id": "SCR-064",
+    "name": "Share strip «Поделиться объявлением»",
+    "kind": "overlay",
+    "entry_points": [
+      "title row heart turned on on the listing screen (src fav, since index-iUBzVnPW.js)",
+      "«Позвонить» started or «Написать» opened on the listing screen (src contact, since index-iUBzVnPW.js)"
+    ],
+    "source_files": [
+      "$KVADRO_ROOT/demo/app/src/features/listing/SharePromptStrip.jsx",
+      "$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js",
+      "$KVADRO_ROOT/demo/app/src/features/listing/sharePrompt.js",
+      "$KVADRO_ROOT/demo/app/src/features/listing/hooks/useListingContact.js",
+      "$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx",
+      "$KVADRO_ROOT/demo/app/src/lib/leave.js",
+      "$KVADRO_ROOT/demo/app/src/styles/listing.css",
+      "$KVADRO_ROOT/demo/app/src/styles/feedback.css"
+    ],
+    "apis": [
+      "POST /api/listings/:id/share"
+    ],
+    "storage_keys": [
+      "kv-share"
+    ],
+    "analytics_events": [
+      "share_prompt_shown",
+      "share_prompt_expired",
+      "share_prompt_closed",
+      "listing_shared"
+    ],
     "status": "CONFIRMED"
   }
 ]

@@ -349,6 +349,11 @@
     "negotiable": "On request",
     "marketDelta": "{delta} vs market"
   },
+  "share": {
+    "together": "Choosing together?",
+    "saved": "Saved",
+    "cta": "Share this listing"
+  },
   "actions": {
     "menu": "More",
     "title": "Listing",

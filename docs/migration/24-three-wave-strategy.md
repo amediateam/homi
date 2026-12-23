@@ -293,6 +293,10 @@ release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`).
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).
 
+The 2026-12-24 intake pins `index-iUBzVnPW.js`. WP-93 follows the intake after WP-92 and records L1–L13 under "Decided
+by the lead"; they are technical, so the developer decision register stays at DEC-134. The API contract and the landing
+pin are unchanged ([baseline](wave-1/baseline.md)).
+
 ### 8.2 Questions
 
 | ID | Question | Check that closes it | Who can answer |

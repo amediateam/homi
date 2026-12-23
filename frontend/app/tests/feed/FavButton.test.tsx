@@ -135,7 +135,7 @@ describe("FavButton (BR-APP-039)", () => {
 
     expect(pressed()).toBe(String(before));
     expect(isFavorite(42, !before)).toBe(before);
-    expect(onChange.mock.calls).toEqual([[!before], [before]]);
+    expect(onChange.mock.calls).toEqual([[!before, false], [before, true]]);
     expect(haptics()).toEqual([`HapticFeedback.impactOccurred(${before ? "light" : "medium"})`, "HapticFeedback.notificationOccurred(error)"]);
     expect(currentToast()?.message).toEqual({ key: "common.saveFailed" });
   });

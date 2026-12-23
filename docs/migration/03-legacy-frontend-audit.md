@@ -19,7 +19,9 @@ releases at once and brought the audit to `index-BWBs2Kjq.js` (prod `Last-Modifi
 of 2026-12-10 brought it to `index-BUU2_cHg.js` (prod `Last-Modified` Wed, 09 Dec 2026 21:05:52 GMT
 by the legacy documents, not checked against production; source at SVN r50; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28`
 at r50). The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (production `Last-Modified` Tue, 15 Dec 2026
-21:36:03 GMT from the legacy documents, source at SVN r52, `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`).
+21:36:03 GMT from the legacy documents, source at SVN r52, `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`), the previous
+pin. The intake of 2026-12-24 pins `index-iUBzVnPW.js` (production `Last-Modified` Thu, 17 Dec 2026 21:35:52 GMT from
+the legacy documents, not checked against production; source at SVN r53; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`).
 Text added for a later release names that release. "At the pin" in text
 written before those intakes cites the code at r27. Text of the intake of `index-BnFvC-Ft.js` cites a file at r29 when
 it had not changed since ("at r29"; `svn info` Last Changed Rev), else the release's delta units
@@ -35,7 +37,10 @@ at r39, whose source is unchanged since r38 (`svn info` Last Changed Rev). Text 
 the changelog and the four sync reports as they stand at r47; the checkout is at r46, and r48 changes only parity
 snapshot files. Text of the intake of `index-BUU2_cHg.js` cites the source, `$KVADRO_ROOT/docs/api.md`,
 `$KVADRO_ROOT/demo/app/docs/RECOVERY.md`, the changelog and the sync report at r50 ("at r50"), the release's only
-revision; the working copy holds every file r50 changed at r50. The 2026-12-16 intake cites r52 from the supplied source and diffs. Other line numbers are those of the audited tree. The
+revision; the working copy holds every file r50 changed at r50. The 2026-12-16 intake cites r52 from the supplied source
+and diffs. Text of the intake of 2026-12-24 cites r53 ("at r53") from `svn diff -c 53`; the working copy held
+uncommitted edits of a later release that day and was not read (`wave-1/baseline.md`). A file the diff gives no line for
+is cited without one. Other line numbers are those of the audited tree. The
 Telegram WebApp integration is in [`05-telegram-miniapp-audit.md`](05-telegram-miniapp-audit.md) (`TMA-NNN`). Endpoints
 are named by `METHOD path`; their `API-NNN` ids are in `08-api-inventory.md`. The machine-readable screen list is
 [`data/screens.json`](data/screens.json).
@@ -61,8 +66,10 @@ new for the step «Уточним радар»; 36 filter; 20 GL, of which `gl-c
 is recorded by legacy as unstable; `$KVADRO_ROOT/demo/app/docs/releases/2026-12-10_index-BUU2_cHg/REPORT.md:92,103` at
 r50; legacy's own figures), and by 233 at `index-Bu4n8zm5.js` (172 base, 36 filter and 25 GL).
 The supplied r52 sync report records all as identical after the sync, including the five new live-failure cases
-(`$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:220`). Those ran on mocks that
-the recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
+(`$KVADRO_ROOT/demo/app/tools/parity/gl-parity.mjs:220`). At `index-iUBzVnPW.js` there are 246 (185 base, 13 of them
+new; 36 filter; 25 GL), all identical by the sync report
+(`$KVADRO_ROOT/demo/app/docs/releases/2026-12-20_index-iUBzVnPW/REPORT.md`; legacy's own figures). Those ran on mocks
+that the recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
 `$KVADRO_ROOT/CLAUDE.md` "Commands"); the mocks of the owner cabinet and of the contact request are theirs too
 (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:253-301` at r31), and since `index-CIa0Ldj2.js` the mocks take the
 options `session`, `frozenClock` and `noSdk` (`$KVADRO_ROOT/demo/app/tools/parity/README.md:40-45` at r33). Code that
@@ -95,11 +102,11 @@ behaviour in §1–§4 stays exact.
    falls back instead of throwing (§3.1); the owner dictionary's own lookup does not (LB-APP-064).
 5. **Session-only state and the map stack need explicit decisions.**
    - Favourites, "seen" and locally hidden maps live only in memory (`App.jsx:65-73`).
-   - Thirteen `kv-*` localStorage keys (ten at the audit; `kv-visits` since release `index-DY_DH7h-.js`; `kv-req-tip`
-     and `kv-owner-tip` since `index-CBlEKxdL.js`) and their Telegram DeviceStorage mirror must keep their names, or
-     users lose client settings (§3.2). Release `index-CBlEKxdL.js` also brings the first sessionStorage key,
-     `kv-own-focus`, release `index-CIa0Ldj2.js` a second, `kv-start-done`, and release `index-BWBs2Kjq.js` a third,
-     `kv-stale-reload` (§3.2).
+   - Fourteen `kv-*` localStorage keys (ten at the audit; `kv-visits` since release `index-DY_DH7h-.js`; `kv-req-tip`
+     and `kv-owner-tip` since `index-CBlEKxdL.js`; `kv-share` since `index-iUBzVnPW.js`) and their Telegram
+     DeviceStorage mirror must keep their names, or users lose client settings (§3.2). Release `index-CBlEKxdL.js` also
+     brings the first sessionStorage key, `kv-own-focus`, release `index-CIa0Ldj2.js` a second, `kv-start-done`, and
+     release `index-BWBs2Kjq.js` a third, `kv-stale-reload` (§3.2).
    - The map is two parallel implementations (MapLibre GL and Leaflet) with different behaviour (SCR-011).
    - The radar tab sends 3 requests per subscription (LB-APP-036).
 6. **Since release `index-CBlEKxdL.js` the Mini App is also an owner's tool.** The cabinet «Сдать квартиру» (SCR-049 to
@@ -285,7 +292,7 @@ behaviour in §1–§4 stays exact.
   | ---- | --------- | ---------------- |
   | sheet | 280 ms: the backdrop to a transparent background (`ease-out`), the sheet (`.csheet` / `.fsheet`, else the first child) to `translateY(100%)` (`cubic-bezier(0.3, 0, 0.2, 1)`), any other child to opacity 0 over 160 ms (`leave.js:18-64`) | the eleven sheets that use `useSheetDrag`, whose new layout effect hands the sheet's parent to the leave (`useSheetDrag.js:46-51`): FoundSheet, RadarSheet, SortSheet, FiltersSheet, OwnerLimitSheet, QuickFilterSheet, CityPicker, OwnerInfoSheet, ListingActionsSheet, ContactRequestSheet and MarketSheet. The effect is not tied to the `enabled` flag of the hook, so the first-launch city picker leaves too (`CityPicker.jsx:30`) |
   | sub-page | 200 ms: `translateX(24%)` and opacity 0, `cubic-bezier(0.4, 0, 1, 1)` (`leave.js:71-85`) | `SubPage`, so every settings sub-page, «Мои объявления» and «Отклики» (`$KVADRO_ROOT/demo/app/src/features/settings/SubPage.jsx:31`) |
-  | toast | 180 ms: `translateY(10px)` and opacity 0, the same curve (`leave.js:88-102`) | both kinds of `Toast` (`$KVADRO_ROOT/demo/app/src/components/Toast.jsx:81,87`) |
+  | toast | 180 ms: `translateY(10px)` and opacity 0, the same curve (`leave.js:88-102`) | both kinds of `Toast` (`$KVADRO_ROOT/demo/app/src/components/Toast.jsx:81,87`); since release `index-iUBzVnPW.js` also the share strip SCR-064, with the selector `.share-strip` (`leave.js:220-221` at r53) |
   | tip | 160 ms: `translateY(-6px) scale(0.92)` and opacity 0, the same curve (`leave.js:105-119`) | the owner chip's tip and `ReqTip` (`$KVADRO_ROOT/demo/app/src/features/listing/OwnerChip.jsx:72`, `$KVADRO_ROOT/demo/app/src/components/ReqTip.jsx:55`) |
 
   No leave plays:
@@ -702,8 +709,13 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
     `blocked` and `paused` the button reads «Вернуться в бот» and only closes the Mini App; the «open post» and support
     buttons keep their own conditions (`NoAccessScreen.jsx:26,40,72-81` at r33).
   - «📢 Открыть пост в канале» (`noAccess.openPost`), second since `index-D95lzbQ1.js`: only if `start_param` matches `l_<id>-[seo-]<channel>-<post>`; opens
-    `https://t.me/<channel>/<post>` (`$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:48-54`).
+    `https://t.me/<channel>/<post>` (`$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:48-54`). Since release
+    `index-iUBzVnPW.js` the channel and post are also read after `bot-`: `l_<id>-bot-<channel>-<post>`
+    (`startParam.js:87-94` at r53; BR-APP-135).
   - «Написать в поддержку» (`settings.support`): `https://t.me/<support>` when `/api/bot` returns `support`.
+  - Since release `index-iUBzVnPW.js` a link `l_<id>-bot` or `l_<id>-bot-…` has the source `share_bot` (before:
+    `share`), so the main button opens `?start=s_share_bot--l<id>` and the report below carries `source: "share_bot"`
+    (`startParam.js:71-84` at r53; `$KVADRO_ROOT/docs/api.md:1422-1425` (r53)).
   - Since release `index-CIa0Ldj2.js` the source `seo` carries the interface language in the bot link: `seo_en` for en
     and `seo_uz` for uz_Latn. ru stays `seo`, and the other sources (`web`, the campaign codes, `share`) are unchanged
     (`NoAccessScreen.jsx:41-47,72-75`, `startParam.js:69-79` at r33).
@@ -727,12 +739,14 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
 - **Analytics:** no `app_opened` (`$KVADRO_ROOT/docs/api.md` §11). `$pageview` is not sent because analytics is not
   initialised. The report above is a call of its own, not an event of the journal `POST /api/events`.
 - **Edge cases:** `getStartSource()` returns `web`, a campaign code `fb|tg|ig<1-4 digits>`, `seo` or `share`
-  (`startParam.js:32-42`). Without a start param the button falls back to "close".
+  (`startParam.js:32-42`), and since release `index-iUBzVnPW.js` `share_bot`. Without a start param the button falls
+  back to "close".
 - **Sources:** `NoAccessScreen.jsx:1-88`, `useAppBootstrap.js:127-140`; since release `index-D95lzbQ1.js` also
   `$KVADRO_ROOT/demo/app/src/lib/api/noaccess.js` and the parity scenarios `no-access-buttons`, `no-access-to-bot`,
   `no-access-post`, `no-access-support`, `no-access-paused-back` and `no-access-unknown-reason`
   (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-22_index-D95lzbQ1/REPORT.md:43` at r47); since release `index-CIa0Ldj2.js` the legacy
-  parity scenario `no-access-paused` (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:512-559` at r33).
+  parity scenario `no-access-paused` (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:512-559` at r33); since release
+  `index-iUBzVnPW.js` the scenario `no-access-bot-link` (`mocks.mjs:911-913` at r53).
 - **Status:** CONFIRMED. Whether the gates are active in production is unknown, `paused` included (Q-APP-014).
 
 ### SCR-004 — Language picker (first launch) (`screen`)
@@ -1392,6 +1406,9 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
     `index-CBlEKxdL.js`, for a listing in gate mode, the button is «Связаться с хозяином» or a quiet, inactive «Отклик
     отправлен», or a two-line bar replaces it (BR-APP-098; `ListingCtaBar.jsx:34-71,105-121` at r31). Since release
     `index-CIa0Ldj2.js` a second «Позвонить» within 1.5 s of an accepted one is ignored (BR-APP-033).
+  - **Share strip** (since release `index-iUBzVnPW.js`): «Поделиться объявлением» above the CTA bar after the title
+    row's heart is turned on or after «Позвонить» / «Написать» (SCR-064, BR-APP-133). While it shows, the listing's
+    bottom padding is 164 px + inset (`$KVADRO_ROOT/demo/app/src/styles/listing.css:504-507` at r53).
 - **Data flow:**
   - It renders the feed `preview` at once.
   - `GET /api/listings/:id` replaces it (consuming the prefetch for deep links). The screen scrolls to the top on each
@@ -1432,12 +1449,15 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   title row and the CTA bar do not render it (`ListingTitleRow.jsx:64-89`, `ListingCtaBar.jsx:17-83`), although the
   sync report and the changelog say the label shows "in the title row" / "on the listing screen"
   (`$KVADRO_ROOT/demo/app/docs/releases/2026-11-11_index-Dbpp463V/REPORT.md:15`,
-  `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:53`).
+  `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:53`). Since release `index-iUBzVnPW.js` the share belongs to the screen, not
+  to the title row: the title row and the strip SCR-064 call one action with one lock, and `listing_shared` says which
+  of them was tapped (`src`; BR-APP-134; `ListingScreen.jsx:238-276,336-340` at r53). The message, the fallback link and
+  its text are unchanged.
 - **Actions menu:** SCR-023. Since release `index-CIa0Ldj2.js` the realtor reason needs an author who is a phone, and
   «Уже сдано» can be undone (BR-APP-036).
 - **Overlays:** PhotoViewer (SCR-020), MarketSheet (SCR-022), SpotMapFullscreen (SCR-021). Since release
   `index-CBlEKxdL.js` also the contact request sheet (SCR-061) and the owner info sheet (SCR-062). The user's own
-  listing is the state SCR-059.
+  listing is the state SCR-059. Since release `index-iUBzVnPW.js` also the share strip SCR-064.
 - **APIs:**
   - `GET /api/listings/:id`, `GET /api/listings/:id/call`;
   - `POST /api/listings/:id/translate`, `POST /api/listings/:id/favorite`, `POST /api/listings/:id/share`;
@@ -1445,7 +1465,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   - since release `index-CBlEKxdL.js` also `POST /api/listings/:id/contact`, from SCR-061;
   - since release `index-YX9bFVws.js` also `GET /api/owner/listings`, from the owner invitation.
 - **Storage:** since release `index-CBlEKxdL.js` `kv-owner-tip`, written by the owner chip (BR-APP-101; §3.2). Since
-  release `index-CIa0Ldj2.js` also the sessionStorage key `kv-start-done` (BR-APP-106; §3.2).
+  release `index-CIa0Ldj2.js` also the sessionStorage key `kv-start-done` (BR-APP-106; §3.2). Since release
+  `index-iUBzVnPW.js` also `kv-share`, the state of the strip SCR-064.
 - **Analytics:** `$pageview listing` with `listing_id`; `listing_shared`; `original_opened` (`src` = `button`, `video`,
   `sources`, `price_history`, `offers`); `original_copied`; `contact_call` (`via`, `src`); `contact_write`. Since
   release `index-CBlEKxdL.js` also `owner_info_opened {listing_id}`, sent by the owner chip (BR-APP-101). Since release
@@ -1454,7 +1475,9 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   before that sends none, and the App still sets the error-report screen to `listing` (`ListingScreen.jsx:147-156`,
   `$KVADRO_ROOT/demo/app/src/app/useScreenTracking.js:54-57` at r33). Up to `index-CBlEKxdL.js` the App sent `listing`
   at once when the card opened, also for the user's own listing (the release's unit `002-removed-App.js:68-93`). Since
-  release `index-YX9bFVws.js` the owner invitation sends `owner_entry {src: "listing"}` (§3.3).
+  release `index-YX9bFVws.js` the owner invitation sends `owner_entry {src: "listing"}` (§3.3). Since release
+  `index-iUBzVnPW.js` `listing_shared` carries `src`, and the strip sends `share_prompt_shown`, `share_prompt_expired`
+  and `share_prompt_closed` (§3.3).
 - **Gestures:** swipe-back; horizontal photo strip; tap the mini-map.
 - **Animation** (since release `index-CBlEKxdL.js`): the layer enters from 24 % with opacity 0 over 0.25 s
   (`@starting-style`) and leaves the same way over 0.2 s ease-in (`.leaving`; the listing is unmounted after
@@ -1478,7 +1501,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   `sections/*`; `hooks/*`; `spot/SpotMap.jsx`; since `index-CBlEKxdL.js` also `$KVADRO_ROOT/demo/app/src/app/layers.js`,
   `OwnerChip.jsx`, `OwnerInfoSheet.jsx`, `ContactRequestSheet.jsx` and `sections/OwnerPriceSection.jsx`; since
   `index-CIa0Ldj2.js` also `minuteClock.js` and `$KVADRO_ROOT/demo/app/src/components/FallbackClose.jsx`; since
-  `index-YX9bFVws.js` also `$KVADRO_ROOT/demo/app/src/features/feed/OwnerEntry.jsx`.
+  `index-YX9bFVws.js` also `$KVADRO_ROOT/demo/app/src/features/feed/OwnerEntry.jsx`; since `index-iUBzVnPW.js` also the
+  three files of SCR-064.
 - **Status:** CONFIRMED.
 
 ### SCR-019 — Listing loading and error states (`state`)
@@ -2099,7 +2123,8 @@ Strings are quoted ru / uz_Latn / en where they matter; otherwise by key (values
   depends on what is at the bottom (`$KVADRO_ROOT/demo/app/src/styles/feedback.css:23-29,77-88` at r31): tab bar +
   inset + 20 px by default; + 78 px with the view toggle (search tab); inset + 16 px over a sub-page; inset + 88 px over
   the listing's CTA bar; inside the filters sheet `--fsheet-foot` + 10 px. Before the release there was a single offset,
-  tab bar + inset + 78 px, and the foot + 10 px inside the filters sheet.
+  tab bar + inset + 78 px, and the foot + 10 px inside the filters sheet. Since release `index-iUBzVnPW.js` it is
+  inset + 156 px while the share strip SCR-064 shows (`feedback.css:117-119` at r53).
 - **Since release `index-CIa0Ldj2.js`:** the toast is global. The App registers its setter with `bindToast`, and any
   component calls `pushToast(msg)`; without a registered sink nothing happens (`Toast.jsx:6-26`,
   `$KVADRO_ROOT/demo/app/src/app/App.jsx:276` at r33). «Не получилось сохранить» (`common.saveFailed`) now also shows in
@@ -2378,6 +2403,7 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   | Settings → group «Сдаю квартиру» (the first group, SCR-032) → row «Сдать квартиру» | A new draft in the form, or the limit sheet (SCR-049) when `can_add` is false | `$KVADRO_ROOT/demo/app/src/features/settings/SettingsScreen.jsx:233-262`; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:30` |
   | Settings → row «Мои объявления» (only when the owner has listings) | «Мои объявления» (SCR-057) | `SettingsScreen.jsx:264-275,366-380` |
   | Launch link `startapp=owner_new` or `owner-new`, or the page query `?owner=new` | The app starts with the form open on a new draft. This is read once, when `App` mounts (TMA-046) | `$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:60-71`; `App.jsx:133-135` |
+  | The same launch link with `?from=greeting` in the page query, since release `index-iUBzVnPW.js` (the button «Сдать квартиру» of the bot's greeting) | The same form on a new draft, without a tap and without the `can_add` check, plus `owner_entry {src: "greeting"}` once per load (BR-APP-136) | `share.js:73-78`; `App.jsx:204-211` (at r53); `$KVADRO_ROOT/docs/api.md:1391-1393` (r53) |
   | «Сдать ещё одну квартиру» (the list), «Сдать ещё одну» (the panel, past listings) | A new draft | `$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:363-371,462-466`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:212-215` |
   | «Продолжить» on a draft card, a tap on a draft, «Изменить», the fill hints of the panel | The form for that listing (`id`) | `OwnerListings.jsx:111-126,422-436`; `OwnerPanel.jsx:164,187,238-244` |
   | A published card with `listing_id` | The public listing screen in its `owner_mine` variant (SCR-059) | `OwnerListings.jsx:422-436` |
@@ -3112,6 +3138,56 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:512-559`).
 - **Status:** CONFIRMED.
 
+### SCR-064 — Share strip «Поделиться объявлением» (`overlay`)
+
+- **Since:** release `index-iUBzVnPW.js` (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`). Line numbers here are at r53. An
+  entry of its own, like SCR-063: a floating control with its own triggers, state and events.
+- **Purpose:** offers to send the listing to somebody right after the user showed interest in it.
+- **Opens:** on the listing screen (SCR-018), by one of two occasions, when the rules of BR-APP-133 allow it:
+  - `fav`: the heart of the title row turned on for a listing that was not a favourite
+    (`$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:277-287`);
+  - `contact`: «Позвонить», as soon as the call was started and whatever becomes of it, or «Написать», only when its
+    link opened (`$KVADRO_ROOT/demo/app/src/features/listing/hooks/useListingContact.js:90,97`).
+- **Closes** (BR-APP-134): by itself after 6 s (`fav`) or 10 s (`contact`) on screen; «×»; its own share; the share
+  button of the title row; and, for `fav` only, the heart turned off. It has no Back handler and goes with the listing
+  layer.
+- **Layout:** `div.share-strip` with `role="status"`, rendered after the CTA bar: one wide button (the icon `Share`, 20
+  px, a small muted hint line and the bold label) and a round «×» (`X`, 18 px, aria `common.close`)
+  (`$KVADRO_ROOT/demo/app/src/features/listing/SharePromptStrip.jsx:13-28`). It is fixed 12 px from both sides,
+  `84px + --bottom-inset` from the bottom, z 19 (under the CTA bar's 20), with an 18 px radius on `--sheet`, a soft
+  shadow and a hairline; the button is at least 48 px high, its label 15 px / 600
+  (`$KVADRO_ROOT/demo/app/src/styles/listing.css:458-503`).
+- **Texts** (`ru.js:201-203`, `uz_Latn.js:194-196`, `en.js:195-197`):
+
+  | Key | ru | uz_Latn | en |
+  | --- | -- | ------- | -- |
+  | `share.saved` (hint of `fav`) | «В избранном» | «Saralanganlarda» | «Saved» |
+  | `share.together` (hint of `contact`) | «Выбираете вместе?» | «Birga tanlayapsizmi?» | «Choosing together?» |
+  | `share.cta` | «Поделиться объявлением» | «Eʼlonni ulashish» | «Share this listing» |
+
+- **Actions:** the wide button shares the listing with the action of the title row (BR-APP-134); «×» gives a light
+  haptic and closes.
+- **APIs:** `POST /api/listings/:id/share` through the shared action; nothing of its own.
+- **Storage:** `kv-share` (§3.2), one state for all listings.
+- **Analytics:** `share_prompt_shown`, `share_prompt_expired`, `share_prompt_closed`, each with `listing_id` and `src`;
+  `listing_shared` with `src` = the occasion (§3.3).
+- **Animation:** `rise-in` over 0.25 s, none under reduced motion (`listing.css:474,508-512`). It leaves as the toast
+  does (§1.2, BR-APP-112; `$KVADRO_ROOT/demo/app/src/lib/leave.js:220-221`).
+- **Around it:** while it shows, the listing's bottom padding is `164px + --bottom-inset` and the toast stands at
+  `--bottom-inset + 156px`, both through `:has()` (`listing.css:504-507`,
+  `$KVADRO_ROOT/demo/app/src/styles/feedback.css:117-119`).
+- **Edge cases:**
+  - The user's own listing: the strip is not drawn, but it counts as shown (LB-APP-099).
+  - A tap on the title row's share that the lock ignores still starts the quiet period and hides the strip (LB-APP-100).
+  - The timer starts anew from its full time on every return to the app.
+- **Sources:** `SharePromptStrip.jsx`; `$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js`;
+  `$KVADRO_ROOT/demo/app/src/features/listing/sharePrompt.js`; `ListingScreen.jsx:238-287,334-340,435-453`;
+  `$KVADRO_ROOT/demo/app/docs/RECOVERY.md` §7; `$KVADRO_ROOT/docs/api.md:1381-1390` (r53); the eleven parity scenarios
+  `share-prompt-*` (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:885-910`). By the sync report the 10 s end, the
+  restart of the timer, the refusal over a toast or a sheet, the empty bot name and the DeviceStorage mirror have no
+  scenario.
+- **Status:** CONFIRMED.
+
 ### 2.1 Shared components (not screens on their own)
 
 `src/components/`:
@@ -3167,7 +3243,7 @@ pieces of the release (at r38):
 
 - **`lib/leave.js`**: the leave animation of sheets, sub-pages, toasts and tips (§1.2, BR-APP-112). Exports
   `sheetLeave`, `subpageLeave`, `playLeave(node, animate, selector)`, the hook `useLeave(ref, animate, selector)` and the
-  ref callbacks `toastLeaveRef` and `tipLeaveRef`.
+  ref callbacks `toastLeaveRef` and `tipLeaveRef`; since release `index-iUBzVnPW.js` also `shareStripLeaveRef`.
 - **`RollNumber` / `rollText`** (`$KVADRO_ROOT/demo/app/src/components/RollNumber.jsx:8-49`; BR-APP-113). `RollNumber`
   shows `String(Math.max(0, Math.round(value)))`, one column per digit. A column holds a hidden copy of its digit, which
   sets the width, and a one-digit window over a strip `0123456789` ten digits high, moved by `translateY(−digit × 10%)`.
@@ -3222,7 +3298,7 @@ Every directory under `src/features` maps to SCR items:
 | `city` | SCR-005, SCR-017 |
 | `feed` | SCR-007, SCR-008, SCR-009, SCR-024, SCR-025, SCR-040, SCR-041, SCR-046, SCR-047, SCR-063 |
 | `filters` | SCR-014, SCR-015, SCR-029, SCR-030 |
-| `listing` | SCR-018 to SCR-023, SCR-059, SCR-061, SCR-062 |
+| `listing` | SCR-018 to SCR-023, SCR-059, SCR-061, SCR-062, SCR-064 |
 | `map` | SCR-011, SCR-012, SCR-013 |
 | `onboarding` | SCR-003, SCR-004 |
 | `owner` | SCR-050 to SCR-059 |
@@ -3241,9 +3317,9 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
 
 - **Locales:** `ru`, `uz_Latn`, `en`. Intl locales are `ru-RU`, `uz-Latn-UZ`, `en-GB`. Numbers in `uz_Latn` are
   formatted with `ru-RU` (space thousands separator, decimal comma) (`$KVADRO_ROOT/demo/app/src/i18n/index.js:16-74`).
-- **Keys:** **604 top-level keys in each locale** at the pinned release `index-Bu4n8zm5.js` (unchanged from `index-BUU2_cHg.js`) (597 from `index-YX9bFVws.js`
-  to `index-BWBs2Kjq.js`, 587 at
-  `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`), 604 in the union. No key is missing in any locale (CONFIRMED). A
+- **Keys:** **607 top-level keys in each locale** at the pinned release `index-iUBzVnPW.js` (604 at `index-BUU2_cHg.js`
+  and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at
+  `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`), 607 in the union. No key is missing in any locale (CONFIRMED). A
   plural object counts as one key.
   - Per release: 461 at `index-plF_TOcT.js` (the audit), 462 after `index-Dbpp463V.js` (`card.businessPrice`), 473
     after `index-BNLZFfL0.js` (`report.detailTitle` and ten `report.d_*` keys), 482 after `index-DY_DH7h-.js` (nine
@@ -3256,7 +3332,8 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     587 after `index-CIa0Ldj2.js` (18 keys, named below; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:25` at r36;
     `$KVADRO_ROOT/demo/app/docs/releases/2026-11-19_index-CIa0Ldj2/REPORT.md:63` at r35), 597 after
     `index-YX9bFVws.js` (10 keys, named below; counted in the locale files at r38, which the checkout holds), 604 after
-    `index-BUU2_cHg.js` (7 keys, named below; counted in the locale files at r50).
+    `index-BUU2_cHg.js` (7 keys, named below; counted in the locale files at r50), 607 after `index-iUBzVnPW.js` (3
+    keys, named below; 604 plus the three lines the r53 diff adds to each locale file).
   - The 59 keys of `index-CBlEKxdL.js`: `own.group`, `own.title`, `own.free`, `own.limitValue`, `own.limitSheetTitle`,
     `own.limitSheetText`, `own.mine`, `own.pendingShort`, `own.reqTip.tab`, `own.draftShort`; `contact.cta`,
     `contact.sent`, `contact.title`, `contact.lead`, `contact.leadNoTime`, `contact.who` and `contact.who.{one, couple,
@@ -3286,6 +3363,10 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     count six, `sheet.narrowPrice.*` as one (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:14` at r50). No key was removed
     and no value changed. `sheet.narrowPrice.<deal>` is built at runtime from the filters' deal. The HOMI catalogue was
     re-imported in the intake of this release: 598 names of the main dictionary and 210 of the owner dictionary.
+  - The 3 keys of `index-iUBzVnPW.js`: `share.together`, `share.saved`, `share.cta` (`ru.js:201-203`,
+    `uz_Latn.js:194-196`, `en.js:195-197` at r53; texts in SCR-064). None is a plural object; no key was removed and no
+    value changed. The HOMI catalogue was re-imported in the intake of this release: 601 names of the main dictionary
+    and 210 of the owner dictionary.
   - Method: the object literal of each locale file is parsed and its depth-1 keys counted, per SVN revision of the
     locale files (r9, r24, r25, r27). Counting quoted key lines (`^  '`) gives one less, because the plural key
     `listings` is unquoted; the 472 of `25` §1 matches that line count at `index-BNLZFfL0.js`. The locale files of
@@ -3508,7 +3589,8 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   owner cabinet, the contact request and the owner chip (`CHANGELOG.md:20,29` at r31). 2026-11-19 (`index-CIa0Ldj2.js`)
   added the 18 keys of the table above and changed 7 keys, 8 strings (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:24-25` at
   r36). 2026-11-20 (`index-YX9bFVws.js`) added the 10 keys of its table above and changed none
-  (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:18` at r39).
+  (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:18` at r39). 2026-12-20 (`index-iUBzVnPW.js`) added the 3 keys named above
+  and changed none.
 
 ### 3.2 Client storage: localStorage `kv-*` and Telegram DeviceStorage
 
@@ -3527,6 +3609,7 @@ with a 1.5 s timeout per key (`storage.js:59-87`).
 | `kv-new-<feature>` | `'1'` (`pets`; since `index-BnFvC-Ft.js` also `cards`, the «Вид карточек» row of SCR-032) | `markFeatureSeen` (`$KVADRO_ROOT/demo/app/src/lib/newFeatures.js:18`) | `isNewFeature` (`:11-12`) | yes | no |
 | `kv-req-tip` | `done` once the request tip of the owner cabinet is dismissed, by «×» or by opening any requests page; never reset; since `index-CBlEKxdL.js` (BR-APP-092, SCR-060) | `$KVADRO_ROOT/demo/app/src/components/ReqTip.jsx:7-34` (at r31) | same | yes | yes (`storage.js:6` at r31) |
 | `kv-owner-tip` | the number of times the tip of the owner chip was shown, then `done`; since `index-CBlEKxdL.js` (BR-APP-101) | `$KVADRO_ROOT/demo/app/src/features/listing/OwnerChip.jsx:10-62` (at r31) | same | yes | yes (`storage.js:6` at r31) |
+| `kv-share` | JSON `{shown, ignored, closed, quietUntil}`: the time of the last show (ms), the shows in a row without an answer, the closes with «×», the end of the quiet period (ms); one state for all listings; since `index-iUBzVnPW.js` (SCR-064, BR-APP-133, BR-APP-134). A value that is not an object with a numeric `shown` reads as empty; the other fields are not checked | `$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js:29-33` (at r53) | `$KVADRO_ROOT/demo/app/src/features/listing/sharePrompt.js:41-54` (at r53) | yes | yes (`storage.js:6-14` at r53) |
 | `kv-graphics` | `full` / `lite` (absent = auto) | `setGraphicsMode` (`$KVADRO_ROOT/demo/app/src/lib/graphics.js:97-103`) | `getGraphicsMode` | no | — |
 | `kv-graphics-measured` | `lite` | `measureScrollPerformance` (`graphics.js:134`) | `prefersLite` (`:62`) | no | — |
 | `kv-map-v2` | `gl` / `leaflet` | `?map=` (`$KVADRO_ROOT/demo/app/src/features/map/engine.js:123`) | same | no | — |
@@ -3576,7 +3659,10 @@ to `name` (`$KVADRO_ROOT/demo/app/src/lib/api/events.js:9-35`).
 | `home_screen_added` | — | Telegram `homeScreenAdded` | `useHomeScreenOffer.js:27` |
 | `chat_access_declined` | — | `requestWriteAccess` answered `false`; since `index-CBlEKxdL.js` also from the contact request (SCR-061) | `$KVADRO_ROOT/demo/app/src/lib/chatAccess.js:36` |
 | `chat_access_allowed` | — | `requestWriteAccess` answered `true`; since `index-CBlEKxdL.js` also from the contact request (SCR-061) | `chatAccess.js:40` |
-| `listing_shared` | `listing_id` | share tap, before trying | `$KVADRO_ROOT/demo/app/src/features/listing/ListingTitleRow.jsx:30` |
+| `listing_shared` | `listing_id`; since `index-iUBzVnPW.js` also `src` (`header` / `fav` / `contact`) | share tap, before trying; `header` is the title row's button, `fav` and `contact` the button of the strip SCR-064 with the occasion it was shown for | `$KVADRO_ROOT/demo/app/src/features/listing/ListingTitleRow.jsx:30`; `ListingScreen.jsx:242-245` (at r53) |
+| `share_prompt_shown` | `listing_id`, `src` (`fav` / `contact`) | since `index-iUBzVnPW.js`: the strip «Поделиться объявлением» was accepted for showing (SCR-064, BR-APP-133); also on the user's own listing, where it is not drawn (LB-APP-099) | `$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js:46-49` (at r53); `$KVADRO_ROOT/docs/api.md:1333` (r53) |
+| `share_prompt_expired` | `listing_id`, `src` | since `index-iUBzVnPW.js`: the strip hid itself after 6 s or 10 s (BR-APP-134) | `useSharePrompt.js:61-64` (at r53); `$KVADRO_ROOT/docs/api.md:1334` (r53) |
+| `share_prompt_closed` | `listing_id`, `src` | since `index-iUBzVnPW.js`: the strip's «×» | `ListingScreen.jsx:445-448` (at r53); `$KVADRO_ROOT/docs/api.md:1334` (r53) |
 | `original_opened` | `listing_id`, `src` (`button` / `video` / `sources` / `price_history` / `offers`) | an external post link actually opened (not debounced) | `$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:139-146` |
 | `original_copied` | `listing_id` | copy event on the original text | `$KVADRO_ROOT/demo/app/src/features/listing/sections/OriginalText.jsx:70-74` |
 | `contact_call` | `listing_id`, `via` (`tel` / `browser`), `src?` (`text`) | call attempt resolved | `$KVADRO_ROOT/demo/app/src/features/listing/hooks/useListingContact.js:74-80` |
@@ -3588,7 +3674,7 @@ to `name` (`$KVADRO_ROOT/demo/app/src/lib/api/events.js:9-35`).
 | `owner_place_set` | `source` (`map` / `locate` / `manual`) | since `index-CIa0Ldj2.js`: `map` or `locate` when the point is confirmed on the place picker (SCR-051), `locate` if «Где я» succeeded at any time before the confirmation, else `map`; `manual` on «Указать вручную», where no point is set | `OwnerForm.jsx:554-557,805-809`; `$KVADRO_ROOT/demo/app/src/features/owner/PlacePicker.jsx:124,141,156` (at r33) |
 | `owner_place_autofill` | `result` (`applied` / `reverted`) | since `index-CIa0Ldj2.js`: `applied` when the address lookup for the point filled or replaced at least one of city, district and landmark; `reverted` when the user taps the undo of the «replaced» toast | `OwnerForm.jsx:616-620,631-636` (at r33) |
 | `owner_hint_opened` | `field` (`photos` / `area_m2` / `floor` / `renovation` / `description`) | since `index-CIa0Ldj2.js`: a checklist row of the owner panel opens the form on that field (BR-APP-093, SCR-059) | `OwnerPanel.jsx:247-251` (at r33) |
-| `owner_entry` | `src` (`feed_end` / `empty` / `listing`) | since `index-YX9bFVws.js`: a tap on an owner invitation (BR-APP-115): the row at the end of the search feed (SCR-007), the line under an empty search (SCR-009) or the line on a listing with `owner_entry` (SCR-018); sent before `GET /api/owner/listings`, so also when it fails, and at every tap (LB-APP-084) | `$KVADRO_ROOT/demo/app/src/app/App.jsx:169-174`; `$KVADRO_ROOT/demo/app/src/features/feed/ListingFeed.jsx:168,171`; `App.jsx:970` (at r38); `$KVADRO_ROOT/docs/api.md:1276,1303-1305` (r38) |
+| `owner_entry` | `src` (`feed_end` / `empty` / `listing`; since `index-iUBzVnPW.js` also `greeting`) | since `index-YX9bFVws.js`: a tap on an owner invitation (BR-APP-115): the row at the end of the search feed (SCR-007), the line under an empty search (SCR-009) or the line on a listing with `owner_entry` (SCR-018); sent before `GET /api/owner/listings`, so also when it fails, and at every tap (LB-APP-084). `greeting` is no tap: the App sends it once per load when it starts from the bot's greeting link (BR-APP-136; `App.jsx:204-211` at r53) | `$KVADRO_ROOT/demo/app/src/app/App.jsx:169-174`; `$KVADRO_ROOT/demo/app/src/features/feed/ListingFeed.jsx:168,171`; `App.jsx:970` (at r38); `$KVADRO_ROOT/docs/api.md:1276,1303-1305` (r38) |
 | `landlord_share` | `src` (`kvadro` / `elsewhere`) | since `index-YX9bFVws.js`: every tap on «Отправить хозяину» in the «Нашли жильё?» survey (SCR-031, BR-APP-116), before the share; `kvadro` on the congratulation after «Да, через kvadro²», `elsewhere` on the step `moved` | `$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:145-151` (at r38); `$KVADRO_ROOT/docs/api.md:1277,1303-1305` (r38) |
 
 Docs and code agree on this list (`$KVADRO_ROOT/docs/api.md` §11; at the pin `:1076-1107`). The report of the no-access
@@ -3599,7 +3685,10 @@ screen (SCR-003) is not on it: since release `index-D95lzbQ1.js` it goes to `POS
 release adds no other journal event: the fresh pill, the gone state of the listing and the map errors send nothing to
 `/api/events`. Release `index-YX9bFVws.js` adds two, `owner_entry` and `landlord_share`; its animations send nothing.
 Release `index-BUU2_cHg.js` adds two, `narrow_step_shown` and `narrow_step_skipped` (`$KVADRO_ROOT/docs/api.md:1313-1314,1351-1355`
-at r50); a create from the step after a chip or rooms sends none.
+at r50); a create from the step after a chip or rooms sends none. Release `index-iUBzVnPW.js` adds three,
+`share_prompt_shown`, `share_prompt_expired` and `share_prompt_closed`, and `src` on `listing_shared`
+(`$KVADRO_ROOT/docs/api.md:1332-1334,1381-1393` (r53)): 35 events. A `fav` strip that the un-tapped heart hides, and a
+strip hidden by either share button, send no event of their own.
 
 **(b) PostHog** (`$KVADRO_ROOT/demo/app/src/lib/analytics.js`). The key and host come from `meta.analytics`.
 
@@ -3653,7 +3742,8 @@ at r50); a create from the step after a chip or rooms sends none.
 | Contact link TTL / refresh | 10 min / refresh at 8 min | `useListingContact.js:9-10` |
 | Android `tel:` detection | 1200 ms | `$KVADRO_ROOT/demo/app/src/lib/telegram/links.js:5` |
 | Link debounce | same URL ignored for 1.5 s | `links.js:43` |
-| Share lock | during share + 1.5 s | `ListingTitleRow.jsx:12` |
+| Share lock | during share + 1.5 s; since `index-iUBzVnPW.js` one lock for the title row and the strip SCR-064 | `ListingTitleRow.jsx:12`; `ListingScreen.jsx:55-56,264-276` (at r53) |
+| Share strip | at most once in 3 days; auto-hide 6 s (`fav`) / 10 s (`contact`); quiet for 30 days after 2 shows in a row without an answer, a close or a share from the title row; never again after 2 closes (since `index-iUBzVnPW.js`; BR-APP-133, BR-APP-134) | `$KVADRO_ROOT/demo/app/src/features/listing/sharePrompt.js:5-19` (at r53) |
 | Block hint count | author has ≥ 20 listings | `$KVADRO_ROOT/demo/app/src/features/listing/ListingActionsSheet.jsx:14` |
 | Error reports | ≤ 5 distinct per session | `errors.js:10` |
 | PostHog load | 0.5 s after first content or 8 s | `analytics.js:7-8` |
@@ -3696,7 +3786,7 @@ at r50); a create from the step after a chip or rooms sends none.
 | «Вернуть» on the «Отметили: уже сдано» toast | 6 s, the lifetime of a toast with an action (SCR-023) | `$KVADRO_ROOT/demo/app/src/app/useListingActions.js:36-50` (at r33) |
 | Map notes | 6 s after new points, for `map.cut` as for `map.note`; the error banner has no timer (SCR-011) | `MapViewGL.jsx:192-204`; `MapView.jsx:242-254` (at r33) |
 | `owner_mascot_tap` | at most once per 30 000 ms (§3.3) | `$KVADRO_ROOT/demo/app/src/lib/ownerAttention.js:25-39` (at r33) |
-| Leave animations | sheet 280 ms (other children of the backdrop 160 ms), sub-page 200 ms, toast 180 ms, tip 160 ms; the copy is removed after 600 ms at the latest (since `index-YX9bFVws.js`, like the rows below; BR-APP-112) | `$KVADRO_ROOT/demo/app/src/lib/leave.js:22,58,80,97,114,185` (at r38) |
+| Leave animations | sheet 280 ms (other children of the backdrop 160 ms), sub-page 200 ms, toast 180 ms, tip 160 ms; the copy is removed after 600 ms at the latest (since `index-YX9bFVws.js`, like the rows below; BR-APP-112); the share strip leaves as the toast (since `index-iUBzVnPW.js`) | `$KVADRO_ROOT/demo/app/src/lib/leave.js:22,58,80,97,114,185` (at r38); `leave.js:220-221` (at r53) |
 | Rolling numbers | 0.62 s per digit, the next digit to the left 45 ms later (BR-APP-113) | `$KVADRO_ROOT/demo/app/src/components/RollNumber.jsx:20`; `$KVADRO_ROOT/demo/app/src/styles/listing-details.css:182` (at r38) |
 | Save phases | the done phase holds 900 ms, 250 ms under reduced motion, before the sheet closes or the owner form moves on; the busy pill is 48 px wide; the narrowing takes 0.66 s; the tick is drawn over 0.4 s after 0.15 s (BR-APP-114) | `$KVADRO_ROOT/demo/app/src/components/SaveState.jsx:19`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:337,375,420` (at r38) |
 | Favourite animation | heart 0.8 s (`like`) or 0.6 s (`dip`); eight sparks over 0.55 s, from 8 px to 24 px or 29 px (BR-APP-117) | `$KVADRO_ROOT/demo/app/src/components/FavButton.jsx:9-14`; `$KVADRO_ROOT/demo/app/src/styles/listing-card.css:401-406,500-525` (at r38) |
@@ -3800,7 +3890,8 @@ The source is `$KVADRO_ROOT/demo/app/src/styles/tokens.css` and the related file
 - **Z-index ladder:** map note 5 → topbar 10 → CTA 20 → view toggle 29 → tab bar 30 → map card and mini title 31 → nudge
   35 → sub-page 40 → listing layer 45 → sheet backdrop 50 → toast and city sheet 60 → photo viewer and fullscreen map
   100 → active pin 1000. Since release `index-CBlEKxdL.js`: owner form layer 46, its footer bar and the requests overlay
-  of the owner panel 47, place picker 60, the buttons of the spot map 1000 (SCR-050, SCR-018).
+  of the owner panel 47, place picker 60, the buttons of the spot map 1000 (SCR-050, SCR-018). Since release
+  `index-iUBzVnPW.js`: the share strip 19, under the CTA bar (SCR-064).
 - **Safe areas:** `--top-inset = --tg-safe-area-inset-top + --tg-content-safe-area-inset-top`;
   `--bottom-inset = --tg-safe-area-inset-bottom`. There is no `env(safe-area-inset-*)` and no left/right inset
   (`tokens.css:30-31`). `--tg-viewport-*`, `dvh` and `svh` are not used; full-screen layers are `position: fixed;
@@ -3835,7 +3926,9 @@ The source is `$KVADRO_ROOT/demo/app/src/styles/tokens.css` and the related file
     (SCR-042), `save-draw` (BR-APP-114), `own-up-wait`, `own-photo-ok` and `own-limit-shake` (SCR-052); the transitions
     of `.roll-strip`, `.save-btn`, `.marker-run` and `.segmented:after`; six new reduced-motion blocks (four in the main
     CSS, two in `owner.css`); and the leave animations of `lib/leave.js`, which run through the Web Animations API, not
-    CSS (§1.2; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:19,32` at r39).
+    CSS (§1.2; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:19,32` at r39);
+  - since release `index-iUBzVnPW.js` the share strip enters with `rise-in` over 0.25 s and has a reduced-motion block
+    of its own (`$KVADRO_ROOT/demo/app/src/styles/listing.css:474,508-512` at r53).
 - **Responsive design:** none. There are no width or orientation media queries; the layout is single-column for phones.
 - **CSS cascade constraints:**
   - The order of the 24 `@import`s in `$KVADRO_ROOT/demo/app/src/styles/index.css:2-25` **is** the cascade of the
@@ -3846,10 +3939,11 @@ The source is `$KVADRO_ROOT/demo/app/src/styles/tokens.css` and the related file
   - `MapScreen.css` arrives through App, and lazy chunks bring `mapgl.css` and `leaflet.css`.
   - `lite.css` and `fallbacks.css` rely on coming late.
   - The only feature fallback is `@supports not (color: color-mix(…))`; `:has()` is used without a fallback. Since
-    release `index-CBlEKxdL.js` `:has()` also sets the toast offsets (SCR-042). Since release `index-YX9bFVws.js` a
-    second `@supports` block, `selector(:has(*))`, holds the segmented thumb, so the thumb, unlike the toast offsets,
-    is skipped where `:has()` is missing (`owner-shared.css:484-542` at r38), and the `color-mix` fallback block gains
-    the thumb's dark colour (`fallbacks.css:69-71` at r38).
+    release `index-CBlEKxdL.js` `:has()` also sets the toast offsets (SCR-042), and since `index-iUBzVnPW.js` the
+    listing's bottom padding and the toast offset while the share strip shows (SCR-064). Since release
+    `index-YX9bFVws.js` a second `@supports` block, `selector(:has(*))`, holds the segmented thumb, so the thumb, unlike
+    the toast offsets, is skipped where `:has()` is missing (`owner-shared.css:484-542` at r38), and the `color-mix`
+    fallback block gains the thumb's dark colour (`fallbacks.css:69-71` at r38).
 - **Product-encoding CSS:**
   - verdict tones `good / high / same / mixed / no_repair / suspicious / check` drive `.delta`, `.deal`, `.marker` and
     pin colours;
@@ -4046,6 +4140,10 @@ BR-APP-127, BR-APP-128) the same way (`decisions/2026-12-03-developer-answers.md
 | BR-APP-130 | **The step «Уточним радар»** (since release `index-BUU2_cHg.js`). In the create-radar sheet only. The first «Включить радар» of an opening re-reads the flow with the button `busy` (an error keeps the sheet's last flow); when noisy it shows the step instead of saving, with a light haptic, the body scrolled to the top and `narrow_step_shown`; the step is offered at most once per opening. On the step: a back arrow, the title «Уточним радар», no «Сбросить»; the subtitle with the rate at the step's entry (rounded, shown from one a day, frozen once the filters change); the budget chips «до N» (city presets, else `meta.price_presets`; a chip sets `price_max` and clears `price_min`, a second tap clears it); rooms where they apply; the relax chips of the flow; no count line. The button reads «Включить как есть» while the filters equal those at the step's entry, else «Включить радар»; «Включить как есть» sends `narrow_step_skipped` before the save. The arrow, and Back on a step opened by a tap, return to the full sheet, whose next «Включить радар» saves without a check; a sheet opened on the step is closed whole by Back (LB-APP-092). | `$KVADRO_ROOT/demo/app/src/features/filters/FiltersSheet.jsx:87-112,177-225,254-296`; `sheet/NarrowStep.jsx:17-33`; `PriceSection.jsx:27-61` (at r50); `$KVADRO_ROOT/demo/app/docs/RECOVERY.md:186-189` (r50); parity `narrow-setup*`, `narrow-sheet` |
 | BR-APP-131 | **The create-radar footer** (since release `index-BUU2_cHg.js`). In the create-radar sheet the save button spans the width and carries «≈{n} в день» (`alert.day`, the rate rounded and rolled) under its label at one a day or more; the flow line above is then hidden. The count «Сейчас подходит: {n}» stands as a line above the button and is hidden on the step. The label of every sheet's save button sits in a two-line span, which changes nothing for the radar editor. | `$KVADRO_ROOT/demo/app/src/features/filters/sheet/SheetFooter.jsx:32-101`; `FiltersSheet.jsx:333-344`; `$KVADRO_ROOT/demo/app/src/styles/filters.css:314-349` (at r50); `$KVADRO_ROOT/docs/api.md:664-667` (r50); parity `narrow-sheet` |
 | BR-APP-132 | **Live GL failure** (since `index-Bu4n8zm5.js`). Each mounted GL map watches map errors and window error events for string messages containing `webgl`, `shader` or `could not compile`, case-insensitively. The window handler falls back from the error object's message to the event message. The watcher marks GL failed before one local fallback callback and detaches on cleanup. Search, spot preview/fullscreen and picker recover through the same rule, and maps opened later choose Leaflet even with a saved GL override. See LB-APP-095 … LB-APP-098 and WP-91. | `$KVADRO_ROOT/demo/app/src/features/map/engine.js:78`, `$KVADRO_ROOT/demo/app/src/features/map/engine.js:96`, `$KVADRO_ROOT/demo/app/src/features/map/engine.js:139` |
+| BR-APP-133 | **When the share strip shows** (since release `index-iUBzVnPW.js`; SCR-064). The occasions are `fav`, the title row's heart turned on for a listing that was not a favourite, and `contact`, a started «Позвонить» (whether or not anything opened) or a «Написать» whose link opened; the calls from the author row and the original text go through the same function. It shows when none is shown, `meta.bot_username` is set, it was closed fewer than 2 times, the quiet period is over, at least 3 days have passed since the last show, and the document holds no toast and no sheet backdrop. The state `kv-share` is one for all listings. Showing writes the time and adds 1 to `ignored`; the second show in a row without an answer puts `ignored` back to 0 and starts a quiet period of 30 days at once. `owner_mine` is not among the conditions: it only keeps the strip from being drawn (LB-APP-099). HOMI: WP-93, L1 … L4. | `$KVADRO_ROOT/demo/app/src/features/listing/sharePrompt.js:5-87`; `$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js:27-50`; `ListingScreen.jsx:277-287,435`; `useListingContact.js:90,97` (at r53); `$KVADRO_ROOT/docs/api.md:1381-1390` (r53); parity `share-prompt-fav`, `share-prompt-call`, `share-prompt-write`, `share-prompt-recent`, `share-prompt-closed-twice`, `share-prompt-ignored` |
+| BR-APP-134 | **How the share strip ends, and the one share action** (since release `index-iUBzVnPW.js`; SCR-064). The strip hides itself after 6 s (`fav`) or 10 s (`contact`) with `share_prompt_expired`; the timer stops while the app is hidden and starts anew from the full time on the return. «×»: a light haptic, `share_prompt_closed`, `ignored` 0, `closed` + 1, quiet for 30 days; after two closes the strip never shows again. Its share button: the counters and the quiet period go back to 0 and the strip hides. The title row's share button: quiet for 30 days and the strip hides, also when the lock ignored the tap (LB-APP-100). The heart turned off hides a `fav` strip without an event; a `contact` strip stays. Both buttons call one share with one lock (during the share and 1.5 s after); it sends `listing_shared {listing_id, src}` before trying, `src` `header` for the title row and the occasion for the strip. HOMI: WP-93, L2, L5, L6. | `sharePrompt.js:89-123`; `useSharePrompt.js:51-75`; `ListingScreen.jsx:55-56,238-287,336-340,435-453` (at r53); `$KVADRO_ROOT/docs/api.md:1332-1334,1381-1390` (r53); parity `share-prompt-fav-undo`, `share-prompt-close`, `share-prompt-share`, `share-prompt-expired`, `share-prompt-header` |
+| BR-APP-135 | **The launch source `share_bot`** (since release `index-iUBzVnPW.js`). `start_param` `l_<id>-bot` and `l_<id>-bot-…` give the source `share_bot`, where they gave `share`; `l_<id>-bot-<channel>-<post>` (channel 4–32 characters, post 1–12 digits) also gives the post for «Открыть пост в канале» of the no-access screen, as after `seo-`. The bot link of that screen is `s_share_bot--l<id>` and its report carries `share_bot`. Who issues these links is legacy's own open question (`02` Q-API-094). HOMI: WP-93, L10, L13. | `$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:67-94` (at r53); `$KVADRO_ROOT/docs/api.md:1422-1425,1453-1457,1609-1612` (r53); parity `no-access-bot-link` |
+| BR-APP-136 | **The launch from the bot's greeting** (since release `index-iUBzVnPW.js`). An owner launch for a new draft (`owner_new`, `owner-new` or `?owner=new`; BR-APP-075) whose page query also has `from=greeting` sends `owner_entry {src: "greeting"}` when the App mounts, once per load, with no tap and no `can_add` check. The form opens as without the mark. HOMI: WP-93, L11. | `$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:73-78`; `App.jsx:204-211` (at r53); `$KVADRO_ROOT/docs/api.md:1391-1393,1457-1458` (r53); parity `owner-form-new-greeting` |
 
 ## 5. Known legacy bugs (LB-APP, tag `bug`)
 
@@ -5084,6 +5182,30 @@ are proposals.
 - **HOMI:** keeps source-map recovery and the existing search subscription. An open spot or picker switches on its
   own failure or its window watcher (WP-91, L3).
 
+#### LB-APP-099 — The share strip counts as shown on the user's own listing (`bug`, CONFIRMED)
+
+- **Since:** release `index-iUBzVnPW.js`.
+- **Symptom:** the strip is not drawn when the full card says `owner_mine`, but showing it does not check that: it
+  writes `kv-share`, sends `share_prompt_shown` and starts the timer, which later sends `share_prompt_expired`. The user
+  loses one of the rare shows (3 days, and with a second one 30 days), and the events count a strip nobody saw. The own
+  listing's loaded title row has no heart and its footer no call button (SCR-059), so the way in is a tap on the heart
+  of the preview, before the full card arrives; the strip then flashes and goes (`inferred`, not seen running).
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js:35-50`;
+  `$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:277-287,435` (at r53). `$KVADRO_ROOT/docs/api.md:1384`
+  (r53) says "not on the owner's own listing".
+- **HOMI:** checks the own listing, like every other condition, before the state is written and before the event (WP-93,
+  L4).
+
+#### LB-APP-100 — A share tap that the lock ignored still starts the quiet period (`bug`, CONFIRMED)
+
+- **Since:** release `index-iUBzVnPW.js`.
+- **Symptom:** the title row's share button calls the locked share and then, whatever it did, sets `quietUntil` 30 days
+  ahead and hides the strip. A tap during a share or within 1.5 s after it shares nothing and sends no `listing_shared`,
+  yet silences the strip for 30 days; right after a share from the strip it undoes the reset that share had just earned.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:266-276,336-340` (at r53).
+- **HOMI:** the state changes and the strip hides only when the tap starts a share (WP-93, "Design"; L2 and L6 speak of
+  a share, not of a tap).
+
 ## 6. Reconstruction guesses and open questions
 
 ### 6.1 `// TODO: inferred from build` spots (5)
@@ -5135,12 +5257,12 @@ guesses (`$KVADRO_ROOT/demo/app/docs/RECOVERY.md:88-95`).
 
 | Kind | Count | Status |
 | ---- | ----- | ------ |
-| Screens and states (SCR) | 63: 24 `screen`, 14 `sheet`, 11 `overlay`, 2 `modal`, 12 `state` (SCR-046 and SCR-047 since `index-DY_DH7h-.js`, SCR-048 since `index-BnFvC-Ft.js`, SCR-049 to SCR-062 since `index-CBlEKxdL.js`, SCR-063 since `index-CIa0Ldj2.js`) | 63 CONFIRMED in the client (SCR-011 contains 2 inferred style details; for SCR-048 the bot side is UNVERIFIED; the server and bot sides of SCR-049 to SCR-062 are DOCUMENTED_ONLY or UNVERIFIED) |
-| i18n keys | 604 per locale (ru, uz_Latn, en) at the pinned release `index-Bu4n8zm5.js` (unchanged from `index-BUU2_cHg.js`), 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) | CONFIRMED |
-| Client storage keys | 13 `kv-*` in localStorage at the pin (8 mirrored to DeviceStorage, 6 restored; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 3 in sessionStorage (`kv-own-focus`, `kv-start-done`, and `kv-stale-reload` since `index-BWBs2Kjq.js`) + 1 dev-only | CONFIRMED |
-| Analytics | 32 journal events (`POST /api/events`) at the pinned release (`narrow_step_shown` and `narrow_step_skipped` since `index-BUU2_cHg.js`; 30 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, with `owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
-| Business rules (BR-APP) | 132 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`, BR-APP-132 since `index-Bu4n8zm5.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
-| Legacy bugs (LB-APP, `bug`) | 47 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087, 096, 097; 15 from RECOVERY.md §7, 32 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017; partly: 002, 008, 011, 022, 046. At r52, 097 is fixed and 019 is fixed for watched runtime failures | 34 CONFIRMED; 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 3 CONFIRMED with the effect derived from the code, not seen running (085, 087, 096) |
+| Screens and states (SCR) | 64: 24 `screen`, 14 `sheet`, 12 `overlay`, 2 `modal`, 12 `state` (SCR-046 and SCR-047 since `index-DY_DH7h-.js`, SCR-048 since `index-BnFvC-Ft.js`, SCR-049 to SCR-062 since `index-CBlEKxdL.js`, SCR-063 since `index-CIa0Ldj2.js`, SCR-064 since `index-iUBzVnPW.js`) | 64 CONFIRMED in the client (SCR-011 contains 2 inferred style details; for SCR-048 the bot side is UNVERIFIED; the server and bot sides of SCR-049 to SCR-062 are DOCUMENTED_ONLY or UNVERIFIED) |
+| i18n keys | 607 per locale (ru, uz_Latn, en) at the pinned release `index-iUBzVnPW.js`, 604 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 210 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) and three at `index-iUBzVnPW.js` (`share.*`) | CONFIRMED |
+| Client storage keys | 14 `kv-*` in localStorage at the pin (9 mirrored to DeviceStorage, 7 restored, with `kv-share` since `index-iUBzVnPW.js`; 13, 8 and 6 from `index-CBlEKxdL.js` to `index-Bu4n8zm5.js`; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 3 in sessionStorage (`kv-own-focus`, `kv-start-done`, and `kv-stale-reload` since `index-BWBs2Kjq.js`) + 1 dev-only | CONFIRMED |
+| Analytics | 35 journal events (`POST /api/events`) at the pinned release (the three `share_prompt_*` since `index-iUBzVnPW.js`; 32 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, with `narrow_step_shown` and `narrow_step_skipped`; 30 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, with `owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
+| Business rules (BR-APP) | 136 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`, BR-APP-132 since `index-Bu4n8zm5.js`, BR-APP-133 to 136 since `index-iUBzVnPW.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
+| Legacy bugs (LB-APP, `bug`) | 49 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087, 096, 097, 099, 100; 15 from RECOVERY.md §7, 34 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017; partly: 002, 008, 011, 022, 046. At r52, 097 is fixed and 019 is fixed for watched runtime failures | 36 CONFIRMED (the way into 099 `inferred`); 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 3 CONFIRMED with the effect derived from the code, not seen running (085, 087, 096) |
 | Questionable decisions (LB-APP, `decision`) | 51 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091, 092 to 094 since `index-BUU2_cHg.js`, 095 and 098 since `index-Bu4n8zm5.js`); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90), 092 (DEC-131), 093 (DEC-132), 094 (DEC-134), each kept as legacy | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
 | `TODO: inferred from build` | 5 (4 in `src`, 1 in `vite.config.js`); the owner files of `index-CBlEKxdL.js` have none | UNVERIFIED |
 | Open questions (Q-APP) | 27 (Q-APP-001 to 022, 026 to 029 and 031 here; Q-APP-023 to 025 and 030 are in `24`) | open |

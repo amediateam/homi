@@ -181,6 +181,7 @@ describe("ToastHost (SCR-042)", () => {
     ["the listing's CTA bar", ["cta"], /bottom-\[calc\(var\(--bottom-inset\)\+88px\)\]/, "cta"],
     ["a sub-page over the toggle", ["toggle", "subpage"], /bottom-\[calc\(var\(--bottom-inset\)\+16px\)\]/, "subpage"],
     ["the CTA bar over the toggle", ["toggle", "cta"], /bottom-\[calc\(var\(--bottom-inset\)\+88px\)\]/, "cta"],
+    ["the share strip on the CTA bar", ["cta", "share"], /bottom-\[calc\(var\(--bottom-inset\)\+156px\)\]/, "share"],
     ["the CTA bar over a sub-page", ["subpage", "cta"], /bottom-\[calc\(var\(--bottom-inset\)\+88px\)\]/, "cta"],
   ])("the app's toast sits by what is below it: %s", (_, marks, bottom, placement) => {
     render(

@@ -22,7 +22,7 @@ it('welcomes a new user before the owner form and records the exact payload once
         ->and($api->calls()[1][1]['text'])->toBe(BotText::get('owner_new.body', [], 'ru'))
         ->and($api->calls()[1][1]['reply_markup']['inline_keyboard'][0][0])->toBe([
             'text' => BotText::plain('owner_new.button', [], 'ru'),
-            'web_app' => ['url' => 'https://app.homi.test/?lang=ru&owner=new'],
+            'web_app' => ['url' => 'https://app.homi.test/?lang=ru&owner=new&from=greeting'],
         ]);
 
     $attribution = UserAttribution::query()->sole();

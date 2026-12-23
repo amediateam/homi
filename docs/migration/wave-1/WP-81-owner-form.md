@@ -261,13 +261,16 @@ Error codes the form reads (WP-80; the client never parses a legacy `detail`): `
 - `lib/deeplinks/parse.ts`: `Launch` gains `owner: { kind: "new" } | { kind: "phone"; id: string } | null`.
   `start_param` `owner_new` or `owner-new`, or the page query `owner=new`, give `new`; `start_param` `o_<ULID>` gives
   `phone` with that id. A listing link wins over both. `entry` stays `menu` for an owner launch: the launch source of
-  LB-APP-058 is reproduced, not fixed.
+  LB-APP-058 is reproduced, not fixed. Since legacy release `index-iUBzVnPW.js` a `new` launch with `?from=greeting` in
+  the page query is marked as the bot's greeting (*added by the intake of `index-iUBzVnPW.js`*; row 77, WP-93).
 - `lib/deeplinks/launch.ts`: `launchTarget()` returns `routes.ownerNew()` or `routes.ownerPhone(id)` for an owner
   launch. `launchPending()` stays true only for a listing or news target, so the language and city pickers of the
   first launch come first and the form opens after them (default (c)). The once-per-launch mark of WP-36 covers the
   owner targets too: its digest takes the target address instead of the number.
 - `features/shell/LaunchRedirector.tsx`: an owner target is pushed from the feed like a listing, and dropped while
-  `useReference().ownerEnabled` is not `true` (DEC-81).
+  `useReference().ownerEnabled` is not `true` (DEC-81). A form opened from the bot's greeting sends
+  `owner_entry {src: greeting}` once, and `from=greeting` leaves the address with `owner=new`
+  (*added by the intake of `index-iUBzVnPW.js`*; WP-93).
 - `o_<id>` opens the phone step of that draft (`/owner/<id>/phone`, pushed after `/owner/<id>`), so the owner who
   shared the number in the bot below 6.9 comes back to the same draft (fix of LB-APP-060; the bot's button is WP-88's).
 
@@ -645,7 +648,8 @@ Changed:
 - `contact.test.ts`: `null` outside Telegram, at 6.8 and without the method; `true` and `false` at 6.9; a second
   callback argument is not read.
 - `owner.test.ts` (deep links): `owner_new`, `owner-new`, `?owner=new`, `o_<ULID>`, `o_` with a bad id, a listing link
-  winning; `launchPending()` false for an owner target; the target dropped while `owner_enabled` is false.
+  winning; `launchPending()` false for an owner target; the target dropped while `owner_enabled` is false; the greeting
+  mark and its one event (*added by the intake of `index-iUBzVnPW.js`*; WP-93).
 - `routes` (the existing suite): every new address through `matchRoute`, `parentOf`, `screenNameOf` and
   `shellVariantOf`, with and without `first=1`.
 - `actions/owner.test.ts`: every action with the cookie token and the argument token; an invalid input sends nothing;
