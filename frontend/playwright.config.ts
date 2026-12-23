@@ -29,6 +29,8 @@ import { defineConfig } from "@playwright/test";
  *   value of this file because a CLI `--grep` filters in addition to the config's `grepInvert`, never instead of it.
  * - Tests tagged `@analytics` (WP-32) need a build with a PostHog key: with `E2E_ANALYTICS=1` the app is built with a
  *   fake key and the unroutable host `ANALYTICS_HOST`, which the specs answer themselves, and only those tests run.
+ *   That build alone also has a bot's name, without which a listing has no share link: the share strip's spec (WP-93)
+ *   carries the tag for it.
  *   Every other run has no key, so no PostHog code is loaded at all (developer's choice of 2026-11-21: a step of the
  *   existing e2e job, not a job of its own).
  */
@@ -79,6 +81,7 @@ function serverEnv(): Record<string, string> {
     env.NEXT_PUBLIC_POSTHOG_KEY = "phc_e2e_fake_key";
     env.NEXT_PUBLIC_POSTHOG_HOST = ANALYTICS_HOST;
     env.CSP_ANALYTICS_HOSTS = ANALYTICS_HOST;
+    env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME = "homi_ci_bot";
   }
   if (!ci && process.env.NODE_EXTRA_CA_CERTS === undefined) {
     try {
