@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24 (PHP 8.6 pin, the six dependency updates of #264, the intake of legacy `index-iUBzVnPW` with WP-93) — before: 2026-12-19 (`main` at `913a6e4a`: the `codex-astra` provider #254, WP-61 part B2 #255 and part C #256 merged) — before: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged)
+updated: 2026-12-24 (PHP 8.6 pin, the six dependency updates of #264, the intakes of legacy `index-iUBzVnPW` with WP-93 and `index-BQ21TiYL` with WP-94) — before: 2026-12-19 (`main` at `913a6e4a`: the `codex-astra` provider #254, WP-61 part B2 #255 and part C #256 merged) — before: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
