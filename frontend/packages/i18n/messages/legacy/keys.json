@@ -1,5 +1,5 @@
 {
-  "release": "index-Bu4n8zm5.js",
+  "release": "index-iUBzVnPW.js",
   "keys": [
     "tab.search",
     "tab.favorites",
@@ -178,6 +178,9 @@
     "listing.openPost",
     "listing.watchVideo",
     "listing.share",
+    "share.together",
+    "share.saved",
+    "share.cta",
     "actions.menu",
     "actions.title",
     "actions.back",
