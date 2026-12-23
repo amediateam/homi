@@ -35,7 +35,7 @@
   }
 }
 
-/* The shield of «Проверенный хозяин» (WP-83, SCR-062): drawn in over 0.7 s after 0.25 s; lite and reduced motion stop it. */
+/* The shield of the owner's info sheet (WP-83, SCR-062): drawn in over 0.7 s after 0.25 s; lite and reduced motion stop it. */
 @keyframes shield-in {
   from {
     opacity: 0;

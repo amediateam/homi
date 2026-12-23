@@ -270,7 +270,8 @@ Error codes the form reads (WP-80; the client never parses a legacy `detail`): `
 - `features/shell/LaunchRedirector.tsx`: an owner target is pushed from the feed like a listing, and dropped while
   `useReference().ownerEnabled` is not `true` (DEC-81). A form opened from the bot's greeting sends
   `owner_entry {src: greeting}` once, and `from=greeting` leaves the address with `owner=new`
-  (*added by the intake of `index-iUBzVnPW.js`*; WP-93).
+  (*added by the intake of `index-iUBzVnPW.js`*; WP-93). Since `index-BQ21TiYL.js` `?from=news` does the same with
+  `src: news` (*added by the intake of `index-BQ21TiYL.js`*; row 83, WP-94).
 - `o_<id>` opens the phone step of that draft (`/owner/<id>/phone`, pushed after `/owner/<id>`), so the owner who
   shared the number in the bot below 6.9 comes back to the same draft (fix of LB-APP-060; the bot's button is WP-88's).
 
@@ -290,7 +291,7 @@ changes for the other callers. The rule that a touch inside a nested sub-page is
   dictionary already holds with another value; the import report lists the keys and the brand matches.
 - `homi` overrides, ru/uz/en, for every owner text that carries the brand (the catalogue test of `brand-words.json`
   refuses the rest): the import of the pin names six keys per locale — `own.mode.gate` «Через HOMI», `own.phoneHow`,
-  `own.doneText`, `own.verified` «Проверенный хозяин · разместил сам в HOMI», `own.mineEmpty` and `own.listedDays`
+  `own.doneText`, `own.verified` «Проверенный хозяин · разместил сам в HOMI» (since WP-94 «Опубликовано на HOMI»), `own.mineEmpty` and `own.listedDays`
   «В HOMI {days}» (*as built: `own.subtitle` «Бесплатно. Риелторы ваш номер не увидят.» carries no brand word and
   keeps the legacy text*).
 - New `homi` texts, for the product owner to approve: `own.doneTextNoRadar` «Квартира в ленте HOMI.» (radars off),
@@ -605,6 +606,10 @@ Changed:
 - A held publish (default 26, default (e)): no confetti and no haptic pattern; the title `own.review.title` «На
   проверке» and `own.review.text` «Объявление проверяем — пока его не видно в ленте. Как только проверим, оно
   появится само.»; no demand line, no reason and nothing about realtors (WP-70 row 45).
+- Since legacy release `index-BQ21TiYL.js` a fourth form, the review before the publication, comes before the held one:
+  `own.reviewTitle`, `own.reviewText`, with a code `own.reviewCode`, the success haptic without confetti, and «Открыть
+  бот» in place of «Готово». HOMI's server never answers it (DEC-73), and the held form above stays as it is, with its own
+  texts `own.review.*` (*added by the intake of `index-BQ21TiYL.js`*; row 81, [WP-94](WP-94-catch-up-owner-labels.md)).
 - Footer «Мои объявления» and «Готово»; «Готово», Back and the swipe close the form.
 
 ### Defects fixed here

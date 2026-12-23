@@ -5,7 +5,7 @@ import { cn } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
 import type { OwnerListingView, OwnerStats } from "../normalize";
-import { statusLabel } from "../status";
+import { inReview, statusLabel } from "../status";
 
 /** The status chip of an owner listing (BR-APP-094): glass over the cover, the text of `statusLabel`. */
 export function OwnerStatusChip({ listing, now, className }: { listing: OwnerListingView; now: number; className?: string }) {
@@ -13,7 +13,7 @@ export function OwnerStatusChip({ listing, now, className }: { listing: OwnerLis
   const label = statusLabel(listing, now);
   const days = label.values?.days;
   return (
-    <span data-owner-status={listing.withdrawn ? "withdrawn" : listing.held ? "held" : listing.status} className={cn("glass rounded-pill px-[10px] py-[4px] text-[12px] font-semibold text-text", className)}>
+    <span data-owner-status={listing.withdrawn ? "withdrawn" : inReview(listing) ? "review" : listing.held ? "held" : listing.status} className={cn("glass rounded-pill px-[10px] py-[4px] text-[12px] font-semibold text-text", className)}>
       {days === undefined ? t(label.key) : t(label.key, { days: t("own.days", { n: days }) })}
     </span>
   );
@@ -49,10 +49,16 @@ export function PriceDelta({ stats }: { stats: OwnerStats | null }) {
   );
 }
 
-/** The note under a withdrawn or a held listing (DEC-73): never its hold reason (default 26). */
+/**
+ * The note under a withdrawn listing, one in review (WP-94: with the code of the video when there is one) or a held one
+ * (DEC-73): never its hold reason (default 26).
+ */
 export function ownerNote(listing: OwnerListingView, t: Translate): string | null {
   if (listing.withdrawn) {
     return t("own.withdrawnNote");
+  }
+  if (inReview(listing)) {
+    return listing.reviewCode === null ? t("own.reviewText") : t("own.reviewNote", { code: listing.reviewCode });
   }
   return listing.held ? t("own.review.text") : null;
 }

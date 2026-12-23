@@ -27,7 +27,7 @@ function Probe({ options }: { options: Partial<SharePromptOptions> }) {
   // The test drives the hook as the title row and the contact do.
   // eslint-disable-next-line react-hooks/globals
   control = value;
-  return <SharePromptStrip prompt={value.prompt} onShare={value.onShare} onClose={value.onClose} />;
+  return <SharePromptStrip prompt={value.prompt} raised={false} onShare={value.onShare} onClose={value.onClose} />;
 }
 
 const tree = (options: Partial<SharePromptOptions> = {}, mode: "visible" | "hidden" = "visible") => (

@@ -58,6 +58,7 @@ import { resetSharePromptMemory } from "@/features/listing/share/sharePrompt";
 import { resetMarkerShows } from "@/features/listing/sections/MarketBlock";
 import { resetTranslations } from "@/features/listing/translation/translationCache";
 import { useListingRecord } from "@/features/listing/useListing";
+import { ownerListingKey } from "@/features/owner/store";
 import { resetViewStates } from "@/features/listing/viewState";
 import { PhotoViewerRoute } from "@/features/listing/viewer/PhotoViewerRoute";
 import { clearTracked, recentTracked } from "@/lib/analytics/events";
@@ -222,6 +223,21 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
     expect(document.querySelector("[data-section]")).toBeNull();
   });
 
+  it.each([
+    ["in review: no bar, so only the gutter", true, "pb-[calc(16px+var(--bottom-inset))]", 0],
+    ["running: the owner's bar", false, "pb-[calc(88px+var(--bottom-inset))]", 1],
+  ])("the user's own rent has no deposit line, and the page keeps room for the bar it has (WP-94): %s", async (_, review, room, bars) => {
+    const id = "01JF0000000000000000000003";
+    const details = detailsOf();
+    seedResource(ownerListingKey(id), { id, status: "active", review });
+    await mount({ initial: initialOk({ ...details, owner: { ...details.owner!, tier: "self", mine: true, listing_id: id } }) });
+    await settleChild();
+
+    expect(classes(document.querySelector("[data-title-row]")!.closest('[class*="pb-[calc("]'))).toContain(room);
+    expect(document.querySelectorAll("[data-cta]")).toHaveLength(bars);
+    expect(document.querySelector("[data-cta-deposit]")).toBeNull();
+  });
+
   describe("share", () => {
     it("is hidden without a bot name", async () => {
       await mount();
@@ -246,16 +262,21 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
       expect(state.prepareShare).toHaveBeenCalledWith({ number: 100001 }, undefined, "ru");
     });
 
-    it("the heart brings the share strip over the CTA bar and gives the page room for it (WP-93)", async () => {
+    it.each([
+      ["a sale", "sale", "88px", "84px", "164px"],
+      ["a rent, whose bar carries the deposit line (WP-94)", "rent_long", "120px", "108px", "188px"],
+    ] as const)("the heart brings the share strip over the CTA bar and gives the page room for it (WP-93): %s", async (_, deal, bar, bottom, both) => {
       state.bot = "homi_test_bot";
-      await mount();
+      await mount({ initial: initialOk(detailsOf({ deal })) });
+      expect(document.querySelector("[data-cta-deposit]") !== null).toBe(deal === "rent_long");
       const page = document.querySelector("[data-title-row]")!.closest('[class*="pb-[calc("]')!;
-      expect(classes(page)).toContain("pb-[calc(88px+var(--bottom-inset))]");
+      expect(classes(page)).toContain(`pb-[calc(${bar}+var(--bottom-inset))]`);
 
       fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
 
       expect(document.querySelector("[data-share-strip]")?.getAttribute("data-share-strip")).toBe("fav");
-      expect(classes(page)).toContain("pb-[calc(164px+var(--bottom-inset))]");
+      expect(classes(page)).toContain(`pb-[calc(${both}+var(--bottom-inset))]`);
+      expect(classes(document.querySelector("[data-share-strip]"))).toContain(`bottom-[calc(${bottom}+var(--bottom-inset))]`);
 
       fireEvent.click(document.querySelector('button[data-action="share-strip"]')!);
 

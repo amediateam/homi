@@ -23,9 +23,12 @@ contract is in `08-api-inventory.md` (`API-NNN`, `RES-NNN`).
   `index-BUU2_cHg.js` (source at SVN r50); "Doc r50:" cites `$KVADRO_ROOT/docs/api.md` at r50, and the client files in
   its text are cited at r50. The intake of 2026-12-16 brought it to `index-Bu4n8zm5.js` (SVN r52). Its API notes
   cover GL recovery, the Android callback stub and static CSP, with the same 56 method/path pairs.
-  `$KVADRO_ROOT/docs/api.md:17`. The intake of 2026-12-24 pins `index-iUBzVnPW.js` (SVN r53): three journal events,
+  `$KVADRO_ROOT/docs/api.md:17`. The intake of `index-iUBzVnPW.js` (2026-12-24, SVN r53) added three journal events,
   `src` on `listing_shared` and the launch source `share_bot`, with the same 56 pairs. "Doc r53:" cites
-  `$KVADRO_ROOT/docs/api.md` at r53. Nothing was run (`RUNTIME_VERIFIED` is not used).
+  `$KVADRO_ROOT/docs/api.md` at r53. The intake of `index-BQ21TiYL.js` (the same day, SVN r54) pins that release: the
+  fields `review` and `review_code`, `owner_self` and `deal_type` read from the card too, new wordings of the owner
+  tiers and `from=news`, with the same 56 pairs. "Doc r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. Nothing was run
+  (`RUNTIME_VERIFIED` is not used).
 - **Labels:** `CONFIRMED` — visible in client code or in a contract the code agrees with (for a server rule this means
   the client depends on it or produces it); `DOCUMENTED_ONLY` — stated as fact (✅) in legacy docs, no implementation
   visible; `UNVERIFIED` — 🔶 in legacy docs or our inference, always with a `Q-API` item.
@@ -800,17 +803,21 @@ follow the processing order.
   stores a hash of the number and the date. *Evidence:* About:133, :232.
 - **BR-API-108** · `DOCUMENTED_ONLY` — Listings whose phone matches the hash get `owner_verified`
   («Хозяин · номер подтверждён», card badge «Хозяин ✓»; since release `index-CBlEKxdL.js` the badge and the chip of
-  the listing screen read «Проверенный хозяин»). *Evidence:* About:233-234; `ru.js:100`, also at r31 for the new
-  text; Doc r31:274-276.
+  the listing screen read «Проверенный хозяин»; since release `index-BQ21TiYL.js` «Хозяин подтвердил номер», and only
+  for a listing taken from a channel). *Evidence:* About:233-234; `ru.js:100`, also at r31 for the new
+  text; Doc r31:274-276; `ru.js:114` at r54; Doc r54:317-319.
 - **BR-API-109** · `DOCUMENTED_ONLY` — The mark is not applied if the number appears in listings of ≥ 3 different
   flats or is marked as a realtor's. *Evidence:* About:234-235.
 - **BR-API-110** · `DOCUMENTED_ONLY` — The user can remove the number. *Evidence:* About:235.
 - **BR-API-111** · `CONFIRMED` — Card badge priority: «Подозрительно дёшево» > «Проверьте цену» > «Хозяин ✓»
   (`owner_verified`) > «Хозяин» (`is_owner`) > «Ниже рынка», since release `index-Dbpp463V.js`; before it the
   changelog listed «Проверьте цену» > «Хозяин ✓» > «Ниже рынка» > «Хозяин». Release `index-CBlEKxdL.js` renames
-  «Хозяин ✓» to «Проверенный хозяин» and gives the badges kinds (`03` BR-APP-026); the order is unchanged.
+  «Хозяин ✓» to «Проверенный хозяин» and gives the badges kinds (`03` BR-APP-026); the order is unchanged. Since release
+  `index-BQ21TiYL.js` the third place is taken by `owner_self` («Опубликовано на kvadro²») or, without it,
+  `owner_verified` («Хозяин подтвердил номер»); the order is again unchanged.
   *Evidence:* `demo/app/docs/CHANGELOG.md:58` (the audit cited the old order at `CHANGELOG.md:33` of the audited
-  tree); current `$KVADRO_ROOT/docs/api.md:253-254`; `demo/app/docs/CHANGELOG.md:24` at r31.
+  tree); current `$KVADRO_ROOT/docs/api.md:253-254`; `demo/app/docs/CHANGELOG.md:24` at r31;
+  `src/features/listing/format.js:318-320` at r54; Doc r54:317-321.
 - **Q-API-041** — Hash algorithm (salted? keyed?) and normalisation of the number — required to migrate verifications.
   *Check:* owner interview / legacy code.
 
@@ -885,8 +892,10 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `src/features/owner/OwnerForm.jsx:906-929`. (Q-API-078; `03` LB-APP-056)
 - **BR-API-174** · `DOCUMENTED_ONLY` — `POST …/publish` has no body. It refuses with `missing:<fields>` (from `city`,
   `place`, `rooms`, `price`, `photos`, `phone`, `limit`, `status`), `409 status:…` or `rejected:<reason>` (`agent`,
-  `fraud`, `limit`). The same call saves the edits of a listing that is already published. The contract names no check
-  of photos or text before a listing goes live. *Evidence:* Doc r31:1450-1454. (Q-API-070, Q-API-071)
+  `fraud`, `limit`). The same call saves the edits of a listing that is already published. Up to release
+  `index-iUBzVnPW.js` the contract named no check of photos or text before a listing goes live; since
+  `index-BQ21TiYL.js` the answer may say `review: true`, a check before the publication (BR-API-201). *Evidence:* Doc
+  r31:1450-1454; Doc r54:1791-1792. (Q-API-070, Q-API-071, Q-API-095)
 - **BR-API-175** · `UNVERIFIED` — A published listing appears in the feed and is sent to the matching radars at once:
   the done screen says «уже уходит тем, у кого включён радар», and the stats count `sent` as «получили по радару».
   *Evidence:* Doc r31:1393-1404; `src/features/owner/owner.js:131`. (Q-API-071)
@@ -897,6 +906,7 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `src/features/owner/owner.js:203-211`, :240. (Q-API-070)
 - **BR-API-177** · `DOCUMENTED_ONLY` — Two states are set by the service, not by the owner: `withdrawn` (taken down
   after complaints; the listing moves to «История») and `held` (paused by support; the owner cannot resume it).
+  Release `index-BQ21TiYL.js` adds a third, `review` (BR-API-201).
   *Evidence:* Doc r31:1358-1359; `src/features/owner/OwnerListings.jsx:86-87`, :282-284. (Q-API-071)
 - **BR-API-178** · `DOCUMENTED_ONLY` — `OwnerListing.stats` is `null` or `{pending, requests, given, sent, opened,
   favorites?, days_listed?, daily[], price_delta?, price_tone?}`; the last value of `daily` is today. *Evidence:* Doc
@@ -942,13 +952,28 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   channel; for its author it also has `owner_mine` and `owner_listing_id`. `owner_mine` and `my_request` depend on the
   caller. Since release `index-YX9bFVws.js` any card may also carry `owner_entry?: boolean`, read with a truthy
   check, which ends the card with an invitation into the cabinet (`08` API-008; `03` BR-APP-115); when the server
-  sets it is not documented, and legacy's contract asks it itself (its open question 19). *Evidence:* Doc
+  sets it is not documented, and legacy's contract asks it itself (its open question 19). Since release
+  `index-BQ21TiYL.js` the Mini App also reads `owner_self` from the card of the feed, of the saved lists and of the
+  map, for the badge and the shield, and `deal_type` from the same card, for the deposit note before the details load;
+  whether the feed answers with both is legacy's open question 24. *Evidence:* Doc
   r31:343-350, :396-397; `src/features/listing/ListingScreen.jsx:205-211`, :285-303; Doc r38:368-369, :1406-1407,
-  :1453-1454; `src/features/listing/ListingScreen.jsx:347` (at r38). (Q-API-076, Q-API-078)
+  :1453-1454; `src/features/listing/ListingScreen.jsx:347` (at r38); Doc r54:317-323, :399, :1574-1580, :1638-1641.
+  (Q-API-076, Q-API-078, Q-API-095)
 - **BR-API-189** · `UNVERIFIED` — The server writes the owner tier into the `owner` label: «Проверенный хозяин…» for a
   verified or self-placed listing, «Хозяин — со слов объявления» for a claimed one; the client hides such a label by
-  comparing it with its own texts. This is inferred from the parity mock. *Evidence:* Doc r31:392-395;
-  `src/features/listing/sections/AuthorSection.jsx:7-23`; `tools/parity/mocks.mjs:300`. (Q-API-078; `03` LB-APP-075)
+  comparing it with its own texts. This is inferred from the parity mock. Since release `index-BQ21TiYL.js` the client
+  expects «Опубликовано на kvadro²…» for a self-placed listing and «Хозяин подтвердил номер…» for a verified one, in the
+  interface language: a label with the old wording shows in «Кто публикует». *Evidence:* Doc r31:392-395;
+  `src/features/listing/sections/AuthorSection.jsx:7-23`; `tools/parity/mocks.mjs:300`; Doc r54:449-454;
+  `AuthorSection.jsx:8-18` at r54. (Q-API-078; `03` LB-APP-075)
+- **BR-API-201** · `CONFIRMED` — Since release `index-BQ21TiYL.js` an owner listing may be in a check before its
+  publication: `review?: boolean` and `review_code?: string | null` in the answers of `POST …/publish`,
+  `GET /api/owner/listings` and `GET /api/owner/listings/:id`. The owner sends a round video message from the flat with
+  that code to the bot, and `review` is cleared after the check. Without `review` in the answer of `publish` the owner
+  sees «Готово» as if the listing were live. The client also asks `GET /api/bot` for the `username` of the button
+  «Открыть бот». The bot's side is known from these texts only. *Evidence:* Doc r54:612-614, :1574-1576, :1685-1688,
+  :1791-1792; `src/features/owner/OwnerForm.jsx:872-882`, :1026-1037, `src/features/owner/OwnerPanel.jsx:128-129`,
+  :287-297, `src/features/owner/owner.js:204-210` (at r54). (Q-API-095; `03` BR-APP-138)
 - **Q-API-068** — The apartment limit and drafts: is `max` / `can_add` counted per account or per confirmed phone (the
   sheet says «на один номер», the phone check answers `limit`); do drafts count; is `max` configuration; does
   `POST /api/owner/listings` return an existing untouched draft or always a new row? *Check:* open a new form twice
@@ -973,7 +998,8 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   is the listing sent to matching radars at once, and what does `sent` count? *Check:* publish a test listing that a
   radar of the test seeker matches, and record when it appears in the feed and in the bot chat and what `sent` shows:
   the operator's answer; a test owner listing and a test seeker account on the legacy product, with the product
-  owner's approval.
+  owner's approval. Since release `index-BQ21TiYL.js` a check before the publication exists (BR-API-201); its open
+  points are Q-API-095.
 - **Q-API-072** — The phone checks and the stored number: the rule behind `agent` (in how many listings of different
   flats the number must appear; `/owner` refuses the badge at 3 or more, BR-API-109, the cabinet's limit is 2), the
   source of the `fraud` list and the appeal path; whether the checks run when the contact arrives, at publish, or
@@ -1016,12 +1042,19 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   request to the same owner and to another one: the operator's answer; a test owner listing and a test seeker account
   on the legacy product, with the product owner's approval.
 - **Q-API-078** — Owner fields on listing cards: is `owner_verified` always true when `owner_self` is (the feed badge
-  reads only `owner_verified`); does the server prefix the `owner` label with «Проверенный хозяин» or set «Хозяин — со
-  слов объявления» (inferred from the parity mock, `03` LB-APP-075); the `contact_mode` of a listing published without
+  reads only `owner_verified` up to release `index-iUBzVnPW.js`, and `owner_self` first since `index-BQ21TiYL.js`); does the server prefix the `owner` label with «Проверенный хозяин» (since `index-BQ21TiYL.js` with one of the two new
+  texts) or set «Хозяин — со слов объявления» (inferred from the parity mock, `03` LB-APP-075); the `contact_mode` of a listing published without
   a choice (`03` LB-APP-056); the unit of `stats.price_delta` (Doc r31:1325) and whether the market verdict applies to
   cabinet listings; `sources` and `original_url` of a self-placed listing. *Check:* publish a test listing without
   choosing a mode, then read its feed item, its card and its `stats` as the owner and as the test seeker: the
   operator's answer; a test owner listing and a test seeker account on the legacy product, with the product owner's
+  approval.
+- **Q-API-095** — The check before the publication (BR-API-201), legacy's own open question 24: which `status` and
+  `held` does a listing in review have (its client keeps the action bar for `active` without `held` and expects `paused`
+  with `held`, or a status of its own; `03` LB-APP-102); what becomes of `review` after a refusal; is every new listing
+  checked or a sample; the format and the lifetime of `review_code`, and may it be absent (`03` LB-APP-101); does the
+  feed answer `owner_self` and `deal_type`? HOMI's own server has no such check (DEC-73; Q-SYS-010). *Evidence:* Doc
+  r54:1638-1641. *Check:* the operator's answer; a test owner listing on the legacy product, with the product owner's
   approval.
 
 ## 13. Call page and contact
@@ -1062,7 +1095,8 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `?news=<code>` (`[a-z_]`, ≤ 32 chars). *Evidence:* `src/lib/telegram/startParam.js:2`, :17-53; Doc:1033-1035. Since
   release `index-iUBzVnPW.js` also `bot[-<channel>-<post>]` = `share_bot` (`startParam.js:67-94` at r53;
   Doc r53:1453-1457), and `?from=greeting` marks an owner launch from the bot's greeting (`03` BR-APP-136;
-  Doc r53:1457-1458).
+  Doc r53:1457-1458); since release `index-BQ21TiYL.js` `?from=news` marks one from a news message (`03` BR-APP-139;
+  Doc r54:1475-1476).
 - **BR-API-120** · `CONFIRMED` — Bot deep links produced by the legacy clients: `s_web[_<tag>][--v<visit>]` (landing;
   tag `[a-z0-9_-]{1,40}` from `?s=`/`?utm_source=`, visit `[a-z0-9]{10}`), `s_<source>--l<id>` (no-access screen),
   `s_friend` (survey «Рассказать друзьям»), `s_seo[_<lang>][_<slice>]` (SEO pages). *Evidence:*
@@ -1081,6 +1115,9 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   (Doc r53:1609-1612, open question 23). HOMI reads both forms and marks its own greeting button, but nothing in HOMI
   issues `l_<n>-bot-…` links: `ShareService` sends `l_<n>` (WP-93, L10, L11, L13). *Check:* the operator's answer; the
   address of the buttons under a card the legacy bot sent, with a test account and the product owner's approval.
+- **Q-API-096** — Where is the link `?owner=new&from=news` used (`03` BR-APP-139): under which message, sent to whom?
+  The last part of legacy's open question 24 (Doc r54:1638-1641). HOMI reads the mark, and no link of HOMI's bot carries
+  it (WP-94, L11). *Check:* the operator's answer.
 
 ## 15. Analytics and action log
 
@@ -1099,9 +1136,11 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `owner_limit_sheet`, `owner_place_set`, `owner_place_autofill`, `owner_hint_opened`) and a form of `app_error` with
   `source: "i18n"` for a missing dictionary key. Since release `index-iUBzVnPW.js` also
   `share_prompt_shown|expired|closed` with `listing_id` and `src` (`fav`, `contact`), `src` on `listing_shared`
-  (`header`, `fav`, `contact`) and `greeting` as a `src` of `owner_entry`.
+  (`header`, `fav`, `contact`) and `greeting` as a `src` of `owner_entry`; since release `index-BQ21TiYL.js` also
+  `news`.
   *Evidence:* Doc:1015-1042; 15 `trackEvent` call sites; at the pin current Doc:1076-1107 and 20 call sites; Doc
-  r35:1256-1261, :1278-1289; Doc r53:1332-1334, :1346, :1381-1393.
+  r35:1256-1261, :1278-1289; Doc r53:1332-1334, :1346, :1381-1393; Doc r54:1361,
+  :1409-1410.
 - **BR-API-124** · `CONFIRMED` — `app_error` volume is bounded client-side: ≤ 5 distinct errors per session, each
   `kind|name|message` once; `message` ≤ 300, `source` ≤ 300 without query/hash, `name`/`screen`/`v` ≤ 40, `tg` ≤ 10,
   `platform` ≤ 20. *Evidence:* `src/lib/errors.js:10`, :41-94; `index.html:60-88`.
@@ -1588,7 +1627,9 @@ the transition (About:437-440).
 
 The r52 intake adds client error-handling evidence to BR-API-122. The API still has 56 method/path pairs.
 `$KVADRO_ROOT/docs/api.md:17`. The r53 intake adds three journal events and the launch source `share_bot` to
-BR-API-015, BR-API-117, BR-API-119, BR-API-120, BR-API-123 and BR-API-198, and Q-API-094; the 56 pairs stay.
+BR-API-015, BR-API-117, BR-API-119, BR-API-120, BR-API-123 and BR-API-198, and Q-API-094; the 56 pairs stay. The r54
+intake adds the check before the publication (BR-API-201) with Q-API-095 and Q-API-096, and changes BR-API-108,
+BR-API-111, BR-API-119, BR-API-123, BR-API-174, BR-API-177, BR-API-188 and BR-API-189; the 56 pairs stay.
 
 ### Findings that matter most for the migration
 
@@ -1617,9 +1658,9 @@ BR-API-015, BR-API-117, BR-API-119, BR-API-120, BR-API-123 and BR-API-198, and Q
 | ------ | ----: | ---------- |
 | `API-` | 55 | `08-api-inventory.md` §2 |
 | `RES-` | 22 | `08-api-inventory.md` §3 |
-| `BR-API-` | 200 | this document |
+| `BR-API-` | 201 | this document |
 | `LB-API-` | 57 (19 `bug`/`quirk` in §3–§21, 38 `decision` in §24) | this document |
-| `Q-API-` | 83 | this document |
+| `Q-API-` | 85 | this document |
 
 ### Status distribution
 
@@ -1628,7 +1669,7 @@ BR-API-015, BR-API-117, BR-API-119, BR-API-120, BR-API-123 and BR-API-198, and Q
 | `API-` (contract) | 55 | 0 | 0 | 0 |
 | `API-` (server logic) | 0 | 54 | 1 (API-017) | 0 |
 | `RES-` (primary label) | 13 | 7 | 2 | 0 (RES-016 is flagged as a candidate in `08` §5) |
-| `BR-API-` | 89 | 97 | 14 | 0 |
+| `BR-API-` | 90 | 97 | 14 | 0 |
 | `LB-API-` | 47 (8 bug, 11 quirk, 28 decision) | 5 (decision) | 5 (decision) | 0 |
 
 `Q-API-` items carry no status: each is an open check.

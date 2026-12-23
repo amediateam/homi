@@ -15,14 +15,15 @@ import { tg } from "@/lib/telegram";
 import type { OwnerListingView } from "../normalize";
 import { useOwnerEnabled } from "../store";
 import { placeText, priceText } from "./cardText";
-import { OwnerActions } from "./OwnerActions";
+import { OwnerActions, useVisibleActions } from "./OwnerActions";
 import { OwnerStatsLine, OwnerStatusChip, ownerNote, PriceDelta } from "./parts";
 import type { StatusChange } from "./useStatusAction";
 
 /**
  * A card of «Мои объявления» (WP-82, SCR-057): the cover with the glass status chip and the red «N новых откликов»
  * chip, the price with «/мес» and the market delta, «rooms · district», the stats line of a published listing, the
- * withdrawn or held note, a rejected listing's reason line (DEV-056), and the actions. A tap on the card (light haptic;
+ * note of a withdrawn or held listing or of one in review (WP-94), a rejected listing's reason line (DEV-056), and the
+ * actions, whose row goes when there are none. A tap on the card (light haptic;
  * not on its buttons): a draft opens the form (only while the cabinet is on, DEC-81), a published listing its public
  * page; anything else does nothing. `tip` is the card tip of SCR-060 when this card carries it.
  */
@@ -47,6 +48,7 @@ export function OwnerListingCard({
   const price = priceText(listing.form, translate);
   const pending = listing.stats?.pending ?? 0;
   const note = ownerNote(listing, translate);
+  const hasActions = useVisibleActions(listing, "card").length > 0;
   const opens = (listing.status === "draft" && cabinetOn) || (listing.status !== "draft" && listing.number !== null && !listing.withdrawn);
 
   const open = () => {
@@ -104,9 +106,11 @@ export function OwnerListingCard({
           ) : null}
         </div>
       </div>
-      <div className="px-[12px] pb-[12px]">
-        <OwnerActions listing={listing} place="card" busy={busy} onChange={onChange} onRequests={() => nav.push(routes.ownerRequests(listing.id))} />
-      </div>
+      {hasActions ? (
+        <div className="px-[12px] pb-[12px]">
+          <OwnerActions listing={listing} place="card" busy={busy} onChange={onChange} onRequests={() => nav.push(routes.ownerRequests(listing.id))} />
+        </div>
+      ) : null}
     </article>
   );
 }

@@ -243,7 +243,7 @@ type MapViewProps = {
 ### Selection card (`features/map/MapSelectionCard.tsx`)
 
 - Selection is state of `MapScreen`. One number: one glass card with the compact `ListingCard` (one photo, short
-  verdict, no badges, but the shield after the price for `owner_verified` (WP-24's compact card), no "viewed" eye) and
+  verdict, no badges, but the shield after the price for `owner_verified` (since WP-94 also for `owner_self`; WP-24's compact card), no "viewed" eye) and
   a × (aria `common.close`). The shield is legacy since `index-CBlEKxdL.js`
   (*added by the intake of `index-CBlEKxdL.js`*; a parity item of `ListingCard` for a later package
   (`wave-1/baseline.md`, built code behind the pin, row 2); WP-35 closed it). Several numbers: header `map.stackOf` and a horizontal

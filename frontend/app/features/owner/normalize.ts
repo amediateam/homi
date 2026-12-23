@@ -66,6 +66,10 @@ export interface OwnerListingView {
   status: OwnerStatus;
   held: boolean;
   withdrawn: boolean;
+  /** In review before publication (WP-94); read it through `inReview` of `status.ts`. */
+  review: boolean;
+  /** The code the owner shows in the video of the review, `null` when the server has none. */
+  reviewCode: string | null;
   holdReason: string | null;
   publishedAt: string | null;
   photos: OwnerPhoto[];
@@ -77,7 +81,7 @@ export interface OwnerListingView {
   phoneError: PhoneError | null;
   rejectReason: RejectReason | null;
   shownPoint: ShownPoint | null;
-  /** Held, withdrawn, let or removed: the owner can no longer change it (WP-80's `locked()`). */
+  /** Held, withdrawn, in review, let or removed: the owner can no longer change it (WP-80's `locked()`). */
   locked: boolean;
   /** The counters (WP-82), `null` for a draft or when the server sent none. */
   stats: OwnerStats | null;
@@ -142,6 +146,7 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
   const status = pick(value.status, OWNER_STATUSES) ?? "unknown";
   const held = value.held === true;
   const withdrawn = value.withdrawn === true;
+  const review = value.review === true;
   const reason = pick(value.reject_reason, ["denied", "limit"] as const);
   const number = num(value.number);
   return {
@@ -150,6 +155,8 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
     status,
     held,
     withdrawn,
+    review,
+    reviewCode: str(value.review_code),
     holdReason: str(value.hold_reason),
     publishedAt: str(value.published_at),
     photos: photosOf(value.photos),
@@ -160,7 +167,7 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
     phoneError: pick(value.phone_error, ["not_uz", "not_own"] as const),
     rejectReason: status === "rejected" ? (reason ?? "denied") : reason,
     shownPoint: shownPointOf(value.shown_point),
-    locked: held || withdrawn || status === "rented" || status === "removed",
+    locked: held || withdrawn || review || status === "rented" || status === "removed",
     stats: statsOf(value.stats),
   };
 }

@@ -20,10 +20,13 @@ it to `index-BUU2_cHg.js` (source at SVN r50), cited "at r50": it adds no SDK ca
 «Уточним радар» pushes a handler onto the Back stack (TMA-022) and the Settings handler resets one more state
 (TMA-023) (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28` at r50). The intake of 2026-12-16 pins
 `index-Bu4n8zm5.js` (SVN r52). It adds the pre-SDK Android callback target (TMA-049) and changes the first static
-CSP hash. No bot behaviour or SDK call changed. `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`. The intake of 2026-12-24
-pins `index-iUBzVnPW.js` (SVN r53), cited "at r53". It adds no SDK call: a second button for the same share (TMA-030),
+CSP hash. No bot behaviour or SDK call changed. `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`. The intake of
+`index-iUBzVnPW.js` (2026-12-24, SVN r53), cited "at r53", adds no SDK call: a second button for the same share (TMA-030),
 the source `share_bot` (TMA-011), the mark `?from=greeting` of an owner launch (TMA-012, TMA-046) and one more key
-mirrored to DeviceStorage (TMA-037). `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`
+mirrored to DeviceStorage (TMA-037). `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`. The intake of `index-BQ21TiYL.js` (the
+same day, SVN r54), cited "at r54", pins that release. It adds no SDK call either: a second mark of an owner launch,
+`?from=news` (TMA-012, TMA-046), and one more button «Открыть бот» (TMA-028).
+`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`.
 
 Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defects are tracked as `LB-APP-NNN` in
 `03-legacy-frontend-audit.md` §5 and §5b.
@@ -187,6 +190,8 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   - `?from=greeting`: since release `index-iUBzVnPW.js` it marks an owner launch that comes from the bot's greeting. It
     counts only together with `?owner=new`, `owner_new` or `owner-new` and only sends an event (TMA-046;
     `share.js:73-78` at r53);
+  - `?from=news`: since release `index-BQ21TiYL.js` the same for an owner launch from a news message; any other value
+    does nothing (TMA-046; `share.js:73-84` at r54; `03` BR-APP-139);
   - `?radar=<id>`: since release `index-CIa0Ldj2.js` it replaces the search by the filters of the radar with that id.
     The id must be a positive safe integer, and the parameter is skipped when the launch names a listing (`03`
     BR-APP-107; `$KVADRO_ROOT/demo/app/src/features/radar/radarLink.js:7-13`,
@@ -227,6 +232,10 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   (`$KVADRO_ROOT/docs/api.md:1611-1612` (r53); `02` Q-API-094).
 - **Greeting mark:** with `?from=greeting` the App sends `owner_entry {src: "greeting"}` once per load; the form opens
   as without it (`$KVADRO_ROOT/demo/app/src/app/App.jsx:204-211` at r53; `03` BR-APP-136).
+- **News mark:** since release `index-BQ21TiYL.js` `?from=news` gives `owner_entry {src: "news"}` in the same way, and
+  `ownerEntrySource()` answers `greeting`, `news` or nothing (`$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:73-84`,
+  `$KVADRO_ROOT/demo/app/src/app/App.jsx:63,204-211` at r54; `$KVADRO_ROOT/docs/api.md:1475-1476` (r54); `03`
+  BR-APP-139). Who sends the link is open (`02` Q-API-096).
 
 ### 1.4 Window, viewport, safe areas and theme
 
@@ -397,7 +406,9 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   `openTelegramLink`: «Открыть бот» of the phone step, to `https://t.me/<meta.bot_username>` (TMA-034;
   `$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:1684-1693` at r31), and «Поддержка» of a held or withdrawn
   owner listing, to `https://t.me/<support>` from `GET /api/bot`
-  (`$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:100-105`, `OwnerPanel.jsx:123` at r31).
+  (`$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:100-105`, `OwnerPanel.jsx:123` at r31). Since release
+  `index-BQ21TiYL.js` a third, «Открыть бот» of the review screen, to `https://t.me/<username>` from `GET /api/bot`;
+  without a `username` or on an error it closes the Mini App (`OwnerForm.jsx:1026-1037` at r54; `03` BR-APP-138).
 
 #### TMA-029 — Phone calls (CONFIRMED)
 
@@ -645,7 +656,7 @@ a WebView authorised by `initData`. The bot is a chat interface driven by Bot AP
 | Privacy policy, «Удалить мои данные» | no (SCR-032) | **yes**: `/privacy` (§5.11) |
 | Support conversation | only a link to the support account | a separate support account; the main bot handles the conversation per §5.11 🔶 |
 | Share a listing | `shareMessage` / `startapp` link (TMA-030, TMA-031); since release `index-iUBzVnPW.js` also offered by the share strip (`03` SCR-064) | 🔶 `savePreparedInlineMessage` on the server prepares the message |
-| Entry deep links | receives `startapp=l_<id>[-src]` (TMA-010, TMA-011) and, since release `index-CBlEKxdL.js`, `startapp=owner_new` (TMA-046); since release `index-CIa0Ldj2.js` the page query `?radar=<id>` (TMA-012); since release `index-iUBzVnPW.js` the source `share_bot` and `?from=greeting` | receives `start=s_<src>[--l<id>]`, `s_friend`, `s_web…` (§5.10); since release `index-CIa0Ldj2.js` also `s_seo_en` and `s_seo_uz` from the gate (TMA-013), since `index-iUBzVnPW.js` also `s_share_bot` |
+| Entry deep links | receives `startapp=l_<id>[-src]` (TMA-010, TMA-011) and, since release `index-CBlEKxdL.js`, `startapp=owner_new` (TMA-046); since release `index-CIa0Ldj2.js` the page query `?radar=<id>` (TMA-012); since release `index-iUBzVnPW.js` the source `share_bot` and `?from=greeting`, since `index-BQ21TiYL.js` `?from=news` | receives `start=s_<src>[--l<id>]`, `s_friend`, `s_web…` (§5.10); since release `index-CIa0Ldj2.js` also `s_seo_en` and `s_seo_uz` from the gate (TMA-013), since `index-iUBzVnPW.js` also `s_share_bot` |
 | Write access | asks for it (`requestWriteAccess`, TMA-033), since release `index-CBlEKxdL.js` also before a contact request | needs it to deliver radars and, since that release, the answers to contact requests |
 | Access gate (closed beta) | shows reasons from `403` (SCR-003); since release `index-CIa0Ldj2.js` also `paused`, «Бот на паузе» | «Старт» in the bot unlocks `join` (text `noAccess.text.join`); what the bot does while it is `paused` is unknown (`04` Q-BOT-051) |
 

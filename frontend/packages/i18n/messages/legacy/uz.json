@@ -228,7 +228,8 @@
     "suspiciousCheap": "Shubhali arzon",
     "checkPrice": "Narxni tekshiring",
     "owner": "Uy egasi",
-    "ownerVerified": "Tasdiqlangan uy egasi",
+    "ownerSelf": "kvadro²da eʼlon qilingan",
+    "ownerVerified": "Uy egasi raqamini tasdiqlagan",
     "negotiable": "Narxi kelishiladi",
     "ageNow": "hozirgina",
     "ageMin": "{n} daqiqa oldin",
@@ -239,7 +240,8 @@
     "viewedTitle": "Bu eʼlonni koʻrgansiz"
   },
   "owner": {
-    "verified": "Tasdiqlangan uy egasi",
+    "self": "kvadro²da eʼlon qilingan",
+    "verified": "Uy egasi raqamini tasdiqlagan",
     "claimed": "Uy egasi — eʼlonga koʻra",
     "claimedHint": "Biz tekshirmadik — qoʻngʻiroq qilganda komissiya bor-yoʻqligini soʻrang.",
     "any": "Barchasi",
@@ -248,11 +250,8 @@
     "tip": "Bosing — bu nimani anglatishini aytamiz",
     "tipClose": "Maslahatni yopish",
     "info": {
-      "self": "Kvartirani kvadro²ga oʻzi joylagan.",
-      "verified": "Uy egasi bu eʼlondagi raqamni kvadro²da oʻzi tasdiqlagan.",
-      "phone": "Raqam Telegram tugmasi bilan tasdiqlangan: bu uning oʻz raqami.",
-      "notAgent": "Tekshirdik: bu raqam makler eʼlonlarida uchramaydi.",
-      "gate": "Raqamni soʻrovingizdan keyin oʻzi beradi. Maklerlarni unga yoʻlatmaymiz.",
+      "selfText": "Muallif bu eʼlonni kvadro²ga oʻzi joylagan, biz uni boshqa saytlardan olmaganmiz. Biz muallifning hujjatlari va shaxsini tekshirmaymiz. Kvartira va shartnomani koʻrmaguningizcha oldindan toʻlov oʻtkazmang.",
+      "verifiedText": "Eʼlon Telegram-kanaldan olingan. Uy egasi botda eʼlondagi raqam uniki ekanini tasdiqlagan. Hujjatlar va shaxsni tekshirmaymiz. Kvartira va shartnomani koʻrmaguningizcha oldindan toʻlov oʻtkazmang.",
       "footGate": "Baribir makler javob bersa, botda «Makler javob berdi» tugmasini bosing — tekshiramiz.",
       "foot": "Makler boʻlib chiqdimi? «Yana» → «Shikoyat qilish»ni bosing — tekshiramiz.",
       "ok": "Tushunarli"
@@ -324,6 +323,7 @@
     "newBuilding": "Yangi",
     "secondary": "Ikkilamchi",
     "call": "Qoʻngʻiroq",
+    "depositNote": "Oldindan pul — faqat kvartirani koʻrgandan keyin",
     "write": "Yozish",
     "writePaid": "Raqam pullik",
     "openPost": "Postni ochish",
@@ -802,7 +802,7 @@
     },
     "recommended": "Tavsiya",
     "preview": "Odamlar shunday koʻradi",
-    "verified": "Tasdiqlangan uy egasi · kvadro²ga oʻzi joylagan",
+    "verified": "kvadro²da eʼlon qilingan",
     "phoneIs": "Raqamingiz: {phone}",
     "publish": "Eʼlon qilish",
     "save": "Oʻzgarishlarni saqlash",
@@ -829,7 +829,8 @@
       "rented": "Ijaraga berilgan",
       "removed": "Olib tashlandi",
       "withdrawn": "Shikoyatlardan keyin olib tashlandi",
-      "rejected": "Qabul qilinmadi"
+      "rejected": "Qabul qilinmadi",
+      "review": "Tekshiruvda"
     },
     "withdrawnNote": "Eʼlon odamlarning shikoyatlaridan keyin olib tashlandi. Xato boʻlsa, qoʻllab-quvvatlashga yozing.",
     "tab": {
@@ -882,6 +883,11 @@
     "listedDays": "kvadro²da {days}",
     "welcome": "Qaytganingizdan xursandmiz! Avval bizda joylagan kvartiralaringiz: {n}",
     "continue": "Davom etish",
+    "reviewTitle": "Tekshiruvda",
+    "reviewText": "Eʼlon chop etilishidan oldin odatiy tekshiruvdan oʻtadi.",
+    "reviewCode": "Buning uchun ushbu kvartiradan {code} kodi bilan dumaloq video (video xabar) kerak. Nimani koʻrsatish botda yozilgan — oʻsha yerga yuboring.",
+    "reviewBot": "Botni ochish",
+    "reviewNote": "Chop etilishidan oldin odatiy tekshiruvda. Kvartiradan {code} kodi bilan dumaloq video kerak — botga yuboring.",
     "held": "Qoʻllab-quvvatlash qarori bilan pauzada — qoʻllab-quvvatlashga yozing.",
     "addAnother": "Yana bitta kvartirani ijaraga berish",
     "confirmRented": "«Ijaraga berildi» deb belgilansinmi? Eʼlon lentadan chiqadi, javob kutayotganlarga kvartira ijaraga berilganini aytamiz.",

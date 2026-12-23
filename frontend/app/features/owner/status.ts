@@ -43,14 +43,26 @@ export function daysListed(publishedAt: string | null, now: number): number | nu
 }
 
 /**
- * The status chip (BR-APP-094): a withdrawn listing «Снято с публикации», a held one «На проверке» whatever its
- * `hold_reason` (default 26, WP-70 row 45: no reason is ever shown), `active` «Сдаётся · с сегодня» on the day of
- * publication, else «Сдаётся · N дней»; any other known status its label; an unknown one `fallback.other` (fix of
- * LB-APP-064).
+ * In review before publication (WP-94): the bot asks its owner for a video of the flat and nothing else can be done
+ * with it, whatever its `status` — the server sends it `paused` and `held` besides, so this is asked before `held`.
+ * A withdrawn listing is only withdrawn.
+ */
+export function inReview(listing: Pick<OwnerListingView, "review" | "withdrawn">): boolean {
+  return listing.review && !listing.withdrawn;
+}
+
+/**
+ * The status chip (BR-APP-094): a withdrawn listing «Снято с публикации», one in review «На проверке», a held one
+ * «На проверке» whatever its `hold_reason` (default 26, WP-70 row 45: no reason is ever shown), `active` «Сдаётся · с
+ * сегодня» on the day of publication, else «Сдаётся · N дней»; any other known status its label; an unknown one
+ * `fallback.other` (fix of LB-APP-064).
  */
 export function statusLabel(listing: OwnerListingView, now: number): Label {
   if (listing.withdrawn) {
     return { key: "own.status.withdrawn" };
+  }
+  if (inReview(listing)) {
+    return { key: "own.status.review" };
   }
   if (listing.held) {
     return { key: "own.review.title" };
@@ -71,9 +83,9 @@ export function isPast(listing: OwnerListingView): boolean {
   return listing.withdrawn || listing.status === "rented" || listing.status === "removed";
 }
 
-/** The listings the owner runs: published (`active` or `paused`), neither withdrawn nor held (DEC-73). */
+/** The listings the owner runs: published (`active` or `paused`), neither withdrawn nor held nor in review (DEC-73). */
 export function manageable(listing: OwnerListingView): boolean {
-  return (listing.status === "active" || listing.status === "paused") && !listing.withdrawn && !listing.held;
+  return (listing.status === "active" || listing.status === "paused") && !listing.withdrawn && !listing.held && !inReview(listing);
 }
 
 /** The two tabs of «Мои объявления», each in the server's order. */
@@ -91,6 +103,7 @@ const NEEDS_CABINET: ReadonlySet<OwnerAction> = new Set(["continue", "edit", "re
  * | ------- | ---- | ----- |
  * | draft | delete, continue | delete, continue |
  * | manageable | requests, pause or resume, rented | requests, edit, pause or resume, rented, remove |
+ * | in review | none | none |
  * | held or withdrawn | requests (with requests), support | support |
  * | rejected | support, delete | support, delete |
  * | rented, removed, unknown | requests (with requests) | requests (with requests), again |
@@ -100,6 +113,9 @@ const NEEDS_CABINET: ReadonlySet<OwnerAction> = new Set(["continue", "edit", "re
 export function actionsOf(listing: OwnerListingView, place: ActionPlace, options: { cabinetOn: boolean }): OwnerAction[] {
   const hasRequests = (listing.stats?.requests ?? 0) > 0;
   const actions = ((): OwnerAction[] => {
+    if (inReview(listing)) {
+      return [];
+    }
     if (listing.withdrawn || listing.held) {
       return place === "card" && hasRequests ? ["requests", "support"] : ["support"];
     }

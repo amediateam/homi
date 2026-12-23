@@ -8,6 +8,8 @@ import { isRadarId } from "@/lib/navigation/routes";
  */
 
 export type LaunchEntry = "link" | "news" | "menu" | "filter";
+/** Where a link to the owner form stood (`?from=`): the bot's greeting button (WP-93) or a piece of news (WP-94). */
+export type OwnerLaunchFrom = "greeting" | "news";
 export type MapOverride = "gl" | "leaflet" | "auto";
 
 export interface Launch {
@@ -28,14 +30,20 @@ export interface Launch {
   /**
    * An owner launch (WP-81, TMA-046, LB-APP-060): `new` for `start_param` `owner_new` or `owner-new` or the page query
    * `owner=new`; `phone` with the draft's id for `o_<ULID>` (the way back from the bot's share keyboard below 6.9). A
-   * listing link wins over both; `greeting` marks the bot's own button (`?from=greeting`, WP-93); `entry` stays `menu` (the launch source of LB-APP-058 is reproduced, not fixed).
+   * listing link wins over both; `from` is where the link of `new` stood (`ownerLaunchFrom`); `entry` stays `menu` (the
+   * launch source of LB-APP-058 is reproduced, not fixed).
    */
-  owner: { kind: "new"; greeting?: true } | { kind: "phone"; id: string } | null;
+  owner: { kind: "new"; from?: OwnerLaunchFrom } | { kind: "phone"; id: string } | null;
   /**
    * `c_<number>` (WP-83): the listing opens first, as for `l_<number>`, then its request sheet «Отклик хозяину». The
    * bot's button that sends the link is WP-89's.
    */
   contact: boolean;
+}
+
+/** Reads `?from=` as the source of an owner launch; `null` for any other value (`from=radar` marks a radar's feed). */
+export function ownerLaunchFrom(value: string | null | undefined): OwnerLaunchFrom | null {
+  return value === "greeting" || value === "news" ? value : null;
 }
 
 const OWNER_ID = /^o_([0-7][0-9A-HJKMNP-TV-Z]{25})$/i;
@@ -112,12 +120,13 @@ function read(initData: string, search: string): Launch {
   const radarParam = query.get("radar");
   const newsParam = query.get("news");
   const news = newsParam !== null && /^[a-z_]{1,32}$/.test(newsParam) ? newsParam : null;
+  const from = ownerLaunchFrom(query.get("from"));
   const ownerPhone = OWNER_ID.exec(startParam)?.[1];
   const owner: Launch["owner"] =
     listingNumber !== null
       ? null
       : startParam === "owner_new" || startParam === "owner-new" || query.get("owner") === "new"
-        ? { kind: "new", ...(query.get("from") === "greeting" && { greeting: true as const }) }
+        ? { kind: "new", ...(from !== null && { from }) }
         : ownerPhone !== undefined
           ? { kind: "phone", id: ownerPhone }
           : null;

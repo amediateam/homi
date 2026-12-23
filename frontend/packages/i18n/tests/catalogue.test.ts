@@ -152,20 +152,14 @@ describe("the merged catalogues", () => {
     expect(merged.ru["toast.subLimit"]).toBe(legacyRu.toast.subLimit);
   });
 
-  it("override the four texts of `index-CBlEKxdL.js` that carry the legacy brand, and follow its en wording", () => {
+  it("override the texts of `index-CBlEKxdL.js` that carry the legacy brand, and follow its en wording", () => {
     const values = (key: string) => locales.map((locale) => merged[locale][key]);
     expect(values("noAccess.text.private")).toEqual([
       "Приложение сейчас доступно только команде HOMI.",
       "Ilova hozir faqat HOMI jamoasi uchun ochiq.",
       "The app is available only to the HOMI team for now.",
     ]);
-    // The three owner texts name no product: the same sentence is true of a legacy listing and of a HOMI one.
-    expect(values("owner.info.self")).toEqual(["Разместил квартиру сам.", "Kvartirani oʻzi joylagan.", "Listed the flat themselves."]);
-    expect(values("owner.info.verified")).toEqual([
-      "Хозяин сам подтвердил номер из этого объявления.",
-      "Uy egasi bu eʼlondagi raqamni oʻzi tasdiqlagan.",
-      "The owner confirmed the number from this listing themselves.",
-    ]);
+    // It names no product: the same sentence is true of a legacy listing and of a HOMI one.
     expect(values("details.historySelf")).toEqual([
       "Хозяин разместил квартиру {date}. Изменений цены пока не было.",
       "Uy egasi {date} joyladi. Narx hali oʻzgarmagan.",
@@ -173,10 +167,40 @@ describe("the merged catalogues", () => {
     ]);
     expect(merged.en["found.shareText"]).toContain("owners vs. agents");
     expect(merged.en["found.where.agent"]).toBe("Through an agent");
-    // The other keys of the three namespaces stay legacy's.
+    // The other key of the namespace stays legacy's.
     expect(merged.ru["noAccess.title.private"]).toBe(legacyRu.noAccess.title.private);
-    expect(merged.ru["owner.info.phone"]).toBe(legacyRu.owner.info.phone);
-    expect(merged.ru["card.ownerVerified"]).toBe("Проверенный хозяин");
+  });
+
+  it("say who placed a listing without the legacy brand: on HOMI, or on the service HOMI reads (WP-94)", () => {
+    const values = (key: string) => locales.map((locale) => merged[locale][key]);
+    for (const key of ["card.ownerSelf", "owner.self", "own.verified"]) {
+      expect(values(key), key).toEqual(["Опубликовано на HOMI", "HOMIda eʼlon qilingan", "Published on HOMI"]);
+    }
+    for (const key of ["card.ownerSelfSource", "owner.selfSource"]) {
+      expect(values(key), key).toEqual(["Разместил хозяин", "Uy egasi joylagan", "Posted by the owner"]);
+    }
+    const [ru, uz, en] = values("owner.info.selfText");
+    expect([ru, uz, en].map((text) => text.split(/[,;]/)[0])).toEqual([
+      "Автор сам разместил это объявление на HOMI",
+      "Muallif bu eʼlonni HOMIga oʻzi joylagan",
+      "The author posted this listing on HOMI themselves",
+    ]);
+    // Both self-placed texts end with the same warning; the one of another service does not name HOMI.
+    for (const locale of locales) {
+      const own = merged[locale]["owner.info.selfText"];
+      const source = merged[locale]["owner.info.selfSourceText"];
+      const warning = (text: string) => text.slice(text.indexOf(". ") + 2);
+      expect(warning(source)).toBe(warning(own));
+      expect(source).not.toContain("HOMI");
+    }
+    // The confirmed number is legacy's own wording, which names no brand.
+    expect(merged.ru["card.ownerVerified"]).toBe(legacyRu.card.ownerVerified);
+    expect(merged.ru["owner.info.verifiedText"]).toBe(legacyRu.owner.info.verifiedText);
+    // The points the paragraphs replaced are gone; HOMI's own check stays (DEC-77).
+    for (const gone of ["self", "selfHomi", "verified", "phone", "notAgent", "gate"]) {
+      expect(merged.ru[`owner.info.${gone}`], gone).toBeUndefined();
+    }
+    expect(merged.ru["owner.info.checked"]).toMatch(/^Мы проверили номер/);
   });
 });
 
@@ -184,13 +208,13 @@ describe("the legacy layer", () => {
   const layers = { ru: legacyRu, uz: legacyUz, en: legacyEn } as Record<string, Tree>;
 
   it("matches the key list of the pinned release, which keeps the legacy names", () => {
-    expect(keyList.release).toBe("index-iUBzVnPW.js");
+    expect(keyList.release).toBe("index-BQ21TiYL.js");
     // 601 keys of the main dictionary (the seven `sheet.narrow*` names of `index-BUU2_cHg.js` and the three `share.*`
-    // names of `index-iUBzVnPW.js` among them) and the 210
-    // of the owner dictionary (WP-81; the three price hints of `index-B8IA72mi.js` among them), which keep their
-    // legacy names.
-    expect(keyList.keys).toHaveLength(811);
-    expect(keyList.owner?.keys).toHaveLength(210);
+    // names of `index-iUBzVnPW.js` among them; `index-BQ21TiYL.js` brought five and took five) and the 216 of the owner
+    // dictionary (WP-81; the three price hints of `index-B8IA72mi.js` and the six review texts of `index-BQ21TiYL.js`
+    // among them), which keep their legacy names.
+    expect(keyList.keys).toHaveLength(817);
+    expect(keyList.owner?.keys).toHaveLength(216);
     expect(keyList.owner?.keys.every((key) => key.startsWith("own.") && keyList.keys.includes(key))).toBe(true);
     for (const layer of Object.values(layers)) {
       expect(Object.keys(flatten(layer)).map(legacyName).sort()).toEqual([...keyList.keys].sort());

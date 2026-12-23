@@ -60,6 +60,7 @@ function card(number: number, overrides: Partial<ListingPreview> = {}): ListingP
     has_video: false,
     pets_ok: false,
     is_owner: null,
+    owner_self: false,
     owner_verified: false,
     posted: { label: "Опубликовано", when: "сегодня", at: null },
     status_text: null,
@@ -90,6 +91,14 @@ const STATES: { id: string; title: string; props: ListingCardProps }[] = [
     title: "Компактная (карточка на карте): одно фото, короткая оценка",
     props: {
       item: card(100012, { is_owner: true, market: market(-0.12, "good"), photos: strip(100005) }),
+      compact: true,
+    },
+  },
+  {
+    id: "compact-owner-self",
+    title: "Компактная, разместил сам на HOMI: щит у цены",
+    props: {
+      item: card(10000001, { origin: "native", is_owner: true, owner_self: true, owner_verified: true, photos: strip(100005) }),
       compact: true,
     },
   },
@@ -152,8 +161,20 @@ const STATES: { id: string; title: string; props: ListingCardProps }[] = [
     },
   },
   {
+    id: "badge-owner-self",
+    title: "Бейдж «Опубликовано на HOMI»: хозяин разместил сам",
+    props: {
+      item: card(10000002, { origin: "native", is_owner: true, owner_self: true, owner_verified: true, photos: strip(100011) }),
+    },
+  },
+  {
+    id: "badge-owner-self-source",
+    title: "Бейдж «Разместил хозяин»: сам, но в сервисе-источнике",
+    props: { item: card(100024, { is_owner: true, owner_self: true, owner_verified: true, photos: strip(100009) }) },
+  },
+  {
     id: "badge-owner-verified",
-    title: "Бейдж «Проверенный хозяин», обычная цена, можно с животными",
+    title: "Бейдж «Хозяин подтвердил номер», обычная цена, можно с животными",
     props: {
       item: card(100014, {
         is_owner: true,

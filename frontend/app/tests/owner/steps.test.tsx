@@ -14,7 +14,20 @@ const state = vi.hoisted(() => ({
   closeThen: vi.fn(async () => undefined),
   flush: vi.fn(async () => ({ ok: true as const })),
   reportInvalid: vi.fn(),
+  /** The bot's username of the brand layer: empty is a build without one. */
+  bot: "",
 }));
+vi.mock("@/lib/brand", async (importOriginal) => {
+  const { brand } = await importOriginal<typeof import("@/lib/brand")>();
+  return {
+    brand: {
+      ...brand,
+      get botUsername() {
+        return state.bot;
+      },
+    },
+  };
+});
 vi.mock("@/lib/api/browser", () => ({ bffFetch: () => new Promise(() => undefined) }));
 vi.mock("@/lib/session/bootstrap", () => ({ refresh: vi.fn(async () => undefined), reauthenticate: vi.fn() }));
 vi.mock("@/lib/actions/owner", () => ({
@@ -54,6 +67,7 @@ const raw = (overrides: Record<string, unknown> = {}) => ({
 });
 
 let fake: FakeTelegram | null = null;
+const haptics = () => fake!.calls.filter((call) => call.member === "HapticFeedback.notificationOccurred").map((call) => call.args[0]);
 const button = (action: string) => document.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
 
 function inForm(listing: OwnerListingView, children: React.ReactNode) {
@@ -63,8 +77,11 @@ function inForm(listing: OwnerListingView, children: React.ReactNode) {
 
 beforeEach(() => {
   for (const mock of Object.values(state)) {
-    mock.mockClear();
+    if (typeof mock !== "string") {
+      mock.mockClear();
+    }
   }
+  state.bot = "";
   state.flush.mockResolvedValue({ ok: true });
   resetResources();
   resetDone();
@@ -107,6 +124,29 @@ describe("ModeStep (WP-81, SCR-055, BR-APP-086, BR-APP-087)", () => {
     expect(state.flush).toHaveBeenCalled();
     expect(state.publish).toHaveBeenCalledWith({ id: ID });
     expect(state.closeThen).toHaveBeenCalledWith(`/owner/${ID}/done`);
+  });
+
+  it("a publish that goes to review: the success haptic and the review's done step, no celebration (WP-94)", async () => {
+    const answer = raw({ status: "paused", held: true, review: true, review_code: "4821", number: 10000013 });
+    state.publish.mockResolvedValue(ok(answer));
+    const { unmount } = render(inForm(normalizeOwnerListing(raw())!, <ModeStep />));
+    await act(async () => fireEvent.click(button("publish")));
+
+    expect(haptics()).toEqual(["success"]);
+    expect(state.closeThen).toHaveBeenCalledWith(`/owner/${ID}/done`);
+    unmount();
+
+    render(inForm(normalizeOwnerListing(answer)!, <DoneStep />));
+    expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("review");
+    expect(haptics()).toEqual(["success"]);
+  });
+
+  it("a held publish has no haptic of its own (default 26)", async () => {
+    state.publish.mockResolvedValue(ok(raw({ status: "paused", held: true })));
+    render(inForm(normalizeOwnerListing(raw())!, <ModeStep />));
+    await act(async () => fireEvent.click(button("publish")));
+
+    expect(haptics()).toEqual([]);
   });
 
   it("publish refusals: the limit and «Мои объявления», the phone step, the rejection", async () => {
@@ -159,6 +199,45 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     expect(document.querySelector("[data-owner-title]")?.textContent).toBe("На проверке");
     expect(document.querySelectorAll("[data-confetti-piece]")).toHaveLength(0);
     expect(document.body.textContent).not.toContain("realtor");
+  });
+
+  const review = (fields: Record<string, unknown> = {}) => normalizeOwnerListing(raw({ status: "paused", held: true, review: true, review_code: "4821", ...fields }))!;
+
+  it("a listing in review: what the bot needs with the code, no confetti; loaded directly as after a publish (WP-94)", () => {
+    render(inForm(review(), <DoneStep />));
+
+    expect(document.querySelector("[data-owner-title]")?.textContent).toBe("На проверке");
+    expect(document.querySelector('[data-done="review"]')?.textContent).toMatch(/^Перед публикацией объявление проходит обычную проверку\./);
+    expect(document.querySelector("[data-review-code]")?.textContent).toContain("с кодом 4821.");
+    expect(document.querySelectorAll("[data-confetti-piece]")).toHaveLength(0);
+    expect([...document.querySelectorAll("[data-owner-footer] [data-action]")].map((node) => node.textContent)).toEqual(["Мои объявления", "Открыть бот"]);
+  });
+
+  it("without a code the sentence about the video is left out", () => {
+    render(inForm(review({ review_code: null }), <DoneStep />));
+
+    expect(document.querySelector('[data-done="review"]')?.textContent).toBe("Перед публикацией объявление проходит обычную проверку.");
+  });
+
+  it("an edit of a listing still in review shows the review, not «Сохранили»", () => {
+    recordDone(ID, "edit");
+    render(inForm(review(), <DoneStep />));
+
+    expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("review");
+  });
+
+  it("«Открыть бот» opens HOMI's bot; without the bot's name it closes the Mini App", () => {
+    const opened = () => fake!.calls.filter((call) => call.member === "openTelegramLink" || call.member === "close").map((call) => [call.member, ...call.args]);
+    state.bot = "homi_test_bot";
+    const { unmount } = render(inForm(review(), <DoneStep />));
+    fireEvent.click(button("open-bot"));
+    expect(opened()).toEqual([["openTelegramLink", "https://t.me/homi_test_bot"]]);
+    unmount();
+
+    state.bot = "";
+    render(inForm(review(), <DoneStep />));
+    fireEvent.click(button("open-bot"));
+    expect(opened().at(-1)).toEqual(["close"]);
   });
 
   it("an edit: «Сохранили», confetti only after a mascot tap", () => {

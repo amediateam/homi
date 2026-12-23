@@ -66,11 +66,16 @@
       "private": "Ilova hozir faqat HOMI jamoasi uchun ochiq."
     }
   },
+  "card": {
+    "ownerSelf": "HOMIda eʼlon qilingan",
+    "ownerSelfSource": "Uy egasi joylagan"
+  },
   "owner": {
+    "self": "HOMIda eʼlon qilingan",
+    "selfSource": "Uy egasi joylagan",
     "info": {
-      "self": "Kvartirani oʻzi joylagan.",
-      "verified": "Uy egasi bu eʼlondagi raqamni oʻzi tasdiqlagan.",
-      "selfHomi": "Kvartirani HOMIga oʻzi joylashtirgan.",
+      "selfText": "Muallif bu eʼlonni HOMIga oʻzi joylagan, biz uni boshqa saytlardan olmaganmiz. Biz muallifning hujjatlari va shaxsini tekshirmaymiz. Kvartira va shartnomani koʻrmaguningizcha oldindan toʻlov oʻtkazmang.",
+      "selfSourceText": "Muallif bu eʼlonni biz uni olgan xizmatga oʻzi joylagan. Biz muallifning hujjatlari va shaxsini tekshirmaymiz. Kvartira va shartnomani koʻrmaguningizcha oldindan toʻlov oʻtkazmang.",
       "checked": "Raqamni tekshirdik: unda ikkitadan ortiq kvartira yoʻq, u HOMI koʻrgan makler raqamlari orasida yoʻq va foydalanuvchilar uni makler raqami deb belgilamagan."
     }
   },
@@ -83,7 +88,7 @@
     "mode": {
       "gate": "HOMI orqali"
     },
-    "verified": "Tasdiqlangan uy egasi · HOMIga oʻzi joylagan",
+    "verified": "HOMIda eʼlon qilingan",
     "doneText": "Kvartira HOMI lentasida va radari yoqilganlarga yuborilmoqda.",
     "mineEmpty": "HOMI orqali ijaraga beradigan kvartiralaringiz shu yerda boʻladi.",
     "listedDays": "HOMIda {days}",

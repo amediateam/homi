@@ -63,6 +63,9 @@ exposes them.
 - DEC-77: on a HOMI owner listing «Проверенный хозяин» means that the owner confirmed his own number with Telegram;
   the info sheet says what HOMI checked instead of legacy's «этот номер не встречается в объявлениях риелторов»
   (the reworded text is for the product owner to approve).
+  DEC-77 stays in force after legacy release `index-BQ21TiYL.js`, which changes the label: a HOMI listing says
+  «Опубликовано на HOMI», and its sheet keeps the sentence of HOMI's check (*added by the intake of
+  `index-BQ21TiYL.js`*; WP-94).
 - DEC-85: a seeker whom the owner closed his requests to (`reason_agent`, `late`) gets `409 request_closed` on that
   owner's listings, the same answer as for a let flat; the sheet handles it like every other `request_closed`
   (section "Request sheet «Отклик хозяину»") and never says why.
@@ -310,6 +313,10 @@ Changed:
   the closed bars, no action.
 - `hidden`: the neutral line, no action (DEC-75; also the answer if the operator refuses the relay).
 
+Since legacy release `index-BQ21TiYL.js` the deposit note stands over the bar of a rental in the states `request` (also
+after `expired`) and `given`, not after a sent request and not over a closed or neutral bar (*added by the intake of
+`index-BQ21TiYL.js`*; row 80, [WP-94](WP-94-catch-up-owner-labels.md)).
+
 ### Owner chip and its tip (BR-APP-100, BR-APP-101, LB-APP-072)
 
 - Under the title when `chipShown`: shield-check, «Проверенный хозяин» (`owner.verified`), ⓘ. It shows from the
@@ -321,6 +328,12 @@ Changed:
   pulse.
 - A tap with the card loaded: a light haptic, `owner_info_opened {listing_id}`, `done`, then
   `nav.push(routes.listingOwner(number))`.
+
+Since legacy release `index-BQ21TiYL.js` the chip says who placed the listing — «Опубликовано на HOMI», «Разместил хозяин»
+for one placed on the service HOMI reads, else «Хозяин подтвердил номер» — and the sheet below has one paragraph in place
+of its points, on a HOMI listing followed by `owner.info.checked`. The tip, the event and the foot stay. The response time
+shows in the author section only (*added by the intake of `index-BQ21TiYL.js`*; row 78,
+[WP-94](WP-94-catch-up-owner-labels.md)).
 
 ### Info sheet «Проверенный хозяин» (SCR-062, DEC-77)
 

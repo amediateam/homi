@@ -3,7 +3,7 @@ import type { ListingDetails } from "../listingData";
 /**
  * The one predicate of request mode (WP-83, fix of LB-APP-078): the card's `contact.mode` is `request` — HOMI's own
  * owner listing, or a legacy self-placed one with the relay on (DEC-71). The CTA bar, the request sheet and the info
- * sheet's gate point and foot all read it.
+ * sheet's foot all read it.
  */
 export function isRequestMode(details: Pick<ListingDetails, "contact">): boolean {
   return details.contact.mode === "request";

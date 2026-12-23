@@ -31,9 +31,12 @@ renumbers nothing. The three releases after it add no method: the registry still
   (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-89` at r47). Text changed for a
   later release names it. The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (SVN r52). The 56 method/path
   pairs and their fields are unchanged. The delta documents GL error reporting, the pre-SDK callback and the
-  three inline CSP hashes. `$KVADRO_ROOT/docs/api.md:17`. The intake of 2026-12-24 pins `index-iUBzVnPW.js` (SVN r53;
-  `$KVADRO_ROOT/docs/api.md:19-22`): the same 56 pairs and fields, three journal events, `src` on `listing_shared` and
-  the source `share_bot`; "Doc r53:" cites `$KVADRO_ROOT/docs/api.md` at r53. In older notes, "Doc:" line numbers are
+  three inline CSP hashes. `$KVADRO_ROOT/docs/api.md:17`. The intake of `index-iUBzVnPW.js` (2026-12-24, SVN r53;
+  `$KVADRO_ROOT/docs/api.md:19-22`) found the same 56 pairs and fields, three journal events, `src` on `listing_shared` and
+  the source `share_bot`; "Doc r53:" cites `$KVADRO_ROOT/docs/api.md` at r53. The intake of `index-BQ21TiYL.js` (the same
+  day, SVN r54; Doc r54:5, :21-23) pins that release: the same 56 pairs, the new fields `review` and `review_code` of
+  `OwnerListing`, `owner_self` and `deal_type` read from `ListingPreview` too, and `src: news` of `owner_entry`; "Doc
+  r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. In older notes, "Doc:" line numbers are
   those of the audited tree, "current Doc:" and "at the pin" those of SVN r27. "Doc r31:" cites
   `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of `index-BnFvC-Ft.js` cites
   the same state, because `api.md` of r29 cannot be read, and client files at r29 when they have not changed since. Text
@@ -291,7 +294,11 @@ number for a negative floor; Doc r35:274, :305-307; `02` BR-API-195, `03` BR-APP
 `rooms: number|null`, `pets_ok: boolean`, `is_owner?: boolean`,
 `owner_verified?: boolean` (since release `index-CBlEKxdL.js` `owner_verified` draws the badge «Проверенный хозяин»
 with a shield, a shield after the price on the compact map card, and the owner chip with `03` SCR-062 on the listing
-screen; `is_owner` draws the quiet «Хозяин»; Doc r31:274-276), `photos_preview: string[]`!, `photos_count?: number`,
+screen; `is_owner` draws the quiet «Хозяин»; Doc r31:274-276; since release `index-BQ21TiYL.js` the text is «Хозяин
+подтвердил номер»), since that release also `owner_self?: boolean` (the same badge and shield with «Опубликовано на
+kvadro²», before `owner_verified` and without it; Doc r54:317-321) and `deal_type?: string` (a value that starts with
+`rent` brings the deposit note of the listing screen before the details load; Doc r54:322-323; `03` BR-APP-137),
+`photos_preview: string[]`!, `photos_count?: number`,
 `cover?: string`,
 `video: unknown|null` (truthy flag only; tap opens the Telegram post — `src/features/listing/ListingScreen.jsx:150`),
 `age: string|null` (`<prefix> · <when>`; since release `index-CIa0Ldj2.js` only the fallback of the age label),
@@ -331,7 +338,7 @@ caller's own listing, `03` SCR-059), `owner_listing_id?: number` (the cabinet re
 instead of a call, API-054; `open` → the phone is on the card as usual),
 `my_request: "pending"|"given"|"declined"|"agent"|"expired"|"cancelled"|null` (the caller's request on this listing),
 `response_minutes: number|null` («Обычно отвечает за N мин»: the author section of a self-placed listing that is not
-the caller's, the lead of the request sheet `03` SCR-061, the info sheet `03` SCR-062),
+the caller's, the lead of the request sheet `03` SCR-061, the info sheet `03` SCR-062 up to release `index-iUBzVnPW.js`),
 `owner_description: string|null` (the cabinet description, the second paragraph of «Описание»; the server must hide
 phone numbers in it, Doc r31:1390). `owner_mine` and `my_request` depend on the caller. The card of a gate listing
 has no `phone` until the caller's request is `given` (Doc r31:386-391; `02` BR-API-187, BR-API-188). A
@@ -375,7 +382,9 @@ field name only.
 listing once it is published), `photos: {id, url}[]`! (at most 10, the first is the cover), `form: OwnerListingForm`!,
 `stats: OwnerListingStats|null`, `contact_mode: "gate"|"open"|null`, `phone_set`, `phone_display`, `reject_reason?`
 (`not_own` or `not_uz` on a draft; `agent`, `fraud` or `limit` with `status: "rejected"`, Doc r31:1366-1369),
-`shown_point?: {lat, lon, radius_m}` (the circle seekers see instead of the exact point).
+`shown_point?: {lat, lon, radius_m}` (the circle seekers see instead of the exact point). Since release
+`index-BQ21TiYL.js` also `review?: boolean` (in a check before the publication) and `review_code?: string|null` (the code
+of the video message the owner sends to the bot) (Doc r54:1685-1688; `02` BR-API-201, `03` BR-APP-138; Q-API-095).
 
 **`OwnerListingForm`** (Doc r31:1373-1391): `city`, `district_code`, `landmark`, `lat`, `lon` (5 decimals), `room`,
 `rooms` (1…5), `area_m2`, `floor`, `floors_total`, `price`, `currency: "USD"|"UZS"`, `renovation` (a code from
@@ -541,7 +550,9 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   listing actions sheet. Since release `index-CBlEKxdL.js` it is also read by the owner panel on every mount and by
   «Мои объявления», for the «Поддержка» button of a held or withdrawn owner listing
   (`src/features/owner/OwnerPanel.jsx:43-52`, `:123`, `src/features/owner/OwnerListings.jsx:100-105` at r31; Doc
-  r31:549-551; `03` SCR-057, SCR-059).
+  r31:549-551; `03` SCR-057, SCR-059). Since release `index-BQ21TiYL.js` `username` is also read by «Открыть бот» of the
+  owner form's review screen (`03` SCR-056); without it, or on an error, the button closes the Mini App
+  (`src/features/owner/OwnerForm.jsx:1026-1037` at r54; Doc r54:612-614).
 - **Errors:** non-2xx → local fallback `{username: null}` (drops `support` too); a network error rejects and is
   swallowed by callers (`src/lib/api/meta.js:15-23`).
 - **Legacy Source:** Doc:106, Doc:38-39, Doc:489-505; client `src/lib/api/meta.js:15-23`, `index.html:94-102`,
@@ -1726,7 +1737,8 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   `src/features/listing/ListingScreen.jsx:445-448`); `listing_shared` becomes `{listing_id, src: header|fav|contact}`
   (`ListingScreen.jsx:242-245`); and `owner_entry` gains `src: greeting`, sent once per load without a tap
   (`src/app/App.jsx:204-211`) — all at r53; Doc r53:1332-1334, :1346, :1381-1393; `03` BR-APP-133, BR-APP-134,
-  BR-APP-136.
+  BR-APP-136. Since release `index-BQ21TiYL.js` `owner_entry` also takes `src: news`, sent as `greeting` is (`App.jsx:63`,
+  `:204-211` at r54; Doc r54:1361, :1409-1410; `03` BR-APP-139).
 - **Validation:** must accept unknown extra fields without hard failure (Doc:1044). Size limits unknown (Q-API-045).
 - **Business Logic:** writes the action log (180 days, no texts) and forwards product events to PostHog under the
   user's random id (`$KVADRO_ROOT/docs/about.md:268`, `:375-376`, `:431`). — DOCUMENTED_ONLY
@@ -1747,7 +1759,8 @@ Changes → Side Effects → Response → Errors → Legacy Source → Migration
   `#tgWebAppData=` never stored (client strips it, server re-checks).
 - **Status:** Contract `CONFIRMED`; server logic `DOCUMENTED_ONLY`. Related: LB-API-001, LB-API-047; Q-API-045,
   Q-API-046; since release `index-CIa0Ldj2.js` `02` BR-API-123; since release `index-YX9bFVws.js` `03` BR-APP-115,
-  BR-APP-116; since release `index-iUBzVnPW.js` `03` BR-APP-133, BR-APP-134, BR-APP-136.
+  BR-APP-116; since release `index-iUBzVnPW.js` `03` BR-APP-133, BR-APP-134, BR-APP-136; since `index-BQ21TiYL.js` `03`
+  BR-APP-139.
 
 ### API-037 — `GET /api/owner/listings`
 
@@ -1783,7 +1796,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   (`02` BR-API-162; Q-API-068). — DOCUMENTED_ONLY
 - **DB Changes:** none.
 - **Side Effects:** none.
-- **Response:** `200 OwnerListingsResponse` (§1.8): `{items, max, can_add, past?}`.
+- **Response:** `200 OwnerListingsResponse` (§1.8): `{items, max, can_add, past?}`. Since release `index-BQ21TiYL.js` an
+  item in review carries `review: true` and its `review_code` (Doc r54:1574-1576).
 - **Errors:** the settings screen ignores every error silently; «Мои объявления» shows an error state with a retry.
 - **Since release `index-YX9bFVws.js`:** a fourth reader, the owner invitations «Сдаёте квартиру? Разместите
   бесплатно» under the search feed loaded to its end, under the empty search feed and on a listing card with
@@ -1853,7 +1867,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
 - **DB Changes:** none.
 - **Side Effects:** none.
 - **Response:** `200 OwnerListing` (§1.8). During the phone poll the client watches `phone_set`, `status: "rejected"`
-  and, on a draft, a `reject_reason` of `not_uz` or `not_own` (Doc r31:1436-1438).
+  and, on a draft, a `reject_reason` of `not_uz` or `not_own` (Doc r31:1436-1438). Since release `index-BQ21TiYL.js` the
+  owner panel also reads `review` and `review_code` (`03` SCR-059, BR-APP-138; Doc r54:1574-1576, :1685-1688).
 - **Errors:** in the form → an error state with a retry; in the poll → retried on the next tick; on the panel → an
   error state inside the panel's island.
 - **Legacy Source:** Doc r31:142-158 (registry #37 – #53), Doc r31:1436-1438, :1346-1348; client
@@ -2053,14 +2068,19 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   feed and goes to the matching radars at once: the done screen says «уже уходит тем, у кого включён радар», and the
   stats count `sent` as «получили по радару» (`inferred` from these texts; `02` BR-API-175; Q-API-071). The contract
   names **no check of photos or description** before a listing goes live; `withdrawn` (after complaints) and `held`
-  (by support) are the only later controls (`02` BR-API-174, BR-API-177; Q-API-071). — DOCUMENTED_ONLY; the feed and
+  (by support) are the only later controls (`02` BR-API-174, BR-API-177; Q-API-071). Since release `index-BQ21TiYL.js`
+  that is no longer the whole picture: the answer may say `review: true`, and the listing then waits for a check before
+  it is published (`02` BR-API-201; Q-API-095). — DOCUMENTED_ONLY; the feed and
   radar part UNVERIFIED (Q-API-071)
 - **DB Changes:** on a first publish `status: "active"`, `published_at` and `listing_id` (`inferred`). — UNVERIFIED
   (Q-API-070)
 - **Side Effects:** the listing enters the feed and goes to the matching radars (`inferred`; the radar push is `04`
   BOT-081). — UNVERIFIED (Q-API-071)
 - **Response:** `200 OwnerListing`; for a new listing with `status: "active"`, `published_at` and `listing_id`
-  (`inferred`).
+  (`inferred`). Since release `index-BQ21TiYL.js` possibly with `review: true` and `review_code`, for a new listing and
+  for the saved edit of one still in review: the client then shows «На проверке» instead of «Готово», and without
+  `review` it says the listing is live (Doc r54:1574-1576, :1791-1792; `03` SCR-056). Its `status` and `held` in that
+  state are not documented (Q-API-095).
 - **Errors:** `detail` `missing:<fields>`; `status:…` with `409` → the listing can no longer be edited;
   `rejected:<reason>` with `agent`, `fraud` or `limit` (Doc r31:1450-1454). What the client shows for each is `03`
   BR-APP-087.
@@ -2072,7 +2092,7 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   `rejected:agent` and `status: "rejected"`; publishing a listing that is already published saves the edits and keeps
   `published_at`; a paused listing → per Q-API-070; auth.
 - **Status:** Contract `CONFIRMED`; server logic `DOCUMENTED_ONLY`. Related: `02` BR-API-174, BR-API-175,
-  BR-API-177; `03` SCR-055, SCR-056, BR-APP-087; Q-API-070, Q-API-071.
+  BR-API-177, BR-API-201; `03` SCR-055, SCR-056, BR-APP-087, BR-APP-138; Q-API-070, Q-API-071, Q-API-095.
 
 ### API-046 — `POST /api/owner/listings/:id/status`
 
@@ -2761,7 +2781,7 @@ because a second `owner.js`, the cabinet's dictionary, lies in that folder. Row 
 | ----: | ------ | ---- | -- | --------- | ------- | ---------- |
 | 1 | GET | `/api/meta` | API-001 | yes | `meta.js:5` | `main.jsx:24`, `useAppBootstrap.js:70` |
 | 2 | GET | `/api/cities` | API-002 | yes | `meta.js:8` | `useAppBootstrap.js:125`, `App.jsx:169` |
-| 3 | GET | `/api/bot` | API-003 | yes | `meta.js:15` | `index.html:95`, `NoAccessScreen.jsx:31`, `SettingsScreen.jsx:65`, `ListingActionsSheet.jsx:46` |
+| 3 | GET | `/api/bot` | API-003 | yes | `meta.js:15` | `index.html:95`, `NoAccessScreen.jsx:31`, `SettingsScreen.jsx:65`, `ListingActionsSheet.jsx:46`; since release `index-BQ21TiYL.js` also the review screen of the owner form (`OwnerForm.jsx:1026-1037` at r54) |
 | 4 | GET | `/api/feed` | API-004 | yes | `feed.js:75-93` | `main.jsx:25`, `useInfiniteFeed.js:36`, `useRadarPreviews.js:42` |
 | 5 | GET | `/api/feed/count` | API-005 | yes | `feed.js:100` | `useLiveFeedStats.js:16`, `useRadarPreviews.js:52` |
 | 6 | GET | `/api/feed/flow` | API-006 | yes | `feed.js:110` | `useLiveFeedStats.js:38`, `useRadarPreviews.js:59`, `useFollowNudge.js:63` |
@@ -2795,7 +2815,7 @@ because a second `owner.js`, the cabinet's dictionary, lies in that folder. Row 
 | 34 | DELETE | `/api/history` | API-031 | yes | `user.js:29` | `ListingFeed.jsx:96` |
 | 35 | POST | `/api/found` | API-032 | yes | `found.js:9` | `FoundSheet.jsx:95` |
 | 36 | POST | `/api/found/where` | API-033 | yes | `found.js:22` | `FoundSheet.jsx:112` (`:141` at r38) |
-| 37 | POST | `/api/events` | API-034 | yes | `events.js:9`, `:25` | `index.html:77`, `errors.js:80`, 15 `trackEvent` sites at the audit, 20 at the pin, one more since release `index-CBlEKxdL.js` (the owner chip, `OwnerChip.jsx:54-62` at r31), and the sites of the six owner events since release `index-CIa0Ldj2.js` (§2 API-034); since release `index-YX9bFVws.js` also `owner_entry` (`App.jsx:171`) and `landlord_share` (`FoundSheet.jsx:147`); since release `index-iUBzVnPW.js` also the three of the share strip and the greeting's `owner_entry` (at r53, §2 API-034) |
+| 37 | POST | `/api/events` | API-034 | yes | `events.js:9`, `:25` | `index.html:77`, `errors.js:80`, 15 `trackEvent` sites at the audit, 20 at the pin, one more since release `index-CBlEKxdL.js` (the owner chip, `OwnerChip.jsx:54-62` at r31), and the sites of the six owner events since release `index-CIa0Ldj2.js` (§2 API-034); since release `index-YX9bFVws.js` also `owner_entry` (`App.jsx:171`) and `landlord_share` (`FoundSheet.jsx:147`); since release `index-iUBzVnPW.js` also the three of the share strip and the greeting's `owner_entry` (at r53, §2 API-034); since `index-BQ21TiYL.js` the same site also sends `src: news` (at r54) |
 | 38 | GET | `/api/owner/listings` | API-037 | yes | `src/lib/api/owner.js` (`:23` at r38) | `SettingsScreen.jsx:101-107`, `OwnerListings.jsx:307-320`, `:352`, `OwnerForm.jsx:214-219`; since release `index-YX9bFVws.js` also the owner invitations, `App.jsx:169-186` |
 | 39 | POST | `/api/owner/listings` | API-038 | yes | `src/lib/api/owner.js:30-34` | `OwnerForm.jsx:183-238` |
 | 40 | GET | `/api/owner/listings/:id` | API-039 | yes | `src/lib/api/owner.js` | `OwnerForm.jsx:183-238`, `:708-721`, `:1484-1620`, `OwnerPanel.jsx` |

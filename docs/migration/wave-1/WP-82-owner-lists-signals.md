@@ -310,6 +310,11 @@ Changed:
   «На паузе», «Сдано», «Снято», «Не принято»), an unknown one → `fallback.other` (fix of LB-APP-064); `active` →
   «Сдаётся · с сегодня» within the first full day after publication, else «Сдаётся · N дней», counted in
   Asia/Tashkent from the server's publication time, not by the device clock (fix of LB-APP-062).
+- Since legacy release `index-BQ21TiYL.js` a listing in review (`review: true`, never from HOMI's server, DEC-73) comes
+  after `withdrawn` and before `held` in the chip, the note and the table below: «На проверке» (`own.status.review`), the
+  note `own.reviewNote` with the code or `own.reviewText` without one, no actions on the card and no bar on the panel. The
+  held listing keeps its texts `own.review.*` and its actions (*added by the intake of `index-BQ21TiYL.js`*; row 82,
+  [WP-94](WP-94-catch-up-owner-labels.md)).
 - Actions by status (BR-APP-088, DEC-73, DEV-056):
 
   | Listing | Card | Panel footer (SCR-059) |

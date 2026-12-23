@@ -123,6 +123,21 @@ describe("OwnerPanel (WP-82, SCR-059)", () => {
     expect(document.querySelector("[data-owner-panel]")?.textContent).not.toMatch(/риелтор/i);
   });
 
+  it("in review: the chip and the note with the code, or the short text without one; no fill hints (WP-94)", async () => {
+    state.listing = raw({ status: "paused", held: true, review: true, review_code: "4821", published_at: null });
+    await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
+    expect(document.querySelector("[data-owner-status]")?.getAttribute("data-owner-status")).toBe("review");
+    expect(document.querySelector("[data-owner-status]")?.textContent).toBe("На проверке");
+    expect(document.querySelector("[data-owner-note]")?.textContent).toBe("На обычной проверке перед публикацией. Нужен кружок из квартиры с кодом 4821 — в бот.");
+    expect(document.querySelector("[data-owner-hints]")).toBeNull();
+
+    cleanup();
+    resetResources();
+    state.listing = raw({ status: "paused", held: true, review: true, review_code: null });
+    await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
+    expect(document.querySelector("[data-owner-note]")?.textContent).toBe("Перед публикацией объявление проходит обычную проверку.");
+  });
+
   it("a failed read shows the island with «Повторить»", async () => {
     state.listing = null;
     await mount(<OwnerPanel listingId={ID} number={NUMBER} />);

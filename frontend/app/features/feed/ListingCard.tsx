@@ -16,6 +16,7 @@ import { CardAge } from "./CardAge";
 import { factsLine, locationLine, priceLine } from "./cardText";
 import { FavButton } from "./FavButton";
 import { COMPACT_PHOTO_SIZES, PHOTO_SIZES } from "./images";
+import { OWNER_CARD_KEY, ownerMarkOf } from "./ownerMark";
 import { PhotoStrip } from "./PhotoStrip";
 import type { ListingPreview } from "./types";
 import { marketChipText, marketVerdict, type VerdictTone } from "./verdict";
@@ -28,7 +29,7 @@ export interface ListingCardProps {
   viewed?: boolean;
   /**
    * One photo beside the text, the short verdict only; no badge, eye, dots or age, but a shield after the price for a
-   * verified owner (the map card, WP-27).
+   * listing with an owner's mark (the map card, WP-27, `ownerMarkOf`).
    */
   compact?: boolean;
   /** The first photo loads at once with high priority (the first two cards of a list). */
@@ -105,6 +106,7 @@ export const ListingCard = memo(function ListingCard({
   const price = priceLine(item, translate);
   const verdict = marketVerdict(item, locale, translate);
   const badge = compact ? null : cardBadge(item);
+  const ownerMark = compact ? ownerMarkOf(item) : null;
   const location = locationLine(item, locale, translate);
 
   const open = () => {
@@ -190,12 +192,12 @@ export const ListingCard = memo(function ListingCard({
                 {compact ? verdict.short : marketChipText(verdict, translate)}
               </span>
             ) : null}
-            {compact && item.owner_verified ? (
+            {ownerMark ? (
               <span
                 role="img"
                 data-verified=""
-                aria-label={t("card.ownerVerified")}
-                title={t("card.ownerVerified")}
+                aria-label={t(OWNER_CARD_KEY[ownerMark])}
+                title={t(OWNER_CARD_KEY[ownerMark])}
                 className="ml-[4px] inline-grid flex-none self-center text-good"
               >
                 <ShieldCheck size={16} strokeWidth={2.4} aria-hidden />

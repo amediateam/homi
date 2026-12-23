@@ -317,11 +317,11 @@ describe("ListingCard: the badge kinds (BR-APP-026, since index-CBlEKxdL.js)", (
   const badge = () => document.querySelector("[data-badge]")!;
   const classes = () => badge().className.split(" ");
 
-  it("«Проверенный хозяин» carries the green shield before its text", () => {
+  it("the owner's mark carries the green shield before its text", () => {
     card({ item: previewOf({ owner_verified: true, is_owner: true, market: BELOW }) });
 
     expect(badge().getAttribute("data-badge-tone")).toBe("verified");
-    expect(badge().textContent).toBe("Проверенный хозяин");
+    expect(badge().textContent).toBe("Хозяин подтвердил номер");
     const shield = badge().querySelector("svg")!;
     expect(shield.getAttribute("aria-hidden")).toBe("true");
     expect(shield.getAttribute("width")).toBe("15");
@@ -426,17 +426,28 @@ describe("ListingCard: the compact card (WP-27)", () => {
     expect(article().className.split(" ")).toEqual(expect.arrayContaining(["relative", "rounded-small", "has-[a:focus-visible]:ring-2"]));
   });
 
-  it("shows a shield after the price and the short verdict for a verified owner, and only then", () => {
+  it("shows a shield after the price and the short verdict for a listing with an owner's mark, and only then", () => {
     card({ compact: true, item: previewOf({ owner_verified: true, is_owner: true, market: BELOW }) });
 
-    const shield = screen.getByRole("img", { name: "Проверенный хозяин" });
-    expect(shield.getAttribute("title")).toBe("Проверенный хозяин");
+    const shield = screen.getByRole("img", { name: "Хозяин подтвердил номер" });
+    expect(shield.getAttribute("title")).toBe("Хозяин подтвердил номер");
     expect(shield.closest("[data-price]")?.lastElementChild).toBe(shield);
     expect(shield.previousElementSibling?.getAttribute("data-tone")).toBe("good");
     expect(shield.className.split(" ")).toEqual(expect.arrayContaining(["text-good", "ml-[4px]"]));
     expect(shield.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(document.querySelector("[data-badge]")).toBeNull();
     cleanup();
+
+    // The shield is named by the same words as the full card's badge (WP-94).
+    for (const [origin, name] of [["native", "Опубликовано на HOMI"], ["legacy", "Разместил хозяин"]] as const) {
+      card({ compact: true, item: previewOf({ origin, owner_self: true, is_owner: true }) });
+      expect(document.querySelector("[data-verified]")?.getAttribute("aria-label")).toBe(name);
+      expect(document.querySelector("[data-verified]")?.getAttribute("title")).toBe(name);
+      cleanup();
+      card({ item: previewOf({ origin, owner_self: true, is_owner: true }) });
+      expect(document.querySelector("[data-badge]")?.textContent).toBe(name);
+      cleanup();
+    }
 
     card({ compact: true, item: previewOf({ owner_verified: false, is_owner: true, market: BELOW }) });
     expect(document.querySelector("[data-verified]")).toBeNull();

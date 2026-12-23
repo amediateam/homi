@@ -48,7 +48,7 @@ function loggedProps(): array
 it('stores nothing and answers false for a name outside the catalogue', function (string $name): void {
     expect($this->logger->record($this->user, ActionChannel::App, $name, ['listing_id' => 1]))->toBeFalse()
         ->and(ActionLogEntry::query()->count())->toBe(0);
-})->with(['something_new', 'App_Launch', '', 'owner_entry']);
+})->with(['something_new', 'App_Launch', '', 'owner_unknown']);
 
 it('keeps only the keys of the catalogue', function (): void {
     $this->logger->record($this->user, ActionChannel::App, 'original_opened', [

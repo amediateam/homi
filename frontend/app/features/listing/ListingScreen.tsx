@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 
 import type { Locale } from "@homi/config";
 import type { Translate } from "@homi/i18n/format";
-import { Button, cn, ErrorState, SearchX } from "@homi/ui";
+import { Button, ErrorState, SearchX } from "@homi/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 
@@ -18,17 +18,17 @@ import { tg } from "@/lib/telegram";
 
 import { OwnerEntryLine } from "@/features/owner/entry/OwnerEntry";
 import { MineBar } from "@/features/owner/panel/MineBar";
-import { OwnerPanel } from "@/features/owner/panel/OwnerPanel";
+import { OwnerPanel, useOwnerBar } from "@/features/owner/panel/OwnerPanel";
 import { OwnerPanelFooterSkeleton } from "@/features/owner/panel/MineBar";
 import { OwnerPriceSection } from "@/features/owner/panel/OwnerPriceSection";
 
 import { formatResponseTime } from "@homi/i18n/format";
 
-import { ListingCtaBar } from "./cta/ListingCtaBar";
+import { ListingCtaBar, useDepositNote } from "./cta/ListingCtaBar";
 import { isRequestMode, requestStatusOf } from "./cta/owner";
 import { ClaimedOwnerSection } from "./owner/ClaimedOwnerSection";
 import { OwnerChip } from "./owner/OwnerChip";
-import { chipShown } from "./owner/ownerTier";
+import { chipMarkOf } from "./owner/ownerTier";
 
 /** The owner panel's footer brings the cabinet's actions: loaded only on the user's own listing (WP-82). */
 const OwnerPanelFooter = dynamic(() => import("@/features/owner/panel/OwnerPanelFooter").then((module) => module.OwnerPanelFooter), {
@@ -211,6 +211,20 @@ interface ListingBodyProps {
 }
 
 /**
+ * The room the page keeps below its content for the fixed bar, by what stands there: the bar, 24 px taller with the
+ * line on the deposit (WP-94), and the share strip over it (WP-93); without a bar, the gutter alone.
+ */
+function bottomRoom({ bar, deposit, strip }: { bar: boolean; deposit: boolean; strip: boolean }): string {
+  if (!bar) {
+    return "pb-[calc(16px+var(--bottom-inset))]";
+  }
+  if (strip) {
+    return deposit ? "pb-[calc(188px+var(--bottom-inset))]" : "pb-[calc(164px+var(--bottom-inset))]";
+  }
+  return deposit ? "pb-[calc(120px+var(--bottom-inset))]" : "pb-[calc(88px+var(--bottom-inset))]";
+}
+
+/**
  * The preview and the loaded screen share one tree, so the hero keeps its photo and scroll, and the contact a tap
  * revealed, when the details replace the preview in the same instance. Top to bottom (`03` SCR-018): the hero, the
  * status banner, the title row and the key facts; then, with the details, the sections of blocks 5–13, or two section
@@ -242,9 +256,12 @@ function ListingBody({ number, item, details, resolved }: ListingBodyProps) {
     router.push(routes.listingContact(number));
   };
   const ownerId = mine ? (details?.owner?.listing_id ?? null) : null;
+  const ownerBar = useOwnerBar(ownerId);
+  const depositNote = useDepositNote(item, details);
+  const chipMark = chipMarkOf(item, details);
 
   return (
-    <div className={cn(prompt === null ? "pb-[calc(88px+var(--bottom-inset))]" : "pb-[calc(164px+var(--bottom-inset))]")}>
+    <div className={bottomRoom({ bar: ownerBar, deposit: depositNote, strip: prompt !== null })}>
       <ListingHero
         photos={details ? details.photos.items : item.photos.preview}
         total={details ? details.photos.items.length : item.photos.count}
@@ -275,9 +292,7 @@ function ListingBody({ number, item, details, resolved }: ListingBodyProps) {
             onMenu={() => router.push(routes.listingActions(number))}
             mine={mine}
           />
-          {chipShown({ is_owner: item.is_owner, owner_verified: (item as { owner_verified?: boolean }).owner_verified, owner: details?.owner }) ? (
-            <OwnerChip number={number} loaded={details !== null} />
-          ) : null}
+          {chipMark === null ? null : <OwnerChip number={number} mark={chipMark} loaded={details !== null} />}
           <KeyFacts item={item} marketCode={details?.market.code} />
           {ownerId === null ? null : <OwnerPanel listingId={ownerId} number={number} />}
           {details ? null : (
@@ -293,10 +308,10 @@ function ListingBody({ number, item, details, resolved }: ListingBodyProps) {
         <ListingCtaBar item={item} details={details} cta={contact.cta} onRequest={openRequest} />
       ) : ownerId === null ? (
         <MineBar />
-      ) : (
+      ) : ownerBar ? (
         <OwnerPanelFooter listingId={ownerId} number={number} />
-      )}
-      <SharePromptStrip prompt={prompt} onShare={strip.onShare} onClose={strip.onClose} />
+      ) : null}
+      <SharePromptStrip prompt={prompt} raised={depositNote} onShare={strip.onShare} onClose={strip.onClose} />
     </div>
   );
 }

@@ -66,11 +66,16 @@
       "private": "The app is available only to the HOMI team for now."
     }
   },
+  "card": {
+    "ownerSelf": "Published on HOMI",
+    "ownerSelfSource": "Posted by the owner"
+  },
   "owner": {
+    "self": "Published on HOMI",
+    "selfSource": "Posted by the owner",
     "info": {
-      "self": "Listed the flat themselves.",
-      "verified": "The owner confirmed the number from this listing themselves.",
-      "selfHomi": "Listed the flat on HOMI themselves.",
+      "selfText": "The author posted this listing on HOMI themselves; we didn’t take it from other sites. We don’t check the author’s documents or identity. Don’t send a prepayment until you’ve seen the apartment and the contract.",
+      "selfSourceText": "The author posted this listing themselves on the service we got it from. We don’t check the author’s documents or identity. Don’t send a prepayment until you’ve seen the apartment and the contract.",
       "checked": "We checked the number: it has no more than two flats, it isn’t among the agents’ numbers HOMI has seen, and users haven’t marked it as an agent’s."
     }
   },
@@ -83,7 +88,7 @@
     "mode": {
       "gate": "Through HOMI"
     },
-    "verified": "Verified owner · listed it on HOMI themselves",
+    "verified": "Published on HOMI",
     "doneText": "The flat is in the HOMI feed and is already going out to people whose radar is on.",
     "mineEmpty": "Flats you rent out through HOMI will appear here.",
     "listedDays": "On HOMI for {days}",

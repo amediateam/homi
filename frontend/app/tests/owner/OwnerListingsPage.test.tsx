@@ -127,6 +127,15 @@ describe("«Мои объявления» (WP-82, SCR-057)", () => {
     expect(card(7)?.querySelector("[data-owner-note]")?.textContent).toMatch(/^Объявление сняли с публикации/);
   });
 
+  it("a listing in review stays in «Актуальные» with its note and without actions or their row (WP-94)", async () => {
+    state.list = listOf([item(4, "paused", { held: true, review: true, review_code: "4821", published_at: null })]);
+    await mount();
+    expect(card(4)?.querySelector("[data-owner-status]")?.textContent).toBe("На проверке");
+    expect(card(4)?.querySelector("[data-owner-note]")?.textContent).toContain("с кодом 4821");
+    expect(card(4)?.querySelector("[data-action]")).toBeNull();
+    expect(card(4)?.children).toHaveLength(1);
+  });
+
   it("a tap on a draft opens the form, on a published listing its page; a tap on a button is not a tap on the card", async () => {
     await mount();
     fireEvent.click(card(1)!.querySelector('[role="button"]')!);

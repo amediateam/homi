@@ -1,4 +1,4 @@
-import { expect, launchApp, stubMedia, test } from "@homi/testing/playwright";
+import { expect, launchApp, setScenario, stubMedia, test } from "@homi/testing/playwright";
 import type { Page, Request } from "@playwright/test";
 
 import { failLiveGl } from "./gl-recovery";
@@ -57,26 +57,52 @@ for (const mode of ["cookie", "header"] as const) {
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
     });
 
-    test("the bot's greeting button opens the form, reports owner_entry once and leaves no mark in the address (WP-93)", async ({ page }) => {
-      await stubMedia(page);
-      const entries: unknown[] = [];
-      page.on("request", (request) => {
-        if (request.method() === "POST" && new URL(request.url()).pathname === "/bff/events") {
-          const event = JSON.parse(request.postData() ?? "{}") as { name?: string; props?: unknown };
-          if (event.name === "owner_entry") {
-            entries.push(event.props);
+    for (const [name, src] of [["the bot's greeting button (WP-93)", "greeting"], ["a piece of news (WP-94)", "news"]] as const) {
+      test(`${name} opens the form, reports owner_entry once and leaves no mark in the address`, async ({ page }) => {
+        await stubMedia(page);
+        const entries: unknown[] = [];
+        page.on("request", (request) => {
+          if (request.method() === "POST" && new URL(request.url()).pathname === "/bff/events") {
+            const event = JSON.parse(request.postData() ?? "{}") as { name?: string; props?: unknown };
+            if (event.name === "owner_entry") {
+              entries.push(event.props);
+            }
           }
-        }
-      });
-      await launchApp(page, { mode, path: "/?owner=new&from=greeting" });
+        });
+        await launchApp(page, { mode, path: `/?owner=new&from=${src}` });
 
-      await expect(page).toHaveURL(new RegExp(`/ru/owner/${UNTOUCHED}/place\\?first=1$`));
-      await expect.poll(() => entries).toEqual([{ src: "greeting" }]);
-      await back(page);
-      await expect(page).not.toHaveURL(/from=greeting/);
-      await back(page);
-      await expect(page).toHaveURL(/\/ru\/?$/);
-      expect(entries).toHaveLength(1);
+        await expect(page).toHaveURL(new RegExp(`/ru/owner/${UNTOUCHED}/place\\?first=1$`));
+        await expect.poll(() => entries).toEqual([{ src }]);
+        await back(page);
+        await expect(page).not.toHaveURL(/from=/);
+        await back(page);
+        await expect(page).toHaveURL(/\/ru\/?$/);
+        expect(entries).toHaveLength(1);
+      });
+    }
+
+    test("a publish that goes to review: «На проверке» with the code and «Открыть бот»; a direct load shows it again (WP-94)", { annotation: [{ type: "screen", description: "SCR-056" }] }, async ({ page }) => {
+      await stubMedia(page);
+      await launchApp(page, { mode, path: `/owner/${COMPLETE}/mode` });
+      const publish = page.locator('[data-action="publish"]').filter({ visible: true });
+      await expect(publish).toBeEnabled();
+      // The answer of the publish, and the listing as every later read shows it.
+      await setScenario(page, "review");
+      await publish.click();
+
+      await expect(page).toHaveURL(new RegExp(`/ru/owner/${COMPLETE}/done$`));
+      const done = page.locator('[data-owner-step="done"]').filter({ visible: true });
+      await expect(done.locator("[data-owner-title]")).toHaveText("На проверке");
+      await expect(done.locator("[data-review-code]")).toContainText("4821");
+      await expect(done.locator("[data-confetti-piece]")).toHaveCount(0);
+      await expect(done.locator('[data-action="mine"]')).toHaveText("Мои объявления");
+      await expect(done.locator('[data-action="open-bot"]')).toHaveText("Открыть бот");
+
+      await setScenario(page, "review_no_code");
+      await launchApp(page, { mode, path: `/owner/${COMPLETE}/done` });
+      await expect(done.locator('[data-done="review"]')).toHaveText("Перед публикацией объявление проходит обычную проверку.");
+      await expect(done.locator("[data-review-code]")).toHaveCount(0);
+      await setScenario(page, null);
     });
 
     test("a new draft starts at step «where»; «Указать вручную» opens the questionnaire", { annotation: [{ type: "screen", description: "SCR-051" }] }, async ({ page }) => {

@@ -328,6 +328,9 @@ Since `index-iUBzVnPW.js` three more, each with `listing_id` and `src` (`fav` / 
 once for a form opened from the bot's greeting (`03` §3.3, BR-APP-133, BR-APP-134, BR-APP-136; *added by the intake of
 `index-iUBzVnPW.js`*; rows 75 and 77, WP-93).
 
+Since `index-BQ21TiYL.js` `owner_entry` also gets the `src` `news`, sent the same way for a form opened with `?from=news`
+(BR-APP-139; *added by the intake of `index-BQ21TiYL.js`*; row 83, WP-94).
+
 Rules: fire-and-forget; survives the app closing (`keepalive`); never read, never retried; nothing is sent
 without a session (legacy sent an empty credential that the server rejected); the UI never waits for it.
 

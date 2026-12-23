@@ -380,7 +380,8 @@ Generators always with `--no-interaction`; tests first inside each step; Pint af
 ## Behaviour to reproduce
 
 - A listing placed by its owner appears in the feed, on the map and in radars like any other listing (F-OWNER-009),
-  with the chip «Проверенный хозяин» from the preview (`is_owner`, `owner_verified`; WP-83 draws it).
+  with the chip «Проверенный хозяин» from the preview (`is_owner`, `owner_verified`; WP-83 draws it; since WP-94
+  «Опубликовано на HOMI» by `owner_self`).
 - Seekers never learn the exact point: the map, the preview's `location`, `center_km` and the polygon filter use the
   shown point, and the card's circle has a radius of about 500 m, which always holds the true point (BR-API-167,
   SEC-040; the derivation is HOMI's own, item 5, WP-84; legacy's is Q-API-074).
