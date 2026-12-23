@@ -818,6 +818,11 @@ Legacy added eleven scenarios of the share strip and two of launches
 | 12 | SCR-003 | `no-access-bot-link` | `tests/deeplinks/parse.test.ts`, `e2e/gates.spec.ts` | `l_3-bot-kvadro_uz-123`: «Открыть пост в канале» and the bot link with `s_share_bot--l3` |
 | 13 | SCR-050 | `owner-form-new-greeting` | `tests/deeplinks/owner.test.tsx`, `e2e/owner-form.spec.ts` | `?owner=new&from=greeting`: the form as in `owner-form-new` and one `owner_entry {src: greeting}` |
 
+WP-93 supplies all thirteen (#267): rows 1, 3, 5, 6 and 7 in `e2e/share-prompt.spec.ts` (the `@analytics` run), row 12
+also in `e2e/gates.spec.ts` with the post and the reported source, row 13 also in `e2e/owner-form.spec.ts`; the others
+are unit tests. Local run on the package's code: the browser scenarios passed in cookie and header mode. The strip
+inside Telegram belongs to the manual pass.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.

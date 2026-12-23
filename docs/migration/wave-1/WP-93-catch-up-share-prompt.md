@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | TODO |
+| Status | WAITING (#267; production track: the deploy, then the pass inside Telegram) |
 | Depends on | intake `index-iUBzVnPW` ([baseline.md](baseline.md#built-code-behind-the-pin), rows 74–77), WP-26, WP-32, WP-47, WP-52, WP-81 |
 | Size | about 700–1000 changed lines with tests, M |
 | Behaviour reference | `03` SCR-003, SCR-018, SCR-042, SCR-050, SCR-064, BR-APP-133 … BR-APP-136, LB-APP-099 and LB-APP-100; `05` TMA-011, TMA-012, TMA-030, TMA-037, TMA-046; `08` API-017, API-034, API-056; `02` BR-API-015, BR-API-119, BR-API-120, BR-API-123, BR-API-198, Q-API-094; `04` BOT-031; WP-33's thirteen r53 scenarios |
@@ -298,3 +298,18 @@ mirror. The unit tests above cover them.
   links made elsewhere.
 
 ## Handoff
+
+- Built as designed. `useSharePrompt` keeps one ref with the checks of L4 of the latest render, because a contact opens
+  seconds after its tap; `mine` is `null` until the details are there (L14).
+- `FavButton`'s `onChange` has a second argument, `restored`, for a heart that a failed save put back.
+- The strip's spec needs a build with a bot's name, so it runs with the tag `@analytics` in the run of
+  `E2E_ANALYTICS=1`, the one special build; every other run still has no bot's name, as the older specs expect.
+- Independent review (a Claude `executor`; Codex and Gemini were out of quota): two medium defects and two medium test
+  gaps, fixed. Both defects were a strip counted before the details had come (L14).
+- Checks of the lead, local: the app's unit suite 4 780 passed; `pnpm -r lint`, `pnpm -r typecheck`, `types:check` and the
+  app's build exit 0; Pint and PHPStan clean; `composer openapi:check` exit 0, the contract is unchanged;
+  `share-prompt.spec.ts` and `analytics.spec.ts` 12 passed; the two launch scenarios and the contact specs 15 passed.
+  Pest: 10 219 passed, one failure of the worktree only (`ExampleTest`: the frozen UI was not built there).
+- The pull request carries the intake of `index-iUBzVnPW` as well: the coverage check needs a new screen and its
+  end-to-end test in one merge.
+- Open: Q-API-094 (who issues `l_<n>-bot-…` links) and the pass inside Telegram.

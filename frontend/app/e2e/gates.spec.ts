@@ -204,6 +204,19 @@ test.describe("gates", () => {
     }
   });
 
+  test("a bot's link l_<n>-bot-<channel>-<post>: the post under the main button, and the report says share_bot (WP-93)", { annotation: [{ type: "screen", description: "SCR-003" }] }, async ({ page }) => {
+    await setScenario(page, "access_private");
+    const reports = recordRequests(page, (request) => new URL(request.url()).pathname === "/bff/no-access" && request.method() === "POST");
+    const app = await launchApp(page, { startParam: "l_3-bot-homi_rent-123" });
+
+    await expect(noAccess(page)).toHaveAttribute("data-reason", "private");
+    await visible(page, '[data-action="post"]').click();
+    await expect
+      .poll(async () => (await app.calls()).filter((call) => call.member === "openTelegramLink").map((call) => call.args[0]))
+      .toEqual(["https://t.me/homi_rent/123"]);
+    await expect.poll(() => reports.map((request) => (request.postDataJSON() as { source: string }).source)).toEqual(["share_bot", "share_bot"]);
+  });
+
   test("paused re-checks by itself and leaves for the feed once the access is back", { annotation: [{ type: "screen", description: "SCR-003" }] }, async ({ page }) => {
     await setScenario(page, "access_paused");
     await launchApp(page);

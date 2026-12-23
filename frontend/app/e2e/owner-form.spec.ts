@@ -57,6 +57,28 @@ for (const mode of ["cookie", "header"] as const) {
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
     });
 
+    test("the bot's greeting button opens the form, reports owner_entry once and leaves no mark in the address (WP-93)", async ({ page }) => {
+      await stubMedia(page);
+      const entries: unknown[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && new URL(request.url()).pathname === "/bff/events") {
+          const event = JSON.parse(request.postData() ?? "{}") as { name?: string; props?: unknown };
+          if (event.name === "owner_entry") {
+            entries.push(event.props);
+          }
+        }
+      });
+      await launchApp(page, { mode, path: "/?owner=new&from=greeting" });
+
+      await expect(page).toHaveURL(new RegExp(`/ru/owner/${UNTOUCHED}/place\\?first=1$`));
+      await expect.poll(() => entries).toEqual([{ src: "greeting" }]);
+      await back(page);
+      await expect(page).not.toHaveURL(/from=greeting/);
+      await back(page);
+      await expect(page).toHaveURL(/\/ru\/?$/);
+      expect(entries).toHaveLength(1);
+    });
+
     test("a new draft starts at step «where»; «Указать вручную» opens the questionnaire", { annotation: [{ type: "screen", description: "SCR-051" }] }, async ({ page }) => {
       await stubMedia(page);
       const sent = actions(page);
