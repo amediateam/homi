@@ -210,7 +210,12 @@ test.describe("gates", () => {
     const app = await launchApp(page, { startParam: "l_3-bot-homi_rent-123" });
 
     await expect(noAccess(page)).toHaveAttribute("data-reason", "private");
-    await visible(page, '[data-action="post"]').click();
+    const actions = visible(page, '[data-screen="no-access"] [data-action]');
+    await expect(actions).toHaveCount(2);
+    // The main button is «Перейти в бота» in a build with a bot's name, else «Вернуться в бота».
+    expect(["toBot", "back"]).toContain(await actions.nth(0).getAttribute("data-action"));
+    await expect(actions.nth(1)).toHaveAttribute("data-action", "post");
+    await actions.nth(1).click();
     await expect
       .poll(async () => (await app.calls()).filter((call) => call.member === "openTelegramLink").map((call) => call.args[0]))
       .toEqual(["https://t.me/homi_rent/123"]);

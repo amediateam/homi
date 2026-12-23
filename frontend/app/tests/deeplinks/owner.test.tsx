@@ -112,8 +112,10 @@ describe("owner launch links (WP-81, TMA-046, LB-APP-060)", () => {
     ["another mark", "/ru?owner=new&from=menu", true],
     ["no mark", "/ru?owner=new", true],
     ["the mark without the form", "/ru?from=greeting", true],
-  ])("no greeting event: %s", async (_, address, enabled) => {
-    const { rerender } = await mount(address, undefined, { owner_enabled: enabled });
+    ["a listing link wins over the form", "/ru?owner=new&from=greeting", true, "l_123"],
+    ["the user's own object", "/ru?from=greeting", true, `o_${ID}`],
+  ])("no greeting event: %s", async (_, address, enabled, startParam?: string) => {
+    const { rerender } = await mount(address, startParam, { owner_enabled: enabled });
     const { recentTracked } = await import("@/lib/analytics/events");
     rerender();
 
@@ -148,6 +150,29 @@ describe("owner launch links (WP-81, TMA-046, LB-APP-060)", () => {
     rerender();
     expect(state.push.mock.calls).toEqual([["/owner/new"]]);
     state.me = { locale_chosen: true, city_chosen: true };
+  });
+
+  it("the greeting mark survives the city pick too (WP-93)", async () => {
+    state.me = { locale_chosen: true, city_chosen: false };
+    const { rerender } = await mount("/ru?owner=new&from=greeting", undefined, { owner_enabled: true }, 2);
+    const { recentTracked } = await import("@/lib/analytics/events");
+    rerender();
+    expect(recentTracked()).toEqual([]);
+
+    window.history.replaceState(null, "", "/ru");
+    state.me = { locale_chosen: true, city_chosen: true };
+    rerender();
+    expect(state.push.mock.calls).toEqual([["/owner/new"]]);
+    expect(recentTracked()).toEqual([{ name: "owner_entry", props: { src: "greeting" } }]);
+  });
+
+  it.each(["owner_new", "owner-new"])("%s with the greeting mark in the page's query reports it as well (WP-93)", async (startParam) => {
+    const { rerender } = await mount("/ru?from=greeting", startParam, { owner_enabled: true });
+    const { recentTracked } = await import("@/lib/analytics/events");
+    rerender();
+
+    expect(state.push.mock.calls).toEqual([["/owner/new"]]);
+    expect(recentTracked()).toEqual([{ name: "owner_entry", props: { src: "greeting" } }]);
   });
 
   it("with one city (no city page) an owner launch opens although the city is not chosen (round 2)", async () => {

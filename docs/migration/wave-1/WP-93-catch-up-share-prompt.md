@@ -98,9 +98,10 @@ Technical decisions, without DEC ids. "Legacy" is release `index-iUBzVnPW.js`.
   follows.
 - **L13 — Open.** Nothing in HOMI issues `l_<n>-bot-…` links yet: `ShareService` sends `l_<n>`. Who issues them in
   legacy is legacy's own open question 23 (`$KVADRO_ROOT/docs/api.md` §14). Recorded as an open question, not built.
-- **L14 — Not before the details.** Nothing is offered while only the preview is there: on the first load the resolved
-  screen replaces the preview's instance and would drop a strip that was already counted, and an own listing is known
-  only from the details. A heart tapped in that moment brings no strip.
+- **L14 — Only on the screen that stays.** Nothing is offered while only the preview is there, nor in the screen's
+  fallback instance, which may already hold the details of a listing opened again: the resolved instance replaces the
+  fallback and would drop a strip that was already counted. An own listing is known only from the details, too. A heart
+  tapped in that moment brings no strip.
 - **L15 — An ignored tap.** A share tap that the lock ignored is not a share: it changes neither the state nor the
   strip (LB-APP-100).
 
@@ -235,7 +236,8 @@ All legacy line numbers are at r53.
 - `useListingContact.test.tsx`: the contact is reported from the CTA, the author row and the original text; not when
   nothing opened, not for «Открыть пост».
 - `FavButton.test.tsx`, `ListingTitleRow.test.tsx`: the heart's changes, a failed save and a failed removal.
-- `ListingScreen.wiring.test.tsx`: an own listing has no strip; the padding with and without the strip.
+- `ListingScreen.wiring.test.tsx`: the heart, a call and the title row's share; no strip on the preview, on the
+  fallback of a listing opened again and without a bot's name; the padding with and without the strip.
 - `toast-host.test.tsx`, `shellState.test.tsx`: `share` wins over `cta`, and `cta` is back after it.
 - `useSharePrompt.test.tsx`: the strip's leave copy does not answer to `[data-share-strip]` (L8).
 - `tests/storage.test.ts`: `homi-share` is mirrored and restored. `tests/analytics/callsites.test.ts`: the names and
@@ -243,7 +245,7 @@ All legacy line numbers are at r53.
 - `tests/deeplinks/parse.test.ts`: `l_3-bot`, `l_3-bot-`, `l_3-bot-kvadro_uz-123`, `l_3-botanik`, a post without a
   source and after `seo-` as before. `tests/deeplinks/owner.test.tsx`: the greeting for `owner_new`, `owner-new` and
   `?owner=new`; none for `o_<id>`, for a listing link and with the cabinet off; one event per launch, also after the
-  pickers; `from=greeting` leaves the address and `from=radar` stays.
+  city pick; `from=greeting` leaves the address and `from=radar` stays.
 
 ### Backend
 
@@ -266,7 +268,7 @@ Playwright build sets none today, only the landing's does (`frontend/playwright.
 | `share-prompt-call`, `-share` | `share-prompt.spec.ts`: the other hint, one call of the share picker, the events with `src` |
 | `share-prompt-write` | `useListingContact.test.tsx`: «Написать» reports the opened contact |
 | `share-prompt-fav-undo`, `-recent`, `-closed-twice`, `-ignored`, `-header` | `sharePrompt.test.ts`, `useSharePrompt.test.tsx` |
-| `no-access-bot-link` | `tests/deeplinks/parse.test.ts`; the two buttons of the screen in `e2e/gates.spec.ts` |
+| `no-access-bot-link` | `e2e/gates.spec.ts`: the post under the main button, the reported source; `tests/deeplinks/build.test.ts`: the bot link `s_share_bot--l<n>`, which this build has no bot name for |
 | `owner-form-new-greeting` | `tests/deeplinks/owner.test.tsx`; the launch in `e2e/owner-form.spec.ts` |
 
 A sheet opened over a strip leaves it as it is, with its time running (`useSharePrompt.test.tsx`). In the browser, the
@@ -300,13 +302,14 @@ mirror. The unit tests above cover them.
 ## Handoff
 
 - Built as designed. `useSharePrompt` keeps one ref with the checks of L4 of the latest render, because a contact opens
-  seconds after its tap; `mine` is `null` until the details are there (L14).
+  seconds after its tap; `mine` is `null` until the lasting screen has the details (L14).
 - `FavButton`'s `onChange` has a second argument, `restored`, for a heart that a failed save put back.
 - The strip's spec needs a build with a bot's name, so it runs with the tag `@analytics` in the run of
   `E2E_ANALYTICS=1`, the one special build; every other run still has no bot's name, as the older specs expect.
 - Independent review (a Claude `executor`; Codex and Gemini were out of quota): two medium defects and two medium test
-  gaps, fixed. Both defects were a strip counted before the details had come (L14).
-- Checks of the lead, local: the app's unit suite 4 780 passed; `pnpm -r lint`, `pnpm -r typecheck`, `types:check` and the
+  gaps, fixed; a second round found one more path of the first defect, fixed with its test. All of them were a strip
+  counted on a screen that did not stay (L14).
+- Checks of the lead, local: the app's unit suite 4 786 passed; `pnpm -r lint`, `pnpm -r typecheck`, `types:check` and the
   app's build exit 0; Pint and PHPStan clean; `composer openapi:check` exit 0, the contract is unchanged;
   `share-prompt.spec.ts` and `analytics.spec.ts` 12 passed; the two launch scenarios and the contact specs 15 passed.
   Pest: 10 219 passed, one failure of the worktree only (`ExampleTest`: the frozen UI was not built there).

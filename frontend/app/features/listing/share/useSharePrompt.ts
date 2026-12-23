@@ -27,8 +27,8 @@ export interface SharePromptOptions {
   /** Answers whether the tap was taken (`useShareListing`). */
   share: (src: ShareSrc) => boolean;
   /**
-   * The user's own listing never gets the strip; `null` while the listing's details are not there. Nothing is offered
-   * before them: the resolved screen may replace the preview's, and the strip with it (WP-93 L14).
+   * The user's own listing never gets the strip; `null` while that is not known, and in the screen's fallback instance.
+   * Nothing is offered then: the resolved instance replaces the fallback, and the strip with it (WP-93 L14).
    */
   mine: boolean | null;
 }

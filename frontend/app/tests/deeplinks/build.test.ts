@@ -12,6 +12,7 @@ describe("deep-link builders (TMA-013)", () => {
     expect(botStartAppUrl(42)).toBe("https://t.me/homi_test_bot?startapp=l_42");
     expect(noAccessStartUrl("access")).toBe("https://t.me/homi_test_bot?start=s_access");
     expect(noAccessStartUrl("access", 42)).toBe("https://t.me/homi_test_bot?start=s_access--l42");
+    expect(noAccessStartUrl("share_bot", 3)).toBe("https://t.me/homi_test_bot?start=s_share_bot--l3");
   });
 
   it("the SEO source carries the interface language: seo_en in en, seo_uz in uz, seo in ru (WP-36, BR-API-194)", () => {

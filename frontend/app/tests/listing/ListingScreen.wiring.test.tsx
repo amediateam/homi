@@ -50,6 +50,7 @@ vi.mock("@/lib/brand", async (importOriginal) => {
 
 import { resetPendingFavorites } from "@/features/feed/FavButton";
 import { ListingActionsRoute } from "@/features/listing/actions/ListingActionsRoute";
+import { listingKey } from "@/features/listing/listingData";
 import { ListingLayer } from "@/features/listing/ListingLayer";
 import { ListingScreen } from "@/features/listing/ListingScreen";
 import { MarketSheetRoute } from "@/features/listing/market/MarketSheetRoute";
@@ -63,7 +64,7 @@ import { clearTracked, recentTracked } from "@/lib/analytics/events";
 import { getPreview, resetPreviews, setPreview } from "@/lib/data/previewCache";
 import { resetSessionMaps } from "@/lib/data/sessionMaps";
 import { resetSources } from "@/lib/data/sources";
-import { resetResources } from "@/lib/data/useResource";
+import { resetResources, seedResource } from "@/lib/data/useResource";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
 import { dismissToast } from "@/lib/ui/toast";
 
@@ -85,12 +86,12 @@ const initialOk = (details: ListingDetails = detailsOf()): ListingInitial => ({
 /** The layout's `params`, already settled the way React marks a promise it has read (as `ListingLayer.test.tsx`). */
 const PARAMS = Object.assign(Promise.resolve({ number: "100001" }), { status: "fulfilled", value: { number: "100001" } });
 
-/** The listing layer of the `@overlay` tree with the resolved screen and one child route, as the layout renders them. */
-async function mount({ initial = initialOk(), child = null }: { initial?: ListingInitial | null; child?: ReactNode } = {}) {
+/** The listing layer of the `@overlay` tree with the resolved screen (`fallback`: the one shown while it streams) and one child route, as the layout renders them. */
+async function mount({ initial = initialOk(), child = null, fallback = false }: { initial?: ListingInitial | null; child?: ReactNode; fallback?: boolean } = {}) {
   const view = render(
     <NextIntlClientProvider locale="ru" messages={getMessages("ru")} timeZone="Asia/Tashkent">
       <Suspense fallback={null}>
-        <ListingLayer params={PARAMS} presentation="layer" screen={<ListingScreen key={100001} number={100001} initial={initial} />}>
+        <ListingLayer params={PARAMS} presentation="layer" screen={<ListingScreen key={100001} number={100001} initial={fallback ? undefined : initial} />}>
           {child}
         </ListingLayer>
       </Suspense>
@@ -287,6 +288,18 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
       state.bot = "homi_test_bot";
       setPreview(100001, previewOf());
       await mount({ initial: null });
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(recentTracked()).toEqual([]);
+      expect(window.localStorage.getItem("homi-share")).toBeNull();
+    });
+
+    it("neither does a heart on the fallback of a listing opened again, whose details are still held (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      seedResource(listingKey(100001), { listing: detailsOf(), source: "stub" });
+      await mount({ fallback: true });
+      expect(layer().querySelector("[data-listing-state]")?.getAttribute("data-listing-state")).toBe("loaded");
       fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
 
       expect(document.querySelector("[data-share-strip]")).toBeNull();

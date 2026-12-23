@@ -815,7 +815,7 @@ Legacy added eleven scenarios of the share strip and two of launches
 | 9 | SCR-018 | `share-prompt-closed-twice` | `tests/listing/sharePrompt.test.ts` | no strip after two closes |
 | 10 | SCR-018, SCR-064 | `share-prompt-ignored` | `tests/listing/sharePrompt.test.ts` | the second show without an answer starts 30 days of silence |
 | 11 | SCR-018 | `share-prompt-header` | `tests/listing/useSharePrompt.test.tsx` | after a share from the title row the heart brings no strip |
-| 12 | SCR-003 | `no-access-bot-link` | `tests/deeplinks/parse.test.ts`, `e2e/gates.spec.ts` | `l_3-bot-kvadro_uz-123`: «Открыть пост в канале» and the bot link with `s_share_bot--l3` |
+| 12 | SCR-003 | `no-access-bot-link` | `tests/deeplinks/{parse,build}.test.ts`, `e2e/gates.spec.ts` | `l_3-bot-kvadro_uz-123`: «Открыть пост в канале» and the bot link with `s_share_bot--l3` |
 | 13 | SCR-050 | `owner-form-new-greeting` | `tests/deeplinks/owner.test.tsx`, `e2e/owner-form.spec.ts` | `?owner=new&from=greeting`: the form as in `owner-form-new` and one `owner_entry {src: greeting}` |
 
 WP-93 supplies all thirteen (#267): rows 1, 3, 5, 6 and 7 in `e2e/share-prompt.spec.ts` (the `@analytics` run), row 12

@@ -110,6 +110,9 @@ function ListingContent({ number, initial }: { number: number; initial?: Listing
     }
   }, [known, mine, number]);
 
+  // The fallback instance has no `initial`, and the resolved one replaces it with everything it holds.
+  const resolved = initial !== undefined;
+
   let content;
   switch (view.state) {
     case "skeleton":
@@ -149,17 +152,17 @@ function ListingContent({ number, initial }: { number: number; initial?: Listing
       );
       break;
     case "preview":
-      content = <ListingBody number={number} item={view.preview} details={null} />;
+      content = <ListingBody number={number} item={view.preview} details={null} resolved={resolved} />;
       break;
     case "loaded":
-      content = <ListingBody number={number} item={view.details} details={view.details} />;
+      content = <ListingBody number={number} item={view.details} details={view.details} resolved={resolved} />;
       break;
   }
 
   return (
     <div data-listing-state={view.state}>
       {content}
-      {initial !== undefined && view.state === "loaded" ? <SourceReporter source={view.source} /> : null}
+      {resolved && view.state === "loaded" ? <SourceReporter source={view.source} /> : null}
     </div>
   );
 }
@@ -199,6 +202,14 @@ function ListingGone() {
   );
 }
 
+interface ListingBodyProps {
+  number: number;
+  item: ListingPreview;
+  details: ListingDetails | null;
+  /** The instance that stays; the fallback's strip would go with it, already counted (WP-93 L14). */
+  resolved: boolean;
+}
+
 /**
  * The preview and the loaded screen share one tree, so the hero keeps its photo and scroll, and the contact a tap
  * revealed, when the details replace the preview in the same instance. Top to bottom (`03` SCR-018): the hero, the
@@ -207,13 +218,13 @@ function ListingGone() {
  * details are there), and above it the share strip of WP-93, for which the page keeps more room below. The contact, the
  * translation and the share own their taps and haptics.
  */
-function ListingBody({ number, item, details }: { number: number; item: ListingPreview; details: ListingDetails | null }) {
+function ListingBody({ number, item, details, resolved }: ListingBodyProps) {
   const t = useTranslations();
   const router = useRouter();
   // The user's own listing (WP-82, BR-APP-103): its owner panel and footer when the card names the owner listing.
   const mine = details?.owner?.mine === true;
   const { share, shareable } = useShareListing(number, item);
-  const { prompt, ...strip } = useSharePrompt(number, { share, shareable, mine: details === null ? null : mine });
+  const { prompt, ...strip } = useSharePrompt(number, { share, shareable, mine: details !== null && resolved ? mine : null });
   const contact = useListingContact(number, details, strip.onContacted);
   const translation = useTranslation(number);
   const videoUrl = details && details.has_video && !details.original.deleted ? details.original.url : null;
