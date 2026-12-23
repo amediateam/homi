@@ -20,7 +20,10 @@ it to `index-BUU2_cHg.js` (source at SVN r50), cited "at r50": it adds no SDK ca
 «Уточним радар» pushes a handler onto the Back stack (TMA-022) and the Settings handler resets one more state
 (TMA-023) (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5-28` at r50). The intake of 2026-12-16 pins
 `index-Bu4n8zm5.js` (SVN r52). It adds the pre-SDK Android callback target (TMA-049) and changes the first static
-CSP hash. No bot behaviour or SDK call changed. `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`
+CSP hash. No bot behaviour or SDK call changed. `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:5`. The intake of 2026-12-24
+pins `index-iUBzVnPW.js` (SVN r53), cited "at r53". It adds no SDK call: a second button for the same share (TMA-030),
+the source `share_bot` (TMA-011), the mark `?from=greeting` of an owner launch (TMA-012, TMA-046) and one more key
+mirrored to DeviceStorage (TMA-037). `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`
 
 Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defects are tracked as `LB-APP-NNN` in
 `03-legacy-frontend-audit.md` §5 and §5b.
@@ -162,8 +165,12 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   - `l_<id>-(fb|tg|ig)<1-4 digits>` → campaign code;
   - `l_<id>-seo[-…]` → `seo`;
   - `l_<id>-[seo-]<channel 4-32>-<post 1-12 digits>` → `https://t.me/<channel>/<post>`, offered on the no-access
-    screen.
-- **Uses:** the source is used only for the bot hand-off on the no-access screen. The landing and SEO pages that create
+    screen;
+  - since release `index-iUBzVnPW.js`: `l_<id>-bot` and `l_<id>-bot-…` → `share_bot` (before: `share`), and
+    `l_<id>-bot-<channel>-<post>` gives the same post link (`startParam.js:67-94` at r53; `03` BR-APP-135). Who issues
+    these links is open (`02` Q-API-094).
+- **Uses:** the source is used only for the bot hand-off on the no-access screen and, since `index-D95lzbQ1.js`, for its
+  report (`08` API-056). The landing and SEO pages that create
   these links are in `03b-legacy-landing-seo-audit.md`.
 
 #### TMA-012 — Query parameters of the Mini App URL (CONFIRMED)
@@ -177,6 +184,9 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   - `?mapdebug`: exposes `window.kvGL` (`$KVADRO_ROOT/demo/app/src/features/map/gl/useMapInstance.js:133`);
   - `?owner=new`: since release `index-CBlEKxdL.js` it opens the owner form on a new draft, like the `start_param`
     `owner_new` (TMA-046; `$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:60-71` at r31);
+  - `?from=greeting`: since release `index-iUBzVnPW.js` it marks an owner launch that comes from the bot's greeting. It
+    counts only together with `?owner=new`, `owner_new` or `owner-new` and only sends an event (TMA-046;
+    `share.js:73-78` at r53);
   - `?radar=<id>`: since release `index-CIa0Ldj2.js` it replaces the search by the filters of the radar with that id.
     The id must be a positive safe integer, and the parameter is skipped when the launch names a listing (`03`
     BR-APP-107; `$KVADRO_ROOT/demo/app/src/features/radar/radarLink.js:7-13`,
@@ -188,8 +198,8 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
 
 | Link | Where | Evidence |
 | ---- | ----- | -------- |
-| `https://t.me/<bot>?startapp=l_<id>` | share fallback text | `$KVADRO_ROOT/demo/app/src/features/listing/ListingTitleRow.jsx:49` |
-| `https://t.me/<bot>?start=s_<source>[--l<id>]` | no-access «Перейти в бота»; since release `index-CIa0Ldj2.js` the source `seo` is `seo_en` / `seo_uz` by the interface language (`ru` keeps `seo`), and the link is not built for `blocked` and `paused` | `$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:66`; `NoAccessScreen.jsx:41-47,72-75`, `$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:69-79` at r33 |
+| `https://t.me/<bot>?startapp=l_<id>` | share fallback text | `$KVADRO_ROOT/demo/app/src/features/listing/ListingTitleRow.jsx:49`; since release `index-iUBzVnPW.js` `ListingScreen.jsx:262` (at r53) |
+| `https://t.me/<bot>?start=s_<source>[--l<id>]` | no-access «Перейти в бота»; since release `index-CIa0Ldj2.js` the source `seo` is `seo_en` / `seo_uz` by the interface language (`ru` keeps `seo`), and the link is not built for `blocked` and `paused`; since release `index-iUBzVnPW.js` also `s_share_bot` | `$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:66`; `NoAccessScreen.jsx:41-47,72-75`, `$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:69-79` at r33 |
 | `https://t.me/<bot>?start=s_friend` | survey «Рассказать друзьям» | `$KVADRO_ROOT/demo/app/src/features/radar/FoundSheet.jsx:119` |
 | `https://t.me/<support>?start=l_<id>` | actions «Написать в поддержку» | `$KVADRO_ROOT/demo/app/src/features/listing/ListingActionsSheet.jsx:161` |
 | `https://t.me/<support>` | settings and no-access support rows | `$KVADRO_ROOT/demo/app/src/features/settings/AboutGroup.jsx:35`; `NoAccessScreen.jsx:79` |
@@ -212,7 +222,11 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   in `app_launch` (`$KVADRO_ROOT/demo/app/src/lib/telegram/startParam.js:32-35` at r31).
 - **Producer:** neither the Mini App, the landing (`$KVADRO_ROOT/demo/landing/site`) nor the legacy docs build such a
   link; `$KVADRO_ROOT/docs/api.md:1349-1350` (r31) only names it. The likely producer is the bot or a campaign
-  (`inferred`; `04` Q-BOT-049).
+  (`inferred`; `04` Q-BOT-049). Since release `index-iUBzVnPW.js` the contract names one: the button «Сдать квартиру» of
+  the bot's greeting, with `?owner=new&from=greeting`; legacy still asks whether the bot is set up so
+  (`$KVADRO_ROOT/docs/api.md:1611-1612` (r53); `02` Q-API-094).
+- **Greeting mark:** with `?from=greeting` the App sends `owner_entry {src: "greeting"}` once per load; the form opens
+  as without it (`$KVADRO_ROOT/demo/app/src/app/App.jsx:204-211` at r53; `03` BR-APP-136).
 
 ### 1.4 Window, viewport, safe areas and theme
 
@@ -403,6 +417,9 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
 - **Server side:** is said to use Bot API `savePreparedInlineMessage` (🔶 in `$KVADRO_ROOT/docs/about.md` §5.8).
 - **Port note:** the internal call depends on SDK internals and needs a regression test on SDK updates.
 - **Not used:** the result callback and the `shareMessageSent` / `shareMessageFailed` events.
+- **Since release `index-iUBzVnPW.js`:** the flow is unchanged and has two buttons, the title row's and the share
+  strip's, under one lock (`$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:238-276` at r53; `03`
+  BR-APP-134).
 
 #### TMA-031 — Share fallbacks (CONFIRMED)
 
@@ -514,7 +531,8 @@ Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defec
   also `kv-owner-tip` (the tip of the owner chip, `03` BR-APP-101) and `kv-req-tip` (the request tip, `03`
   BR-APP-092): both joined `DEVICE_SYNCED_KEYS` (`storage.js:6` at r31;
   `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:33` at r31). The mark `kv-start-done` of release `index-CIa0Ldj2.js`
-  (TMA-010) is a sessionStorage key and is not mirrored.
+  (TMA-010) is a sessionStorage key and is not mirrored. Since release `index-iUBzVnPW.js` also `kv-share`, the state of
+  the share strip (`storage.js:6-14` at r53; `03` SCR-064): seven keys are restored.
 - **Gaps:** LB-APP-012, LB-APP-021.
 
 #### TMA-038 — CloudStorage, SecureStorage, BiometricManager, Accelerometer, Gyroscope, DeviceOrientation (CONFIRMED absence)
@@ -626,8 +644,8 @@ a WebView authorised by `initData`. The bot is a chat interface driven by Bot AP
 | Ask an owner who hides the number for it | **yes** since release `index-CBlEKxdL.js` (SCR-061, `POST /api/listings/:id/contact`) | delivers the request and the answer (`04` BOT-087 to BOT-090) |
 | Privacy policy, «Удалить мои данные» | no (SCR-032) | **yes**: `/privacy` (§5.11) |
 | Support conversation | only a link to the support account | a separate support account; the main bot handles the conversation per §5.11 🔶 |
-| Share a listing | `shareMessage` / `startapp` link (TMA-030, TMA-031) | 🔶 `savePreparedInlineMessage` on the server prepares the message |
-| Entry deep links | receives `startapp=l_<id>[-src]` (TMA-010, TMA-011) and, since release `index-CBlEKxdL.js`, `startapp=owner_new` (TMA-046); since release `index-CIa0Ldj2.js` the page query `?radar=<id>` (TMA-012) | receives `start=s_<src>[--l<id>]`, `s_friend`, `s_web…` (§5.10); since release `index-CIa0Ldj2.js` also `s_seo_en` and `s_seo_uz` from the gate (TMA-013) |
+| Share a listing | `shareMessage` / `startapp` link (TMA-030, TMA-031); since release `index-iUBzVnPW.js` also offered by the share strip (`03` SCR-064) | 🔶 `savePreparedInlineMessage` on the server prepares the message |
+| Entry deep links | receives `startapp=l_<id>[-src]` (TMA-010, TMA-011) and, since release `index-CBlEKxdL.js`, `startapp=owner_new` (TMA-046); since release `index-CIa0Ldj2.js` the page query `?radar=<id>` (TMA-012); since release `index-iUBzVnPW.js` the source `share_bot` and `?from=greeting` | receives `start=s_<src>[--l<id>]`, `s_friend`, `s_web…` (§5.10); since release `index-CIa0Ldj2.js` also `s_seo_en` and `s_seo_uz` from the gate (TMA-013), since `index-iUBzVnPW.js` also `s_share_bot` |
 | Write access | asks for it (`requestWriteAccess`, TMA-033), since release `index-CBlEKxdL.js` also before a contact request | needs it to deliver radars and, since that release, the answers to contact requests |
 | Access gate (closed beta) | shows reasons from `403` (SCR-003); since release `index-CIa0Ldj2.js` also `paused`, «Бот на паузе» | «Старт» in the bot unlocks `join` (text `noAccess.text.join`); what the bot does while it is `paused` is unknown (`04` Q-BOT-051) |
 

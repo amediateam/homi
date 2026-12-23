@@ -490,7 +490,9 @@ Part D — gates and error screens (two commits: D1 steps 12, 13, 18, 19 and `cr
   SCR-003, BR-APP-122, DEC-118; *added by the intake of `index-BWBs2Kjq.js`*; rows 56, 57, WP-90):
   - «📢 Открыть пост в канале» (`noAccess.openPost`) only when the start parameter carries a channel and a post
     (`l_<id>-[seo-]<channel>-<post>`, TMA-011); opens `launch.postUrl`, which the launch parser of WP-21 already
-    built (`channelPostUrl()` is not called). It also shows for `blocked`, as legacy.
+    built (`channelPostUrl()` is not called). It also shows for `blocked`, as legacy. Since legacy release
+    `index-iUBzVnPW.js` the post is also read from `l_<id>-bot-<channel>-<post>`
+    (*added by the intake of `index-iUBzVnPW.js`*; WP-93).
   - Main button: «Перейти в бота» (`noAccess.toBot`) opens `noAccessStartUrl(source, number)` of WP-21 (payload
     `s_<source>[--l<id>]`) when `brand.botUsername` is set, the start parameter is an `l_…` link and the reason is
     neither `blocked` nor `paused`; `<source>` is `web`, the whole campaign code (`fb12`), `seo` or `share` (parser of
@@ -920,6 +922,8 @@ Gates
 - [ ] After access is granted the app opens by itself, without a reload.
 - [ ] «Перейти в бота» carries `s_web--l123` for `l_123-web` and `s_share--l123` for `l_123`; without a start
       parameter the button is «Вернуться в бот» and closes the app.
+- [ ] `l_123-bot-<channel>-<post>` shows «Открыть пост в канале» and builds `s_share_bot--l123`
+      (*added by the intake of `index-iUBzVnPW.js`*; WP-93).
 - [ ] A `seo` start parameter builds `s_seo_en--l123` with the interface in en and `s_seo_uz--l123` in uz (*added by
       the intake of `index-CIa0Ldj2.js`*; a parity item of `accessReason` and `build.ts` for a later package
       (`wave-1/baseline.md`, built code behind the pin, row 29); WP-36 closed it).

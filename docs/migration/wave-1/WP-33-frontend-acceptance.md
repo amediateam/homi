@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -372,7 +372,7 @@ Since the intake of `index-BUU2_cHg.js` the audit also holds BR-APP-129 … BR-A
 lines are in the specification of WP-65 and join this checklist with it, with the release's scenarios under the
 acceptance checklist. The numbers in the headings below are unchanged (*added by the intake of `index-BUU2_cHg.js`*).
 
-### Rules (75)
+### Rules (79)
 
 | # | Rules | Package | Proved by |
 | - | ----- | ------- | --------- |
@@ -390,8 +390,9 @@ acceptance checklist. The numbers in the headings below are unchanged (*added by
 | 12 | BR-APP-041 … BR-APP-043, BR-APP-046 … BR-APP-049, BR-APP-063, BR-APP-070 … BR-APP-073 | WP-30 | the six radar and nudge specs, journey 3 |
 | 13 | BR-APP-045, BR-APP-051 … BR-APP-053, BR-APP-074 | WP-31 | `settings.spec.ts`, `settings-cards.spec.ts`, `home-nudge.spec.ts`, journey 5 |
 | 14 | BR-APP-132 | WP-91 | Five live GL recovery scenarios and the pending-construction regressions |
+| 15 | BR-APP-133 … BR-APP-136 | WP-93 | `share-prompt.spec.ts`; the unit tests of `features/listing/share`, `lib/deeplinks` and the bot's start payload |
 
-### Defects and decisions (57)
+### Defects and decisions (59)
 
 "Fixed" means fixed without a switch and checked as such. "Flagged" means both branches exist, the flag is off,
 the legacy branch is what the checklist sees and the other branch is proven by a unit or component test.
@@ -455,6 +456,8 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 55 | LB-APP-096 | picker confirmation enabled during swap | WP-91 | disabled until Leaflet is ready |
 | 56 | LB-APP-097 | Android callback before the SDK | WP-91 | fixed in legacy r52; HOMI boot and Android passes pending |
 | 57 | LB-APP-098 | map-local error replaces its source | WP-91 | HOMI propagation per lead decision L3 |
+| 58 | LB-APP-099 | the share strip counted on the own listing | WP-93 | checked before the count per lead decision L4 |
+| 59 | LB-APP-100 | an ignored share tap silences the strip | WP-93 | only a started share counts (WP-93, "Design") |
 
 For the original 53 rows, 39 are fixed, 13 flagged and 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
 them — off, except the five that legacy adopted (DEC-58): of these four `dev051RentedUndo`, of the 13 above
@@ -792,6 +795,29 @@ nonce policy (`e2e/map-leaflet.spec.ts`, `e2e/spot-map.spec.ts`, `e2e/owner-form
 Local run on the merged code (#247): 66 passed in both session modes; `make ci-frontend` exit 0. The Android device
 pass belongs to the manual pass inside Telegram.
 
+### Scenarios of legacy release `index-iUBzVnPW.js` (13)
+
+Legacy added eleven scenarios of the share strip and two of launches
+(`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:885-916` at r53). The
+[WP-93 tests](WP-93-catch-up-share-prompt.md#end-to-end) say which of them run in the browser and which are unit tests.
+*Added by the intake of `index-iUBzVnPW.js`.*
+
+| # | Screens | Legacy scenario | WP-93 spec | What to tick |
+| - | ------- | --------------- | ---------- | ------------ |
+| 1 | SCR-018, SCR-064 | `share-prompt-fav` | `e2e/share-prompt.spec.ts` | the heart brings the strip with «В избранном» above the CTA bar; the state is written |
+| 2 | SCR-018, SCR-064 | `share-prompt-fav-undo` | `tests/listing/useSharePrompt.test.tsx` | the heart turned off hides the strip without an event |
+| 3 | SCR-018, SCR-064 | `share-prompt-call` | `e2e/share-prompt.spec.ts` | «Позвонить» brings the strip with «Выбираете вместе?» |
+| 4 | SCR-018, SCR-064 | `share-prompt-write` | `tests/listing/useListingContact.test.tsx` | an opened «Написать» brings it too |
+| 5 | SCR-064 | `share-prompt-close` | `e2e/share-prompt.spec.ts` | × hides it with the toast's leave motion; `closed` 1 and 30 days of silence |
+| 6 | SCR-064 | `share-prompt-share` | `e2e/share-prompt.spec.ts` | the strip's share opens Telegram's picker, hides it and resets the counters; `listing_shared` with `src` |
+| 7 | SCR-064 | `share-prompt-expired` | `e2e/share-prompt.spec.ts` | after 6 s it hides itself with `share_prompt_expired` |
+| 8 | SCR-018 | `share-prompt-recent` | `tests/listing/sharePrompt.test.ts` | no strip one day after the last show |
+| 9 | SCR-018 | `share-prompt-closed-twice` | `tests/listing/sharePrompt.test.ts` | no strip after two closes |
+| 10 | SCR-018, SCR-064 | `share-prompt-ignored` | `tests/listing/sharePrompt.test.ts` | the second show without an answer starts 30 days of silence |
+| 11 | SCR-018 | `share-prompt-header` | `tests/listing/useSharePrompt.test.tsx` | after a share from the title row the heart brings no strip |
+| 12 | SCR-003 | `no-access-bot-link` | `tests/deeplinks/parse.test.ts`, `e2e/gates.spec.ts` | `l_3-bot-kvadro_uz-123`: «Открыть пост в канале» and the bot link with `s_share_bot--l3` |
+| 13 | SCR-050 | `owner-form-new-greeting` | `tests/deeplinks/owner.test.tsx`, `e2e/owner-form.spec.ts` | `?owner=new&from=greeting`: the form as in `owner-form-new` and one `owner_entry {src: greeting}` |
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -808,6 +834,9 @@ pass belongs to the manual pass inside Telegram.
       the pre-SDK callback, outside gate and late SDK under enforced CSP. After the Mini App deploy, record
       the Android pass and, if a device where GL fails is available, the physical GL recovery pass in
       `docs/testing/wave-1-telegram-pass.md`.
+- [ ] The 13 scenarios of `index-iUBzVnPW.js` are ticked; row 13 on a local stack with the cabinet on. After the deploy
+      of WP-93, record the strip inside Telegram, with the return from a call (*added by the intake of
+      `index-iUBzVnPW.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.

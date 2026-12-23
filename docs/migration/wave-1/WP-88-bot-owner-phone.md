@@ -316,7 +316,9 @@ the owner to the bot (WP-81). The bot side:
 ### Mini App addresses (WP-52, "Mini App addresses")
 
 - `MiniAppUrl::ownerNew(): ?string` — the Mini App address with `owner=new`, appended with `?` or `&` as `listing()`
-  does; the Mini App reads that page query (TMA-046; WP-81).
+  does; the Mini App reads that page query (TMA-046; WP-81). Its one caller is the reply to `/start owner_new`, so
+  WP-93 adds `from=greeting` here, which the Mini App counts as `owner_entry {src: greeting}` (*added by the intake of
+  `index-iUBzVnPW.js`*; row 77).
 - `MiniAppUrl::startApp(string $param): ?string` — `https://t.me/<brand.bot_username>?startapp=<param>`; `$param`
   must match `[A-Za-z0-9_-]{1,64}`, else `null`; `null` when the username is empty. A `web_app` button opens an
   address and carries no start parameter, while `o_<id>` (WP-81) and `c_<number>` (WP-83) are start parameters the
@@ -450,7 +452,7 @@ field, so the test also asserts that the real webhook request entry was seen by 
 | 2 | `CabinetContactReplyTest` | `set` and `rejected` → text and listing link in one message, or two messages when the reply keyboard is open; `not_own` and `not_uz` reopen the prompt; unknown markers get the stale reply; no `owner_verifications` write |
 | 3 | `OwnerPhoneStartTest` | Open draft or published window → prompt; closed window → app button; contacts after expiry count `no_window`; non-contact messages cancel; commands keep the prompt; switch and allow-list gate both start payloads |
 | 4 | `OwnerNewStartTest` | `/start owner_new` and `/start owner-new` → welcome and the button to the address with `owner=new`; one attribution row `owner_new`; the switch off → welcome only, the attribution row still written |
-| 5 | `MiniAppUrlTest` (extended) | `ownerNew()` with and without a query in the base address; `startApp('o_01J…')` → the `t.me` link; a parameter with a space or over 64 characters → `null`; an empty username → `null` |
+| 5 | `MiniAppUrlTest` (extended) | `ownerNew()` with and without a query in the base address (since WP-93 with `from=greeting`); `startApp('o_01J…')` → the `t.me` link; a parameter with a space or over 64 characters → `null`; an empty username → `null` |
 | 6 | `StartPayloadParserTest` (extended) | `owner_new`, `OWNER-NEW`, `owner_phone` → their kinds; `owner_newx` → `Unknown` |
 | 7 | Transcripts | `owner-phone-set`, `owner-phone-not-own`, `owner-phone-not-uz`, `owner-phone-rejected`, `owner-phone-old-client`, `owner-phone-closed`, `owner-new` in ru; `owner-phone-set` and `owner-new` also in uz and en |
 | 8 | WP-56's `OwnerVerifyTest` | still green: a contact outside any window and outside the cabinet prompt verifies as before |
