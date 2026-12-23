@@ -37,7 +37,7 @@ rather than re-discovering.
 
 1. **Answer** — the direct answer in 2–5 sentences.
 2. **Evidence** — table: `path:line` · what it shows · verified/unverified.
-3. **Port notes** — what would change for HOMI (Laravel 13 / PHP 8.5 API, Sanctum bearer tokens, PostgreSQL,
+3. **Port notes** — what would change for HOMI (Laravel 13 / PHP 8.6 API, Sanctum bearer tokens, PostgreSQL,
    Redis + Horizon, ru/uz/en jsonb translations, API envelope per ADR-0007); which catalogue row it
    extends (`docs/reference-codebase.md` A1–B9, C1–C4).
 4. **Not inherited** — gaps or anti-patterns seen in the source that HOMI should not copy.

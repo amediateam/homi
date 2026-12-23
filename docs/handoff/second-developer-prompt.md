@@ -66,8 +66,9 @@ Rules:
   minute per address, and a run against the local API at `api.homi.loc` would meet `429` (expected, not observed yet).
 - **A flaky end-to-end test** (KI-63): when one CI attempt fails and the spec passes 10 of 10 locally
   (`--repeat-each 10`), re-run the job instead of changing the test.
-- **PHP.** `main` is pinned to PHP 8.5 while Homebrew installs 8.6; the branch `chore/php-8.6` is pushed without a PR
-  and unchecked, and the first developer decides it (KI-70).
+- **PHP.** `main` is pinned to PHP 8.6 since 2026-12-24 (ADR-0004), the version Homebrew installs. Staging and
+  production still serve 8.5: `main` must not be deployed there before the hosts are on 8.6
+  (`docs/infrastructure/deployment.md`).
 - **The owner cabinet locally.** `OWNER_CABINET_ENABLED` is empty in `backend/.env.example`; set it to `true` in the
   local `backend/.env` to see the cabinet. The end-to-end runner and CI set it themselves.
 - **Playwright.** Once per machine, from `frontend/`: `pnpm exec playwright install chromium`.

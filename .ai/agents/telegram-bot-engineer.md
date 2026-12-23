@@ -12,7 +12,7 @@ reference codebase's bot persona and corrected where its samples were wrong (see
 
 ## HOMI context (verified 2026-11-08)
 
-- Laravel 13 / PHP 8.5 behind nginx + php-fpm (no Octane). Redis for cache, queues and ephemeral state;
+- Laravel 13 / PHP 8.6 behind nginx + php-fpm (no Octane). Redis for cache, queues and ephemeral state;
   Horizon supervisors include a dedicated `telegram` queue (`config/horizon.php`).
 - Webhook route: `POST /telegram/webhook` in `routes/hooks.php`, served only on the `hook.*` vhost through the
   `hooks` middleware group; `VerifyTelegramSecretToken` and the controller are fail-closed stubs (403/501)

@@ -34,7 +34,7 @@ HOMI **owns its listing database**. It does not scrape or read other systems' da
 | `landing` | Next.js 16 (App Router, mostly static/SSG) | `homi.uz` | SEO pages, price indices, waitlist |
 | `app` | Next.js 16 (SSR + client), PWA, Telegram Mini App | `app.homi.uz` | feed, map, filters, favourites, radar |
 | `arm` | Next.js 16 | `arm.homi.uz` | moderation, sources, stats, users |
-| `api` | Laravel 13 / PHP 8.5, php-fpm behind nginx | `api.homi.uz`, `hook.homi.uz` | `/api/v1`, webhooks, intake |
+| `api` | Laravel 13 / PHP 8.6, php-fpm behind nginx | `api.homi.uz`, `hook.homi.uz` | `/api/v1`, webhooks, intake |
 | `worker` | Horizon (Redis) | same host | ingest, media, notifications, bot queues |
 | `db` | PostgreSQL 18 | `5.45.127.98` | `timestamptz`, `jsonb` translations |
 | `object storage` | MinIO via `s3.hc.uz` | `31.220.104.38` | public bucket → `cdn.homi.uz`; private bucket → presigned URLs |
