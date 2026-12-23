@@ -343,9 +343,9 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
   a done step loaded directly has none. A listing in review is locked, so an edit reaches its done screen only by address.
 - **Review findings.** An author label with an emoji before it passed the filter of BR-API-189 and could show the legacy
   brand: fixed in `ListingDetailsTranslator::ownerLabel()`. `waitingRequests` (`features/owner/status.ts`) counts no
-  requests on a listing in review, and a done step whose review has ended shows what the publish came to. Open, for the
-  bot's owner: `ListingCardKeyboard::agentShown` reads `owner_verified` only, so a listing read from legacy with
-  `owner_self` alone keeps the button «Это риелтор».
+  requests on a listing in review, and a done step whose review has ended shows the celebration only for a published
+  listing (HOMI's server never sends a review). Open, for the bot's owner: `ListingCardKeyboard::agentShown` reads
+  `owner_verified` only, so a listing read from legacy with `owner_self` alone keeps the button «Это риелтор».
 - **News launch.** `Launch.owner.from` (`greeting` | `news`) replaces WP-93's boolean.
 - **Backend.** `owner_self` through `ListingSummary`, the two listing drivers and the realtor overlay; `review` and
   `review_code` on both owner answers, `false` and `null` from HOMI's own service; the scenarios `review` and
