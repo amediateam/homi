@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | IN PROGRESS |
+| Status | WAITING (#269; production track: the deploy, then the pass inside Telegram; product owner: the words of `owner.selfSource`) |
 | Depends on | intake `index-BQ21TiYL` ([baseline.md](baseline.md#built-code-behind-the-pin), rows 78–83), WP-26, WP-80, WP-81, WP-82, WP-83, WP-93 |
 | Size | about 1000 changed lines with tests, M |
 | Behaviour reference | `03` SCR-007, SCR-013, SCR-018, SCR-042, SCR-050, SCR-056, SCR-057, SCR-059, SCR-062, SCR-064, BR-APP-026, BR-APP-100 … BR-APP-103, BR-APP-137 … BR-APP-139, LB-APP-101 and LB-APP-102; `05` TMA-012, TMA-028, TMA-046; `08` API-003, API-004, API-008, API-034, API-037, API-039, API-045; `02` BR-API-108, BR-API-111, BR-API-189, BR-API-201, Q-API-095, Q-API-096; `24` Q-SYS-010; WP-33's eighteen r54 scenarios |

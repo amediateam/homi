@@ -387,6 +387,14 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   a share started and sends `src`; the bottom mark `share`; `share_bot` in `lib/deeplinks/parse.ts` and
   `s_share_bot` in the bot's parser; `?from=greeting` with one `owner_entry`; 26 client event names in
   `config/analytics.php`. Lead decisions L1–L15 in the specification. The strip needs the bot's name in the build.
+- **WP-94 (#269, 2026-12-24; Mini App and backend, new answer fields, no env key or migration; not deployed):** the
+  catch-up with legacy `index-BQ21TiYL` (r54; its intake is in the same pull request). `features/feed/ownerMark.ts` is
+  the one rule of who placed a listing («Опубликовано на HOMI», «Разместил хозяин», «Хозяин подтвердил номер») for the
+  badge, the shield, the chip and the sheet; the deposit note of a rent over the CTA bar; `review` and `review_code` on
+  the owner answers with their done screen, status and note (HOMI's server always sends `false` and `null`, DEC-73);
+  `?from=news`. `POST /events` keeps the nine owner-cabinet events (35 client names). The author label of a legacy card
+  is dropped when it repeats the tier, also behind an emoji, or names the legacy brand. `tabular-nums` stands on `body`,
+  because the production build reset it in the rule of `font`. Lead decisions L1–L13 in the specification.
 - **WP-91 (#247, 2026-12-16; Mini App only, no backend change, env key or migration; not deployed):** the catch-up with
   legacy `index-Bu4n8zm5` (intake #246 `764f2a9`, pin since 2026-12-16). `features/map/gl/glFailure.ts` classifies a map
   `error` (typed GPU → `webgl`, worker prefix → `chunk`, basemap `sourceId` → raster, then
