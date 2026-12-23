@@ -2,7 +2,7 @@ import { getMessages } from "@homi/i18n";
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity } from "react";
+import { Activity, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ pathname: "/listing/100001" }));
@@ -205,6 +205,7 @@ describe("the share strip of the listing (WP-93, BR-APP-133, BR-APP-134)", () =>
   it.each<[string, () => void]>([
     ["no share link", () => render(tree({ shareable: false }))],
     ["the user's own listing", () => render(tree({ mine: true }))],
+    ["the details are not there yet", () => render(tree({ mine: null }))],
     [
       "a sheet over the listing",
       () => {
@@ -242,6 +243,57 @@ describe("the share strip of the listing (WP-93, BR-APP-133, BR-APP-134)", () =>
     expect(strip()).toBeNull();
     expect(recentTracked()).toEqual([]);
     expect(window.localStorage.getItem("homi-share")).toBe(before);
+  });
+
+  it.each<[string, (rerender: (ui: ReactElement) => void) => void]>([
+    ["the listing was left", (rerender) => rerender(tree({}, "hidden"))],
+    [
+      "a sheet opened over it",
+      (rerender) => {
+        state.pathname = "/listing/100001/actions";
+        rerender(tree());
+      },
+    ],
+  ])("a contact that opens after its tap reads the screen of now, not the tap's: %s", (_, change) => {
+    const { rerender } = render(tree());
+    const { onContacted } = control;
+    change(rerender);
+    act(() => onContacted());
+
+    expect(strip()).toBeNull();
+    expect(recentTracked()).toEqual([]);
+    expect(stored()).toBeNull();
+  });
+
+  it("a sheet over the listing keeps the strip and its time: it is still there after a short visit", async () => {
+    const { rerender } = render(tree());
+    contacted();
+    state.pathname = "/listing/100001/actions";
+    rerender(tree());
+    await wait(4_000);
+    state.pathname = "/listing/100001";
+    rerender(tree());
+    expect(strip()).not.toBeNull();
+
+    await wait(6_000);
+    expect(strip()).toBeNull();
+  });
+
+  it("leaves as a copy that no longer answers to the strip's name (L8)", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query }));
+    Element.prototype.animate = (() => ({ finished: new Promise(() => {}) })) as unknown as typeof Element.prototype.animate;
+    try {
+      render(tree());
+      favorite();
+      favorite(false);
+      await wait(0);
+
+      expect(document.querySelector('[data-leave="toast"]')?.textContent).toBe("В избранном Поделиться объявлением");
+      expect(strip()).toBeNull();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("a listing hidden with its cached route loses the strip without an event, and it does not come back", async () => {

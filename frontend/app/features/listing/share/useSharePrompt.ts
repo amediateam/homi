@@ -26,8 +26,11 @@ export interface SharePromptOptions {
   shareable: boolean;
   /** Answers whether the tap was taken (`useShareListing`). */
   share: (src: ShareSrc) => boolean;
-  /** The user's own listing never gets the strip. */
-  mine: boolean;
+  /**
+   * The user's own listing never gets the strip; `null` while the listing's details are not there. Nothing is offered
+   * before them: the resolved screen may replace the preview's, and the strip with it (WP-93 L14).
+   */
+  mine: boolean | null;
 }
 
 export interface SharePromptControl {
@@ -58,7 +61,7 @@ export function useSharePrompt(number: number, { shareable, share, mine }: Share
   const pathname = usePathname();
   const [prompt, setPrompt] = useState<SharePromptSrc | null>(null);
   const at = matchRoute(pathname);
-  const free = shareable && !mine && prompt === null && at.route === "listing" && at.number === String(number) && at.child === null;
+  const free = shareable && mine === false && prompt === null && at.route === "listing" && at.number === String(number) && at.child === null;
   // A contact opens seconds after its tap, so the offer reads the latest render, not the tap's; `false` once hidden.
   const mayOffer = useRef(false);
   useLayoutEffect(() => {
@@ -103,7 +106,7 @@ export function useSharePrompt(number: number, { shareable, share, mine }: Share
   };
 
   return {
-    prompt: mine ? null : prompt,
+    prompt,
     onFavorite: (on, restored) => {
       if (!on) {
         setPrompt((shown) => (shown === "fav" ? null : shown));

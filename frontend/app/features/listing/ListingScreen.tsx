@@ -213,7 +213,7 @@ function ListingBody({ number, item, details }: { number: number; item: ListingP
   // The user's own listing (WP-82, BR-APP-103): its owner panel and footer when the card names the owner listing.
   const mine = details?.owner?.mine === true;
   const { share, shareable } = useShareListing(number, item);
-  const { prompt, ...strip } = useSharePrompt(number, { share, shareable, mine });
+  const { prompt, ...strip } = useSharePrompt(number, { share, shareable, mine: details === null ? null : mine });
   const contact = useListingContact(number, details, strip.onContacted);
   const translation = useTranslation(number);
   const videoUrl = details && details.has_video && !details.original.deleted ? details.original.url : null;

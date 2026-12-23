@@ -160,6 +160,7 @@ afterEach(() => {
   window.localStorage.removeItem("homi-share");
   clearTracked();
   clearRecentErrors();
+  vi.unstubAllEnvs();
   window.history.replaceState(null, "", "/");
   fake?.uninstall();
   fake = null;
@@ -262,6 +263,35 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
         ["share_prompt_shown", "fav"],
         ["listing_shared", "fav"],
       ]);
+    });
+
+    it("a call brings the strip, and the title row's share takes it away for 30 days (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      // The call page's host is allowed by the API's address.
+      vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.homi.loc/api/v1");
+      state.getContact.mockResolvedValue({ ok: true, data: contactOf(), meta: { source: "stub" } });
+      await mount();
+
+      fireEvent.click(document.querySelector('button[data-cta-action="call"]')!);
+      await act(async () => {});
+      expect(document.querySelector("[data-share-strip]")?.getAttribute("data-share-strip")).toBe("contact");
+
+      const before = Date.now();
+      fireEvent.click(document.querySelector('button[data-action="share"]')!);
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      const { quietUntil } = JSON.parse(window.localStorage.getItem("homi-share")!) as { quietUntil: number };
+      expect(quietUntil - before).toBeGreaterThanOrEqual(30 * 24 * 60 * 60 * 1000);
+    });
+
+    it("a heart on the preview neither shows nor counts a strip: the resolved screen would drop it (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      setPreview(100001, previewOf());
+      await mount({ initial: null });
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(recentTracked()).toEqual([]);
+      expect(window.localStorage.getItem("homi-share")).toBeNull();
     });
 
     it("no bot name, no strip", async () => {

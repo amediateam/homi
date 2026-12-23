@@ -6,9 +6,9 @@ import type { Page, Request } from "@playwright/test";
  * in cookie and header mode. It needs a build with a bot's name — without one a listing has no share link — so it runs
  * in the `@analytics` run (`frontend/playwright.config.ts`), whose PostHog host it answers with an empty body.
  *
- * The heart brings it for 6 s, above the CTA bar and under nothing; × closes it and keeps it away on the next listing;
- * a call brings it with the other hint, and its button opens Telegram's share picker; the sheet of the listing's
- * actions takes it away for good. The times and the frequency are unit tests (`tests/listing/useSharePrompt.test.tsx`).
+ * The heart brings it for 6 s, above the CTA bar; × closes it and keeps it away on the next listing;
+ * a call brings it with the other hint, and its button opens Telegram's share picker. The times, the frequency and
+ * what happens under a sheet are unit tests (`tests/listing/useSharePrompt.test.tsx`).
  */
 
 const test = base.extend<{ quiet: void }>({
@@ -86,7 +86,11 @@ for (const mode of ["cookie", "header"] as const) {
 
       // As if three days had passed.
       await page.evaluate(() => localStorage.setItem("homi-share", JSON.stringify({ shown: 0, ignored: 1, closed: 0, quietUntil: 0 })));
+      // The heart ignores a tap while its last save runs, so each one waits for its answer.
+      const saved = page.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
       await heart(page, LISTING).click();
+      await saved;
+      await expect(heart(page, LISTING)).toHaveAttribute("aria-pressed", "false");
       await heart(page, LISTING).click();
       await strip(page).getByRole("button", { name: "Закрыть" }).click();
       await expect(strip(page)).toHaveCount(0);
@@ -99,7 +103,7 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(page.locator("[data-share-strip]")).toHaveCount(0);
     });
 
-    test("a call brings it with the other hint; its button opens the share picker; the actions sheet takes it away", async ({ page }) => {
+    test("a call brings it with the other hint; its button opens the share picker", async ({ page }) => {
       const events = recordEvents(page);
       const app = await openListing(page, mode, LISTING);
 
@@ -112,14 +116,6 @@ for (const mode of ["cookie", "header"] as const) {
         .toBe(1);
       await expect.poll(() => events).toEqual(["share_prompt_shown:contact", "listing_shared:contact"]);
       expect(await stored(page)).toMatchObject({ ignored: 0, closed: 0, quietUntil: 0 });
-
-      await page.evaluate(() => localStorage.removeItem("homi-share"));
-      await heart(page, LISTING).click();
-      await expect(strip(page)).toBeVisible();
-      await layer(page, LISTING).locator('button[data-action="menu"]').click();
-      await expect(page).toHaveURL(/\/actions$/);
-      await page.evaluate(() => (window as unknown as { __homiFakeTelegram: { emit(type: string): void } }).__homiFakeTelegram.emit("backButtonClicked"));
-      await expect(page).toHaveURL(new RegExp(`/ru/listing/${LISTING}$`));
     });
   });
 }
