@@ -389,7 +389,8 @@ mode; the stub user's own listing), a legacy self-placed listing in `gate` mode 
 `owner_empty`, `owner_returning` (list, create, `GET /me`), `owner_limit`, `owner_disabled`, `owner_waitlisted`
 (`GET /me`), `owner_pending` (`GET /me` with `owner.pending: 2`, the requests of the list's listing `01JF…03`; every
 other profile has `pending: 0`, so the owner signals of WP-82 stay quiet), `demand_few`, `phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_denied`, `rejected_limit`,
-`held_check`, `publish_missing`, `listing_locked`, `request_answer_closed`. The request method answers by number
+`held_check`, `review` and `review_no_code` (the check before the first publication, WP-94: publish, the show answer
+and the list), `publish_missing`, `listing_locked`, `request_answer_closed`. The request method answers by number
 (`10000001`, `10000005` → `201 pending`; `10000002` … `10000004` → `200` with their status; `10000006` →
 `request_closed`; `10000007` → `contact_open`; `10000008` → `own_listing`; any other → `request_closed`) and knows
 `no_chat`, `request_limit_fast`, `request_limit_day`, `request_limit_week` (with `Retry-After` 600, 3 600, 86 400),

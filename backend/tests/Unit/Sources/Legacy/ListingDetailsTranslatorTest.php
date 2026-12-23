@@ -133,6 +133,12 @@ it('keeps an https contact link without a phone number in it, and drops any othe
 it('drops a label that only repeats the owner tier (BR-API-189), in each language', function (string $label, ?string $kept): void {
     expect(translatedCard(['owner' => $label])['owner_label'])->toBe($kept);
 })->with([
+    ['Опубликовано на kvadro²', null],
+    ['Хозяин подтвердил номер', null],
+    ['kvadro²da eʼlon qilingan', null],
+    ['Uy egasi raqamini tasdiqlagan', null],
+    ['Published on kvadro²', null],
+    ['Owner confirmed the number', null],
     ['Проверенный хозяин', null],
     ['Проверенный хозяин · разместил сам в kvadro²', null],
     ['Хозяин — со слов объявления', null],

@@ -42,7 +42,8 @@ use InvalidArgumentException;
  * - A channel or author name that could be a phone number (nine digits or more, `LinkGuard::safeName()`) is never
  *   shown: a `history[].channel` is `null`, a `sources[]` item with such a `handle` is left out, each noted.
  * - `history` → `price_history` (`channel` without `@`); `owner` → `owner_label`, without a label the tier already
- *   says (BR-API-189: «Проверенный хозяин…», «Хозяин — со слов объявления» and their uz and en texts); `market_code` →
+ *   says (BR-API-189: «Опубликовано на kvadro²…», «Хозяин подтвердил номер…», «Хозяин — со слов объявления»,
+ *   the older «Проверенный хозяин…» and their uz and en texts); `market_code` →
  *   `market.code`; `original_text`, `original_url`, `post_deleted` → `original`; `nearby` keeps the first `park` and the
  *   first `school` (another kind is noted).
  * - `comparison` only when `median` is truthy and `median_value` a number: the `median_*` keys without the prefix,
@@ -60,11 +61,14 @@ final class ListingDetailsTranslator
 {
     public const string PATH = '/api/listings/{n}';
 
-    /** Labels that only repeat the owner tier (BR-API-189), in the three languages legacy formats them in. */
+    /**
+     * Labels that only repeat the owner tier (BR-API-189), in the three languages legacy formats them in: those of
+     * `index-BQ21TiYL.js` first, then the ones before it, which a cached card may still hold.
+     */
     public const array TIER_LABELS = [
-        'Проверенный хозяин', 'Хозяин — со слов объявления',
-        'Tasdiqlangan uy egasi', 'Uy egasi — eʼlonga koʻra',
-        'Verified owner', 'Owner — per the listing',
+        'Опубликовано на kvadro²', 'Хозяин подтвердил номер', 'Хозяин — со слов объявления', 'Проверенный хозяин',
+        'kvadro²da eʼlon qilingan', 'Uy egasi raqamini tasdiqlagan', 'Uy egasi — eʼlonga koʻra', 'Tasdiqlangan uy egasi',
+        'Published on kvadro²', 'Owner confirmed the number', 'Owner — per the listing', 'Verified owner',
     ];
 
     private readonly ListingSummaryTranslator $summary;

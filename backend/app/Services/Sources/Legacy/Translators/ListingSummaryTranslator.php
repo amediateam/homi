@@ -32,7 +32,7 @@ use InvalidArgumentException;
  *   `lon` are numbers or `null`; `location` needs both coordinates. `district.code` through `DistrictMatcher`.
  * - `photos`: the rewritten `photos_preview` and `cover`; `count` ← `photos_count`, else the number of addresses sent,
  *   less the addresses the rewriter dropped (they can never be shown), and `0` without a media base.
- * - `has_video` = truthiness of `video`; `pets_ok` and `owner_verified` are `true` only when legacy says so;
+ * - `has_video` = truthiness of `video`; `pets_ok`, `owner_verified` and `owner_self` are `true` only when legacy says so;
  *   `is_owner` a boolean or `null`; `source_ref` from `original_url` or the first `sources[].url` that `LinkGuard`
  *   keeps (cards only).
  * - Ignored: `favorite`, `viewed` (they belong to nobody under a service key), the unread `photos_total`, `tone`,
@@ -207,6 +207,7 @@ final class ListingSummaryTranslator
             'pets_ok' => LegacyValue::flag($item, 'pets_ok', $seen),
             'is_owner' => LegacyValue::bool($item, 'is_owner', $seen),
             'owner_verified' => LegacyValue::flag($item, 'owner_verified', $seen),
+            'owner_self' => LegacyValue::flag($item, 'owner_self', $seen),
             'posted' => self::posted($item, $seen),
             'status_text' => LegacyValue::string($item, 'status_text', $seen),
             'market' => [

@@ -44,6 +44,7 @@ final readonly class ListingSummary
         public bool $petsOk,
         public ?bool $isOwner,
         public bool $ownerVerified,
+        public bool $ownerSelf,
         public string $postedLabel,
         public string $postedWhen,
         public ?string $postedAt,
@@ -98,6 +99,8 @@ final readonly class ListingSummary
             petsOk: Fields::bool($data, 'pets_ok'),
             isOwner: Fields::nullableBool($data, 'is_owner'),
             ownerVerified: Fields::bool($data, 'owner_verified'),
+            // A preview cached before WP-94 has no such key (AM-120): it reads as not self-placed until it expires.
+            ownerSelf: array_key_exists('owner_self', $data) && Fields::bool($data, 'owner_self'),
             postedLabel: Fields::string($posted, 'label'),
             postedWhen: Fields::string($posted, 'when'),
             postedAt: Fields::nullableString($posted, 'at'),
@@ -141,6 +144,7 @@ final readonly class ListingSummary
             'pets_ok' => $this->petsOk,
             'is_owner' => $this->isOwner,
             'owner_verified' => $this->ownerVerified,
+            'owner_self' => $this->ownerSelf,
             'posted' => ['label' => $this->postedLabel, 'when' => $this->postedWhen, 'at' => $this->postedAt],
             'status_text' => $this->statusText,
             'market' => ['label' => $this->marketLabel, 'median_delta' => $this->medianDelta, 'tone' => $this->marketTone],
@@ -160,12 +164,12 @@ final readonly class ListingSummary
     }
 
     /**
-     * The same preview of an author HOMI's votes mark as a realtor (the overlay of WP-42, step 4): not an owner's, and
-     * not a verified owner's either, so HOMI's mark wins over a source's «Проверенный хозяин» (the Mini App's badge reads
-     * `owner_verified` before `is_owner`).
+     * The same preview of an author HOMI's votes mark as a realtor (the overlay of WP-42, step 4): not an owner's, with
+     * neither a confirmed number nor a listing placed by its owner, so HOMI's mark wins over a source's «Хозяин
+     * подтвердил номер» and «Разместил хозяин» (the Mini App's badge reads both flags before `is_owner`).
      */
     public function asRealtors(): self
     {
-        return clone ($this, ['isOwner' => false, 'ownerVerified' => false]);
+        return clone ($this, ['isOwner' => false, 'ownerVerified' => false, 'ownerSelf' => false]);
     }
 }

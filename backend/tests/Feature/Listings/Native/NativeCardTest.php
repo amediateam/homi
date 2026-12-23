@@ -67,6 +67,7 @@ it('presents the card in each locale and currency', function (string $locale, st
         ->and($card->authorCount)->toBe(1)
         ->and($card->preview->isOwner)->toBeTrue()
         ->and($card->preview->ownerVerified)->toBeTrue()
+        ->and($card->preview->ownerSelf)->toBeTrue()
         ->and($card->owner->tier?->value)->toBe('self')
         ->and($card->geoRadiusM)->toBe(500)
         ->and($card->priceHistory)->toHaveCount(1)

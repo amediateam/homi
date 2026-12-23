@@ -171,7 +171,7 @@ it('removes the listings HOMI\'s votes mark as rented, for a system context too,
 it('flips a realtor-marked author\'s listings to not an owner\'s, and removes them under owners and no_agents only', function (string $owner, array $expected): void {
     $this->data->realtors = ['phone:realtor'];
     fileUnder('phone:realtor', [2]);
-    $verified = new ListingPage(array_map(fn (int $number): ListingSummary => summaryOf($number, ['owner_verified' => true]), [1, 2, 3]), 'next');
+    $verified = new ListingPage(array_map(fn (int $number): ListingSummary => summaryOf($number, ['owner_verified' => true, 'owner_self' => true]), [1, 2, 3]), 'next');
 
     $page = overlay()->feed($verified, overlayFilters(['owner' => $owner]), SourceContext::system());
     $map = overlay()->map(mapOf([1, 2, 3], 3, 3), overlayFilters(['owner' => $owner]), SourceContext::system());
@@ -182,7 +182,7 @@ it('flips a realtor-marked author\'s listings to not an owner\'s, and removes th
 
     foreach ($page->items as $item) {
         $json = (new ListingPreviewResource($item))->resolve();
-        expect([$json['is_owner'], $json['owner_verified']])->toBe($item->number === 2 ? [false, false] : [true, true]);
+        expect([$json['is_owner'], $json['owner_verified'], $json['owner_self']])->toBe($item->number === 2 ? [false, false, false] : [true, true, true]);
     }
 })->with([
     'any' => ['any', [1, 2, 3]],
@@ -194,18 +194,18 @@ it('marks a realtor\'s card and its preview: not an owner\'s, not verified, no t
     $user = User::factory()->create();
     $this->data->realtors = ['phone:realtor'];
     fileUnder('phone:realtor', [100012]);
-    $source = cardOf(100012, ['owner_verified' => true, 'owner' => ['tier' => 'verified', 'mine' => false, 'listing_id' => null, 'entry' => true, 'response_minutes' => null, 'description' => null]]);
+    $source = cardOf(100012, ['owner_verified' => true, 'owner_self' => true, 'owner' => ['tier' => 'verified', 'mine' => false, 'listing_id' => null, 'entry' => true, 'response_minutes' => null, 'description' => null]]);
 
     $card = overlay()->card($source, overlayContext($user));
     $json = (new ListingDetailsResource($card))->response()->getData(true)['data'];
-    $preview = (new ListingPreviewResource(overlay()->preview(summaryOf(100012, ['owner_verified' => true]), overlayContext($user))))->resolve();
+    $preview = (new ListingPreviewResource(overlay()->preview(summaryOf(100012, ['owner_verified' => true, 'owner_self' => true]), overlayContext($user))))->resolve();
 
     expect($card->preview->isOwner)->toBeFalse()
         ->and($card->preview->ownerVerified)->toBeFalse()
         ->and($card->owner->tier)->toBeNull()
         ->and($card->owner->entry)->toBeFalse()
-        ->and([$json['is_owner'], $json['owner_verified'], $json['owner']['tier']])->toBe([false, false, null])
-        ->and([$preview['is_owner'], $preview['owner_verified']])->toBe([false, false]);
+        ->and([$json['is_owner'], $json['owner_verified'], $json['owner_self'], $json['owner']['tier']])->toBe([false, false, false, null])
+        ->and([$preview['is_owner'], $preview['owner_verified'], $preview['owner_self']])->toBe([false, false, false]);
 });
 
 it('clears owner_label on a realtor\'s card, by HOMI\'s mark and not by the label\'s text (review of ec369f2, point 4)', function (?string $label): void {

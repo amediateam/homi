@@ -7536,7 +7536,12 @@
                         ]
                     },
                     "owner_verified": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "The owner confirmed the number of the listing."
+                    },
+                    "owner_self": {
+                        "type": "boolean",
+                        "description": "Placed by the owner, not taken from a channel: on HOMI (`origin: native`) or on the source it was read from."
                     },
                     "posted": {
                         "type": "object",
@@ -7925,6 +7930,7 @@
                     "pets_ok",
                     "is_owner",
                     "owner_verified",
+                    "owner_self",
                     "posted",
                     "status_text",
                     "market",
@@ -8297,7 +8303,12 @@
                         ]
                     },
                     "owner_verified": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "The owner confirmed the number of the listing."
+                    },
+                    "owner_self": {
+                        "type": "boolean",
+                        "description": "Placed by the owner, not taken from a channel: on HOMI (`origin: native`) or on the source it was read from."
                     },
                     "posted": {
                         "type": "object",
@@ -8402,6 +8413,7 @@
                     "pets_ok",
                     "is_owner",
                     "owner_verified",
+                    "owner_self",
                     "posted",
                     "status_text",
                     "market",
@@ -8944,6 +8956,17 @@
                             }
                         ]
                     },
+                    "review": {
+                        "type": "boolean",
+                        "description": "A check before the first publication; HOMI's own listings answer `false` (DEC-73)."
+                    },
+                    "review_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The code to show in the video the check asks for."
+                    },
                     "published_at": {
                         "type": [
                             "string",
@@ -9116,6 +9139,8 @@
                     "withdrawn",
                     "held",
                     "hold_reason",
+                    "review",
+                    "review_code",
                     "published_at",
                     "photos",
                     "form",
@@ -9158,6 +9183,17 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "review": {
+                        "type": "boolean",
+                        "description": "A check before the first publication; HOMI's own listings answer `false` (DEC-73)."
+                    },
+                    "review_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The code to show in the video the check asks for."
                     },
                     "published_at": {
                         "type": [
@@ -9234,6 +9270,8 @@
                     "withdrawn",
                     "held",
                     "hold_reason",
+                    "review",
+                    "review_code",
                     "published_at",
                     "photos",
                     "form",

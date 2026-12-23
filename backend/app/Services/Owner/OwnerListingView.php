@@ -39,6 +39,9 @@ final class OwnerListingView
             withdrawn: $listing->withdrawn_at !== null,
             held: self::held($listing),
             holdReason: $listing->hold_reason,
+            // No check before the first publication on HOMI (DEC-73).
+            review: false,
+            reviewCode: null,
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
             form: self::form($listing),
