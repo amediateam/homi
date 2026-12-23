@@ -233,16 +233,16 @@ All legacy line numbers are at r53.
   strip's share; the title row's share; a tap ignored by the lock changes nothing; the heart turned off hides `fav`
   and leaves `contact`; a hidden and reshown route has no strip and sent no event.
 - `useShareListing.test.tsx`: `src` in the event, one lock for two sources, the answer of an ignored tap.
-- `useListingContact.test.tsx`: the contact is reported from the CTA, the author row and the original text; not when
-  nothing opened, not for «Открыть пост».
-- `FavButton.test.tsx`, `ListingTitleRow.test.tsx`: the heart's changes, a failed save and a failed removal.
+- `useListingContact.test.tsx`: the contact is reported for a call and for «Написать», after its event; not at the tap,
+  a reveal or a failure. The CTA's call is in the wiring test.
+- `FavButton.test.tsx`: the heart's changes, with a failed save told apart (`restored`).
 - `ListingScreen.wiring.test.tsx`: the heart, a call and the title row's share; no strip on the preview, on the
   fallback of a listing opened again and without a bot's name; the padding with and without the strip.
-- `toast-host.test.tsx`, `shellState.test.tsx`: `share` wins over `cta`, and `cta` is back after it.
+- `toast-host.test.tsx`: `share` wins over `cta`.
 - `useSharePrompt.test.tsx`: the strip's leave copy does not answer to `[data-share-strip]` (L8).
 - `tests/storage.test.ts`: `homi-share` is mirrored and restored. `tests/analytics/callsites.test.ts`: the names and
   their call sites.
-- `tests/deeplinks/parse.test.ts`: `l_3-bot`, `l_3-bot-`, `l_3-bot-kvadro_uz-123`, `l_3-botanik`, a post without a
+- `tests/deeplinks/parse.test.ts`: `-bot`, `-bot-`, `-bot-<channel>-<post>`, `-bots`, a post without a
   source and after `seo-` as before. `tests/deeplinks/owner.test.tsx`: the greeting for `owner_new`, `owner-new` and
   `?owner=new`; none for `o_<id>`, for a listing link and with the cabinet off; one event per launch, also after the
   city pick; `from=greeting` leaves the address and `from=radar` stays.

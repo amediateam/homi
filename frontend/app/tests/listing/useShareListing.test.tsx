@@ -226,8 +226,11 @@ describe("useShareListing (TMA-030, TMA-031)", () => {
     const { result } = hook(100008);
     expect(SHARE_LOCK_MS).toBe(1500);
 
-    act(() => void result.current.share("header"));
-    act(() => void result.current.share("header"));
+    // One lock for both buttons; the answer says whether the tap was taken (WP-93 L6, L15).
+    const taken: boolean[] = [];
+    act(() => void taken.push(result.current.share("header")));
+    act(() => void taken.push(result.current.share("fav")));
+    expect(taken).toEqual([true, false]);
     expect(state.prepareShare).toHaveBeenCalledTimes(1);
 
     prepared.resolve(PREPARED);

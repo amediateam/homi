@@ -20,6 +20,7 @@ describe("parseLaunch (TMA-010 … TMA-012)", () => {
       ["l_123-seoul_flats-45", 123, "share"],
       ["l_123-bot", 123, "share_bot"],
       ["l_123-bot-example_channel-45", 123, "share_bot"],
+      ["l_123-bot-", 123, "share_bot"],
       ["l_123-bots", 123, "share"],
       ["l_123-bots_flats-45", 123, "share"],
     ];
