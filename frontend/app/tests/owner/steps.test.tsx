@@ -226,6 +226,18 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("review");
   });
 
+  it("a review that ended while the step is open shows what the publish came to, not the review", () => {
+    const shown = (fields: Record<string, unknown>) => {
+      recordDone(ID, "review");
+      const { unmount } = render(inForm(normalizeOwnerListing(raw(fields))!, <DoneStep />));
+      const found = [document.querySelector("[data-done]")?.getAttribute("data-done"), document.querySelector('[data-action="open-bot"]')];
+      unmount();
+      return found;
+    };
+    expect(shown({ status: "active" })).toEqual(["new", null]);
+    expect(shown({ status: "paused", held: true })).toEqual(["held", null]);
+  });
+
   it("«Открыть бот» opens HOMI's bot; without the bot's name it closes the Mini App", () => {
     const opened = () => fake!.calls.filter((call) => call.member === "openTelegramLink" || call.member === "close").map((call) => [call.member, ...call.args]);
     state.bot = "homi_test_bot";

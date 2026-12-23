@@ -122,5 +122,7 @@ describe("mineRowValue (SCR-032) and firstPending", () => {
   it("finds the first listing with requests waiting", () => {
     expect(firstPending([draft, held, active])?.id).toBe("a");
     expect(firstPending([draft, held])).toBeNull();
+    // Nothing can be answered on a listing in review (WP-94).
+    expect(firstPending([listing({ status: "paused", held: true, review: true }, { pending: 2, requests: 2 })])).toBeNull();
   });
 });

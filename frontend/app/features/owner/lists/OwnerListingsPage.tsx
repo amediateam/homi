@@ -12,7 +12,7 @@ import { routes } from "@/lib/navigation/routes";
 import { tg } from "@/lib/telegram";
 
 import { normalizeOwnerListing, type OwnerListingView } from "../normalize";
-import { firstPending, isPast, splitLists } from "../status";
+import { firstPending, isPast, splitLists, waitingRequests } from "../status";
 import { useOwnerPending } from "../pending";
 import { type OwnerListingsBody, useOwnerEnabled, useOwnerListings } from "../store";
 import { OwnerListingCard } from "./OwnerListingCard";
@@ -79,7 +79,7 @@ export function OwnerListingsPage({ cardTip }: { cardTip?: (listing: OwnerListin
 
   const shown = tab === "current" ? current : past;
   const tipped = firstPending(shown);
-  const dot = (part: readonly OwnerListingView[]) => part.some((item) => (item.stats?.pending ?? 0) > 0);
+  const dot = (part: readonly OwnerListingView[]) => part.some((item) => waitingRequests(item) > 0);
 
   let content: ReactNode;
   if (!reads) {

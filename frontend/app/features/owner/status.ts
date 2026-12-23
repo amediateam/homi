@@ -51,6 +51,11 @@ export function inReview(listing: Pick<OwnerListingView, "review" | "withdrawn">
   return listing.review && !listing.withdrawn;
 }
 
+/** The requests that wait for the owner's answer; none on a listing in review, where nothing can be answered (WP-94). */
+export function waitingRequests(listing: OwnerListingView): number {
+  return inReview(listing) ? 0 : (listing.stats?.pending ?? 0);
+}
+
 /**
  * The status chip (BR-APP-094): a withdrawn listing «Снято с публикации», one in review «На проверке», a held one
  * «На проверке» whatever its `hold_reason` (default 26, WP-70 row 45: no reason is ever shown), `active` «Сдаётся · с
@@ -155,5 +160,5 @@ export function mineRowValue(items: readonly OwnerListingView[], pending: number
 
 /** The first listing of a list that has requests waiting (the tab tip's target, DEV-059; the card tip). */
 export function firstPending(items: readonly OwnerListingView[]): OwnerListingView | null {
-  return items.find((item) => (item.stats?.pending ?? 0) > 0) ?? null;
+  return items.find((item) => waitingRequests(item) > 0) ?? null;
 }

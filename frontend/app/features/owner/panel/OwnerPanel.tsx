@@ -14,7 +14,7 @@ import { tg } from "@/lib/telegram";
 import { OwnerStatusChip, ownerNote } from "../lists/parts";
 import { normalizeOwnerListing, type OwnerListingView, type OwnerStats } from "../normalize";
 import { trackAttention } from "../signals/attention";
-import { inReview, manageable } from "../status";
+import { inReview, manageable, waitingRequests } from "../status";
 import { useOwnerEnabled, useOwnerListing } from "../store";
 import { fillHints } from "./fillHints";
 import { barHeights, weekLabels } from "./weekChart";
@@ -42,7 +42,7 @@ export function OwnerPanel({ listingId, number }: { listingId: string; number: n
   const resource = useOwnerListing(listingId);
   const listing = useMemo(() => (resource.data === undefined ? null : normalizeOwnerListing(resource.data)), [resource.data]);
   const now = (useMinute(true) ?? 0) * 60_000;
-  const pending = listing?.stats?.pending ?? 0;
+  const pending = listing === null ? 0 : waitingRequests(listing);
 
   useEffect(() => {
     if (pending > 0) {

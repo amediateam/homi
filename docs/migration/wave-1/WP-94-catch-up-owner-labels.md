@@ -62,7 +62,9 @@ Owner labels:
   stays in «Кто публикует». The points `self`, `selfHomi`, `verified`, `phone`, `notAgent`, `gate` are not shown any more.
 - **L4 — The form's preview.** The preview of the owner form says `own.verified` = «Опубликовано на HOMI».
 - **L5 — Author labels.** The backend drops an author label that starts with any of the new texts, in three languages,
-  and still the old ones (a cached card may hold them): BR-API-189.
+  and still the old ones (a server that is not updated yet may send them): BR-API-189. It compares without what stands
+  before the first letter or digit («✅ Хозяин подтвердил номер»), as legacy's client does, and drops every label that
+  names the legacy brand.
 
 Deposit note:
 
@@ -104,8 +106,8 @@ News launch:
 - **L13 — Digits of one width.** Legacy r55 repaired its recovered build: the CSS minifier wrote `font` after
   `font-variant-numeric` and so reset it. HOMI's production build did the same to the rule of `html`, so `tabular-nums`
   never applied to inherited text. It moves to `body` (`frontend/packages/ui/src/styles/layout.css`), a rule without the
-  shorthand. r56 (a lost space in the market sheet) does not concern HOMI; r57 and r58 are legacy's parity tools. None of
-  r55 … r58 is a release, so the pin stays.
+  shorthand; the landing imports the same stylesheet and gets the same digits. r56 (a lost space in the market sheet)
+  does not concern HOMI; r57 and r58 are legacy's parity tools. None of r55 … r58 is a release, so the pin stays.
 
 ## Contract changes
 
@@ -271,8 +273,8 @@ All legacy line numbers are at r54.
 - `tests/listing/ownerTier.test.ts`: the chip from the preview and from the card; the paragraphs and the foot per mark,
   origin and request mode; no legacy brand.
 - `tests/listing/ListingCtaBar.test.tsx`: the note for every CTA state and deal, a request closed to this seeker, the own
-  listing, the three languages. `tests/listing/ListingScreen.wiring.test.tsx`: the four paddings.
-  `tests/listing/useSharePrompt.test.tsx`: the strip's place. `tests/ui/toast-host.test.tsx`: the five places.
+  listing, the three languages. `tests/listing/ListingScreen.wiring.test.tsx`: the four paddings and the
+  strip's place. `tests/ui/toast-host.test.tsx`: the five places.
 - `tests/owner/{normalize,status}.test.ts`: a missing, empty or wrong code; `review` before `held` and after
   `withdrawn`; no actions for every status; locked.
 - `tests/owner/steps.test.tsx`: the review with and without a code, after a publish, after an edit and loaded directly;
@@ -284,7 +286,8 @@ All legacy line numbers are at r54.
 
 - `ListingSummaryTranslatorTest`, `ListingDataTest`, `NativeCardTest`, `ListingOverlayTest`: `owner_self` from legacy,
   from an old cache, on a native listing and after the realtor mark.
-- `ListingDetailsTranslatorTest`: the new and the old labels in three languages.
+- `ListingDetailsTranslatorTest`: the new and the old labels in three languages, with an emoji before them, and the
+  legacy brand.
 - `OwnerPublishContractTest`: `review` with the code and without it; no review without the scenario, the realtor hold
   included.
 
@@ -338,6 +341,11 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
   The own listing's page leaves the bar out (`useOwnerBar`) and keeps 16 px below. The card of «Мои объявления» shows
   the panel's note too, and a card without actions has no empty row. The success haptic belongs to the publish answer, so
   a done step loaded directly has none. A listing in review is locked, so an edit reaches its done screen only by address.
+- **Review findings.** An author label with an emoji before it passed the filter of BR-API-189 and could show the legacy
+  brand: fixed in `ListingDetailsTranslator::ownerLabel()`. `waitingRequests` (`features/owner/status.ts`) counts no
+  requests on a listing in review, and a done step whose review has ended shows what the publish came to. Open, for the
+  bot's owner: `ListingCardKeyboard::agentShown` reads `owner_verified` only, so a listing read from legacy with
+  `owner_self` alone keeps the button «Это риелтор».
 - **News launch.** `Launch.owner.from` (`greeting` | `news`) replaces WP-93's boolean.
 - **Backend.** `owner_self` through `ListingSummary`, the two listing drivers and the realtor overlay; `review` and
   `review_code` on both owner answers, `false` and `null` from HOMI's own service; the scenarios `review` and

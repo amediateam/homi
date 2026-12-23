@@ -13,6 +13,7 @@ import { useReference } from "@/lib/reference/useReference";
 import { tg } from "@/lib/telegram";
 
 import type { OwnerListingView } from "../normalize";
+import { waitingRequests } from "../status";
 import { useOwnerEnabled } from "../store";
 import { placeText, priceText } from "./cardText";
 import { OwnerActions, useVisibleActions } from "./OwnerActions";
@@ -46,7 +47,7 @@ export function OwnerListingCard({
   const cabinetOn = useOwnerEnabled();
   const cover = listing.photos[0] ?? null;
   const price = priceText(listing.form, translate);
-  const pending = listing.stats?.pending ?? 0;
+  const pending = waitingRequests(listing);
   const note = ownerNote(listing, translate);
   const hasActions = useVisibleActions(listing, "card").length > 0;
   const opens = (listing.status === "draft" && cabinetOn) || (listing.status !== "draft" && listing.number !== null && !listing.withdrawn);

@@ -176,10 +176,14 @@ describe("the deposit line (WP-94, L6)", () => {
     expect(depositNoteShown("rent_long", { ...own, owner: { ...own.owner!, mine: true } })).toBe(false);
   });
 
-  it("stands over the price and the button as one line, in the language of the interface", () => {
-    bar({ details: detailsOf(), locale: "uz" });
+  it.each<[Locale, string]>([
+    ["ru", "Задаток — только после просмотра квартиры"],
+    ["uz", "Oldindan pul — faqat kvartirani koʻrgandan keyin"],
+    ["en", "Pay a deposit only after viewing the flat"],
+  ])("stands over the price and the button as one line, in %s", (locale, words) => {
+    bar({ details: detailsOf(), locale });
     const line = root().querySelector("[data-cta-deposit]")!;
-    expect(line.textContent).toBe("Oldindan pul — faqat kvartirani koʻrgandan keyin");
+    expect(line.textContent).toBe(words);
     expect(line.className.split(" ")).toContain("truncate");
     expect(line.compareDocumentPosition(root().querySelector("[data-cta-price]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     cleanup();

@@ -128,8 +128,9 @@ describe("«Мои объявления» (WP-82, SCR-057)", () => {
   });
 
   it("a listing in review stays in «Актуальные» with its note and without actions or their row (WP-94)", async () => {
-    state.list = listOf([item(4, "paused", { held: true, review: true, review_code: "4821", published_at: null })]);
+    state.list = listOf([item(4, "paused", { held: true, review: true, review_code: "4821", published_at: null }, pendingStats)]);
     await mount();
+    expect(card(4)?.querySelector("[data-owner-new-requests]")).toBeNull();
     expect(card(4)?.querySelector("[data-owner-status]")?.textContent).toBe("На проверке");
     expect(card(4)?.querySelector("[data-owner-note]")?.textContent).toContain("с кодом 4821");
     expect(card(4)?.querySelector("[data-action]")).toBeNull();

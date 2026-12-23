@@ -840,9 +840,9 @@ publication (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:941-968` at r54). The
 | 3 | SCR-007 | `owner-self-feed` | `tests/feed/{badges.test.ts,ListingCard.test.tsx}` | the shield badge «Опубликовано на HOMI», for a listing read from legacy «Разместил хозяин» |
 | 4 | SCR-013 | `owner-self-map-card` | `tests/feed/ListingCard.test.tsx`; the shield of a confirmed number in `e2e/map.spec.ts` | the shield after the price names the same mark |
 | 5 | SCR-018 | `owner-self-listing` | `e2e/listing-owner.spec.ts` | the chip of a self-placed listing |
-| 6 | SCR-018 | `owner-verified-listing` | `tests/listing/ownerTier.test.ts` | the chip «Хозяин подтвердил номер»; no author label repeats it |
+| 6 | SCR-018 | `owner-verified-listing` | `tests/listing/ownerTier.test.ts`, `ListingDetailsTranslatorTest` | the chip «Хозяин подтвердил номер»; no author label repeats it |
 | 7 | SCR-062 | `owner-verified-info` | `tests/listing/ownerTier.test.ts` | the paragraph about the Telegram channel; no points |
-| 8 | SCR-062 | `owner-listing-info-uz` | `tests/listing/ownerTier.test.ts` | the sheet in uz, without the legacy brand |
+| 8 | SCR-062 | `owner-listing-info-uz` | `@homi/i18n` `tests/catalogue.test.ts` | the sheet in uz, without the legacy brand |
 | 9 | SCR-018 | `deposit-note-preview` | `tests/listing/ListingCtaBar.test.tsx` | the note while the details load |
 | 10 | SCR-018 | `deposit-note-preview-sale` | `tests/listing/ListingCtaBar.test.tsx` | none on a sale while the details load |
 | 11 | SCR-018 | `deposit-note-sale` | `e2e/listing-contact.spec.ts` | none on a sale |

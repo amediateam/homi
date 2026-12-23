@@ -63,7 +63,7 @@ final class ListingDetailsTranslator
 
     /**
      * Labels that only repeat the owner tier (BR-API-189), in the three languages legacy formats them in: those of
-     * `index-BQ21TiYL.js` first, then the ones before it, which a cached card may still hold.
+     * `index-BQ21TiYL.js` first, then the ones before it, which a server that is not updated yet may still send.
      */
     public const array TIER_LABELS = [
         'Опубликовано на kvadro²', 'Хозяин подтвердил номер', 'Хозяин — со слов объявления', 'Проверенный хозяин',
@@ -219,13 +219,24 @@ final class ListingDetailsTranslator
         };
     }
 
-    /** @param  array<array-key, mixed>  $card  legacy's `owner` label, masked, unless the tier already says it */
+    /**
+     * Legacy's `owner` label, masked; `null` when it only repeats the tier or names the legacy brand. The tier is
+     * compared without what stands before the first letter or digit («✅ Хозяин подтвердил номер»), as legacy's client does.
+     *
+     * @param  array<array-key, mixed>  $card
+     */
     private static function ownerLabel(#[\SensitiveParameter] array $card, ?Coercions $seen): ?string
     {
         $label = LegacyValue::string($card, 'owner', $seen);
 
+        if ($label === null || mb_stripos($label, 'kvadro') !== false) {
+            return null;
+        }
+
+        $words = preg_replace('/^[^\p{L}\p{N}]+/u', '', $label) ?? $label;
+
         foreach (self::TIER_LABELS as $tier) {
-            if ($label !== null && str_starts_with(trim($label), $tier)) {
+            if (str_starts_with($words, $tier)) {
                 return null;
             }
         }
