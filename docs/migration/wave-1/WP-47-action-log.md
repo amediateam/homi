@@ -83,7 +83,10 @@ WP-11, the five of the return banner and the radar card in the feed included (`r
 `int` and `custom` as `bool`; `return_prompt_expired`, `return_prompt_closed`, `feed_radar_shown`,
 `feed_radar_closed` with `custom`; BR-API-123); WP-58 adds the bot's names with the prefix `bot_` and enum-only
 properties. WP-65 adds `narrow_step_shown` and `narrow_step_skipped`, without properties (`03` §3.3; *added
-by the intake of `index-BUU2_cHg.js`*; row 68). Rules:
+by the intake of `index-BUU2_cHg.js`*; row 68). WP-93 adds `share_prompt_shown`, `share_prompt_expired` and
+`share_prompt_closed` with `listing_id` as `int` and `src` as `enum` (`fav`, `contact`), and `src` (`header`, `fav`,
+`contact`) of `listing_shared`, which makes 26 client names (*added by the intake of `index-iUBzVnPW.js`*; row 75).
+`owner_entry` stays outside. Rules:
 
 - A name outside the catalogue stores nothing and returns `false`.
 - Only allow-listed keys are kept; a value of the wrong type or outside its enum is dropped; strings are cut to

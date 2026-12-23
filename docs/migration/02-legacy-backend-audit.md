@@ -21,9 +21,11 @@ contract is in `08-api-inventory.md` (`API-NNN`, `RES-NNN`).
   `$KVADRO_ROOT/docs/api.md` at r47 (its last change), the pinned release's own state, and the client files in text of
   the intake of 2026-12-03 are cited at r47. The intake of 2026-12-10 brought the audit to
   `index-BUU2_cHg.js` (source at SVN r50); "Doc r50:" cites `$KVADRO_ROOT/docs/api.md` at r50, and the client files in
-  its text are cited at r50. The intake of 2026-12-16 pins `index-Bu4n8zm5.js` (SVN r52). Its API notes
+  its text are cited at r50. The intake of 2026-12-16 brought it to `index-Bu4n8zm5.js` (SVN r52). Its API notes
   cover GL recovery, the Android callback stub and static CSP, with the same 56 method/path pairs.
-  `$KVADRO_ROOT/docs/api.md:17`. Nothing was run (`RUNTIME_VERIFIED` is not used).
+  `$KVADRO_ROOT/docs/api.md:17`. The intake of 2026-12-24 pins `index-iUBzVnPW.js` (SVN r53): three journal events,
+  `src` on `listing_shared` and the launch source `share_bot`, with the same 56 pairs. "Doc r53:" cites
+  `$KVADRO_ROOT/docs/api.md` at r53. Nothing was run (`RUNTIME_VERIFIED` is not used).
 - **Labels:** `CONFIRMED` — visible in client code or in a contract the code agrees with (for a server rule this means
   the client depends on it or produces it); `DOCUMENTED_ONLY` — stated as fact (✅) in legacy docs, no implementation
   visible; `UNVERIFIED` — 🔶 in legacy docs or our inference, always with a `Q-API` item.
@@ -148,7 +150,8 @@ The mode and owner list are server configuration (About:453). UI texts: «При
   `start=s_<source>--l<id>` (not for `blocked`, and since release `index-CIa0Ldj2.js` not for `paused`), and the bot
   answers with the listing («Квартира, по которой вы пришли: …»). Since that release the source `seo` carries the
   interface language: `s_seo_en`, `s_seo_uz`. *Evidence:* `NoAccessScreen.jsx:26`, `:66`; Bot:1007-1017;
-  `NoAccessScreen.jsx:26`, `:40-47`, `:72-81` at r33.
+  `NoAccessScreen.jsx:26`, `:40-47`, `:72-81` at r33. Since release `index-iUBzVnPW.js` a link `l_<id>-bot…` carries the
+  source `share_bot`: `s_share_bot--l<id>` (`src/lib/telegram/startParam.js:71-84` at r53; Doc r53:1422-1425).
 - **BR-API-016** · `DOCUMENTED_ONLY` — The beta mode (`private`/`invite`/`full`) and the owner list are deployment
   configuration. *Evidence:* About:453.
 - **BR-API-194** · `DOCUMENTED_ONLY` — Since release `index-CIa0Ldj2.js` `GET /api/meta` may answer
@@ -167,7 +170,8 @@ The mode and owner list are server configuration (About:453). UI texts: «При
   every error, and the contract recommends `204`. The buttons come in a new order, bot, post, support (`03` SCR-003,
   BR-APP-122). What the server stores or does with it is not documented. *Evidence:* Doc r47:194, :1346-1370,
   :1485-1486; `src/lib/api/noaccess.js:11-21`, `src/features/onboarding/NoAccessScreen.jsx:14`, `:23`, `:32-35`, `:67`,
-  `:84`, `:96` (at r47). (Q-API-091; `08` API-056)
+  `:84`, `:96` (at r47). Since release `index-iUBzVnPW.js` `source` may also be `share_bot` (Doc r53:1422-1425, :1555).
+  (Q-API-091, Q-API-094; `08` API-056)
 - **Q-API-005** — Which endpoints besides `/api/meta`, `/feed`, `/favorites`, `/history` enforce the gate (e.g. can a
   gated user still `POST /api/subscriptions`)? Is `paused` enforced on the other routes too (Q-API-081)? *Check:* with
   a test account in a gated state call every endpoint of the registry and record statuses.
@@ -1049,21 +1053,34 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
 - **BR-API-117** · `CONFIRMED` — Sharing prepares a Telegram message server-side and returns its id for
   `WebApp.shareMessage`; on any failure the client shares `https://t.me/<bot>?startapp=l_<id>` with a text built from
   title, price, kind and district. *Evidence:* Doc:707-717; `src/features/listing/ListingTitleRow.jsx:28-49`.
+  Since release `index-iUBzVnPW.js` the share strip of the listing screen is a second button of the same action
+  (`src/features/listing/ListingScreen.jsx:238-276`, `:435-453` at r53; `03` BR-APP-134).
 - **BR-API-118** · `UNVERIFIED` — The prepared message is created with Bot API `savePreparedInlineMessage` for the
   requesting user. *Evidence:* About:245-246 (🔶). (Q-API-044)
 - **BR-API-119** · `CONFIRMED` — Mini App deep links: `startapp=l_<id>[-<source>]` with source `web`, a campaign
   `fb|tg|ig` + 1–4 digits, `seo[-<channel>-<post>]`, anything else = `share`; page params `?listing=<id>` and
-  `?news=<code>` (`[a-z_]`, ≤ 32 chars). *Evidence:* `src/lib/telegram/startParam.js:2`, :17-53; Doc:1033-1035.
+  `?news=<code>` (`[a-z_]`, ≤ 32 chars). *Evidence:* `src/lib/telegram/startParam.js:2`, :17-53; Doc:1033-1035. Since
+  release `index-iUBzVnPW.js` also `bot[-<channel>-<post>]` = `share_bot` (`startParam.js:67-94` at r53;
+  Doc r53:1453-1457), and `?from=greeting` marks an owner launch from the bot's greeting (`03` BR-APP-136;
+  Doc r53:1457-1458).
 - **BR-API-120** · `CONFIRMED` — Bot deep links produced by the legacy clients: `s_web[_<tag>][--v<visit>]` (landing;
   tag `[a-z0-9_-]{1,40}` from `?s=`/`?utm_source=`, visit `[a-z0-9]{10}`), `s_<source>--l<id>` (no-access screen),
   `s_friend` (survey «Рассказать друзьям»), `s_seo[_<lang>][_<slice>]` (SEO pages). *Evidence:*
   `$KVADRO_ROOT/demo/landing/site/landing.js:26-46`; `NoAccessScreen.jsx:66`;
-  `src/features/radar/FoundSheet.jsx:119`; SEO:356-369.
+  `src/features/radar/FoundSheet.jsx:119`; SEO:356-369. Since release `index-iUBzVnPW.js` the no-access screen also
+  produces `s_share_bot[--l<id>]` (Doc r53:1424).
 - **BR-API-121** · `DOCUMENTED_ONLY` — The bot stores the acquisition source from `/start` and joins the website visit
   number with the bot user in PostHog. *Evidence:* About:258; Bot:1004-1006.
 - **Q-API-044** — How `POST /api/listings/:id/share` builds the prepared message (Bot API method, content, buttons,
   expiry, per-user scope)? *Check:* share from a test account and inspect the delivered message and its button;
   owner interview.
+- **Q-API-094** — Release `index-iUBzVnPW.js` reads links `startapp=l_<id>-bot-<channel>-<post>` with the source
+  `share_bot` (`03` BR-APP-135): who issues them (the bot's messages, or the message prepared by
+  `POST /api/listings/:id/share`), what does the backend do with `share_bot` and `/start s_share_bot`, and does the
+  button «Сдать квартиру» of the bot's greeting open `?owner=new&from=greeting`? Legacy asks all of it itself
+  (Doc r53:1609-1612, open question 23). HOMI reads both forms and marks its own greeting button, but nothing in HOMI
+  issues `l_<n>-bot-…` links: `ShareService` sends `l_<n>` (WP-93, L10, L11, L13). *Check:* the operator's answer; the
+  address of the buttons under a card the legacy bot sent, with a test account and the product owner's approval.
 
 ## 15. Analytics and action log
 
@@ -1080,9 +1097,11 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `feed_radar_shown|closed`, each with `custom` and `return_prompt_shown` with `n` (properties in `08` API-034).
   Since release `index-CIa0Ldj2.js` also six events of the owner cabinet (`owner_attention`, `owner_mascot_tap`,
   `owner_limit_sheet`, `owner_place_set`, `owner_place_autofill`, `owner_hint_opened`) and a form of `app_error` with
-  `source: "i18n"` for a missing dictionary key.
+  `source: "i18n"` for a missing dictionary key. Since release `index-iUBzVnPW.js` also
+  `share_prompt_shown|expired|closed` with `listing_id` and `src` (`fav`, `contact`), `src` on `listing_shared`
+  (`header`, `fav`, `contact`) and `greeting` as a `src` of `owner_entry`.
   *Evidence:* Doc:1015-1042; 15 `trackEvent` call sites; at the pin current Doc:1076-1107 and 20 call sites; Doc
-  r35:1256-1261, :1278-1289.
+  r35:1256-1261, :1278-1289; Doc r53:1332-1334, :1346, :1381-1393.
 - **BR-API-124** · `CONFIRMED` — `app_error` volume is bounded client-side: ≤ 5 distinct errors per session, each
   `kind|name|message` once; `message` ≤ 300, `source` ≤ 300 without query/hash, `name`/`screen`/`v` ≤ 40, `tg` ≤ 10,
   `platform` ≤ 20. *Evidence:* `src/lib/errors.js:10`, :41-94; `index.html:60-88`.
@@ -1568,7 +1587,8 @@ the transition (About:437-440).
 ## 25. Summary
 
 The r52 intake adds client error-handling evidence to BR-API-122. The API still has 56 method/path pairs.
-`$KVADRO_ROOT/docs/api.md:17`
+`$KVADRO_ROOT/docs/api.md:17`. The r53 intake adds three journal events and the launch source `share_bot` to
+BR-API-015, BR-API-117, BR-API-119, BR-API-120, BR-API-123 and BR-API-198, and Q-API-094; the 56 pairs stay.
 
 ### Findings that matter most for the migration
 
@@ -1599,7 +1619,7 @@ The r52 intake adds client error-handling evidence to BR-API-122. The API still 
 | `RES-` | 22 | `08-api-inventory.md` §3 |
 | `BR-API-` | 200 | this document |
 | `LB-API-` | 57 (19 `bug`/`quirk` in §3–§21, 38 `decision` in §24) | this document |
-| `Q-API-` | 82 | this document |
+| `Q-API-` | 83 | this document |
 
 ### Status distribution
 

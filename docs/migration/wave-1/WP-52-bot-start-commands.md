@@ -219,9 +219,9 @@ integers; its first caller is WP-57). All three return `null` when the address i
 then sends its text without the `web_app` row and logs an error once per hour. Every `web_app` button of the bot is
 built through this class. `InlineKeyboard::webApp()` of WP-51 accepts only the configured address; if its check is
 an exact match, relax it here to "same scheme, host and path", so the queries of `listing()` and `radar()` pass.
-WP-88 adds `ownerNew()` (the page query `owner=new`, TMA-046) and `startApp(string $param)`, a
-`https://t.me/<bot username>?startapp=<param>` link sent as a `url` button for the start parameters `o_<id>` and
-`c_<number>` of the owner cabinet (WP-88, "Mini App addresses"; *added by the owner-cabinet plan*).
+WP-88 adds `ownerNew()` (the page query `owner=new`, TMA-046; since WP-93 with `from=greeting`) and `startApp(string
+$param)`, a `https://t.me/<bot username>?startapp=<param>` link sent as a `url` button for the start parameters `o_<id>`
+and `c_<number>` of the owner cabinet (WP-88, "Mini App addresses"; *added by the owner-cabinet plan*).
 
 ### Callback actions registered here
 
@@ -346,7 +346,9 @@ suffix; WP-61; since legacy landing release `67b3942a8340` the landing turns a t
 `utm_source=chatgpt.com` arrives as `s_web_chatgpt-com` — the grammar of row 2 is unchanged, *landing intake*), the no-access screen of the Mini App (`s_<source>--l<number>`; WP-23), the survey share (`s_friend`;
 WP-30). The no-access screen writes `s_seo_en` / `s_seo_uz` when the source is `seo` and the interface is en / uz
 (legacy since `index-CIa0Ldj2.js`; built by WP-36); row 4 of the table below reads both. The SEO pages' own
-payloads have no builder until Wave 3.
+payloads have no builder until Wave 3. Since legacy release `index-iUBzVnPW.js` the no-access screen also writes
+`s_share_bot` for a link `l_<n>-bot…`: the one source with a `_`, taken exactly, while the pattern of row 6 stays as it
+is (*added by the intake of `index-iUBzVnPW.js`*; row 76, WP-93).
 
 Parser order: (1) longer than 64 bytes or a character outside `[A-Za-z0-9_-]` → `Unknown`, not storable; (2) strip
 one trailing `--v[a-z0-9]{10}` → `visitId`; (3) strip one trailing `--l<digits>` (positive integer) →
@@ -361,7 +363,7 @@ as `clickToken`, and the row stores `go_<code>` without it (row 12) (*added by t
 | 3 | any `s_…` with `--v<visit>` (BOT-029) | as without the suffix, plus `visitId` | welcome |
 | 4 | `s_seo`, `s_seo_<uz\|en>`, `s_seo_<slice>`, `s_seo_<uz\|en>_<slice>` (BOT-030) | `Seo`, source `seo`, `seoLang` (`ru` when absent), `seoSlice` (rest or `null`) | welcome |
 | 5 | `s_friend` (BOT-032) | `Friend`, source `friend` | welcome |
-| 6 | `s_<source>` with another source, for example `s_share`, `s_fb12` | `Source`, source as given | welcome |
+| 6 | `s_<source>` with another source, for example `s_share`, `s_fb12`; also exactly `s_share_bot` (*added by the intake of `index-iUBzVnPW.js`*; WP-93) | `Source`, source as given | welcome |
 | 7 | `s_<source>--l<number>` (BOT-031) | kind by prefix, plus `listingNumber` | welcome, then section 3 |
 | 8 | `l_<number>` (BOT-033) | `AppListing`, `listingNumber` | welcome; section 3 only while `bot.dev037` is on |
 | 9 | anything else, `l_abc`, a tag with a wrong character (BOT-034) | `Unknown` | welcome |

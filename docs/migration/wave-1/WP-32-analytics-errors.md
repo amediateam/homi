@@ -295,7 +295,7 @@ Names and property names are unchanged. `listing_id` is the listing number.
 | 9 | `home_screen_added` | — | Telegram reports the shortcut was added | WP-31 |
 | 10 | `chat_access_declined` | — | the write-access request was answered "no" | WP-30 |
 | 11 | `chat_access_allowed` | — | the write-access request was answered "yes" | WP-30 |
-| 12 | `listing_shared` | `listing_id` | share tap, before trying | WP-26 |
+| 12 | `listing_shared` | `listing_id`; `src` (`header` / `fav` / `contact`) (*added by the intake of `index-iUBzVnPW.js`*; WP-93) | share tap, before trying | WP-26 |
 | 13 | `original_opened` | `listing_id`, `src` (`button` / `video` / `sources` / `price_history` / `offers`) | an external post link actually opened | WP-26 |
 | 14 | `original_copied` | `listing_id` | copy event on the original text | WP-26 |
 | 15 | `contact_call` | `listing_id`, `via` (`tel` / `browser`), `src?` (`text`; the contract also allows `author`) | a call attempt that opened something | WP-26 |
@@ -322,6 +322,11 @@ Since legacy release `index-BUU2_cHg.js` two more, without properties, come with
 «Уточним радар» shows) and `narrow_step_skipped` («Включить как есть» with the filters untouched; sent before the create as
 legacy, DEC-132). Neither is sent while radars are off (DEC-51) (`03` §3.3, BR-APP-130; *added by the
 intake of `index-BUU2_cHg.js`*; row 68, WP-65).
+
+Since `index-iUBzVnPW.js` three more, each with `listing_id` and `src` (`fav` / `contact`): `share_prompt_shown`,
+`share_prompt_expired` and `share_prompt_closed` of the share strip. `owner_entry` gets the `src` `greeting`, sent
+once for a form opened from the bot's greeting (`03` §3.3, BR-APP-133, BR-APP-134, BR-APP-136; *added by the intake of
+`index-iUBzVnPW.js`*; rows 75 and 77, WP-93).
 
 Rules: fire-and-forget; survives the app closing (`keepalive`); never read, never retried; nothing is sent
 without a session (legacy sent an empty credential that the server rejected); the UI never waits for it.

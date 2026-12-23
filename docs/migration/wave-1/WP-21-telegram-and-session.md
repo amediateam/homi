@@ -172,6 +172,7 @@ on an old segment. The first-launch choice itself is WP-23.
 | `homi-nudge` | JSON `{ asked: string[≤40], closed, quietUntil, lastShown, back, feedOff }`; since legacy release `index-DY_DH7h-.js` `back` is `{ <filters hash>: ms }` with at most 40 entries (the last return banner per filter set) and `feedOff` the end of the radar card's snooze in ms | mirrored and restored |
 | `homi-visits` | JSON `{ <filters hash>: ms }`, the last search visit per filter set, the 40 newest kept (BR-APP-070); since legacy release `index-DY_DH7h-.js` | mirrored and restored (TMA-037) |
 | `homi-home` | JSON `{ days: ['YYYY-MM-DD' ×≤10], offered }` | mirrored and restored |
+| `homi-share` | JSON `{ shown, ignored, closed, quietUntil }`, the state of the share strip, one for all listings (*added by the intake of `index-iUBzVnPW.js`*; WP-93) | mirrored and restored (TMA-037) |
 | `homi-new-<feature>` | `'1'` (only `pets` in use; legacy release `index-BnFvC-Ft.js` adds `cards`, which HOMI does not announce, DEC-57) | mirrored and restored |
 | `homi-theme` | `auto` / `light` / `dark` | local |
 | `homi-graphics` | `full` / `lite`, absent = auto | local |
@@ -288,13 +289,13 @@ listing, then nothing (root tab: BackButton hidden, Telegram shows Close).
 | Field | Rule |
 | ----- | ---- |
 | `listingNumber` | `^l_(\d+)` of `start_param`, else `?listing=`; a positive safe integer; `start_param` wins |
-| `source` | `l_<n>-web` → `web`; `l_<n>-(fb\|tg\|ig)<1–4 digits>` → that code; `l_<n>-seo…` → `seo`; any other `l_…` → `share`; else `null` (TMA-011) |
-| `postUrl` | `l_<n>-[seo-]<channel 4–32>-<post 1–12 digits>` → `https://t.me/<channel>/<post>` |
+| `source` | `l_<n>-web` → `web`; `l_<n>-(fb\|tg\|ig)<1–4 digits>` → that code; `l_<n>-seo…` → `seo`; `l_<n>-bot` and `l_<n>-bot-…` → `share_bot` (*added by the intake of `index-iUBzVnPW.js`*; WP-93); any other `l_…` → `share`; else `null` (TMA-011) |
+| `postUrl` | `l_<n>-[seo-]<channel 4–32>-<post 1–12 digits>` → `https://t.me/<channel>/<post>`; also after `bot-` (*added by the intake of `index-iUBzVnPW.js`*; WP-93) |
 | `news` | `?news=` matching `^[a-z_]{1,32}$` |
 | `mapOverride` | `?map=gl\|leaflet\|auto` (consumed by WP-27) |
 | `radar` | `?radar=<id>` of the page query, never of `start_param`: a radar id, a ULID in HOMI (legacy's are integers). A launch parameter that is built with the bot packages, reader and link together (DEC-61, WP-57; legacy: `03` BR-APP-107; *added by the intake of `index-CIa0Ldj2.js`*; a parity item of `parse.ts`, `launch.ts` and `LaunchRedirector` for a later package (`wave-1/baseline.md`, built code behind the pin, row 36)) |
 | `entry` | `link` with a listing, else `news`, else `menu` |
-| `owner`, `contact` | the owner cabinet's launches: `owner_new`, `owner-new` and `?owner=new` open the owner form on a new draft, `o_<id>` the phone step of that draft (WP-81); `c_<number>` opens the listing, then its request sheet (WP-83). Built by those packages (*added by the owner-cabinet plan*) |
+| `owner`, `contact` | the owner cabinet's launches: `owner_new`, `owner-new` and `?owner=new` open the owner form on a new draft, `o_<id>` the phone step of that draft (WP-81); `c_<number>` opens the listing, then its request sheet (WP-83). Built by those packages (*added by the owner-cabinet plan*). `?from=greeting` beside a launch of the owner form marks the bot's greeting (*added by the intake of `index-iUBzVnPW.js`*; WP-93) |
 
 `LaunchRedirector`, once per launch after the session is ready and while `launchGate()` allows it (WP-23
 registers its gate check with `setLaunchGate(fn)` and calls `releaseLaunchGate()` when it opens): a listing →
