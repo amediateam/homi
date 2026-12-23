@@ -505,7 +505,7 @@ test.describe("map (cookie mode)", { annotation: [{ type: "screen", description:
     await visible(page, `[data-marker="pin"][data-number="${VERIFIED}"]`).click();
     const listing = slot(page, 0).locator(`article[data-listing="${VERIFIED}"]`);
     await expect(listing).toBeVisible();
-    const shield = listing.getByRole("img", { name: "Проверенный хозяин" });
+    const shield = listing.getByRole("img", { name: "Хозяин подтвердил номер" });
     await expect(shield).toBeVisible();
     await expect(listing.locator("[data-price] > :last-child")).toHaveAttribute("data-verified", "");
     await expect(listing.locator("[data-badge]")).toHaveCount(0);

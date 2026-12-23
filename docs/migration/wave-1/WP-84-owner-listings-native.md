@@ -77,7 +77,7 @@ Out:
 - DEC-74, DEC-80, DEC-84: DEV-054 (one open draft), DEV-055 (the contact mode is always chosen), DEV-056 (a way
   forward after a rejection), DEV-061 (no IP lookup), DEV-062 (every save is live) and DEV-063 (a small demand is
   «несколько человек») are on without flags.
-- DEC-77: «Проверенный хозяин» on a native listing means that the owner confirmed his own number with Telegram;
+- DEC-77: «Проверенный хозяин» (since WP-94 «Опубликовано на HOMI») on a native listing means that the owner confirmed his own number with Telegram;
   HOMI runs its own realtor check at publish. It labels people, so it never decides alone (below) and the security
   review of WP-70 checks it (SEC-REQ-045).
 - DEC-78: the medians of the `comparison` block of the legacy cards HOMI reads are harvested; wherever one exists the

@@ -152,7 +152,7 @@ export const routes = {
   listingRequests: (number: number) => `/listing/${number}/requests`,
   /** The request sheet «Отклик хозяину» over a listing (WP-83, SCR-061). */
   listingContact: (number: number) => `/listing/${number}/contact`,
-  /** The info sheet «Проверенный хозяин» over a listing (WP-83, SCR-062). */
+  /** The info sheet of the owner's chip over a listing (WP-83, SCR-062). */
   listingOwner: (number: number) => `/listing/${number}/owner`,
   welcomeLanguage: () => "/welcome/language",
   welcomeCity: () => "/welcome/city",

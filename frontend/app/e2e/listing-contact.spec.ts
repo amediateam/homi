@@ -22,6 +22,8 @@ const test = base.extend<{ photos: readonly string[] }>({
 type Mode = "cookie" | "header";
 
 const LISTING = 100001;
+/** A flat for sale, with a phone as `LISTING`. */
+const SALE = 100008;
 /** The forms of the stub number `+998000000067` that must never reach the browser before a tap (D-10). */
 const DIGIT_FORMS = ["+998000000067", "000000067", "000 00 67", "000-00-67", "+998 00 000-00-67"];
 const MASKED = "+998 ** *** ** 67";
@@ -224,6 +226,24 @@ for (const mode of ["cookie", "header"] as const) {
       await expect(author(page, LISTING).locator('button[data-phone="number"]')).toHaveText(DISPLAY);
       await nothingAsked(page, isServerAction);
       expect(actions).toHaveLength(1);
+    });
+
+    test("the line on the deposit stands in the bar of a rent, which it makes 24 px taller, and not of a sale (WP-94)", async ({ page }) => {
+      /** What stands over the button inside the bar: the bar's own padding, and the line when there is one. */
+      const overButton = async (number: number) => {
+        const bar = (await layer(page, number).locator("[data-cta]").boundingBox())!;
+        const button = (await layer(page, number).locator('button[data-cta-action="call"]').boundingBox())!;
+        return button.y - bar.y;
+      };
+      await openListing(page, mode, LISTING);
+      await expect(layer(page, LISTING).locator("[data-cta] [data-cta-deposit]")).toHaveText("Задаток — только после просмотра квартиры");
+      await expect(layer(page, LISTING).locator('button[data-cta-action="call"]')).toBeVisible();
+      const rent = await overButton(LISTING);
+
+      await openListing(page, mode, SALE);
+      await expect(layer(page, SALE).locator('button[data-cta-action="call"]')).toBeVisible();
+      await expect(layer(page, SALE).locator("[data-cta-deposit]")).toHaveCount(0);
+      expect(Math.abs(rent - (await overButton(SALE)) - 24)).toBeLessThanOrEqual(1);
     });
 
     test("the withdrawn listing 100015 shows neither «Позвонить» nor «Показать номер»", async ({ page }) => {

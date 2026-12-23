@@ -146,7 +146,8 @@ it('takes a source channel only when it could not be a phone number (L1)', funct
 ]);
 
 it('reads the flags strictly and is_owner as true, false or null', function (): void {
-    expect(translatedItem(['pets_ok' => 'yes', 'owner_verified' => 1, 'is_owner' => 'yes']))->toMatchArray(['pets_ok' => false, 'owner_verified' => false, 'is_owner' => null])
+    expect(translatedItem(['pets_ok' => 'yes', 'owner_verified' => 1, 'owner_self' => 1, 'is_owner' => 'yes']))->toMatchArray(['pets_ok' => false, 'owner_verified' => false, 'owner_self' => false, 'is_owner' => null])
+        ->and(translatedItem(['owner_self' => true]))->toMatchArray(['owner_self' => true, 'owner_verified' => false])
         ->and(translatedItem(['is_owner' => false])['is_owner'])->toBeFalse();
 });
 

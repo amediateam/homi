@@ -20,7 +20,7 @@ import { closeOwnerForm, openMyListings } from "../closeOwnerForm";
 import { useOwnerForm } from "../form/context";
 import { normalizeOwnerListing } from "../normalize";
 import { invalidateOwner, type OwnerListingBody, ownerListingKey, putOwnerListing } from "../store";
-import { recordDone } from "./doneKind";
+import { publishedKind, recordDone } from "./doneKind";
 import { ListingPreview } from "./ListingPreview";
 import { StepFrame } from "./StepFrame";
 
@@ -31,8 +31,8 @@ type FooterError = { text: string; mine: boolean } | null;
  * HOMI» (`request`, «Советуем», the default of a new listing) or «Показывать номер» (`phone`), changed at once with
  * `setContactMode` and restored on an error; «Так увидят люди»; and the footer: an error note, «Мои объявления» when the
  * error offers it, «Опубликовать» for a draft or «Готово» for any other listing, as WP-39's save button. A publish is
- * one at a time and flushes first; a draft is published and the done step opens through `closeThen` (its «На
- * проверке» form when the checks held it); any other listing only saves and shows the done step's edit form.
+ * one at a time and flushes first; a draft is published and the done step opens through `closeThen` (one of its «На
+ * проверке» forms when it went to review, with the success haptic, or when the checks held it); any other listing only saves and shows the done step's edit form.
  */
 export function ModeStep() {
   const t = useTranslations();
@@ -123,7 +123,12 @@ export function ModeStep() {
     if (result.ok) {
       putOwnerListing(result.data);
       invalidateOwner();
-      recordDone(id, normalizeOwnerListing(result.data)?.held === true ? "held" : "new");
+      const kind = publishedKind(normalizeOwnerListing(result.data));
+      recordDone(id, kind);
+      if (kind === "review") {
+        // Not published yet, so no celebration, whose haptic a new listing gets.
+        tg.haptic.success();
+      }
       if (!left()) {
         void closeThen(routes.ownerDone(id));
       }

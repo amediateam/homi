@@ -176,7 +176,8 @@
       "$pageview",
       "owner_entry"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js the shield badge reads «Опубликовано на kvadro²» for owner_self and «Хозяин подтвердил номер» for owner_verified (BR-APP-026)."
   },
   {
     "id": "SCR-008",
@@ -324,7 +325,8 @@
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/map/MapSelectionCard.jsx",
       "$KVADRO_ROOT/demo/app/src/features/map/gl/useClusterMarkers.js",
-      "$KVADRO_ROOT/demo/app/src/features/map/leaflet/listingLayer.js"
+      "$KVADRO_ROOT/demo/app/src/features/map/leaflet/listingLayer.js",
+      "$KVADRO_ROOT/demo/app/src/components/ListingCard.jsx"
     ],
     "apis": [
       "GET /api/listings/:id?preview=1",
@@ -332,7 +334,8 @@
     ],
     "storage_keys": [],
     "analytics_events": [],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js the shield of the compact card also shows for owner_self (BR-APP-026)."
   },
   {
     "id": "SCR-014",
@@ -514,7 +517,7 @@
       "share_prompt_closed"
     ],
     "status": "CONFIRMED",
-    "notes": "At r52 the spot preview recovers from a watched GL error and opens on Leaflet after a GL failure elsewhere (BR-APP-132; gl-crash-then-spot). $KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:48. Since index-iUBzVnPW.js the share strip SCR-064 can show above the CTA bar, and listing_shared carries src (r53)."
+    "notes": "At r52 the spot preview recovers from a watched GL error and opens on Leaflet after a GL failure elsewhere (BR-APP-132; gl-crash-then-spot). $KVADRO_ROOT/demo/app/src/features/listing/spot/SpotMap.jsx:48. Since index-iUBzVnPW.js the share strip SCR-064 can show above the CTA bar, and listing_shared carries src (r53). Since index-BQ21TiYL.js the CTA bar of a rental has the deposit note (BR-APP-137), and the owner chip has two texts (BR-APP-100) (r54)."
   },
   {
     "id": "SCR-019",
@@ -1064,7 +1067,8 @@
     "apis": [],
     "storage_keys": [],
     "analytics_events": [],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js the toast stands at 112 px over a CTA bar with the deposit note, 180 px with the share strip (r54)."
   },
   {
     "id": "SCR-043",
@@ -1257,7 +1261,8 @@
       "Сдать квартиру row of the group «Сдаю квартиру» in settings; «Продолжить» or «Изменить» on an owner listing (since index-CBlEKxdL.js)",
       "start_param owner_new or ?owner=new (since index-CBlEKxdL.js)",
       "owner invitation at the end of the search feed, under an empty search or on a listing with owner_entry, when GET /api/owner/listings gives can_add or fails (since index-YX9bFVws.js)",
-      "the same launch with ?from=greeting, which also sends owner_entry {src: greeting} (since index-iUBzVnPW.js)"
+      "the same launch with ?from=greeting, which also sends owner_entry {src: greeting} (since index-iUBzVnPW.js)",
+      "the same launch with ?from=news, which also sends owner_entry {src: news} (since index-BQ21TiYL.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx",
@@ -1400,19 +1405,24 @@
     "name": "Owner form › Done «Готово» / «Сохранили»",
     "kind": "state",
     "entry_points": [
-      "after a successful publish in the owner form (since index-CBlEKxdL.js)"
+      "after a successful publish in the owner form (since index-CBlEKxdL.js)",
+      "after a publish or a saved edit whose answer has review: true: the state «На проверке» (since index-BQ21TiYL.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx",
       "$KVADRO_ROOT/demo/app/src/features/owner/DoneMascot.jsx",
-      "$KVADRO_ROOT/demo/app/src/features/owner/owner.css"
+      "$KVADRO_ROOT/demo/app/src/features/owner/owner.css",
+      "$KVADRO_ROOT/demo/app/src/features/owner/owner.js"
     ],
-    "apis": [],
+    "apis": [
+      "GET /api/bot"
+    ],
     "storage_keys": [],
     "analytics_events": [
       "owner_mascot_tap"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "States: new listing, edit, and since index-BQ21TiYL.js on review, with or without review_code (BR-APP-138)."
   },
   {
     "id": "SCR-057",
@@ -1443,7 +1453,8 @@
       "owner_attention",
       "owner_limit_sheet"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js the status «На проверке» of a listing in review (BR-APP-138)."
   },
   {
     "id": "SCR-058",
@@ -1500,7 +1511,8 @@
       "owner_attention",
       "owner_hint_opened"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js the state on review: the note with the code and no action bar (BR-APP-138, LB-APP-101, LB-APP-102)."
   },
   {
     "id": "SCR-060",
@@ -1577,7 +1589,8 @@
     "analytics_events": [
       "owner_info_opened"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js the title is the chip's text and one paragraph replaces the points (BR-APP-101)."
   },
   {
     "id": "SCR-063",
@@ -1632,6 +1645,7 @@
       "share_prompt_closed",
       "listing_shared"
     ],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-BQ21TiYL.js it stands at 108 px over a CTA bar with the deposit note (r54)."
   }
 ]

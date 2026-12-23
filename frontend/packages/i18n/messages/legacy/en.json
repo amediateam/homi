@@ -228,7 +228,8 @@
     "suspiciousCheap": "Suspiciously cheap",
     "checkPrice": "Check the price",
     "owner": "Owner",
-    "ownerVerified": "Verified owner",
+    "ownerSelf": "Published on kvadro²",
+    "ownerVerified": "Owner confirmed the number",
     "negotiable": "Price on request",
     "ageNow": "just now",
     "ageMin": "{n} min ago",
@@ -239,7 +240,8 @@
     "viewedTitle": "You have opened this listing"
   },
   "owner": {
-    "verified": "Verified owner",
+    "self": "Published on kvadro²",
+    "verified": "Owner confirmed the number",
     "claimed": "Owner — per the listing",
     "claimedHint": "We haven’t checked — ask about any agent fee when you call.",
     "any": "Anyone",
@@ -248,11 +250,8 @@
     "tip": "Tap to see what this means",
     "tipClose": "Close the tip",
     "info": {
-      "self": "Listed the flat on kvadro² themselves.",
-      "verified": "The owner confirmed the number from this listing on kvadro² themselves.",
-      "phone": "The number is confirmed with the Telegram button: it is their own number.",
-      "notAgent": "We checked: this number does not appear in agents' listings.",
-      "gate": "They share the number themselves, after your request. We keep agents away.",
+      "selfText": "The author posted this listing on kvadro² themselves; we didn’t take it from other sites. We don’t check the author’s documents or identity. Don’t send a prepayment until you’ve seen the apartment and the contract.",
+      "verifiedText": "This listing comes from a Telegram channel. The owner confirmed in the bot that the number in it is theirs. We don’t check documents or identity. Don’t send a prepayment until you’ve seen the apartment and the contract.",
       "footGate": "If an agent answered after all, tap «An agent answered» in the bot and we will check.",
       "foot": "Turned out to be an agent? Tap «More» → «Report» and we will check.",
       "ok": "Got it"
@@ -324,6 +323,7 @@
     "newBuilding": "New",
     "secondary": "Resale",
     "call": "Call",
+    "depositNote": "Pay a deposit only after viewing the flat",
     "write": "Message",
     "writePaid": "Paid number",
     "openPost": "Open post",
@@ -802,7 +802,7 @@
     },
     "recommended": "Recommended",
     "preview": "What people will see",
-    "verified": "Verified owner · listed it on kvadro² themselves",
+    "verified": "Published on kvadro²",
     "phoneIs": "Your number: {phone}",
     "publish": "Publish",
     "save": "Save changes",
@@ -829,7 +829,8 @@
       "rented": "Rented",
       "removed": "Removed",
       "withdrawn": "Removed after reports",
-      "rejected": "Not accepted"
+      "rejected": "Not accepted",
+      "review": "On review"
     },
     "withdrawnNote": "The listing was removed after people’s reports. If this is a mistake, write to support.",
     "tab": {
@@ -882,6 +883,11 @@
     "listedDays": "On kvadro² for {days}",
     "welcome": "Welcome back! Flats you’ve listed with us before: {n}",
     "continue": "Continue",
+    "reviewTitle": "On review",
+    "reviewText": "Before it goes live, your listing goes through a routine check.",
+    "reviewCode": "It needs a round video message from this flat with the code {code}. The bot has told you what to show — send it there.",
+    "reviewBot": "Open the bot",
+    "reviewNote": "In a routine check before it goes live. It needs a round video from the flat with the code {code} — send it to the bot.",
     "held": "Paused by support — please contact support.",
     "addAnother": "Rent out another flat",
     "confirmRented": "Mark as “Rented”? The listing leaves the feed, and people waiting for a reply will hear it’s rented.",

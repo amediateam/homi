@@ -4,6 +4,8 @@ import { Button } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
 import { useRadarsEnabled } from "@/features/radars/capability";
+import { botUrl } from "@/lib/deeplinks/build";
+import { tg } from "@/lib/telegram";
 
 import { closeOwnerForm, openMyListings } from "../closeOwnerForm";
 import { demandLine, useDemand } from "../demand/useDemand";
@@ -12,11 +14,23 @@ import { Celebration } from "./Celebration";
 import { doneKindOf } from "./doneKind";
 import { StepFrame } from "./StepFrame";
 
+/** The chat with HOMI's bot, which asked for the video; a build without the bot's name leaves the app, to the chats. */
+function openBot(): void {
+  const url = botUrl();
+  if (url === null) {
+    tg.close();
+  } else {
+    tg.openLink(url);
+  }
+}
+
 /**
  * `/owner/<id>/done` (WP-81, SCR-056, BR-APP-096): a new listing — the celebration, `own.doneText` (or
  * `own.doneTextNoRadar` with radars off), the demand line and `own.doneNext`; an edit — «Сохранили» and «Объявление
  * обновлено.», confetti only after a mascot tap; a held publish — «На проверке» and its text, no confetti, no haptics,
  * no demand line and never a reason. Footer «Мои объявления» and «Готово»; «Готово», Back and the swipe close the form.
+ * A listing in review before publication (WP-94) shows «На проверке» with the code of the video when there is one, and
+ * «Открыть бот» in place of «Готово».
  */
 export function DoneStep() {
   const t = useTranslations();
@@ -27,19 +41,36 @@ export function DoneStep() {
     return null;
   }
   const { listing } = owner;
-  const kind = doneKindOf(listing.id, listing.held);
+  const kind = doneKindOf(listing);
   const line = kind === "new" ? demandLine(demand) : null;
+  const inReview = kind === "review";
   const footer = (
     <div className="flex flex-col gap-2">
       <Button variant="secondary" data-action="mine" onClick={() => void openMyListings()}>
         {t("own.mine")}
       </Button>
-      <Button data-action="done-close" onClick={() => void closeOwnerForm()}>
-        {t("own.doneClose")}
-      </Button>
+      {inReview ? (
+        <Button data-action="open-bot" onClick={openBot}>
+          {t("own.reviewBot")}
+        </Button>
+      ) : (
+        <Button data-action="done-close" onClick={() => void closeOwnerForm()}>
+          {t("own.doneClose")}
+        </Button>
+      )}
     </div>
   );
 
+  if (inReview) {
+    return (
+      <StepFrame onClose={() => void closeOwnerForm()} step="done" title={t("own.reviewTitle")} footer={footer}>
+        <div data-done="review" className="flex flex-col gap-3 text-[15px] leading-[1.45] text-text">
+          <p>{t("own.reviewText")}</p>
+          {listing.reviewCode === null ? null : <p data-review-code="">{t("own.reviewCode", { code: listing.reviewCode })}</p>}
+        </div>
+      </StepFrame>
+    );
+  }
   if (kind === "held") {
     return (
       <StepFrame onClose={() => void closeOwnerForm()} step="done" title={t("own.review.title")} footer={footer}>

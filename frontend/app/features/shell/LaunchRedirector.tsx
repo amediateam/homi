@@ -11,6 +11,7 @@ import { radarFeedHref } from "@/features/radars/radarReturn";
 import { fetchRadarList } from "@/features/radars/useRadars";
 import { track } from "@/lib/analytics/events";
 import { consumeLaunch, launchForRedirect, launchGate, launchPending, launchTarget, trackLaunchTarget, useLaunchGate } from "@/lib/deeplinks/launch";
+import { ownerLaunchFrom } from "@/lib/deeplinks/parse";
 import { normaliseAddress } from "@/lib/navigation/history";
 import { nav } from "@/lib/navigation/nav";
 import { matchRoute, routes } from "@/lib/navigation/routes";
@@ -22,11 +23,15 @@ const LAUNCH_PARAMS = ["listing", "news", "owner", "radar", "from"];
 
 /**
  * Whether `name` is a launch parameter: `listing`, `news` and `radar` always, `owner` only as `owner=new` and `from`
- * only as `from=greeting`. The search filter `owner=owners` and a radar's feed (`from=radar`) stay in the address.
+ * only as a source of the owner launch (`ownerLaunchFrom`). The search filter `owner=owners` and a radar's feed
+ * (`from=radar`) stay in the address.
  */
 function isLaunchParam(params: Pick<URLSearchParams, "get" | "has"> | null | undefined, name: string): boolean {
-  if (name === "owner" || name === "from") {
-    return params?.get(name) === (name === "owner" ? "new" : "greeting");
+  if (name === "owner") {
+    return params?.get(name) === "new";
+  }
+  if (name === "from") {
+    return ownerLaunchFrom(params?.get(name)) !== null;
   }
   return params?.has(name) === true;
 }
@@ -50,9 +55,9 @@ function cleanedLaunchAddress(url: URL): string | null {
  * `owner_new`, `owner-new`, `?owner=new`) pushes the form like a listing, and `o_<id>` the phone step of that draft
  * after its questionnaire (LB-APP-060); while the reference data says the cabinet is off (DEC-81) the target is
  * dropped, and the launch waits for the reference data before deciding. A form opened by the bot's greeting button
- * (`?from=greeting`) reports `owner_entry` once (WP-93). With no listing, a radar launch can replace
- * the address with the matching radar's feed after the pickers. A lookup without a match falls through to the
- * owner or news target. Launch parameters leave the address by a replace.
+ * (`?from=greeting`, WP-93) or from a piece of news (`?from=news`, WP-94) reports `owner_entry` once. With
+ * no listing, a radar launch can replace the address with the matching radar's feed after the pickers. A lookup without
+ * a match falls through to the owner or news target. Launch parameters leave the address by a replace.
  * Each push waits for the preceding address to appear because two history changes in one tick collapse into one.
  */
 export function LaunchRedirector(): null {
@@ -104,8 +109,8 @@ export function LaunchRedirector(): null {
     const cleaned = cleanedLaunchAddress(url);
     const openLaunchTarget = () => {
       const found = owner && !ownerEnabled ? null : launchTarget(launch);
-      if (found !== null && launch.owner?.kind === "new" && launch.owner.greeting) {
-        track("owner_entry", { src: "greeting" });
+      if (found !== null && launch.owner?.kind === "new" && launch.owner.from !== undefined) {
+        track("owner_entry", { src: launch.owner.from });
       }
       // Open the questionnaire before its phone step, or the listing before its request sheet, so Back works.
       const route = found === null ? null : matchRoute(found);

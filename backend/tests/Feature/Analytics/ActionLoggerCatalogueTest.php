@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\Http;
 
 /*
  * WP-47: the catalogue of the action log, `config('analytics.events')` — the 21 names of WP-11 a client may send, the
- * noisy radar's `narrow_step_shown` and `narrow_step_skipped` (WP-65) and the three `share_prompt_*` (WP-93), each with
- * typed keys and caps, and the server's own `contact_disclosed` and `no_access` (WP-90).
+ * noisy radar's `narrow_step_shown` and `narrow_step_skipped` (WP-65), the three `share_prompt_*` (WP-93) and the nine of
+ * the owner cabinet (WP-94), each with typed keys and caps, and the server's own `contact_disclosed` and `no_access` (WP-90).
  */
 
-/** The legacy vocabulary of WP-11, WP-65 and WP-93 (`03` §3.3), written out here as the test's own oracle. */
+/** The legacy vocabulary of WP-11, WP-65, WP-93 and the owner cabinet (`03` §3.3), written out here as the test's own oracle. */
 const CATALOGUE_CLIENT_NAMES = [
     'app_launch', 'app_opened', 'app_error',
     'follow_prompt_shown', 'follow_prompt_expired', 'follow_prompt_closed',
@@ -22,6 +22,8 @@ const CATALOGUE_CLIENT_NAMES = [
     'home_screen_offered', 'home_screen_added', 'home_screen_closed',
     'chat_access_declined', 'chat_access_allowed',
     'listing_shared', 'share_prompt_shown', 'share_prompt_expired', 'share_prompt_closed', 'original_copied', 'contact_write', 'original_opened', 'contact_call',
+    'owner_place_set', 'owner_place_autofill', 'owner_mascot_tap', 'owner_attention', 'owner_limit_sheet',
+    'owner_hint_opened', 'owner_entry', 'landlord_share', 'owner_info_opened',
 ];
 
 beforeEach(function (): void {
@@ -32,7 +34,7 @@ it('holds every client and server-only name in the action log catalogue', functi
     $names = array_keys(config('analytics.events'));
     $client = array_values(array_diff($names, config('analytics.server_only')));
 
-    expect($client)->toHaveCount(26)
+    expect($client)->toHaveCount(35)
         ->and($client)->toEqualCanonicalizing(CATALOGUE_CLIENT_NAMES)
         ->and(config('analytics.server_only'))->toBe([
             'contact_disclosed', 'no_access',
@@ -48,6 +50,7 @@ it('holds every client and server-only name in the action log catalogue', functi
             'listing_id' => ['type' => 'int'],
             'src' => ['type' => 'enum', 'values' => ['fav', 'contact']],
         ])
+        ->and(config('analytics.events.owner_entry.src.values'))->toBe(['feed_end', 'empty', 'listing', 'greeting', 'news'])
         ->and(config('analytics.events.contact_disclosed'))->toBe(['listing_id' => ['type' => 'int']])
         ->and(config('analytics.events.no_access'))->toBe([
             'action' => ['type' => 'enum', 'values' => ['shown', 'to_bot', 'back', 'post', 'support']],

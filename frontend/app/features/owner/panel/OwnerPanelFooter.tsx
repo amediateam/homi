@@ -16,7 +16,8 @@ import { FOOTER_FRAME, MineBar, OwnerPanelFooterSkeleton } from "./MineBar";
  * panel's actions by status (`actionsOf` with `panel`: «Отклики» with the pending badge, «Изменить», «Пауза» or
  * «Вернуть», «Сдано», «Снять»…). While the owner listing loads, a skeleton of the bar's height; after it failed,
  * `MineBar`. A change confirms where it must, toasts, calls `invalidateOwner()` and re-reads the owner listing in the
- * background without clearing the screen (fix of LB-APP-059); «Изменить» opens the form over the listing (WP-81).
+ * background without clearing the screen (fix of LB-APP-059); «Изменить» opens the form over the listing (WP-81). A
+ * listing in review before publication has no bar: the screen leaves this footer out (`useOwnerBar`, WP-94).
  */
 /** A stand-in while the owner listing loads (the hook needs a listing; its actions are not drawn then). */
 const EMPTY = normalizeOwnerListing({ id: "-", status: "unknown" }) as OwnerListingView;

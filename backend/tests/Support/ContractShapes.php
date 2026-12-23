@@ -84,7 +84,7 @@ final class ContractShapes
         'metro' => ['name' => 'string', 'km' => 'float|int'], 'center_km' => 'float|int',
         'location' => ['lat' => 'float|int', 'lon' => 'float|int'],
         'photos' => ['preview' => ['*' => 'string'], 'count' => 'int', 'cover' => 'string'],
-        'has_video' => 'bool', 'pets_ok' => 'bool', 'is_owner' => 'bool', 'owner_verified' => 'bool',
+        'has_video' => 'bool', 'pets_ok' => 'bool', 'is_owner' => 'bool', 'owner_verified' => 'bool', 'owner_self' => 'bool',
         'posted' => ['label' => 'string', 'when' => 'string', 'at' => 'string'],
         'status_text' => 'string', 'market' => ['label' => 'string', 'median_delta' => 'float|int', 'tone' => 'string'],
         'favorite' => 'bool', 'viewed' => 'bool', 'source_ref' => ['channel' => 'string', 'post_id' => 'int'],
@@ -196,7 +196,7 @@ final class ContractShapes
     /** The owner listing object (WP-80): the show answer and the owner's writes. */
     public const array OWNER_LISTING = [
         'id' => 'string', 'number' => 'int', 'status' => 'string', 'withdrawn' => 'bool', 'held' => 'bool', 'hold_reason' => 'string',
-        'published_at' => 'string', 'photos' => ['*' => ['id' => 'string', 'url' => 'string']], 'form' => self::OWNER_FORM,
+        'review' => 'bool', 'review_code' => 'string', 'published_at' => 'string', 'photos' => ['*' => ['id' => 'string', 'url' => 'string']], 'form' => self::OWNER_FORM,
         'stats' => [
             'pending' => 'int', 'requests' => 'int', 'given' => 'int', 'sent' => 'int', 'opened' => 'int', 'favorites' => 'int',
             'days_listed' => 'int', 'daily' => ['*' => 'int'], 'price_delta' => 'float|int', 'price_tone' => 'string',

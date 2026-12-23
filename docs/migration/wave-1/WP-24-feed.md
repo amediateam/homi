@@ -421,6 +421,11 @@ which always carries the city (`/filters?city=tashkent` from `/ru`). They read t
   a non-null `median_delta`, not any negative delta, and «Подозрительно дёшево» and «Проверьте цену» need one too
   (legacy `format.js` `cardBadge`, BR-APP-026). The badge tone `good` is drawn as the plain frosted tag: the pinned
   release has no green tag for «Ниже рынка»; the warn tags are orange.
+- Since legacy release `index-BQ21TiYL.js` the third place says who placed the listing: `owner_self` → «Опубликовано на
+  HOMI» (`card.ownerSelf`), for a listing read from legacy «Разместил хозяин» (`card.ownerSelfSource`), else
+  `owner_verified` → «Хозяин подтвердил номер»; the shield of the compact card carries the same words. The order, the
+  kind and the shield stay (*added by the intake of `index-BQ21TiYL.js`*; row 78,
+  [WP-94](WP-94-catch-up-owner-labels.md)).
 - Badge kinds (legacy since `index-CBlEKxdL.js`; `format.js:269-301`, `ListingCard.jsx:60-61`,
   `listing-card.css:168-181` at r31): `warn` for the two price warnings; `verified` for «Проверенный хозяин», drawn
   with a green `ShieldCheck` (15 px, stroke 2.4; padding-left 8 px, gap 5 px); `quiet` for «Хозяин» (`#4b4f57`, weight

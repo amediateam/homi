@@ -65,7 +65,10 @@ class ListingPreviewResource extends JsonResource
             'has_video' => $listing->hasVideo,
             'pets_ok' => $listing->petsOk,
             'is_owner' => $listing->isOwner,
+            /** The owner confirmed the number of the listing. */
             'owner_verified' => $listing->ownerVerified,
+            /** Placed by the owner, not taken from a channel: on HOMI (`origin: native`) or on the source it was read from. */
+            'owner_self' => $listing->ownerSelf,
             'posted' => ['label' => $listing->postedLabel, 'when' => $listing->postedWhen, 'at' => $listing->postedAt],
             'status_text' => $listing->statusText,
             'market' => ['label' => $listing->marketLabel, 'median_delta' => $listing->medianDelta, 'tone' => $listing->marketTone],

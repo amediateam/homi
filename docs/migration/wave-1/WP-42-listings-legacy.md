@@ -115,7 +115,8 @@ interface of WP-10 also has `contact()` and `translation()`: here both throw `So
   with no phone → `hidden` (integrator default 3 of the owner-cabinet plan) until WP-87 switches the relay on
   (DEC-75), then `request`. `owner_mine` and `my_request` belong to
   nobody under a service key and are ignored, like `favorite`. An owner label that the tier already says («Проверенный
-  хозяин…», «Хозяин — со слов объявления», BR-API-189) is dropped from `owner_label`. A legacy id at or above the
+  хозяин…», «Хозяин — со слов объявления», BR-API-189; since
+  `index-BQ21TiYL.js` also «Опубликовано на kvadro²» and «Хозяин подтвердил номер», WP-94) is dropped from `owner_label`. A legacy id at or above the
   native floor (`ListingNumber::isNative()`, WP-80) raises `LegacyContractError`, so a collision is never served.
 - Required keys per answer (their absence is a `LegacyContractError`): feed `items` (array) and the key
   `next_cursor`; item `id`, `photos_preview`; count `count`; new-since `count` (an integer ≥ 0); flow `week`, `days`;
@@ -162,7 +163,9 @@ The owner cabinet adds two per-user parts (*added by the owner-cabinet plan*): t
 request states, and
 for a `request`-mode listing `contact.has_phone` only with a `given` request), on legacy and native items alike; the
 card cache never holds them. A realtor mark of step 4 also sets `owner.tier` to `null`, so HOMI's mark wins over a
-legacy «Проверенный хозяин» (an integrator default of that plan; reports are still not passed to legacy, DEC-48).
+legacy «Проверенный хозяин» (an integrator default of that plan; reports are still not passed to legacy, DEC-48). Since
+`index-BQ21TiYL.js` legacy says «Опубликовано на kvadro²» or «Хозяин подтвердил номер», and the mark clears `owner_self`
+too (*added by the intake of `index-BQ21TiYL.js`*; rows 78 and 79, WP-94).
 The overlay also writes `owner.entry` (DEC-94; WP-80): true while the cabinet is on, for a card with `is_owner` that
 is not `owner.mine`; legacy's own `owner_entry` of the card (`$KVADRO_ROOT/docs/api.md` §3, r38) is not read, since
 its rule is legacy's and open (`api.md` §14, question 19) (*added by the intake of `index-YX9bFVws.js`*).

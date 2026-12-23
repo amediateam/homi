@@ -182,6 +182,8 @@ describe("ToastHost (SCR-042)", () => {
     ["a sub-page over the toggle", ["toggle", "subpage"], /bottom-\[calc\(var\(--bottom-inset\)\+16px\)\]/, "subpage"],
     ["the CTA bar over the toggle", ["toggle", "cta"], /bottom-\[calc\(var\(--bottom-inset\)\+88px\)\]/, "cta"],
     ["the share strip on the CTA bar", ["cta", "share"], /bottom-\[calc\(var\(--bottom-inset\)\+156px\)\]/, "share"],
+    ["the CTA bar with the deposit line (WP-94)", ["cta", "deposit"], /bottom-\[calc\(var\(--bottom-inset\)\+112px\)\]/, "cta-deposit"],
+    ["the share strip on the bar with the deposit line", ["cta", "deposit", "share"], /bottom-\[calc\(var\(--bottom-inset\)\+180px\)\]/, "share-deposit"],
     ["the CTA bar over a sub-page", ["subpage", "cta"], /bottom-\[calc\(var\(--bottom-inset\)\+88px\)\]/, "cta"],
   ])("the app's toast sits by what is below it: %s", (_, marks, bottom, placement) => {
     render(

@@ -85,8 +85,8 @@ WP-11, the five of the return banner and the radar card in the feed included (`r
 properties. WP-65 adds `narrow_step_shown` and `narrow_step_skipped`, without properties (`03` §3.3; *added
 by the intake of `index-BUU2_cHg.js`*; row 68). WP-93 adds `share_prompt_shown`, `share_prompt_expired` and
 `share_prompt_closed` with `listing_id` as `int` and `src` as `enum` (`fav`, `contact`), and `src` (`header`, `fav`,
-`contact`) of `listing_shared`, which makes 26 client names (*added by the intake of `index-iUBzVnPW.js`*; row 75).
-`owner_entry` stays outside. Rules:
+`contact`) of `listing_shared`, which made 26 client names (*added by the intake of `index-iUBzVnPW.js`*; row 75).
+WP-94 adds the nine events of the owner cabinet, `owner_entry` among them (its L12): 35 client names. Rules:
 
 - A name outside the catalogue stores nothing and returns `false`.
 - Only allow-listed keys are kept; a value of the wrong type or outside its enum is dropped; strings are cut to

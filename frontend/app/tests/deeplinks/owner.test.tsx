@@ -55,6 +55,10 @@ describe("owner launch links (WP-81, TMA-046, LB-APP-060)", () => {
     const data = (startParam?: string) => syntheticInitData({}, { startParam });
     expect(parseLaunch(data("owner_new"), "").owner).toEqual({ kind: "new" });
     expect(parseLaunch(data("owner-new"), "").owner).toEqual({ kind: "new" });
+    expect(parseLaunch(data("owner_new"), "?from=news").owner).toEqual({ kind: "new", from: "news" });
+    // `?news=` is a launch of its own and no mark of the form.
+    expect(parseLaunch(data(), "?owner=new&news=pets")).toMatchObject({ owner: { kind: "new" }, news: "pets" });
+    expect(parseLaunch(data(), "?owner=new&news=pets").owner).not.toHaveProperty("from");
     expect(parseLaunch(data(), "?owner=new").owner).toEqual({ kind: "new" });
     expect(parseLaunch(data(`o_${ID}`), "")).toMatchObject({ owner: { kind: "phone", id: ID }, entry: "menu" });
     expect(parseLaunch(data("l_42"), "?owner=new").owner).toBeNull();
@@ -96,25 +100,31 @@ describe("owner launch links (WP-81, TMA-046, LB-APP-060)", () => {
     expect(state.push).not.toHaveBeenCalled();
   });
 
-  it("the bot's greeting button (?owner=new&from=greeting) opens the form and reports owner_entry once (WP-93)", async () => {
-    const { rerender } = await mount("/ru?owner=new&from=greeting&deal=rent_long", undefined, { owner_enabled: true });
+  it.each([
+    ["the bot's greeting button (WP-93)", "greeting"],
+    ["a piece of news (WP-94)", "news"],
+  ])("%s opens the form (?owner=new&from=…) and reports owner_entry once; the mark leaves the address", async (_, src) => {
+    const { rerender } = await mount(`/ru?owner=new&from=${src}&deal=rent_long`, undefined, { owner_enabled: true });
     const { recentTracked } = await import("@/lib/analytics/events");
     rerender();
     rerender();
 
     expect(state.replace.mock.calls).toEqual([["/?deal=rent_long"]]);
     expect(state.push.mock.calls).toEqual([["/owner/new"]]);
-    expect(recentTracked()).toEqual([{ name: "owner_entry", props: { src: "greeting" } }]);
+    expect(recentTracked()).toEqual([{ name: "owner_entry", props: { src } }]);
   });
 
   it.each([
     ["the cabinet is off", "/ru?owner=new&from=greeting", false],
     ["another mark", "/ru?owner=new&from=menu", true],
+    ["a mark in another case", "/ru?owner=new&from=News", true],
+    ["news without the form", "/ru?from=news", true],
+    ["a listing link wins over the form from news", "/ru?owner=new&from=news", true, "l_123"],
     ["no mark", "/ru?owner=new", true],
     ["the mark without the form", "/ru?from=greeting", true],
     ["a listing link wins over the form", "/ru?owner=new&from=greeting", true, "l_123"],
     ["the user's own object", "/ru?from=greeting", true, `o_${ID}`],
-  ])("no greeting event: %s", async (_, address, enabled, startParam?: string) => {
+  ])("no owner_entry: %s", async (_, address, enabled, startParam?: string) => {
     const { rerender } = await mount(address, startParam, { owner_enabled: enabled });
     const { recentTracked } = await import("@/lib/analytics/events");
     rerender();

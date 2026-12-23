@@ -28,7 +28,8 @@ use Illuminate\Validation\ValidationException;
  * The owner cabinet on stubs (WP-80, "Owner fixtures"; real from WP-84 and WP-85). It reads `owner/*.json` and stores
  * nothing: the show answers the entry of `owner/list.json` with that id (`404` for any other), writes answer that entry
  * with the change applied. The complete draft without a phone (`…04`) stands in for the scenarios of the phone and of
- * publish (`phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_*`, `held_check`).
+ * publish (`phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_*`, `held_check`, `review`, `review_no_code`);
+ * the review also shows on that draft inside the list.
  */
 final class StubOwner
 {
@@ -41,6 +42,9 @@ final class StubOwner
     /** The number a first publish gives on stubs. */
     public const int NEXT_NUMBER = 10000013;
 
+    /** The code of the video the scenario `review` asks for (WP-94). */
+    public const string REVIEW_CODE = '4821';
+
     public function __construct(private readonly FixtureStore $fixtures) {}
 
     public function listings(SourceContext $context): OwnerListings
@@ -48,7 +52,7 @@ final class StubOwner
         $data = $this->fixtures->pick($context, 'owner/list', ['owner_empty' => 'owner/list.empty', 'owner_returning' => 'owner/list.returning']);
 
         return new OwnerListings(
-            items: array_map(fn (array $item): OwnerListing => OwnerListing::fromArray($this->tokens($item)), Fields::objects($data, 'items')),
+            items: array_map(fn (array $item): OwnerListing => OwnerListing::fromArray($this->listed($this->tokens($item), $context)), Fields::objects($data, 'items')),
             max: Fields::int($data, 'max'),
             canAdd: Fields::bool($data, 'can_add'),
             past: Fields::count($data, 'past'),
@@ -190,7 +194,7 @@ final class StubOwner
         // The listing as it is before publish: the phone scenarios apply, while a hold or a refusal is what publish
         // answers, not the state it starts from.
         // (`rejected_*` and `owner_limit` are answered by the controller's scenario errors before this point.)
-        $outcome = $context->scenario === 'held_check';
+        $outcome = in_array($context->scenario, ['held_check', 'review', 'review_no_code'], true);
         $entry = $outcome ? $this->entry($id) : $this->entry($id, $context);
 
         if ($context->scenario === 'listing_locked' || OwnerListing::fromArray($entry)->locked()) {
@@ -224,7 +228,7 @@ final class StubOwner
             throw ValidationException::withMessages($missing);
         }
 
-        if (! $listing->phoneSet && $context->scenario !== 'held_check') {
+        if (! $listing->phoneSet && ! $outcome) {
             throw new OwnerPhoneRequired;
         }
 
@@ -234,8 +238,8 @@ final class StubOwner
 
         $entry['number'] ??= self::NEXT_NUMBER;
 
-        if ($context->scenario === 'held_check') {
-            return OwnerListing::fromArray(array_merge($entry, ['status' => 'paused', 'held' => true, 'hold_reason' => 'check_agent', 'published_at' => null]));
+        if ($outcome) {
+            return OwnerListing::fromArray(array_merge($entry, $this->waiting($context)));
         }
 
         $entry['status'] = 'active';
@@ -387,6 +391,17 @@ final class StubOwner
     }
 
     /**
+     * An item of the list: only the review of WP-94 reaches it, the other scenarios stay those of the show answer.
+     *
+     * @param  array<array-key, mixed>  $entry
+     * @return array<array-key, mixed>
+     */
+    private function listed(array $entry, SourceContext $context): array
+    {
+        return in_array($context->scenario, ['review', 'review_no_code'], true) ? $this->scenario($entry, $context) : $entry;
+    }
+
+    /**
      * The show scenarios of the complete draft (WP-80, "Scenarios").
      *
      * @param  array<array-key, mixed>  $entry
@@ -404,9 +419,24 @@ final class StubOwner
             'phone_not_own' => array_merge($entry, ['phone_error' => 'not_own']),
             'rejected_denied' => array_merge($entry, ['status' => 'rejected', 'reject_reason' => 'denied']),
             'rejected_limit' => array_merge($entry, ['status' => 'rejected', 'reject_reason' => 'limit']),
-            'held_check' => array_merge($entry, ['number' => self::NEXT_NUMBER, 'status' => 'paused', 'held' => true, 'hold_reason' => 'check_agent', 'published_at' => null]),
+            'held_check', 'review', 'review_no_code' => array_merge($entry, ['number' => self::NEXT_NUMBER], $this->waiting($context)),
             default => $entry,
         };
+    }
+
+    /**
+     * What a publish that does not reach the feed at once leaves: held by the realtor check (`held_check`), or in the
+     * review before the first publication (`review`, `review_no_code`; WP-94).
+     *
+     * @return array<string, mixed>
+     */
+    private function waiting(SourceContext $context): array
+    {
+        $state = ['status' => 'paused', 'held' => true, 'published_at' => null];
+
+        return $context->scenario === 'held_check'
+            ? [...$state, 'hold_reason' => 'check_agent']
+            : [...$state, 'review' => true, 'review_code' => $context->scenario === 'review' ? self::REVIEW_CODE : null];
     }
 
     /**

@@ -38,3 +38,23 @@ it('publish refusals and the realtor hold by scenario', function (): void {
         ->assertJsonPath('data.published_at', null)->assertJsonPath('data.number', 10000013);
     $this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE, ['X-Stub-Scenario' => 'rejected_denied'])->assertJsonPath('data.status', 'rejected')->assertJsonPath('data.reject_reason', 'denied');
 });
+
+it('a publish that goes to the review before the first publication, with and without a code (WP-94)', function (string $scenario, ?string $code): void {
+    $headers = ['X-Stub-Scenario' => $scenario];
+    $state = ['status' => 'paused', 'held' => true, 'hold_reason' => null, 'review' => true, 'review_code' => $code, 'published_at' => null, 'number' => 10000013];
+
+    $published = $this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], $headers)->assertOk()->json('data');
+    $shown = $this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE, $headers)->assertOk()->json('data');
+    $listed = collect($this->getJson('/api/v1/owner/listings', $headers)->assertOk()->json('data.items'))->keyBy('id');
+
+    expect($published)->toMatchArray($state)
+        ->and($shown)->toMatchArray($state)
+        ->and($listed[OWNER_COMPLETE])->toMatchArray($state)
+        ->and($listed->where('review', true)->keys()->all())->toBe([OWNER_COMPLETE]);
+    $this->patchJson('/api/v1/owner/listings/'.OWNER_COMPLETE, ['rooms' => 2], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+})->with(['with a code' => ['review', '4821'], 'without a code' => ['review_no_code', null]]);
+
+it('answers no review without the scenario, the realtor hold included', function (): void {
+    expect($this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE)->json('data'))->toMatchArray(['review' => false, 'review_code' => null])
+        ->and($this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], ['X-Stub-Scenario' => 'held_check'])->json('data'))->toMatchArray(['held' => true, 'review' => false, 'review_code' => null]);
+});

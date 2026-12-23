@@ -76,7 +76,7 @@ export const PAGES: readonly AppPage[] = [
   { path: `/listing/${LISTING}/market`, screens: ["SCR-022"], shows: inside("listing/market", '[data-market-paragraph="sample"]'), parent: `/listing/${LISTING}`, kind: "sheet" },
   { path: `/listing/${LISTING}/actions`, screens: ["SCR-023"], shows: `${route("listing/actions")}[data-step="menu"] [data-action-row]`, parent: `/listing/${LISTING}`, kind: "sheet" },
   { path: `/listing/${OWNER_LISTING}/contact`, screens: ["SCR-061"], shows: inside("listing/contact", "[data-who]"), parent: `/listing/${OWNER_LISTING}`, kind: "sheet" },
-  { path: `/listing/${OWNER_LISTING}/owner`, screens: ["SCR-062"], shows: inside("listing/owner", "[data-owner-point]"), parent: `/listing/${OWNER_LISTING}`, kind: "sheet" },
+  { path: `/listing/${OWNER_LISTING}/owner`, screens: ["SCR-062"], shows: inside("listing/owner", "[data-owner-text]"), parent: `/listing/${OWNER_LISTING}`, kind: "sheet" },
   // The panel read (`data-owner-panel=""`), not its `loading` or `error` variant.
   { path: `/listing/${OWN_LISTING}`, screens: ["SCR-059"], shows: inside("listing", '[data-listing-state="loaded"] [data-owner-panel=""]'), parent: "/", kind: "overlay" },
   { path: `/listing/${OWN_LISTING}/requests`, screens: ["SCR-058"], shows: inside("owner/requests", "[data-request]"), parent: `/listing/${OWN_LISTING}`, kind: "sheet" },

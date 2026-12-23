@@ -130,9 +130,15 @@ it('keeps an https contact link without a phone number in it, and drops any othe
     'null' => [null, null],
 ]);
 
-it('drops a label that only repeats the owner tier (BR-API-189), in each language', function (string $label, ?string $kept): void {
+it('drops a label that only repeats the owner tier or names the legacy brand (BR-API-189), in each language', function (string $label, ?string $kept): void {
     expect(translatedCard(['owner' => $label])['owner_label'])->toBe($kept);
 })->with([
+    ['Опубликовано на kvadro²', null],
+    ['Хозяин подтвердил номер', null],
+    ['kvadro²da eʼlon qilingan', null],
+    ['Uy egasi raqamini tasdiqlagan', null],
+    ['Published on kvadro²', null],
+    ['Owner confirmed the number', null],
     ['Проверенный хозяин', null],
     ['Проверенный хозяин · разместил сам в kvadro²', null],
     ['Хозяин — со слов объявления', null],
@@ -140,6 +146,13 @@ it('drops a label that only repeats the owner tier (BR-API-189), in each languag
     ['Uy egasi — eʼlonga koʻra', null],
     ['Verified owner · listed it on kvadro² themselves', null],
     ['Owner — per the listing', null],
+    ['✅ Хозяин подтвердил номер', null],
+    ['✅ Опубликовано на kvadro²', null],
+    ['🏠  Uy egasi raqamini tasdiqlagan', null],
+    ['Хозяин · kvadro²', null],
+    ["kvadro²da e'lon qilingan", null],
+    ['KVADRO', null],
+    ['✅ Хозяин', '✅ Хозяин'],
     ['Хозяин', 'Хозяин'],
     ['Риелтор', 'Риелтор'],
 ]);

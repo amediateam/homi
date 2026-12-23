@@ -29,6 +29,10 @@ class OwnerListingResource extends JsonResource
             'withdrawn' => $listing->withdrawn,
             'held' => $listing->held,
             'hold_reason' => $listing->holdReason,
+            /** A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
+            'review' => $listing->review,
+            /** The code to show in the video the check asks for. */
+            'review_code' => $listing->reviewCode,
             'published_at' => $listing->publishedAt,
             'photos' => OwnerPhotoResource::collection($listing->photos),
             'form' => new OwnerListingFormResource($listing->form),

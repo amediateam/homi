@@ -37,16 +37,17 @@
     "path": "/api/bot",
     "auth": "none (no Authorization header)",
     "access": "public, works outside Telegram and for gated users",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md:106, :38-39, :489-505",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md:106, :38-39, :489-505; r54 (release index-BQ21TiYL.js) :612-614",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/meta.js:15-23",
       "$KVADRO_ROOT/demo/app/index.html:94-102",
       "$KVADRO_ROOT/demo/app/src/features/onboarding/NoAccessScreen.jsx:31",
       "$KVADRO_ROOT/demo/app/src/features/settings/SettingsScreen.jsx:65",
-      "$KVADRO_ROOT/demo/app/src/features/listing/ListingActionsSheet.jsx:46"
+      "$KVADRO_ROOT/demo/app/src/features/listing/ListingActionsSheet.jsx:46",
+      "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:1026 (r54)"
     ],
     "status": "CONFIRMED",
-    "notes": "{username, support}; non-2xx -> client fallback {username:null}. server logic DOCUMENTED_ONLY. Q-API-056. Since index-CBlEKxdL.js support is also read by the owner panel and by «Мои объявления», for the «Поддержка» button of a held or withdrawn owner listing. Since index-D95lzbQ1.js the first button of the no-access screen (the bot link) comes before the post and support buttons (r47)."
+    "notes": "{username, support}; non-2xx -> client fallback {username:null}. server logic DOCUMENTED_ONLY. Q-API-056. Since index-CBlEKxdL.js support is also read by the owner panel and by «Мои объявления», for the «Поддержка» button of a held or withdrawn owner listing. Since index-D95lzbQ1.js the first button of the no-access screen (the bot link) comes before the post and support buttons (r47). Since index-BQ21TiYL.js username is also read by «Открыть бот» of the owner form's review screen; without it, or on an error, the Mini App closes (SCR-056, BR-APP-138)."
   },
   {
     "id": "API-004",
@@ -54,7 +55,7 @@
     "path": "/api/feed",
     "auth": "tma <initData> required",
     "access": "authenticated; 403 -> 'Нет доступа'",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md:107, :188-225, :355-366, :507-522",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md:107, :188-225, :355-366, :507-522; r54 (release index-BQ21TiYL.js) :317-323, :1577-1579",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/feed.js:75-93",
       "$KVADRO_ROOT/demo/app/src/main.jsx:25",
@@ -62,7 +63,7 @@
       "$KVADRO_ROOT/demo/app/src/features/radar/useRadarPreviews.js:42"
     ],
     "status": "CONFIRMED",
-    "notes": "FilterQuery + limit=20, sort (cheap|expensive|deal|center|ppm), opaque cursor; repeated types/districts/renovation/appliances/zones. FeedPage with next_cursor strictly null at end. server logic DOCUMENTED_ONLY. LB-API-004, -005, -006, -009, -029; Q-API-007, -008, -010..014, -022, -036. Since index-CIa0Ldj2.js: items carry floor with 0 = ground floor and < 0 = basement (an unknown floor is null or absent, never 0) and posted_at, an ISO time for the age label, with age as the fallback (BR-API-195, BR-API-196)."
+    "notes": "FilterQuery + limit=20, sort (cheap|expensive|deal|center|ppm), opaque cursor; repeated types/districts/renovation/appliances/zones. FeedPage with next_cursor strictly null at end. server logic DOCUMENTED_ONLY. LB-API-004, -005, -006, -009, -029; Q-API-007, -008, -010..014, -022, -036. Since index-CIa0Ldj2.js: items carry floor with 0 = ground floor and < 0 = basement (an unknown floor is null or absent, never 0) and posted_at, an ISO time for the age label, with age as the fallback (BR-API-195, BR-API-196). Since index-BQ21TiYL.js the client reads owner_self (badge and shield «Опубликовано на kvadro²», before owner_verified) and deal_type (the deposit note, BR-APP-137) from an item; whether the feed sends both is Q-API-095."
   },
   {
     "id": "API-005",
@@ -133,7 +134,7 @@
     "path": "/api/listings/:id",
     "auth": "tma <initData> required",
     "access": "authenticated",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md:111, :227-353, :589-608; r38 (release index-YX9bFVws.js) :368-369, :1406-1407, :1453-1454",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md:111, :227-353, :589-608; r38 (release index-YX9bFVws.js) :368-369, :1406-1407, :1453-1454; r54 (release index-BQ21TiYL.js) :317-323, :399, :449-458, :1822-1825",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/listings.js:10-17",
       "$KVADRO_ROOT/demo/app/src/main.jsx:38",
@@ -143,7 +144,7 @@
       "$KVADRO_ROOT/demo/app/src/app/App.jsx:970"
     ],
     "status": "CONFIRMED",
-    "notes": "Optional ?preview=1 (map card). ListingDetails; id must be a JSON number; may return another (merged) listing id. 404 -> 'Объявление не загрузилось' up to index-CBlEKxdL.js. server logic DOCUMENTED_ONLY. LB-API-009..012, -029..031; Q-API-019, -021..024, -035. Since index-CBlEKxdL.js the card also carries owner_self, owner_mine, owner_listing_id, contact_mode, my_request, response_minutes, owner_description (owner_mine and my_request per caller); phone on the card of a gate listing only after the caller's request is given. BR-API-186, BR-API-187, BR-API-188, BR-API-189; Q-API-076, Q-API-078. Since index-CIa0Ldj2.js: 404 shows «Этого объявления уже нет» with «Смотреть свежие» (SCR-019); 429 detail too many today shows «Лимит на сегодня» (BR-API-193; Q-API-080); the client reads deal_type (sale on the launch listing switches the feed, BR-APP-108) and author.kind (the reason agent only for a phone, API-016); floor and posted_at as in API-004 (BR-API-195, BR-API-196); a failed ?preview=1 shows a retry; the listing of a launch link is requested once per launch (BR-APP-106). Since index-YX9bFVws.js: owner_entry?: boolean, read with a truthy check: true ends the card with the owner invitation «Тоже сдаёте квартиру? Разместите бесплатно ›» after the sources, also on a self-placed listing, on every tab; a tap reads GET /api/owner/listings (API-037). Which listings get true is not documented: legacy's own question 19 (DOCUMENTED_ONLY); HOMI's rule is DEC-94. BR-APP-115, LB-APP-084."
+    "notes": "Optional ?preview=1 (map card). ListingDetails; id must be a JSON number; may return another (merged) listing id. 404 -> 'Объявление не загрузилось' up to index-CBlEKxdL.js. server logic DOCUMENTED_ONLY. LB-API-009..012, -029..031; Q-API-019, -021..024, -035. Since index-CBlEKxdL.js the card also carries owner_self, owner_mine, owner_listing_id, contact_mode, my_request, response_minutes, owner_description (owner_mine and my_request per caller); phone on the card of a gate listing only after the caller's request is given. BR-API-186, BR-API-187, BR-API-188, BR-API-189; Q-API-076, Q-API-078. Since index-CIa0Ldj2.js: 404 shows «Этого объявления уже нет» with «Смотреть свежие» (SCR-019); 429 detail too many today shows «Лимит на сегодня» (BR-API-193; Q-API-080); the client reads deal_type (sale on the launch listing switches the feed, BR-APP-108) and author.kind (the reason agent only for a phone, API-016); floor and posted_at as in API-004 (BR-API-195, BR-API-196); a failed ?preview=1 shows a retry; the listing of a launch link is requested once per launch (BR-APP-106). Since index-YX9bFVws.js: owner_entry?: boolean, read with a truthy check: true ends the card with the owner invitation «Тоже сдаёте квартиру? Разместите бесплатно ›» after the sources, also on a self-placed listing, on every tab; a tap reads GET /api/owner/listings (API-037). Which listings get true is not documented: legacy's own question 19 (DOCUMENTED_ONLY); HOMI's rule is DEC-94. BR-APP-115, LB-APP-084. Since index-BQ21TiYL.js the chip reads «Опубликовано на kvadro²» for owner_self, else «Хозяин подтвердил номер», an owner label that starts with either text is hidden, response_minutes no longer shows in the info sheet, and deal_type rent… brings the deposit note (BR-APP-100, BR-APP-137)."
   },
   {
     "id": "API-009",
@@ -554,7 +555,7 @@
     "path": "/api/events",
     "auth": "tma <initData>; empty 'tma ' arrives from React app_error and must be rejected silently",
     "access": "any; fire-and-forget",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md:137, :970-1046 (audited tree); current :1076-1107; r38 (release index-YX9bFVws.js) :1276-1277, :1303-1305; r53 (release index-iUBzVnPW.js) :1332-1334, :1346, :1381-1393",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md:137, :970-1046 (audited tree); current :1076-1107; r38 (release index-YX9bFVws.js) :1276-1277, :1303-1305; r53 (release index-iUBzVnPW.js) :1332-1334, :1346, :1381-1393; r54 (release index-BQ21TiYL.js) :1361, :1409-1410",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/events.js:9-35",
       "$KVADRO_ROOT/demo/app/index.html:76-88",
@@ -586,10 +587,11 @@
       "$KVADRO_ROOT/demo/app/src/features/listing/hooks/useSharePrompt.js:61 (r53)",
       "$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:242 (r53)",
       "$KVADRO_ROOT/demo/app/src/features/listing/ListingScreen.jsx:445 (r53)",
-      "$KVADRO_ROOT/demo/app/src/app/App.jsx:207 (r53)"
+      "$KVADRO_ROOT/demo/app/src/app/App.jsx:207 (r53)",
+      "$KVADRO_ROOT/demo/app/src/app/App.jsx:204 (r54)"
     ],
     "status": "CONFIRMED",
-    "notes": "{name, ...props} at top level; since index-DY_DH7h-.js also return_prompt_shown {n, custom}, return_prompt_expired|closed {custom}, feed_radar_shown|closed {custom} (last five call sites at the pin); React fetch keepalive + boot XHR; accept unknown fields; 204. server logic DOCUMENTED_ONLY. LB-API-001, -047; Q-API-045, -046. Since index-BnFvC-Ft.js app_launch also carries tg = Telegram.WebApp.version. Since index-CBlEKxdL.js also owner_info_opened {listing_id} from the owner chip of the listing screen (the last call site, at r31). Since index-CIa0Ldj2.js: six owner events (owner_attention, owner_mascot_tap, owner_limit_sheet, owner_place_set, owner_place_autofill, owner_hint_opened) and app_error with source i18n for a missing dictionary key (BR-API-123). Since index-YX9bFVws.js: owner_entry {src: feed_end|empty|listing}, sent before GET /api/owner/listings and also when it fails, with no guard against a second tap (BR-APP-115, LB-APP-084), and landlord_share {src: kvadro|elsewhere} on every tap on «Отправить хозяину», before the share (BR-APP-116) (last two call sites, at r38). Since index-BUU2_cHg.js two more names without properties: narrow_step_shown, narrow_step_skipped (03 BR-APP-130, LB-APP-093). At r52 an uncaught GL-related window error still follows app_error (kind: error). A map-local error sends no event. The Android stub prevents pre-SDK TypeErrors. No event name or payload changed. $KVADRO_ROOT/docs/api.md:1306. Since index-iUBzVnPW.js three events of the share strip, share_prompt_shown, share_prompt_expired and share_prompt_closed {listing_id, src: fav|contact}, src: header|fav|contact on listing_shared, and src: greeting of owner_entry (BR-APP-133, BR-APP-134, BR-APP-136; WP-93)."
+    "notes": "{name, ...props} at top level; since index-DY_DH7h-.js also return_prompt_shown {n, custom}, return_prompt_expired|closed {custom}, feed_radar_shown|closed {custom} (last five call sites at the pin); React fetch keepalive + boot XHR; accept unknown fields; 204. server logic DOCUMENTED_ONLY. LB-API-001, -047; Q-API-045, -046. Since index-BnFvC-Ft.js app_launch also carries tg = Telegram.WebApp.version. Since index-CBlEKxdL.js also owner_info_opened {listing_id} from the owner chip of the listing screen (the last call site, at r31). Since index-CIa0Ldj2.js: six owner events (owner_attention, owner_mascot_tap, owner_limit_sheet, owner_place_set, owner_place_autofill, owner_hint_opened) and app_error with source i18n for a missing dictionary key (BR-API-123). Since index-YX9bFVws.js: owner_entry {src: feed_end|empty|listing}, sent before GET /api/owner/listings and also when it fails, with no guard against a second tap (BR-APP-115, LB-APP-084), and landlord_share {src: kvadro|elsewhere} on every tap on «Отправить хозяину», before the share (BR-APP-116) (last two call sites, at r38). Since index-BUU2_cHg.js two more names without properties: narrow_step_shown, narrow_step_skipped (03 BR-APP-130, LB-APP-093). At r52 an uncaught GL-related window error still follows app_error (kind: error). A map-local error sends no event. The Android stub prevents pre-SDK TypeErrors. No event name or payload changed. $KVADRO_ROOT/docs/api.md:1306. Since index-iUBzVnPW.js three events of the share strip, share_prompt_shown, share_prompt_expired and share_prompt_closed {listing_id, src: fav|contact}, src: header|fav|contact on listing_shared, and src: greeting of owner_entry (BR-APP-133, BR-APP-134, BR-APP-136; WP-93). Since index-BQ21TiYL.js owner_entry also takes src news, for an owner launch with ?from=news (BR-APP-139)."
   },
   {
     "id": "API-037",
@@ -597,7 +599,7 @@
     "path": "/api/owner/listings",
     "auth": "tma <initData> required",
     "access": "authenticated; the caller's own owner listings",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1406-1411, :1430-1433; r38 (release index-YX9bFVws.js) :1406-1407, :1562-1567",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1406-1411, :1430-1433; r38 (release index-YX9bFVws.js) :1406-1407, :1562-1567; r54 (release index-BQ21TiYL.js) :1574-1576, :1685-1688",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
       "$KVADRO_ROOT/demo/app/src/features/settings/SettingsScreen.jsx:101-107",
@@ -607,7 +609,7 @@
       "$KVADRO_ROOT/demo/app/src/app/App.jsx:169-186"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. No input; returns {items: OwnerListing[], max, can_add, past?}: every owner listing of the user, past ones included, and the apartment limit (max is 2 today, can_add is false at the limit). Settings ignores errors; «Мои объявления» shows an error state. server logic DOCUMENTED_ONLY. BR-API-162; Q-API-068. Since index-YX9bFVws.js also read by the owner invitations (feed end, empty search feed, a listing card with owner_entry): can_add true opens a new form (API-038), false opens «Мои объявления» on the settings tab, a failed request also opens a new form; no guard against a second tap (BR-APP-115, LB-APP-084). The contract's checklist asks for a fast answer that always carries can_add."
+    "notes": "Since index-CBlEKxdL.js. No input; returns {items: OwnerListing[], max, can_add, past?}: every owner listing of the user, past ones included, and the apartment limit (max is 2 today, can_add is false at the limit). Settings ignores errors; «Мои объявления» shows an error state. server logic DOCUMENTED_ONLY. BR-API-162; Q-API-068. Since index-YX9bFVws.js also read by the owner invitations (feed end, empty search feed, a listing card with owner_entry): can_add true opens a new form (API-038), false opens «Мои объявления» on the settings tab, a failed request also opens a new form; no guard against a second tap (BR-APP-115, LB-APP-084). The contract's checklist asks for a fast answer that always carries can_add. Since index-BQ21TiYL.js an item in review carries review: true and review_code (BR-API-201; Q-API-095)."
   },
   {
     "id": "API-038",
@@ -629,7 +631,7 @@
     "path": "/api/owner/listings/:id",
     "auth": "tma <initData> required",
     "access": "authenticated; the owner of the listing",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1436-1438, :1346-1348",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1436-1438, :1346-1348; r54 (release index-BQ21TiYL.js) :1574-1576, :1685-1688",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:183-238",
@@ -638,7 +640,7 @@
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. Returns OwnerListing. Also the phone poll: every 1.5 s for up to 90 s and on every return to the app, watching phone_set, status rejected and a draft's reject_reason not_uz|not_own; the contact itself reaches the bot through requestContact (BOT-086). The answer for another user's id is not documented. server logic DOCUMENTED_ONLY. BR-API-167, BR-API-170, BR-API-171; Q-API-069, Q-API-074."
+    "notes": "Since index-CBlEKxdL.js. Returns OwnerListing. Also the phone poll: every 1.5 s for up to 90 s and on every return to the app, watching phone_set, status rejected and a draft's reject_reason not_uz|not_own; the contact itself reaches the bot through requestContact (BOT-086). The answer for another user's id is not documented. server logic DOCUMENTED_ONLY. BR-API-167, BR-API-170, BR-API-171; Q-API-069, Q-API-074. Since index-BQ21TiYL.js review and review_code, read by the owner panel (BR-API-201, BR-APP-138; Q-API-095)."
   },
   {
     "id": "API-040",
@@ -720,13 +722,14 @@
     "path": "/api/owner/listings/:id/publish",
     "auth": "tma <initData> required",
     "access": "authenticated; the owner of the listing",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1450-1454",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1450-1454; r54 (release index-BQ21TiYL.js) :1574-1576, :1791-1792",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
-      "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:668-741"
+      "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:668-741",
+      "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:872 (r54)"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. No body; also saves the edits of a published listing. Refusals: missing:<fields> (city, place, rooms, price, photos, phone, limit, status), 409 status:..., rejected:<reason> (agent, fraud, limit). No check of photos or text before going live is documented; the feed and radar fan-out is inferred from the Mini App's texts. server logic DOCUMENTED_ONLY. BR-API-174, BR-API-175; Q-API-070, Q-API-071. Since index-B8IA72mi.js the client counts an implausible price as missing (BR-APP-125); the contract asks the server to hold the same thresholds or looser (Q-API-092); HOMI refuses it with missing:price (DEV-069)."
+    "notes": "Since index-CBlEKxdL.js. No body; also saves the edits of a published listing. Refusals: missing:<fields> (city, place, rooms, price, photos, phone, limit, status), 409 status:..., rejected:<reason> (agent, fraud, limit). No check of photos or text before going live is documented; the feed and radar fan-out is inferred from the Mini App's texts. server logic DOCUMENTED_ONLY. BR-API-174, BR-API-175; Q-API-070, Q-API-071. Since index-B8IA72mi.js the client counts an implausible price as missing (BR-APP-125); the contract asks the server to hold the same thresholds or looser (Q-API-092); HOMI refuses it with missing:price (DEV-069). Since index-BQ21TiYL.js the answer may carry review: true and review_code: a check before the publication, and the client shows «На проверке» instead of «Готово»; status and held in that state are not documented (BR-API-201; Q-API-095). HOMI's server publishes at once (DEC-73)."
   },
   {
     "id": "API-046",

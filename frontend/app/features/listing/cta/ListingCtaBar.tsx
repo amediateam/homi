@@ -69,13 +69,35 @@ export function ctaActionOf(details: ListingDetails | null, options: { closedHer
   return "openPost";
 }
 
+/** The actions that lead to the author: a deposit may be asked for next. `given` is a request he answered. */
+const CONTACT_ACTIONS: ReadonlySet<CtaAction> = new Set(["call", "write", "writePaid", "openPost", "request", "given"]);
+
+/**
+ * Whether «Задаток — только после просмотра квартиры» stands over the bar's content (WP-94): on a rent, by the month
+ * or by the day, while the details load and with a way to contact the author. Not on the user's own listing.
+ */
+export function depositNoteShown(deal: ListingPreview["deal"], details: ListingDetails | null, options: { closedHere?: boolean } = {}): boolean {
+  if ((deal !== "rent_long" && deal !== "rent_daily") || details?.owner?.mine === true) {
+    return false;
+  }
+  const action = ctaActionOf(details, options);
+  return action === "pending" || CONTACT_ACTIONS.has(action);
+}
+
+/** `depositNoteShown` now: the bar draws the note by it, and the screen makes room for the taller bar by it. */
+export function useDepositNote(item: Pick<ListingPreview, "deal">, details: ListingDetails | null): boolean {
+  const closedHere = useRequestClosedHere(details?.number ?? null);
+  return depositNoteShown(item.deal, details, { closedHere });
+}
+
 /**
  * The bar fixed to the bottom of the listing layer (`03` SCR-018, block 14). Left: the price's main part and period
  * as the contract splits them, or «Договорная»; under it the verdict's short label and the price notes when there
  * are notes, else the market chip («{delta} к рынку», «≈ обычная», «≈ спорно»). No price-kind label and no `alt`
  * (D-25). Right: the action of `ctaActionOf`; without one the cell stays empty at the same width. The taps, their
- * haptics and their events are `useListingContact`'s. While it is mounted the app's toast sits 88 px above the bottom
- * inset, over the bar (`useBottomMark`, SCR-042).
+ * haptics and their events are `useListingContact`'s. Over both sides, one line on the deposit (`useDepositNote`), which
+ * makes the bar 24 px taller. While it is mounted the app's toast sits 88 px above the bottom inset, over the bar, or
+ * 112 px with the note (`useBottomMark`, SCR-042).
  */
 export function ListingCtaBar({
   item,
@@ -83,7 +105,7 @@ export function ListingCtaBar({
   cta,
   onRequest,
 }: {
-  item: Pick<ListingPreview, "price" | "market">;
+  item: Pick<ListingPreview, "deal" | "price" | "market">;
   details: ListingDetails | null;
   cta: ListingContactView["cta"];
   /** «Связаться с хозяином» (WP-83): opens the request sheet `/listing/<number>/contact`. */
@@ -91,7 +113,9 @@ export function ListingCtaBar({
 }) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
+  const depositNote = useDepositNote(item, details);
   useBottomMark("cta");
+  useBottomMark("deposit", depositNote);
   const translate: Translate = (key, values) => t(key as never, values as never);
   const verdict = marketVerdict(item, locale, translate);
   const notes = item.price?.notes.join(SEPARATOR) ?? "";
@@ -124,7 +148,12 @@ export function ListingCtaBar({
       data-cta=""
       className="fixed inset-x-0 bottom-0 z-(--z-cta) border-t border-sep bg-bg pb-[calc(12px+var(--bottom-inset))]"
     >
-      <div className="mx-auto flex max-w-[608px] items-center gap-[12px] px-[16px] pt-[12px]">
+      {depositNote ? (
+        <p data-cta-deposit="" className="mx-auto max-w-[608px] truncate px-[16px] pt-[12px] text-[12px] leading-[16px] text-hint">
+          {t("listing.depositNote")}
+        </p>
+      ) : null}
+      <div className={cn("mx-auto flex max-w-[608px] items-center gap-[12px] px-[16px]", depositNote ? "pt-[8px]" : "pt-[12px]")}>
         <div className="flex min-w-0 flex-1 flex-col gap-[2px]">
           <p data-cta-price="" className="truncate text-[15px] text-hint">
             {item.price === null ? (

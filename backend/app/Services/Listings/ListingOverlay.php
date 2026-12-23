@@ -31,9 +31,9 @@ use WeakMap;
  * 2. Feed and map leave the excluded out; the card (and its `preview=1` form) is still answered, with the flags only,
  *    so it reads none of step 1's sets.
  * 3. `favorite` and `viewed` come from HOMI's data on every item of the feed and on the card.
- * 4. An item whose author key HOMI's votes mark as a realtor's gets `is_owner: false` and `owner_verified: false`
- *    (the card `owner.tier: null` and `owner_label: null` as well, `ListingDetails::asRealtors()`), so HOMI's mark wins
- *    over the source's «Проверенный хозяин» and «Хозяин», and is left out where the filters ask for `owners` or
+ * 4. An item whose author key HOMI's votes mark as a realtor's gets `is_owner: false`, `owner_verified: false`
+ *    and `owner_self: false` (the card `owner.tier: null` and `owner_label: null` as well, `ListingDetails::asRealtors()`), so HOMI's mark wins
+ *    over the source's «Хозяин подтвердил номер» and «Хозяин», and is left out where the filters ask for `owners` or
  *    `no_agents`.
  * 5. Count, the new-since count and flow are not overlaid. A map answer loses `total` and `with_point` by the points
  *    it leaves out.

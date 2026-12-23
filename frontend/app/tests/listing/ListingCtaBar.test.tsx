@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type CtaAction, ctaActionOf, ListingCtaBar } from "@/features/listing/cta/ListingCtaBar";
+import { type CtaAction, ctaActionOf, depositNoteShown, ListingCtaBar } from "@/features/listing/cta/ListingCtaBar";
 import { toastPlacement } from "@/lib/ui/shellState";
 import type { ListingContactView } from "@/features/listing/cta/useContact";
 import type { ListingDetails, ListingPreview } from "@/features/listing/listingData";
@@ -34,7 +34,7 @@ function bar({
   cta = handlers(),
   locale = "ru",
 }: {
-  item?: Pick<ListingPreview, "price" | "market">;
+  item?: Pick<ListingPreview, "deal" | "price" | "market">;
   details?: ListingDetails | null;
   cta?: ListingContactView["cta"];
   locale?: Locale;
@@ -75,8 +75,11 @@ describe("ctaActionOf (BR-APP-032)", () => {
 describe("ListingCtaBar (SCR-018, block 14)", () => {
   it("puts the app's toast over itself while it is mounted (SCR-042)", () => {
     expect(toastPlacement()).toBe("tabbar");
-    bar({ details: detailsOf() });
+    bar({ item: previewOf({ deal: "sale" }), details: detailsOf({ deal: "sale" }) });
     expect(toastPlacement()).toBe("cta");
+    cleanup();
+    bar({ details: detailsOf() });
+    expect(toastPlacement()).toBe("cta-deposit");
     cleanup();
     expect(toastPlacement()).toBe("tabbar");
   });
@@ -133,6 +136,60 @@ describe("ListingCtaBar (SCR-018, block 14)", () => {
   it("the labels follow the locale", () => {
     bar({ details: detailsOf(), locale: "en" });
     expect(action().textContent).toBe("Call");
+  });
+});
+
+describe("the deposit line (WP-94, L6)", () => {
+  const request = (status: string | null): ListingDetails =>
+    withContact({ mode: "request", request: (status === null ? null : { status, sent_at: "2026-12-01T10:00:00Z" }) as never });
+
+  it.each<[ListingPreview["deal"], boolean]>([
+    ["rent_long", true],
+    ["rent_daily", true],
+    ["sale", false],
+    [null, false],
+    ["rent_hourly" as never, false],
+  ])("the deal %s, while the details load and with a phone → %s", (deal, shown) => {
+    expect(depositNoteShown(deal, null)).toBe(shown);
+    expect(depositNoteShown(deal, detailsOf())).toBe(shown);
+  });
+
+  it.each<[string, ListingDetails, boolean]>([
+    ["write", withContact({ contact_url: "https://t.me/a" }), true],
+    ["a paid number", withContact({ contact_url: "https://t.me/a", contact_paid: true }), true],
+    ["the post", withContact({}), true],
+    ["a request", request(null), true],
+    ["an expired request, which may be sent again", request("expired"), true],
+    ["a given number", request("given"), true],
+    ["a request already sent", request("pending"), false],
+    ["a declined request", request("declined"), false],
+    ["a cancelled request", request("cancelled"), false],
+    ["a hidden number", withContact({ mode: "hidden" }), false],
+    ["nothing to contact by", withContact({}, { deleted: true }), false],
+  ])("a rent with %s → %s", (_, details, shown) => {
+    expect(depositNoteShown("rent_long", details)).toBe(shown);
+  });
+
+  it("not once the owner closed his requests to this seeker, nor on the user's own listing", () => {
+    expect(depositNoteShown("rent_long", request(null), { closedHere: true })).toBe(false);
+    const own = detailsOf();
+    expect(depositNoteShown("rent_long", { ...own, owner: { ...own.owner!, mine: true } })).toBe(false);
+  });
+
+  it.each<[Locale, string]>([
+    ["ru", "Задаток — только после просмотра квартиры"],
+    ["uz", "Oldindan pul — faqat kvartirani koʻrgandan keyin"],
+    ["en", "Pay a deposit only after viewing the flat"],
+  ])("stands over the price and the button as one line, in %s", (locale, words) => {
+    bar({ details: detailsOf(), locale });
+    const line = root().querySelector("[data-cta-deposit]")!;
+    expect(line.textContent).toBe(words);
+    expect(line.className.split(" ")).toContain("truncate");
+    expect(line.compareDocumentPosition(root().querySelector("[data-cta-price]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+
+    bar({ item: previewOf({ deal: "sale" }), details: detailsOf({ deal: "sale" }) });
+    expect(root().querySelector("[data-cta-deposit]")).toBeNull();
   });
 });
 

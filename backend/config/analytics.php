@@ -21,10 +21,10 @@ use App\Telegram\Rendering\RequestMessageRenderer;
 | - `events` is the catalogue of the action log `user_action_log` (WP-47): an event name, then each property it may
 |   keep with its type — `int` (a JSON integer), `bool`, `enum` with its `values`, `string` with its `max` length in
 |   characters. `App\Services\Analytics\ActionLogger` keeps only these; a name outside the catalogue stores nothing.
-|   A dotted key names a property of a nested object (`error.kind` is `kind` of `error`). The 26 names a client may
+|   A dotted key names a property of a nested object (`error.kind` is `kind` of `error`). The 35 names a client may
 |   send are the legacy vocabulary of `03` §3.3 that WP-11 took, the noisy radar's `narrow_step_shown` and
-|   `narrow_step_skipped` (WP-65, no properties) and the three `share_prompt_*` of the strip «Поделиться объявлением»
-|   (WP-93); their properties are the ones the Mini App sends
+|   `narrow_step_skipped` (WP-65, no properties), the three `share_prompt_*` of the strip «Поделиться объявлением»
+|   (WP-93) and the nine of the owner cabinet (WP-81 … WP-83, taken in by WP-94); their properties are the ones the Mini App sends
 |   (`frontend/app/lib/analytics/events.ts`, `lib/errors/report.ts`, `lib/session/bootstrap.ts`), and the caps the
 |   ones it cuts to (`lib/errors/sanitize.ts`, `lib/analytics/buildVersion.ts`). `app_error` never keeps
 |   `error.message` or `error.source`: its row stores their fingerprint instead.
@@ -165,6 +165,15 @@ return [
             'via' => $enum('tel', 'browser'),
             'src' => $enum('text', 'author'),
         ],
+        'owner_place_set' => ['source' => $enum('map', 'locate', 'manual')],
+        'owner_place_autofill' => ['result' => $enum('applied', 'reverted')],
+        'owner_mascot_tap' => [],
+        'owner_attention' => ['what' => $enum('dot', 'coach', 'banner'), 'action' => $enum('shown', 'clicked')],
+        'owner_limit_sheet' => ['where' => $enum('settings', 'mine')],
+        'owner_hint_opened' => ['field' => $enum('photos', 'area_m2', 'floor', 'renovation', 'description')],
+        'owner_entry' => ['src' => $enum('feed_end', 'empty', 'listing', 'greeting', 'news')],
+        'landlord_share' => ['src' => $enum('homi', 'elsewhere'), 'to' => $enum('page', 'bot')],
+        'owner_info_opened' => ['listing_id' => $int],
         'contact_disclosed' => ['listing_id' => $int],
         'no_access' => [
             'action' => $enum('shown', 'to_bot', 'back', 'post', 'support'),

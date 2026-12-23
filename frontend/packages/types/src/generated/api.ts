@@ -1188,7 +1188,10 @@ export interface components {
             has_video: boolean;
             pets_ok: boolean;
             is_owner: boolean | null;
+            /** @description The owner confirmed the number of the listing. */
             owner_verified: boolean;
+            /** @description Placed by the owner, not taken from a channel: on HOMI (`origin: native`) or on the source it was read from. */
+            owner_self: boolean;
             posted: {
                 label: string;
                 when: string;
@@ -1333,7 +1336,10 @@ export interface components {
             has_video: boolean;
             pets_ok: boolean;
             is_owner: boolean | null;
+            /** @description The owner confirmed the number of the listing. */
             owner_verified: boolean;
+            /** @description Placed by the owner, not taken from a channel: on HOMI (`origin: native`) or on the source it was read from. */
+            owner_self: boolean;
             posted: {
                 label: string;
                 when: string;
@@ -1498,6 +1504,10 @@ export interface components {
             withdrawn: boolean;
             held: boolean;
             hold_reason: components["schemas"]["OwnerHoldReason"] | null;
+            /** @description A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
+            review: boolean;
+            /** @description The code to show in the video the check asks for. */
+            review_code: string | null;
             published_at: string | null;
             photos: components["schemas"]["OwnerPhotoResource"][];
             form: {
@@ -1532,6 +1542,10 @@ export interface components {
             withdrawn: boolean;
             held: boolean;
             hold_reason: components["schemas"]["OwnerHoldReason"] | null;
+            /** @description A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
+            review: boolean;
+            /** @description The code to show in the video the check asks for. */
+            review_code: string | null;
             published_at: string | null;
             photos: components["schemas"]["OwnerPhotoResource"][];
             form: components["schemas"]["OwnerListingFormResource"];

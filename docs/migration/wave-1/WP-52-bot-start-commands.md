@@ -219,7 +219,7 @@ integers; its first caller is WP-57). All three return `null` when the address i
 then sends its text without the `web_app` row and logs an error once per hour. Every `web_app` button of the bot is
 built through this class. `InlineKeyboard::webApp()` of WP-51 accepts only the configured address; if its check is
 an exact match, relax it here to "same scheme, host and path", so the queries of `listing()` and `radar()` pass.
-WP-88 adds `ownerNew()` (the page query `owner=new`, TMA-046; since WP-93 with `from=greeting`) and `startApp(string
+WP-88 adds `ownerNew()` (the page query `owner=new`, TMA-046; since WP-93 with `from=greeting`; no link of the bot carries `from=news` of WP-94, Q-API-096) and `startApp(string
 $param)`, a `https://t.me/<bot username>?startapp=<param>` link sent as a `url` button for the start parameters `o_<id>`
 and `c_<number>` of the owner cabinet (WP-88, "Mini App addresses"; *added by the owner-cabinet plan*).
 

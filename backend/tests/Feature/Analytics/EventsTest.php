@@ -44,6 +44,15 @@ const EVENTS_BODIES = [
     'contact_write' => ['listing_id' => 100012],
     'original_opened' => ['listing_id' => 100012, 'src' => 'sources'],
     'contact_call' => ['listing_id' => 100012, 'via' => 'tel', 'src' => 'author'],
+    'owner_place_set' => ['source' => 'locate'],
+    'owner_place_autofill' => ['result' => 'reverted'],
+    'owner_mascot_tap' => [],
+    'owner_attention' => ['what' => 'coach', 'action' => 'shown'],
+    'owner_limit_sheet' => ['where' => 'mine'],
+    'owner_hint_opened' => ['field' => 'area_m2'],
+    'owner_entry' => ['src' => 'news'],
+    'landlord_share' => ['src' => 'elsewhere', 'to' => 'page'],
+    'owner_info_opened' => ['listing_id' => 100012],
 ];
 
 beforeEach(function (): void {
@@ -91,7 +100,7 @@ it('answers 204 and stores nothing for an unknown name, a server-only name or a 
     $this->postJson('/api/v1/events', ['name' => $name, 'props' => ['listing_id' => 100012]])->assertNoContent();
 
     expect(ActionLogEntry::query()->count())->toBe(0);
-})->with(['something_new', 'contact_disclosed', 'no_access', 'Not-A-Name', 'owner_entry']);
+})->with(['something_new', 'contact_disclosed', 'no_access', 'Not-A-Name', 'owner_unknown']);
 
 it('treats an empty string as an absent key', function (): void {
     $this->postJson('/api/v1/events', ['name' => 'contact_call', 'props' => ['listing_id' => 7, 'via' => '', 'src' => 'text']])->assertNoContent();

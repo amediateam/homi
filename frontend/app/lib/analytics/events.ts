@@ -65,11 +65,11 @@ export type JournalEvents = {
   owner_limit_sheet: { where: "settings" | "mine" };
   /** A fill hint of the owner panel opened the form on its field (WP-82, BR-APP-093). */
   owner_hint_opened: { field: "photos" | "area_m2" | "floor" | "renovation" | "description" };
-  /** An invitation into the cabinet tapped (WP-82, BR-APP-115), once per opening; `greeting`: the bot's button (WP-93). */
-  owner_entry: { src: "feed_end" | "empty" | "listing" | "greeting" };
+  /** An invitation into the cabinet tapped (WP-82, BR-APP-115), once per opening; `greeting`: the bot's button (WP-93); `news`: a piece of news (WP-94). */
+  owner_entry: { src: "feed_end" | "empty" | "listing" | "greeting" | "news" };
   /** A share of the survey's landlord block (WP-82, BR-APP-116, DEC-91). */
   landlord_share: { src: "homi" | "elsewhere"; to: "page" | "bot" };
-  /** «Проверенный хозяин» opened from its chip (WP-83, SCR-062). */
+  /** What the owner's chip means, opened from the chip (WP-83, SCR-062). */
   owner_info_opened: { listing_id: number };
   /** The step «Уточним радар» of a noisy radar showed, once per opening of the new-radar sheet (WP-65, `03` §3.3). */
   narrow_step_shown: Empty;

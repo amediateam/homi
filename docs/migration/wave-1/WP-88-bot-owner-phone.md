@@ -318,7 +318,7 @@ the owner to the bot (WP-81). The bot side:
 - `MiniAppUrl::ownerNew(): ?string` — the Mini App address with `owner=new`, appended with `?` or `&` as `listing()`
   does; the Mini App reads that page query (TMA-046; WP-81). Its one caller is the reply to `/start owner_new`, so
   WP-93 adds `from=greeting` here, which the Mini App counts as `owner_entry {src: greeting}` (*added by the intake of
-  `index-iUBzVnPW.js`*; row 77).
+  `index-iUBzVnPW.js`*; row 77). The Mini App also counts `from=news`, which no link of the bot carries (WP-94, Q-API-096).
 - `MiniAppUrl::startApp(string $param): ?string` — `https://t.me/<brand.bot_username>?startapp=<param>`; `$param`
   must match `[A-Za-z0-9_-]{1,64}`, else `null`; `null` when the username is empty. A `web_app` button opens an
   address and carries no start parameter, while `o_<id>` (WP-81) and `c_<number>` (WP-83) are start parameters the

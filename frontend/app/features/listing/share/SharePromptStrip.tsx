@@ -1,6 +1,6 @@
 "use client";
 
-import { leaveRef, Share, X } from "@homi/ui";
+import { cn, leaveRef, Share, X } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
 import { useBottomMark } from "@/lib/ui/shellState";
@@ -13,6 +13,8 @@ const stripLeave = leaveRef("toast", { selector: "[data-share-strip]" });
 export interface SharePromptStripProps {
   /** `null` while there is no strip: only the live line is in the document. */
   prompt: SharePromptSrc | null;
+  /** The CTA bar below carries the deposit line (WP-94): the strip stands 24 px higher. */
+  raised: boolean;
   onShare: () => void;
   onClose: () => void;
 }
@@ -22,7 +24,7 @@ export interface SharePromptStripProps {
  * объявлением», and ×. As the nudges (`NudgeFrame`), the card is a status that is not a live region itself: the
  * live line, always in the document, announces it once.
  */
-export function SharePromptStrip({ prompt, onShare, onClose }: SharePromptStripProps) {
+export function SharePromptStrip({ prompt, raised, onShare, onClose }: SharePromptStripProps) {
   const t = useTranslations();
   const hint = prompt === null ? "" : t(prompt === "fav" ? "share.saved" : "share.together");
   return (
@@ -30,12 +32,12 @@ export function SharePromptStrip({ prompt, onShare, onClose }: SharePromptStripP
       <p role="status" aria-live="polite" data-share-strip-live="" className="sr-only">
         {prompt === null ? "" : `${hint} ${t("share.cta")}`}
       </p>
-      {prompt === null ? null : <Strip prompt={prompt} hint={hint} onShare={onShare} onClose={onClose} />}
+      {prompt === null ? null : <Strip prompt={prompt} raised={raised} hint={hint} onShare={onShare} onClose={onClose} />}
     </>
   );
 }
 
-function Strip({ prompt, hint, onShare, onClose }: SharePromptStripProps & { hint: string }) {
+function Strip({ prompt, raised, hint, onShare, onClose }: SharePromptStripProps & { hint: string }) {
   const t = useTranslations();
   useBottomMark("share");
   return (
@@ -44,7 +46,10 @@ function Strip({ prompt, hint, onShare, onClose }: SharePromptStripProps & { hin
       role="status"
       aria-live="off"
       data-share-strip={prompt}
-      className="fixed inset-x-[12px] bottom-[calc(84px+var(--bottom-inset))] z-(--z-cta) mx-auto flex max-w-[584px] animate-rise-in items-center gap-[4px] rounded-[18px] bg-sheet py-[4px] pr-[6px] pl-[4px] text-text shadow-[0_6px_18px_#0000002e,0_0_0_0.5px_var(--sep)]"
+      className={cn(
+        raised ? "bottom-[calc(108px+var(--bottom-inset))]" : "bottom-[calc(84px+var(--bottom-inset))]",
+        "fixed inset-x-[12px] z-(--z-cta) mx-auto flex max-w-[584px] animate-rise-in items-center gap-[4px] rounded-[18px] bg-sheet py-[4px] pr-[6px] pl-[4px] text-text shadow-[0_6px_18px_#0000002e,0_0_0_0.5px_var(--sep)]",
+      )}
     >
       <button
         type="button"

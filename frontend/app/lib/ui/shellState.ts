@@ -189,12 +189,13 @@ export function consumeDrawRequest(): boolean {
 
 /**
  * What lies at the bottom of the screen, which moves the app's toast (SCR-042, legacy `feedback.css:77-88`): the
- * list/map toggle, a sub-page, the listing's CTA bar, the share strip over that bar (WP-93). Each is marked while its component is mounted.
+ * list/map toggle, a sub-page, the listing's CTA bar, the line on the deposit that makes that bar taller (WP-94), the
+ * share strip over the bar (WP-93). Each is marked while its component is mounted.
  */
-export type BottomMark = "toggle" | "subpage" | "cta" | "share";
+export type BottomMark = "toggle" | "subpage" | "cta" | "deposit" | "share";
 
-/** Where the app's toast sits: above the tab bar by default, or above what a mark says is below it. */
-export type ToastPlacement = BottomMark | "tabbar";
+/** Where the app's toast sits: above the tab bar by default, or above what the marks say is below it. */
+export type ToastPlacement = "tabbar" | "toggle" | "subpage" | "cta" | "cta-deposit" | "share" | "share-deposit";
 
 const bottomMarks = new Map<BottomMark, number>();
 const bottomListeners = new Set<() => void>();
@@ -225,14 +226,16 @@ export function useBottomMark(mark: BottomMark, on = true): void {
 
 /**
  * The placement of the app's toast now, in legacy's order of its rules: the share strip wins over the CTA bar it
- * stands on, the CTA bar over a sub-page, a sub-page over the toggle, and the toggle over the bare tab bar.
+ * stands on, the CTA bar over a sub-page, a sub-page over the toggle, and the toggle over the bare tab bar. The deposit
+ * line only raises the first two.
  */
 export function toastPlacement(): ToastPlacement {
+  const deposit = bottomMarks.has("deposit");
   if (bottomMarks.has("share")) {
-    return "share";
+    return deposit ? "share-deposit" : "share";
   }
   if (bottomMarks.has("cta")) {
-    return "cta";
+    return deposit ? "cta-deposit" : "cta";
   }
   if (bottomMarks.has("subpage")) {
     return "subpage";

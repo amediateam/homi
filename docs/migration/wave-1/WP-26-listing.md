@@ -526,6 +526,9 @@ success or error on an action result; error on every contact failure; none for t
     `listing.writePaid` «Номер платный» when the contact is paid; post deleted, or `original.url === null` (D-23) →
     no action; else `listing.openPost` «Открыть пост» → `openOriginal(…, 'button')`. With no action the bar keeps its
     price side and an empty right cell of the same width (HOMI; legacy shows only a placeholder).
+    Since legacy release `index-BQ21TiYL.js` a rental has the line «Задаток — только после просмотра квартиры» over both
+    sides, which makes the bar 24 px taller; when it shows, and the padding, the share strip and the toast above it, are in
+    [WP-94](WP-94-catch-up-owner-labels.md) (*added by the intake of `index-BQ21TiYL.js`*; row 80).
 
 ### Contact
 

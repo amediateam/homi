@@ -18,7 +18,7 @@ final class ListingArrays
             'district' => ['code' => 'yunusobod', 'name' => 'Юнусабадский'], 'place' => null, 'landmark' => 'Мегапланет',
             'metro' => ['name' => 'Минор', 'km' => 0.7], 'center_km' => 4.2, 'location' => ['lat' => 41.35012, 'lon' => 69.28431],
             'photos' => ['preview' => ['https://cdn.homi.loc/stub/100012/1.jpg?e=0&s=stub'], 'count' => 8, 'cover' => null],
-            'has_video' => false, 'pets_ok' => false, 'is_owner' => true, 'owner_verified' => false,
+            'has_video' => false, 'pets_ok' => false, 'is_owner' => true, 'owner_verified' => false, 'owner_self' => false,
             'posted' => ['label' => 'Опубликовано', 'when' => 'вчера', 'at' => '2026-11-13T08:10:00+00:00'],
             'status_text' => null, 'market' => ['label' => null, 'median_delta' => -0.12, 'tone' => 'good'],
             'favorite' => false, 'viewed' => false, 'source_ref' => ['channel' => 'stub_channel_a', 'post_id' => 4812],

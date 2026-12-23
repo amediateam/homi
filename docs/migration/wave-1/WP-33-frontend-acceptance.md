@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -372,7 +372,7 @@ Since the intake of `index-BUU2_cHg.js` the audit also holds BR-APP-129 … BR-A
 lines are in the specification of WP-65 and join this checklist with it, with the release's scenarios under the
 acceptance checklist. The numbers in the headings below are unchanged (*added by the intake of `index-BUU2_cHg.js`*).
 
-### Rules (79)
+### Rules (82)
 
 | # | Rules | Package | Proved by |
 | - | ----- | ------- | --------- |
@@ -391,8 +391,9 @@ acceptance checklist. The numbers in the headings below are unchanged (*added by
 | 13 | BR-APP-045, BR-APP-051 … BR-APP-053, BR-APP-074 | WP-31 | `settings.spec.ts`, `settings-cards.spec.ts`, `home-nudge.spec.ts`, journey 5 |
 | 14 | BR-APP-132 | WP-91 | Five live GL recovery scenarios and the pending-construction regressions |
 | 15 | BR-APP-133 … BR-APP-136 | WP-93 | `share-prompt.spec.ts`; the unit tests of `features/listing/share`, `lib/deeplinks` and the bot's start payload |
+| 16 | BR-APP-137 … BR-APP-139 | WP-94 | `listing-contact.spec.ts`, `owner-form.spec.ts`; the unit tests of `ListingCtaBar`, the done step, the owner lists and panel, `lib/deeplinks` |
 
-### Defects and decisions (59)
+### Defects and decisions (61)
 
 "Fixed" means fixed without a switch and checked as such. "Flagged" means both branches exist, the flag is off,
 the legacy branch is what the checklist sees and the other branch is proven by a unit or component test.
@@ -458,6 +459,8 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 57 | LB-APP-098 | map-local error replaces its source | WP-91 | HOMI propagation per lead decision L3 |
 | 58 | LB-APP-099 | the share strip counted on the own listing | WP-93 | checked before the count per lead decision L4 |
 | 59 | LB-APP-100 | an ignored share tap silences the strip | WP-93 | only a started share counts (WP-93, "Design") |
+| 60 | LB-APP-101 | a gap in the panel's note of a review without a code | WP-94 | the general text of the check, lead decision L10 |
+| 61 | LB-APP-102 | a listing in review that is not held keeps its actions | WP-94 | no actions in review, lead decision L10 |
 
 For the original 53 rows, 39 are fixed, 13 flagged and 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
 them — off, except the five that legacy adopted (DEC-58): of these four `dev051RentedUndo`, of the 13 above
@@ -640,7 +643,7 @@ switches it on there (DEC-81; *added by the owner-cabinet plan*).
 | 11 | SCR-059 | The owner's own listing | WP-82 | stub 10000008 | the title row, «Цена», no «Источник», the panel and its footer, never an empty footer |
 | 12 | SCR-060 | Request signals | WP-82 | the pending count | the dot on every tab, the tab tip to the listing (DEV-059), the card tip, `homi-req-tip` |
 | 13 | SCR-061 | Request sheet | WP-83 | `/listing/<n>/contact` | the form, the note, every error line, the card effects |
-| 14 | SCR-062 | Owner info sheet | WP-83 | `/listing/<n>/owner` | the points by tier and origin; the reworded check (DEC-77); no gate point after `given` |
+| 14 | SCR-062 | Owner info sheet | WP-83 | `/listing/<n>/owner` | the points by tier and origin; the reworded check (DEC-77); no gate point after `given`. Since `index-BQ21TiYL.js` one paragraph by the owner's mark, on a HOMI listing with the check (WP-94) |
 
 ### Scenarios of legacy release `index-CIa0Ldj2.js` (32)
 
@@ -823,6 +826,36 @@ also in `e2e/gates.spec.ts` with the post and the reported source, row 13 also i
 are unit tests. Local run on the package's code: the browser scenarios passed in cookie and header mode. The strip
 inside Telegram belongs to the manual pass.
 
+### Scenarios of legacy release `index-BQ21TiYL.js` (18)
+
+Legacy added eight scenarios of the owner labels and launches, five of the deposit note and five of the check before the
+publication (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:941-968` at r54). The
+[WP-94 tests](WP-94-catch-up-owner-labels.md#end-to-end) say which of them run in the browser and which are unit tests.
+*Added by the intake of `index-BQ21TiYL.js`.*
+
+| # | Screens | Legacy scenario | WP-94 test | What to tick |
+| - | ------- | --------------- | ---------- | ------------ |
+| 1 | SCR-050 | `owner-form-new-news` | `tests/deeplinks/owner.test.tsx`, `e2e/owner-form.spec.ts` | `?owner=new&from=news`: the form as in `owner-form-new` and one `owner_entry {src: news}` |
+| 2 | SCR-050 | `owner-form-new-other` | `tests/deeplinks/owner.test.tsx` | another value of `from`: the form without an event |
+| 3 | SCR-007 | `owner-self-feed` | `tests/feed/{badges.test.ts,ListingCard.test.tsx}` | the shield badge «Опубликовано на HOMI», for a listing read from legacy «Разместил хозяин» |
+| 4 | SCR-013 | `owner-self-map-card` | `tests/feed/ListingCard.test.tsx`; the shield of a confirmed number in `e2e/map.spec.ts` | the shield after the price names the same mark |
+| 5 | SCR-018 | `owner-self-listing` | `e2e/listing-owner.spec.ts` | the chip of a self-placed listing |
+| 6 | SCR-018 | `owner-verified-listing` | `tests/listing/ownerTier.test.ts`, `ListingDetailsTranslatorTest` | the chip «Хозяин подтвердил номер»; no author label repeats it |
+| 7 | SCR-062 | `owner-verified-info` | `tests/listing/ownerTier.test.ts` | the paragraph about the Telegram channel; no points |
+| 8 | SCR-062 | `owner-listing-info-uz` | `@homi/i18n` `tests/catalogue.test.ts` | the sheet in uz, without the legacy brand |
+| 9 | SCR-018 | `deposit-note-preview` | `tests/listing/ListingCtaBar.test.tsx` | the note while the details load |
+| 10 | SCR-018 | `deposit-note-preview-sale` | `tests/listing/ListingCtaBar.test.tsx` | none on a sale while the details load |
+| 11 | SCR-018 | `deposit-note-sale` | `e2e/listing-contact.spec.ts` | none on a sale |
+| 12 | SCR-018 | `deposit-note-pending` | `tests/listing/ListingCtaBar.test.tsx` | none after a sent request |
+| 13 | SCR-018 | `deposit-note-post-deleted` | `tests/listing/ListingCtaBar.test.tsx` | none without an action |
+| 14 | SCR-056 | `owner-form-publish` | `e2e/owner-form.spec.ts` | an answer without `review`: «Готово» with the celebration, as before |
+| 15 | SCR-056 | `owner-form-review` | `tests/owner/steps.test.tsx`, `e2e/owner-form.spec.ts` | «На проверке» with the code 4821, no confetti |
+| 16 | SCR-056 | `owner-form-review-bot` | `tests/owner/steps.test.tsx` | without a code; «Открыть бот» opens HOMI's bot, without its name it closes the Mini App |
+| 17 | SCR-057 | `owner-mine-review` | `tests/owner/OwnerListingsPage.test.tsx` | the status and the note, no actions; a withdrawn listing in review stays withdrawn |
+| 18 | SCR-059 | `owner-listing-mine-review` | `tests/owner/OwnerPanel.test.tsx` | the note with the code, no bar |
+
+The rows are ticked when WP-94 is merged with its evidence.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -842,6 +875,8 @@ inside Telegram belongs to the manual pass.
 - [ ] The 13 scenarios of `index-iUBzVnPW.js` are ticked; row 13 on a local stack with the cabinet on. After the deploy
       of WP-93, record the strip inside Telegram, with the return from a call (*added by the intake of
       `index-iUBzVnPW.js`*).
+- [ ] The 18 scenarios of `index-BQ21TiYL.js` are ticked; rows 1, 2 and 14 – 18 on a local stack with the cabinet on
+      (*added by the intake of `index-BQ21TiYL.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.

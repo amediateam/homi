@@ -28,6 +28,7 @@ export function previewOf(overrides: Partial<ListingPreview> = {}): ListingPrevi
     has_video: false,
     pets_ok: false,
     is_owner: null,
+    owner_self: false,
     owner_verified: false,
     posted: { label: "Опубликовано", when: "сегодня", at: null },
     status_text: null,

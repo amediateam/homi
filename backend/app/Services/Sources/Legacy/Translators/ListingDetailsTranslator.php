@@ -42,7 +42,8 @@ use InvalidArgumentException;
  * - A channel or author name that could be a phone number (nine digits or more, `LinkGuard::safeName()`) is never
  *   shown: a `history[].channel` is `null`, a `sources[]` item with such a `handle` is left out, each noted.
  * - `history` → `price_history` (`channel` without `@`); `owner` → `owner_label`, without a label the tier already
- *   says (BR-API-189: «Проверенный хозяин…», «Хозяин — со слов объявления» and their uz and en texts); `market_code` →
+ *   says (BR-API-189: «Опубликовано на kvadro²…», «Хозяин подтвердил номер…», «Хозяин — со слов объявления»,
+ *   the older «Проверенный хозяин…» and their uz and en texts); `market_code` →
  *   `market.code`; `original_text`, `original_url`, `post_deleted` → `original`; `nearby` keeps the first `park` and the
  *   first `school` (another kind is noted).
  * - `comparison` only when `median` is truthy and `median_value` a number: the `median_*` keys without the prefix,
@@ -60,11 +61,14 @@ final class ListingDetailsTranslator
 {
     public const string PATH = '/api/listings/{n}';
 
-    /** Labels that only repeat the owner tier (BR-API-189), in the three languages legacy formats them in. */
+    /**
+     * Labels that only repeat the owner tier (BR-API-189), in the three languages legacy formats them in: those of
+     * `index-BQ21TiYL.js` first, then the ones before it, which a server that is not updated yet may still send.
+     */
     public const array TIER_LABELS = [
-        'Проверенный хозяин', 'Хозяин — со слов объявления',
-        'Tasdiqlangan uy egasi', 'Uy egasi — eʼlonga koʻra',
-        'Verified owner', 'Owner — per the listing',
+        'Опубликовано на kvadro²', 'Хозяин подтвердил номер', 'Хозяин — со слов объявления', 'Проверенный хозяин',
+        'kvadro²da eʼlon qilingan', 'Uy egasi raqamini tasdiqlagan', 'Uy egasi — eʼlonga koʻra', 'Tasdiqlangan uy egasi',
+        'Published on kvadro²', 'Owner confirmed the number', 'Owner — per the listing', 'Verified owner',
     ];
 
     private readonly ListingSummaryTranslator $summary;
@@ -215,13 +219,24 @@ final class ListingDetailsTranslator
         };
     }
 
-    /** @param  array<array-key, mixed>  $card  legacy's `owner` label, masked, unless the tier already says it */
+    /**
+     * Legacy's `owner` label, masked; `null` when it only repeats the tier or names the legacy brand. The tier is
+     * compared without what stands before the first letter or digit («✅ Хозяин подтвердил номер»), as legacy's client does.
+     *
+     * @param  array<array-key, mixed>  $card
+     */
     private static function ownerLabel(#[\SensitiveParameter] array $card, ?Coercions $seen): ?string
     {
         $label = LegacyValue::string($card, 'owner', $seen);
 
+        if ($label === null || mb_stripos($label, 'kvadro') !== false) {
+            return null;
+        }
+
+        $words = preg_replace('/^[^\p{L}\p{N}]+/u', '', $label) ?? $label;
+
         foreach (self::TIER_LABELS as $tier) {
-            if ($label !== null && str_starts_with(trim($label), $tier)) {
+            if (str_starts_with($words, $tier)) {
                 return null;
             }
         }

@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Config;
  * - The price: `USD` shows `$<price_usd>` with `≈ <millions> сум`; `UZS` shows the owner's own sum when the form is in
  *   `UZS`, else `price_usd` × the rate rounded to thousands, with `≈ $<price_usd>`; without a rate no `alt`.
  * - The market block and `comparison` come from the row's harvested median (DEC-78); without one they are `null`.
- * - `is_owner` and `owner_verified` are `true`, `owner.tier` `self` (DEC-77); `mine`, `listing_id`, `entry` and
+ * - `is_owner`, `owner_verified` and `owner_self` are `true`, `owner.tier` `self` (DEC-77); `mine`, `listing_id`, `entry` and
  *   `contact.request` are the overlay's (WP-85). The author is `{kind: phone, label: «Хозяин», count}` — no digit of the
  *   owner's number; the number itself is never read here.
  * - A row out of the feed (`paused`, `rented`, `removed`, held or withdrawn) gives the unlisted card: `status_text`
@@ -102,6 +102,7 @@ final class NativeListingPresenter
             'pets_ok' => $listed && $row->pets === true,
             'is_owner' => true,
             'owner_verified' => true,
+            'owner_self' => true,
             'posted' => [
                 'label' => self::t('listings.posted', [], $view->locale),
                 'when' => $listed ? $this->when($row, $view) : '',

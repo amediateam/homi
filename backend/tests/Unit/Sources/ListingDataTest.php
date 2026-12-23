@@ -115,3 +115,12 @@ it('writes the nullable parts and the flags of a preview back as they were read'
 
     expect(ListingSummary::fromArray($preview->toArray()))->toEqual($preview);
 });
+
+it('reads a preview cached before the self-placed flag as not self-placed (WP-94)', function (): void {
+    $cached = ListingSummary::fromArray(ListingArrays::preview(['owner_verified' => true]))->toArray();
+    unset($cached['owner_self']);
+
+    $preview = ListingSummary::fromArray($cached);
+
+    expect([$preview->ownerVerified, $preview->ownerSelf])->toBe([true, false]);
+});

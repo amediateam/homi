@@ -43,6 +43,10 @@ describe("statusLabel (BR-APP-094)", () => {
     // Withdrawn and held win over the status; the hold reason is never shown (default 26).
     [{ status: "paused", withdrawn: true }, { key: "own.status.withdrawn" }],
     [{ status: "paused", held: true, hold_reason: "votes_agent" }, { key: "own.review.title" }],
+    // The review before publication wins over the hold the server sends with it, and only a withdrawal over the review.
+    [{ status: "paused", held: true, review: true }, { key: "own.status.review" }],
+    [{ status: "active", review: true }, { key: "own.status.review" }],
+    [{ status: "paused", withdrawn: true, review: true }, { key: "own.status.withdrawn" }],
   ])("%j → %j", (fields, label) => {
     expect(statusLabel(listing(fields), NOW)).toEqual(label);
   });
@@ -65,11 +69,12 @@ describe("the split and the manageable rule (BR-APP-095, DEC-73)", () => {
     expect(items.map(isPast)).toEqual([false, false, false, false, true, true, true]);
   });
 
-  it("only an active or paused listing that is neither withdrawn nor held is manageable", () => {
+  it("only an active or paused listing that is neither withdrawn nor held nor in review is manageable", () => {
     expect(manageable(listing({ status: "active" }))).toBe(true);
     expect(manageable(listing({ status: "paused" }))).toBe(true);
     expect(manageable(listing({ status: "paused", held: true }))).toBe(false);
     expect(manageable(listing({ status: "active", withdrawn: true }))).toBe(false);
+    expect(manageable(listing({ status: "active", review: true }))).toBe(false);
     expect(manageable(listing({ status: "draft" }))).toBe(false);
   });
 });
@@ -83,6 +88,9 @@ describe("actionsOf × the cabinet switch (BR-APP-088, DEC-73, DEC-81, DEV-056)"
     ["paused", { status: "paused" }, null, ["requests", "resume", "rented"], ["requests", "edit", "resume", "rented", "remove"], ["requests", "rented"], ["requests", "rented", "remove"]],
     ["held, no requests", { status: "paused", held: true }, null, ["support"], ["support"], ["support"], ["support"]],
     ["held with requests", { status: "paused", held: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
+    ["in review, held besides", { status: "paused", held: true, review: true }, withRequests, [], [], [], []],
+    ["in review, whatever the status", { status: "active", review: true }, withRequests, [], [], [], []],
+    ["withdrawn in review", { status: "paused", withdrawn: true, review: true }, null, ["support"], ["support"], ["support"], ["support"]],
     ["withdrawn with requests", { status: "active", withdrawn: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
     ["rejected", { status: "rejected" }, null, ["support", "delete"], ["support", "delete"], ["support", "delete"], ["support", "delete"]],
     ["rented, no requests", { status: "rented" }, null, [], ["again"], [], []],
@@ -114,5 +122,7 @@ describe("mineRowValue (SCR-032) and firstPending", () => {
   it("finds the first listing with requests waiting", () => {
     expect(firstPending([draft, held, active])?.id).toBe("a");
     expect(firstPending([draft, held])).toBeNull();
+    // Nothing can be answered on a listing in review (WP-94).
+    expect(firstPending([listing({ status: "paused", held: true, review: true }, { pending: 2, requests: 2 })])).toBeNull();
   });
 });

@@ -59,7 +59,7 @@ Out:
   hidden`: shown in the feed and on the map, with no contact action on its card.
 - DEC-76: the Mini App sends the current launch's `init_data` with a request, so that the owner can see the seeker's
   Telegram first name (how: integrator default 7); this package requires the field and never echoes it.
-- DEC-77: native items have `owner_verified: true` and `owner.tier: self`.
+- DEC-77: native items have `owner_verified: true` and `owner.tier: self`. Since WP-94 also `owner_self: true`.
 - DEC-78: native items may carry the market verdict (`market`, `comparison`) and `GET /owner/demand` the usual
   price; both are `null` where no harvested median exists.
 - DEC-79: `GET /owner/place` answers `{city, district_code}` only; no street address and no landmark.
@@ -448,6 +448,11 @@ without a digit of the owner's number:
  "contact": {"has_phone": false, "contact_url": null, "contact_paid": false, "mode": "request",
              "request": {"status": "pending", "sent_at": "2026-11-19T07:00:00+00:00"}}}
 ```
+
+Since the intake of `index-BQ21TiYL.js` every preview also has `owner_self` (placed by its owner, on HOMI or in legacy), and
+both owner listing answers have `review` and `review_code`, always `false` and `null` from HOMI's server (DEC-73), with
+the stub scenarios `review` and `review_no_code` (*added by the intake of `index-BQ21TiYL.js`*; rows 78 and 81,
+[WP-94](WP-94-catch-up-owner-labels.md)).
 
 | Field | Rule |
 | ----- | ---- |

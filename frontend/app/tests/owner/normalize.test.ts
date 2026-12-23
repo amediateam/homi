@@ -61,6 +61,8 @@ describe("normalizeOwnerListing (WP-81, LB-APP-064)", () => {
       rejectReason: null,
       shownPoint: LISTING.shown_point,
       locked: false,
+      review: false,
+      reviewCode: null,
       // An empty counters object reads as zeros, seven days of them (WP-82).
       stats: { pending: 0, requests: 0, given: 0, sent: 0, opened: 0, favorites: 0, daysListed: null, daily: [0, 0, 0, 0, 0, 0, 0], priceDelta: null, priceTone: null },
     });
@@ -82,9 +84,16 @@ describe("normalizeOwnerListing (WP-81, LB-APP-064)", () => {
     expect(normalizeOwnerListing({ ...LISTING, status: "rejected", reject_reason: "limit" })?.rejectReason).toBe("limit");
   });
 
-  it("is locked when held, withdrawn, let or removed, as the server's locked() says", () => {
+  it("reads the review and its code; an empty code or one of the wrong type is none (WP-94)", () => {
+    expect(normalizeOwnerListing({ ...LISTING, review: true, review_code: "4821" })).toMatchObject({ review: true, reviewCode: "4821" });
+    expect(normalizeOwnerListing({ ...LISTING, review: true, review_code: "" })).toMatchObject({ review: true, reviewCode: null });
+    expect(normalizeOwnerListing({ ...LISTING, review: "yes", review_code: 4821 })).toMatchObject({ review: false, reviewCode: null });
+  });
+
+  it("is locked when held, withdrawn, in review, let or removed, as the server's locked() says", () => {
     expect(normalizeOwnerListing({ ...LISTING, held: true })?.locked).toBe(true);
     expect(normalizeOwnerListing({ ...LISTING, withdrawn: true })?.locked).toBe(true);
+    expect(normalizeOwnerListing({ ...LISTING, review: true })?.locked).toBe(true);
     expect(normalizeOwnerListing({ ...LISTING, status: "rented" })?.locked).toBe(true);
     expect(normalizeOwnerListing({ ...LISTING, status: "removed" })?.locked).toBe(true);
     expect(normalizeOwnerListing({ ...LISTING, status: "paused" })?.locked).toBe(false);
