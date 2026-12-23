@@ -226,3 +226,11 @@ describe("rules of the stylesheet", () => {
     expect(css["theme.css"]).toMatch(/--color-\*: initial;/);
   });
 });
+
+describe("digits of one width", () => {
+  it("are asked for on the body, and never in a rule with the font shorthand, which the build writes last", () => {
+    expect(declarations("layout.css", "body")["font-variant-numeric"]).toBe("tabular-nums");
+    const both = [...all.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(([, , body]) => /(?:^|[;\s])font:/.test(body) && /(?:^|[;\s])font-variant/.test(body));
+    expect(both.map(([, selector]) => selector.trim())).toEqual([]);
+  });
+});

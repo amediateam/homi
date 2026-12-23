@@ -101,6 +101,11 @@ News launch:
   `owner_attention`, `owner_limit_sheet`, `owner_hint_opened`, `owner_entry`, `landlord_share`, `owner_info_opened`), so
   `POST /events` answered `204` and kept nothing: neither `greeting` (WP-93, L12) nor `news` would have been seen. The
   nine join it with the properties the Mini App sends; the client vocabulary is then 35 names, the Mini App's own list.
+- **L13 — Digits of one width.** Legacy r55 repaired its recovered build: the CSS minifier wrote `font` after
+  `font-variant-numeric` and so reset it. HOMI's production build did the same to the rule of `html`, so `tabular-nums`
+  never applied to inherited text. It moves to `body` (`frontend/packages/ui/src/styles/layout.css`), a rule without the
+  shorthand. r56 (a lost space in the market sheet) does not concern HOMI; r57 and r58 are legacy's parity tools. None of
+  r55 … r58 is a release, so the pin stays.
 
 ## Contract changes
 

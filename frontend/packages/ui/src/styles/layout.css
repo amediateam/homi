@@ -20,17 +20,21 @@ html {
     "Segoe UI",
     Roboto,
     sans-serif;
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
+/*
+ * Digits of one width. Not in the rule of `font` above: the production build (Lightning CSS) writes the shorthand last,
+ * which resets every `font-variant-*` of its rule.
+ */
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A layer that covers the whole screen */
