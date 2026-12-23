@@ -96,6 +96,37 @@ describe("owner launch links (WP-81, TMA-046, LB-APP-060)", () => {
     expect(state.push).not.toHaveBeenCalled();
   });
 
+  it("the bot's greeting button (?owner=new&from=greeting) opens the form and reports owner_entry once (WP-93)", async () => {
+    const { rerender } = await mount("/ru?owner=new&from=greeting&deal=rent_long", undefined, { owner_enabled: true });
+    const { recentTracked } = await import("@/lib/analytics/events");
+    rerender();
+    rerender();
+
+    expect(state.replace.mock.calls).toEqual([["/?deal=rent_long"]]);
+    expect(state.push.mock.calls).toEqual([["/owner/new"]]);
+    expect(recentTracked()).toEqual([{ name: "owner_entry", props: { src: "greeting" } }]);
+  });
+
+  it.each([
+    ["the cabinet is off", "/ru?owner=new&from=greeting", false],
+    ["another mark", "/ru?owner=new&from=menu", true],
+    ["no mark", "/ru?owner=new", true],
+    ["the mark without the form", "/ru?from=greeting", true],
+  ])("no greeting event: %s", async (_, address, enabled) => {
+    const { rerender } = await mount(address, undefined, { owner_enabled: enabled });
+    const { recentTracked } = await import("@/lib/analytics/events");
+    rerender();
+
+    expect(recentTracked()).toEqual([]);
+  });
+
+  it("a radar's feed keeps from=radar in the address", async () => {
+    await mount("/ru?from=radar&deal=rent_long", undefined, { owner_enabled: true });
+
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?from=radar&deal=rent_long");
+  });
+
   it("the search filter owner=owners is not a launch parameter and stays in the address", async () => {
     const { rerender } = await mount("/ru?owner=owners&deal=rent_long", undefined, { owner_enabled: true });
     rerender();

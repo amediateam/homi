@@ -16,9 +16,9 @@ export interface Launch {
   filter: LaunchFilter | null;
   /** The original parameter of a decoded filter, including any unused suffix. */
   filterParam: string | null;
-  /** `web` for a filter with that suffix. Listings can also carry a campaign code, `seo` or `share`. */
+  /** `web` for a filter with that suffix. Listings can also carry a campaign code, `seo`, `share_bot` or `share`. */
   source: string | null;
-  /** `https://t.me/<channel>/<post>` named by an SEO or channel link, offered on the no-access screen. */
+  /** `https://t.me/<channel>/<post>` named by an SEO, bot or channel link, offered on the no-access screen. */
   postUrl: string | null;
   news: string | null;
   mapOverride: MapOverride | null;
@@ -28,9 +28,9 @@ export interface Launch {
   /**
    * An owner launch (WP-81, TMA-046, LB-APP-060): `new` for `start_param` `owner_new` or `owner-new` or the page query
    * `owner=new`; `phone` with the draft's id for `o_<ULID>` (the way back from the bot's share keyboard below 6.9). A
-   * listing link wins over both; `entry` stays `menu` (the launch source of LB-APP-058 is reproduced, not fixed).
+   * listing link wins over both; `greeting` marks the bot's own button (`?from=greeting`, WP-93); `entry` stays `menu` (the launch source of LB-APP-058 is reproduced, not fixed).
    */
-  owner: { kind: "new" } | { kind: "phone"; id: string } | null;
+  owner: { kind: "new"; greeting?: true } | { kind: "phone"; id: string } | null;
   /**
    * `c_<number>` (WP-83): the listing opens first, as for `l_<number>`, then its request sheet «Отклик хозяину». The
    * bot's button that sends the link is WP-89's.
@@ -61,11 +61,14 @@ function sourceOf(startParam: string): string | null {
   if (campaign) {
     return campaign[1];
   }
+  if (/^-bot(-|$)/.test(rest)) {
+    return "share_bot";
+  }
   return /^-seo(-|$)/.test(rest) ? "seo" : "share";
 }
 
 function postUrlOf(startParam: string): string | null {
-  const match = /^l_\d+-(?:seo-)?([A-Za-z0-9_]{4,32})-(\d{1,12})$/.exec(startParam);
+  const match = /^l_\d+-(?:(?:seo|bot)-)?([A-Za-z0-9_]{4,32})-(\d{1,12})$/.exec(startParam);
   return match ? `https://t.me/${match[1]}/${match[2]}` : null;
 }
 
@@ -114,7 +117,7 @@ function read(initData: string, search: string): Launch {
     listingNumber !== null
       ? null
       : startParam === "owner_new" || startParam === "owner-new" || query.get("owner") === "new"
-        ? { kind: "new" }
+        ? { kind: "new", ...(query.get("from") === "greeting" && { greeting: true as const }) }
         : ownerPhone !== undefined
           ? { kind: "phone", id: ownerPhone }
           : null;

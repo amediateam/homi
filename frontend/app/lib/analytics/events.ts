@@ -42,7 +42,12 @@ export type JournalEvents = {
   home_screen_added: Empty;
   chat_access_declined: Empty;
   chat_access_allowed: Empty;
-  listing_shared: { listing_id: number };
+  /** `src`: the title row, or the share strip by what brought it (WP-93, legacy since `index-iUBzVnPW.js`). */
+  listing_shared: { listing_id: number; src: "header" | "fav" | "contact" };
+  /** The strip «Поделиться объявлением» showed, hid itself, or was closed with × (WP-93). */
+  share_prompt_shown: { listing_id: number; src: "fav" | "contact" };
+  share_prompt_expired: { listing_id: number; src: "fav" | "contact" };
+  share_prompt_closed: { listing_id: number; src: "fav" | "contact" };
   original_opened: { listing_id: number; src: "button" | "video" | "sources" | "price_history" | "offers" };
   original_copied: { listing_id: number };
   /** `src`: none from the action bar (legacy), `author` from the author row (WP-26, HOMI), `text` from the original text. */
@@ -60,8 +65,8 @@ export type JournalEvents = {
   owner_limit_sheet: { where: "settings" | "mine" };
   /** A fill hint of the owner panel opened the form on its field (WP-82, BR-APP-093). */
   owner_hint_opened: { field: "photos" | "area_m2" | "floor" | "renovation" | "description" };
-  /** An invitation into the cabinet tapped (WP-82, BR-APP-115), once per opening. */
-  owner_entry: { src: "feed_end" | "empty" | "listing" };
+  /** An invitation into the cabinet tapped (WP-82, BR-APP-115), once per opening; `greeting`: the bot's button (WP-93). */
+  owner_entry: { src: "feed_end" | "empty" | "listing" | "greeting" };
   /** A share of the survey's landlord block (WP-82, BR-APP-116, DEC-91). */
   landlord_share: { src: "homi" | "elsewhere"; to: "page" | "bot" };
   /** «Проверенный хозяин» opened from its chip (WP-83, SCR-062). */
@@ -92,6 +97,9 @@ export const JOURNAL_EVENTS = [
   "chat_access_declined",
   "chat_access_allowed",
   "listing_shared",
+  "share_prompt_shown",
+  "share_prompt_expired",
+  "share_prompt_closed",
   "original_opened",
   "original_copied",
   "contact_call",

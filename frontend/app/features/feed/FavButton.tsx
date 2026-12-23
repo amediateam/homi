@@ -27,8 +27,8 @@ export interface FavButtonProps {
   variant?: "overlay" | "plain";
   /** Of the overlay: `compact` on the compact card (WP-27), 32 px with a 20 px heart, 4 px from the corner. */
   size?: "full" | "compact";
-  /** Each state the heart shows: the new one at the tap, the old one again after a failed save. */
-  onChange?: (on: boolean) => void;
+  /** Each state the heart shows: the new one at the tap, the old one again (`restored`) after a failed save. */
+  onChange?: (on: boolean, restored: boolean) => void;
   className?: string;
   /** The app's flags; tests pass overrides (`withDevFlags`). */
   flags?: DevFlags;
@@ -91,7 +91,7 @@ export function FavButton({ number, favorite, variant = "overlay", size = "full"
     tg.haptic.impact(next ? "medium" : "light");
     setTap((last) => ({ count: (last?.count ?? 0) + 1, added: next, burst: next }));
     setFav(number, next);
-    onChange?.(next);
+    onChange?.(next, false);
     const saved = await save({ number, on: next }).then(
       (result) => result.ok,
       () => false,
@@ -100,7 +100,7 @@ export function FavButton({ number, favorite, variant = "overlay", size = "full"
     if (!saved) {
       setTap((last) => (last === null ? last : { ...last, burst: false }));
       setFav(number, on);
-      onChange?.(on);
+      onChange?.(on, true);
       failed({ flags });
     }
   };

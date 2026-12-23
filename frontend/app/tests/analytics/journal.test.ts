@@ -43,8 +43,8 @@ describe("the journal (WP-32, 03 §3.3; DEC-41, DEC-44)", () => {
     expect(body(0)).toEqual({ name: "app_launch", props: { entry: "menu", ms: 120, v: "dev", js: "40", platform: "ios", tg: "8.0" } });
     expect(body(1)).toEqual({ name: "follow_prompt_shown", props: {} });
 
-    track("listing_shared", { listing_id: 100001 });
-    expect(body(2)).toEqual({ name: "listing_shared", props: { listing_id: 100001 } });
+    track("listing_shared", { listing_id: 100001, src: "header" });
+    expect(body(2)).toEqual({ name: "listing_shared", props: { listing_id: 100001, src: "header" } });
   });
 
   it("posts JSON with keepalive; the bearer token only in header mode", () => {
@@ -61,10 +61,10 @@ describe("the journal (WP-32, 03 §3.3; DEC-41, DEC-44)", () => {
 
   it("keeps at most 20 before the session, the oldest dropped", () => {
     for (let index = 0; index < QUEUE_MAX + 5; index += 1) {
-      track("listing_shared", { listing_id: index });
+      track("listing_shared", { listing_id: index, src: "header" });
     }
     expect(queuedEvents()).toHaveLength(QUEUE_MAX);
-    expect(queuedEvents()[0]?.props).toEqual({ listing_id: 5 });
+    expect(queuedEvents()[0]?.props).toEqual({ listing_id: 5, src: "header" });
   });
 
   it("discard() on a refused, outside or expired session drops the queue and sends nothing after", () => {

@@ -53,6 +53,7 @@ import { ListingActionsRoute } from "@/features/listing/actions/ListingActionsRo
 import { ListingLayer } from "@/features/listing/ListingLayer";
 import { ListingScreen } from "@/features/listing/ListingScreen";
 import { MarketSheetRoute } from "@/features/listing/market/MarketSheetRoute";
+import { resetSharePromptMemory } from "@/features/listing/share/sharePrompt";
 import { resetMarkerShows } from "@/features/listing/sections/MarketBlock";
 import { resetTranslations } from "@/features/listing/translation/translationCache";
 import { useListingRecord } from "@/features/listing/useListing";
@@ -155,6 +156,8 @@ afterEach(() => {
   resetPendingFavorites();
   resetTranslations();
   resetMarkerShows();
+  resetSharePromptMemory();
+  window.localStorage.removeItem("homi-share");
   clearTracked();
   clearRecentErrors();
   window.history.replaceState(null, "", "/");
@@ -236,9 +239,37 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
       fireEvent.click(buttons[0]);
 
       expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
-      expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100001 } }]);
+      expect(recentTracked()).toEqual([{ name: "listing_shared", props: { listing_id: 100001, src: "header" } }]);
       await act(async () => {});
       expect(state.prepareShare).toHaveBeenCalledWith({ number: 100001 }, undefined, "ru");
+    });
+
+    it("the heart brings the share strip over the CTA bar and gives the page room for it (WP-93)", async () => {
+      state.bot = "homi_test_bot";
+      await mount();
+      const page = document.querySelector("[data-title-row]")!.closest('[class*="pb-[calc("]')!;
+      expect(classes(page)).toContain("pb-[calc(88px+var(--bottom-inset))]");
+
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")?.getAttribute("data-share-strip")).toBe("fav");
+      expect(classes(page)).toContain("pb-[calc(164px+var(--bottom-inset))]");
+
+      fireEvent.click(document.querySelector('button[data-action="share-strip"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(recentTracked().map(({ name, props }) => [name, (props as { src?: string }).src])).toEqual([
+        ["share_prompt_shown", "fav"],
+        ["listing_shared", "fav"],
+      ]);
+    });
+
+    it("no bot name, no strip", async () => {
+      await mount();
+      fireEvent.click(document.querySelector('button[data-fav="plain"]')!);
+
+      expect(document.querySelector("[data-share-strip]")).toBeNull();
+      expect(window.localStorage.getItem("homi-share")).toBeNull();
     });
 
     it("is offered in the preview too", async () => {
