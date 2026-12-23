@@ -65,6 +65,7 @@ it('writes one no_access row with the action, the reason and the source, and ans
     'back' => ['back', 'join', 'seo'],
     'post' => ['post', 'private', 'fb12'],
     'support' => ['support', 'private', null],
+    'a link from the bot' => ['post', 'private', 'share_bot'],
     'invite' => ['shown', 'invite', 'share'],
     'full' => ['shown', 'full', 'share'],
     'blocked, with the raw source' => ['shown', 'blocked', 'fb12'],

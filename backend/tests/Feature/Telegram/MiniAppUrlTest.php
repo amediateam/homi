@@ -75,8 +75,8 @@ it('adds the owner form address to the configured Mini App', function (string $b
 
     expect(MiniAppUrl::ownerNew())->toBe($url);
 })->with([
-    ['https://app.homi.test/', 'https://app.homi.test/?owner=new'],
-    ['https://app.homi.test/?lang=uz', 'https://app.homi.test/?lang=uz&owner=new'],
+    ['https://app.homi.test/', 'https://app.homi.test/?owner=new&from=greeting'],
+    ['https://app.homi.test/?lang=uz', 'https://app.homi.test/?lang=uz&owner=new&from=greeting'],
 ]);
 
 it('builds Main Mini App start links only for a known bot and valid parameter', function (): void {

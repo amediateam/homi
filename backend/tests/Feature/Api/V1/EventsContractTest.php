@@ -34,7 +34,7 @@ it('accepts every name of the catalogue with 204 and no body', function (string 
     'feed_radar_shown', 'feed_radar_closed',
     'home_screen_offered', 'home_screen_added', 'home_screen_closed',
     'chat_access_declined', 'chat_access_allowed',
-    'listing_shared', 'original_copied', 'contact_write', 'original_opened', 'contact_call',
+    'listing_shared', 'share_prompt_shown', 'share_prompt_expired', 'share_prompt_closed', 'original_copied', 'contact_write', 'original_opened', 'contact_call',
 ]);
 
 it('accepts an unknown name or unknown properties with 204', function (array $body): void {

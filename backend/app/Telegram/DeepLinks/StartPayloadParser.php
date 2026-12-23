@@ -65,6 +65,8 @@ final class StartPayloadParser
             preg_match('/^s_web_([a-z0-9_-]{1,40})$/D', $rest, $m) === 1 => [StartPayloadKind::Web, 'web', $m[1], null, null],
             preg_match('/^s_seo(?:_(uz|en)(?=_|$))?(?:_([a-z0-9_-]+))?$/D', $rest, $m) === 1 => [StartPayloadKind::Seo, 'seo', null, ($m[1] ?? '') !== '' ? $m[1] : 'ru', ($m[2] ?? '') !== '' ? $m[2] : null],
             $rest === 's_friend' => [StartPayloadKind::Friend, 'friend', null, null, null],
+            // The no-access screen of an `l_<n>-bot…` link (WP-93); the only source with an underscore.
+            $rest === 's_share_bot' => [StartPayloadKind::Source, 'share_bot', null, null, null],
             preg_match('/^s_([a-z0-9]{1,40})$/D', $rest, $m) === 1 => [StartPayloadKind::Source, $m[1], null, null, null],
             default => null,
         };
