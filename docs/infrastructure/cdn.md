@@ -204,7 +204,7 @@ Staging: `homi-staging-public`, `api.staging.homi.uz` and `/var/www/staging.homi
 ### Go back
 
 - **To the previous file,** while it is still there: `MAP_TILES_URL` with its name.
-- **To the OpenStreetMap raster:** `env_set "$F" MAP_TILES_URL ""`, then `systemctl restart "$N-app"`. `CSP_TILE_HOSTS` stays as it is. The public tile server is not meant for the traffic of a launched product, so this is a stopgap.
+- **To the OpenStreetMap raster:** `sed -i 's/^MAP_TILES_URL=.*/MAP_TILES_URL=/' "$F"; grep '^MAP_TILES_URL=' "$F"` (nothing after the `=`; `env_set` refuses an empty value), then `systemctl restart "$N-app"`. `CSP_TILE_HOSTS` stays as it is. The public tile server is not meant for the traffic of a launched product, so this is a stopgap.
 - **To the previous vhost:** first go back to the raster, then remove the file from the bucket (`mcli rm s3hc/<bucket>/tiles/<file>`; the version stays for 30 days). Open Mini Apps still ask for it, and the old vhost would copy it into the shared cache. Then, on the MinIO host, `cp -a` the vhost from its `/root/.homi-backups/<time>-tiles/` to `/etc/nginx/sites-available/homi/`, `nginx -t`, reload, `svn commit`.
 
 ## Checks
