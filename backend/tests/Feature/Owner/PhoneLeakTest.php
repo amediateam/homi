@@ -51,7 +51,7 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
     $expected = [
         'reveal' => [
             'app/Casts/OwnerPhoneCast.php' => 1, // the cast writes the column
-            'app/Console/Commands/Owner/OwnerDenyPhone.php' => 1, // the author key of the number an operator types
+            'app/Console/Commands/Owner/NamesOwnerPhone.php' => 1, // the author key of the number an operator types
             'app/Models/OwnerListing.php' => 2, // phoneForOwnerView(), phoneForDisclosure()
             'app/Services/Owner/OwnerPhone.php' => 3, // its own checks and comparison
             'app/Services/Owner/PhoneWindow.php' => 1, // the author key of a confirmed number

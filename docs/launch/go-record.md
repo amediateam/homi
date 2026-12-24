@@ -57,8 +57,8 @@ Write the state, never a secret value.
 | Pause of the sends | | `php artisan delivery:pause status` | |
 | `TELEGRAM_BROADCAST_ENABLED` | | `launch:check` row 10 | |
 | Free text; voice; provider and model | | `launch:check` row 10 | |
-| `ACCESS_MODE`, `ACCESS_PAUSED` | | the server's env | |
-| `OWNER_LISTINGS_PUBLIC` | | the server's env | |
+| `ACCESS_MODE`, `ACCESS_PAUSED` | | `launch:check` row 13 | |
+| `OWNER_LISTINGS_PUBLIC` | | `launch:check` row 12 | |
 | `META_ADS_ENABLED` (decided: off at the launch) | | the server's env | |
 | `LEGACY_RELAY_ENABLED` (in the launch, DEC-139; WP-87 is not built) | | the server's env | |
 

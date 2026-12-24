@@ -26,7 +26,8 @@ use Illuminate\Support\Sleep;
  * go one after another, at most `bot.welcome.counters_calls_per_second` a second to a driver other than the in-memory
  * stub (the legacy driver gives background callers a share of its limit and answers `SourceUnavailable` beyond it).
  * One `SourceUnavailable` is retried once after a second; a second ends the run, keeps the previous value and starts
- * the cooldown of `WelcomeCounters::failed()` (no new run, and one warning, per `legacy.cache.after_failure`). On queue `default`; one try, 90 s, unique for 120 s.
+ * the cooldown of `WelcomeCounters::failed()` (no new run, and one warning, per `legacy.cache.after_failure`). On queue `default`; one try, 80 s
+ * (below the 90 s after which Redis gives the job to a second worker), unique for 120 s.
  */
 final class RefreshWelcomeCounters implements ShouldBeUnique, ShouldQueue
 {
@@ -34,7 +35,7 @@ final class RefreshWelcomeCounters implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 90;
+    public int $timeout = 80;
 
     public function __construct()
     {

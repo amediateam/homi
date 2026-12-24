@@ -53,6 +53,18 @@ final class SourceSelector
         return $driver;
     }
 
+    /**
+     * The driver of everyone whom neither a name nor the share of the rule picks, as `driverFor()` would choose it if the
+     * rule were stored; null when the method would answer `503`. Whether that driver is bound is not asked here.
+     */
+    public function everyoneUnder(string $feature, SourceRule $rule): ?SourceDriver
+    {
+        $default = $this->defaultFor($feature);
+        $driver = $rule->everyone === null ? null : $this->usable($rule->everyone);
+
+        return $driver ?? ($default === null ? null : $this->usable($default));
+    }
+
     /** The configured default driver name of the feature in this environment, or null when none is configured. */
     public function defaultFor(string $feature): ?string
     {

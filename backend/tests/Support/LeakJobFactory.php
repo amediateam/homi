@@ -22,6 +22,7 @@ use App\Jobs\Media\GenerateImageVariantsJob;
 use App\Jobs\Notices\EditBotNotice;
 use App\Jobs\Notices\EraseBotNotice;
 use App\Jobs\Notices\SendBotNotice;
+use App\Jobs\Notices\SendContactQuotaAlert;
 use App\Jobs\Owner\WritePublicPhotos;
 use App\Jobs\Privacy\EraseUserFromBot;
 use App\Jobs\Privacy\PurgeLateActionRows;
@@ -85,7 +86,8 @@ final class LeakJobFactory
     /** The classes whose job here calls the Bot API. */
     public const array BOT_JOBS = [
         EditCardWithdrawn::class, EditDigestWithdrawn::class, SendBroadcastMessage::class, EditBotNotice::class,
-        EraseBotNotice::class, SendBotNotice::class, EraseUserFromBot::class, DeliverRadarItems::class,
+        EraseBotNotice::class, SendBotNotice::class, SendContactQuotaAlert::class, EraseUserFromBot::class,
+        DeliverRadarItems::class,
         ParseUserQuery::class, ProcessTelegramUpdateJob::class, SendStarterList::class, SyncChatCommands::class,
         TranscribeVoiceQuery::class,
     ];
@@ -127,6 +129,7 @@ final class LeakJobFactory
             EditBotNotice::class => fn (User $user): EditBotNotice => new EditBotNotice(self::notice($user, 'sent')->id, $user->id),
             EraseBotNotice::class => fn (User $user): EraseBotNotice => new EraseBotNotice(self::notice($user, BotNotice::ERASING)->id, $user->id),
             SendBotNotice::class => fn (User $user): SendBotNotice => new SendBotNotice(NoticeKind::RequestNew, self::request($user)->id, '', $user->id),
+            SendContactQuotaAlert::class => self::quotaAlert(...),
             WritePublicPhotos::class => self::publicPhotos(...),
             EraseUserFromBot::class => self::erasure(...),
             PurgeLateActionRows::class => self::lateRows(...),
@@ -235,6 +238,13 @@ final class LeakJobFactory
     private static function notice(User $user, string $status): BotNotice
     {
         return BotNotice::factory()->create(['user_id' => $user->id, 'subject' => self::request($user)->id, 'status' => $status, 'chat_id' => self::TELEGRAM_ID, 'message_id' => 71]);
+    }
+
+    private static function quotaAlert(User $user): SendContactQuotaAlert
+    {
+        config(['owner.moderator_ids' => [self::TELEGRAM_ID]]);
+
+        return new SendContactQuotaAlert(User::factory()->telegram()->create()->id, 61, '2026-12-24', $user->id);
     }
 
     private static function publicPhotos(User $user): WritePublicPhotos

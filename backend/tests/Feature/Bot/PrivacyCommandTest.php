@@ -128,6 +128,20 @@ it('cuts only between paragraphs and truncates a single paragraph over the limit
         ->and(array_map(fn ($part): string => $part->toHtml(), PrivacyText::split('short')))->toBe(['short']);
 });
 
+it('closes the policy with the privacy page of the reader\'s language', function (string $locale, string $page): void {
+    config(['brand.privacy_url' => null]);
+    $sent = privacyAsk($this->api, $locale);
+
+    expect($sent[array_key_last($sent)]['text'])->toEndWith(' — '.$page);
+
+    config(['brand.privacy_url' => 'https://example.org/legal']);
+    expect(app(PrivacyText::class)->full($locale))->toEndWith(' — https://example.org/legal');
+})->with([
+    'ru' => ['ru', 'https://homi.test/privacy/'],
+    'uz' => ['uz', 'https://homi.test/uz/privacy/'],
+    'en' => ['en', 'https://homi.test/en/privacy/'],
+]);
+
 it('escapes a placeholder value: the vendor name and the privacy address', function (): void {
     privacyProvider('Vendor <b>&</b>');
     config(['brand.privacy_url' => null, 'brand.site_url' => 'https://homi.test']);
@@ -221,11 +235,12 @@ it('names neither the legacy product nor a fixed vendor in any language, in any 
     'voice' => ['OpenAI', true],
 ]);
 
-it('sends every variant of the policy in at most two messages, whole, with the longest support name Telegram allows', function (string $locale, array $llm, string $host, string $analytics, bool $ads, bool $supportBot): void {
+it('sends every variant of the policy in at most two messages, the longest Uzbek one in three, whole, with the longest support name Telegram allows', function (string $locale, array $llm, string $host, string $analytics, bool $ads, bool $supportBot): void {
     config([
         'brand.support_username' => str_repeat('s', 32),
         'brand.site_url' => 'https://staging.homi.uz',
-        'brand.privacy_url' => 'https://staging.homi.uz/privacy',
+        // Blank, so the address is the page of the language, the longest one (`/uz/privacy/`); it is counted as text.
+        'brand.privacy_url' => null,
         'analytics.posthog.host' => $host,
     ]);
 
@@ -252,8 +267,9 @@ it('sends every variant of the policy in at most two messages, whole, with the l
     $shown = array_keys(array_filter($sentences, fn (array $params, string $key): bool => str_contains($full, BotText::get('privacy.'.$key, $params, $locale)), ARRAY_FILTER_USE_BOTH));
 
     expect($shown)->toBe([...$llm, $analytics, ...($ads ? ['ads'] : []), $supportBot ? 'support_bot' : 'support'])
-        ->and(count($messages))->toBeLessThanOrEqual(2)
-        ->and(implode("\n\n", $messages))->toBe($full);
+        ->and(count($messages))->toBeLessThanOrEqual($locale === 'uz' && $ads && count($llm) === 2 ? 3 : 2)
+        ->and(implode("\n\n", $messages))->toBe($full)
+        ->and($full)->toEndWith('https://staging.homi.uz'.['ru' => '', 'uz' => '/uz', 'en' => '/en'][$locale].'/privacy/');
 
     foreach ($messages as $message) {
         expect(Html::length($message))->toBeLessThanOrEqual(Html::TEXT_LIMIT);

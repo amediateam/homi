@@ -410,8 +410,8 @@ proposals of `config/votes.php` until the product owner confirms them.
   the lock; it writes the audit row only and has no switch. Native `rented` and `agent` mark like any listing until
   WP-84 turns them into operator holds.
 - An `agent` report on a listing without a filed author files it first through a card read
-  (`ListingResolver::fileAuthor()`). A repeat of any reason fills a vote's missing `author_key` from `listing_refs` and
-  never overwrites a stored one, so an `agent` vote cast before the author was filed counts from its repeat on (review
+  (`ListingResolver::fileAuthor()`). A repeat fills the missing `author_key` of an `agent` vote from `listing_refs` and
+  never overwrites a stored one, so one cast before the author was filed counts from its repeat on (review
   B, F5; only `agent` counts per author).
 - A report after a withdrawal clears `withdrawn_at` on the first row and keeps its weight and detail.
 - The realtor-keys cache is forgotten after a recount that moves an author's mark.
