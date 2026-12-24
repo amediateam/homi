@@ -445,6 +445,12 @@ final class SearchFiltersNormaliser
         return Config::array("filters.limits.{$name}");
     }
 
+    /** Whether the reference data still has the city: filters with a city it lost are rejected (WP-55, a radar's edit). */
+    public function knowsCity(string $code): bool
+    {
+        return $this->cityByCode($code) !== null;
+    }
+
     /**
      * The raw filters without the codes the reference data no longer has — a district or zone of the city, a renovation
      * of the deal, an appliance — so a radar stored before a code left the reference data normalises again (WP-55: the

@@ -4,7 +4,9 @@ use App\Enums\SourceDriver;
 use App\Exceptions\Listings\ShareFailed;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\ListingMark;
 use App\Models\User;
+use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyFakeServer;
 use App\Services\Sources\SourceContext;
 use App\Services\Telegram\ShareService;
@@ -26,8 +28,11 @@ use Laravel\Pulse\Recorders\SlowOutgoingRequests;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
+use Tests\Support\FakeListingSource;
 use Tests\Support\LegacyFixtures;
 use Tests\Support\LegacyListingsHttp;
+use Tests\Support\ListingArrays;
+use Tests\Support\NativeListings;
 
 /*
  * WP-43: `ShareService` and the minimal `TelegramClient` over a faked Bot API (`savePreparedInlineMessage`, Bot API
@@ -143,6 +148,43 @@ it('reuses the prepared id within its lifetime without a second request, and pre
     $this->travel(61)->seconds();
     expect(shareFor($this->user, 100012))->toBe('prepared-2')
         ->and(botRequests())->toHaveCount(2);
+});
+
+it('answers a prepared share of a native listing only while the listing has a card', function (): void {
+    fakeBotApi();
+    config(['legacy.media.public_url' => LegacyFixtures::MEDIA]);
+    NativeListings::onLegacy();
+    $listing = NativeListings::publish(['number' => 10000801]);
+
+    expect(shareFor($this->user, 10000801))->toBe('prepared-1')
+        ->and(shareFor($this->user, 10000801))->toBe('prepared-1');
+
+    $listing->forceFill(['held_at' => now(), 'hold_reason' => 'moderator'])->save();
+
+    expect(fn () => shareFor($this->user, 10000801))->toThrow(SourceNotFound::class)
+        ->and(botRequests())->toHaveCount(1);
+});
+
+it('answers no prepared share of a listing taken down since, whatever its source', function (): void {
+    fakeBotApi();
+
+    expect(shareFor($this->user, 100012))->toBe('prepared-1');
+
+    ListingMark::query()->create(['listing_number' => 100012, 'taken_down_at' => now()]);
+
+    expect(fn () => shareFor($this->user, 100012))->toThrow(SourceNotFound::class)
+        ->and(botRequests())->toHaveCount(1);
+});
+
+it('reads no listing for a prepared share of another source\'s listing', function (): void {
+    fakeBotApi();
+    $source = FakeListingSource::bind();
+    $source->preview = fn (int $number): ListingSummary => ListingSummary::fromArray(ListingArrays::preview(['number' => $number]));
+
+    expect(shareFor($this->user, 100012))->toBe('prepared-1')
+        ->and($source->callsOf('preview'))->toHaveCount(1)
+        ->and(shareFor($this->user, 100012))->toBe('prepared-1')
+        ->and($source->callsOf('preview'))->toHaveCount(1);
 });
 
 it('prepares a new message for another locale and another listing', function (): void {

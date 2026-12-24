@@ -66,6 +66,16 @@ it('gives the price delta and tone against the harvested median of the district'
         ->assertJsonPath('data.stats.price_delta', -0.1)->assertJsonPath('data.stats.price_tone', 'good');
 });
 
+it('compares a room with no median, not even the one of one-room flats', function (): void {
+    HarvestedMedian::factory()->create(['rooms' => 1, 'value_usd' => 500]);
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read']);
+    $room = OwnerListing::factory()->for($user)->active()->create(['room' => true, 'rooms' => null, 'price' => 200, 'price_usd' => 200]);
+
+    $this->getJson("/api/v1/owner/listings/{$room->id}")->assertOk()
+        ->assertJsonPath('data.stats.price_delta', null)->assertJsonPath('data.stats.price_tone', null);
+});
+
 it('dates the seven days in Tashkent: at 23:30 UTC today is already the next day there', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-12-10 23:30:00', 'UTC'));
     $listing = OwnerListing::factory()->active()->create(['published_at' => CarbonImmutable::parse('2026-12-01 00:00:00', 'UTC')]);

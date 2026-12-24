@@ -42,7 +42,7 @@ describe("statusLabel (BR-APP-094)", () => {
     [{ status: "archived" }, { key: "fallback.other" }],
     // Withdrawn and held win over the status; the hold reason is never shown (default 26).
     [{ status: "paused", withdrawn: true }, { key: "own.status.withdrawn" }],
-    [{ status: "paused", held: true, hold_reason: "votes_agent" }, { key: "own.review.title" }],
+    [{ status: "paused", held: true, hold_reason: "on_hold" }, { key: "own.review.title" }],
     // The review before publication wins over the hold the server sends with it, and only a withdrawal over the review.
     [{ status: "paused", held: true, review: true }, { key: "own.status.review" }],
     [{ status: "active", review: true }, { key: "own.status.review" }],

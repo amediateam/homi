@@ -283,6 +283,7 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'edit_save' => '✅ Save',
         // WP-55 (M1): a code of the radar that left the reference data.
         'retired' => [
+            'city' => '⚠️ This radar’s city is no longer supported, so the default city was set — check the conditions and save.',
             'area' => '⚠️ This radar’s district is no longer supported — choose the district again, then save.',
             'renovation' => '⚠️ This radar’s renovation is no longer supported — change the radar in the app.',
             'appliances' => '⚠️ This radar’s appliances are no longer supported — change the radar in the app.',

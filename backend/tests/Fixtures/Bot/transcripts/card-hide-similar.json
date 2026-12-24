@@ -107,6 +107,7 @@
                                 }
                             ]
                         ],
+                        ["bot.card.hide.realtor"],
                         ["bot.card.hide.cancel"]
                     ]
                 }
@@ -174,6 +175,7 @@
                                 }
                             ]
                         ],
+                        ["bot.card.hide.realtor"],
                         ["bot.card.hide.cancel"]
                     ]
                 }

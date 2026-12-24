@@ -58,6 +58,7 @@ it('refuses a blank or too long target', function (HideRuleKind $kind, string $t
 it('adds author rules only while the switch is on', function (): void {
     $radar = Radar::factory()->for($this->user)->create();
     $key = 'phone:'.str_repeat('b', 32);
+    config(['radar.author_hide_rules' => false]);
 
     expect($this->service->add($this->user, $radar, HideRuleKind::Author, $key))->toBeFalse()
         ->and(RadarHideRule::query()->count())->toBe(0);
@@ -149,6 +150,7 @@ describe('from a listing', function (): void {
     });
 
     it('adds nothing and answers false for a listing without that target', function (int $number, HideRuleKind $kind): void {
+        config(['radar.author_hide_rules' => false]);
         ListingRef::factory()->create(['listing_number' => 100013, 'source_channel' => null, 'district_code' => null, 'author_key' => null]);
         $origin = Radar::factory()->for($this->user)->create();
 

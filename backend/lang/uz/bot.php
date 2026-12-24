@@ -284,6 +284,7 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'edit_save' => '✅ Saqlash',
         // WP-55 (M1): a code of the radar that left the reference data.
         'retired' => [
+            'city' => '⚠️ Bu radardagi shahar endi qoʻllab-quvvatlanmaydi, shuning uchun standart shahar qoʻyildi — shartlarni tekshirib, saqlang.',
             'area' => '⚠️ Bu radardagi tuman endi qoʻllab-quvvatlanmaydi — tumanni qaytadan tanlang, keyin saqlang.',
             'renovation' => '⚠️ Bu radardagi taʼmir endi qoʻllab-quvvatlanmaydi — radarni ilovada oʻzgartiring.',
             'appliances' => '⚠️ Bu radardagi maishiy texnika endi qoʻllab-quvvatlanmaydi — radarni ilovada oʻzgartiring.',

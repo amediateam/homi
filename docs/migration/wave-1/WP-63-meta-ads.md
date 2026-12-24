@@ -119,8 +119,9 @@ a difference is fixed in this specification before code.
   `Unknown` and **not stored**, so a token never reaches `raw_payload`; a code with nine digits in a row once its
   underscores are removed keeps its kind and its click but writes no `user_attributions` row (WP-52's phone-number
   rule) — campaign codes avoid such a run.
-- With a click token, the switch on and both keys set, and a row with that token, younger than 1 day (*changed on
-  2026-12-24, it was 7 days*) and with `user_id` null: the row gets the user's id. If no other `ad_clicks` row of the user has `start_sent_at` set, the
+- With a click token, the switch on and both keys set, and a row with that token, younger than 1 day
+  (`meta_ads.link_days`; 7 days until 2026-12-24, "Decided on 2026-12-24") and with
+  `user_id` null: the row gets the user's id. If no other `ad_clicks` row of the user has `start_sent_at` set, the
   event `CompleteRegistration` is queued and `start_sent_at` set — the first start of the bot through such a link that
   HOMI can still see (legacy: «когда вы впервые запускаете бота по такой ссылке»). A user may be known before (a Mini
   App sign-in, an earlier bot update): what counts is the start through the link, not the creation of the user. A
@@ -133,7 +134,7 @@ a difference is fixed in this specification before code.
 
 After the commit of `RadarService`'s create, only when its outcome is `RadarMutationKind::Created` (not `Existing`,
 not `Reactivated`) and the user then has exactly one row in `radars`: if the switch is on and a click row linked to
-the user, younger than 7 days, has `radar_sent_at` null, the event `Subscribe` is queued and `radar_sent_at` set. Deleted
+the user, younger than 7 days, has `radar_sent_at` null, the event `Lead` is queued and `radar_sent_at` set. Deleted
 radars leave no row; since WP-70's review the event is not sent again while HOMI holds a click of the user that has it, so
 a user who deletes the radar and clicks again sends no second one (*changed*). It counts again once
 the click row is gone, 7 days later. While radars are off (DEC-51) no radar is created, so this event starts with WP-57.
@@ -158,7 +159,7 @@ the click row is gone, 7 days later. While radars are off (DEC-51) no radar is c
 - A `2xx` ends the job; a `4xx` is logged (status and Meta's error code, no body) and not retried; a timeout or a
   `5xx` is retried three times with back-off (1, 5, 30 minutes), then logged once (decision 5 keeps the retry). A
   redirect is never followed and counts as a `4xx`. Meta's temporary error codes that arrive with a `4xx` are not
-  retried either (open point 3).
+  retried either, unless its body names a temporary code of Meta ("Decided on 2026-12-24", 3).
 - `MetaAds::enabled()` is the switch and both keys set; with the switch on and a key missing the service logs one
   warning per hour and behaves as off.
 
@@ -215,9 +216,9 @@ the click row is gone, 7 days later. While radars are off (DEC-51) no radar is c
 | # | Test | Cases |
 | - | ---- | ----- |
 | 1 | `AdGoTest` | each row of the case table; a code outside the route constraint → `404`; `no-store`, no cookie, no session on every answer; the 121st request of an address in a minute → `302` without a row |
-| 2 | `AdStartTest` | a start with a token links the row and queues one `CompleteRegistration`, for a new user and for a user known from the Mini App alike; `user_attributions.raw_payload` is `go_<code>`; a second click of the same user within 7 days links without a second event; a second start, an expired row, another user's row, switch off → nothing |
-| 3 | `AdFirstRadarTest` | `Created` as the user's only radar with a linked row queues one `Subscribe`; `Reactivated` and `Existing` of an older radar, a second radar, no row, an expired row, switch off → nothing |
-| 4 | `SendMetaConversionTest` | the exact body (no Telegram id; `fbc` format; `event_id` from `event_key`; `test_event_code` when set); `4xx` not retried; `5xx` retried; a purged row or the switch turned off ends the job without a call |
+| 2 | `AdStartTest` | a start with a token links the row and queues one `CompleteRegistration`, for a new user and for a user known from the Mini App alike; `user_attributions.raw_payload` is `go_<code>`; a second click of the same user, itself younger than a day, links without a second event; a second start, a row of a day or older, another user's row, switch off → nothing |
+| 3 | `AdFirstRadarTest` | `Created` as the user's only radar with a linked row queues one `Lead`; `Reactivated` and `Existing` of an older radar, a second radar, no row, an expired row, switch off → nothing |
+| 4 | `SendMetaConversionTest` | the exact body (no Telegram id; `fbc` format; `event_id` from `event_key`; `test_event_code` when set); `4xx` not retried, but for a temporary code of Meta; `5xx` retried; a purged row or the switch turned off ends the job without a call |
 | 5 | WP-47's registry and policy tests; `AdClickPruneTest` | `ad_clicks` has a rule with executor `model:prune` scheduled hourly and an erasure entry; a row of 7 days and a minute is pruned, one of 6 days 23 hours is kept |
 | 6 | `ReferenceContractTest` | `meta_ads` follows the switch and the keys, and stays true after the switch is off while a row exists |
 | 7 | Landing (Vitest, Playwright) and bot | the section only with `meta_ads: true`, in three languages |
@@ -229,24 +230,37 @@ the click row is gone, 7 days later. While radars are off (DEC-51) no radar is c
       and once no click row is left neither privacy text has the ads section.
 - [ ] On staging with the switch on and a test event code: a click with `fbclid` from a new Telegram account opens the
       bot, and Meta's test events show one `CompleteRegistration`; the first radar (once radars are on) shows one
-      `Subscribe`; neither event carries a Telegram id.
+      `Lead`; neither event carries a Telegram id.
 - [ ] A click row is gone 7 days later, and at once after `/privacy` erasure.
 - [ ] nginx logs `/go/` without the query string.
 - [ ] The privacy texts are approved by WP-70 before the switch is on in production.
 
 ## Open points
 
-1. Meta describes `Subscribe` as the start of a **paid** subscription. A free radar is accepted technically; the
-   product owner confirms the event name before the switch is on, or names another standard event.
-2. A Telegram update whose processing **failed** keeps its encrypted payload for `telegram.updates_retention_days`
-   (14 by default), with the text of `/start` and so the click token; a processed update drops the text. After the
-   click's 7 days the token matches no row. WP-70 decides whether that is acceptable.
-3. Meta lists the error codes 1, 2, 4, 17, 341 and 368 as temporary; they can arrive with a `4xx`, and such an event
-   is lost after one log line. Whether to retry them is a decision of WP-70's review.
+1. Closed on 2026-12-24 (below, 1): `Subscribe` is Meta's start of a **paid** subscription, so it is not sent.
+2. Closed on 2026-12-24 (below, 2): a **failed** Telegram update kept the click token for 14 days.
+3. Closed on 2026-12-24 (below, 3): Meta's temporary error codes are retried.
 4. Meta counts test events for targeting and measurement: `META_TEST_EVENT_CODE` stays blank on production, and
    staging uses a dataset of its own.
 5. The landing's backups paragraph says deleted data can stay in database backups for about three weeks, the new
    section says a click is deleted after 7 days: the lawyer reads the two together (WP-70).
+
+## Decided on 2026-12-24
+
+By the lead on the developer's word. The code and the existing assertions are changed; the new tests are owed.
+
+1. **The first radar is `Lead`** (`MetaEvent::Radar`). A saved radar is a person asking HOMI to write when something
+   fits, which is free; the first start stays `CompleteRegistration`. The `event_id` keeps its suffix `-radar`. The
+   name was chosen from the known list of standard events, without a new look at Meta's documentation; whoever sets up
+   the pixel picks `Lead` as the optimisation event.
+2. **A failed update keeps no click token.** `ProcessTelegramUpdateJob::failed()` takes the part `--c<token>` out of
+   every string of the payload (`UpdateRedactor::withoutAdClick()`) in the write that marks a row of the main bot
+   `failed`. The rest of the text stays encrypted for 14 days as before. Rows that failed before this change keep
+   theirs until the prune. An update that still waits for a retry keeps its token, which the retry needs.
+3. **Temporary codes are retried.** 1, 2, 4, 17, 341 and 368 follow the back-off of a `5xx` whatever the status is; after
+   the fourth attempt the refusal is logged once with its code. A `429` without such a code is still final.
+4. **A click is linked to an account for 1 day** (`meta_ads.link_days`, no env key, never more than the retention). The
+   row is still kept 7 days, and a click linked in time still counts a first radar saved within those 7 days.
 
 ## Handoff
 

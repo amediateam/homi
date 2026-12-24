@@ -18,7 +18,8 @@ use Throwable;
  *
  * - `requests_fast`: `owner.limits.requests.burst` requests within the last `pause_minutes` — until the oldest of them
  *   is `pause_minutes` old;
- * - `requests_day`: `day` requests since the start of the Asia/Tashkent day — until the next Tashkent midnight;
+ * - `requests_day`: `day` requests since the start of the Asia/Tashkent day, those of an account the seeker erased that
+ *   day included (`ErasedSeekerLimits`) — until the next Tashkent midnight;
  * - `requests_week`: `week` requests in the last 7 × 24 hours — until the oldest of them leaves the window.
  *
  * The counts come from `contact_requests` (the `created_at` of the seeker's rows of the last seven days, through the
@@ -53,6 +54,7 @@ final class RequestLimiter
     {
         try {
             $times = $fresh ? $this->read($seeker) : $this->memo($seeker);
+            $carried = ErasedSeekerLimits::requestsToday($seeker, CarbonImmutable::now());
         } catch (Throwable $failure) {
             $this->failed($failure);
 
@@ -70,7 +72,7 @@ final class RequestLimiter
         $midnight = $now->setTimezone(self::TIMEZONE)->startOfDay();
         $today = array_filter($times, fn (int $at): bool => $at >= $midnight->getTimestamp());
 
-        if (count($today) >= max(1, Config::integer('owner.limits.requests.day'))) {
+        if (count($today) + $carried >= max(1, Config::integer('owner.limits.requests.day'))) {
             throw new RequestLimitReached('requests_day', self::after($now, $midnight->addDay()->getTimestamp()));
         }
 
