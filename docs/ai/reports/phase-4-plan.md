@@ -204,3 +204,7 @@ open dependency update were brought into `main`:
   in the developer's own local `composer update`.
 - Codex had no credits and Gemini no quota, so Claude agents (`executor`) built and reviewed; the lead decided and ran
   the gates. The review of WP-94 found one High (an author label with an emoji before it could show the legacy brand).
+- After the merges (same day): the map warm-up test that failed locally was a gap of the local runner, not of the machine
+  (KI-82, #271), which had also shared one API port between its two runs; the baseline rows of WP-94 are closed (#272);
+  the bot's radar link was checked in a browser on stubs and got tests for an unknown radar and for radars switched off
+  (#273). It has not been opened from Telegram itself: that needs WP-52 and WP-57 on staging.

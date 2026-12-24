@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24 (legacy releases `index-iUBzVnPW` and `index-BQ21TiYL` in `main` with WP-93 and WP-94, all dependency updates, the PHP 8.6 pin)
+updated: 2026-12-24 (legacy releases `index-iUBzVnPW` and `index-BQ21TiYL`, all dependency updates and the PHP 8.6 pin in `main`; local e2e runner and radar link tests)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -11,35 +11,40 @@ Written for whoever continues the **development track**. The production track's 
 - 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать». Ask only for sudo, staging/production, destructive or paid actions, dependency changes.
 - 2026-12-12: ADR-0022: HOMI's own local `.env*` are readable, an edit asks first. Values never go into a commit, doc, PR or external brief.
 - 2026-12-24: «Да надо перенести все! Чтобы в main было все акутальное и последное и еще чтобы не слитые ветки не было»; «Слить в main» (`chore/php-8.6`); «Оставить открытым» (PR #5).
-- Merge permission is given per PR: on 2026-12-24 it covered #264, #265, #267, #268, #269 and the closing PR of the session.
+- Merge permission is given per PR; on 2026-12-24 it covered #264, #265 and #267 … #273. The `.env` edit of that day was one approval for one edit.
 
 ## State at handoff
-- `main` = the closing PR of 2026-12-24 on top of #265 `58a72fbe`. Merged that day, each after `ci` and `e2e` passed: #264 `9035a706` (Dependabot's #258 … #263 in one), #267 `e29afdd9` (WP-93, with #266), #268 `d345bcf6` (the developer's `composer update`), #269 `bcaf6fc2` (WP-94), #265 `58a72fbe` (PHP 8.6).
+- `main` = `94e00a4f` (#273). Merged on 2026-12-24 after green `ci` and `e2e`: #264 `9035a706`, #267 `e29afdd9` (WP-93), #268 `d345bcf6`, #269 `bcaf6fc2` (WP-94), #265 `58a72fbe` (PHP 8.6), #270 `ab9b31e0`, #273 `94e00a4f`. #271 `985c093f` and #272 `e11c6b91` had no CI checks: no workflow covers `scripts/dev`, `docs` or `.ai/memory`.
 - **`main` is not deployable since #265 until staging and production run PHP 8.6** (`docs/infrastructure/deployment.md`). The last commit for PHP 8.5 is `bcaf6fc2`.
-- The only open pull request is Dependabot #5 (TypeScript 7, KI-4); no other branch is left on GitHub.
-- The legacy pin is `index-BQ21TiYL` (r54). r55 … r58 are repairs of legacy's recovered source and its parity tools, not releases (checked with `svn log -v -r 55:HEAD` on 2026-12-24 04:00).
-- Next `TODO` in the queue: WP-63 (Meta ads; depends on WP-61, which is `WAITING`). Next numbers: DEC-135, AM-140, KI-83, ADR-0024, WP-95.
-- Verify: `git branch -r`, `gh pr list`, `make ci-backend`, `make ci-frontend`.
+- The only open pull request is Dependabot #5 (TypeScript 7, KI-4); no other branch is left on GitHub, no worktree but the main checkout.
+- The legacy pin is `index-BQ21TiYL` (r54). SVN HEAD is r60; r55 … r60 are repairs of legacy's recovered source and its parity tools, not releases.
+- On top of `94e00a4f` stands the commit of this handoff, pushed to `main` directly by the developer's word («commit push main») for these memory files only; the rule of one PR per package stays.
+- Next `TODO` in the queue: WP-63 (Meta ads; depends on WP-61, which is `WAITING`). Next numbers: DEC-135, AM-139 (the last used is AM-138; earlier handoffs said 140), KI-83, ADR-0024, WP-95.
+- Verify: `make dev-check` → `dev:check OK (0 warning(s))` on 2026-12-24; `git ls-remote --heads origin`; `gh pr list`.
 
 ## Done this session
-- WP-93 (#267): the share strip, `share_bot`, the greeting launch; three review rounds. CI `e2e` pass.
-- WP-94 (#269): owner labels, the deposit note, the review state, the news launch, the nine owner events in the action log, `tabular-nums` in the built CSS. Local: `php artisan test --parallel` → 10 255 passed, 163 skipped; `vitest` app, i18n, ui → 5 227 passed. One review, one High fixed, re-check "mergeable".
-- #268: `composer audit` clean (the update cleared 14 advisories). #265: Pest on PHP 8.6.1 → 10 220 passed, 163 skipped; `openapi:check` exit 0.
-- The closing PR: a done step whose review ended in a refusal shows no celebration (`vitest` tests/owner → 240 passed), and this memory.
+- WP-93 (#267) and WP-94 (#269) with their intakes. `main` at `58a72fbe` on PHP 8.6.1: Pest 10 255 passed, 163 skipped; PHPStan, Pint, `openapi:check`, `registry-check` exit 0. The items of legacy's two newest changelog entries were looked up in `main` afterwards; no gap found.
+- #271: `scripts/dev/e2e-local.sh` sets the media and API addresses itself (KI-82 resolved) and gives the `E2E_RADARS_OFF=1` run the next API port. Local runs: `map.spec.ts` 22, `listing-contact.spec.ts` 16, `@analytics` share strip 4, radars off 28, all passed.
+- #272: `baseline.md` rows 78–83 closed. Open there: row 36 (the bot packages WP-52, WP-57).
+- #273: `radar-launch.spec.ts` also covers an unknown radar and `@radars-off`; both fail on deliberately broken launch code.
+- Local `.env` files: the missing template keys were added (developer's approval); the landing's bot name is the stand-in `homi_local_bot`.
 
 ## Waiting for the developer (do NOT start on your own)
 1. Production track: PHP 8.6 on the hosts (CLI, FPM with `pdo_pgsql`, `gd`, `intl`, `redis`, `imagick`, the sockets in `infra/*/nginx`, Horizon's unit), or a deploy of `bcaf6fc2` before it. The backend goes out together with the Mini App.
 2. Product owner: the words of «Разместил хозяин» and its sheet in ru, uz and en; whether HOMI ever wants the video check before publication (the screen exists, HOMI's server never asks for it, DEC-73).
 3. The bot's owner: `ListingCardKeyboard::agentShown` reads `owner_verified` only, so a legacy listing with `owner_self` alone keeps «Это риелтор».
 4. Legal (WP-70): the landing's privacy page still speaks of the mark of a verified owner.
-5. Unchanged from 2026-12-19: the landing's hosts, env keys and Lighthouse (WP-61 steps 16, 17), DEV-070, `faq.a8`, WP-92's two picker questions, WP-60 L18, WP-59 R7 and S14; the new template keys missing in the local `.env.local` files.
+5. Staging, once WP-52 and WP-57 are deployed with radars on: tap the overflow button of a real digest of one radar. The link `?radar=<id>` was never opened from Telegram itself.
+6. Unchanged from 2026-12-19: the landing's hosts, env keys and Lighthouse (WP-61 steps 16, 17), DEV-070, `faq.a8`, WP-92's two picker questions, WP-60 L18, WP-59 R7 and S14.
 
 ## Gotchas learned this session
 - Never read the legacy working copy: it may hold unfinished edits. Use `svn cat` and `svn diff` with a revision.
 - The production CSS build writes the `font` shorthand last in its rule and resets `font-variant-*`: keep them in separate rules.
 - An event the Mini App sends must also stand in `backend/config/analytics.php`; an unknown name answers `204` and is lost silently.
-- `e2e` takes about 35 minutes, so batch the review fixes into one push. `make registry` settles conflicts in the package registry.
-- Codex was out of credits, Gemini out of quota until 2026-12-27. A worktree without `backend/.env` needs an `APP_KEY` for `scripts/dev/e2e-local.sh`; the media address is set by the script (KI-82).
+- Local e2e: stop `next-app` and `next-landing` first (ports 3001, 3000) and set `HOMI_E2E_API_PORT=8090` (8080 is taken here); a worktree without `backend/.env` also needs an `APP_KEY`. The app's build deletes `public/__dev/telegram-emulator.js`: run `node boot/build.mjs && node dev/build.mjs` in `frontend/app` before `make dev-start`, and never lint during a build.
+- `make dev-start` piped into another command never returns, because the servers hold the pipe: send its output to a file.
+- Specs build addresses with `routes.*`, so a text search for `?radar=` misses them: look through the file names in `frontend/app/e2e` too.
+- CI's `e2e` takes 35 to 45 minutes. Codex was out of credits, Gemini out of quota until 2026-12-27.
 
 ## Active subagent work at handoff
 - None.
