@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E (the landing's host and the API, with one bot payload and one privacy section) |
-| Status | REVIEW (#276) |
+| Status | WAITING (#276; the production track's three needs below; WP-70 owes the tests and the security review) |
 | Depends on | WP-52 (the bot's `/start` payloads and `user_attributions`), WP-61 (the landing's privacy page), WP-47 (the retention and erasure registries), WP-45 (`RadarService`), WP-56 (the bot's privacy text). The queue's place: after WP-52 and WP-61, before WP-70 (DEC-123) |
 | Size | about 900 changed lines with tests, M (the integrator's estimate: the redirect and the click table about 250, the payload and the two triggers about 150, the Conversions API client and job about 250, the switch, the reference field and the privacy section about 150, registries and tests the rest) |
 | Behaviour reference | `03b` LND-003 (the privacy section «Реклама в Instagram и Facebook» of legacy landing release `1f7feec3b575`), URL-067, Q-LND-015; `09` F-LANDING-014; `24` §8.1 DEC-122, DEC-123; `decisions/2026-12-03-landing-answers.md`. Legacy's backend is not in the checkout: its privacy text is the only source (`$KVADRO_ROOT/demo/landing/site/privacy.html:47-48`, the uz and en sections further down) |

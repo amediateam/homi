@@ -146,7 +146,10 @@ function warmStyled(): void {
   warmed = true;
   const idle = (window as Window & { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
   const run = () => {
-    styledData();
+    // The page can be gone by now: a test's DOM is torn down while the timer waits (KI-77).
+    if (typeof document !== "undefined") {
+      styledData();
+    }
   };
   if (typeof idle === "function") {
     idle(run, { timeout: 3000 });
