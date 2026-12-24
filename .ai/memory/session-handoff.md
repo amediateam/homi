@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24 (legacy releases `index-iUBzVnPW` and `index-BQ21TiYL`, all dependency updates and the PHP 8.6 pin in `main`; local e2e runner and radar link tests)
+updated: 2026-12-24, second session (WP-63 Meta ads built without tests and gates: #275 env keys, #276 code; WP-70 scoped, not started)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -10,41 +10,42 @@ Written for whoever continues the **development track**. The production track's 
 - In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md`; questions «по одному и с вариантами ответа».
 - 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать». Ask only for sudo, staging/production, destructive or paid actions, dependency changes.
 - 2026-12-12: ADR-0022: HOMI's own local `.env*` are readable, an edit asks first. Values never go into a commit, doc, PR or external brief.
-- 2026-12-24: «Да надо перенести все! Чтобы в main было все акутальное и последное и еще чтобы не слитые ветки не было»; «Слить в main» (`chore/php-8.6`); «Оставить открытым» (PR #5).
-- Merge permission is given per PR; on 2026-12-24 it covered #264, #265 and #267 … #273. The `.env` edit of that day was one approval for one edit.
+- 2026-12-24, this session: «давай ускоримся, никаких тестов, никаких гейтов, только разработка по плану». Read as: no new test files, no local suites, PHPStan, lint or e2e, no review rounds. It was said for this session; ask before applying it to the next one.
+- 2026-12-24, end: «на сегодня все! завтра продолжим новые задачи не делай запомни где остоновились и сохрани сессию».
+- Merge permission is given per PR. None was given for #274, #275 or #276.
 
 ## State at handoff
-- `main` = `94e00a4f` (#273). Merged on 2026-12-24 after green `ci` and `e2e`: #264 `9035a706`, #267 `e29afdd9` (WP-93), #268 `d345bcf6`, #269 `bcaf6fc2` (WP-94), #265 `58a72fbe` (PHP 8.6), #270 `ab9b31e0`, #273 `94e00a4f`. #271 `985c093f` and #272 `e11c6b91` had no CI checks: no workflow covers `scripts/dev`, `docs` or `.ai/memory`.
-- **`main` is not deployable since #265 until staging and production run PHP 8.6** (`docs/infrastructure/deployment.md`). The last commit for PHP 8.5 is `bcaf6fc2`.
-- The only open pull request is Dependabot #5 (TypeScript 7, KI-4); no other branch is left on GitHub, no worktree but the main checkout.
-- The legacy pin is `index-BQ21TiYL` (r54). SVN HEAD is r60; r55 … r60 are repairs of legacy's recovered source and its parity tools, not releases.
-- On top of `94e00a4f` stands the commit of this handoff, pushed to `main` directly by the developer's word («commit push main») for these memory files only; the rule of one PR per package stays.
-- Next `TODO` in the queue: WP-63 (Meta ads; depends on WP-61, which is `WAITING`). Next numbers: DEC-135, AM-139 (the last used is AM-138; earlier handoffs said 140), KI-83, ADR-0024, WP-95.
-- Verify: `make dev-check` → `dev:check OK (0 warning(s))` on 2026-12-24; `git ls-remote --heads origin`; `gh pr list`.
+- `main` = `f609c97d`. The main checkout is on `feat/wp-63-meta-ads`, clean; no other worktree.
+- **#275** `chore/wp-63-env-keys` (`4f8c1f39`, base `main`): six blank `META_*` keys in `backend/.env.example` and `environments.md`. At the save: `ci` pass, `e2e` pending.
+- **#276** `feat/wp-63-meta-ads` (base #275's branch; four code and docs commits to `5b599680`, then this memory): WP-63, queue row `REVIEW`. At the save: `ci` and `e2e` pending — **the first run of anything**, expect red. Merge order by rule 8: #275 without deleting its branch, retarget #276 to `main`, then delete.
+- **#274** (the colleague's, KI-77): `ci` pass, `e2e` pending at the save. Its note says: merge once green, delete the branch, look at the `frontend` run on `main`. It rewrites this file too: after it merges, merge `main` into `feat/wp-63-meta-ads` and keep this version.
+- Dependabot #5 stays open. `main` is not deployable until the hosts run PHP 8.6 (unchanged).
+- **Next: WP-70** (hardening), not started, no branch. Without tests its code part is: (A) `App\Logging\{RedactSecrets,AddRedaction}` and `config/logging.php`; (B) `security:check`, `perf:burst`, `GET /api/internal/metrics` with a new `config/metrics.php` (`token`, `allowed_ips`) and the scheduler heartbeat; (C) `scripts/security/*.sh`, `scripts/perf/bundle-size.mjs`, the audit and scan steps of CI, the ESLint rule for `dangerouslySetInnerHTML`, `audit-exceptions.md`, `licences.md`; (D) `docs/security/{checklist,rate-limits,secrets,public-env,incident}.md`, `docs/testing/performance.md`, `docs/legal/privacy-facts.md`. Planned: four `executor` agents on disjoint files, at most three at once; the branch from #276's; `config/logging.php` and the keys `METRICS_TOKEN`, `METRICS_ALLOWED_IPS` in one small shared-files PR. Its nine test files, the matrices and the legal texts stay owed.
+- WP-66 waits for Q-BOT-046; WP-71 is the launch. Next numbers: DEC-135, AM-139, KI-83, ADR-0024, WP-95.
+- Verify: `gh pr checks 276`; `git log --oneline main..feat/wp-63-meta-ads`; in `backend`, `php artisan route:list --path=go`.
 
 ## Done this session
-- WP-93 (#267) and WP-94 (#269) with their intakes. `main` at `58a72fbe` on PHP 8.6.1: Pest 10 255 passed, 163 skipped; PHPStan, Pint, `openapi:check`, `registry-check` exit 0. The items of legacy's two newest changelog entries were looked up in `main` afterwards; no gap found.
-- #271: `scripts/dev/e2e-local.sh` sets the media and API addresses itself (KI-82 resolved) and gives the `E2E_RADARS_OFF=1` run the next API port. Local runs: `map.spec.ts` 22, `listing-contact.spec.ts` 16, `@analytics` share strip 4, radars off 28, all passed.
-- #272: `baseline.md` rows 78–83 closed. Open there: row 36 (the bot packages WP-52, WP-57).
-- #273: `radar-launch.spec.ts` also covers an unknown radar and `@radars-off`; both fail on deliberately broken launch code.
-- Local `.env` files: the missing template keys were added (developer's approval); the landing's bot name is the stand-in `homi_local_bot`.
+- `git pull --ff-only`: 88 commits, `main` at `f609c97d`; `composer install`, `pnpm install --frozen-lockfile` (exit 0). The stale worktree `.worktrees/wp61b` and three merged local branches removed (`git merge-base --is-ancestor` first).
+- WP-63 built by a workflow: one agent read Meta's Conversions API documentation, three `executor` agents wrote disjoint parts over one PHP contract (`MetaAds`, `MetaEvent`, `MetaConversions`, `AdAttribution`). Details, corrections and five open points are in the specification's "Open points" and "Handoff".
+- Run by the lead through the HTTP kernel in `tinker`: every row of the case table of `/go` → `302`, `no-store`, no cookie, a row only for a valid click with the switch on; the parser → kind `ad`, `raw` without the click part; `botStarted()` linked the row and queued one job, a second call none; `GET /reference` has `meta_ads`. `composer openapi:export` and `pnpm types:generate` ran (`openapi.json` +4 lines).
+- **Not run:** the tests 1 – 8 of WP-63 (not written), the `security-reviewer` pass, Pest, PHPStan, Vitest, lint, typecheck, e2e, the job itself, the first-radar listener, the landing page with the section. Agents report `php -l` and `pint --test` clean (reported, not re-run).
+- Local `homi_db`: `create_ad_clicks_table` applied after a dump (`~/Documents/homi-db-backups/homi_db-20261224-035839.dump`, exit 0, 39 MB; a restore was not tried).
 
 ## Waiting for the developer (do NOT start on your own)
-1. Production track: PHP 8.6 on the hosts (CLI, FPM with `pdo_pgsql`, `gd`, `intl`, `redis`, `imagick`, the sockets in `infra/*/nginx`, Horizon's unit), or a deploy of `bcaf6fc2` before it. The backend goes out together with the Mini App.
-2. Product owner: the words of «Разместил хозяин» and its sheet in ru, uz and en; whether HOMI ever wants the video check before publication (the screen exists, HOMI's server never asks for it, DEC-73).
-3. The bot's owner: `ListingCardKeyboard::agentShown` reads `owner_verified` only, so a legacy listing with `owner_self` alone keeps «Это риелтор».
-4. Legal (WP-70): the landing's privacy page still speaks of the mark of a verified owner.
-5. Staging, once WP-52 and WP-57 are deployed with radars on: tap the overflow button of a real digest of one radar. The link `?radar=<id>` was never opened from Telegram itself.
-6. Unchanged from 2026-12-19: the landing's hosts, env keys and Lighthouse (WP-61 steps 16, 17), DEV-070, `faq.a8`, WP-92's two picker questions, WP-60 L18, WP-59 R7 and S14.
+1. The word to merge #275 and #276 (and #274), and whether a red CI of #276 is fixed first: its checks are the only gate WP-63 has had.
+2. Whether «никаких тестов, никаких гейтов» holds for WP-70, most of which is tests and checks.
+3. Product owner: Meta describes `Subscribe` as a paid subscription — confirm it for a free radar, or name another event.
+4. The six `META_*` keys are not in the local `backend/.env` (an edit asks first); `make dev-check` may name them once #275 is in.
+5. Production track, for WP-63: the migration `ad_clicks` before or with the deploy, nginx `/go/` on the landing's hosts without the query string in logs, the keys left blank.
+6. Unchanged: the six points of the previous handoff (PHP 8.6 on the hosts, the owner-label words, `ListingCardKeyboard::agentShown`, the privacy page's verified-owner wording, the radar link from Telegram, the landing's hosts and Lighthouse).
 
 ## Gotchas learned this session
-- Never read the legacy working copy: it may hold unfinished edits. Use `svn cat` and `svn diff` with a revision.
-- The production CSS build writes the `font` shorthand last in its rule and resets `font-variant-*`: keep them in separate rules.
-- An event the Mini App sends must also stand in `backend/config/analytics.php`; an unknown name answers `204` and is lost silently.
-- Local e2e: stop `next-app` and `next-landing` first (ports 3001, 3000) and set `HOMI_E2E_API_PORT=8090` (8080 is taken here); a worktree without `backend/.env` also needs an `APP_KEY`. The app's build deletes `public/__dev/telegram-emulator.js`: run `node boot/build.mjs && node dev/build.mjs` in `frontend/app` before `make dev-start`, and never lint during a build.
-- `make dev-start` piped into another command never returns, because the servers hold the pipe: send its output to a file.
-- Specs build addresses with `routes.*`, so a text search for `?radar=` misses them: look through the file names in `frontend/app/e2e` too.
-- CI's `e2e` takes 35 to 45 minutes. Codex was out of credits, Gemini out of quota until 2026-12-27.
+- The database server runs PostgreSQL 19.0: dump with `/opt/homebrew/opt/postgresql@19/bin/pg_dump`; the default `pg_dump` is 18.7 and refuses.
+- `composer install` rewrote `backend/composer.lock` (`league/commonmark` 2.11.1 → 2.11.2); the lock was restored with `git checkout`, the vendor folder holds 2.11.2. The cause is unverified.
+- With no bot name in the local config `/go` answers `503`: set `brand.bot_username` in the process to try it.
+- `ErasureFixtures::fullUser()` now creates an ad click, so `MetaAds::disclosed()` is true in every test that uses it.
+- Legacy's privacy page links only Meta's privacy policy; the ad settings have no link there. Read it with `svn cat -r 46`.
+- A workflow's result file is not plain JSON: read the agents' reports from its `journal.jsonl`.
 
 ## Active subagent work at handoff
-- None.
+- None. No server of this session is left running.
