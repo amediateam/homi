@@ -92,3 +92,54 @@ describe("useDraft (WP-25)", () => {
     expect(result.current.replace).toBe(replace);
   });
 });
+
+describe("useDraft on an address without a city, whose fallback city arrives late (KI-54)", () => {
+  const TASHKENT = defaultFilters("rent_long", "tashkent");
+  const AREA = [
+    [41.31, 69.24],
+    [41.33, 69.24],
+    [41.33, 69.28],
+  ] as const;
+  const move = (filters: SearchFilters, city: string): SearchFilters => ({ ...filters, city });
+
+  const late = (edit: Partial<SearchFilters> | null) => {
+    const view = renderHook((initial: SearchFilters) => useDraft(initial, move), { initialProps: TASHKENT });
+    if (edit !== null) {
+      act(() => view.result.current.update(edit));
+    }
+    view.rerender(defaultFilters("rent_long", "samarkand"));
+    return view;
+  };
+
+  it("an unedited draft starts over from the new search; an edited one moves with its edits; neither city is the user's pick", () => {
+    expect(late(null).result.current).toMatchObject({ draft: defaultFilters("rent_long", "samarkand"), cityPicked: false });
+
+    expect(late({ rooms_min: 2 }).result.current).toMatchObject({ draft: { city: "samarkand", rooms_min: 2 }, cityPicked: false });
+  });
+
+  it.each([
+    ["districts", { districts: ["yunusabad"] }],
+    ["zones", { zones: ["center"] }],
+    ["a drawn area", { polygon: AREA }],
+  ] as [string, Partial<SearchFilters>][])("a place chosen in the first city keeps the draft whole: %s", (_place, edit) => {
+    const { result } = late(edit);
+
+    expect(result.current.draft).toEqual(normalizeFilters({ ...TASHKENT, ...edit }));
+    expect(result.current.cityPicked).toBe(false);
+  });
+
+  it("a city the user picked stays theirs, also when the fallback changes twice", () => {
+    const { result, rerender } = late({ city: "bukhara", rooms_min: 2 });
+    rerender(defaultFilters("rent_long", "andijan"));
+
+    expect(result.current).toMatchObject({ draft: { city: "bukhara", rooms_min: 2 }, cityPicked: true });
+  });
+
+  it("a moved draft goes on being edited, and moves again with the next fallback", () => {
+    const { result, rerender } = late({ rooms_min: 2 });
+    act(() => result.current.update({ rooms_max: 3 }));
+    rerender(defaultFilters("rent_long", "andijan"));
+
+    expect(result.current).toMatchObject({ draft: { city: "andijan", rooms_min: 2, rooms_max: 3 }, cityPicked: false });
+  });
+});

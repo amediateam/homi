@@ -259,9 +259,10 @@ function prepare(): Promise<SdkOutcome> {
     const outcome = await waitForSdk(SDK_WAIT_MS, () => {
       initTelegramApp();
       // SCR-002: a late SDK that brings launch data starts the session the outside page waits for. Earlier, while the
-      // bootstrap still prepares, `run()` finds the launch data itself.
+      // bootstrap still prepares, `run()` finds the launch data itself. The restore below ran without an SDK, so it is
+      // repeated first (KI-35).
       if (state.status === "outside" && tg.hasInitData()) {
-        void attempt();
+        void attempt(restoreFromDeviceStorage());
       }
     });
     await restoreFromDeviceStorage();
@@ -339,13 +340,16 @@ async function run(): Promise<void> {
 let started: Promise<void> | null = null;
 let inFlight: Promise<void> | null = null;
 
-/** Runs one attempt with `pending` set; while one is in flight every caller gets its promise. */
-function attempt(): Promise<void> {
+/**
+ * Runs one attempt with `pending` set, after `first` when given (it never rejects); while one is in flight every caller
+ * gets its promise.
+ */
+function attempt(first?: Promise<void>): Promise<void> {
   if (inFlight !== null) {
     return inFlight;
   }
   update({ pending: true });
-  inFlight = run().finally(() => {
+  inFlight = (first === undefined ? run() : first.then(run)).finally(() => {
     inFlight = null;
     update({ pending: false });
   });
