@@ -74,9 +74,16 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
   useEffect(() => {
     const sheet = dialog.current;
     if (!sheet) {
-      if (focusInline.current) form.current?.focus({ preventScroll: true });
+      if (!focusInline.current) return;
       focusInline.current = false;
-      return;
+      const focusForm = () => form.current?.focus({ preventScroll: true });
+      focusForm();
+      if (!refocusAfterPop.current) return;
+      refocusAfterPop.current = false;
+      // In WebKit the popstate of the sheet's history.back() comes only now, and the router moves the focus with it.
+      const onPopState = () => requestAnimationFrame(focusForm);
+      window.addEventListener("popstate", onPopState, { once: true });
+      return () => window.removeEventListener("popstate", onPopState);
     }
     const onPopState = () => {
       if (history.state?.showcaseSheet) return open();
@@ -92,7 +99,7 @@ export function ShowcaseSearch({ locale, bot, deal, budgets, onDeal }: {
       window.removeEventListener("popstate", onPopState);
       // A wider viewport has replaced the pill with the inline form.
       if (sheet.open) {
-        closeSheet(sheet, false);
+        refocusAfterPop.current = closeSheet(sheet, false);
         focusInline.current = true;
       }
     };

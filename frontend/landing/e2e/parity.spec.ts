@@ -11,12 +11,12 @@ import { phoneMessages } from "../lib/landing/phoneMessages";
 import type { PhonePin, PhonePins } from "../lib/landing/pins";
 import type { ShowcaseRows } from "../lib/landing/showcase";
 import { homes, pages } from "./addresses";
+import { onPhone } from "./device";
 
 // 03b §1.6 groups the scenarios without individual numbers. Expand the groups in table order, with ru, uz, en in each.
 const ru = getLandingMessages("ru");
 const bot = "https://t.me/homi_ci_bot";
 const listing = (number: number) => `${bot}?startapp=l_${number}-web`;
-const phoneProject = () => test.info().project.name === "landing-phone";
 const html = (page: Page) => page.locator("html");
 const story = (page: Page) => page.locator("#landing-story");
 const showcase = (page: Page) => page.locator("#vit");
@@ -120,7 +120,7 @@ async function expectForecast(sheet: Locator, { count, per_day }: { count: numbe
 }
 
 async function tap(target: Locator) {
-  if (phoneProject()) await target.tap();
+  if (onPhone()) await target.tap();
   else await target.click();
 }
 
@@ -243,21 +243,21 @@ test.beforeEach(async ({ page }) => {
 
 for (const [index, [path, locale]] of homes.entries()) {
   test(`SCN-0${index + 1} ${locale}-desktop`, async ({ page, request }) => {
-    test.skip(phoneProject(), "Desktop v1 scene");
+    test.skip(onPhone(), "Desktop v1 scene");
     await expectFullScene(page, request, path, locale);
   });
 }
 
 for (const [index, [path, locale]] of homes.entries()) {
   test(`SCN-0${index + 4} ${locale}-phone-v1`, async ({ page, request }) => {
-    test.skip(!phoneProject(), "Phone with v1 forced");
+    test.skip(!onPhone(), "Phone with v1 forced");
     await expectFullScene(page, request, path, locale);
   });
 }
 
 for (const [index, [path, locale]] of homes.entries()) {
   test(`SCN-0${index + 7} ${locale}-desktop-live`, async ({ page }) => {
-    test.skip(phoneProject(), "Desktop live map after v1");
+    test.skip(onPhone(), "Desktop live map after v1");
     const rentReply = page.waitForResponse(`/api/pins/?deal=rent&locale=${locale}`);
     await openV1(page, path);
     await scrollStory(page, 0.95);
@@ -286,17 +286,17 @@ for (const [index, [path, locale]] of homes.entries()) {
 }
 
 test("SCN-10 ru-phone-v2-hero", async ({ page }) => {
-  test.skip(!phoneProject(), "Phone v2");
+  test.skip(!onPhone(), "Phone v2");
   await expectTimedHero(page);
 });
 
 test("SCN-11 ru-desktop-v2-hero", async ({ page }) => {
-  test.skip(phoneProject(), "Desktop with v2 forced");
+  test.skip(onPhone(), "Desktop with v2 forced");
   await expectTimedHero(page);
 });
 
 test("SCN-12 live-phone-v1", async ({ page }) => {
-  test.skip(!phoneProject(), "Live v1 on a touch phone");
+  test.skip(!onPhone(), "Live v1 on a touch phone");
   await nearbyPins(page);
   await openV1(page);
   const { screen, pin, map, card } = phoneOf(page);
@@ -317,12 +317,12 @@ test("SCN-12 live-phone-v1", async ({ page }) => {
 });
 
 test("SCN-13 deal-sale", async ({ page }) => {
-  test.skip(phoneProject(), "Desktop deal switch");
+  test.skip(onPhone(), "Desktop deal switch");
   await expectSale(page, false);
 });
 
 test("SCN-14 deal-sale-phone-v1", async ({ page }) => {
-  test.skip(!phoneProject(), "Phone deal switch after v1");
+  test.skip(!onPhone(), "Phone deal switch after v1");
   await expectSale(page, true);
 });
 
@@ -468,7 +468,7 @@ test("SCN-21 owner-agent", async ({ page }) => {
 });
 
 test("SCN-22 qr-close", async ({ page }) => {
-  test.skip(phoneProject(), "Floating QR requires a wide screen and a fine pointer");
+  test.skip(onPhone(), "Floating QR requires a wide screen and a fine pointer");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?v=1");
   const floating = page.locator(".landing-floating-qr");
@@ -518,14 +518,14 @@ async function expectStatic(page: Page, path: string, locale: Locale) {
 
 for (const [index, [path, locale]] of homes.entries()) {
   test(`SCN-${index + 23} ${locale}-desktop-static`, async ({ page }) => {
-    test.skip(phoneProject(), "Desktop reduced-motion layout");
+    test.skip(onPhone(), "Desktop reduced-motion layout");
     await expectStatic(page, path, locale);
   });
 }
 
 for (const [index, [path, locale]] of homes.entries()) {
   test(`SCN-${index + 26} ${locale}-phone-static`, async ({ page }) => {
-    test.skip(!phoneProject(), "Phone reduced-motion layout");
+    test.skip(!onPhone(), "Phone reduced-motion layout");
     await expectStatic(page, path, locale);
   });
 }
@@ -591,19 +591,19 @@ async function expectShowcaseSale(page: Page, locale: "ru" | "uz") {
   await expect(cards.first()).toContainText(firstSale.age!);
   await expect(block.getByRole("link", { name: vit.row.sale })).toHaveAttribute("href", `${bot}?startapp=f_sale-ctashkent-web`);
   await expectCounts("sale");
-  if (phoneProject()) await block.getByRole("button", { name: vit.pill._ }).click();
+  if (onPhone()) await block.getByRole("button", { name: vit.pill._ }).click();
   const form = block.getByRole("search", { name: vit.search });
   await expect(form.getByRole("combobox", { name: vit.budget.sale })).toBeVisible();
   await expect(form.locator('select[name="max"] option').last()).toHaveAttribute("value", "250000");
 }
 
 test("SCN-29 vit-sale", async ({ page }) => {
-  test.skip(phoneProject(), "Russian desktop showcase");
+  test.skip(onPhone(), "Russian desktop showcase");
   await expectShowcaseSale(page, "ru");
 });
 
 test("SCN-30 vit-sale-uz-phone", async ({ page }) => {
-  test.skip(!phoneProject(), "Uzbek phone showcase");
+  test.skip(!onPhone(), "Uzbek phone showcase");
   await expectShowcaseSale(page, "uz");
   await expect(page).toHaveURL(/\/uz\/\?v=1&s=campaign#vit$/);
 });
@@ -611,7 +611,7 @@ test("SCN-30 vit-sale-uz-phone", async ({ page }) => {
 test("SCN-31 vit-search", async ({ page }) => {
   const { vit } = ru;
   const block = await openShowcase(page);
-  if (phoneProject()) await block.getByRole("button", { name: vit.pill._ }).click();
+  if (onPhone()) await block.getByRole("button", { name: vit.pill._ }).click();
   const form = block.getByRole("search", { name: vit.search });
   await form.getByRole("combobox", { name: vit.where }).selectOption("yunusobod");
   await form.getByRole("combobox", { name: vit.rooms }).selectOption("2");
@@ -623,7 +623,7 @@ test("SCN-31 vit-search", async ({ page }) => {
 });
 
 test("SCN-32 vit-sheet-phone", async ({ page }) => {
-  test.skip(!phoneProject(), "Showcase search sheet at 390 px");
+  test.skip(!onPhone(), "Showcase search sheet at 390 px");
   const { vit } = ru;
   const block = await openShowcase(page);
   const pill = block.getByRole("button", { name: vit.pill._ });
@@ -708,7 +708,7 @@ test("SCN-33 browser-uz", async ({ page }) => {
 });
 
 test("SCN-34 browser-en", async ({ page }) => {
-  test.skip(phoneProject(), "Desktop English browser");
+  test.skip(onPhone(), "Desktop English browser");
   await expectBrowserHint(page, "en-US");
 });
 
@@ -751,7 +751,7 @@ test("SCN-39 menu-lang-en-from-uz", async ({ page, request }) => {
 });
 
 test("SCN-40 browser-en-phone", async ({ page }) => {
-  test.skip(!phoneProject(), "English browser on a phone");
+  test.skip(!onPhone(), "English browser on a phone");
   await expectBrowserHint(page, "en-US");
 });
 

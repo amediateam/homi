@@ -32,12 +32,16 @@ const ENGINE_PACKAGES: Record<Engine, string[]> = {
   leaflet: ["leaflet", "leaflet.markercluster", "protomaps-leaflet", "pmtiles"],
 };
 
-/** Waits until the chunks logged so far hold the marker of every package `engine` loads (not the worker's path). */
-async function expectPackages(log: ReturnType<typeof scriptLog>, engine: Engine): Promise<void> {
+/**
+ * Waits until the chunks sent since `since` hold the marker of every package `engine` loads (not the worker's path). The
+ * engines share `pmtiles`, so the second one is proved only by what its own launch asked for.
+ */
+async function expectPackages(log: ReturnType<typeof scriptLog>, engine: Engine, since = 0): Promise<void> {
   await expect
     .poll(
       async () => {
-        const found = new Set((await log.scripts()).filter((script) => !script.path.startsWith("/maplibre/")).flatMap((script) => script.map));
+        const own = (await log.scripts()).filter((script) => script.sentAt >= since && !script.path.startsWith("/maplibre/"));
+        const found = new Set(own.flatMap((script) => script.map));
         return ENGINE_PACKAGES[engine].filter((name) => !found.has(name));
       },
       { timeout: API_MS, message: `the markers of the ${engine} engine's packages match its chunks` },
@@ -90,9 +94,10 @@ test.describe("first load of the feed @budget", () => {
     const engine = (await visible(page, "[data-map-view]").getAttribute("data-map-view", { timeout: API_MS })) as Engine;
     await expectPackages(log, engine);
     const other: Engine = engine === "gl" ? "leaflet" : "gl";
+    const relaunched = Date.now();
     await launchApp(page, { path: `/ru/map?map=${other}` });
     await expect(visible(page, `[data-map-view="${other}"]`)).toBeVisible({ timeout: API_MS });
-    await expectPackages(log, other);
+    await expectPackages(log, other, relaunched);
 
     // …and each screen's code once that screen loads.
     const loads = [

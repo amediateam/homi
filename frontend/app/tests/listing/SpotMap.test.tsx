@@ -85,7 +85,7 @@ afterEach(() => {
 function mini() {
   return render(
     <NextIntlClientProvider locale="ru" messages={getMessages("ru")} timeZone="Asia/Tashkent">
-      <div data-slot="route-overlay">
+      <div data-slot="route-overlay-scroller">
         <SpotMap number={100001} spot={SPOT} />
       </div>
     </NextIntlClientProvider>,
@@ -102,7 +102,7 @@ describe("SpotMap (03 SCR-018 block 9, WP-28)", () => {
 
     expect(lastMap().spot).toBeNull();
     expect(FakeObserver.all).toHaveLength(1);
-    expect(FakeObserver.all[0].options).toEqual({ root: document.querySelector('[data-slot="route-overlay"]'), rootMargin: NEAR_MARGIN });
+    expect(FakeObserver.all[0].options).toEqual({ root: document.querySelector('[data-slot="route-overlay-scroller"]'), rootMargin: NEAR_MARGIN });
     expect(NEAR_MARGIN).toBe("300px");
   });
 
@@ -134,7 +134,7 @@ describe("SpotMap (03 SCR-018 block 9, WP-28)", () => {
 
     view.rerender(
       <NextIntlClientProvider locale="ru" messages={getMessages("ru")} timeZone="Asia/Tashkent">
-        <div data-slot="route-overlay">
+        <div data-slot="route-overlay-scroller">
           <SpotMap number={100001} spot={SPOT} />
         </div>
       </NextIntlClientProvider>,

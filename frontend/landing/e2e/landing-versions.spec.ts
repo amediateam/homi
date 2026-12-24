@@ -2,6 +2,8 @@ import { getLandingMessages } from "@homi/i18n";
 import { expect, test } from "@homi/testing/playwright";
 import type { Page } from "@playwright/test";
 
+import { onPhone, tabKey } from "./device";
+
 const messages = getLandingMessages("ru");
 const html = (page: Page) => page.locator("html");
 const story = (page: Page) => page.locator("#landing-story");
@@ -27,9 +29,8 @@ async function expectPhoneInside(page: Page) {
 
 test("the version is set while the page is parsed and needs no script of ours", async ({ page }) => {
   await page.route("**/_next/static/**/*.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
-  const coarse = test.info().project.name === "landing-phone";
   await page.goto("/");
-  await expect(html(page)).toHaveAttribute("data-display", coarse ? "v2" : "v1");
+  await expect(html(page)).toHaveAttribute("data-display", onPhone() ? "v2" : "v1");
   await page.goto("/?v=2&anim=off");
   await expect(html(page)).toHaveAttribute("data-display", "v2");
   await expect(html(page)).toHaveAttribute("data-simple", "");
@@ -78,10 +79,10 @@ test("v1 shows a faded layer that the Tab key reaches", async ({ page }) => {
   await expect(story(page)).toHaveAttribute("data-step", "posts");
   await expect(step(page, "Фильтры")).toHaveCount(1);
   await page.locator("#landing-hero-cta").focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey());
   await expect(step(page, "Лента")).toBeFocused();
   await expect(story(page)).toHaveAttribute("data-step", "feed");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${tabKey()}`);
   await expect(page.locator("#landing-hero-cta")).toBeFocused();
   await expect(page.locator(".landing-hero")).toHaveCSS("opacity", "1");
 });
@@ -98,7 +99,7 @@ test("v1 gives way to the static layout in a window too short for it", async ({ 
 });
 
 test("v1 trails the wheel and then catches up", async ({ page }) => {
-  test.skip(test.info().project.name === "landing-phone", "the smoothing is for a mouse");
+  test.skip(onPhone(), "the smoothing is for a mouse");
   await page.goto("/");
   await expect(story(page)).toHaveAttribute("data-step", "posts");
   const lag = () => page.locator("[data-story-timeline]").evaluate((timeline) => parseFloat((timeline as HTMLElement).style.top));

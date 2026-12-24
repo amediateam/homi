@@ -318,10 +318,12 @@ describe("SpotMapRoute (/listing/{number}/location)", () => {
     render(route());
 
     const overlay = document.querySelector<HTMLElement>('[data-slot="route-overlay"][data-route="listing/location"]');
-    // Raised over the listing's own layer, and not scrolling: `cn` drops the defaults it replaces.
+    // Raised over the listing's own layer (`cn` drops the default it replaces), and not scrolling.
     expect(overlay?.className).toContain("z-(--z-viewer)");
     expect(overlay?.className).not.toContain("z-(--z-overlay)");
-    expect(overlay?.className).not.toContain("overflow-y-auto");
+    const scroller = overlay?.querySelector('[data-slot="route-overlay-scroller"]');
+    expect(scroller?.className).toContain("overflow-hidden");
+    expect(scroller?.className).not.toContain("overflow-y-auto");
     expect(overlay?.contains(dialog())).toBe(true);
     expect(lastMap().spot).toEqual({ lat: 41.36512, lon: 69.28431, radius: 250 });
     expect(document.querySelector("[data-spot-place]")?.textContent).toBe("Юнусабад · Мегапланет");

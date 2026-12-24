@@ -3,6 +3,8 @@
 import { cn, useScrolled } from "@homi/ui";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
 
+import { ROUTE_OVERLAY_SCROLLER } from "@/features/shell/overlayScroller";
+
 export interface OwnerFrameProps extends Omit<ComponentProps<"div">, "title"> {
   title: ReactNode;
   subtitle?: ReactNode;
@@ -13,15 +15,15 @@ export interface OwnerFrameProps extends Omit<ComponentProps<"div">, "title"> {
 /**
  * The full-screen frame of the owner form (WP-81, SCR-050 … SCR-056): the title and subtitle in a glass header whose
  * separator appears once the layer is scrolled (the scroll shadow of legacy `OwnerShell`), the body, and the footer
- * bar. The layer (`RouteOverlay`) scrolls itself, so the frame watches a sentinel inside it.
+ * bar. The layer's scroller (`RouteOverlay`) scrolls it, so the frame watches a sentinel inside that.
  */
 export function OwnerFrame({ title, subtitle, footer, children, className, ...props }: OwnerFrameProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLElement | null>(null);
-  // Before the observer's passive effect: the scroll area is the layer around the frame.
+  // Before the observer's passive effect: the scroll area is the scroller of the layer around the frame.
   useLayoutEffect(() => {
-    layerRef.current = frameRef.current?.closest<HTMLElement>('[data-slot="route-overlay"]') ?? null;
+    layerRef.current = frameRef.current?.closest<HTMLElement>(ROUTE_OVERLAY_SCROLLER) ?? null;
   }, []);
   const scrolled = useScrolled(layerRef, sentinelRef);
 

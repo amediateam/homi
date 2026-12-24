@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { type UIEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
+import { useCoveringLayer, useLayerFocus } from "@/features/shell/useCoveringLayer";
+
 import { ZoomableImage } from "./ZoomableImage";
 
 export interface PhotoViewerProps {
@@ -28,7 +30,8 @@ const subscribeNothing = () => () => {};
  * full set) still opens at the asked photo; after a page the strip's own scroll is the truth. A slide and its
  * neighbours hold an image; the strip is locked while the shown photo is zoomed. A swipe down fades the background
  * and the bar through `--drag` (alpha `1 − drag`, bar `1 − 3 × drag`). While open, `body` carries `locked`; the
- * dialog takes the focus and gives it back on close. The opening fades in over 0.2 s (legacy `viewer-in`), not under
+ * dialog takes the focus and gives it back on close, and the whole shell below it is inert (`useLayerFocus`,
+ * `useCoveringLayer`, KI-41). The opening fades in over 0.2 s (legacy `viewer-in`), not under
  * reduced motion.
  */
 export function PhotoViewer({ photos, index, onIndexChange, onClose }: PhotoViewerProps) {
@@ -61,18 +64,9 @@ export function PhotoViewer({ photos, index, onIndexChange, onClose }: PhotoView
     rootRef.current?.style.removeProperty("--drag");
   }, [mounted]);
 
-  useLayoutEffect(() => {
-    if (!mounted) {
-      return undefined;
-    }
-    const before = document.activeElement;
-    rootRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
-        before.focus({ preventScroll: true });
-      }
-    };
-  }, [mounted]);
+  // Nothing is rendered until it is mounted: both rules start with the portal.
+  useCoveringLayer(rootRef, mounted);
+  useLayerFocus(rootRef, mounted ? 1 : 0);
 
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const strip = event.currentTarget;
