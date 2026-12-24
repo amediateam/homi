@@ -41,7 +41,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 | One method's data source | `php artisan sources:set <feature> <driver> --by=<name> --reason=<text>`; names: `sources:list` | See the note below |
 | The whole service for users | `ACCESS_PAUSED=true` | Team accounts still pass. Reference data, the landing and the webhook keep answering |
 
-**`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again. The default of every feature is `stub` (`backend/config/sources.php`). Where `SOURCES_ALLOW_STUB=false`, the method then answers `503`; where stubs are allowed, users would see demo listings. Check with `sources:list` and `sources:check`.
+**`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again. On staging and production the default of every source feature is `legacy` (`backend/config/sources.php`): a reset puts a method back on legacy. It does not help while legacy is down, because no feature has a `native` driver. Check with `sources:list` and `sources:check`.
 
 ## 4. Cases
 

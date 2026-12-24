@@ -20,16 +20,21 @@ use App\Services\Sources\Stub\StubReferenceSource;
 | `native`). A driver that is not bound answers `503 source_unavailable`.
 |
 | `features`: one Pennant feature per method. `default` maps an `APP_ENV` name to a driver; `*` is the
-| fallback. An operator overrides the default with `php artisan sources:set` (for everyone, a share of users or
-| named users); `sources:list` shows defaults and rules. The contract packages add the features together with
-| their stub drivers (WP-11: `source.reference`, `source.cities`; WP-12: `source.listings.*`; WP-13:
-| `source.landing.*`). Native-only methods have no feature.
+| fallback. Since WP-48 part B (and WP-60, step 12) `staging` and `production` default to `legacy` and the
+| rest to `stub`, so `sources:reset` on a server returns a method to `legacy`. An operator overrides the default
+| with `php artisan sources:set` (for everyone, a share of users or named users); `sources:list` shows defaults
+| and rules. The contract packages add the features together with their stub drivers (WP-11: `source.reference`,
+| `source.cities`; WP-12: `source.listings.*`; WP-13: `source.landing.*`). Native-only methods have no feature.
 |
 | Feature names contain dots: read the map whole (`config('sources.features')[$name]`), never through a dotted key.
 */
 
+// `staging` and `production` answer from legacy; every other environment from the stubs, with no legacy to talk to.
+$legacyOnServers = ['staging' => 'legacy', 'production' => 'legacy', '*' => 'stub'];
+
 return [
-    // Off from WP-48 on production: a rule or default that names `stub` then falls back or answers 503.
+    // `false` on staging and production (WP-48): a rule that names `stub` then gives way to the default, a `stub`
+    // default answers 503.
     'allow_stub' => (bool) env('SOURCES_ALLOW_STUB', true),
 
     // Stub mode of the native methods for the end-to-end suite (WP-40): while on, `AnswerNativeStubs` answers the
@@ -38,7 +43,7 @@ return [
     'native_stubs' => (bool) env('SOURCES_NATIVE_STUBS', false),
 
     'capabilities' => [
-        // WP-41: the legacy driver of `GET /reference` and `GET /cities`; the defaults stay `stub` until WP-48.
+        // WP-41: the legacy driver of `GET /reference` and `GET /cities`.
         'reference' => ['contract' => ReferenceSource::class, 'drivers' => ['stub' => StubReferenceSource::class, 'legacy' => LegacyReferenceSource::class]],
         // WP-42: the legacy driver of the listing reads; contact and translation answer 503 there until WP-43.
         'listings' => ['contract' => ListingSource::class, 'drivers' => ['stub' => StubListingSource::class, 'legacy' => LegacyListingSource::class]],
@@ -47,21 +52,21 @@ return [
 
     'features' => [
         // WP-11
-        'source.reference' => ['capability' => 'reference', 'default' => ['*' => 'stub']],
-        'source.cities' => ['capability' => 'reference', 'default' => ['*' => 'stub']],
+        'source.reference' => ['capability' => 'reference', 'default' => $legacyOnServers],
+        'source.cities' => ['capability' => 'reference', 'default' => $legacyOnServers],
 
         // WP-12
-        'source.listings.feed' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.count' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.new' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.flow' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.map' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.card' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.contact' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.translation' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
+        'source.listings.feed' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.count' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.new' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.flow' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.map' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.card' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.contact' => ['capability' => 'listings', 'default' => $legacyOnServers],
+        'source.listings.translation' => ['capability' => 'listings', 'default' => $legacyOnServers],
 
         // WP-13
-        'source.landing.live' => ['capability' => 'landing', 'default' => ['*' => 'stub']],
-        'source.landing.pins' => ['capability' => 'landing', 'default' => ['*' => 'stub']],
+        'source.landing.live' => ['capability' => 'landing', 'default' => $legacyOnServers],
+        'source.landing.pins' => ['capability' => 'landing', 'default' => $legacyOnServers],
     ],
 ];

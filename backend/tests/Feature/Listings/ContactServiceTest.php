@@ -111,6 +111,8 @@ it('dispatches nothing for a request the quota refuses', function (): void {
 
 it('answers 503 and dispatches nothing when HOMI cannot sign a link outside local and testing', function (): void {
     config(['contacts.call_link_signing_key' => '']);
+    // Production defaults to `legacy`: the rule keeps the contact on the stub, so only the missing key can refuse.
+    Feature::globally()->activate('source.listings.contact', ['everyone' => 'stub']);
     $this->app->instance('env', 'production');
     $user = User::factory()->create();
 

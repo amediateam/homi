@@ -712,6 +712,8 @@ it('answers 503 source_unavailable while native stubs are on and the contact is 
 
 it('answers 503, never a 500, when no call link can be signed outside local and testing and the cache of the warning fails', function (): void {
     config(['contacts.call_link_signing_key' => '']);
+    // Production defaults to `legacy`: the rule keeps the contact on the stub, so only the missing key can refuse.
+    Feature::globally()->activate('source.listings.contact', ['everyone' => 'stub']);
     FailingCacheStore::install('listings:once');
     $this->app->instance('env', 'production');
 

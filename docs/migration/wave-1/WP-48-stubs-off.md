@@ -86,13 +86,21 @@ All in `backend/tests/Feature/Contract/`, run by `make ci-backend`; every file p
 4. **`StubIsolationTest`.** `StubResponder` is referenced only by `NativeStubs` and the stub drivers (a scan of
    `backend/app`); the boot check refuses `sources.native_stubs` outside `local` and `testing`, and
    `legacy.fake` in production; no controller class contains a fixture name.
-5. **`ServerDefaultsTest`** (added with the defaults change of part B): for `staging` and `production` no feature of
-   reference or listing data has the default `stub`.
+5. **`ServerDefaultsTest`** (added with the defaults change of part B): for `staging` and `production` no source
+   feature has the default `stub` (the landing pair included, WP-60 step 12) and every default is a bound driver; for
+   `local` and `testing` every feature has the default `stub`.
 
 A failure of `DriverParityTest` is fixed in the translator or the stub fixture, never by loosening the comparison;
 if the contract itself was wrong, fix the specification of WP-11 … WP-13 in the same PR (queue rule 6).
 
 ### Part B — switching, staging first, then production
+
+> **The defaults pull request is prepared early (`feat/wp-48-server-defaults`, 2026-12-24) and is merged only after
+> the switched features have soaked on production.** It holds the defaults of all twelve features (the ten below and
+> the two landing features of WP-60, step 12), `ServerDefaultsTest`, the driver table of `docs/api/README.md` and the
+> command `sources:forget-stub-listings`. Merged earlier, its deploy would move every server without a stored rule to
+> `legacy` at once, past the canary steps. So the command is not on a server while the switching runs: see "Forgetting
+> the stub rows".
 
 Preconditions, all ticked in the PR before the first command: WP-41 … WP-47 are merged and deployed; part A is green
 on `main`; `legacy:ping` succeeds on the server; a photo address from a legacy card loads through the media host;
@@ -121,12 +129,36 @@ Signals to watch during a share and a soak: the rate of `503 source_unavailable`
 Pulse; the `critical` and `error` lines of `LegacyContractError`. A contract error means legacy changed: roll the
 group back, record the release (`25` §8) and fix the translator first.
 
-After group 3 has soaked on production:
+#### Forgetting the stub rows
 
-1. A PR changes `config/sources.php`: the default of the ten features becomes `legacy` for `staging` and
-   `production` (`local` and `testing` stay `stub`); `ServerDefaultsTest` is added; `docs/api/README.md` gets the
-   driver of every method.
-2. After its deploy: `php artisan sources:reset <f> --all …` for the ten features, staging then production, so the
+*Added on 2026-12-24 from the notes of WP-42 and WP-44.* While the stubs served the servers, HOMI stored rows under
+the numbers of the stub catalogue (`100001` … `100025` and its repeats `101001` … `101040`): views, favourites, hidden
+listings, votes, the marks they set, and any radar or bot card rows. Legacy gives those numbers to real listings one
+day, which would then show as viewed, hidden or rented. Per environment, once all eight listing features run on
+`legacy` for everybody (step c of group 3):
+
+```
+php artisan sources:forget-stub-listings          # dry run: counts per table
+php artisan sources:forget-stub-listings --force  # deletes them
+```
+
+The command refuses to run while a listing feature still answers everybody from a stub, so it cannot run before that
+step. It never touches a number at or below the highest legacy number `listing_refs` holds, a takedown mark, or a
+native number that is or was an owner's listing (an `owner_listings` or `listing_refs` row, or a takedown mark). The
+native stubs `10000001` … `10000008` have none of these until real listings take their numbers; where one did, the
+rows under that number stay, the stub's ones too, and the command prints it. So run it before the owner cabinet is
+switched on. Run it again after a rollback that put a listing feature back on `stub`.
+
+It ships with the defaults pull request. Either the lead moves it into a pull request of its own that is merged before
+step c, or it runs right after the deploy of the defaults: the rows do no harm while legacy numbers stay below
+`100001` (47 265 – 49 829 on 2026-11-08). Write the counts into "Handoff".
+
+After group 3 has soaked on production, and the two landing features too (WP-60, step 11):
+
+1. The defaults PR changes `config/sources.php`: the default of all twelve features becomes `legacy` for `staging`
+   and `production` (`local` and `testing` stay `stub`); `ServerDefaultsTest` is added; `docs/api/README.md` gets the
+   driver of every method per environment.
+2. After its deploy: `php artisan sources:reset <f> --all …` for the twelve features, staging then production, so the
    configured default is what runs and no override is left. `sources:list` must show empty rules.
 3. The production track sets `SOURCES_ALLOW_STUB=false` (staging, then production) and runs `sources:check`. It
    exits 0 only when no feature resolves to `stub`: since stubs can be forbidden, the command also fails on a `stub`
@@ -135,8 +167,9 @@ After group 3 has soaked on production:
    bot's sending package (WP-57), when a sender exists; a radar created before that would deliver nothing (RK-32),
    and matching without a sender would only build a backlog nobody can send.
 
-From step 3 on, a rollback of a listing feature no longer shows stub data: the user sees the "could not load" state
-(`503 source_unavailable`) until legacy is back. That is intended.
+From the deploy of step 1 on, `sources:reset` returns a method to `legacy`, no longer to `stub`; from step 3 on no
+rule can bring stub data back either. While legacy is down the user sees the "could not load" state
+(`503 source_unavailable`). That is intended.
 
 ### Part C — the "demo data" marker
 
@@ -185,7 +218,7 @@ Screenshots of the feed, a card and the radar tab (its "soon" state) from each c
 
 - `backend/tests/Feature/Contract/{DriverParityTest,OpenApiConformanceTest,SourceHonestyTest,StubIsolationTest,ServerDefaultsTest}.php`
 - `backend/tests/Support/OpenApiSchema.php`; `backend/tests/Support/JsonShape.php` (extended if a case needs it)
-- `backend/config/sources.php` (defaults, in the second PR)
+- `backend/config/sources.php` (defaults, in the second PR); `backend/app/Console/Commands/Sources/ForgetStubListings.php`
 - `docs/api/README.md`; `docs/migration/wave-1/README.md`; this file's "Handoff"
 - No frontend file. No migration.
 
@@ -276,3 +309,6 @@ two media types of the contract change (below), so `openapi.json` and the genera
   track: its preconditions (the service key and `legacy:ping` on the server, WP-41 … WP-47 deployed, a legacy photo
   through the media host, `sources:check` exit 0, the limits of `LEGACY_RATE_PER_SECOND` and
   `RADAR_POLL_BUDGET_PER_MINUTE`), then the steps of part B with a line here per executed step.
+- 2026-12-24, development track: the defaults PR is written on `feat/wp-48-server-defaults` (see the note at the top
+  of part B) with `sources:forget-stub-listings`. Nothing was run while writing it: its tests and gates are owed, and
+  the command has no test of its own yet. It is not to be merged before the soak.

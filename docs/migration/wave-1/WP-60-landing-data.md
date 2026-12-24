@@ -422,7 +422,9 @@ Generators always with `--no-interaction`; tests first inside each step; Pint af
 11. With the production track: env values, the nginx location, then the two `sources:set` calls on staging; check
     the two methods and three photo addresses; the same on production.
 12. The defaults PR: `legacy` as the default of both features for `staging` and `production`, the case in
-    `ServerDefaultsTest` of WP-48; after its deploy `sources:reset --all` for both and `sources:check`.
+    `ServerDefaultsTest` of WP-48; after its deploy `sources:reset --all` for both and `sources:check`. *Prepared on
+    2026-12-24 on `feat/wp-48-server-defaults`, in one pull request with WP-48 part B; nothing was run. It is merged
+    only after both features have soaked on production (step 11).*
 
 ## Behaviour to reproduce
 

@@ -7,7 +7,8 @@ use App\Providers\SourceServiceProvider;
  *
  * - `StubResponder` (the stub bodies, scenarios and `access_*` refusals) is named in code only by the stub drivers and
  *   the native stubs (`app/Services/Sources/Stub/`); since WP-57 the card sample is native too. Any other class of the
- *   stub folder is named outside it only by the boot, the native-stub switch and the stub-photo command.
+ *   stub folder is named outside it only by the boot, the native-stub switch and two operator commands of the
+ *   catalogue (its photos, and forgetting the rows stored about its listings).
  * - The boot check refuses `SOURCES_NATIVE_STUBS` outside `local` and `testing`, and `LEGACY_FAKE` in production.
  * - No controller names a stub fixture or reads the fixture store.
  *
@@ -85,9 +86,10 @@ it('names a stub class outside the stub folder only where stubs are switched, bo
     }
 
     // The boot binds the fixture store and refuses the native stubs on a server; the middleware is the switch of the
-    // native stubs; the operator command publishes the stub photos.
+    // native stubs; the operator commands publish the stub photos and forget the rows stored about stub listings.
     expect($stubClasses)->toContain('StubResponder', 'NativeStubs', 'FixtureStore', 'StubUser')
         ->and($found)->toBe([
+            'Console/Commands/Sources/ForgetStubListings.php' => ['StubListingSource'],
             'Console/Commands/Sources/PublishStubMedia.php' => ['StubListingSource'],
             'Http/Middleware/AnswerNativeStubs.php' => ['NativeStubs'],
             'Providers/SourceServiceProvider.php' => ['FixtureStore'],

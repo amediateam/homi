@@ -81,14 +81,26 @@ back to. In listing lists it names the driver of the shared part; items placed b
 `origin: native`. The value is the operator's choice per method and environment. `php artisan sources:list` shows it,
 `sources:set` changes it on the next request, and every change is logged (`config/sources.php`).
 
+The configured default, which applies while no rule is stored and which `sources:reset` returns to (since WP-48 part B
+and WP-60 step 12; [Methods](#methods-wave-1) names it for each method):
+
+| Source features | `local`, `testing` | `staging`, `production` |
+| --------------- | ------------------ | ----------------------- |
+| `source.reference`, `source.cities` | `stub` | `legacy` |
+| `source.listings.feed`, `.count`, `.new`, `.flow`, `.map`, `.card`, `.contact`, `.translation` | `stub` | `legacy` |
+| `source.landing.live`, `source.landing.pins` | `stub` | `legacy` |
+
+A method without a source feature is HOMI's own code (`native`) in every environment. Any other `APP_ENV` name takes
+the `stub` default.
+
 Where stubs are forbidden (`SOURCES_ALLOW_STUB=false`, on the servers after WP-48), no answer comes from a stub:
-`sources:set … stub` is refused, and a stored rule or a configured default that names `stub` answers
-`503 source_unavailable`. `POST /settings/card-sample`, the one native method without native code before WP-57,
+`sources:set … stub` is refused, a stored rule that names `stub` is ignored with a log line and the environment's
+default answers, and a configured default that names `stub` answers `503 source_unavailable`. `POST /settings/card-sample`, the one native method without native code before WP-57,
 answers `503 source_unavailable` there too (the Mini App says the sample was not sent and keeps the style). The
 contract tests of WP-48 (`backend/tests/Feature/Contract`) hold this: a flagged method answers the same status and
 the same shape on every bound driver (`DriverParityTest`), every answer fits `openapi.json` (`OpenApiConformanceTest`),
 `meta.source` tells the truth (`SourceHonestyTest`) and the stub classes are named in real code only by the boot, the
-native-stub switch, the stub-photo command and the card sample (`StubIsolationTest`).
+native-stub switch and the two operator commands of the stub catalogue (`StubIsolationTest`).
 
 ## Cursor lists
 
@@ -131,8 +143,8 @@ Since WP-40 four methods answer natively, with `meta.source = native`: `POST /au
 `GET /settings` and `PATCH /settings`. Their stub answers — and so their scenarios: the profiles of `GET /me`
 (`first_launch`, `uz`, `en`, `owner_*`, …), `card_rich` of the settings and the sign-in's own — answer only while
 `SOURCES_NATIVE_STUBS` is on, which the API allows only in `local` and `testing` (it refuses to boot with it
-anywhere else); the end-to-end suite runs so, with `ACCESS_MODE=open`. Every other method still answers from its
-stub (`meta.source = stub`) until its package lands.
+anywhere else); the end-to-end suite runs so, with `ACCESS_MODE=open`. The later native methods follow the same
+rule; a method with a source feature answers from its stub where the configured driver is `stub`.
 
 Outside production the Mini App forwards the cookie `homi_stub_scenario` as this header (WP-22). The fixtures live in
 `backend/resources/fixtures/v1/<area>/<name>.json`, in the shape of the data objects and sanitised: no real phones,
@@ -323,58 +335,60 @@ number (one price event, listed today in one channel, no views, an offer link), 
 comparison), `100020` no contact with the post kept (the `city` comparison), `100021` a video of a deleted post whose
 text holds the author's number and a second one (an author of 24 listings). `100022` and `100023`, in the same
 set, carry the floor variants: `100022` is on the ground-level floor (`floor: 0`) and `100023` in a basement
-(`floor: -1`). Photo addresses resolve after `php artisan sources:publish-stub-media`.
+(`floor: -1`). Photo addresses resolve after `php artisan sources:publish-stub-media`. A server that answered from
+this catalogue forgets the views, favourites, hidden listings and votes stored under its numbers with
+`php artisan sources:forget-stub-listings` (a dry run without `--force`; WP-48 part B).
 
 ## Methods (Wave 1)
 
 The `/api/v1` surface built so far (the first table of `25` §4.2, the owner cabinet of WP-80 and WP-90's no-access
 report): 60 pairs of a method and a path. "Public" methods need no token; the others need a bearer token with
-`app:read` for reads and `app:write` for writes. The driver is the Wave 1 target. Sign-in, `GET /me`, `GET /settings` and
-`PATCH /settings` answer natively since WP-40 (`meta.source = native`; their stubs only behind `SOURCES_NATIVE_STUBS`
-in `local` and `testing`); every other method answers from stubs (`meta.source = stub`) until its legacy or native
-package lands, and `php artisan sources:list` shows the current driver of each source method.
+`app:read` for reads and `app:write` for writes. The two driver columns are the configured defaults: a stored rule
+(`sources:set`) overrides them for a method with a source feature, named in brackets, and `php artisan sources:list`
+shows what runs now. A `native` method answers from HOMI's own code in every environment (`meta.source = native`); its
+stub answers only behind `SOURCES_NATIVE_STUBS`, in `local` and `testing`.
 
-| Method | Route name | Access | Wave 1 driver |
-| ------ | ---------- | ------ | ------------- |
-| `POST /auth/telegram` | `api.v1.auth.telegram` | public | native |
-| `POST /no-access` | `api.v1.no-access.store` | public (`init_data` in the body) | native |
-| `GET /me` | `api.v1.me.show` | `app:read` | native |
-| `GET /settings`, `PATCH /settings` | `api.v1.settings.show`, `.update` | `app:read`, `app:write` | native |
-| `POST /settings/card-sample` | `api.v1.settings.card-sample` | `app:write` | native |
-| `GET /reference` | `api.v1.reference.show` | public | legacy, cached (`source.reference`) |
-| `GET /cities` | `api.v1.cities.index` | public | legacy, cached (`source.cities`) |
-| `GET /listings` | `api.v1.listings.index` | `app:read` | legacy + overlay (`source.listings.feed`) |
-| `GET /listings/count`, `GET /listings/flow` | `api.v1.listings.count`, `.flow` | `app:read` | legacy (`source.listings.count`, `.flow`) |
-| `GET /listings/new` | `api.v1.listings.new` | `app:read` | legacy (`source.listings.new`) |
-| `GET /listings/map` | `api.v1.listings.map` | `app:read` | legacy + overlay (`source.listings.map`) |
-| `GET /listings/{number}` | `api.v1.listings.show` | `app:read` | legacy + overlay (`source.listings.card`) |
-| `POST /listings/{number}/contact` | `api.v1.listings.contact` | `app:read` | legacy (`source.listings.contact`) |
-| `POST /listings/{number}/translation` | `api.v1.listings.translation` | `app:read` | legacy (`source.listings.translation`) |
-| `POST /listings/{number}/share` | `api.v1.listings.share` | `app:read` | native |
-| `GET /favorites`, `PUT /favorites/{number}`, `DELETE /favorites/{number}` | `api.v1.favorites.index`, `.update`, `.destroy` | `app:read`, `app:write` | native |
-| `GET /history`, `DELETE /history` | `api.v1.history.index`, `.destroy` | `app:read`, `app:write` | native |
-| `PUT /hidden/listings/{number}`, `DELETE /hidden/listings/{number}` | `api.v1.hidden.listings.update`, `.destroy` | `app:write` | native |
-| `PUT /listings/{number}/blocked-author`, `DELETE /listings/{number}/blocked-author` | `api.v1.listings.blocked-author.update`, `.destroy` | `app:write` | native |
-| `GET /hidden`, `DELETE /hidden/authors/{id}`, `DELETE /hidden` | `api.v1.hidden.index`, `.authors.destroy`, `.destroy` | `app:read`, `app:write` | native |
-| `POST /listings/{number}/reports`, `DELETE /listings/{number}/reports` | `api.v1.listings.reports.store`, `.destroy` | `app:write` | native |
-| `POST /surveys/found`, `POST /surveys/found/where` | `api.v1.surveys.found.store`, `.where` | `app:write` | native |
-| `GET /radars` | `api.v1.radars.index` | `app:read` | native |
-| `POST /radars`, `PUT /radars/{id}`, `PATCH /radars/{id}`, `POST /radars/{id}/relax` | `api.v1.radars.store`, `.update`, `.patch`, `.relax` | `app:write`, behind the radar switch | native |
-| `DELETE /radars/{id}` | `api.v1.radars.destroy` | `app:write` | native |
-| `POST /events` | `api.v1.events.store` | `app:write` | native |
-| `GET /landing/live`, `GET /landing/pins` | `api.v1.landing.live`, `.pins` | public, cacheable | legacy, cached (`source.landing.live`, `.pins`) |
-| `GET /owner/listings`, `GET /owner/listings/{id}` | `api.v1.owner.listings.index`, `.show` | `app:read` | native |
-| `POST /owner/listings`, `PATCH /owner/listings/{id}` | `api.v1.owner.listings.store`, `.update` | `app:write`, switch, `throttle:owner-writes` | native |
-| `DELETE /owner/listings/{id}` | `api.v1.owner.listings.destroy` | `app:write`, `throttle:owner-writes` | native |
-| `POST /owner/listings/{id}/photos`, `DELETE /owner/listings/{id}/photos/{photo}`, `PUT /owner/listings/{id}/photos/order` | `api.v1.owner.listings.photos.store`, `.destroy`, `.order` | `app:write`, switch, `throttle:owner-writes` (store also `throttle:uploads`) | native |
-| `PUT /owner/listings/{id}/contact-mode` | `api.v1.owner.listings.contact-mode` | `app:write`, switch, `throttle:owner-writes` | native |
-| `POST /owner/listings/{id}/phone-request`, `POST /owner/listings/{id}/publish` | `api.v1.owner.listings.phone-request`, `.publish` | `app:write`, switch, `throttle:owner-writes`, `throttle:owner-publish` | native |
-| `PUT /owner/listings/{id}/status` | `api.v1.owner.listings.status` | `app:write`, switch for `active`, `throttle:owner-writes` | native |
-| `GET /owner/listings/{id}/requests` | `api.v1.owner.listings.requests.index` | `app:read` | native |
-| `POST /owner/requests/{id}/answer` | `api.v1.owner.requests.answer` | `app:write`, `throttle:owner-writes` | native |
-| `PUT /owner/waitlist` | `api.v1.owner.waitlist.update` | `app:write`, `throttle:owner-writes` | native |
-| `GET /owner/place`, `GET /owner/demand` | `api.v1.owner.place`, `.demand` | `app:read`, `throttle:owner-place` / `throttle:owner-demand` | native |
-| `POST /listings/{number}/contact-request` | `api.v1.listings.contact-request.store` | `app:write` | native |
+| Method | Route name | Access | `local`, `testing` | `staging`, `production` |
+| ------ | ---------- | ------ | ------------------ | ----------------------- |
+| `POST /auth/telegram` | `api.v1.auth.telegram` | public | native | native |
+| `POST /no-access` | `api.v1.no-access.store` | public (`init_data` in the body) | native | native |
+| `GET /me` | `api.v1.me.show` | `app:read` | native | native |
+| `GET /settings`, `PATCH /settings` | `api.v1.settings.show`, `.update` | `app:read`, `app:write` | native | native |
+| `POST /settings/card-sample` | `api.v1.settings.card-sample` | `app:write` | native | native |
+| `GET /reference` | `api.v1.reference.show` | public | stub (`source.reference`) | legacy, cached (`source.reference`) |
+| `GET /cities` | `api.v1.cities.index` | public | stub (`source.cities`) | legacy, cached (`source.cities`) |
+| `GET /listings` | `api.v1.listings.index` | `app:read` | stub (`source.listings.feed`) | legacy + overlay (`source.listings.feed`) |
+| `GET /listings/count`, `GET /listings/flow` | `api.v1.listings.count`, `.flow` | `app:read` | stub (`source.listings.count`, `.flow`) | legacy (`source.listings.count`, `.flow`) |
+| `GET /listings/new` | `api.v1.listings.new` | `app:read` | stub (`source.listings.new`) | legacy (`source.listings.new`) |
+| `GET /listings/map` | `api.v1.listings.map` | `app:read` | stub (`source.listings.map`) | legacy + overlay (`source.listings.map`) |
+| `GET /listings/{number}` | `api.v1.listings.show` | `app:read` | stub (`source.listings.card`) | legacy + overlay (`source.listings.card`) |
+| `POST /listings/{number}/contact` | `api.v1.listings.contact` | `app:read` | stub (`source.listings.contact`) | legacy (`source.listings.contact`) |
+| `POST /listings/{number}/translation` | `api.v1.listings.translation` | `app:read` | stub (`source.listings.translation`) | legacy (`source.listings.translation`) |
+| `POST /listings/{number}/share` | `api.v1.listings.share` | `app:read` | native | native |
+| `GET /favorites`, `PUT /favorites/{number}`, `DELETE /favorites/{number}` | `api.v1.favorites.index`, `.update`, `.destroy` | `app:read`, `app:write` | native | native |
+| `GET /history`, `DELETE /history` | `api.v1.history.index`, `.destroy` | `app:read`, `app:write` | native | native |
+| `PUT /hidden/listings/{number}`, `DELETE /hidden/listings/{number}` | `api.v1.hidden.listings.update`, `.destroy` | `app:write` | native | native |
+| `PUT /listings/{number}/blocked-author`, `DELETE /listings/{number}/blocked-author` | `api.v1.listings.blocked-author.update`, `.destroy` | `app:write` | native | native |
+| `GET /hidden`, `DELETE /hidden/authors/{id}`, `DELETE /hidden` | `api.v1.hidden.index`, `.authors.destroy`, `.destroy` | `app:read`, `app:write` | native | native |
+| `POST /listings/{number}/reports`, `DELETE /listings/{number}/reports` | `api.v1.listings.reports.store`, `.destroy` | `app:write` | native | native |
+| `POST /surveys/found`, `POST /surveys/found/where` | `api.v1.surveys.found.store`, `.where` | `app:write` | native | native |
+| `GET /radars` | `api.v1.radars.index` | `app:read` | native | native |
+| `POST /radars`, `PUT /radars/{id}`, `PATCH /radars/{id}`, `POST /radars/{id}/relax` | `api.v1.radars.store`, `.update`, `.patch`, `.relax` | `app:write`, behind the radar switch | native | native |
+| `DELETE /radars/{id}` | `api.v1.radars.destroy` | `app:write` | native | native |
+| `POST /events` | `api.v1.events.store` | `app:write` | native | native |
+| `GET /landing/live`, `GET /landing/pins` | `api.v1.landing.live`, `.pins` | public, cacheable | stub (`source.landing.live`, `.pins`) | legacy, cached (`source.landing.live`, `.pins`) |
+| `GET /owner/listings`, `GET /owner/listings/{id}` | `api.v1.owner.listings.index`, `.show` | `app:read` | native | native |
+| `POST /owner/listings`, `PATCH /owner/listings/{id}` | `api.v1.owner.listings.store`, `.update` | `app:write`, switch, `throttle:owner-writes` | native | native |
+| `DELETE /owner/listings/{id}` | `api.v1.owner.listings.destroy` | `app:write`, `throttle:owner-writes` | native | native |
+| `POST /owner/listings/{id}/photos`, `DELETE /owner/listings/{id}/photos/{photo}`, `PUT /owner/listings/{id}/photos/order` | `api.v1.owner.listings.photos.store`, `.destroy`, `.order` | `app:write`, switch, `throttle:owner-writes` (store also `throttle:uploads`) | native | native |
+| `PUT /owner/listings/{id}/contact-mode` | `api.v1.owner.listings.contact-mode` | `app:write`, switch, `throttle:owner-writes` | native | native |
+| `POST /owner/listings/{id}/phone-request`, `POST /owner/listings/{id}/publish` | `api.v1.owner.listings.phone-request`, `.publish` | `app:write`, switch, `throttle:owner-writes`, `throttle:owner-publish` | native | native |
+| `PUT /owner/listings/{id}/status` | `api.v1.owner.listings.status` | `app:write`, switch for `active`, `throttle:owner-writes` | native | native |
+| `GET /owner/listings/{id}/requests` | `api.v1.owner.listings.requests.index` | `app:read` | native | native |
+| `POST /owner/requests/{id}/answer` | `api.v1.owner.requests.answer` | `app:write`, `throttle:owner-writes` | native | native |
+| `PUT /owner/waitlist` | `api.v1.owner.waitlist.update` | `app:write`, `throttle:owner-writes` | native | native |
+| `GET /owner/place`, `GET /owner/demand` | `api.v1.owner.place`, `.demand` | `app:read`, `throttle:owner-place` / `throttle:owner-demand` | native | native |
+| `POST /listings/{number}/contact-request` | `api.v1.listings.contact-request.store` | `app:write` | native | native |
 
 `{number}` is a listing number: 1 to 18 digits without a leading zero; anything else, zero included, is the router's
 `404 not_found`, before authentication. `{id}` is a ULID. A foreign id answers like an unknown one, `404 not_found`. Stub scenarios of the personal and radar methods: `empty` (favourites, history, hidden, radars);
