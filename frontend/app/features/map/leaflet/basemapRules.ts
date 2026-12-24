@@ -104,12 +104,6 @@ export function basemapRules(protomaps: ProtomapsModule, palette: Palette, lite:
     { dataLayer: "earth", filter: isPolygon, symbolizer: new PolygonSymbolizer({ fill: palette.land }) },
     ...unlessLite<PaintRule>([
       {
-        dataLayer: "landcover",
-        maxzoom: 8,
-        filter: kindIn("forest", "grassland", "scrub"),
-        symbolizer: new PolygonSymbolizer({ fill: palette.green, opacity: linear([[6, 1], [8, 0]]) }),
-      },
-      {
         dataLayer: "landuse",
         filter: (_zoom, feature) => GREEN_LANDUSE.has(kindOf(feature)),
         symbolizer: new PolygonSymbolizer({ fill: palette.green, opacity: linear([[7, 0], [12, 1]]) }),

@@ -30,6 +30,6 @@ If the area changes, build from another date: a published name never gets other 
 
 Sources: the [README](https://github.com/protomaps/basemaps#licensing-and-attribution-guidelines) and [LICENSE_DATA.md](https://github.com/protomaps/basemaps/blob/main/LICENSE_DATA.md) of `protomaps/basemaps`, read on 2026-12-24.
 
-The app shows «© OpenStreetMap · Protomaps» on this file, both names linked (`MapAttribution.tsx`). That is right for the first three rows. **Open:** both engines draw `landcover` when the map is zoomed far out (not in lite mode), and the app names ESA WorldCover nowhere. Either the credit is added or the layer is no longer drawn.
+The app shows «© OpenStreetMap · Protomaps» on this file, both names linked (`MapAttribution.tsx`). That is right for the first three rows. The fourth asks for nothing: neither engine draws `landcover` (removed on 2026-12-24, it showed only at the scale of the country). Whoever draws it again adds the credit «ESA WorldCover».
 
 The CLI, [go-pmtiles](https://github.com/protomaps/go-pmtiles), is BSD-3-Clause; it is downloaded when the script runs and is not part of the repository.
