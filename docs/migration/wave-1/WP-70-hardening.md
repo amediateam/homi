@@ -477,7 +477,6 @@ Rule 6: where the code disagreed with this specification, the code won.
 | `perf:burst` | 200 requests per method | the API's own limits are lower (`/me` 30 a minute, public methods 60, reads 300), so a full burst also shows `429`; measure with fewer `--requests`, or with raised limits on staging |
 | `SearchFiltersBoundaryTest` | only the normaliser constructs `SearchFilters` | radar, bot and legacy code read stored values through `fromNormalised()`; the rule has to allow it |
 | The relay's callback secret in `security:check` | checked when set | no such setting exists: WP-87 is not built |
-| Dependency audit of the frontend | `pnpm audit` blocks from the start | `--prod` blocks; the full audit reports only, because `cross-spawn` 7.0.6 under `eslint` has one critical and two high advisories. 7.1.1 fixes them and needs a change of the lock file only |
 | JavaScript per route | CI fails on growth above 10 % | the step reports only: no baseline is committed, and the local builds were too old to make one |
 | Header check, CORS | no CORS header for a foreign origin | the script refuses `*` and the foreign origin itself: Laravel may name its one allowed origin in every answer |
 | Backups | 14 days | 14 days and 7 more for the older version: up to 21, as both privacy texts say |
@@ -509,6 +508,5 @@ Rule 6: where the code disagreed with this specification, the code won.
   5. `TELESCOPE_ENABLED` is missing in `backend/.env.example`, and the default is on.
   6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
      finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.
-- **To close in CI:** `cross-spawn` 7.1.1 in `frontend/pnpm-lock.yaml`, then the full `pnpm audit` blocks; a bundle baseline
-  from a fresh build (`node scripts/perf/bundle-size.mjs --write-baseline`), then the size step blocks.
+- **To close in CI:** a bundle baseline from a fresh build (`node scripts/perf/bundle-size.mjs --write-baseline`), then the size step blocks.
 - **Next step:** the owed tests, in the order of the checklist's gaps; then the staging checks with the production track.
