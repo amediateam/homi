@@ -8,6 +8,7 @@ use App\Models\ErasureRequest;
 use App\Models\OwnerSeekerBlock;
 use App\Models\User;
 use App\Services\Privacy\ErasureService;
+use App\Services\Privacy\SubjectKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -134,7 +135,7 @@ it('keeps an owner\'s block through a second erasure, with the end of the first'
     eslRequest($third, 10000001)->assertCreated();
 });
 
-it('stores the ledger\'s hash and nothing else of the account', function (): void {
+it('stores the ledger\'s hash, the id of its key and nothing else of the account', function (): void {
     $seeker = RequestFixtures::seeker();
     eslRequested($seeker, now()->subHour()->toImmutable());
     OwnerSeekerBlock::factory()->create(['owner_id' => $this->owner->id, 'seeker_id' => $seeker->id]);
@@ -142,12 +143,31 @@ it('stores the ledger\'s hash and nothing else of the account', function (): voi
     app(ErasureService::class)->erase($seeker, 'bot');
 
     $hash = ErasureRequest::query()->sole()->subject_hash;
-    expect(ErasedSeekerLimit::query()->orderByRaw('owner_id is null desc')->get()->map(fn (ErasedSeekerLimit $row): array => [$row->subject_hash, $row->owner_id, $row->requests, $row->expires_at->getTimestamp()])->all())
+    expect(ErasedSeekerLimit::query()->orderByRaw('owner_id is null desc')->get()->map(fn (ErasedSeekerLimit $row): array => [$row->subject_hash, $row->key_id, $row->owner_id, $row->requests, $row->expires_at->getTimestamp()])->all())
         ->toBe([
-            [$hash, null, 1, CarbonImmutable::parse('2026-12-04 19:00:00', 'UTC')->getTimestamp()],
-            [$hash, $this->owner->id, null, now()->addDays(30)->getTimestamp()],
+            [$hash, SubjectKey::keyId(), null, 1, CarbonImmutable::parse('2026-12-04 19:00:00', 'UTC')->getTimestamp()],
+            [$hash, SubjectKey::keyId(), $this->owner->id, null, now()->addDays(30)->getTimestamp()],
         ])
         ->and(DatabaseScan::find([InitDataSigner::TELEGRAM_USER_ID]))->toBe([]);
+});
+
+it('refuses a request and a number while the key is unusable, instead of forgetting the limits', function (): void {
+    $seeker = RequestFixtures::seeker();
+    OwnerSeekerBlock::factory()->create(['owner_id' => $this->owner->id, 'seeker_id' => $seeker->id]);
+    $returning = eslComeBack($seeker);
+    config(['contacts.call_link_signing_key' => str_repeat('c', 32)]);
+    app()->detectEnvironment(fn (): string => 'staging');
+
+    // With the key, staging answers as everywhere: what follows is the key's doing alone.
+    eslRequest($returning, 10000001)->assertConflict()->assertJsonPath('code', 'request_closed');
+    $this->postJson('/api/v1/listings/10000002/contact')->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
+
+    config(['erasure.subject_key' => '']);
+
+    eslRequest($returning, 10000001)->assertServiceUnavailable()->assertJsonPath('code', 'source_unavailable');
+    $this->postJson('/api/v1/listings/10000002/contact')->assertServiceUnavailable()->assertJsonPath('code', 'source_unavailable');
+
+    expect(ContactRequest::query()->count())->toBe(0);
 });
 
 it('forgets an owner\'s blocks with the owner', function (): void {

@@ -72,17 +72,32 @@ final class PiiMasker
     private const string CURRENCY_AFTER = '~^\s?(?:(?:сум|сўм|so[\'ʻʼ’`]?m|som|sum|uzs|usd|у\.е\.|уе)(?![\p{L}])|долл|\$|€)~iu';
 
     /**
-     * The patterns of `forReader()` that differ from the ones above, which a mark glued to the front of a domain defeats
-     * (`_instagram.com/…`): only a letter or a digit in front refuses a match. The e-mail takes the path behind it and
-     * goes first, so that a domain after an `@` never leaves the name in front of it.
+     * The patterns of `forReader()` that differ from the ones above, which a mark glued to a domain defeats
+     * (`_instagram.com/…`, `site.uz_`): only a letter or a digit beside it refuses a match. The e-mail takes the path
+     * behind it and goes first, so that a domain after an `@` never leaves the name in front of it; one with a space
+     * before the `@` takes an ASCII name only, so no Russian word goes with it.
      */
     private const string READER_EMAIL = '~[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+(?:/\S*)?~u';
 
+    private const string READER_SPLIT_EMAIL = '~(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+\s{1,3}@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+(?:/\S*)?~u';
+
     private const string READER_WWW = '~(?<![\p{L}\p{N}])www\.[^\s/]+\S*~iu';
 
-    private const string READER_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\.)+(?:'.self::TLDS.')(?![\p{L}\p{N}_\-])(?:/\S*)?~iu';
+    /** `TLDS`, those of the common short links and profile pages, and `me` with a Cyrillic `м` or `е` (`т.ме`). */
+    private const string READER_TLDS = self::TLDS.'|ly|cc|ee|gl|gg|link|pro|site|online|bio|tg|xyz|club|shop|[mм][eе]|xn--[a-z0-9\-]*[a-z0-9]';
 
-    private const string READER_SPACED_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\s?\.\s?)+(?:'.self::TLDS.')/\S+~iu';
+    /** A capitalised word is an ending only with a path: `…a student.By the way` is two sentences. */
+    private const string READER_ENDING = '(?!(?-i:\p{Lu}\p{Ll}+)(?![\p{L}\p{N}/]))(?:'.self::READER_TLDS.')(?![\p{L}\p{N}])';
+
+    private const string READER_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\.)+'.self::READER_ENDING.'(?:/\S*)?~iu';
+
+    private const string READER_SPACED_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\s?\.\s?)+(?:'.self::READER_TLDS.')/\S+~iu';
+
+    /** A handle has a letter: `цена @ 500 usd` is a price. */
+    private const string READER_HANDLE = '/(?<!@)@(?=[\p{N}_]*\p{L})[\p{L}\p{N}_]{3,}(?![\p{L}\p{N}_])/u';
+
+    /** The passes a text may take to settle; real texts take one or two (the second only confirms). */
+    private const int READER_ROUNDS = 8;
 
     /** What `forReader()` writes for a hidden link, e-mail or handle. */
     public const string HIDDEN = '***';
@@ -107,31 +122,27 @@ final class PiiMasker
 
     /**
      * The text for a person who must not get a way round HOMI's contact rules (an owner reading a seeker's request):
-     * phone numbers as `PhoneMasker` writes them, and every link, e-mail, bare domain and handle of rules 1 to 4 as
-     * `HIDDEN`; an `@` repeated or set apart from its name counts too, and so does a domain behind a `_`, `-`, `.` or `@`.
-     * Numbers first, so no link can cut one in two, and once more on the normalised text, where a number in other digits
-     * or with an `O` for a zero reads as one. A text in which the normalised form hides nothing more stays as
-     * `PhoneMasker` left it, so only a text with something hidden there is shown normalised. Masking a masked text
-     * changes nothing. A text a pattern cannot read is hidden whole.
+     * phone numbers as `PhoneMasker` writes them, those only `ReaderNumbers` reads included, and every link, e-mail,
+     * bare domain and handle of rules 1 to 4 as `HIDDEN`; an `@` repeated or set apart from its name counts too, and so
+     * does a domain beside a `_`, `-`, `.` or `@`. Numbers first, so no link can cut one in two, and once more on the
+     * normalised text, where a number in other digits or with an `O` for a zero reads as one. A text in which the
+     * normalised form hides nothing more stays as `PhoneMasker` left it, so only a text with something hidden there is
+     * shown normalised. The passes repeat until nothing changes, so masking a masked text changes nothing. A text a
+     * pattern cannot read, or that does not settle, is hidden whole.
      */
     public static function forReader(#[\SensitiveParameter] string $text): string
     {
-        $shown = PhoneMasker::mask($text);
-        $plain = self::normalised($shown);
-        $plain = $plain === null ? null : preg_replace('/@[\s@]*(?=[\p{L}\p{N}_]{3})/u', '@', $plain);
-        $hidden = $plain;
+        for ($round = 0; $round < self::READER_ROUNDS; $round++) {
+            $shown = self::readerPass($text);
 
-        foreach ([PhoneMasker::LINK, self::SCHEME, self::READER_EMAIL, self::READER_WWW, self::READER_DOMAIN, self::READER_SPACED_DOMAIN, self::HANDLE] as $pattern) {
-            $hidden = $hidden === null ? null : preg_replace($pattern, self::HIDDEN, $hidden);
+            if ($shown === $text) {
+                return $text;
+            }
+
+            $text = $shown;
         }
 
-        $hidden = $hidden === null ? null : PhoneMasker::mask($hidden);
-
-        return match ($hidden) {
-            null => self::HIDDEN,
-            $plain => $shown,
-            default => $hidden,
-        };
+        return self::HIDDEN;
     }
 
     /** Whether the masker finds contact data or cannot safely read nonempty text. */
@@ -155,6 +166,41 @@ final class PiiMasker
         $stripped = (string) preg_replace('/⟦[^⟧]{0,40}⟧|[⟦⟧]/u', '', $masked);
 
         return trim((string) preg_replace('/\s{2,}/u', ' ', $stripped));
+    }
+
+    /** One pass of `forReader()`. */
+    private static function readerPass(#[\SensitiveParameter] string $text): string
+    {
+        $shown = self::readerPhones($text);
+        $plain = self::normalised($shown);
+        $plain = $plain === null ? null : preg_replace('/@[\s@]*(?=[\p{L}\p{N}_]{3})(?=[\p{N}_]*\p{L})/u', '@', str_replace('。', '.', $plain));
+        $hidden = $plain === null ? null : ReaderNumbers::hide($plain, glued: false);
+
+        foreach ([PhoneMasker::LINK, self::SCHEME, self::READER_EMAIL, self::READER_SPLIT_EMAIL, self::READER_WWW, self::READER_DOMAIN, self::READER_SPACED_DOMAIN, self::READER_HANDLE] as $pattern) {
+            $hidden = $hidden === null ? null : preg_replace($pattern, self::HIDDEN, $hidden);
+        }
+
+        $hidden = $hidden === null ? null : ReaderNumbers::hide(PhoneMasker::mask($hidden));
+
+        return match ($hidden) {
+            null => self::HIDDEN,
+            $plain => $shown,
+            default => $hidden,
+        };
+    }
+
+    /** `PhoneMasker` over the text in ASCII digits, so it can write a number's last two; the text itself without one. */
+    private static function readerPhones(#[\SensitiveParameter] string $text): string
+    {
+        $ascii = preg_replace_callback('/(?![0-9])\p{Nd}/u', static fn (array $digit): string => (string) max(0, (int) IntlChar::charDigitValue($digit[0])), $text);
+
+        if ($ascii === null) {
+            return PhoneMasker::mask($text);
+        }
+
+        $masked = PhoneMasker::mask($ascii);
+
+        return $masked === $ascii ? $text : $masked;
     }
 
     private function run(#[\SensitiveParameter] string $text): MaskedText

@@ -14,6 +14,7 @@ use App\Services\Access\AccessGate;
 use App\Services\Listings\ContactDisclosure;
 use App\Services\Owner\OwnerModeration;
 use App\Services\Privacy\SubjectKey;
+use App\Services\Requests\ErasedSeekerLimits;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -224,9 +225,9 @@ final class UserResolver
 
     /**
      * A critical line while the ledger holds rows of another `ERASURE_SUBJECT_KEY`: their subjects hash differently now,
-     * so their block (DEC-116) is not found. At most once an hour per process, as
-     * `SubjectKey::reportUnusableForNewUsers()`, so a stream of new users does not flood the operator's alerts; the
-     * ledger is not read again within that hour.
+     * so their block (DEC-116) is not found; and one while limits kept over an erasure are of another key
+     * (`ErasedSeekerLimits`). At most once an hour per process, as `SubjectKey::reportUnusableForNewUsers()`, so a
+     * stream of new users does not flood the operator's alerts; neither table is read again within that hour.
      */
     private static function reportForeignKeyRows(): void
     {
@@ -238,9 +239,18 @@ final class UserResolver
 
         $keyId = SubjectKey::keyId();
 
-        if ($keyId !== null && ErasureRequest::query()->where('key_id', '!=', $keyId)->exists()) {
+        if ($keyId === null) {
+            return;
+        }
+
+        if (ErasureRequest::query()->where('key_id', '!=', $keyId)->exists()) {
             self::$foreignKeyLoggedAt = $now;
             Log::critical('The erasure ledger holds rows of another ERASURE_SUBJECT_KEY: the block that survives an erasure (DEC-116) cannot find their subjects.');
+        }
+
+        if (ErasedSeekerLimits::keptUnderAnotherKey($keyId)) {
+            self::$foreignKeyLoggedAt = $now;
+            Log::critical('Limits kept over an erasure were made with another ERASURE_SUBJECT_KEY: they no longer hold for their seekers.');
         }
     }
 

@@ -219,6 +219,12 @@ final class ListingRefs
         return $counts;
     }
 
+    /** Whether a reader may be told of the number (`live()`). */
+    public function isLive(int $number): bool
+    {
+        return self::live()->whereKey($number)->exists();
+    }
+
     /**
      * The rows a reader may be told of: neither gone nor merged, and a native number only while it answers a card
      * (`OwnerListing::known()`, no takedown mark, `owner.public` on). A hold, a withdrawal and a takedown leave

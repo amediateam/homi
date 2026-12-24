@@ -7,6 +7,7 @@ use App\Exceptions\Listings\ShareFailed;
 use App\Models\User;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\PhoneMasker;
+use App\Services\Listings\TakedownListingSource;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
@@ -24,9 +25,9 @@ use Illuminate\Support\Facades\Log;
  *
  * 1. the cache `share:<user id>:<number>:<locale>:<currency>:<card driver>`: a hit answers the stored id until one
  *    minute before its expiry (LB-API-046: two taps share one message; the key names the user, so no user is ever
- *    given another's id, and the currency and the driver, whose text may differ). For a native number the preview is
- *    read first all the same: a listing held or withdrawn since is `404 not_found`, like an unknown number
- *    (and `503` while the reference data the preview needs cannot be read);
+ *    given another's id, and the currency and the driver, whose text may differ). A number taken down since is `404
+ *    not_found` all the same, and for a native number the preview is read first too: a listing held or withdrawn since
+ *    is `404 not_found`, like an unknown number (and `503` while the reference data the preview needs cannot be read);
  * 2. a miss first checks what the call needs — a usable bot token and Bot API address (`TelegramClient::problem()`),
  *    a bot username and the caller's Telegram id — so a share that cannot be sent costs no read of the listing; then
  *    it reads the preview (`ListingSource::preview()` of `source.listings.card`; an unknown listing is `404
@@ -74,6 +75,8 @@ final readonly class ShareService
         $cached = $cacheable ? $this->cached($key) : null;
 
         if ($cached !== null) {
+            TakedownListingSource::requireVisible($number);
+
             if (ListingNumber::isNative($number)) {
                 $resolved->source->preview($number, $context);
             }

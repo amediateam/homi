@@ -186,8 +186,9 @@ final class OwnerModeration
 
     /**
      * The locks follow the cabinet's order — the number's key, the account, the listing — so a restore and
-     * `owner:deny-phone` or `access:block` cannot pass each other. The listing limit is not asked: the owner did not
-     * give the place up himself.
+     * `owner:deny-phone` or `access:block` cannot pass each other; the takedown mark comes last (`TakedownMarks::mark()`
+     * locks it too), before the audit is read, so neither can a restore and `delivery:withdraw`. The listing limit is
+     * not asked: the owner did not give the place up himself.
      *
      * @throws RuntimeException when the listing cannot be restored, naming why
      */
@@ -213,12 +214,14 @@ final class OwnerModeration
                 throw new RuntimeException('The number of the listing is on the deny list.');
             }
 
+            [$id, $number] = [$locked->id, (int) $locked->number];
+            ListingMark::query()->whereKey($number)->lockForUpdate()->first();
+
             // Both takedowns share one mark, so only the audit tells that there was another one.
-            if (OperatorAction::query()->where('action', 'delivery.withdraw')->where('subject', (string) $locked->number)->exists()) {
+            if (OperatorAction::query()->where('action', 'delivery.withdraw')->where('subject', (string) $number)->exists()) {
                 throw new RuntimeException('The number was also taken down with delivery:withdraw, which this command does not lift.');
             }
 
-            [$id, $number] = [$locked->id, (int) $locked->number];
             ListingMark::query()->whereKey($number)->update(['taken_down_at' => null]);
             $locked->forceFill(['withdrawn_at' => null, 'withdraw_reason' => null, 'left_feed_at' => null])->save();
             WritePublicPhotos::dispatch($id);

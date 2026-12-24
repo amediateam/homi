@@ -234,3 +234,26 @@ it('names and counts only the numbers of a blocked owner that a stranger may kno
     'taken down' => ['taken down', [100201, 10000511]],
     'the switch off' => ['switched off', [100201]],
 ]);
+
+it('undoes a block by a number of the owner only while a stranger may know of it, and answers alike', function (string $state, int $left): void {
+    blockedOwnerOf($state);
+
+    $this->deleteJson('/api/v1/listings/10000512/blocked-author')->assertNoContent();
+
+    expect(BlockedAuthor::query()->count())->toBe($left);
+})->with([
+    'listed' => ['listed', 0],
+    'held' => ['held', 1],
+    'withdrawn' => ['withdrawn', 1],
+    'taken down' => ['taken down', 1],
+    'the switch off' => ['switched off', 1],
+]);
+
+it('undoes a block by the number it was made from, whatever became of the listing', function (string $state): void {
+    blockedOwnerOf($state);
+    BlockedAuthor::query()->sole()->update(['listing_number' => 10000512]);
+
+    $this->deleteJson('/api/v1/listings/10000512/blocked-author')->assertNoContent();
+
+    expect(BlockedAuthor::query()->count())->toBe(0);
+})->with(['held', 'withdrawn', 'taken down']);

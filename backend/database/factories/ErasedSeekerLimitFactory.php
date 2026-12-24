@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\ErasedSeekerLimit;
 use App\Models\User;
+use App\Services\Privacy\SubjectKey;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,6 +19,7 @@ class ErasedSeekerLimitFactory extends Factory
     {
         return [
             'subject_hash' => hash('sha256', $this->faker->unique()->uuid()),
+            'key_id' => fn (): ?string => SubjectKey::keyId(),
             'owner_id' => User::factory(),
             'requests' => null,
             'expires_at' => now()->addDays(30),

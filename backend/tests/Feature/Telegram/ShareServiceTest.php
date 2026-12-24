@@ -4,6 +4,7 @@ use App\Enums\SourceDriver;
 use App\Exceptions\Listings\ShareFailed;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Models\ListingMark;
 use App\Models\User;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyFakeServer;
@@ -161,6 +162,17 @@ it('answers a prepared share of a native listing only while the listing has a ca
     $listing->forceFill(['held_at' => now(), 'hold_reason' => 'moderator'])->save();
 
     expect(fn () => shareFor($this->user, 10000801))->toThrow(SourceNotFound::class)
+        ->and(botRequests())->toHaveCount(1);
+});
+
+it('answers no prepared share of a listing taken down since, whatever its source', function (): void {
+    fakeBotApi();
+
+    expect(shareFor($this->user, 100012))->toBe('prepared-1');
+
+    ListingMark::query()->create(['listing_number' => 100012, 'taken_down_at' => now()]);
+
+    expect(fn () => shareFor($this->user, 100012))->toThrow(SourceNotFound::class)
         ->and(botRequests())->toHaveCount(1);
 });
 

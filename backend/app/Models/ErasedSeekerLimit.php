@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $id
  * @property string $subject_hash the keyed hash of the Telegram id (`App\Services\Privacy\SubjectKey`)
+ * @property string $key_id the key that made the hash (`SubjectKey::keyId()`)
  * @property int|null $owner_id
  * @property int|null $requests
  * @property CarbonImmutable $expires_at
@@ -26,7 +27,7 @@ class ErasedSeekerLimit extends Model
 
     public const null UPDATED_AT = null;
 
-    protected $fillable = ['subject_hash', 'owner_id', 'requests', 'expires_at'];
+    protected $fillable = ['subject_hash', 'key_id', 'owner_id', 'requests', 'expires_at'];
 
     /** @return array<string, string> */
     protected function casts(): array

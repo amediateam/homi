@@ -2,6 +2,7 @@
 
 namespace App\Services\Requests;
 
+use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ContactRequest;
 use App\Models\ErasedSeekerLimit;
 use App\Models\OwnerSeekerBlock;
@@ -23,6 +24,10 @@ use Illuminate\Support\Facades\DB;
  * hold the subject hash of the ledger, never the Telegram id, and are read by that hash at the moment of a request:
  * nothing is copied to the new account, so an end date holds without a job. A user without a Telegram id keeps nothing,
  * as no first contact can meet his hash.
+ *
+ * No limit lapses in silence: while `ERASURE_SUBJECT_KEY` is unusable (outside `local` and `testing`) the readers refuse
+ * with `SourceUnavailable`, and each row names its key (`key_id`), so `UserResolver` reports rows another key made, whose
+ * subjects can no longer be found.
  */
 final class ErasedSeekerLimits
 {
@@ -39,7 +44,7 @@ final class ErasedSeekerLimits
         ErasedSeekerLimit::query()->where('subject_hash', $hash)->whereNull('owner_id')->delete();
 
         if ($requests > 0) {
-            ErasedSeekerLimit::query()->create(['subject_hash' => $hash, 'requests' => $requests, 'expires_at' => $day->addDay()->utc()]);
+            ErasedSeekerLimit::query()->create(['subject_hash' => $hash, 'key_id' => SubjectKey::keyId(), 'requests' => $requests, 'expires_at' => $day->addDay()->utc()]);
         }
 
         $blocking = OwnerSeekerBlock::query()->where('seeker_id', $seeker->getKey())->pluck('owner_id')->all();
@@ -52,7 +57,7 @@ final class ErasedSeekerLimits
         $owners = DB::table('users')->whereIn('id', $blocking)->orderBy('id')->lock('for key share')->pluck('id')->all();
 
         ErasedSeekerLimit::query()->upsert(
-            array_map(fn (mixed $owner): array => ['subject_hash' => $hash, 'owner_id' => $owner, 'expires_at' => $until, 'created_at' => $now->utc()], $owners),
+            array_map(fn (mixed $owner): array => ['subject_hash' => $hash, 'key_id' => SubjectKey::keyId(), 'owner_id' => $owner, 'expires_at' => $until, 'created_at' => $now->utc()], $owners),
             ['subject_hash', 'owner_id'],
             ['expires_at'],
         );
@@ -79,13 +84,22 @@ final class ErasedSeekerLimits
             && ErasedSeekerLimit::query()->where('subject_hash', $hash)->where('owner_id', $ownerId)->where('expires_at', '>', CarbonImmutable::now())->exists();
     }
 
+    /** Whether limits that still count were kept under another key than this one: nobody meets them any more. */
+    public static function keptUnderAnotherKey(string $keyId): bool
+    {
+        return ErasedSeekerLimit::query()->where('key_id', '!=', $keyId)->where('expires_at', '>', CarbonImmutable::now())->exists();
+    }
+
     private static function requestsOfDay(string $hash, CarbonImmutable $now): int
     {
         return (int) ErasedSeekerLimit::query()->where('subject_hash', $hash)->whereNull('owner_id')->where('expires_at', '>', $now)->sum('requests');
     }
 
+    /** The seeker's hash, `null` without a Telegram id; `SourceUnavailable` while the key is unusable. */
     private static function hashOf(User $seeker): ?string
     {
-        return $seeker->telegram_user_id === null ? null : SubjectKey::tryHashTelegramId($seeker->telegram_user_id);
+        return $seeker->telegram_user_id === null
+            ? null
+            : SubjectKey::tryHashTelegramId($seeker->telegram_user_id) ?? throw new SourceUnavailable;
     }
 }

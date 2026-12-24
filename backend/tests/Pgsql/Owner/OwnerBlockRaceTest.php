@@ -2,16 +2,18 @@
 
 use App\Enums\OwnerListingStatus;
 use App\Models\AccessGrant;
+use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
+use App\Models\OwnerSeekerBlock;
 use App\Models\User;
 use App\Services\Access\AccessGate;
 use Tests\Support\OwnerBlockRace;
 
 /*
- * `access:block` against a publish and a release of the same owner: the account's row orders them, so whichever goes
- * first, a blocked owner has no listing in the feed. The grant exists beforehand, so writing the block waits for nobody
- * and only the holds behind it are ordered.
+ * `access:block` against a publish, a release and a realtor mark of the same owner: the account's row orders them, so
+ * whichever goes first, a blocked owner has no listing in the feed and nobody ends in a deadlock. The grant exists
+ * beforehand, so writing the block waits for nobody and only the holds behind it are ordered.
  */
 
 beforeEach(function (): void {
@@ -101,5 +103,20 @@ it('releases nothing while a block is under way', function (): void {
 
     expect($answers)->toBe([1, 0])
         ->and($held->refresh()->hold_reason?->value)->toBe('votes_fraud');
+    expectBlockedOffFeed($this->owner);
+});
+
+it('holds the listings of an owner who is marking a seeker a realtor, and keeps the mark', function (): void {
+    $listing = OwnerListing::factory()->for($this->owner)->active()->create();
+    $request = ContactRequest::factory()->on($listing)->create();
+    [$ownerId, $requestId, $flag, $block] = [$this->owner->id, $request->id, $this->flag, blockRaceArguments($this->owner)];
+
+    $answers = concurrently([
+        static fn (): string => OwnerBlockRace::markRealtor($ownerId, $requestId, holding: $flag, after: null),
+        static fn (): int|string => OwnerBlockRace::command('access:block', $block, holding: null, after: $flag),
+    ]);
+
+    expect($answers)->toBe(['agent', 0])
+        ->and(OwnerSeekerBlock::query()->where('owner_id', $ownerId)->where('seeker_id', $request->seeker_id)->exists())->toBeTrue();
     expectBlockedOffFeed($this->owner);
 });
