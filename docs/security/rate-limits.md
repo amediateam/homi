@@ -1,6 +1,6 @@
 # Rate limits (WP-70)
 
-Every limiter of HOMI, read from the code on 2026-12-24. The code is the source: change a value there, then here. Paths are repo-relative; line numbers are of that date. "Test" says that a case exists that crosses the limit; no test was run for this file.
+Every limiter of HOMI, read from the code on 2026-12-24. The code is the source: change a value there, then here. Paths are repo-relative; line numbers are of that date. "Test" says that a case exists that crosses the limit.
 
 **Key.** "User" is `user:<internal id>`, never a Telegram id (`actorKey()` of `backend/app/Providers/AppServiceProvider.php`). A collector counts as its own class and id, a guest by the IP address.
 
@@ -25,15 +25,15 @@ Values are in `backend/config/rate_limits.php`; the limiters are in `backend/app
 | `v1-lists` | user | 60 a minute | `429` | writes of favourites, hidden, blocked authors, history and surveys; contact request; withdrawal of a report | WP-44, WP-85 | 227 | yes |
 | `v1-reports` | user | 30 a day, shared with the bot (`backend/app/Services/Personal/ReportQuota.php:33`) | `429` | `POST /listings/{number}/reports` | WP-44 | 228 | yes; bot: `Feature/Bot/Card/CardActionGuardsTest.php:86` |
 | `v1-radars` | user | 30 a minute, shared with the bot (`backend/app/Services/Radar/RadarWriteLimit.php:35`) | `429` | radar writes, `PATCH /settings` | WP-45 | 230 | yes; bot: `Feature/Bot/RadarPauseResumeModeTest.php:169` |
-| `v1-card-sample` | user | 1 in 30 seconds and 10 a day; none with native stubs | `429` | `POST /settings/card-sample` | WP-57 | 232 | **no** |
+| `v1-card-sample` | user | 1 in 30 seconds and 10 a day; none with native stubs | `429` | `POST /settings/card-sample` | WP-57 | 232 | yes: `Feature/Security/RateLimitMatrixTest.php`, `Feature/Api/V1/CardSampleTest.php` |
 | `v1-media` | user or collector | 120 a minute | `429` | `GET /media/{media}` | WP-00, WP-40 | 236 | yes; `Feature/Media/MediaOwnershipTest.php:501` |
 | `v1-events` | user | 60 a minute | `204`, dropped | `POST /events` | WP-47 | 239 | yes |
-| `uploads` | user or collector | 30 a minute, in code | `429` | media writes, owner photo upload | WP-00, WP-84 | 243 | **no** |
-| `owner-writes` | user | 60 a minute, in code | `429` | every owner write, answers, waiting list | WP-80 | 247 | **no** |
-| `owner-publish` | user **and route** | 10 an hour each, in code | `429` | publish; phone request | WP-80 | 248 | **no** |
-| `owner-place` | user | 60 a minute, in code | `429` | `GET /owner/place` | WP-80 | 249 | **no** |
-| `owner-demand` | user | 30 a minute, in code | `429` | `GET /owner/demand` | WP-80 | 250 | **no** |
-| `intake` | collector | 600 a minute, in code | `429` | none: defined, but no route uses it | ADR-0009 | 253 | **no** |
+| `uploads` | user or collector | 30 a minute, in code | `429` | media writes, owner photo upload | WP-00, WP-84 | 243 | yes: `Feature/Security/RateLimitMatrixTest.php` |
+| `owner-writes` | user | 60 a minute, in code | `429` | every owner write, answers, waiting list | WP-80 | 247 | yes: the same |
+| `owner-publish` | user **and route** | 10 an hour each, in code | `429` | publish; phone request | WP-80 | 248 | yes: the same, `Feature/Api/V1/Owner/OwnerReviewContractTest.php:100` |
+| `owner-place` | user | 60 a minute, in code | `429` | `GET /owner/place` | WP-80 | 249 | yes: the same |
+| `owner-demand` | user | 30 a minute, in code | `429` | `GET /owner/demand` | WP-80 | 250 | yes: the same |
+| `intake` | collector | 600 a minute, in code | `429` | none: defined, but no route uses it | ADR-0009 | 253 | yes: the same, on a test-only route |
 
 `backend/tests/Feature/Http/ApiRoutesTest.php:78` checks that each `/api/v1` route carries its limiter, `:100` that a bearer route counts per user, and `backend/tests/Feature/Privacy/ErasureServiceTest.php:272` that every named limiter is per user or per address.
 
@@ -60,9 +60,9 @@ The disclosure quota and the request limits fail closed: without a cache the con
 | Name | Key | Value | Answer | Package | Place | Test |
 |---|---|---|---|---|---|---|
 | `call-page`, `/call/{token}` | address | 30 a minute | the page's own `429` | WP-43 | `AppServiceProvider.php:257` | `Feature/Listings/CallPageTest.php:164,271` |
-| `ads-go`, `/go/{code}` | address | 120 a minute | still `302` to the bot; no click is stored | WP-63 | `backend/app/Http/Controllers/Pages/AdGoController.php:68` | **no** (`AdGoTest` is owed) |
+| `ads-go`, `/go/{code}` | address | 120 a minute | still `302` to the bot; no click is stored | WP-63 | `backend/app/Http/Controllers/Pages/AdGoController.php:68` | `Feature/Ads/AdGoTest.php` |
 | `telegram-webhook` | bot id and address; support has its own prefix | 3 000 a minute (`telegram.webhook.rate_limit`) | `429` | WP-50, WP-59 | `AppServiceProvider.php:264` | `Feature/Bot/WebhookAuthenticityTest.php:144`; `Feature/Support/SupportWebhookTest.php:133` |
-| Metrics endpoint | — | no limiter; a token and an address list instead | `404` | WP-70 | `backend/app/Http/Controllers/Internal/MetricsController.php` (new) | **no** |
+| Metrics endpoint | — | no limiter; a token and an address list instead | `404` | WP-70 | `backend/app/Http/Controllers/Internal/MetricsController.php` | `Feature/Security/MetricsEndpointTest.php` |
 | Media host, nginx `zone=static` | as the host defines the zone, not in this repository | burst 200 for `/originals/` and `/derived/`, 100 for the rest | nginx's own | production track | `infra/production/minio-host/nginx/cdn.homi.conf:38,83`; staging `:40,87` | — |
 
 ## 4. The bots
@@ -109,6 +109,6 @@ Replies of the bots to a press or a message do not pass the pacer.
 | Contact requests, "native and relayed together" | native only | The relay (WP-87) is not built |
 | Relay callback `POST /api/internal/legacy/relay`, 60 a minute | **not built**: no route, no limiter | WP-87 waits for the operator |
 
-## 7. For `RateLimitMatrixTest`
+## 7. Every limiter has a case
 
-Without a case that crosses the limit: `v1-card-sample`, `uploads`, `owner-writes`, `owner-publish`, `owner-place`, `owner-demand`, `intake` and `ads-go`. The other rows have a case under another name; the matrix can point to it.
+`backend/tests/Feature/Security/RateLimitMatrixTest.php` crosses the limiters that `RateLimitTest` does not, and its coverage case walks the routes of `/api/v1`: a named limiter with a case in neither file fails it. It does not walk the pages, the webhook, the bots and the outbound limits; those have the tests named above.
