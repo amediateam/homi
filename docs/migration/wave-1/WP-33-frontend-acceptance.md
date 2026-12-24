@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main` are done, 927 passed each time (WP-40, "As built"); the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*), WP-95 (*added by the intake of `index-cC-e-lty.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -459,8 +459,11 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 57 | LB-APP-098 | map-local error replaces its source | WP-91 | HOMI propagation per lead decision L3 |
 | 58 | LB-APP-099 | the share strip counted on the own listing | WP-93 | checked before the count per lead decision L4 |
 | 59 | LB-APP-100 | an ignored share tap silences the strip | WP-93 | only a started share counts (WP-93, "Design") |
-| 60 | LB-APP-101 | a gap in the panel's note of a review without a code | WP-94 | the general text of the check, lead decision L10 |
+| 60 | LB-APP-101 | a gap in the panel's note of a review without a code | WP-94 | the general text of the check, lead decision L10; legacy fixed it in `index-cC-e-lty.js`, and since WP-95 both say that the video has come |
 | 61 | LB-APP-102 | a listing in review that is not held keeps its actions | WP-94 | no actions in review, lead decision L10 |
+| 62 | LB-APP-103 | a refused listing that is not held keeps its actions and shows no text; with a review besides, the status of one and the note of the other | WP-95 | one order of the states, lead decisions L2 and L3 |
+| 63 | LB-APP-104 | the celebration haptic on a refused publish | WP-95 | the error haptic, lead decision L5 |
+| 64 | LB-APP-105 | «Мои объявления» does not know the question in the bot's chat | WP-95 | one toast in the list and on the panel, lead decision L7 |
 
 For the original 53 rows, 39 are fixed, 13 flagged and 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
 them — off, except the five that legacy adopted (DEC-58): of these four `dev051RentedUndo`, of the 13 above
@@ -856,6 +859,26 @@ publication (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:941-968` at r54). The
 
 The rows are ticked when WP-94 is merged with its evidence.
 
+### Scenarios of legacy release `index-cC-e-lty.js` (8)
+
+Seven new scenarios of the owner cabinet, and `owner-form-review-bot` with another text
+(`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs` at r61). The
+[WP-95 tests](WP-95-catch-up-owner-refusal.md#tests) say which of them run in the browser and which are unit tests.
+*Added by the intake of `index-cC-e-lty.js`.*
+
+| # | Screens | Legacy scenario | WP-95 test | What to tick |
+| - | ------- | --------------- | ---------- | ------------ |
+| 1 | SCR-056 | `owner-form-review-bot` | `e2e/owner-form.spec.ts`, `tests/owner/steps.test.tsx` | without a code: «Кружок получили — проверяем.» under the text of the check |
+| 2 | SCR-056 | `owner-form-refused` | `e2e/owner-form.spec.ts`, `tests/owner/steps.test.tsx` | «Не опубликовано» with its text, no confetti |
+| 3 | SCR-056 | `owner-form-refused-mine` | `e2e/owner-form.spec.ts` | the one button opens «Мои объявления» |
+| 4 | SCR-057 | `owner-mine-refused` | `tests/owner/{OwnerListingsPage.test.tsx,status.test.ts}` | the status, the note and the support alone; the received video; a listing in review again is in review; refused without `held` the same as with it |
+| 5 | SCR-059 | `owner-listing-mine-refused` | `tests/owner/OwnerPanel.test.tsx` | the status and the note, no fill hints |
+| 6 | SCR-059 | `owner-listing-mine-review-got` | `tests/owner/OwnerPanel.test.tsx` | «Кружок получили — проверяем.» |
+| 7 | SCR-059 | `owner-listing-mine-fee` | `tests/owner/{OwnerPanel,OwnerListingsPage}.test.tsx` | the toast about the bot's chat; the status stays |
+| 8 | SCR-059 | `owner-listing-mine-status-fail` | `tests/owner/OwnerPanel.test.tsx` | «Не получилось сохранить»; the status stays |
+
+The rows are ticked when WP-95 is merged with its evidence.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -877,6 +900,8 @@ The rows are ticked when WP-94 is merged with its evidence.
       `index-iUBzVnPW.js`*).
 - [ ] The 18 scenarios of `index-BQ21TiYL.js` are ticked; rows 1, 2 and 14 – 18 on a local stack with the cabinet on
       (*added by the intake of `index-BQ21TiYL.js`*).
+- [ ] The 8 scenarios of `index-cC-e-lty.js` are ticked on a local stack with the cabinet on (*added by the intake of
+      `index-cC-e-lty.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.

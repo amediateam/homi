@@ -455,6 +455,11 @@ both owner listing answers have `review` and `review_code`, always `false` and `
 the stub scenarios `review` and `review_no_code` (*added by the intake of `index-BQ21TiYL.js`*; rows 78 and 81,
 [WP-94](WP-94-catch-up-owner-labels.md)).
 
+Since the intake of `index-cC-e-lty.js` both owner listing answers also have `refused`, always `false` from HOMI's server,
+with the stub scenario `refused`; and `PUT /owner/listings/{id}/status` can answer `409 owner_answer_in_bot`, from the stub
+scenario of that name only (*added by the intake of `index-cC-e-lty.js`*; rows 84 and 86,
+[WP-95](WP-95-catch-up-owner-refusal.md)).
+
 | Field | Rule |
 | ----- | ---- |
 | `owner` | always present on the full card |

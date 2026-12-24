@@ -91,7 +91,8 @@ Review before publication:
 - **L10 — Status and actions.** The status «На проверке» comes after `withdrawn` and before the others; a listing in
   review has no actions on its card or panel, whatever its `status` (legacy keeps the actions for `active` without
   `held`: not taken over, LB-APP-102), and counts as locked. The panel's note is `own.reviewNote` with the code;
-  without a code `own.reviewText` (legacy leaves a gap in the sentence: not taken over, LB-APP-101).
+  without a code `own.reviewText` (legacy leaves a gap in the sentence: not taken over, LB-APP-101). *Since the intake
+  of `index-cC-e-lty.js` it is `own.reviewGot`, on the done step too: L6 of [WP-95](WP-95-catch-up-owner-refusal.md).*
 
 News launch:
 

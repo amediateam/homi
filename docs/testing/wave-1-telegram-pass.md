@@ -54,6 +54,7 @@ example a row that stubs or radars switched off cannot show inside Telegram, lis
 | Scenarios of `index-Bu4n8zm5.js` | 1 – 5 (an engine failure cannot be caused by hand: `n/a` unless one is seen) | | | | |
 | Scenarios of `index-iUBzVnPW.js` | 1 – 13 | | | | |
 | Scenarios of `index-BQ21TiYL.js` | 1 – 18 (the owner's form and labels with the cabinet on) | | | | |
+| Scenarios of `index-cC-e-lty.js` | 1 – 8 (with the cabinet on; HOMI's server answers none of these states, so inside Telegram `n/a`) | | | | |
 
 The 64 screens of the audit (`../migration/data/screens.json`) are all in these rows: 48 in "Screens", SCR-049 … SCR-062
 in the cabinet's 14, SCR-063 (the pill «Показать N новых») in the scenarios of `index-CIa0Ldj2.js`, SCR-064 (the share

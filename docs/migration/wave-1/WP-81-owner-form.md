@@ -610,6 +610,10 @@ Changed:
   `own.reviewTitle`, `own.reviewText`, with a code `own.reviewCode`, the success haptic without confetti, and «Открыть
   бот» in place of «Готово». HOMI's server never answers it (DEC-73), and the held form above stays as it is, with its own
   texts `own.review.*` (*added by the intake of `index-BQ21TiYL.js`*; row 81, [WP-94](WP-94-catch-up-owner-labels.md)).
+- Since legacy release `index-cC-e-lty.js` a review without a code adds `own.reviewGot`, and a fifth form, the refusal,
+  stands between the review and the held one: `own.status.refused`, `own.refused`, the error haptic and «Мои объявления»
+  alone. HOMI's server never answers it (*added by the intake of `index-cC-e-lty.js`*; rows 84 and 85,
+  [WP-95](WP-95-catch-up-owner-refusal.md)).
 - Footer «Мои объявления» and «Готово»; «Готово», Back and the swipe close the form.
 
 ### Defects fixed here
