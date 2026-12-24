@@ -333,6 +333,7 @@ it('renders corpus data literally in text, photo, withdrawn cards, starter, dige
     Assert::assertSame([], FakeBotApi::violationsOf('sendMessage', $newNotice), 'notice request new');
     assertInjectionKeyboard($newNotice['reply_markup'] ?? null, $miniAppUrl, 'notice request new', expectUrl: false, expectWebApp: false, botUsername: $botUsername);
     assertEscapedHtml((string) $newNotice['text'], [$district, PiiMasker::forReader($moveIn), PiiMasker::forReader('msg '.$value)], 'notice request new'); // the seeker's words: links hidden
+    Assert::assertStringNotContainsString('tg://', str_replace(Html::escape($district), '', (string) $newNotice['text']), 'notice request new: a link in the seeker\'s words');
 
     $givenSeeker = RadarScreens::user('C');
     $givenRequest = ContactRequest::factory()->on($ownerListing)->status(ContactRequestStatus::Given)->create([
