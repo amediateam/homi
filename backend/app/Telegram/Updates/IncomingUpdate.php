@@ -245,6 +245,57 @@ final class IncomingUpdate
         return is_array($this->callbackMessage()['photo'] ?? null);
     }
 
+    /**
+     * Whether the pressed message of a callback is a rich message (WP-66); null when Telegram gave neither its text, its
+     * photo nor its blocks (an inaccessible message), so the caller asks the delivered-card log.
+     */
+    public function callbackMessageIsRich(): ?bool
+    {
+        $message = $this->callbackMessage() ?? [];
+
+        return match (true) {
+            $this->callbackRichMessage() !== null => true,
+            isset($message['text']), isset($message['photo']) => false,
+            default => null,
+        };
+    }
+
+    /** @return array<array-key, mixed>|null the `RichMessage` of the pressed message, null when it has none (WP-66) */
+    public function callbackRichMessage(): ?array
+    {
+        $rich = $this->callbackMessage()['rich_message'] ?? null;
+
+        return is_array($rich) ? $rich : null;
+    }
+
+    /**
+     * The `callback_data` of the pressed message's inline keyboard; null when Telegram gave no keyboard.
+     *
+     * @return list<string>|null
+     */
+    public function callbackMessageButtons(): ?array
+    {
+        $rows = $this->callbackMessage()['reply_markup']['inline_keyboard'] ?? null;
+
+        if (! is_array($rows)) {
+            return null;
+        }
+
+        $found = [];
+
+        foreach ($rows as $row) {
+            foreach (is_array($row) ? $row : [] as $button) {
+                $data = is_array($button) ? ($button['callback_data'] ?? null) : null;
+
+                if (is_string($data)) {
+                    $found[] = $data;
+                }
+            }
+        }
+
+        return $found;
+    }
+
     public function callbackQueryId(): ?string
     {
         $id = $this->callback()['id'] ?? null;

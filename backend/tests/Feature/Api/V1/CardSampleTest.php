@@ -12,6 +12,7 @@ use App\Services\Sources\Data\ListingDetails;
 use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\Bot\CardFixtures;
+use Tests\Support\Bot\RichCards;
 use Tests\Support\FakeListingSource;
 use Tests\Support\ListingArrays;
 use Tests\Support\Telegram\FakeBotApi;
@@ -221,3 +222,34 @@ it('limits attempts per user to one in 30 seconds and ten in a day', function ()
     $this->travel(86100)->seconds();
     $this->postJson('/api/v1/settings/card-sample')->assertOk();
 });
+
+it('sends the rich sample in one call while the rich card is on, also for a listing whose rich card was refused (WP-66)', function (): void {
+    config(['bot.card.rich' => true]);
+    $this->bot->answer('sendRichMessage', RichCards::refused());
+
+    // A refused sample is not replaced by a classic card: it shows the style the user chose, and it has one call.
+    $this->postJson('/api/v1/settings/card-sample')->assertOk()->assertJsonPath('data.sent', false);
+    expect($this->bot->methods())->toBe(['sendRichMessage']);
+    $this->assertDatabaseCount('bot_listing_messages', 0);
+
+    $this->travel(30)->seconds();
+    $this->postJson('/api/v1/settings/card-sample')->assertOk()->assertJsonPath('data.sent', true);
+
+    expect($this->bot->methods())->toBe(['sendRichMessage', 'sendRichMessage']);
+    $this->assertDatabaseHas('bot_listing_messages', ['listing_number' => 100001, 'origin' => 'sample', 'state' => 'sent', 'is_rich' => true, 'is_photo' => false]);
+});
+
+it('logs a rich sample of an unknown outcome as a failed rich copy (WP-66)', function (array|string $answer): void {
+    config(['bot.card.rich' => true]);
+    $this->bot->answer('sendRichMessage', $answer);
+
+    $this->postJson('/api/v1/settings/card-sample')->assertOk()->assertJsonPath('data.sent', false);
+
+    expect($this->bot->methods())->toBe(['sendRichMessage']);
+    $this->assertDatabaseCount('bot_listing_messages', 1);
+    $this->assertDatabaseHas('bot_listing_messages', ['message_id' => null, 'origin' => 'sample', 'state' => 'failed', 'is_rich' => true, 'is_photo' => false]);
+})->with([
+    'transport failure' => [FakeBotApi::connectionFailure()],
+    'server error' => [FakeBotApi::serverError()],
+    'an answer without an id' => [FakeBotApi::ok([])],
+]);

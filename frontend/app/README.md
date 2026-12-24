@@ -121,7 +121,8 @@ the emulator offers the launch data of your own dev bot or a fake user for the s
 Rules for later packages: every address is built with `routes.*` and navigated with `@/i18n/navigation` or `nav`;
 nothing touches `window.Telegram` outside `lib/telegram/sdk.ts`; client storage goes through `lib/storage.ts`;
 colours, radii and motion come from the tokens of `@homi/ui` (Tailwind's default palette is removed); a server value
-becomes a label through `labelFor` of `@/i18n/labels`; workspace packages never import `lib/flags.ts`; while the
-`--spacing` question of AM-62 is open, sizes are the legacy pixels spelled out (`h-[44px]`), not rem utilities, which
-the 15 px root font makes 6.25 % small (the primitives and the city page still use rem classes); a screen that
-replaces the route moves the focus to its heading or its one action (AM-60).
+becomes a label through `labelFor` of `@/i18n/labels`; workspace packages never import `lib/flags.ts`; one step of the
+spacing scale is exactly 4 px (`--spacing` in `@homi/ui`'s `theme.css`, KI-33), so `h-11` and `h-[44px]` are the same
+size, while Tailwind's other rem scales (`text-sm`, `max-w-sm`) stay 6.25 % small under the 15 px root font: spell
+those out in pixels (`text-[14px]`); a screen that replaces the route moves the focus to its heading or its one action
+(AM-60).

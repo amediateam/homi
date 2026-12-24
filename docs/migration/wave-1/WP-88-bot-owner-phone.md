@@ -520,7 +520,8 @@ for the product owner's approval; the checks below are about behaviour, not abou
 
 - **Published listings.** The earlier draft-only eligibility is superseded by F1. A refused replacement keeps the
   published number and reports its refusal (F2).
-- **Operator block.** The operator's block action, when it is built, should also close the user's phone windows.
+- **Operator block.** Closed 2026-12-24: `access:block` closes the user's open phone windows in the transaction that holds
+  his listings (`OwnerModeration::holdAccount()`; WP-84, "Closeout").
 - **Nine-digit contacts.** The cabinet uses WP-84's rule, which infers `998` for a nine-digit local number (F10).
   A forwarded or inline-bot contact whose claimed id equals the sender's is treated as unproven ownership.
 - **Reply markup.** F9 keeps the second message for a final result when an owner keyboard was open, and for the

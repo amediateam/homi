@@ -13,6 +13,7 @@ use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\Legacy\Translators\CityStatsTranslator;
 use App\Services\Sources\Legacy\Translators\ReferenceTranslator;
 use App\Services\Sources\SourceContext;
+use App\Support\MapTiles;
 use Closure;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
@@ -44,7 +45,9 @@ final class LegacyReferenceSource implements ReferenceSource
 
     public function reference(SourceContext $context): ReferenceData
     {
-        return ReferenceData::fromArray($this->referenceArray($context));
+        // HOMI's tile address is not part of the cached answer: a changed MAP_TILES_URL applies at once, also to the
+        // copies cached before it.
+        return ReferenceData::fromArray($this->referenceArray($context))->withTilesUrl(MapTiles::url());
     }
 
     public function cities(SourceContext $context): array

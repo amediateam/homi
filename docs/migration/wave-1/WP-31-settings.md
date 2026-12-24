@@ -243,7 +243,7 @@ with listings, so DEC-81's actions stay reachable (WP-82) (*added by the owner-c
 | `settings.group.look` «Оформление» | `settings.theme._` «Тема» (the leaf-and-prefix name of WP-20's importer; options stay `settings.theme.auto` …): «Как в Telegram» / «Светлая» / «Тёмная». `settings.graphics._` «Графика»: «Авто · полная», «Авто · облегчённая», «Полная», «Облегчённая» |
 | `settings.group.region` «Язык и валюта» | `notify.language` «Язык»: name of the current language from the list, else its code. `notify.currency` «Валюта»: the same from the currency list |
 | `settings.group.notify` «Когда присылать» | `notify.quiet` «Тихие часы»: «23–08» or `notify.quietOff` «Выкл». `notify.digest` «Время подборок»: «9 и 21» (no leading zeros, joined with `notify.and`). Group footer `notify.tz` «Время — ташкентское.» |
-| `settings.group.chat` «Чат с ботом» | `settings.cards._` «Вид карточек» (leaf-and-prefix after the import of `index-BnFvC-Ft.js`), icon `GalleryHorizontal` (`@homi/ui` gains it): `settings.cards.classic` «Классический» or `settings.cards.rich` «Новый»; an unknown value shows «Классический» (LB-APP-051). No «Новое» pill (DEC-57) |
+| `settings.group.chat` «Чат с ботом» | `settings.cards._` «Вид карточек» (leaf-and-prefix after the import of `index-BnFvC-Ft.js`), icon `GalleryHorizontal` (`@homi/ui` gains it): `settings.cards.classic` «Классический» or `settings.cards.rich` «Новый»; an unknown value shows «Классический» (LB-APP-051). No «Новое» pill (DEC-57). The group shows only while `rich_cards_enabled` of `GET /reference` is true (*added by WP-66*) |
 | `settings.group.feed` «Лента» | `settings.hidden` «Скрытое» with the count of hidden listings plus blocked authors |
 | `settings.group.about` «О приложении» | see "About block" |
 
@@ -269,7 +269,8 @@ Instagram account is not HOMI's: the row stays hidden until the brand layer has 
 
 ### Card style «Вид карточек» (SCR-048, BR-APP-074)
 
-*Added by the intake of legacy release `index-BnFvC-Ft.js`.* A `bare` sub-page with the title `settings.cards._`:
+*Added by the intake of legacy release `index-BnFvC-Ft.js`.* A `bare` sub-page with the title `settings.cards._`; while
+`rich_cards_enabled` of `GET /reference` is not true the address gives way to `/settings` (*added by WP-66*):
 
 - two options side by side in a `role="radiogroup"`, each a `role="radio"` button with `aria-checked`, holding a
   mock of the bot's message (`aria-hidden`), the name `settings.cards.classic` / `settings.cards.rich` and the hint

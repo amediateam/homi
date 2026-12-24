@@ -60,7 +60,8 @@ on SQLite (tests) as a plain table with the same columns.
 Indexes: BRIN on `created_at`; btree (`user_id`, `created_at`). `App\Services\Analytics\PartitionManager`:
 `ensure(string $table, int $monthsAhead)` creates monthly partitions named `<table>_y2026m11`;
 `dropExpired(string $table, int $days)` drops a partition only when its upper bound is older than now minus `days`.
-`config/partitions.php`: `user_action_log` → 3 months ahead, 180 days. Commands `partitions:ensure` (called by the
+`config/partitions.php`: `user_action_log` → 3 months ahead, dropped 145 days after the month ended, so that no row is
+older than 180 days (*changed with WP-70, it was 180 days after the month ended*). Commands `partitions:ensure` (called by the
 migration and daily) and `partitions:drop-expired` (daily). On SQLite both are no-ops and a row-level delete
 replaces the drop. The logger never creates partitions itself.
 
@@ -202,7 +203,7 @@ batches of 10 000 by an indexed age column) applies the rules.
 
 | Table | Rule |
 | ----- | ---- |
-| `user_action_log` | partitions dropped after 180 days |
+| `user_action_log` | partitions dropped before their oldest row is 180 days old |
 | `listing_votes` | `detail` set to null after 180 days |
 | `radar_outbox` | deleted 30 days after `sent_at` or `failed_at` (`radar:prune` of WP-46 is registered as the executor) |
 | `listing_refs` | rows with `gone_at` older than 90 days deleted |

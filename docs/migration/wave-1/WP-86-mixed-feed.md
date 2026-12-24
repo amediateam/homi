@@ -591,16 +591,31 @@ staging.
      share an author (security review F3). The spec asks for this; keep, or limit the block to native numbers?
   3. Texts keep the last two digits of a masked number (DEC-52, security review F7); the acceptance item "no digit
      run of an owner's number" is met in that sense only.
-  4. A room is compared with the median of one-room flats (`room ? 1 : rooms`), so a room is nearly always «good»
-     and matches `below_median`.
+  4. Closed 2026-12-24: a room was compared with the median of one-room flats. It gets no market verdict now and never
+     matches `below_median` («Не дороже рынка»); see "Closeout".
   5. A resumed listing keeps its first `published_at`: the poll does not treat it as new, and it sits deep in the
      order by `new`.
   6. The cap (`owner.merge.native_cap`, 1 000) is applied before the filters, so in a city above it a filtered search
      and the counts miss older matches; every page re-reads up to the cap (security review F8).
   7. `newSince` counts listings published strictly after `since`; legacy's own rule is unknown (Q-API-066).
-- **Open, for the owner of WP-80 / WP-85 (pre-existing, re-review R4 and R7):** `POST /listings/{number}/contact-request`
-  answers `request_closed` for a known native number while the switch is off and `404` for an unknown one, and
-  `NativeContact::find()` `ContactUnavailable` against `404`, so a walk of the sequential numbers tells which ones
-  exist, purged or never published included; the votes (`listing_votes.author_key`) and the users' blocks keep their
-  copy of an erased or purged owner's phone key. The contract of WP-80 names those answers, so they are not changed
-  here.
+- **Closed 2026-12-24 (re-review R4 and R7):** an owner listing number that is unknown, never published, held, withdrawn
+  or purged, and every one while the switch is off, answers one identical `404`; see "Closeout".
+- **Open (pre-existing):** the votes (`listing_votes.author_key`) and the users' blocks keep their copy of an erased or
+  purged owner's phone key.
+
+## Closeout (2026-12-24)
+
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Not run yet:
+the gates and the owed tests belong to the lead's run.
+
+- **Rooms.** `NativeRow` takes no median for a room, so `comparison`, the tone and the difference of its card are `null` and
+  `NativeListingFilter` leaves it out of `below_median`; the owner's statistics and the demand count (`DemandMatcher`)
+  agree. `MedianBook` is unchanged.
+- **One `404`.** `NativeListingSource::carded()` leaves out held and withdrawn listings besides the purged ones and those
+  never published, so their card and preview are the `404` of an unknown number, no longer the short card. A listing on
+  hold is therefore missing from the favourites and the history until it is released. The other methods: WP-85,
+  "Closeout".
+- **The author's numbers.** The answer to a block of an author and the counts of «Скрытое» (`ListingRefs::live()`) hold a
+  native number only while it answers a card: known (`OwnerListing::whereKnown()`, the rule of `carded()` too), without
+  a takedown mark, `OWNER_LISTINGS_PUBLIC` on. The feed still hides every listing under the blocked key, one released
+  later included.

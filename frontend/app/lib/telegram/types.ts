@@ -35,6 +35,9 @@ export interface TgWebApp {
   colorScheme?: "light" | "dark";
   themeParams?: Record<string, string | undefined>;
   isFullscreen?: boolean;
+  /** Bot API 8.0: the insets in px, which the SDK also writes on `<html>` as `--tg-safe-area-inset-*` (and content). */
+  safeAreaInset?: Partial<Record<"top" | "bottom" | "left" | "right", number>>;
+  contentSafeAreaInset?: Partial<Record<"top" | "bottom" | "left" | "right", number>>;
   isVersionAtLeast?(version: string): boolean;
   ready?(): void;
   expand?(): void;

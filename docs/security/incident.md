@@ -1,6 +1,6 @@
 # Incident note (WP-70)
 
-What to switch off first when personal data or a secret leaks, or when HOMI does harm. Written on 2026-12-24. The names and options of the commands were checked against `php artisan list` and `--help`. **No step was rehearsed on a server.**
+What to switch off first when personal data or a secret leaks, or when HOMI does harm. Written on 2026-12-24. The names and options of the commands were checked against `php artisan list` and `--help`, except `security:end-sessions`, which was written later and has not been run yet. **No step was rehearsed on a server.**
 
 Actions on staging and production need the approval that `CLAUDE.md` asks for.
 
@@ -39,6 +39,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 | Owner listings in the feed | `OWNER_LISTINGS_PUBLIC=false` | Blank means **on** |
 | The owner cabinet's writes | `OWNER_CABINET_ENABLED=false` | Published listings stay public: use the row above too |
 | One method's data source | `php artisan sources:set <feature> <driver> --by=<name> --reason=<text>`; names: `sources:list` | See the note below |
+| Every session of the Mini App | `php artisan security:end-sessions --reason=<text>`; it asks first (`--force`: it does not) | Nothing keeps a user from signing in again: the Mini App does so by itself |
 | The whole service for users | `ACCESS_PAUSED=true` | Team accounts still pass. Reference data, the landing and the webhook keep answering |
 
 **`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again. The default of every feature is `stub` (`backend/config/sources.php`). Where `SOURCES_ALLOW_STUB=false`, the method then answers `503`; where stubs are allowed, users would see demo listings. Check with `sources:list` and `sources:check`.
@@ -50,7 +51,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 1. The owner of the bot revokes the token in BotFather. HOMI's bot is silent from then on.
 2. Write the new token to `TELEGRAM_BOT_TOKEN`, restart Horizon, run `setWebhook` with the production track's script.
 3. Check: `php artisan telegram:health`. For the support bot: `TELEGRAM_SUPPORT_BOT_TOKEN`, first `php artisan about`, then `php artisan telegram:health --bot=support`.
-4. **Sessions stay valid for up to 24 hours.** With the stolen token somebody could sign a launch value for any user and get a session. Set `ACCESS_PAUSED=true` for that time, or delete the Sanctum tokens; there is no command for the second.
+4. **End the sessions:** `php artisan security:end-sessions --reason=<text>`. With the stolen token somebody could sign a launch value for any user and get a session, and a session lives up to 24 hours whatever happens to the bot token. Run it only after step 2: while HOMI still checks launches with the old token, a stolen one opens a new session. If step 2 has to wait, set `ACCESS_PAUSED=true` until then.
 5. Look for messages that HOMI did not send. The Bot API gives no list of them.
 
 ### The webhook secret leaked
@@ -97,7 +98,6 @@ Follow `docs/infrastructure/backup-recovery.md`, "Restore". Then, **before users
 ## 6. Missing
 
 - The names and contacts of section 1.
-- A command that ends all sessions.
 - A rehearsal on staging (WP-70 asks for it).
 - The `setWebhook` script of the servers is not in this repository.
 - The pause of the sends lives in the cache only, so a cache flush in an incident starts the sends again.

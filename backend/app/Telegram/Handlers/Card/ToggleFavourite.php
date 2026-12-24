@@ -41,7 +41,7 @@ final readonly class ToggleFavourite implements CardOperation
             }
         }
 
-        $this->sender->rerender($ctx, $card);
+        $this->sender->rerender($ctx, $card, keyboardOnly: true);
 
         return [new Toast(BotText::plain($on ? 'card.fav.added' : 'card.fav.removed', [], $ctx->locale))];
     }

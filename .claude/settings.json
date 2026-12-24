@@ -101,6 +101,12 @@
       "Bash(brew services run nginx*)",
       "Bash(sudo brew services start nginx*)",
       "Bash(sudo brew services restart nginx*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
       "Bash(rm -rf /*)",
       "Bash(rm -rf ~*)"
     ]

@@ -26,18 +26,12 @@
             "out": [
                 {
                     "call": "sendMessage",
-                    "text": [
-                        "bot.privacy.text",
-                        {
-                            "llm_text": {
-                                "key": "bot.privacy.llm_none"
-                            },
-                            "privacy_url": "https://homi.test/privacy",
-                            "analytics_text": {
-                                "key": "bot.privacy.analytics_none"
-                            }
-                        }
-                    ],
+                    "text_contains": ["bot.privacy.llm_none"],
+                    "keyboard": []
+                },
+                {
+                    "call": "sendMessage",
+                    "text_contains": ["https://homi.test/privacy"],
                     "keyboard": [["bot.privacy.delete_button"]]
                 }
             ]

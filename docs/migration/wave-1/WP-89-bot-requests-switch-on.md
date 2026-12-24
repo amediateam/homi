@@ -1409,8 +1409,8 @@ Each applied alone, the named tests run, the file restored.
 - The erasure's request lock is unbounded for a busy owner (bounded by the listing and request limits).
 - A worker killed after the erasure's commit but during its after-commit steps leaves those steps undone.
 - «Это риелтор» on native bot cards widens the audience of WP-84's votes.
-- R30: a native takedown cannot be undone (F8); the erasure holds its own listings' marks for its whole transaction
-  (F10).
+- R30: a native takedown cannot be undone (F8; since 2026-12-24 `owner:restore` undoes an `owner:withdraw`, not a
+  `delivery:withdraw`); the erasure holds its own listings' marks for its whole transaction (F10).
 - The sweep's dispatch counter lives in the cache, so the runbook's `cache:clear` (which lifts a pause) resets it; the
   seven-day window still bounds the retries (third pass, L4).
 
@@ -1423,9 +1423,9 @@ Each applied alone, the named tests run, the file restored.
    alert fires; `owner_retention_retries_total` and `owner_retention_failed_total` (> 0 alerts). No migration.
 2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
    `privacy.delete_running` in ru, uz and en.
-3. A restore path for an operator's mistaken native takedown (R30, F8), decided with WP-70's contest channel.
+3. Done 2026-12-24 for `owner:withdraw`: the restore path for an operator's mistaken native takedown (R30, F8),
+   `owner:restore` ("Closeout"). A `delivery:withdraw` of a native number still has none.
 4. Part B2 (steps 11 and 12), decided before its build.
-4. R30 F8: decide the operator's native-takedown restore path with WP-70's contest channel.
 
 ## As built (part B2, 2026-12-13)
 
@@ -1526,7 +1526,8 @@ The spec reviewer's mutations of the build:
 2. **The switch-on** ("Switching the cabinet on", DEC-81): staging first, with staff on `OWNER_CABINET_ALLOWED_IDS`.
    Production only after the lawyer-approved consent text (WP-70).
 3. **Product owner:** the `moderation.*` drafts in ru, uz and en.
-4. **Later:** the restore path of a mistaken native takedown (R30).
+4. Done 2026-12-24 for `owner:withdraw`: the restore path of a mistaken native takedown (R30), `owner:restore`
+   ("Closeout").
 
 ## Handoff
 
@@ -2271,3 +2272,20 @@ The PostgreSQL operator-erasure versus purge test still asserts `ERASING` and aw
   `backend/AGENTS.md` was unavailable.
 - `make test-pgsql` — not run. PostgreSQL is unavailable. `make ci-backend` — not run. Its test script clears the
   temporary config before boot, and the OpenAPI check requires working Git metadata.
+
+## Closeout (2026-12-24)
+
+Decided by the lead on the developer's word. Not run yet: the gates and the owed tests belong to the lead's run.
+
+- **R30.** `owner:restore {listing} --reason= --by=` restores an owner listing withdrawn by mistake, with a confirmation and
+  a `restore` row in `owner_moderation_actions` (rules and refusals: WP-84, "Closeout"). Users' bot
+  messages that were edited to "withdrawn" are not edited back. An active listing dispatches `OwnerListingPublished`
+  (`released`), as `owner:release` does, so the operators get the notice of a publication again. A number that
+  `delivery:withdraw` took down too is refused; that takedown of a native number still has no way back (open).
+- **`owner:release`** refuses a held listing while its owner is blocked (WP-84, "Closeout"), also when the hourly
+  `owner:remind-holds` asks for a decision: unblock him first, or withdraw the listing.
+- **The seeker's words in the bot** come without phones, links, e-mail addresses and @names: `RequestMessageRenderer` reads
+  the same masked view as the API (WP-85, "Closeout").
+- **`access:block` holds the user's listings** through the existing hold, so its events and their notices follow as for
+  `owner:hold`.
+- The bot's edit of a card whose listing is on hold names it by number, as the listing's title is a `404` then.

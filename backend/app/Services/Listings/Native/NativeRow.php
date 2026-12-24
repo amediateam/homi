@@ -14,7 +14,8 @@ use Carbon\CarbonImmutable;
 /**
  * One owner listing with a number, as the mixed feed reads it (WP-86): the form's fields, the shown point — never the
  * true point (SEC-REQ-052), which is not even selected — the public photo addresses of WP-84, and the market verdict
- * against the harvested median given (WP-84's `MedianBook`, `MarketVerdict`). No phone, no author key.
+ * against the harvested median given (WP-84's `MedianBook`, `MarketVerdict`); a room has none, because the medians are
+ * those of flats. No phone, no author key.
  */
 final readonly class NativeRow
 {
@@ -63,7 +64,7 @@ final readonly class NativeRow
     /** @param  list<string>  $photos */
     public static function from(OwnerListing $listing, array $photos, ?HarvestedMedian $median): self
     {
-        $verdict = $median === null || $listing->price_usd === null ? null : MarketVerdict::for($listing->price_usd, $median);
+        $verdict = $listing->room || $median === null || $listing->price_usd === null ? null : MarketVerdict::for($listing->price_usd, $median);
 
         return new self(
             number: (int) $listing->number,
@@ -97,7 +98,7 @@ final readonly class NativeRow
         );
     }
 
-    /** The rooms the filters and the medians count: a room is one. */
+    /** The rooms the filters count: a room is one. */
     public function roomsCounted(): ?int
     {
         return $this->room ? 1 : $this->rooms;

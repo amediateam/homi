@@ -85,7 +85,8 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
   `phone_hmac` plus the outcome marker `cabinet: {listing_id, result, reason}` when the window takes the contact.
   Neither the number nor the contact's name or Telegram id is in the marker or job. A failed transaction rolls back
   both writes. A duplicate never calls the interceptor. Processing removes the whole contact from the ledger row.
-- **The job** `ProcessTelegramUpdateJob(botId, updateId)` on the `telegram` queue: unlimited releases within ten
+- **The job** `ProcessTelegramUpdateJob(botId, updateId)` on the `telegram` queue (the support bot's updates on
+  `telegram-support`, run by `supervisor-telegram-support`, one process): unlimited releases within ten
   minutes of its dispatch (`retryUntil`), at most three exceptions, timeout 25 s, back-off 2 s and 10 s. Updates of
   one chat run in `update_id` order: a job waits (release 1 s) while an earlier row of the chat, inserted within the
   last ten minutes, is `received` or `processing`. An atomic `UPDATE … WHERE status = 'received' OR (processing and
@@ -116,7 +117,7 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
   drops every name-like key left (`first_name`, `last_name`, `username`, `title`, `vcard`, `phone_number`, …).
 - **Encryption.** The payload is encrypted with its own key, `TELEGRAM_UPDATES_ENCRYPTION_KEY` (`aes-256-cbc`), which
   may not equal `APP_KEY`. Rotating it makes the stored rows unreadable: unprocessed ones end `failed`. Rotate when
-  the `telegram` queue is empty.
+  the `telegram` and `telegram-support` queues are empty.
 - **After processing** (`afterProcessing()`): an allow-list keeps ids, types, dates, statuses, the redacted user and
   chat objects and a `kind` naming the content that was there. Texts, captions, media, contacts, locations,
   keyboards, `callback_query.data`, invite links and payments are gone. A `failed` row keeps its redacted, encrypted
@@ -223,7 +224,7 @@ start of its window.
 
 `BotMetrics` (`App\Services\Telegram\Metrics`): one Redis hash per metric on the default connection, key
 `<redis prefix>ops:metrics:<metric>`, field = the sorted `label=value` pairs joined by commas (`_` without labels).
-Label names are limited to `method`, `result`, `status`, `type`, `cause`, `reason` and `kind`. The `cause` and `reason`
+Label names are limited to `method`, `result`, `status`, `type`, `cause`, `reason`, `kind` and `feature`. The `cause` and `reason`
 values come from fixed lists. A value is at most 64 characters of
 `A-Z a-z 0-9 _ . -` with no run of four digits, so a chat id, a user id or a phone can never become a label (the
 code throws). A Redis error loses the metric and logs `telegram.metrics.unavailable` with the exception class.
@@ -231,6 +232,7 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 | Metric | Kind | Set by |
 | ------ | ---- | ------ |
 | `webhook_requests_total{status}` | counter | `RecordWebhookMetrics` |
+| `webhook_ack_seconds` | histogram | `RecordWebhookMetrics`, after the answer was sent. A histogram keeps the fields `<labels>\|le=<bound>` and `<labels>\|sum` (milliseconds); the endpoint makes the cumulative buckets of them |
 | `telegram_updates_processed_total{type,result}` | counter | the ledger (`duplicate`, `ignored` for a type outside the list), the job (`done`; `ignored` while the null processor of WP-50 is bound; `failed`), `telegram:close-abandoned` (`failed`). `type` is a Bot API update type, else `other` |
 | `telegram_send_total{method,result}` | counter | `TelegramClient`, once per call that was sent |
 | `notice_moderator_unreachable_total` | counter | Configured moderators skipped at dispatch because they have no reachable HOMI chat. The warning contains only the count. |
@@ -259,7 +261,7 @@ its own (no notice, no outdated-button alert) and answers every button silently.
 | `input(OwnerPhone, 'contact')` | `OwnerPhoneCancelInput` | a marked contact gets the cabinet reply; an unmarked contact gets the window-closed reply. Any non-contact message cancels and removes the keyboard without starting query processing. Commands run as usual (WP-88) |
 | `label('owner.cancel')` | `OwnerCancelInput` | `Отмена` (in any language) after the conversation expired: TXT-BOT-077 with the reply keyboard removed (WP-56, R1) |
 | `message(Contact)` | `ContactMessage` | a cabinet marker takes precedence here and in the `Owner` and `OwnerPhone` awaited inputs and writes no owner verification (WP-88). Outside those conversations, an unmarked own contact opens `/owner`; another person's contact gets `owner.not_own_contact` (WP-56, S6) |
-| `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | both `blockFree` (S2). The policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state and the analytics sentence of `analytics.posthog.host`, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
+| `command('privacy')`, `callback('pv')` | `PrivacyCommand`, `PrivacyDeleteCallback` | both `blockFree` (S2). The policy (`PrivacyText`: `bot.privacy.text` with the language-model sentence of the gateway's state, the analytics sentence of `analytics.posthog.host` and the support paragraph — `privacy.support`, or `privacy.support_bot` once the support bot is configured —, cut into messages of at most 4 096 characters between paragraphs, `🗑 Удалить мои данные` under the last) and the deletion (WP-56) |
 | `commandFallback` | `CommandFallback` | delegates to `UnknownCommandHandler` (nothing while `bot.dev027` is off) |
 | `callback('lg')` | `LanguageCallback` | `LanguageSwitcher` (settings, then the chat's command menu), then the view of the origin argument (none: `WelcomeLanguageView`, the welcome edited in place) |
 | `callback('wz')` | `Wizard` | radar mark: every step of the radar wizard, the review and the save (WP-54); the edit screen and the edit save of a saved radar (WP-55) |
@@ -730,7 +732,7 @@ Telegram retries them with the new one.
 
 Rotate `TELEGRAM_BOT_TOKEN` only with the `telegram` queue drained. A job queued before WP-59 carries no bot selector,
 so after a main token rotation it ends `failed` with reason `unknown_bot` (`telegram_updates_unknown_bot_total`). A
-support job ends the same way after a support token rotation.
+support job ends the same way after a support token rotation, so drain `telegram-support` before one.
 
 A set `TELEGRAM_SUPPORT_BOT_TOKEN` is checked at every boot, even while the support URL and secret are blank. A
 malformed token, or one with the main bot's id, stops the whole application: the main webhook, the API and every
@@ -775,6 +777,27 @@ artisan command. After changing any `TELEGRAM_SUPPORT_*` value, run `php artisan
   `LOG_DAILY_DAYS`. Confirm the server's rotation and retention for any other log destination.
 - Alert on increases in `support_breaker_open_total` and `support_updates_processed_total{result="failed"}`.
   Count `support.no_operator` and `support.header_refused` error records per hour in the existing Laravel error alert.
+
+### A copy of a person's data
+
+The privacy texts say that a person gets a copy of the data through support, put together by hand. There is no command
+for it. The texts promise an answer within 10 days.
+
+1. The request counts only from the Telegram account the data belongs to. An id, a number or a name typed into a message
+   proves nothing, and nobody gets the data of another account.
+2. The operator gives the developer with database access the thread number `t_<n>` from the header. The developer takes
+   the account from `support_threads` (`telegram_chat_id`, `user_id`). At launch support is an ordinary Telegram account
+   and the support bot is off. There is no checked way from that chat to the account, because HOMI stores no username:
+   answer within the 10 days, send no data and ask the lead.
+3. The developer reads, and changes nothing, the person's rows in the tables of `backend/config/erasure.php`, `users`
+   and `support_threads` included, and writes them to one file with the times.
+4. Leave out what is not the person's or would open an account: token hashes and other keyed hashes, the other side's
+   name, texts and number in a contact request, and who blocked or marked the person (`owner_seeker_blocks`, the marks of
+   owners).
+5. The file goes only to the chat the request came from. A reply through the support bot also copies it to every other
+   operator: each deletes that copy at once.
+6. Delete the file from the server and from the computer it was made on once it is sent. It never goes into an issue, a
+   commit or a log.
 
 ## Tests
 

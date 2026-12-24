@@ -379,7 +379,7 @@ HOMI's own; it is shown only while the owner cabinet is on.
 | `06-database-schema.md:1613` | Q-DATA-048 | How are operator blocks (`blocked`) stored, with reasons? — ENT-001; ENT-003 — Schema — owner |
 | `06-database-schema.md:1614` | Q-DATA-049 | Where do the owner list (`private` mode) and the `team` analytics flag live? — ENT-001; Q-API-047 — Schema; configuration — owner |
 | `06-database-schema.md:1615` | Q-DATA-050 | How large is the media store (files, bytes, growth per day), and what transfer bandwidth is available? — ENT-027; `14` §5 — `du`, file counts on the media host — owner |
-| `24-three-wave-strategy.md:349` | Q-DATA-051 | Which open source of city and district boundaries of Uzbekistan does HOMI load into PostGIS for the place picker (DEC-79), under which licence and attribution, and does each of its districts match exactly one district code of the reference data? `UNVERIFIED` — WP-84 loads the candidate on staging, m |
+| `24-three-wave-strategy.md:349` | Q-DATA-051 | Candidate chosen, final match after the service key (2026-12-24): OpenStreetMap, ODbL 1.0, «© OpenStreetMap contributors» (`docs/infrastructure/geo-boundaries.md`). Which open source of city and district boundaries of Uzbekistan does HOMI load into PostGIS for the place picker (DEC-79), under which  |
 
 ### Security and personal data (16)
 

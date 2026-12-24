@@ -4,6 +4,8 @@ use App\Casts\EncryptedJsonPayload;
 use App\Enums\Delivery\CardMessageState;
 use App\Features\LlmVoiceQueries;
 use App\Jobs\Privacy\RequestPostHogPersonDeletion;
+use App\Jobs\Telegram\RefreshWelcomeCounters;
+use App\Models\ActionLogEntry;
 use App\Models\BotListingMessage;
 use App\Models\ErasureRequest;
 use App\Models\TelegramUpdate;
@@ -14,13 +16,16 @@ use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\PrivacyText;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Pennant\Feature;
+use Tests\Support\Bot\ActionLogTestDatabase;
 use Tests\Support\ErasureFixtures;
 use Tests\Support\FakeListingSource;
 use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\SupportFlow;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
@@ -28,7 +33,8 @@ use Tests\Support\Telegram\UpdateFactory;
  * L2; security review S3, S4, S11; specification review R6): one case per promise the policy makes, thirteen rows. A
  * row whose mechanism belongs to a later package is a Pest `todo` naming it. Row 1 checks every erasable table's
  * columns against an allow-list; row 4 renders the four states of the language-model sentence and the two providers;
- * row 6 the analytics sentence of each PostHog host; rows 11 and 12 read their values from `config/retention.php`, row
+ * row 6 the analytics sentence of each PostHog host; row 7 the support paragraph with and without the support bot; row
+ * 10 reads the backup periods from `docs/infrastructure/backup-recovery.md`; rows 11 and 12 read their values from `config/retention.php`, row
  * 13 the erasure ledger's columns and retention.
  */
 
@@ -93,12 +99,41 @@ it('row 1: keeps no name, phone, username or contact column in an erasable table
     expect($found)->toEqualCanonicalizing(array_keys($exceptions));
 });
 
-it('row 2: keeps the action log 180 days', function (): void {
+it('row 2: keeps no row of the action log longer than 180 days: the longest month, its retention and the day until the next run', function (): void {
     expect(promiseRetention('user_action_log')['rule']['days'])->toBe(180)
-        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => '']))->toContain('180 дней');
+        ->and(31 + config('partitions.tables.user_action_log.retention_days') + 1)->toBeLessThanOrEqual(180)
+        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => '']))->toContain('хранится до 180 дней');
 });
 
-it('row 2: the bot\'s events carry ids only')->todo('WP-58 records the bot\'s events in the action log');
+it('row 2: the bot\'s events carry ids only: no name, Telegram id, message text or link value, and no property that could hold free text', function (): void {
+    ActionLogTestDatabase::ignoreTestTransaction();
+    Queue::fake([RefreshWelcomeCounters::class]);
+    FakeBotApi::install();
+    $factory = (new UpdateFactory)->fromUser(UpdateFactory::FIRST_USER_ID, 'ru', 'somebody_handle');
+    $factory->post($factory->command('/start', 's_web_Insta--l100001--vabc123def4'))->assertOk();
+    $factory->post($factory->command('/foo', 'Synthetic words '.UpdateFactory::PHONE))->assertOk();
+
+    $user = User::query()->where('telegram_user_id', UpdateFactory::FIRST_USER_ID)->sole();
+    $rows = ActionLogEntry::query()->get();
+    $stored = mb_strtolower((string) json_encode(DB::table('user_action_log')->get(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+    expect($rows->pluck('name')->all())->toEqualCanonicalizing(['bot_command', 'bot_started', 'bot_command'])
+        ->and($rows->pluck('user_id')->unique()->all())->toBe([$user->id])
+        ->and($rows->where('name', 'bot_command')->pluck('props')->all())->toEqualCanonicalizing([['command' => 'start'], ['command' => 'unknown']]);
+
+    foreach ([(string) UpdateFactory::FIRST_USER_ID, 'somebody_handle', 'synthetic', 'insta', 'abc123def4', '100001', ltrim(UpdateFactory::PHONE, '+')] as $personal) {
+        expect($stored)->not->toContain($personal);
+    }
+
+    $events = array_filter(config('analytics.events'), fn (string $name): bool => str_starts_with($name, 'bot_'), ARRAY_FILTER_USE_KEY);
+    expect($events)->not->toBe([]);
+
+    foreach ($events as $name => $properties) {
+        foreach ($properties as $property => $rule) {
+            expect($rule['type'])->toBe('enum', "{$name}.{$property}");
+        }
+    }
+});
 
 it('row 3: keeps three profile flags of Telegram for weighing votes, never the name or the photo', function (): void {
     expect(Schema::hasColumns('users', ['is_premium', 'has_username', 'has_photo']))->toBeTrue()
@@ -207,11 +242,50 @@ it('row 6: names the EU only for an EU PostHog host, no region for another host,
 
 it('row 6: the configured PostHog hosts are the EU ones the text names')->todo('the production track sets POSTHOG_HOST and POSTHOG_API_HOST (blank in .env.example) to the EU hosts, WP-70');
 
-it('row 7: names the support contact instead of a support bot, whose messages the bot does not process', function (): void {
+it('row 7: names the support contact as an ordinary conversation while no support bot is configured', function (): void {
     foreach (['ru', 'uz', 'en'] as $locale) {
-        expect(app(PrivacyText::class)->full($locale))->toContain('@homi_support_test')->not->toContain('90 дней), чтобы ответ')->not->toContain('бот поддержки');
+        expect(app(PrivacyText::class)->full($locale))->toContain('@homi_support_test')
+            ->toContain(BotText::get('privacy.support', [], $locale))
+            ->not->toContain(BotText::get('privacy.support_bot', [], $locale))
+            ->not->toContain('бот поддержки');
     }
 });
+
+it('row 7: names Telegram, the operators\' own accounts and the periods of a thread once the support bot is configured', function (): void {
+    SupportFlow::configure();
+
+    foreach (['ru' => 'операторам в их собственные аккаунты Telegram', 'uz' => 'operatorlarning oʻz Telegram akkauntlariga', 'en' => 'the operators’ own Telegram accounts'] as $locale => $operators) {
+        $paragraph = BotText::get('privacy.support_bot', [], $locale);
+
+        expect(app(PrivacyText::class)->full($locale))->toContain($paragraph)->not->toContain(BotText::get('privacy.support', [], $locale))
+            ->and($paragraph)->toContain('@homi_support_test', $operators, '30', '12', (string) promiseRetention('support_threads')['rule']['days'], (string) promiseRetention('support_relays')['rule']['days']);
+    }
+});
+
+it('row 7: promises an answer within 10 days, takes a disagreement with a decision on a listing, and tells of the 12 months of a blocked thread only with the support bot', function (string $locale, string $days, string $review, string $months): void {
+    $privacy = app(PrivacyText::class);
+
+    expect($privacy->supportParagraph($locale)->toHtml())->toContain('@homi_support_test', $days, $review)
+        ->and($privacy->full($locale))->not->toContain($months);
+
+    SupportFlow::configure();
+
+    expect($privacy->supportParagraph($locale)->toHtml())->toContain('@homi_support_test', $days, $review)
+        ->and($privacy->full($locale))->toContain($months);
+})->with([
+    'ru' => ['ru', 'в течение 10 дней', 'держат на проверке', '12 месяцев'],
+    'uz' => ['uz', '10 kun ichida', 'tekshiruvda turgani', '12 oy'],
+    'en' => ['en', 'within 10 days', 'held for review', '12 months'],
+]);
+
+it('row 7: keeps the ordinary account in the text while the support bot is configured in part', function (string $missing): void {
+    SupportFlow::configure();
+    config([$missing => null]);
+
+    foreach (['ru', 'uz', 'en'] as $locale) {
+        expect(app(PrivacyText::class)->supportParagraph($locale)->toHtml())->toBe(BotText::get('privacy.support', [], $locale));
+    }
+})->with(['telegram.support.token', 'telegram.support.webhook_url', 'telegram.support.webhook_secret']);
 
 it('row 8: edits the sent cards when the listing source withdraws the listing', function (): void {
     $api = FakeBotApi::install();
@@ -236,7 +310,7 @@ it('row 9: erases the number, texts and photos of an owner listing 90 days after
 
     expect($rule['days'])->toBe(90)
         ->and($rule['column'])->toBe('left_feed_at')
-        ->and($rule['columns'])->toContain('phone', 'description', 'photo_set')
+        ->and($rule['columns'])->toContain('phone', 'location', 'shown_location', 'description', 'photo_set')
         ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('у себя не хранит');
 });
 
@@ -251,7 +325,20 @@ it('row 10: deletes at once on «Удалить мои данные»', function
     expect(User::query()->whereKey($user->id)->exists())->toBeFalse();
 });
 
-it('row 10: the backups keep erased data about three weeks')->todo('WP-70 and the production track confirm the backup retention');
+it('row 10: the backups keep erased data about three weeks: the 14 and 7 days of the documented bucket rules', function (): void {
+    $document = (string) file_get_contents(base_path('../docs/infrastructure/backup-recovery.md'));
+
+    expect(preg_match('/current objects expire after \*\*(\d+) days\*\*, noncurrent versions \*\*(\d+) days\*\* after that/', $document, $periods))->toBe(1);
+
+    $days = (int) $periods[1] + (int) $periods[2];
+    expect($days)->toBe(21);
+
+    foreach (['ru' => 'около трёх недель', 'uz' => 'taxminan uch hafta', 'en' => 'about three weeks'] as $locale => $words) {
+        expect(BotText::get('privacy.text', ['llm_text' => '', 'analytics_text' => '', 'contact_text' => '', 'privacy_url' => ''], $locale))->toContain($words)
+            ->and(BotText::get('privacy.delete_confirm', [], $locale))->toContain($words)
+            ->and(BotText::get('privacy.ads', [], $locale))->toContain((string) $days);
+    }
+});
 
 it('row 11: keeps a message whose processing failed encrypted for about two weeks (14 days)', function (): void {
     $rule = promiseRetention('telegram_updates')['rule'];
@@ -268,8 +355,29 @@ it('row 12: logs a language-model call about half a year (180 days) with its dat
     expect($rule['days'])->toBe(180)
         ->and(Schema::getColumnListing('llm_calls'))->toContain('model', 'input_tokens', 'cost_micro_usd', 'created_at', 'masked_input_sha256')
         ->and(array_intersect(Schema::getColumnListing('llm_calls'), ['input', 'text', 'prompt', 'output', 'user_id']))->toBe([])
-        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('храним около полугода — дату, модель, объём и стоимость, без самого текста');
+        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('храним около полугода — дату, модель, объём, стоимость и отпечаток запроса с секретным ключом, без самого текста');
 });
+
+it('says how long the web servers keep addresses and that a copy of the data is made by hand', function (string $locale, string $logs, string $copy): void {
+    expect(app(PrivacyText::class)->full($locale))->toMatch($logs)->toMatch($copy);
+})->with([
+    'ru' => ['ru', '/веб-серверов[^.]* с IP-адресами храним 14 дней/u', '/копия ваших данных[^.]*@homi_support_test[^.]*вручную/u'],
+    'uz' => ['uz', '/veb-serverlarining IP-manzillar[^.]* 14 kun saqlaymiz/u', '/Maʼlumotlaringiz nusxasi[^.]*@homi_support_test[^.]*qoʻlda/u'],
+    'en' => ['en', '/web server logs[^.]* with IP addresses, are kept for 14 days/u', '/copy of your data[^.]*@homi_support_test[^.]*by hand/u'],
+]);
+
+it('says nothing of a session recording while it is off, nor of passing a request to another service', function (string $locale, string $recording, string $relay): void {
+    config(['analytics.posthog.host' => 'https://eu.i.posthog.com']);
+    $privacy = app(PrivacyText::class);
+
+    expect(config('analytics.client.replay'))->toBeFalse()
+        ->and($privacy->analyticsSentence($locale)->toHtml())->not->toMatch($recording)
+        ->and($privacy->full($locale))->not->toMatch($relay);
+})->with([
+    'ru' => ['ru', '/запис|листаете/iu', '/оператор/iu'],
+    'uz' => ['uz', '/yozuv|varaqla/iu', '/operator/iu'],
+    'en' => ['en', '/record|scroll/iu', '/\boperator/iu'],
+]);
 
 it('row 13: keeps after an erasure only the keyed fingerprint of the Telegram id with the block marks — no name, no actions (S3)', function (): void {
     Queue::fake();
@@ -298,3 +406,15 @@ it('row 13: keeps after an erasure only the keyed fingerprint of the Telegram id
         expect(BotText::get('privacy.text', ['llm_text' => '', 'analytics_text' => '', 'privacy_url' => ''], $locale))->toContain($words);
     }
 });
+
+it('row 13: names the 30 days of an owner\'s block and the end of the day of the request count, as a fingerprint and not as encryption', function (string $locale, string $limits, string $encrypted): void {
+    preg_match($limits, app(PrivacyText::class)->full($locale), $sentence);
+
+    expect($sentence)->not->toBe([])
+        ->and($sentence[0])->toContain((string) config('erasure.seeker_block_days', 30))
+        ->and($sentence[0])->not->toMatch($encrypted);
+})->with([
+    'ru' => ['ru', '/Под таким же отпечатком[^.]*заблокировали, — \d+ дней[^.]*до конца этого дня\./u', '/шифр/iu'],
+    'uz' => ['uz', '/shunday iz ostida[^.]*bloklaganini \d+ kun[^.]*oʻsha kun oxirigacha[^.]*\./u', '/shifr/iu'],
+    'en' => ['en', '/same kind of fingerprint[^.]*blocked you, for \d+ days[^.]*until the end of that day\./u', '/encrypt/iu'],
+]);

@@ -74,6 +74,7 @@ make ci-backend | ci-frontend       # the CI gates locally (ci-frontend includes
 make e2e                            # Playwright suite (`pnpm test:e2e`)
 make test-pgsql                     # backend tests/Pgsql on a PostgreSQL database ending in _test (default homi_test)
 make registry | registry-check      # Composer registry after any composer.lock change
+make git-hooks                      # pre-push refuses main, pre-commit runs Pint on staged PHP (once per clone)
 ```
 
 Local URLs: `https://homi.loc`, `https://app.homi.loc`, `https://arm.homi.loc`, `https://api.homi.loc`, `https://cdn.homi.loc` (static `backend/storage/app/public`), `https://hook.homi.loc`. Details: `docs/infrastructure/local-development.md`. Never use `php artisan serve` (ports 8000/8001 are taken on the developer machines).
