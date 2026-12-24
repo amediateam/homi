@@ -143,3 +143,65 @@ it('strips every value and placeholder from a free text', function (): void {
 it('is never serialised', function (): void {
     serialize(piiMask('+998 00 765 43 21'));
 })->throws(LogicException::class);
+
+/*
+ * `forReader()`: a seeker's request as the owner reads it (DEC-52). No number, link, e-mail or handle gets through in any
+ * spelling, an ordinary sentence stays letter for letter, and a masked text masks to itself.
+ */
+
+/** @return array<string, array{0: string, 1: string}> the text of a request and what the owner reads */
+function readerHiddenTexts(): array
+{
+    return [
+        'plain digits' => ['Мой номер 90 123 45 67, жду', 'Мой номер +998 ** *** ** 67, жду'],
+        'bold digits' => ['Мой номер 𝟵𝟬 𝟭𝟮𝟯 𝟰𝟱 𝟲𝟳, жду', 'Мой номер +998 ** *** ** 67, жду'],
+        'Arabic-Indic digits' => ['Мой номер ٩٠ ١٢٣ ٤٥ ٦٧, жду', 'Мой номер +998 ** *** ** 67, жду'],
+        'a Latin O for a zero' => ['Мой номер 9O 123 45 67, жду', 'Мой номер +998 ** *** ** 67, жду'],
+        'an underscore before a domain' => ['пишите _instagram.com/x', 'пишите _***'],
+        'a hyphen before a domain' => ['пишите -instagram.com/x', 'пишите -***'],
+        'an at sign before a domain' => ['пишите @instagram.com/x', 'пишите @***'],
+        'an underscore before www' => ['пишите _www.site.xyz/x', 'пишите _***'],
+        'a name before the domain, with a path' => ['пишите a@instagram.com/x', 'пишите ***'],
+        'a handle' => ['мой @homi_test_user', 'мой ***'],
+        'a handle set apart' => ['мой @ homi_test_user', 'мой ***'],
+        'a doubled at sign' => ['мой @@homi_test_user', 'мой ***'],
+        'a fullwidth at sign' => ['мой ＠homi_test_user', 'мой ***'],
+        'a Telegram link' => ['мой t.me/homi_test_user', 'мой ***'],
+        'a link with a scheme' => ['мой https://example.test/x', 'мой ***'],
+        'a bare domain' => ['сайт homi-test.uz', 'сайт ***'],
+        'an e-mail' => ['почта homi.test@example.test', 'почта ***'],
+    ];
+}
+
+/** @return array<string, array{0: string}> what seekers write about a flat, with every kind of number in it */
+function readerOrdinaryTexts(): array
+{
+    return [
+        'ru: a price in dollars' => ['Готовы платить $650-700 или 600$/мес.'],
+        'ru: a price in sums' => ['Бюджет 3 500 000 сум, предоплата 1 200 000 сум'],
+        'ru: an area and a floor' => ['Нужна квартира 54.5 м², этаж 3/9'],
+        'ru: a date and a time' => ['Заедем 01.12.2026 или 15 января, после 18:30'],
+        'ru: a house number' => ['Мы сейчас на Чиланзаре, д. 45/2, кв. 17.'],
+        'ru: two sentences' => ['Нас двое. Без животных, оба работаем.'],
+        'uz: a price' => ["Oyiga 3 500 000 so'm to'laymiz, 2 oy oldindan"],
+        'uz: an area and a floor' => ['54.5 m² kvartira, 3/9 qavat kerak. Uz tilida gaplashamiz'],
+        'uz: a date and a house number' => ["15 yanvardan ko'chamiz, hozir 12-uy, 45-xonadonda turamiz"],
+        'en: a price and an area' => ['We can pay $650 a month for 54.5 m², floor 3/9'],
+        'en: a date and a house number' => ['We move in on 01.12.2026, now at 45/2 Bunyodkor street, flat 17.'],
+        'en: people' => ['A family of 4, no pets. Can we visit on Monday?'],
+    ];
+}
+
+it('hides every number, link, e-mail and handle from the reader of a request', function (string $text, string $shown): void {
+    expect(PiiMasker::forReader($text))->toBe($shown);
+})->with(readerHiddenTexts());
+
+it('leaves an ordinary request letter for letter', function (string $text): void {
+    expect(PiiMasker::forReader($text))->toBe($text);
+})->with(readerOrdinaryTexts());
+
+it('masks a masked request to itself', function (string $text): void {
+    $shown = PiiMasker::forReader($text);
+
+    expect(PiiMasker::forReader($shown))->toBe($shown);
+})->with(array_map(fn (array $case): array => [$case[0]], [...readerHiddenTexts(), ...readerOrdinaryTexts()]));

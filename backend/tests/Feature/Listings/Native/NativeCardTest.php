@@ -6,6 +6,7 @@ use App\Models\HarvestedMedian;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\User;
+use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Owner\PublicPhotoWriter;
 use App\Services\Sources\Data\ListingDetails;
 use Carbon\CarbonImmutable;
@@ -197,6 +198,21 @@ it('compares with the district median, else the city median, else not at all', f
     'the city' => ['', 'city', null],
     'none' => [null, null, null],
 ]);
+
+it('compares a room with no median: not on the card, the preview or the map point', function (): void {
+    HarvestedMedian::factory()->create(['rooms' => 1, 'value_usd' => 500]);
+    NativeListings::publish(['number' => 10000301, 'room' => true, 'rooms' => null, 'price' => 200, 'price_usd' => 200]);
+    $context = NativeListings::context();
+
+    $card = nativeCard(10000301);
+    $points = app(NativeListingSource::class)->points(NativeListings::filters(['types' => ['room']]), $context);
+
+    expect($card->comparison)->toBeNull()
+        ->and($card->preview->medianDelta)->toBeNull()
+        ->and($card->preview->marketTone)->toBeNull()
+        ->and($points)->toHaveCount(1)
+        ->and($points[0]->tone)->toBeNull();
+});
 
 it('answers the unlisted card of a listing out of the feed', function (array $columns): void {
     $listing = nativeWithPhotos(OwnerListing::factory()->active()->withPhone()->create(['number' => 10000301, 'contact_mode' => ContactMode::Phone, 'pets' => true, ...$columns]));

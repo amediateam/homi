@@ -76,6 +76,28 @@ it('holds the public listings of a blocked user and closes his phone windows, na
     Event::assertNotDispatched(OwnerListingPublished::class);
 });
 
+it('holds on a second run what a blocked user still has public, a paused listing too, and then finds nothing more', function (): void {
+    Queue::fake([WritePublicPhotos::class]);
+    Event::fake([OwnerListingWithdrawn::class, OwnerListingPublished::class]);
+    $user = User::factory()->telegram()->create();
+    AccessGrant::factory()->for($user)->blocked()->create();
+    $active = OwnerListing::factory()->for($user)->active()->create(['number' => 10000301]);
+    $paused = OwnerListing::factory()->for($user)->paused()->create(['number' => 10000302]);
+    $rented = OwnerListing::factory()->for($user)->active()->create(['number' => 10000303, 'status' => 'rented']);
+    $again = fn () => $this->artisan('access:block', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'fraud']);
+
+    $again()->expectsOutputToContain("User {$user->id} is blocked already.")->expectsOutputToContain('His listings are on hold now:')->assertSuccessful();
+    $again()->doesntExpectOutputToContain('His listings are on hold now:')->assertSuccessful();
+
+    expect($active->refresh()->held_at)->not->toBeNull()
+        ->and($paused->refresh()->held_at)->not->toBeNull()
+        ->and($paused->status->value)->toBe('paused')
+        ->and($rented->refresh()->held_at)->toBeNull()
+        ->and(OwnerModerationAction::query()->where('action', 'hold')->pluck('owner_listing_id')->sort()->values()->all())
+        ->toBe(collect([$active->id, $paused->id])->sort()->values()->all());
+    Event::assertDispatchedTimes(OwnerListingWithdrawn::class, 2);
+});
+
 it('keeps how a blocked user had been admitted, and gives the admission back on unblock', function (): void {
     $grant = AccessGrant::factory()->create(['admitted_via' => AdmittedVia::Invite]);
     config(['access.mode' => 'invite']);

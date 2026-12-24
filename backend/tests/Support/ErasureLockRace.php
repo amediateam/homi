@@ -85,6 +85,43 @@ final class ErasureLockRace
         return [$result, $attempts, app(BotMetrics::class)->read('erasure_transaction_retries_total')];
     }
 
+    /**
+     * An erasure in a set order (`ErasedLimitRaceTest`): with `$after` it starts once that flag is up; with `$holding`
+     * it raises the flag when the statement that contains `$at` has run, and holds its transaction open for a moment.
+     *
+     * @return array{string, int} `erased` or the failure, and the transaction's attempts
+     */
+    public static function inOrder(int $userId, ?string $after = null, ?string $holding = null, string $at = ''): array
+    {
+        self::prepare();
+        $attempts = 0;
+        $held = false;
+
+        DB::listen(static function (QueryExecuted $query) use ($holding, $at, &$attempts, &$held): void {
+            if (self::locks($query->sql, 'radar_outbox')) {
+                $attempts++;
+            }
+
+            if ($holding !== null && ! $held && str_contains($query->sql, $at)) {
+                $held = true;
+                touch($holding);
+                usleep(700_000);
+            }
+        });
+
+        try {
+            if ($after !== null) {
+                self::await($after);
+            }
+
+            app(ErasureService::class)->erase(User::query()->findOrFail($userId), 'bot');
+
+            return ['erased', $attempts];
+        } catch (Throwable $failure) {
+            return [$failure::class.': '.$failure->getCode(), $attempts];
+        }
+    }
+
     /** @return array{int|string, int} */
     public static function purge(string $ready, string $other, bool $voted = false): array
     {
