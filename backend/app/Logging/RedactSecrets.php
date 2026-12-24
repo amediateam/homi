@@ -148,6 +148,8 @@ final class RedactSecrets implements ProcessorInterface
     {
         $values = array_map(static fn (string $setting): mixed => Config::get($setting), self::SECRET_SETTINGS);
 
+        array_push($values, ...array_values(Config::array('app.previous_keys', [])));
+
         foreach (Config::array('ai.providers', []) as $provider) {
             $values[] = is_array($provider) ? ($provider['key'] ?? null) : null;
         }
