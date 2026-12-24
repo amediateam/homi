@@ -287,7 +287,11 @@ button {
   font-size: inherit;
 }
 
-.landing-footer-languages button[aria-pressed="true"] {
+.landing-footer-languages a:not(:hover) {
+  text-decoration-line: none;
+}
+
+.landing-footer-languages a[aria-current="true"] {
   color: var(--landing-text);
   font-weight: 700;
 }

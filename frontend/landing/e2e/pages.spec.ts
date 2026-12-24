@@ -5,6 +5,7 @@ import { expect, test } from "@homi/testing/playwright";
 import type { Page } from "@playwright/test";
 
 import { homes, pages } from "./addresses";
+import { hydrated } from "./hydration";
 
 async function expectOwnerLinks(page: Page, locale: Locale, current: "home" | "owners" | "privacy") {
   const { top, foot } = getLandingMessages(locale);
@@ -71,10 +72,14 @@ for (const [home, locale] of homes) {
       const next = locales[(locales.indexOf(locale) + 1) % locales.length];
       const suffix = kind === "privacy" ? "?s=tenant&key=1#main" : "?key=1#main";
       await page.goto(`${path}?s=tenant&key=1#main`);
-      await page.getByRole("banner").getByRole("button", { name: new RegExp(`^${locale.toUpperCase()} —`) }).click();
+      const menu = page.getByRole("banner").getByRole("button", { name: new RegExp(`^${locale.toUpperCase()} —`) });
+      await hydrated(menu);
+      await menu.click();
       await page.getByRole("menuitemradio", { name: getLandingMessages(next).lang.name }).click();
       await expect(page).toHaveURL(new URL(paths[next] + suffix, baseURL).href);
-      await page.getByRole("contentinfo").getByRole("button", { name: messages.lang.name }).click();
+      const back = page.getByRole("contentinfo").getByRole("link", { name: messages.lang.name });
+      await hydrated(back);
+      await back.click();
       await expect(page).toHaveURL(new URL(path + suffix, baseURL).href);
       expect(await page.context().cookies()).toEqual([]);
     });

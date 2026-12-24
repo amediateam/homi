@@ -158,7 +158,7 @@ test("vit-sheet-phone closes on Back, Escape, backdrop, cross and resize without
     await expect(page.locator("html")).not.toHaveCSS("overflow-y", "hidden");
     await expect(method === "resize" ? block.getByRole("search") : pill).toBeFocused();
   }
-  await page.getByRole("contentinfo").getByRole("button", { name: "English" }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/\/en\/\?v=1&s=campaign#vit$/);
 });
 

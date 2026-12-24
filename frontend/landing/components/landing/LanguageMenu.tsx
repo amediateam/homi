@@ -1,7 +1,7 @@
 "use client";
 
 import { locales as allLocales, type Locale } from "@homi/config";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { LANDING_LANGUAGE_KEY, languageHref } from "../../lib/landing/langHint";
 import { sitePaths, type SitePage } from "../../lib/links/site";
@@ -130,20 +130,32 @@ export function LanguageMenu({ page, locale, names, label, availableLocales: loc
   );
 }
 
+/** `?lang=ru` keeps the Russian page open for a visitor whose stored language is another one (`languageBootScript`). */
+function plainHref(page: SitePage, locale: Locale) {
+  const path = sitePaths[page][locale];
+  return locale === "ru" && page !== "owners" ? `${path}?lang=ru` : path;
+}
+
+/** Links, so that a tap before the scripts have loaded is not lost; the handler adds the visitor's query and hash. */
 export function FooterLanguages({ page, locale, names, label, availableLocales: locales = allLocales }: LanguageProps) {
   return (
     <div className="landing-footer-languages" role="group" aria-label={label}>
       <Globe />
       {locales.map((choice) => (
-        <button
+        <a
           key={choice}
-          type="button"
+          href={plainHref(page, choice)}
           lang={choice}
-          aria-pressed={choice === locale}
-          onClick={() => chooseLanguage(page, choice)}
+          hrefLang={choice}
+          aria-current={choice === locale ? "true" : undefined}
+          onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            chooseLanguage(page, choice);
+          }}
         >
           {names[choice]}
-        </button>
+        </a>
       ))}
     </div>
   );
