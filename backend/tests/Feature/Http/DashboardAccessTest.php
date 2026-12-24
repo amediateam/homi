@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\DashboardAccess;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Telescope\EntryType;
@@ -65,4 +66,25 @@ it('lets the API docs gate follow nginx basic auth', function (array $server, bo
     'no nginx user' => [[], false],
     'empty nginx user' => [[DashboardAccess::SERVER_VARIABLE => ''], false],
     'nginx user' => [[DashboardAccess::SERVER_VARIABLE => 'homi'], true],
+]);
+
+it('refuses the Pulse dashboard outside local, with and without the nginx user', function (array $server) {
+    expect(app()->environment())->toBe('testing');
+
+    $this->withServerVariables($server)->get('/pulse')->assertForbidden();
+})->with([
+    'no nginx user' => [[]],
+    'nginx user' => [[DashboardAccess::SERVER_VARIABLE => 'homi']],
+]);
+
+it('refuses the Pulse gate to a signed-in user on every server environment and allows it in local only', function (string $environment, bool $allowed) {
+    $this->app->instance('env', $environment);
+    $this->app->instance('request', Request::create('/pulse', 'GET', server: [DashboardAccess::SERVER_VARIABLE => 'homi']));
+
+    expect(Gate::forUser(User::factory()->create())->allows('viewPulse'))->toBe($allowed)
+        ->and(Gate::allows('viewPulse'))->toBe($allowed);
+})->with([
+    'production' => ['production', false],
+    'staging' => ['staging', false],
+    'local' => ['local', true],
 ]);
