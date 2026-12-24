@@ -219,4 +219,14 @@ On 2026-12-24, in a second session (developer: «давай ускоримся, 
   milliseconds, the retry kept because Meta drops a repeated `event_id`).
 - Not applied: the tests 1 – 8 of WP-63 and its security review; WP-70 owes them before the switch is on.
 - Stopped by the developer («на сегодня все! … новые задачи не делай»): WP-70 was scoped into four parts and not
-  started; no branch of it exists.
+  started; no branch of it existed.
+
+Later on 2026-12-24 (developer: «1-2 добей сегодня», that is: merge #276 and build WP-70):
+- #276 was merged as `bbc48e83` after green `ci` and `e2e`.
+- WP-70 was built under the same word of that day, without new tests, local suites or review rounds: the redaction of
+  the logs with its configuration by the lead (#277, shared files), the commands with the metrics endpoint, the scripts
+  with the CI steps, and the documents by three `executor` agents on disjoint files. The lead read the diffs.
+- Not applied: the tests of WP-70 and WP-63, both security reviews, every measurement and every check on a server.
+- Choices of the lead: the redaction also wraps the formatters, because a processor cannot change the text of an
+  exception; the full `pnpm audit` and the bundle size only report until the lock file and a baseline are updated.
+- Found and not fixed: the list "Findings" in the handoff of the specification, and KI-83.

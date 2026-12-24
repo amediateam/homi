@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24, second session (WP-63 Meta ads built without tests and gates: #275 env keys and #274 merged, #276 code; WP-70 scoped, not started)
+updated: 2026-12-24, third session (WP-63 merged as #276; WP-70's code, CI steps and documents built without tests: #277 shared files, then the PR of `feat/wp-70-hardening`)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -10,41 +10,39 @@ Written for whoever continues the **development track**. The production track's 
 - In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md`; questions «по одному и с вариантами ответа».
 - 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать». Ask only for sudo, staging/production, destructive or paid actions, dependency changes.
 - 2026-12-12: ADR-0022: HOMI's own local `.env*` are readable, an edit asks first. Values never go into a commit, doc, PR or external brief.
-- 2026-12-24, this session: «давай ускоримся, никаких тестов, никаких гейтов, только разработка по плану». Read as: no new test files, no local suites, PHPStan, lint or e2e, no review rounds. It was said for this session; ask before applying it to the next one.
-- 2026-12-24, end: «на сегодня все! завтра продолжим новые задачи не делай запомни где остоновились и сохрани сессию».
-- Merge permission is given per PR. 2026-12-24: «сливай #275 и #276 после зелёного CI», then «сливай #274 тоже после зелёного CI».
+- 2026-12-24: «давай ускоримся, никаких тестов, никаких гейтов, только разработка по плану». Read as: no new test files, no local suites, PHPStan, lint or e2e, no review rounds. Applied to WP-63 and, the same day, to WP-70 («1-2 добей сегодня»). Ask before applying it to the next package.
+- Merge permission is given per PR. 2026-12-24: «сливай #277 и PR WP-70 после зелёного CI».
 
 ## State at handoff
-- Merged on 2026-12-24 after green `ci` and `e2e`: **#275** `16e4af43` (the six blank `META_*` keys) and the colleague's **#274** `c01e5816` (KI-77). Both branches are deleted.
-- **#276** `feat/wp-63-meta-ads` (WP-63, base `main` since #275 merged; this memory rides in it): its first CI run — the first run of anything in it — had both `ci` jobs green; `main` with #274 was then merged into the branch (this file conflicted, the branch's version was kept), which started the checks again. The developer's word covers it: merge once `ci` and `e2e` are green, delete the branch, then look at the runs on `main`. If this file is read on `main`, that has happened.
-- No other worktree; nothing of this session is left unpushed.
-- Dependabot #5 stays open. `main` is not deployable until the hosts run PHP 8.6 (unchanged).
-- **Next: WP-70** (hardening), not started, no branch. Without tests its code part is: (A) `App\Logging\{RedactSecrets,AddRedaction}` and `config/logging.php`; (B) `security:check`, `perf:burst`, `GET /api/internal/metrics` with a new `config/metrics.php` (`token`, `allowed_ips`) and the scheduler heartbeat; (C) `scripts/security/*.sh`, `scripts/perf/bundle-size.mjs`, the audit and scan steps of CI, the ESLint rule for `dangerouslySetInnerHTML`, `audit-exceptions.md`, `licences.md`; (D) `docs/security/{checklist,rate-limits,secrets,public-env,incident}.md`, `docs/testing/performance.md`, `docs/legal/privacy-facts.md`. Planned: four `executor` agents on disjoint files, at most three at once; the branch from #276's; `config/logging.php` and the keys `METRICS_TOKEN`, `METRICS_ALLOWED_IPS` in one small shared-files PR. Its nine test files, the matrices and the legal texts stay owed.
-- WP-66 waits for Q-BOT-046; WP-71 is the launch. Next numbers: DEC-135, AM-139, KI-83, ADR-0024, WP-95.
-- Verify: `gh pr checks 276`; `git log --oneline main..feat/wp-63-meta-ads`; in `backend`, `php artisan route:list --path=go`.
+- Merged on 2026-12-24 after green `ci` and `e2e`: #275 `16e4af43`, #274 `c01e5816`, **#276** `bbc48e83` (WP-63). Their branches are deleted.
+- **#277** `chore/wp-70-shared` (log redaction, `config/logging.php`, the keys `METRICS_*`): `ci` green, `e2e` running when this was written.
+- **The PR of `feat/wp-70-hardening`** (this memory rides in it) contains #277 and is merged after it. The developer's word covers both: merge on green `ci` and `e2e`, delete the branch, look at the runs on `main`. If this file is read on `main`, that has happened.
+- No other worktree. Dependabot #5 stays open. `main` is not deployable until the hosts run PHP 8.6 (unchanged).
+- **WP-70 is not finished** (`IN_PROGRESS` in the queue): its tests, those of WP-63 and both security reviews are owed. The list is in `docs/security/checklist.md` ("Owed tests"). WP-71 (launch) waits for it; WP-66 waits for Q-BOT-046.
+- Next numbers: DEC-135, AM-139, KI-84, ADR-0024, WP-95.
+- Verify: `gh pr list`; `cd backend && php artisan security:check`; `scripts/security/scan-secrets.sh tree`.
 
 ## Done this session
-- `git pull --ff-only`: 88 commits, `main` at `f609c97d`; `composer install`, `pnpm install --frozen-lockfile` (exit 0). The stale worktree `.worktrees/wp61b` and three merged local branches removed (`git merge-base --is-ancestor` first).
-- WP-63 built by a workflow: one agent read Meta's Conversions API documentation, three `executor` agents wrote disjoint parts over one PHP contract (`MetaAds`, `MetaEvent`, `MetaConversions`, `AdAttribution`). Details, corrections and five open points are in the specification's "Open points" and "Handoff".
-- Run by the lead through the HTTP kernel in `tinker`: every row of the case table of `/go` → `302`, `no-store`, no cookie, a row only for a valid click with the switch on; the parser → kind `ad`, `raw` without the click part; `botStarted()` linked the row and queued one job, a second call none; `GET /reference` has `meta_ads`. `composer openapi:export` and `pnpm types:generate` ran (`openapi.json` +4 lines).
-- **Not run:** the tests 1 – 8 of WP-63 (not written), the `security-reviewer` pass, Pest, PHPStan, Vitest, lint, typecheck, e2e, the job itself, the first-radar listener, the landing page with the section. Agents report `php -l` and `pint --test` clean (reported, not re-run).
-- Local `homi_db`: `create_ad_clicks_table` applied after a dump (`~/Documents/homi-db-backups/homi_db-20261224-035839.dump`, exit 0, 39 MB; a restore was not tried).
+- #276 merged. WP-70 built: the lead wrote the log redaction; three `executor` agents wrote the commands and the metrics endpoint, the scripts and the CI steps, and the documents. The lead read the diffs.
+- Run by the lead: the redaction through the `stack` channel with 12 synthetic values, none left in the line; the previous application key in `tinker` → `[redacted]`; Pint on the changed PHP files.
+- Reported by the agents, not re-run: `security:check` locally exit 0, with missing settings on `staging` / `production` exit 1; the endpoint 200 / 404 / 503; `perf:burst` over 18 methods; the scanners on planted fakes; `composer audit` and `pnpm audit --prod` clean.
+- **Not run:** Pest, PHPStan, Vitest, lint, typecheck and e2e locally (CI only); any script against staging or production; any measurement.
 
 ## Waiting for the developer (do NOT start on your own)
-1. Nothing about #274 – #276: the word was given. A red run of #276 is fixed before its merge.
-2. Whether «никаких тестов, никаких гейтов» holds for WP-70, most of which is tests and checks.
-3. Product owner: Meta describes `Subscribe` as a paid subscription — confirm it for a free radar, or name another event.
-4. The six `META_*` keys are not in the local `backend/.env` (an edit asks first); `make dev-check` may name them once #275 is in.
-5. Production track, for WP-63: the migration `ad_clicks` before or with the deploy, nginx `/go/` on the landing's hosts without the query string in logs, the keys left blank.
-6. Unchanged: the six points of the previous handoff (PHP 8.6 on the hosts, the owner-label words, `ListingCardKeyboard::agentShown`, the privacy page's verified-owner wording, the radar link from Telegram, the landing's hosts and Lighthouse).
+1. Whether the owed tests and the security reviews of WP-63 and WP-70 are written next. Without them WP-71 stays blocked.
+2. `cross-spawn` 7.1.1 in `frontend/pnpm-lock.yaml` (a dependency change): it clears one critical and two high advisories of the development tools.
+3. KI-83, a one-line fix of the contact quota with its test, in its own PR.
+4. Product owner: the event name `Subscribe` for a free radar; the open questions of `docs/legal/privacy-facts.md`; the contacts in `docs/security/incident.md`. The lawyer: the questions in the same file.
+5. Production track, for WP-70: a Laravel scheduler on the servers (no retention rule runs without it, the 7 days of the ad clicks included), the access logs of `/call/` and `/go/`, `X-Frame-Options` of the Mini App, the scrape with `METRICS_*`, `security:check` on both servers. For WP-63: the migration `ad_clicks`, nginx `/go/`, the keys left blank.
+6. The keys `META_*` and `METRICS_*` are not in the local `backend/.env` (an edit asks first).
+7. Unchanged: PHP 8.6 on the hosts, the owner-label words, `ListingCardKeyboard::agentShown`, the privacy page's verified-owner wording, the radar link from Telegram, the landing's hosts and Lighthouse.
 
 ## Gotchas learned this session
-- The database server runs PostgreSQL 19.0: dump with `/opt/homebrew/opt/postgresql@19/bin/pg_dump`; the default `pg_dump` is 18.7 and refuses.
-- `composer install` rewrote `backend/composer.lock` (`league/commonmark` 2.11.1 → 2.11.2); the lock was restored with `git checkout`, the vendor folder holds 2.11.2. The cause is unverified.
-- With no bot name in the local config `/go` answers `503`: set `brand.bot_username` in the process to try it.
-- `ErasureFixtures::fullUser()` now creates an ad click, so `MetaAds::disclosed()` is true in every test that uses it.
-- Legacy's privacy page links only Meta's privacy policy; the ad settings have no link there. Read it with `svn cat -r 46`.
-- A workflow's result file is not plain JSON: read the agents' reports from its `journal.jsonl`.
+- A new synthetic secret in a test fails the secret scan of the pull request: add a reviewed row to `scripts/security/secret-allowlist.txt`. A new `NEXT_PUBLIC_` name needs a row in `docs/security/public-env.md`.
+- The scan reads every commit of the pull request: a secret removed by a later commit is still found and has to be rotated.
+- `perf:burst` with its default of 200 requests exceeds the API's own limits and shows `429`: use fewer `--requests`.
+- The database server runs PostgreSQL 19.0: dump with `/opt/homebrew/opt/postgresql@19/bin/pg_dump`.
+- `backend/vendor` holds `league/commonmark` 2.11.2 and the lock file 2.11.1; the cause is unverified. Never stage `composer.lock`.
 
 ## Active subagent work at handoff
 - None. No server of this session is left running.

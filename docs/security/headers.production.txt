@@ -1,0 +1,99 @@
+# Expected headers of production, read by scripts/security/check-headers.sh production (the rules are explained there).
+# This is the target state: the table "Headers, CSP, CORS" of docs/migration/wave-1/WP-70-hardening.md with the values
+# of frontend/app/proxy.ts, frontend/landing/lib/security-headers.ts and infra/production/nginx/. It is not a copy of
+# today's answers: a rule that fails is a finding for the nginx files or the environment, not for this file.
+
+# --- Landing: one policy without a nonce (WP-61, ADR-0023). Its own Referrer-Policy is `no-referrer`; nginx must not
+# add a second one with another value.
+GET https://homi.uz/ 200
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+  same Referrer-Policy: no-referrer
+  csp default-src 'self'
+  csp script-src 'self' 'unsafe-inline'
+  nocsp script-src 'unsafe-eval'
+  csp img-src 'self' https://cdn.homi.uz
+  csp object-src 'none'
+  csp base-uri 'none'
+  csp frame-ancestors 'none'
+  none X-Robots-Tag
+
+# --- Mini App: a nonce per request (ADR-0020), framed by Telegram Web and therefore without X-Frame-Options (Q-SEC-012).
+# The media host is NEXT_PUBLIC_CDN_URL. The tile host is the default raster map's; with a hosted map file put its
+# origin (CSP_TILE_HOSTS) here. The PostHog host is the EU cloud's (CSP_ANALYTICS_HOSTS).
+GET https://app.homi.uz/ru 200
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+  same Referrer-Policy: strict-origin-when-cross-origin
+  none X-Frame-Options
+  has Permissions-Policy: camera=()
+  has Cache-Control: no-store
+  csp default-src 'self'
+  csp script-src 'self' 'nonce-* 'strict-dynamic' https://telegram.org
+  nocsp script-src 'unsafe-eval' 'unsafe-inline'
+  csp img-src 'self' https://cdn.homi.uz https://tile.openstreetmap.org
+  csp connect-src 'self' https://tile.openstreetmap.org https://eu.i.posthog.com
+  csp object-src 'none'
+  csp base-uri 'none'
+  csp frame-ancestors https://web.telegram.org
+  fresh Content-Security-Policy
+
+# --- Admin panel: only the headers every host has; nothing of it is built in Wave 1.
+GET https://arm.homi.uz/ 200
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+  same Referrer-Policy: strict-origin-when-cross-origin
+  has X-Robots-Tag: noindex
+
+# --- API: JSON only, and no CORS permission for a foreign origin. With one allowed origin Laravel may name that origin
+# in every answer; a browser of another origin is refused all the same, so only `*` and the foreign origin are errors.
+GET https://api.homi.uz/api/v1/reference 200
+  send Origin: https://foreign.example
+  send Accept-Language: ru
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+  same Referrer-Policy: strict-origin-when-cross-origin
+  has Content-Type: application/json
+  not Access-Control-Allow-Origin: *
+  not Access-Control-Allow-Origin: https://foreign.example
+  none Access-Control-Allow-Credentials
+
+GET https://api.homi.uz/api/v1/no-such-method 404
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+  has Content-Type: application/json
+
+# The dashboards: nginx asks for a password, and Pulse is refused by its own default outside `local`.
+GET https://api.homi.uz/horizon 401
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+
+GET https://api.homi.uz/telescope 401
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+
+GET https://api.homi.uz/pulse 403
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+
+# --- Webhook host: only /telegram/* and /up answer.
+GET https://hook.homi.uz/up 200
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+  same Referrer-Policy: no-referrer
+
+GET https://hook.homi.uz/ 404
+  same Strict-Transport-Security: max-age=31536000; includeSubDomains
+  same X-Content-Type-Options: nosniff
+
+GET https://hook.homi.uz/api/v1/reference 404
+
+GET https://hook.homi.uz/index.php 404
+
+# --- Media host. Its headers come from a snippet of the MinIO host that is not in this repository, so only their
+# presence is checked. `noindex` of the photo proxies /lm/ and /ls/ (WP-42, WP-60) needs a live photo's address, which
+# does not stay: check one by hand with `curl -sI <photo_url of an answer> | grep -i x-robots-tag`.
+GET https://cdn.homi.uz/_probe/ok.txt 200
+  has Strict-Transport-Security: max-age=
+  same X-Content-Type-Options: nosniff
+  has Referrer-Policy

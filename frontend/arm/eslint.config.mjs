@@ -23,6 +23,22 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // No raw HTML in React (WP-70): dangerouslySetInnerHTML turns a string into markup and script. No
+    // file of this app may use it.
+    files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXAttribute[name.name='dangerouslySetInnerHTML'], Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']",
+          message:
+            "No dangerouslySetInnerHTML: render text as text. A constant script needs a reviewed entry in this rule's `ignores` (WP-70).",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

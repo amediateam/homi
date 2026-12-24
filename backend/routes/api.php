@@ -40,12 +40,17 @@ use App\Http\Controllers\Api\V1\Radars\RadarController;
 use App\Http\Controllers\Api\V1\Radars\RadarRelaxController;
 use App\Http\Controllers\Api\V1\ReferenceController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Internal\MetricsController;
 use App\Http\Middleware\AnswerNativeStubs;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
 use App\Http\Middleware\SetRequestLocale;
 use App\Services\Listings\ListingNumber;
 use Illuminate\Support\Facades\Route;
+
+// The monitoring scraper's endpoint (WP-70), no part of v1: its controller checks the token and the address itself. It
+// takes every method and has no limiter, so a refused request gets exactly the 404 of an unknown route.
+Route::any('internal/metrics', MetricsController::class)->name('internal.metrics');
 
 /*
 |--------------------------------------------------------------------------
