@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | TODO |
+| Status | WAITING (merged in #156 and #158 on 2026-12-04; what remains is in the queue) |
 | Depends on | WP-40, WP-42, WP-44, WP-46, WP-47; WP-90 (its exported price table, DEC-119, DEC-120; *added by the intake of `index-BWBs2Kjq.js`*) |
 | Size | about 3 600 changed lines with tests, L — above the guide: two PRs, part A = tables, drafts, form, photos, boundaries and the place lookup, the shown point; part B = the phone window and number, publish and checks, statuses, limits, the operators' commands, the waitlist, the harvester and the demand method, erasure entries, the switch |
 | Behaviour reference | `02` §12a (BR-API-159 … BR-API-178, BR-API-182), LB-API-056; `08` API-037 … API-046, API-050 … API-053; `03` LB-APP-054, LB-APP-061, LB-APP-063; `07` §2.5 (BR-API-057, BR-API-059, BR-API-060); `16` SEC-036, SEC-037, SEC-040, SEC-REQ-051, SEC-REQ-052, SEC-REQ-045 |

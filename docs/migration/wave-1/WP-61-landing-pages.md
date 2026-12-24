@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255 and the PR of part C); production track: the landing at `https://homi.uz` and `https://staging.homi.uz`, its env keys, the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); product owner: the owners' page texts (DEV-070) and `faq.a8`; the privacy texts' legal review (WP-70) |
+| Status | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255 and the PR of part C); production track: the landing at `https://homi.uz` and `https://staging.homi.uz`, its env keys, the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); the logo file and the artwork made from it. The Russian texts, the owners' page and `faq.a8` included, are accepted (DEC-149); the Uzbek ones are read before the launch, the English after it. The privacy texts are approved in Russian by the head of HOMITECH, no lawyer is asked (DEC-141), and their publication is owed (WP-70). The two QR files of the bots are on `feat/wp-61-bot-qr` |
 | Depends on | WP-60, WP-20, WP-62, WP-80 (`owner_enabled` of `GET /reference`) |
 | Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, the owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
 | Behaviour reference | `03b` at legacy landing release `d82e3a08283c` (the landing intake of 2026-12-03; `d9bbbc696337` before it): §1 (LND-001 … LND-039, LND-065 … LND-072), §1.5, §1.6 (the 47 parity scenarios), §3.1 (BR-LND-001 … BR-LND-030), §4.1 (LB-LND-001 … LB-LND-020), §5.1; `04` §6.1 (payloads the bot accepts); `25` §3.6, §3.7, §3.9, §4.4, §7; task files KV-FE-100, KV-FE-102 … KV-FE-113. Not used: KV-FE-101 and KV-FE-114 … KV-FE-129 (SEO, Wave 3) |
@@ -365,13 +365,14 @@ CSP) is D17.
   same check limits the owners' page's language choices and `hreflang` alternates (no `x-default` when the Russian
   read fails), so no language link leads to a 404.
 - **D52. The privacy pages** (`app/[locale]/privacy/page.tsx`, `components/landing/PrivacyPage.tsx`, the `privacy`
-  catalogue layer of `@homi/i18n`) are dated 19 December 2026 and marked as pending legal review (WP-70). They
+  catalogue layer of `@homi/i18n`) are dated 19 December 2026 and marked as pending legal review (WP-70) until the approved text is
+  published (DEC-141; `fix/wp-70-privacy-texts` holds it). They
   follow the bot's privacy text in `backend/app/Telegram/Rendering/PrivacyText.php`. The landing cannot read the
   bot's configuration, so it names the text and speech-to-text providers separately from `NEXT_PUBLIC_LLM_VENDOR`
   and `NEXT_PUBLIC_TRANSCRIPTION_VENDOR`. With both blank, the page says no model is used. It describes the bot's
   analytics in both states and points to the bot's `/privacy` for the current state.
 - **D53. The owners' page is HOMI's own.** No copy of legacy's page came (DEC-121, DEV-070).
-  `components/landing/OwnersPage.tsx` has texts pending product owner approval. Its language switch drops `s`
+  `components/landing/OwnersPage.tsx` has texts accepted in Russian on 2026-12-24 (DEC-149). Its language switch drops `s`
   and `lang` and keeps the rest of the query and the fragment (`lib/landing/langHint.ts`).
 - **D54. Analytics.** `components/SiteAnalytics.tsx` schedules PostHog 1.5 s after `load` through
   `lib/analytics/posthog.ts`, with memory persistence and cookieless mode. A key and a valid ingestion host are
@@ -810,7 +811,7 @@ kvadro² [brand → HOMI] в Telegram», «Как удалить свои дан
   (DEC-55): the page takes its display name from the brand layer (`brand.llmVendor`, a build-time value that the
   production track changes together with `BRAND_LLM_VENDOR` of the bot text, WP-56) and prints the sentence that
   no language model is used while it is empty. The text is marked "pending legal review"; WP-70 delivers the final
-  wording as the answer to Q-SEC-021. The page and the bot text are changed together.
+  wording as the answer to Q-SEC-021, approved by the head of HOMITECH (DEC-141). The page and the bot text are changed together.
 - Since the owner cabinet (DEC-69) the text has the owner paragraphs, the same facts as the bot text of WP-56: the
   owner's number is kept in plain text with his listing, to be shown to him and given to a seeker he answers or, in
   «Показывать номер» mode, to a seeker who taps (DEC-72); the photos are kept while the listing is shown or paused; the
@@ -1237,7 +1238,7 @@ the React renderer for a tag node. In
   The timestamps carry `+00:00`, and the stub photos are `https://cdn.homi.loc/…`, which is also the media base of CI
   (`backend/.env.example`). The legacy translator already drops a pin outside 0 … 100
   (`LandingPinsTranslator.php:30`), so F4's whole-answer rejection only meets a broken contract.
-- **For the product owner and legal, before the public rollout (D6).** The imported FAQ repeats legacy's promises.
+- **For the product owner, before the public rollout (D6): answered, the Russian FAQ is accepted as it is (DEC-149).** The imported FAQ repeats legacy's promises.
   For example, `faq.a8` says no name, phone or contacts are stored, while HOMI's owner cabinet asks owners for a
   phone. The texts need a check against what HOMI stores.
 - **Gate on the final code.** `make ci-frontend` → exit 0, with `landing` 103 tests, `@homi/i18n` 163 and `app` 4644,
@@ -1520,10 +1521,14 @@ The pinned catalogue import was not run here because its source copy is outside 
   against a stub API with the cabinet off → 6 passed.
 - **Not checked:** Safari, Firefox and real devices. Lighthouse on staging (step 16) and the checklist with
   screenshots (step 17) come after the deploy.
-- **For the production track:** set the landing's `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_USERNAME`,
+- **On the servers:** set the landing's `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_USERNAME` (`homisupport`, the same as
+  the backend's `TELEGRAM_SUPPORT_USERNAME`, DEC-142), `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (`homiuzbot` on production,
+  `shaharbot` on staging, DEC-144),
   `NEXT_PUBLIC_LLM_VENDOR`, `NEXT_PUBLIC_TRANSCRIPTION_VENDOR`, `NEXT_PUBLIC_POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_HOST`
-  (HOMI's own project, with cookieless mode on in the project) and `API_URL`, and the Mini App's new
+  (HOMI's own project in the EU region, DEC-148, with cookieless mode on in the project; the keys are owed) and `API_URL`, and the Mini App's new
   `NEXT_PUBLIC_SITE_URL`. The bot's `BRAND_PRIVACY_URL` may stay blank. `<BRAND_SITE_URL>/privacy` is now served.
   Apply B1's `limit_req` on `/api/`.
-- **For the product owner:** the owners' page texts (DEV-070), the FAQ answer `faq.a8` and the privacy texts
-  (legal review, WP-70).
+- **Texts:** the owners' page (DEV-070) and `faq.a8` are accepted in Russian (DEC-149). The Russian privacy text is approved
+  (DEC-141). Owed: the Uzbek reading before the launch, the English one after it.
+- **The build on staging and production needs the bot's QR file** (`lib/landing/qrAsset.ts`):
+  `public/img/qr-homiuzbot.svg` and `qr-shaharbot.svg` are on `feat/wp-61-bot-qr`. Scan each with a phone on its page.

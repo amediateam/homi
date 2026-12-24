@@ -27,9 +27,9 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 
 | To stop | Do | What it does not do |
 |---|---|---|
-| One listing | `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`; back with `--restore` | |
-| One owner listing | `php artisan owner:hold <listing> --by=<name>`, or for good `php artisan owner:withdraw <listing> --by=<name> --reason=<text>` | |
-| One user | `php artisan access:block <user> --by=<name> --reason=<text>`; back: `access:unblock` | |
+| One listing | `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`; back with `--restore` | An owner listing (number 10000000 and up) has no way back from here: `--restore` refuses it. Use the next row |
+| One owner listing | `php artisan owner:hold <listing> --by=<name>`, or for good `php artisan owner:withdraw <listing> --by=<name> --reason=<text>`. Back: `owner:release` from the hold; `php artisan owner:restore <listing> --by=<name> --reason=<text>` from the withdrawal, until the content is purged | Neither way back works while the owner is blocked: `access:unblock` first. `owner:restore` also refuses a denied number and a number taken down with `delivery:withdraw` |
+| One user | `php artisan access:block <user> --by=<name> --reason=<text>`; back: `access:unblock`. It also puts the public listings of that owner on hold and closes his phone windows | `access:unblock` releases no listing: it prints their numbers, release each with `owner:release` |
 | One seeker's contact requests | `php artisan requests:block <user> --by=<name> --reason=<text>`; back: `requests:unblock` | |
 | Radar cards, digests and broadcasts | `php artisan delivery:pause on`; look: `delivery:pause status`; back: `delivery:pause off` | Replies of the bot and the support bot go on. The pause is a cache entry: **`cache:clear` lifts it** |
 | One broadcast | `php artisan telegram:broadcast pause <id> --by=<name>` (`--by` is required); back: `resume <id> --by=<name>`; look: `status` | |

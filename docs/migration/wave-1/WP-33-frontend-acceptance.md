@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
+| Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main` are done, 927 passed each time (WP-40, "As built"); the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
 | Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
@@ -1261,7 +1261,7 @@ Updated on 2026-11-23, when part 4 was finished.
 inline.
 
 **Next, in this order.**
-1. **Five runs in a row on `main`** after part 4 is merged, of the pull-request projects on the local stack
+1. **Done on 2026-11-26** on `main` `cabee17`: 927 passed each time (WP-40). **Five runs in a row on `main`** after part 4 is merged, of the pull-request projects on the local stack
    (`scripts/dev/e2e-local.sh`; `HOMI_E2E_API_PORT` when 8080 is taken). One whole run took 25.3 minutes for 919
    tests (#113). Record the result in the next PR of the queue.
 2. **Rows 7 to 9 on GitHub's runner** (DEC-103), with the manual run before the pass inside Telegram: `gh workflow
@@ -1271,7 +1271,10 @@ inline.
    the runner's p75 of rows 7 and 8 with the rule's headroom, keeps row 9 under 20 %, and drops `provisional`. A
    runner that cannot keep row 9 under 20 % is a finding for the developer, not a limit to raise. Rows 1 and 2 should
    match the local values; a difference means the builds differ.
-3. **Steps 14 and 15** with the production track: staging, then the pass inside Telegram, recorded in
+3. **Steps 14 and 15**, on servers that the development track deploys until the launch (DEC-146); one person walks the clients
+   (DEC-143). Before them: `X-Frame-Options` gone from the app's vhosts (on `infra/launch-servers`), the bots `@shaharbot`
+   on staging and `@homiuzbot` on production with their tokens (DEC-144), the PostHog key of staging (DEC-148) for the
+   modes of iOS, Android and Desktop. First staging, then the pass inside Telegram, recorded in
    `docs/testing/wave-1-telegram-pass.md` and the verification log. What they find comes back as step 16, and step 17
    closes the package.
 4. **The nine class-D interceptions** of "As built", part 4: a small follow-up PR.
