@@ -191,6 +191,16 @@ class OwnerListing extends Model
             ->whereNull('purged_at')->whereIn('status', [...self::COUNTED, ...self::GONE]);
     }
 
+    /**
+     * Only the listings on hold that wait for an operator: neither withdrawn nor let or removed since.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereOnHold(Builder $query): void
+    {
+        $query->whereNotNull('held_at')->whereNull('withdrawn_at')->whereIn('status', self::COUNTED);
+    }
+
     /** Whether its public photo copies may exist: in the feed, or paused by its owner (WP-84, "Photos"). */
     public function showsPhotos(): bool
     {

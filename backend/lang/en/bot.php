@@ -789,6 +789,8 @@ You can delete everything about yourself with the button below: from the databas
         'already_held' => 'Already under review',
         'erased' => 'Listing removed',
         'test' => 'Test: :brand owner listing notices will arrive here',
+        'contact_quota' => '⚠️ Account :user passed the limit of phone number requests. Listings on :day: :count',
+        'contact_quota_block' => 'Block it: :command',
     ],
     'support' => [
         'welcome' => 'Hello! This is :brand support. Send your question in one message and an operator will reply here.',

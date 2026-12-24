@@ -4,6 +4,7 @@ namespace App\Services\Owner;
 
 use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
+use App\Enums\OwnerRejectReason;
 use App\Enums\RedactionCause;
 use App\Events\Owner\OwnerListingHeld;
 use App\Events\Owner\OwnerListingPublished;
@@ -21,6 +22,8 @@ use App\Services\Listings\PhoneMasker;
 use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
 use App\Services\Personal\VoteService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -52,6 +55,8 @@ use RuntimeException;
  *   edited at the withdrawal stay edited.
  * - `denyPhone()` — the author key goes on the deny list and every listing with it that has not left is withdrawn; a
  *   draft with it is rejected at its next check.
+ * - `allowPhone()` — the author key leaves the deny list. It gives nothing back by itself: the listings that are still
+ *   withdrawn and the drafts that are still rejected are returned, each a decision of its own (`restore()`, `release()`).
  */
 final class OwnerModeration
 {
@@ -245,16 +250,56 @@ final class OwnerModeration
             $this->record($listingId, 'deny_phone', $reason, $by);
             $withdrawn = 0;
 
-            $listed = OwnerListing::query()->where('phone_author_key', $authorKey)->whereNotNull('number')
-                ->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED)->orderBy('id')->lockForUpdate()->get();
-
-            foreach ($listed as $listing) {
+            foreach (self::countedWith($authorKey)->orderBy('id')->lockForUpdate()->get() as $listing) {
                 $this->withdraw($listing, 'deny_phone', $by);
                 $withdrawn++;
             }
 
             return $withdrawn;
         }));
+    }
+
+    /** How many listings `denyPhone()` would withdraw now. */
+    public function countWithPhone(string $authorKey): int
+    {
+        return self::countedWith($authorKey)->count();
+    }
+
+    /**
+     * Under the lock of the number, so it cannot pass a denial, a publish or a restore of the same number. The denial is
+     * deleted by a query and not through its model, whose event would name the author key.
+     *
+     * @return array{withdrawn: Collection<int, OwnerListing>, rejected: Collection<int, OwnerListing>} what still waits
+     *                                                                                                  for the operator
+     *
+     * @throws RuntimeException when the number is not denied
+     */
+    public function allowPhone(string $authorKey, string $reason, string $by, ?string $listingId = null): array
+    {
+        return PersonalWrites::run(fn (): array => DB::transaction(function () use ($authorKey, $reason, $by, $listingId): array {
+            $this->checks->lockPhone($authorKey);
+
+            if (OwnerPhoneDenial::query()->whereKey($authorKey)->delete() === 0) {
+                throw new RuntimeException('The number is not on the deny list.');
+            }
+
+            $this->record($listingId, 'allow_phone', $reason, $by);
+            $listings = OwnerListing::query()->where('phone_author_key', $authorKey)->whereNull('purged_at');
+
+            return [
+                'withdrawn' => (clone $listings)->whereNotNull('number')->whereNotNull('withdrawn_at')
+                    ->whereIn('status', OwnerListing::COUNTED)->orderBy('number')->get(['id', 'number', 'withdraw_reason']),
+                'rejected' => $listings->where('status', OwnerListingStatus::Rejected)
+                    ->where('reject_reason', OwnerRejectReason::Denied)->orderBy('id')->get(['id']),
+            ];
+        }));
+    }
+
+    /** @return Builder<OwnerListing> the listings with the number that a denial withdraws */
+    private static function countedWith(string $authorKey): Builder
+    {
+        return OwnerListing::query()->where('phone_author_key', $authorKey)->whereNotNull('number')
+            ->whereNull('withdrawn_at')->whereIn('status', OwnerListing::COUNTED);
     }
 
     /** @throws RuntimeException while the owner is blocked: nothing of his returns to the feed */
