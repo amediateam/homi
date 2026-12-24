@@ -8,6 +8,7 @@ import { tg } from "@/lib/telegram";
 
 import { FallbackClose } from "./FallbackClose";
 import type { RoutePresentation } from "./RouteSheet";
+import { useCoveringLayer } from "./useCoveringLayer";
 
 /** How the listing layer is asked to close: the swipe has already slid it out (`ListingCloseKind` of the listing). */
 export type RouteOverlayCloseKind = "leave" | "swipe";
@@ -44,7 +45,9 @@ export interface RouteOverlayProps extends Omit<ComponentProps<"div">, "ref"> {
  * `className` may raise the layer (the fullscreen map of WP-28 sits at 100). The layer keeps no top inset, as legacy
  * `listing-layer`: the hero of WP-26 runs under Telegram's header, and content that must clear it pads itself with
  * `--top-inset`. `entrance` and `leaving` play the listing's motion (`animate-listing-in`, `animate-listing-out`);
- * `data-layer-motion` lets lite graphics stop both, and reduced motion stops every animation.
+ * `data-layer-motion` lets lite graphics stop both, and reduced motion stops every animation. What lies below is
+ * `inert` while the layer covers it (`useCoveringLayer`, KI-41), and usable again as soon as the leave plays; the focus
+ * is the content's (`useLayerFocus` of the listing and the owner form, the dialog of the fullscreen map).
  */
 export function RouteOverlay({
   presentation = "layer",
@@ -58,6 +61,7 @@ export function RouteOverlay({
 }: RouteOverlayProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const { back } = useBack();
+  useCoveringLayer(layerRef, !leaving);
   useSwipeBack(layerRef, onClose === undefined ? back : () => onClose("swipe"), {
     enabled: swipeBack && presentation === "layer" && !tg.isAndroid(),
     onCommit: () => tg.haptic.impact(),

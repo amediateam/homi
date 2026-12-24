@@ -25,7 +25,7 @@ function mount(tiles: string | null = null) {
 }
 
 function engine(center = START) {
-  const instance = { center: vi.fn(() => center), flyTo: vi.fn(), showUser: vi.fn(), remove: vi.fn() } satisfies PickInstance;
+  const instance = { center: vi.fn(() => center), zoom: vi.fn(() => START.zoom), flyTo: vi.fn(), showUser: vi.fn(), remove: vi.fn() } satisfies PickInstance;
   const create = vi.fn<PickEngine["create"]>().mockReturnValue(instance);
   return { instance, create };
 }

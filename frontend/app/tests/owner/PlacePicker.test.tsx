@@ -31,14 +31,18 @@ const imported = () => act(() => vi.dynamicImportSettled());
 function engine(start: GeoPoint) {
   const instance = {
     center: vi.fn(() => start),
+    zoom: vi.fn(() => START.zoom),
     flyTo: vi.fn<PickInstance["flyTo"]>(),
     showUser: vi.fn<PickInstance["showUser"]>(),
     remove: vi.fn(),
   } satisfies PickInstance;
+  const create = vi.fn<PickEngine["create"]>().mockReturnValue(instance);
+  // The flight arrives inside the call, as it does under reduced motion.
   instance.flyTo.mockImplementation(({ lat, lon }: GeoPoint) => {
     instance.center.mockReturnValue({ lat, lon });
+    create.mock.lastCall?.[1].onMoveEnd({ lat, lon });
   });
-  return { instance, create: vi.fn<PickEngine["create"]>().mockReturnValue(instance) };
+  return { instance, create };
 }
 
 let gl: ReturnType<typeof engine>;

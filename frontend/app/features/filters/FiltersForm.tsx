@@ -1,7 +1,7 @@
 "use client";
 
 import type { MessageKey } from "@homi/i18n";
-import { resetAll, type SearchFilters, type SearchMode, type SearchRules, sectionsFor } from "@homi/search";
+import { normalizeFilters, pickCity, resetAll, type SearchFilters, type SearchMode, type SearchRules, sectionsFor } from "@homi/search";
 import { Button, buttonVariants, ChevronLeft, cn, type SavePhase } from "@homi/ui";
 import { useTranslations } from "next-intl";
 import { type RefObject, useEffect, useRef } from "react";
@@ -51,6 +51,11 @@ export interface FiltersFormProps {
   mode: SearchMode;
   /** Seeds the draft once; the route keys the form so that every fresh open starts from the address. */
   initial: SearchFilters;
+  /**
+   * The city of `initial` is the fallback of an address without one, so it may still change under the form: the draft
+   * follows it without losing its edits (`useDraft`, KI-54).
+   */
+  cityFallback?: boolean;
   /** `data-focus` of the section to scroll to after opening (`pets`, BR-APP-057). */
   focus?: string | null;
   presentation: RoutePresentation;
@@ -60,14 +65,14 @@ export interface FiltersFormProps {
   rules: SearchRules;
   /** `devFlags.dev021OneFlowVocabulary`, from the route. */
   oneVocabulary: boolean;
-  /** «Показать …» (search mode). */
-  onApply: (draft: SearchFilters) => void;
+  /** «Показать …» (search mode); `cityPicked` when the draft's city is the user's choice, not the one it was given. */
+  onApply: (draft: SearchFilters, cityPicked: boolean) => void;
   /** «Включить радар»: search and `radar-new` modes, with the relax code last taken. */
   onSubscribe: (draft: SearchFilters, relaxed: string | null) => void;
   /** «Сохранить» (`radar-edit`). */
   onSave: (draft: SearchFilters, relaxed: string | null) => void;
-  /** «Обвести на карте» (search mode): the draft without districts and zones. */
-  onDraw?: (cleared: SearchFilters) => void;
+  /** «Обвести на карте» (search mode): the draft without districts and zones; `cityPicked` as in `onApply`. */
+  onDraw?: (cleared: SearchFilters, cityPicked: boolean) => void;
   /** A subscribe or save is on its way. */
   submitting: boolean;
   /** The save phase of the subscribe or save button (WP-39); `idle` without one. */
@@ -125,6 +130,7 @@ function useFocusSection(root: RefObject<HTMLElement | null>, focus: string | nu
 export function FiltersForm({
   mode,
   initial,
+  cityFallback = false,
   focus,
   presentation,
   route,
@@ -138,8 +144,12 @@ export function FiltersForm({
   phase,
 }: FiltersFormProps) {
   const t = useTranslations();
-  const { draft, update, replace, relaxed, setRelaxed } = useDraft(initial);
   const { findCity } = useReference();
+  const moveCity = (filters: SearchFilters, code: string): SearchFilters => {
+    const next = findCity(code);
+    return next === null ? normalizeFilters({ ...filters, city: code }) : pickCity(filters, next);
+  };
+  const { draft, update, replace, relaxed, setRelaxed, cityPicked } = useDraft(initial, cityFallback ? moveCity : undefined);
   const city = findCity(draft.city);
   const stats = useCityStats(draft.city);
   const sections = sectionsFor(draft, city, mode, rules, stats);
@@ -206,7 +216,7 @@ export function FiltersForm({
           submitting={submitting || narrow.checking}
           phase={narrow.checking ? "busy" : phase}
           step={narrow.shown ? { untouched: narrow.untouched } : null}
-          onApply={() => onApply(draft)}
+          onApply={() => onApply(draft, cityPicked)}
           onSubscribe={narrow.submit}
           onSave={() => onSave(draft, relaxed)}
           onRelax={(option) => {
@@ -234,7 +244,7 @@ export function FiltersForm({
             {sections.rentTerm ? <RentTermSection {...section} /> : null}
             {sections.rooms ? <RoomsSection {...section} /> : null}
             <PriceSection {...section} />
-            <WhereSection {...section} onDraw={onDraw} />
+            <WhereSection {...section} onDraw={onDraw === undefined ? undefined : (cleared) => onDraw(cleared, cityPicked)} />
             <OwnerSection {...section} />
             {sections.tenant ? <TenantSection {...section} /> : null}
             {sections.pets ? <PetsSection {...section} /> : null}

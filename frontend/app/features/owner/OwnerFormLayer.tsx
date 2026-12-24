@@ -7,6 +7,7 @@ import { type ReactNode, use, useCallback, useEffect, useLayoutEffect, useRef, u
 
 import { RouteOverlay } from "@/features/shell/RouteOverlay";
 import type { RoutePresentation } from "@/features/shell/RouteSheet";
+import { useLayerFocus } from "@/features/shell/useCoveringLayer";
 import { usePathname } from "@/i18n/navigation";
 import { takeOverBack } from "@/lib/navigation/backHandler";
 import { useDepth } from "@/lib/navigation/history";
@@ -40,7 +41,8 @@ export interface OwnerFormLayerProps {
  * off (DEC-81) it renders nothing and the settings tab replaces it; a `403 owner_disabled` closes it with a toast.
  *
  * Telegram's Back and the fallback cross close the form (`closeOwnerForm`) at the questionnaire, the done step and the
- * first placing; at the other steps Back is the app's (back to the questionnaire, or the picker's own).
+ * first placing; at the other steps Back is the app's (back to the questionnaire, or the picker's own). The form takes
+ * the focus when it opens and gives it back when it closes (`useLayerFocus`, KI-41).
  */
 export function OwnerFormLayer({ params, presentation, initial, children }: OwnerFormLayerProps) {
   const id = use(params).id;
@@ -95,7 +97,9 @@ function OwnerFormLayerBody({ id, presentation, initial, children }: Omit<OwnerF
   const off = useOwnerOffRedirect();
   const resource = useOwnerListing(off ? null : id, initial === undefined ? {} : { initial });
   const listing = normalizeOwnerListing(resource.data);
+  const root = useRef<HTMLDivElement>(null);
   useBodyClass("listing-open");
+  useLayerFocus(root);
 
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -180,7 +184,14 @@ function OwnerFormLayerBody({ id, presentation, initial, children }: Omit<OwnerF
       onClose={close}
       entrance={presentation === "layer"}
     >
-      <div data-route="owner" data-owner-id={id} data-layer={presentation === "layer" ? "overlay" : undefined} className="min-h-full">
+      <div
+        ref={root}
+        tabIndex={-1}
+        data-route="owner"
+        data-owner-id={id}
+        data-layer={presentation === "layer" ? "overlay" : undefined}
+        className="min-h-full outline-none"
+      >
         {content}
       </div>
     </RouteOverlay>
