@@ -4,8 +4,15 @@ use App\Enums\Telegram\TelegramBotKey;
 use App\Models\AdClick;
 use App\Models\BotNotice;
 use App\Models\TelegramUpdate;
+use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Support\Facades\Schedule;
+
+// The scheduler's heartbeat (WP-70): the time of the last run, every minute, for the monitoring of
+// GET /api/internal/metrics. First in the file, so no slow command of the same minute delays it.
+Schedule::call(static function (BotMetrics $metrics): void {
+    $metrics->gauge('scheduler_heartbeat_timestamp', now()->getTimestamp());
+})->name('scheduler:heartbeat')->everyMinute();
 
 // Mini App tokens expire after a day (WP-40, config/access.php); their rows go a day after that.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
