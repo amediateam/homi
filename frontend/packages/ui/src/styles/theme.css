@@ -48,6 +48,12 @@
   --color-input: var(--sep);
   --color-ring: var(--accent);
 
+  /*
+   * One step of the spacing scale is 4 px (`h-11` = 44 px). Tailwind's 0.25rem would be 3.75 px under the 15 px root
+   * font of layout.css, 6.25 % small (KI-33).
+   */
+  --spacing: 4px;
+
   --radius-*: initial;
   /* `rounded-small` … — `rounded-s` would collide with Tailwind's logical-corner utilities */
   --radius-small: var(--r-s);

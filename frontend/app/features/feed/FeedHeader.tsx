@@ -27,7 +27,7 @@ function ownerLabel(owner: string): MessageKey {
   return Object.hasOwn(OWNER_LABELS, owner) ? OWNER_LABELS[owner as Owner] : OWNER_LABELS.any;
 }
 
-/** Legacy `hchip` padding and gap in pixels: the primitive's rem values are 6.25 % small under the 15 px root (KI-33). */
+/** Legacy `hchip` padding and gap in pixels, the same as the primitive's own. */
 const CHIP = "gap-[6px] px-[14px]";
 
 /**
