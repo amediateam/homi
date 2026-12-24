@@ -6,6 +6,14 @@ source-of-truth: this session; overwritten every session — owned by the develo
 # Session handoff
 Written for whoever continues the **development track**. The production track's state is in `docs/ai/reports/production-notes.md`.
 
+## Latest state, 2026-12-24 07:23 UTC (read first; it replaces the pull request table and the merge words below)
+- **Merged today, each on green `ci` and `e2e`:** #278 `05705e04`, #279 `1532e855`, #280 `26a0fd79`, #281 `8dc1cb49`, #282 `cacd503c`. `main` was green at `26a0fd79`; its backend run at `cacd503c` was still going.
+- **#283** `fix/contact-day-after-erasure` `5ba704e0` (KI-83), base `main`: `e2e` green; `ci` hung in "Lint, static analysis, tests" for 40 minutes (normal: 11). Cancel and force-cancel were sent, not restarted; the cause is unknown, its log was not available. #284 holds the same commit and its `ci` is green. Next: `gh run rerun 51528285053` once the run has stopped.
+- **#284** `fix/release-clears-realtor-mark` `64ebd362` (KI-84, DEC-135), base #283: `ci` and `e2e` green. Merge it after #283: first `gh pr edit 284 --base main`, only then delete the branch of #283.
+- The developer's words: «сливай #283 после зелёного CI, метку «риелтор» снимать», «сливай #284 после зелёного CI»; then «остонови все» (this session stopped before these two) and «коллега продолжит». This note went to `main` directly on «commit push main», said for the note only.
+- After #284: next numbers DEC-136, AM-139, KI-85, ADR-0024, WP-95; KI-83 and KI-84 are closed, so points 1 and 2 of "Waiting for the developer" change with it. Then rewrite this file as a whole.
+- What to build next: nothing in the queue is free to start without an outside answer (WP-66: Q-BOT-046; WP-87: the operator; WP-71's launch: the blockers of `docs/launch/checklist.md`, section 1). Ask the developer.
+
 ## Developer's standing instruction
 - In force: «Один пакет = одна ветка = один PR в main. В main напрямую не пушить.»; rule 8 of `docs/migration/wave-1/README.md`; questions «по одному и с вариантами ответа».
 - 2026-12-10: «Ты мой CTO, ты должен сам все сделать. Я только прошу тебя что-то делать». Ask only for sudo, staging/production, destructive or paid actions, dependency changes.
