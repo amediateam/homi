@@ -16,7 +16,7 @@ automatic merge reversible.
 - Raw listings arrive through the intake API into `source_listings` (per source and `external_id`, with
   `content_hash` versions). The canonical `listings` table, dedup tables and the review UI in the ARM app
   do not exist yet (Phase 3 paused; no application code until the developer says so).
-- PostgreSQL 18 with `pg_trgm` available; `pgvector` is a proposed package (needs approval). Tests run on
+- PostgreSQL 19 (18 locally) with `pg_trgm` available; `pgvector` is a proposed package (needs approval). Tests run on
   SQLite — PostgreSQL-only features need a `markTestSkipped` guard or a PG-backed suite.
 - Phone numbers exist only as HMAC hashes (from the collectors) — equal hashes are a strong signal,
   different hashes are *not* a strong negative (agents post one flat from several numbers).

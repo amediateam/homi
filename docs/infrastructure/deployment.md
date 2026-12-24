@@ -97,7 +97,7 @@ systemctl restart homi-next-landing homi-next-app homi-next-arm
 
 ## First deploy of Wave 1
 
-From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. Every launch branch must be on `main` first, `infra/` included, except `feat/wp-48-server-defaults`: it waits for the soak on production (WP-48), and merged earlier it would take the demo data from staging. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24 and not executed yet: correct it here as you go.
+From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. Every launch branch must be on `main` first, `infra/` included, except `feat/wp-48-server-defaults`: it waits for the soak on production (WP-48), and merged earlier it would take the demo data from staging. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24. **Executed so far (2026-12-24, 21:30–21:56 UTC):** A1, A2, A4, and B2 … B5 in both environments; the record is `docs/ai/reports/production-notes.md` §18. A3 and B1 wait for a word about the shared PHP-FPM, B6 for the bot tokens. Correct it here as you go.
 
 - **[SHARED]** marks a step that touches something other projects use: the FPM master, nginx, Prometheus, the MinIO host, the PostgreSQL cluster. Run its test command first, and stop if the test fails.
 - Everything runs as `root` on `159.253.19.121` in one `bash` session, unless the step names another host. A new session starts with B0. No command prints a secret. Do not add `set -x`, and do not `cat` an `.env`.
@@ -139,9 +139,14 @@ cp -a /etc/nginx/sites-available/homi "$B/nginx-homi"
 cp -a /usr/local/sbin/homi-{deploy,metrics,backup} "$B/"
 cp -a /etc/systemd/system/{horizon-homi,homi-}* "$B/"
 cp -a /var/www/homi.uz/backend/.env "$B/production.env"; cp -a /var/www/staging.homi.uz/backend/.env "$B/staging.env"
+# files changed on the server by hand since the last deploy: nothing may be printed
+for f in homi-deploy homi-metrics homi-backup; do git -C "$G" show "HEAD:infra/production/bin/$f" | cmp -s - "$B/$f" || echo "CHANGED ON THE SERVER: $f"; done
+for f in $(git -C "$G" ls-tree -r --name-only HEAD infra/production/systemd infra/staging/systemd); do git -C "$G" show "HEAD:$f" | cmp -s - "$B/${f##*/}" || echo "CHANGED ON THE SERVER: ${f##*/}"; done
 ```
 
-**A3. [SHARED] PHP-FPM pools.** A reload can cut requests of the other projects that are still running, so choose a quiet minute.
+A name printed here means that the server knows something the repository does not: bring the change into the repository first, or A4 undoes it. That happened on 2026-12-24 with `homi-backup` (AM-139).
+
+**A3. [SHARED] PHP-FPM pools.** The master runs the pools of three other projects, and its `process_control_timeout` is 0: a reload cuts every request that is still running. The developer agrees to the minute first.
 
 ```bash
 install -m 0644 "$W/infra/staging/php-fpm/homi-staging.conf" "$W/infra/production/php-fpm/homi.conf" /etc/php/8.6/fpm/pool.d/
@@ -160,8 +165,10 @@ install -m 0644 "$W"/infra/{production,staging}/systemd/* /etc/systemd/system/
 systemctl daemon-reload                                   # restarts nothing
 systemctl is-enabled homi-schedule.timer homi-staging-schedule.timer # disabled, twice
 install -m 0644 "$W/infra/production/logrotate/homi-nginx" /etc/logrotate.d/homi-nginx
-logrotate --debug /etc/logrotate.conf 2>&1 | grep -iE 'error|duplicate' # empty
+logrotate --debug /etc/logrotate.conf 2>&1 | grep -E '^error:|duplicate log entry' # empty (the names of `*.error.log` files are no error)
 ```
+
+Then run what was replaced, not only read it: `homi-backup staging` (ends with `done`), `systemctl start homi-metrics.service` and `curl -s http://127.0.0.1:9100/metrics | grep '^node_textfile_scrape_error'` (0).
 
 *Back:* copy the files from `$B`, `systemctl daemon-reload`, `rm /etc/logrotate.d/homi-nginx`.
 
@@ -190,7 +197,7 @@ env_new() { # env_new <file> <KEY> [base64]  — generates a secret, never over 
 db() { # db <backend dir> <psql arguments>  — psql as the application's role
     local f=$1/.env; shift
     v() { grep -m1 "^$1=" "$f" | cut -d= -f2- | tr -d "\"'\r"; }
-    PGPASSWORD=$(v DB_PASSWORD) PGSSLMODE=disable /usr/lib/postgresql/18/bin/psql -At \
+    PGPASSWORD=$(v DB_PASSWORD) PGSSLMODE=disable /usr/lib/postgresql/19/bin/psql -At \
         -h "$(v DB_HOST)" -p "$(v DB_PORT)" -U "$(v DB_USERNAME)" -d "$(v DB_DATABASE)" "$@"
 }
 ```
@@ -520,12 +527,12 @@ promtool check config /etc/prometheus/prometheus.yml && systemctl reload prometh
 
 ## PostgreSQL extensions (DB host `5.45.127.98`)
 
-The DB host runs PostgreSQL **18.7** (pgdg, Debian 13; upgraded from 18.6 on 2026-11-13), cluster `18/main`. It is shared with another product's `kc_db` (ADR-0011). It is reached only through the app host: `ssh root@159.253.19.121 'ssh root@5.45.127.98 …'`.
+The DB host runs PostgreSQL **19.0** (pgdg, Debian 13; 18.7 until 2026-11-20). `pg_dump` and `pg_restore` on the app host must not be older: `/usr/lib/postgresql/19/bin`. It is shared with another product's `kc_db` (ADR-0011). It is reached only through the app host: `ssh root@159.253.19.121 'ssh root@5.45.127.98 …'`.
 
-| Database | Extensions (2026-11-13) |
+| Database | Extensions (2026-12-24) |
 |---|---|
 | `homi_staging_db` | `plpgsql`, **`postgis 3.7.0`** (DEC-09, created by `postgres`) |
-| `homi_db` | `plpgsql`. PostGIS is added in step B5 of "First deploy of Wave 1", after a backup (allowed on 2026-12-24) |
+| `homi_db` | `plpgsql`, **`postgis 3.7.0`** (step B5 of "First deploy of Wave 1", 2026-12-24) |
 | `kc_db`, `postgres` | `plpgsql` only, unchanged |
 
 - **Packages.** `postgresql-18-postgis-3` and `-scripts` `3.7.0+dfsg-1.pgdg13+2` plus 48 libraries (GDAL 3.13, PROJ 9.9, GEOS 3.15, SFCGAL 2.3, …). The install log is in `/root/postgis-install-20261113.log` on the DB host.

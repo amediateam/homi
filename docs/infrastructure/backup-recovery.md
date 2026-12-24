@@ -79,7 +79,7 @@ Every restore needs the developer's approval. A production restore overwrites li
 3. **Production database**, a disaster restore (app host):
    - Run `php artisan down` as `www-data` in `/var/www/homi.uz/backend`, then `systemctl stop horizon-homi`.
    - Restore as the owner role, with the password taken from the environment's `.env` and never typed into a chat:
-     `PGPASSWORD=… PGSSLMODE=disable /usr/lib/postgresql/18/bin/pg_restore --host=5.45.127.98 --username=homi_db --dbname=homi_db --clean --if-exists --no-owner --single-transaction <file>.dump`.
+     `PGPASSWORD=… PGSSLMODE=disable /usr/lib/postgresql/19/bin/pg_restore --host=5.45.127.98 --username=homi_db --dbname=homi_db --clean --if-exists --no-owner --single-transaction <file>.dump`.
    - **A database with PostGIS** (staging since 2026-11-13; production once it gets the extension).
      - The plain command above fails: the owner role may not `DROP EXTENSION postgis`, and it may not write `spatial_ref_sys`.
      - Restore without those entries: `pg_restore --list <file>.dump | grep -v -E ' EXTENSION | COMMENT - EXTENSION | TABLE DATA public spatial_ref_sys ' > list.txt`, then the same command with `--use-list=list.txt`.
