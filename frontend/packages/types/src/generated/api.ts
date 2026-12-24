@@ -1754,6 +1754,7 @@ export interface components {
             };
             radars_enabled: boolean;
             owner_enabled: boolean;
+            rich_cards_enabled: boolean;
             meta_ads: boolean;
             rates: {
                 usd_uzs: number;

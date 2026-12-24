@@ -116,6 +116,7 @@ final class CardFixtures
             authorKind: 'phone',
             isOwner: true,
             ownerVerified: false,
+            ownerSelf: false,
             hasPhone: true,
             favorite: false,
             rentedByViewer: false,

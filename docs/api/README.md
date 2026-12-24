@@ -382,6 +382,10 @@ package lands, and `php artisan sources:list` shows the current driver of each s
 (radar pause and delete); `agent_marked` (report). Settings: `card_rich` (`GET` and `PATCH /settings` with
 `card_style: "rich"`) and `card_sample_unsent` (`POST /settings/card-sample` answers `sent: false`).
 
+`rich_cards_enabled` of `GET /reference` (WP-66) is HOMI's configuration, not a scenario: whether the bot can send the card
+style `rich`. While it is `false` the Mini App does not offer the choice; `card_style` is read and written as before, and the
+sample of a user who saved `rich` is the classic card.
+
 The owner cabinet on stubs (WP-80): the stub listing catalogue has HOMI's own listings `10000001` … `10000008`
 (`origin: native`; request mode with no request, a request pending, given, declined, expired and cancelled; phone
 mode; the stub user's own listing), a legacy self-placed listing in `gate` mode `100024` (`contact.mode: hidden`) and a

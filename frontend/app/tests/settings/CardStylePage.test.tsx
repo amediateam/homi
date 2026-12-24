@@ -22,8 +22,10 @@ import { CardStylePage } from "@/features/settings/CardStylePage";
 import { resetPresetSaves } from "@/features/settings/usePresetSave";
 import { SETTINGS_KEY } from "@/features/settings/useSettings";
 import { resetResources, seedResource } from "@/lib/data/useResource";
+import { resetReference } from "@/lib/reference/useReference";
 import { currentToast, dismissToast } from "@/lib/ui/toast";
 
+import { feedReference } from "../helpers/reference";
 import { deferred, settingsOf, withIntl } from "./harness";
 
 let fake: FakeTelegram | null = null;
@@ -42,6 +44,7 @@ beforeEach(() => {
   resetResources();
   resetPresetSaves();
   setCardSample("idle");
+  feedReference({ reference: { rich_cards_enabled: true } });
   seedResource(SETTINGS_KEY, settingsOf());
   fake = fakeTelegram({ version: "8.0" });
 });
@@ -51,6 +54,7 @@ afterEach(() => {
   dismissToast("app");
   fake?.uninstall();
   fake = null;
+  resetReference();
 });
 
 describe("CardStylePage (WP-31, SCR-048, BR-APP-074)", () => {

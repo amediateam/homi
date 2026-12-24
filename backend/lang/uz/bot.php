@@ -446,6 +446,22 @@ Darhol, bittadan — yoki ertalab va kechqurun toʻplam bilan, :times da. Istalg
         // spec — Q-BOT-002
         'radar_line' => '📡 Radar: :title',
         'demo_marker' => '🧪 Demo maʼlumotlar',
+        // spec — WP-66: the rich card; the names of its rows are those of the Mini App's preview (`settings.cards.demo.*`)
+        'rich' => [
+            'price_month' => ':price/oy',
+            'center' => 'markazgacha ~:km km',
+            'area_only' => ':area m²',
+            'area_floor' => ':area m² · :floor/:floors qavat',
+            'rows' => [
+                'district' => 'Tuman',
+                'metro' => 'Metro',
+                'area' => 'Maydon',
+                'landlord' => 'Beradi',
+                'seller' => 'Sotadi',
+            ],
+            'owner' => '🏠 Uy egasi',
+            'details' => '📝 Tavsif',
+        ],
     ],
 
     'subs' => [

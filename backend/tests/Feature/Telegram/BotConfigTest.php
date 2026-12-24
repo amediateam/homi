@@ -37,10 +37,10 @@ it('has the welcome counters and the attribution bound of the specification', fu
         ->and($bot['attribution'])->toBe(['max_rows' => 100]);
 });
 
-it('has the card keys of WP-53: the radar scope, twenty favourites a page, a 30-second album lock, the card actions on', function (): void {
-    $bot = require config_path('bot.php');
+it('has the card keys of WP-53: the radar scope, twenty favourites a page, a 30-second album lock, the card actions on, the rich card of WP-66 off', function (): void {
+    $bot = EnvOverride::with('BOT_RICH_CARDS', null, fn (): array => require config_path('bot.php'));
 
-    expect($bot['card'])->toBe(['album_lock_seconds' => 30, 'actions' => true])
+    expect($bot['card'])->toBe(['album_lock_seconds' => 30, 'actions' => true, 'rich' => false, 'rich_photos' => 10])
         ->and($bot['hide_rules'])->toBe(['scope' => 'radar'])
         ->and($bot['fav'])->toBe(['page_size' => 20]);
 });

@@ -178,6 +178,9 @@ the four reserved scenarios and the six `access_*` apply. Route name `api.v1.set
   "price_presets": {"rent_long": [300, 400, 500, 700, 1000], "rent_daily": [20, 30, 50], "sale": [50000, 80000, 120000]}}}
 ```
 
+*Added by WP-66:* `rich_cards_enabled` (boolean, always present, from `bot.card.rich`): whether the bot can send the card
+style `rich`; while it is `false` the Mini App does not offer the choice, and `card_style` is stored as before.
+
 `bot.*`, `limits.*` and `radars_enabled` come from HOMI's configuration (`telegram.bot.username`, which exists; the
 new `telegram.support.username`; and the new `backend/config/radar.php`, created here with two keys: `max` —
 `(int) env('RADAR_MAX', 10)`, whose env key WP-45 announces — and `creation_enabled` —

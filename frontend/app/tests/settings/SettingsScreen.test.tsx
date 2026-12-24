@@ -60,7 +60,7 @@ beforeEach(() => {
   resetGraphicsRow();
   window.localStorage.clear();
   fake = fakeTelegram({ version: "8.0", answers: { homeScreenStatus: "added" } });
-  feedReference({ reference: {} });
+  feedReference({ reference: { rich_cards_enabled: true } });
 });
 
 afterEach(() => {
