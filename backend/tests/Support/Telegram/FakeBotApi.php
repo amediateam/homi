@@ -40,7 +40,8 @@ use PHPUnit\Framework\Assert;
  * `blocked()`, `notModified()`, `unauthorized()`, `serverError()`, `connectionFailure()`, `error()`, `file()`); after
  * them, and for every other method, a default answer shaped as the Bot API's (`getMe` and `getWebhookInfo` from the
  * configuration, a Message for a send or an edit — an edit keeps the edited `message_id`, a sent sticker carries its
- * `file_id`, a sent photo (alone or in an album) its sizes with the `file_id` `photo-<message_id>` — and `true`
+ * `file_id`, a sent photo (alone or in an album) its sizes with the `file_id` `photo-<message_id>`, a photo of a rich
+ * message `photo-<message_id>-<position>` — and `true`
  * otherwise). `result($index)` gives the `result` of each call, so a test knows the `message_id`
  * of a sent message.
  */
@@ -48,7 +49,7 @@ final class FakeBotApi
 {
     /** The methods whose text, caption, media and keyboard are validated. */
     public const array VALIDATED = [
-        'sendMessage', 'sendPhoto', 'sendVenue', 'sendMediaGroup', 'editMessageText', 'editMessageCaption',
+        'sendMessage', 'sendPhoto', 'sendRichMessage', 'sendVenue', 'sendMediaGroup', 'editMessageText', 'editMessageCaption',
         'editMessageMedia', 'editMessageReplyMarkup',
     ];
 
@@ -62,7 +63,7 @@ final class FakeBotApi
     /** The multipart fields that carry JSON. */
     private const array JSON_FIELDS = [
         'reply_markup', 'media', 'entities', 'caption_entities', 'allowed_updates', 'commands', 'scope', 'menu_button',
-        'reaction', 'link_preview_options', 'reply_parameters', 'result',
+        'reaction', 'link_preview_options', 'reply_parameters', 'result', 'rich_message',
     ];
 
     private const string CONNECTION = 'connection';
@@ -322,6 +323,7 @@ final class FakeBotApi
             ...self::textViolations('text', $params['text'] ?? null, 4096, $html),
             ...self::textViolations('caption', $params['caption'] ?? null, 1024, $html),
             ...self::markupViolations($params['reply_markup'] ?? null),
+            ...self::richViolations($method, $params['rich_message'] ?? null),
         ];
         $media = $params['media'] ?? null;
 
@@ -342,6 +344,79 @@ final class FakeBotApi
         }
 
         return $found;
+    }
+
+    /**
+     * The documented limits of a rich message (Bot API, "Rich message limits"), and the flags typed `True`, which are
+     * sent as `true` or left out.
+     *
+     * @return list<string>
+     */
+    private static function richViolations(string $method, mixed $rich): array
+    {
+        if ($rich === null) {
+            return $method === 'sendRichMessage' ? ['rich_message is missing'] : [];
+        }
+
+        $blocks = is_array($rich) ? ($rich['blocks'] ?? null) : null;
+
+        if (! is_array($blocks) || $blocks === [] || ! array_is_list($blocks)) {
+            return ['rich_message has no blocks'];
+        }
+
+        $found = [];
+        $media = 0;
+        $text = 0;
+        array_walk_recursive($blocks, function (mixed $value, int|string $key) use (&$found, &$media, &$text): void {
+            $media += $key === 'media' ? 1 : 0;
+            $text += in_array($key, ['text', 'summary'], true) && is_string($value) ? mb_strlen($value) : 0;
+
+            if (in_array($key, ['is_bordered', 'is_striped', 'is_compact', 'is_open', 'is_header'], true) && $value !== true) {
+                $found[] = "{$key} is not true";
+            }
+        });
+
+        return [
+            ...$found,
+            ...($media > 50 ? ["a rich message has {$media} media (50 allowed)"] : []),
+            ...($text > 32768 ? ["a rich message has {$text} characters (32768 allowed)"] : []),
+        ];
+    }
+
+    /**
+     * The blocks as Telegram answers them: each photo with its sizes in place of the media sent.
+     *
+     * @param  array<array-key, mixed>  $blocks
+     * @return array<array-key, mixed>
+     */
+    private static function sentBlocks(array $blocks, int $messageId, int &$photo = 0): array
+    {
+        foreach ($blocks as $key => $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+
+            if (($block['type'] ?? null) === 'photo') {
+                $id = 'photo-'.$messageId.'-'.(++$photo);
+                $blocks[$key] = ['type' => 'photo', 'photo' => [['file_id' => $id, 'file_unique_id' => $id, 'width' => 800, 'height' => 600]]];
+            } elseif (is_array($block['blocks'] ?? null)) {
+                $blocks[$key]['blocks'] = self::sentBlocks($block['blocks'], $messageId, $photo);
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private static function withRich(array $message, array $params): array
+    {
+        $blocks = is_array($params['rich_message'] ?? null) ? ($params['rich_message']['blocks'] ?? null) : null;
+
+        return is_array($blocks) ? [...$message, 'rich_message' => ['blocks' => self::sentBlocks($blocks, (int) $message['message_id'])]] : $message;
     }
 
     private function handle(Request $request): PromiseInterface
@@ -444,8 +519,9 @@ final class FakeBotApi
             'copyMessage' => ['message_id' => ++$this->messageId],
             'sendMessage', 'sendVenue' => $message(),
             'sendPhoto' => self::withPhoto($message()),
+            'sendRichMessage' => self::withRich($message(), $params),
             'sendSticker' => $message() + ['sticker' => ['file_id' => is_string($params['sticker'] ?? null) && ! str_starts_with($params['sticker'], '@file:') ? $params['sticker'] : 'uploaded-sticker-file-id', 'file_unique_id' => 'sticker']],
-            'editMessageText', 'editMessageCaption', 'editMessageMedia', 'editMessageReplyMarkup' => isset($params['inline_message_id']) ? true : $message(is_int($params['message_id'] ?? null) ? $params['message_id'] : null),
+            'editMessageText', 'editMessageCaption', 'editMessageMedia', 'editMessageReplyMarkup' => isset($params['inline_message_id']) ? true : self::withRich($message(is_int($params['message_id'] ?? null) ? $params['message_id'] : null), $params),
             'sendMediaGroup' => array_map(fn (): array => self::withPhoto($message()), is_array($params['media'] ?? null) ? $params['media'] : []),
             'getFile' => ['file_id' => $params['file_id'] ?? 'file', 'file_unique_id' => 'unique', 'file_size' => 1024, 'file_path' => 'voice/file_1.oga'],
             'getStickerSet' => ['name' => $params['name'] ?? 'set', 'title' => 'Synthetic', 'sticker_type' => 'regular', 'stickers' => []],

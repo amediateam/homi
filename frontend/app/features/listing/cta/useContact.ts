@@ -85,7 +85,7 @@ export function useContact(number: number, options?: { now?: () => number }): Us
         (result) => {
           if (!result.ok) {
             // A `given` request whose number is no longer there (WP-83): the card is read again in the background.
-            if (result.code === "contact_unavailable") {
+            if (result.code === "contact_unavailable" || result.code === "not_found") {
               rereadListing(number);
             }
             return old;

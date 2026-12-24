@@ -26,7 +26,7 @@ type Attempt = "idle" | "waiting" | "denied" | "old" | "failed";
 
 /**
  * `/owner/<id>/phone` (WP-81, SCR-053, BR-APP-084, TMA-034, LB-APP-060): a card with a shield, `own.phoneText` and
- * `own.phoneHow`; one line on how the number is kept (`own.phoneKept`, pending legal review, DEC-87) with the privacy
+ * `own.phoneHow`; one line on how the number is kept (`own.phoneKept`, DEC-87) with the privacy
  * link; while waiting «Ждём номер от Telegram…»; an inline error for `phone_error`; the denied text; when late or on an
  * old client the block with «Открыть бот». A tap: the medium haptic, `requestOwnerPhone` (the bot's ten-minute window),
  * then `tg.requestContact()` — `null` (below 6.9) the old-client text and the poll anyway, `false` the denied text,
@@ -113,7 +113,7 @@ export function PhoneStep() {
         <p className="mt-2 text-[15px] leading-[1.45] text-text">{t("own.phoneText")}</p>
         <p className="mt-2 text-[13px] leading-[1.4] text-hint">{t("own.phoneHow")}</p>
       </div>
-      <p data-phone-kept="" data-legal-review="pending" className="mt-3 text-[13px] leading-[1.4] text-hint">
+      <p data-phone-kept="" className="mt-3 text-[13px] leading-[1.4] text-hint">
         {t("own.phoneKept")}
         {privacy === null ? null : (
           <>

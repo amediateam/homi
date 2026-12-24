@@ -27,9 +27,9 @@ export type PickerNote = "pickDenied" | "pickFailed" | "pickFarMe" | "pickRough"
 /**
  * The place picker (WP-81, SCR-051, BR-APP-076 … BR-APP-078, BR-APP-097): a full-screen map portalled at
  * `--z-backdrop` with a fixed pin (lifted while the map moves), the label under it, «Найти меня» when Telegram can
- * locate, and a glass panel with «Где квартира?», the hint, «Готово» (disabled until the map is there) and «Указать
- * вручную» or «Отмена». Both engines failing shows `own.pickFailed` instead of a blank map. A swipe from the left
- * edge cancels; the map takes every other touch.
+ * locate, and a glass panel with «Где квартира?», the hint, «Готово» (disabled until the map is there and while it
+ * flies to a found position) and «Указать вручную» or «Отмена». Both engines failing shows `own.pickFailed` instead of
+ * a blank map. A swipe from the left edge cancels; the map takes every other touch.
  */
 export function PlacePicker({
   start,
@@ -158,7 +158,7 @@ export function PlacePicker({
             {t(`own.${shownNote}`)}
           </p>
         )}
-        <Button data-action="pick-done" disabled={map.status !== "ready"} onClick={done}>
+        <Button data-action="pick-done" disabled={map.status !== "ready" || map.flying} onClick={done}>
           {t("own.pickDone")}
         </Button>
         <Button variant="text" data-action={first ? "pick-manual" : "pick-cancel"} className="self-center" onClick={first ? onManual : onCancel}>

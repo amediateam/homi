@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Lang;
 
 /*
  * WP-51, unit row 3: the translator wrapper of the bot. Every parameter is escaped unless it is `Html::raw()`, the
- * catalogue line itself is escaped too, the four brand placeholders are filled from the brand layer and cannot be
+ * catalogue line itself is escaped too, the brand placeholders are filled from the brand layer and cannot be
  * overridden, and counted texts follow the plural rules of each language. Created under Feature: it reads `lang/`
  * and the configuration.
  */
@@ -17,10 +17,11 @@ beforeEach(function (): void {
         'brand.bot_username' => 'homi_test_bot',
         'brand.support_username' => 'homi_support_test',
         'brand.site_url' => 'https://homi.test',
+        'brand.operator' => 'Test Operator',
     ]);
     Lang::addLines([
         'bot.probe.plain' => 'Привет, :name & пока',
-        'bot.probe.brand' => ':brand · :bot · :support · :site',
+        'bot.probe.brand' => ':brand · :bot · :support · :site · :operator',
         'bot.probe.days' => ':count день|:count дня|:count дней',
     ], 'ru');
     Lang::addLines(['bot.probe.days' => ':count kun'], 'uz');
@@ -38,9 +39,9 @@ it('keeps a raw fragment as it is', function (): void {
 });
 
 it('fills the brand placeholders, and a parameter cannot override them', function (): void {
-    expect(BotText::get('probe.brand', [], 'ru'))->toBe('HOMI · @homi_test_bot · @homi_support_test · homi.test')
-        ->and(BotText::get('probe.brand', ['brand' => 'evil', 'bot' => '@evil', 'support' => '@evil', 'site' => 'evil.example'], 'ru'))
-        ->toBe('HOMI · @homi_test_bot · @homi_support_test · homi.test');
+    expect(BotText::get('probe.brand', [], 'ru'))->toBe('HOMI · @homi_test_bot · @homi_support_test · homi.test · Test Operator')
+        ->and(BotText::get('probe.brand', ['brand' => 'evil', 'bot' => '@evil', 'support' => '@evil', 'site' => 'evil.example', 'operator' => 'evil'], 'ru'))
+        ->toBe('HOMI · @homi_test_bot · @homi_support_test · homi.test · Test Operator');
 });
 
 it('turns a number parameter into text without formatting it', function (): void {

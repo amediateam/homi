@@ -16,8 +16,8 @@ use JsonException;
  * (`country`, `city`, `district`), `code` and, for a district, `city_code`, and a Polygon or MultiPolygon in WGS 84.
  * Every city and district code must be one of `GET /reference` (the district of its city): otherwise the command
  * lists the codes it could not map and loads nothing. A load replaces every row in one transaction, with the
- * dataset's source, licence and attribution (Q-DATA-051: the dataset is not chosen yet, `UNVERIFIED`). PostgreSQL
- * with PostGIS only; run once per environment, again for a new dataset.
+ * dataset's source, licence and attribution. The dataset and the command to load it: `resources/geo/README.md`
+ * (Q-DATA-051). PostgreSQL with PostGIS only; run once per environment, again for a new dataset.
  */
 #[Signature('geo:load-boundaries {path : A GeoJSON FeatureCollection} {--source= : Where the dataset comes from} {--licence= : The dataset\'s licence} {--attribution= : The attribution the picker shows}')]
 #[Description('Load the country, city and district boundaries of the owner cabinet into geo_boundaries (PostGIS).')]

@@ -28,7 +28,8 @@ use App\Services\Sources\Data\GeoPoint;
  *   An unknown value never matches a set key.
  * - `pets` and `pets_only`: `pets: true` matches both. `tenant`: `family` ↔ `family`, `men` ↔ `boys`, `women` ↔ `girls`,
  *   an empty `tenants` (anyone) matches every tenant.
- * - `below_median`: the price is below the harvested median given; without one it never matches.
+ * - `below_median`: the price is below the harvested median given; without one it never matches, and a room never does
+ *   (the medians are those of flats).
  * - `posted_days`: always matches, the flat is about to be published.
  * - `polygon`: the shown point lies inside it (ray casting), never the true point (SEC-REQ-052); without a shown point
  *   (`GET /owner/demand` has none) a polygon never matches. The polygon rule is `NativeGeometry::contains()`, which the
@@ -56,7 +57,7 @@ final class DemandMatcher
             && (! $filters->floorNotLast || ($form->floor !== null && $form->floorsTotal !== null && $form->floor !== $form->floorsTotal))
             && (! ($filters->pets || $filters->petsOnly) || $form->pets === true)
             && ($filters->tenant === null || $form->tenants === [] || in_array(self::tenant($filters->tenant), $form->tenants, true))
-            && (! $filters->belowMedian || ($price !== null && $median !== null && $price < $median->value_usd))
+            && (! $filters->belowMedian || (! $form->room && $price !== null && $median !== null && $price < $median->value_usd))
             && ($filters->polygon === null || ($shown !== null && NativeGeometry::contains($shown, $filters->polygon)));
     }
 

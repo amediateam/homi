@@ -73,7 +73,19 @@ it('rejects each call Telegram would refuse, with a clear message', function (st
     'a caption in a media group with bad HTML' => ['sendMediaGroup', ['chat_id' => 1, 'media' => [['type' => 'photo', 'media' => 'a', 'caption' => '<u>x', 'parse_mode' => 'HTML'], ['type' => 'photo', 'media' => 'b']]], 'the tag <u> is not closed'],
     'a long caption in editMessageMedia' => ['editMessageMedia', ['chat_id' => 1, 'message_id' => 2, 'media' => ['type' => 'photo', 'media' => 'a', 'caption' => str_repeat('a', 1025)]], 'caption is 1025 UTF-16 code units'],
     'a tg:// button on sendVenue' => ['sendVenue', ['chat_id' => 1, 'latitude' => 41.3, 'longitude' => 69.2, 'title' => 'x', 'address' => 'y', 'reply_markup' => ['inline_keyboard' => [[['text' => 'Go', 'url' => 'tg://resolve']]]]], 'url is not https'],
+    'a rich message of 51 photos' => ['sendRichMessage', ['chat_id' => 1, 'rich_message' => ['blocks' => [['type' => 'slideshow', 'blocks' => array_fill(0, 51, ['type' => 'photo', 'photo' => ['type' => 'photo', 'media' => 'a']])]]]], '51 media (50 allowed)'],
+    'a rich message of 32 769 characters' => ['editMessageText', ['chat_id' => 1, 'message_id' => 2, 'rich_message' => ['blocks' => [['type' => 'details', 'summary' => 'x', 'blocks' => [['type' => 'paragraph', 'text' => ['type' => 'bold', 'text' => str_repeat('я', 32768)]]]]]]], '32769 characters (32768 allowed)'],
+    'a rich message without blocks' => ['sendRichMessage', ['chat_id' => 1, 'rich_message' => ['blocks' => []]], 'rich_message has no blocks'],
 ]);
+
+it('lets a rich message at the limits of the Bot API through (WP-66)', function (): void {
+    $this->bot->sendRichMessage(['chat_id' => 1, 'rich_message' => ['blocks' => [
+        ['type' => 'slideshow', 'blocks' => array_fill(0, 50, ['type' => 'photo', 'photo' => ['type' => 'photo', 'media' => 'a']])],
+        ['type' => 'paragraph', 'text' => str_repeat('я', 32768)],
+    ]]]);
+
+    $this->api->assertNoViolations();
+});
 
 it('lets a valid call through: entities, allowed tags, an expandable blockquote, a style and https buttons', function (): void {
     $text = '<b>2</b> <i>x</i> <u>u</u> <s>s</s> <tg-spoiler>s</tg-spoiler> <span class="tg-spoiler">s</span> <a href="https://homi.uz/l/1">link</a> '

@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Config;
  * - `posted_days`: published within that many days of now.
  * - `pets` and `pets_only`: `pets: true` matches both. `tenant`: `family` ↔ `family`, `men` ↔ `boys`, `women` ↔ `girls`;
  *   an empty `tenants` (anyone) matches every tenant.
- * - `below_median`: the verdict's delta is negative; without a median never.
+ * - `below_median`: the verdict's delta is negative; without a median never, and a room never (it has no verdict).
  * - `polygon`: the shown point lies inside it (`NativeGeometry::contains()`), never the true point (SEC-REQ-052).
  *
  * WP-84's `DemandMatcher` answers the same table for `GET /owner/demand` (`FilterAgreementTest`); it differs only where

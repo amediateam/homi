@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Internal;
 
 use App\Http\Controllers\Controller;
+use App\Services\Parsing\LlmGateway;
+use App\Services\Sources\Legacy\LegacyBreaker;
+use App\Services\Telegram\Metrics\ArrayBotMetrics;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricCatalogue;
 use App\Services\Telegram\Metrics\RedisBotMetrics;
@@ -27,6 +30,9 @@ use Throwable;
  * The route takes every method, so another one is answered `404` here instead of a `405` that would name the route.
  * `BotMetrics::read()` answers an empty list for a Redis error, so Redis is asked itself, before the reads and again
  * after them: a scrape is never empty or cut short under a `200`.
+ *
+ * Four gauges are not stored but read at the scrape (`live()`): the state of the legacy breaker and the day's spend of
+ * the language model change with the clock alone, so a value kept from their last write would be wrong.
  */
 class MetricsController extends Controller
 {
@@ -35,13 +41,14 @@ class MetricsController extends Controller
         'Cache-Control' => 'no-store',
     ];
 
-    public function __invoke(Request $request, BotMetrics $metrics): Response
+    public function __invoke(Request $request, BotMetrics $metrics, LegacyBreaker $breaker): Response
     {
         if (! in_array($request->method(), ['GET', 'HEAD'], true) || ! self::allows($request)) {
             throw new NotFoundHttpException;
         }
 
-        $body = self::readable($metrics) ? self::exposition($metrics) : null;
+        $live = self::readable($metrics) ? self::live($breaker) : null;
+        $body = $live === null ? null : self::exposition($metrics, $live);
 
         if ($body === null || ! self::readable($metrics)) {
             return new Response("# The metrics storage cannot be read.\n", 503, self::HEADERS);
@@ -79,12 +86,30 @@ class MetricsController extends Controller
         }
     }
 
-    private static function exposition(BotMetrics $metrics): string
+    /** The gauges that are right only when they are read, or `null` when the cache store does not answer. */
+    private static function live(LegacyBreaker $breaker): ?BotMetrics
+    {
+        $live = new ArrayBotMetrics;
+
+        try {
+            $openedAt = $breaker->openedAt();
+            $live->gauge('legacy_breaker_open', $openedAt === null ? 0 : 1);
+            $live->gauge('legacy_breaker_open_seconds', $openedAt === null ? 0 : max(0, now()->getTimestamp() - $openedAt));
+            $live->gauge('llm_spend_micro_usd', LlmGateway::spentToday());
+            $live->gauge('llm_spend_cap_micro_usd', LlmGateway::cap());
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $live;
+    }
+
+    private static function exposition(BotMetrics $metrics, BotMetrics $live): string
     {
         $lines = [];
 
-        foreach (MetricCatalogue::all() as $name => ['type' => $type, 'help' => $help]) {
-            $values = $metrics->read($name);
+        foreach (MetricCatalogue::all() as $name => ['type' => $type, 'help' => $help, 'bounds' => $bounds]) {
+            $values = $live->read($name) + $metrics->read($name);
 
             if ($values === []) {
                 continue;
@@ -92,6 +117,12 @@ class MetricsController extends Controller
 
             $lines[] = "# HELP {$name} ".strtr($help, ['\\' => '\\\\', "\n" => '\n']);
             $lines[] = "# TYPE {$name} {$type}";
+
+            if ($type === 'histogram') {
+                array_push($lines, ...self::histogram($name, $values, $bounds));
+
+                continue;
+            }
 
             foreach ($values as $field => $value) {
                 $lines[] = $name.self::labels($field).' '.$value;
@@ -101,19 +132,62 @@ class MetricsController extends Controller
         return $lines === [] ? '' : implode("\n", $lines)."\n";
     }
 
-    /** The label set of a stored field (`MetricLabels::field()`), its values escaped as the format asks. */
-    private static function labels(string $field): string
+    /**
+     * The series of a histogram: per label set its cumulative buckets, `+Inf` last, then `_sum` in seconds and `_count`.
+     * A bucket stored under a bound the catalogue no longer has counts in every later one.
+     *
+     * @param  array<string, int|float>  $values  the stored fields (`MetricLabels::bucket()`, `MetricLabels::sum()`)
+     * @param  list<int|float>  $bounds
+     * @return list<string>
+     */
+    private static function histogram(string $name, array $values, array $bounds): array
     {
-        if ($field === '_') {
-            return '';
+        $series = [];
+
+        foreach ($values as $stored => $value) {
+            [$field, $part] = [...explode('|', $stored, 2), ''];
+            $series[$field] ??= ['sum' => 0, 'buckets' => []];
+
+            if ($part === 'sum') {
+                $series[$field]['sum'] = $value;
+            } elseif (str_starts_with($part, 'le=')) {
+                $series[$field]['buckets'][] = [substr($part, 3), $value];
+            }
         }
 
+        $lines = [];
+
+        foreach ($series as $field => ['sum' => $sum, 'buckets' => $buckets]) {
+            foreach ($bounds as $bound) {
+                $within = array_filter($buckets, static fn (array $bucket): bool => is_numeric($bucket[0]) && (float) $bucket[0] <= $bound);
+                $lines[] = "{$name}_bucket".self::labels($field, "le=\"{$bound}\"").' '.array_sum(array_column($within, 1));
+            }
+
+            $count = array_sum(array_column($buckets, 1));
+            $lines[] = "{$name}_bucket".self::labels($field, 'le="+Inf"')." {$count}";
+            $lines[] = "{$name}_sum".self::labels($field).' '.($sum / 1000);
+            $lines[] = "{$name}_count".self::labels($field)." {$count}";
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The label set of a stored field (`MetricLabels::field()`), its values escaped as the format asks, and `$last`, a
+     * finished pair, at its end.
+     */
+    private static function labels(string $field, ?string $last = null): string
+    {
         $labels = array_map(static function (string $pair): string {
             [$label, $value] = [...explode('=', $pair, 2), ''];
 
             return $label.'="'.strtr($value, ['\\' => '\\\\', '"' => '\"', "\n" => '\n']).'"';
-        }, explode(',', $field));
+        }, $field === '_' ? [] : explode(',', $field));
 
-        return '{'.implode(',', $labels).'}';
+        if ($last !== null) {
+            $labels[] = $last;
+        }
+
+        return $labels === [] ? '' : '{'.implode(',', $labels).'}';
     }
 }

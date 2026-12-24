@@ -37,7 +37,8 @@ use Throwable;
  * | `2xx` empty or not JSON, `422`, others  | `LegacyContractError` (`503 source_unavailable`)                  |
  * | `404`                                   | `SourceNotFound` (`404 not_found`)                                |
  * | `403` with `detail` `paused`            | `AccessDenied` with the reason `paused`; not a breaker failure    |
- * | `401`, `403`                            | `SourceUnavailable`, a `critical` log line, a breaker failure     |
+ * | `401`, `403`                            | `SourceUnavailable`, a `critical` log line and a count            |
+ * |                                         | (`legacy_key_refused_total`), a breaker failure                   |
  * | `429` with `detail` `too many today`    | `DailyLimitReached` (DEC-59); the breaker stays closed            |
  * | `429`                                   | `SourceUnavailable`; the breaker opens for `Retry-After`          |
  * | `5xx`, timeout, connection error        | `SourceUnavailable`, a breaker failure (after the retry of a read)|
@@ -78,6 +79,7 @@ final class LegacyClient
         private readonly LegacyLimiter $limiter,
         private readonly LegacyBreaker $breaker,
         private readonly Repository $cache,
+        private readonly LegacyMetrics $metrics,
     ) {}
 
     /**
@@ -623,6 +625,7 @@ final class LegacyClient
         if ($status === 401 || $status === 403) {
             $breaker?->failed($probe);
             Log::critical('Legacy refused the service key.', $where);
+            $this->metrics->keyRefused();
 
             throw new SourceUnavailable;
         }
