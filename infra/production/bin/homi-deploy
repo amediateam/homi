@@ -38,7 +38,8 @@ Usage: homi-deploy <production|staging> [options]
   --ref <ref>  deploy this commit or tag (detached HEAD) instead of origin/main;
                used for rollbacks
 
-State /var/lib/homi-deploy/<env>.{sha,history}, log /var/log/homi-deploy/<env>.log
+State /var/lib/homi-deploy/<env>.{sha,history}, <env>.unfinished while a deploy has not
+ended well; log /var/log/homi-deploy/<env>.log
 EOF
 }
 
@@ -113,6 +114,7 @@ configure() {
     APP_ENV_FILE=$ROOT/frontend/app/.env.production.local
     STATE_FILE=$STATE_DIR/$ENV_NAME.sha
     HISTORY_FILE=$STATE_DIR/$ENV_NAME.history
+    UNFINISHED_FILE=$STATE_DIR/$ENV_NAME.unfinished # there from the first change until the commit is recorded
     LOG_FILE=$LOG_DIR/$ENV_NAME.log
 }
 
@@ -156,6 +158,11 @@ plan() {
         # A failed deploy left the checkout, and perhaps vendor/ and .next, between two commits. The diff against
         # the recorded one would be empty for a rollback to it, and nothing would be installed or built.
         log "the checkout is not at the last successful deploy — every step runs"
+        FULL=1
+    fi
+    if [[ -e $UNFINISHED_FILE ]]; then
+        # The commits alone do not show it: a failed rollback, or a failed --full, can end at the recorded commit.
+        log "the previous deploy did not finish — every step runs"
         FULL=1
     fi
 
@@ -470,6 +477,7 @@ record() {
     printf '%s\n' "$TARGET" >"$STATE_FILE.tmp"
     mv "$STATE_FILE.tmp" "$STATE_FILE"
     printf '%s %s %s\n' "$(date -Is)" "$TARGET" "${REF:-origin/$BRANCH}" >>"$HISTORY_FILE"
+    rm -f "$UNFINISHED_FILE"
 }
 
 # What the application itself says about its settings: names only, never a value (WP-70). It does not fail a deploy,
@@ -566,6 +574,7 @@ main() {
     if ((DO_BACKEND)); then
         pause_scheduler
     fi
+    : >"$UNFINISHED_FILE"
     STARTED=1
     checkout
     if ((DO_BACKEND)); then

@@ -82,24 +82,27 @@ Install, on the MinIO host. **Shared with other projects:** `nginx -t` before th
 E=staging; V=cdn.staging.homi.conf; H=cdn.staging.homi.uz        # production: E=production; V=cdn.homi.conf; H=cdn.homi.uz
 API_HOST=…; LANDING_HOST=…
 RESOLVER=$(awk '/^nameserver/ { print ($2 ~ /:/ ? "[" $2 "]" : $2); exit }' /etc/resolv.conf)
-B=/root/.homi-backups/$(date +%Y%m%d)-wave1; mkdir -p "$B"; cp -a "/etc/nginx/sites-available/homi/$V" "$B/"
-cp "/root/homi-launch/$V" "/etc/nginx/sites-available/homi/$V"
+L=/root/homi-launch; A=/etc/nginx/sites-available/homi; T=/etc/nginx/snippets; P=homi-legacy-photos-$E.conf
 sed -e "s/__LEGACY_API_HOST__/$API_HOST/g" -e "s/__LEGACY_LANDING_HOST__/$LANDING_HOST/g" -e "s/__RESOLVER__/$RESOLVER/g" -e '/^#/d' \
-    /root/homi-launch/homi-legacy-photos.conf.template >"/etc/nginx/snippets/homi-legacy-photos-$E.conf"
-grep -cE '__|https:///|…' "/etc/nginx/snippets/homi-legacy-photos-$E.conf"    # 0, or stop
-nginx -t && systemctl reload nginx
+    "$L/homi-legacy-photos.conf.template" >"$L/$P"
+B=/root/.homi-backups/$(date +%Y%m%d-%H%M%S)-photos
+if nginx -t && [[ -s $L/$V && -s $L/$P ]] && ! grep -nE '__|https:///|https://https|…' "$L/$P" \
+  && mkdir -p "$B" && cp -a "$A/$V" "$B/" && { [[ ! -e $T/$P ]] || cp -a "$T/$P" "$B/"; }; then
+  cp "$L/$V" "$A/$V" && cp "$L/$P" "$T/$P" && nginx -t && systemctl reload nginx && echo "INSTALLED $V" || {
+    cp -a "$B/$V" "$A/$V"; if [[ -e $B/$P ]]; then cp -a "$B/$P" "$T/$P"; else rm -f "$T/$P"; fi; echo "RESTORED $V"; nginx -t; }
+else echo "NOT INSTALLED, nothing was changed: nginx, a copied file, a host name or the backup is wrong"; fi
 ```
 
-`nginx -t` finds a wrong API host, because that name is resolved at the start, but not a wrong landing host. So check with real addresses:
+If it says `RESTORED`, nginx still runs with the old configuration, and the last `nginx -t` must pass: a failing file would block every project on this host. `nginx -t` does not find a wrong legacy host, because both names are resolved per request. So check with real addresses:
 
 ```bash
 curl -sI "https://$H/_probe/ok.txt" | head -1                    # 200: the bucket still answers
 curl -sI "https://$H/ls/no-such.webp" | head -1                  # 404
-curl -sI "https://$H/lm/" | grep -i x-robots-tag                 # noindex
+curl -sI "https://$H/lm/" | grep -iE '^HTTP|x-robots-tag'        # noindex; a 502 means that the API host does not resolve or answer
 curl -sI "<a photo_url of an answer of the API>" | grep -iE '^HTTP|content-type|x-robots-tag|set-cookie'  # 200, an image, noindex, no cookie
 ```
 
-nginx keeps the address it resolved for the API host until the next reload: reload if the legacy host moves. *Back:* remove the file from `snippets/`, restore the vhost from `$B`, `nginx -t`, reload.
+Only the photo of the last line proves the API host. No reload is needed when a legacy host moves, and one that stops resolving breaks its own photos only. Install again if the host's DNS server (`/etc/resolv.conf`) changes. *Back:* restore the vhost from `$B`, and the file in `snippets/` too, or remove it if `$B` has none; `nginx -t`, reload.
 
 ## Checks
 

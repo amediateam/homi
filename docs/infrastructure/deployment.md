@@ -17,7 +17,7 @@ Purpose: how HOMI is laid out and operated on `159.253.19.121`, and the exact se
 | TLS | Let's Encrypt, one lineage per host name (`homi.uz` + `www.homi.uz` share one), webroot `/var/www/letsencrypt`, renewal by `certbot.timer`, deploy hook reloads nginx |
 | Database | `homi_db` on `5.45.127.98` (`docs/infrastructure/environments.md`) |
 | Media | MinIO buckets `homi-{public,private,tmp}` on `31.220.104.38` since 2026-11-13; `cdn.homi.uz` is served by that host, not this one (`docs/infrastructure/cdn.md`) |
-| Deploy script | `/usr/local/sbin/homi-deploy` (reviewed source `infra/production/bin/homi-deploy`, both environments); state `/var/lib/homi-deploy/<env>.{sha,history}`, log `/var/log/homi-deploy/<env>.log` |
+| Deploy script | `/usr/local/sbin/homi-deploy` (reviewed source `infra/production/bin/homi-deploy`, both environments); state `/var/lib/homi-deploy/<env>.{sha,history}` and `<env>.unfinished`, log `/var/log/homi-deploy/<env>.log` |
 
 ## Staging on the same host
 
@@ -33,7 +33,7 @@ homi-deploy production --dry-run   # read the plan: new commits, changed files, 
 homi-deploy production             # add --migrate when the plan lists new migrations
 ```
 
-`homi-deploy <production|staging> [--dry-run] [--full] [--migrate] [--ref <commit|tag>]` (`--help`) compares the commit it is about to deploy with the last commit it deployed successfully (`/var/lib/homi-deploy/<env>.sha`) and runs a step only when that step's inputs changed. `--full` runs every step. So does a run that finds the checkout at another commit than the recorded one, which is what a failed deploy leaves.
+`homi-deploy <production|staging> [--dry-run] [--full] [--migrate] [--ref <commit|tag>]` (`--help`) compares the commit it is about to deploy with the last commit it deployed successfully (`/var/lib/homi-deploy/<env>.sha`) and runs a step only when that step's inputs changed. `--full` runs every step. So does a run after one that did not finish: `<env>.unfinished` stands beside the record from the checkout until the commit is recorded. So does a run that finds the checkout at another commit than the recorded one.
 
 | Step | Runs when |
 |---|---|
@@ -45,7 +45,7 @@ homi-deploy production             # add --migrate when the plan lists new migra
 | `horizon:terminate`, then wait until systemd has started a new Horizon master | anything under `backend/` changed |
 | write `frontend/app/.env.production.local`, `pnpm install --frozen-lockfile`, `pnpm -r build`, `chown` the three `.next`, restart the three Next units | anything under `frontend/` changed, or a `.next/BUILD_ID` is missing |
 | health checks — the table below | always, also on `--dry-run` and when nothing changed |
-| record the commit in `<env>.sha` and `<env>.history` | only after the checks pass |
+| record the commit in `<env>.sha` and `<env>.history`, delete `<env>.unfinished` | only after the checks pass |
 | `php artisan security:check` — names of settings to correct; reported, never fails the deploy | after the commit is recorded |
 | drift warnings — the checkout's `infra/<env>/` files and the script against the copies on the server | always |
 
@@ -57,7 +57,7 @@ The script stops before it changes anything in these cases:
 - another deploy holds `/run/lock/homi-deploy.lock` (one deploy at a time on the host);
 - on production, the target adds migrations and `--migrate` is not given. Read their PRs for downtime or backfill notes first (`docs/handoff/parallel-work.md` §3).
 
-Builds run under `nice` with `umask 022` (AM-41). Output goes to the terminal and to `/var/log/homi-deploy/<env>.log`. If a step fails, the script names it and prints the rollback command. It records nothing, so the next run compares against the last good commit again. After a failure the scheduler stays stopped, because code and schema may not match; the next successful deploy starts it.
+Builds run under `nice` with `umask 022` (AM-41). Output goes to the terminal and to `/var/log/homi-deploy/<env>.log`. If a step fails, the script names it and prints the rollback command. It records nothing, so the next run compares against the last good commit again and runs every step. After a failure the scheduler stays stopped, because code and schema may not match; the next successful deploy starts it.
 
 **The Mini App's deployment id** (WP-90) and version (WP-32) are the commit, `NEXT_DEPLOYMENT_ID` and `NEXT_PUBLIC_BUILD_VERSION`. A page of an older build sees another id on its next navigation and reloads itself. `next build` and `next start` must have the same id, so the script writes a file that Next reads in both, and the unit names it as `EnvironmentFile`. landing and arm have no id.
 
@@ -100,7 +100,7 @@ systemctl restart homi-next-landing homi-next-app homi-next-arm
 From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. Every launch branch must be on `main` first, `infra/` included, except `feat/wp-48-server-defaults`: it waits for the soak on production (WP-48), and merged earlier it would take the demo data from staging. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24 and not executed yet: correct it here as you go.
 
 - **[SHARED]** marks a step that touches something other projects use: the FPM master, nginx, Prometheus, the MinIO host, the PostgreSQL cluster. Run its test command first, and stop if the test fails.
-- Everything runs as `root` on `159.253.19.121` in one `bash` session, unless the step names another host. No command prints a secret. Do not add `set -x`, and do not `cat` an `.env`.
+- Everything runs as `root` on `159.253.19.121` in one `bash` session, unless the step names another host. A new session starts with B0. No command prints a secret. Do not add `set -x`, and do not `cat` an `.env`.
 - **Decided on 2026-12-24** (`docs/migration/decisions/2026-12-24-developer-answers.md`):
   1. **Stubs.** Staging runs with `SOURCES_ALLOW_STUB=true` until the legacy key is there. Production runs with `false` from the start, so its listings answer `503` until the key; no deploy of Wave 1 is announced before that. What this changes in part B: "Production before the legacy key".
   2. **PostGIS** in `homi_db` is allowed, after a backup (DEC-146).
@@ -197,13 +197,16 @@ db() { # db <backend dir> <psql arguments>  — psql as the application's role
 
 ### B. One environment: staging, then production
 
-**B0. Names.** Run one of the two lines; every step below uses them.
+**B0. Names.** Run one of the two lines, then the rest; every step below uses them. In a new session, also for part C or "Keys that come later", paste the helpers of A5 again first.
 
 ```bash
 E=staging    D=staging.homi.uz R=/var/www/staging.homi.uz Q=horizon-homi-staging S=homi-staging-schedule N=homi-staging-next C=cdn.staging.homi.uz BOT=shaharbot
 E=production D=homi.uz         R=/var/www/homi.uz         Q=horizon-homi         S=homi-schedule         N=homi-next         C=cdn.homi.uz         BOT=homiuzbot
 cd /   # www-data cannot read /root
 F=$R/backend/.env; FA=$R/frontend/app/.env.local; FL=$R/frontend/landing/.env.local
+A="runuser -u www-data -- php $R/backend/artisan"
+W=/root/homi-launch; B=$(ls -d /root/.homi-backups/*-wave1 | head -1)   # the folder of A2, on a later day too
+ls "$B/$E.env" "$W/infra"                                      # both exist, or stop; not needed any more after C4
 ```
 
 **B1. [SHARED] nginx.** The old code runs on PHP 8.6 too, so the vhosts can move first.
@@ -266,7 +269,7 @@ Keys still missing on 2026-12-24, and what waits for them:
 - **The application does not boot at all** with `SOURCES_NATIVE_STUBS=true`, with `LEGACY_FAKE=true` on production, with a `LEGACY_LANDING_URL` that is not `https`, or with a malformed `TELEGRAM_SUPPORT_BOT_TOKEN`.
 - **Copy for the password manager.** `ERASURE_SUBJECT_KEY`, `AUTHOR_KEY_SECRET`, `PHONE_HMAC_PEPPER` and `SHOWN_POINT_SECRET` can never be generated again once data exists. The developer copies the whole `backend/.env` from an own terminal (`scp`, not through a chat or an agent), stores it as `backup-recovery.md` "Not backed up here" says, and deletes the local file. Do it before B6.
 
-*Back:* `cat "$B/$E.env" >"$F"` (owner and mode stay). Never after B6 for the four keys above.
+*Back:* `[[ -s "$B/$E.env" ]] && cat "$B/$E.env" >"$F" || echo "NOT restored"` (owner and mode stay; without the backup the file is not touched). Never after B6 for the four keys above.
 
 **B3. Frontend keys.** Public values. The Mini App's deployment id and version are not among them: `homi-deploy` writes them.
 
@@ -282,6 +285,7 @@ for f in "$FA" "$FL"; do
 done
 env_set "$FA" CSP_TILE_HOSTS https://tile.openstreetmap.org    # without it the map has no background
 env_set "$FA" CSP_PRIVATE_MEDIA_HOSTS https://s3.hc.uz
+env_set "$FA" CSP_ANALYTICS_HOSTS https://eu.i.posthog.com      # only allows the host; without a project key no PostHog code is loaded
 [[ $E == staging ]] && env_set "$FA" CSP_REPORT_ONLY 1         # first staging deploy only; removed in B10
 env_set "$FL" NEXT_PUBLIC_APP_URL "https://app.$D"
 env_set "$FL" NEXT_PUBLIC_SUPPORT_USERNAME homisupport         # the same as TELEGRAM_SUPPORT_USERNAME
@@ -362,7 +366,6 @@ From here the bot answers people. *Back:* the webhook command above with `delete
 **B9. Checks.**
 
 ```bash
-A="runuser -u www-data -- php $R/backend/artisan"
 $A security:check                                              # red until the missing keys of B2 are there; on staging also SOURCES_ALLOW_STUB
 $A sources:check; $A sources:list                              # staging: 0, twelve features on stub
 [[ $E == production ]] && $A launch:check                      # red until the launch, see below
@@ -418,7 +421,7 @@ amtool silence add --alertmanager.url=http://127.0.0.1:9093 'alertname=~"HomiApi
 ### Keys that come later
 
 - **The legacy key.** `for k in LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL; do env_ask "$F" "$k"; done`, `systemctl restart $Q`, `$A legacy:ping` (exit 0), B11; then the switch of `docs/migration/wave-1/WP-48-stubs-off.md`. On production there is no demo data to fall back to: until a feature is on `legacy` it answers `503`. At the end staging gets `SOURCES_ALLOW_STUB=false` too.
-- **PostHog.** Backend: `env_set` of `POSTHOG_HOST` (`https://eu.i.posthog.com`), `POSTHOG_API_HOST` (`https://eu.posthog.com`), `ANALYTICS_FORWARD_TO_POSTHOG`; `env_ask` of the three keys of the table; restart Horizon. In `$FA` and `$FL`: `NEXT_PUBLIC_POSTHOG_KEY` (the same project key) and `NEXT_PUBLIC_POSTHOG_HOST`; in `$FA` also `CSP_ANALYTICS_HOSTS` (the same host). Then `homi-deploy $E --full`.
+- **PostHog.** Backend: `env_set` of `POSTHOG_HOST` (`https://eu.i.posthog.com`), `POSTHOG_API_HOST` (`https://eu.posthog.com`), `ANALYTICS_FORWARD_TO_POSTHOG`; `env_ask` of the three keys of the table; restart Horizon. In `$FA` and `$FL`: `NEXT_PUBLIC_POSTHOG_KEY` (the same project key) and `NEXT_PUBLIC_POSTHOG_HOST`; `CSP_ANALYTICS_HOSTS` is set since B3. Then `homi-deploy $E --full`.
 - **The map file.** `MAP_TILES_URL` in `$F`, its host added to `CSP_TILE_HOSTS` in `$FA`, `systemctl restart $N-app`.
 
 ### C. Monitoring, after both environments (C3 earlier)

@@ -15,10 +15,17 @@
 
 # LEGACY_MEDIA_PUBLIC_URL = https://<media host>/lm. The query holds the signature of the photo's address, so it is
 # passed on and is part of the key. $host stands in the key because the s3_cache zone is shared with other tenants.
+# Both hosts are resolved per request, never at the start: a name in proxy_pass that does not resolve would fail every
+# `nginx -t`, reload and start of this shared host.
 location ^~ /lm/ {
     limit_except GET HEAD { deny all; }
 
-    proxy_pass https://__LEGACY_API_HOST__/media/;
+    resolver __RESOLVER__;
+    set $homi_legacy_api_host __LEGACY_API_HOST__; # before the rewrite: `break` ends these directives
+    rewrite ^/lm/(.*)$ /media/$1 break;
+    proxy_pass https://$homi_legacy_api_host;
+    # nginx writes this by itself only for a proxy_pass without variables.
+    proxy_redirect https://__LEGACY_API_HOST__/media/ /lm/;
     proxy_set_header Host __LEGACY_API_HOST__;
     proxy_ssl_server_name on;
     proxy_set_header Cookie "";
@@ -28,7 +35,8 @@ location ^~ /lm/ {
     proxy_ignore_headers Set-Cookie X-Accel-Redirect;
 
     proxy_cache s3_cache;
-    proxy_cache_key "$scheme$host$uri$is_args$args";
+    # Not $uri: after the rewrite it begins with /media/, which can be a path of the bucket too.
+    proxy_cache_key "$scheme$host$request_uri";
     proxy_cache_valid 200 24h;
     proxy_cache_valid 404 1m;
 
