@@ -162,8 +162,9 @@ class ProcessTelegramUpdateJob implements ShouldQueue
 
     /**
      * The update failed for good (its third exception, or its retry window ran out): the row becomes `failed` with the
-     * exception's class and place (`errorOf()`); its redacted, encrypted payload stays
-     * until the prune. The processor's `failed()` runs last, and whatever it throws is swallowed and logged by class.
+     * exception's class and place (`errorOf()`); its redacted, encrypted payload stays until the prune, without the
+     * click of a Meta ad (`withoutAdClick()`), which HOMI keeps for a shorter time than this row. The processor's
+     * `failed()` runs last, and whatever it throws is swallowed and logged by class.
      * A support row is then stripped to what a processed one keeps (`stripFailedSupportPayload()`).
      */
     public function failed(#[\SensitiveParameter] ?Throwable $e): void
@@ -184,7 +185,12 @@ class ProcessTelegramUpdateJob implements ShouldQueue
         // of one must not mark failed (or announce as failed) the row the other has just claimed. A `failed` row is not
         // claimable either, so the metric counts each update once.
         $marked = PersonalWrites::run(fn (): int => $this->claimable(TelegramUpdate::query()->whereKey($row->id))
-            ->update($bot === null ? $this->unknownBot() : ['status' => TelegramUpdateStatus::Failed->value, 'error' => self::errorOf($failure), 'updated_at' => now()]));
+            ->update($bot === null ? $this->unknownBot() : [
+                'status' => TelegramUpdateStatus::Failed->value,
+                'error' => self::errorOf($failure),
+                'updated_at' => now(),
+                ...($bot === TelegramBotKey::Main ? self::withoutAdClick($row) : []),
+            ]));
 
         if ($marked !== 1) {
             return;
@@ -211,6 +217,27 @@ class ProcessTelegramUpdateJob implements ShouldQueue
 
         if ($bot === TelegramBotKey::Support) {
             $this->stripFailedSupportPayload($row);
+        }
+    }
+
+    /**
+     * The payload of a row that fails for good without the click part of an ad's `/start` (WP-63), for the write that
+     * marks it `failed`; nothing when the update holds none. Whatever throws is logged by class, and the row is marked
+     * all the same: a payload the ledger key no longer opens tells nobody the token.
+     *
+     * @return array{payload?: string}
+     */
+    private static function withoutAdClick(TelegramUpdate $row): array
+    {
+        try {
+            $stored = $row->payload;
+            $kept = app(UpdateRedactor::class)->withoutAdClick($stored);
+
+            return $kept === $stored ? [] : ['payload' => EncryptedJsonPayload::seal($kept)];
+        } catch (Throwable $e) {
+            Log::error('telegram.update.failed_click_strip_threw', ['exception_class' => $e::class]);
+
+            return [];
         }
     }
 

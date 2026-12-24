@@ -49,6 +49,16 @@ it('reports the radar switch of HOMI configuration and nothing else changes', fu
     expect($off)->toBe($on);
 });
 
+it('reports the switch of the rich card and nothing else changes (WP-66)', function (): void {
+    config(['bot.card.rich' => true]);
+    $on = $this->getJson('/api/v1/reference')->assertJsonPath('data.rich_cards_enabled', true)->json();
+    config(['bot.card.rich' => false]);
+    $off = $this->getJson('/api/v1/reference')->assertJsonPath('data.rich_cards_enabled', false)->json();
+
+    unset($on['data']['rich_cards_enabled'], $off['data']['rich_cards_enabled']);
+    expect($off)->toBe($on);
+});
+
 it('keeps only Tashkent in the single_city scenario', function (): void {
     $response = $this->getJson('/api/v1/reference', ['X-Stub-Scenario' => 'single_city', 'Accept-Language' => 'uz'])->assertOk();
 

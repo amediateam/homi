@@ -419,6 +419,9 @@ planning) is next in queue order.
    this package, dropping `X-Stub-Scenario` in `SourceContext::fromRequest()` in production (S-F12).
 
 **Known and left (for the next packages):**
+- Point 4 above, the per-user limiter: done (2026-12-24) — `RadarSourceBudget`, `radar.source_calls_per_minute` (72)
+  a user, spent by the preview misses and the relax options together; a spent budget is answered as a source that is
+  down, and calls the stub answers are free. The starter's one feed call per write stays under `v1-radars` only.
 - The previews run HOMI's overlay once per radar (about 48 statements for 10 radars): one overlay over all radars
   would be wrong, since each radar's owner filter decides what is left out; reading the marks once and applying them
   per radar needs an overlay method (review P-F4).

@@ -8,13 +8,15 @@ export const DEFAULT_OWNER_PHOTOS = 10;
 
 /**
  * What stands in while the reference data cannot be read: no city (nothing that needs a city is offered, LB-APP-023),
- * no radar (`radars_enabled` false, DEC-51), no bot or support account, the default radar limit.
+ * no radar (`radars_enabled` false, DEC-51), no card style to choose (`rich_cards_enabled` false, WP-66), no bot or
+ * support account, the default radar limit.
  */
 export const EMPTY_REFERENCE: Reference = {
   bot: { username: null, support_username: null },
   limits: { radars: DEFAULT_RADAR_LIMIT, owner_listings: DEFAULT_OWNER_LISTINGS, owner_photos: DEFAULT_OWNER_PHOTOS, requests: { day: 10, week: 30, pause_minutes: 10 } },
   radars_enabled: false,
   owner_enabled: false,
+  rich_cards_enabled: false,
   meta_ads: false,
   rates: { usd_uzs: 0 },
   map: { tiles_url: null },

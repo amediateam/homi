@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\Config;
  *   deliverable photos, the phone button `hasPhone`; `Это риелтор` stands on every card while `bot.dev010` is off; with
  *   it on (DEV-010) only where `agentShown()`, and as `↩️ Не риелтор` (`ag:0`) once the viewer voted. Rows 3 and 4
  *   (and the rented variant's third row) stand while `bot.card.actions` is on, the default: a production kill switch.
+ * - `rich()` — the same buttons under a rich card (WP-66), whose photos swipe in the message: no photo button, and the
+ *   favourite button beside the original in its place.
  * - `hideSubmenu()`: channel, district (when known), realtor (when the caller allows it), cancel — one per row.
  * - `radarChoice()`: one row per radar, titles given by the caller, then cancel.
  */
@@ -30,11 +32,22 @@ final class ListingCardKeyboard
 {
     public static function card(ListingCardData $card, CardVariant $variant, bool $photos): ?InlineKeyboard
     {
+        return self::build($card, $variant, $photos, rich: false);
+    }
+
+    public static function rich(ListingCardData $card, CardVariant $variant): ?InlineKeyboard
+    {
+        return self::build($card, $variant, photos: false, rich: true);
+    }
+
+    private static function build(ListingCardData $card, CardVariant $variant, bool $photos, bool $rich): ?InlineKeyboard
+    {
         if ($variant === CardVariant::Withdrawn) {
             return null;
         }
 
         $locale = $card->locale;
+        $actions = Config::boolean('bot.card.actions', true);
         $keyboard = InlineKeyboard::make();
         $app = MiniAppUrl::listing($card->number);
 
@@ -57,10 +70,16 @@ final class ListingCardKeyboard
             $keyboard->callback(BotText::plain('card.buttons.more_photos', ['n' => (string) count($card->photos)], $locale), self::data($card->number, 'ph'));
         }
 
+        if ($rich && $actions) {
+            self::favourite($keyboard, $card);
+        }
+
         $keyboard->row();
 
-        if (Config::boolean('bot.card.actions', true)) {
-            $keyboard->callback(self::label($card->favorite ? 'fav_on' : 'fav_add', $locale), self::data($card->number, 'fv', $card->favorite ? '0' : '1'));
+        if ($actions) {
+            if (! $rich) {
+                self::favourite($keyboard, $card);
+            }
 
             if ($variant === CardVariant::Rented) {
                 $keyboard->callback(self::label('not_rented', $locale), self::data($card->number, 'rt', '0'));
@@ -88,6 +107,11 @@ final class ListingCardKeyboard
         }
 
         return $keyboard->isEmpty() ? null : $keyboard;
+    }
+
+    private static function favourite(InlineKeyboard $keyboard, ListingCardData $card): void
+    {
+        $keyboard->callback(self::label($card->favorite ? 'fav_on' : 'fav_add', $card->locale), self::data($card->number, 'fv', $card->favorite ? '0' : '1'));
     }
 
     /**

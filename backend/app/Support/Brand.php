@@ -28,6 +28,14 @@ final class Brand
         return is_string($name) && $name !== '' ? $name : 'HOMI';
     }
 
+    /** The company that runs HOMI, without its legal form (`HOMITECH`). */
+    public static function operator(): string
+    {
+        $operator = Config::get('brand.operator');
+
+        return is_string($operator) && $operator !== '' ? $operator : 'HOMITECH';
+    }
+
     /** `@<bot username>`, or an empty string when it is unset or unusable. */
     public static function bot(): string
     {

@@ -42,3 +42,31 @@ it('keeps a list of twenty long rows within 4 096 units, each title cut to 80 ch
         ->and($html)->toEndWith('Нажмите номер, чтобы открыть карточку.')
         ->not->toContain('<длинный>');
 });
+
+it('counts an emoji as the two units Telegram counts: twenty rows of emoji stay whole in one message, none cut in half', function (): void {
+    $items = array_map(static fn (int $i): ListingSummary => ListingSummary::fromArray(ListingArrays::preview([
+        'number' => 100000 + $i,
+        'title' => str_repeat('🏠', 200),
+        'district' => ['code' => 'yunusobod', 'name' => str_repeat('🌳', 200)],
+        'price' => ['display' => str_repeat('💰', 200), 'period' => '/мес', 'alt' => null, 'notes' => [], 'usd' => 600, 'kind' => null],
+        'source_ref' => ['channel' => str_repeat('c', 64), 'post_id' => 4812],
+    ])), range(1, 20));
+
+    $html = StarterListRenderer::render($items, 'ru')->toHtml();
+    $rows = array_values(array_filter(explode("\n", $html), static fn (string $line): bool => preg_match('/^\d+\. /u', $line) === 1));
+
+    expect(StarterListRenderer::fits($items, 'ru'))->toBeTrue()
+        ->and(intdiv(strlen(mb_convert_encoding(html_entity_decode(strip_tags($html)), 'UTF-16LE', 'UTF-8')), 2))->toBeLessThanOrEqual(4096)
+        ->and(mb_check_encoding($html, 'UTF-8'))->toBeTrue()
+        ->and($rows)->toHaveCount(20)
+        ->and($rows[19])->toStartWith('20. '.str_repeat('🏠', 39).'… · '.str_repeat('🌳', 15).'… · '.str_repeat('💰', 9).'… · @')
+        ->and($html)->toEndWith('Нажмите номер, чтобы открыть карточку.');
+});
+
+it('leaves a title of exactly 80 units whole', function (): void {
+    $title = str_repeat('🏠', 40);
+
+    $html = StarterListRenderer::render([ListingSummary::fromArray(ListingArrays::preview(['title' => $title]))], 'ru')->toHtml();
+
+    expect($html)->toContain('1. '.$title.' · Юнусабадский');
+});

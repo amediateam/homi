@@ -60,6 +60,14 @@ it('stores one key, keeps the others and answers the full object', function (str
     'card style' => ['card_style', 'rich'],
 ]);
 
+it('keeps a saved rich card style over a change of another key while the rich card is switched off (WP-66)', function (): void {
+    config(['bot.card.rich' => false]);
+    actAsSettingsOwner();
+    $this->patchJson('/api/v1/settings', ['card_style' => 'rich'])->assertOk();
+
+    $this->patchJson('/api/v1/settings', ['theme' => 'dark'])->assertOk()->assertJsonPath('data.card_style', 'rich');
+});
+
 it('stores and returns Uzbek as uz', function (): void {
     $user = actAsSettingsOwner();
 

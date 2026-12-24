@@ -44,6 +44,7 @@ use App\Http\Controllers\Internal\MetricsController;
 use App\Http\Middleware\AnswerNativeStubs;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
+use App\Http\Middleware\RecordApiMetrics;
 use App\Http\Middleware\SetRequestLocale;
 use App\Services\Listings\ListingNumber;
 use Illuminate\Support\Facades\Route;
@@ -62,9 +63,10 @@ Route::any('internal/metrics', MetricsController::class)->name('internal.metrics
 | gate (`access`, WP-40) decides before the abilities gate the actions.
 | `AnswerNativeStubs` (WP-40) is sorted after all of them (`bootstrap/app.php`): with `SOURCES_NATIVE_STUBS` on it
 | answers the methods of `NativeStubs` with their stub bodies, after the route's own checks have passed.
+| `RecordApiMetrics` (WP-70) counts every answer after it was sent; its place in the order does not matter.
 */
 
-Route::prefix('v1')->name('api.v1.')->middleware([SetRequestLocale::class, AnswerNativeStubs::class])->group(function (): void {
+Route::prefix('v1')->name('api.v1.')->middleware([RecordApiMetrics::class, SetRequestLocale::class, AnswerNativeStubs::class])->group(function (): void {
     // Public (WP-11): sign-in, and what the no-access screen needs without a session.
     // The sign-in counts per address here and per verified user inside `TelegramSignIn`.
     Route::post('auth/telegram', TelegramAuthController::class)->middleware('throttle:v1-auth')->name('auth.telegram');

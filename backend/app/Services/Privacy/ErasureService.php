@@ -23,6 +23,8 @@ use App\Services\Owner\OwnerOriginals;
 use App\Services\Personal\VoteService;
 use App\Services\Privacy\Contracts\CustomEraser;
 use App\Services\Radar\FoundAskPolicy;
+use App\Services\Radar\RadarSourceBudget;
+use App\Services\Requests\ErasedSeekerLimits;
 use App\Services\Requests\RequestLimiter;
 use App\Services\Requests\ResponseTime;
 use App\Services\Requests\SeekerMarks;
@@ -66,9 +68,10 @@ use Throwable;
  *    writer of the same user, and a third run would only hold the bot's answer longer. Inside a caller's transaction a
  *    failed savepoint cannot be run again on PostgreSQL, so there it runs once and the failure is the caller's.
  *    It locks the owner listings by id and marks the numbered ones for takedown before the registry locks requests
- *    and notices. Then it reads whether the user is blocked (DEC-116), whether his contact requests are blocked and the times of
- *    how many owners marked him within the several-owners warning's window (DEC-125), the radar ids and the cards viewed
- *    in the last day (for the cache keys), walks `config('erasure.tables')` in order and upserts the ledger row
+ *    and notices. Then it reads whether the user is blocked (DEC-116), whether his contact requests are blocked and
+ *    how many owners marked him within the several-owners warning's window (DEC-125), keeps his requests of the day and
+ *    the owners' blocks of him under the hash (`ErasedSeekerLimits`, WP-85; it locks those owners `FOR KEY SHARE`, by
+ *    id), reads the radar ids and the cards viewed in the last day (for the cache keys), walks `config('erasure.tables')` in order and upserts the ledger row
  *    `erasure_requests` (no Telegram id: the hash, the source, the times, `blocked_at`, `requests_blocked_at`, the
  *    carried number of marks `seeker_marks` — this erasure's added to an earlier one's, `SeekerMarks::keep()` — the PostHog
  *    status and the distinct ids still to delete, encrypted). A user whose row is gone already (a second erasure) has every table swept again and the ledger left
@@ -87,8 +90,9 @@ use Throwable;
  *
  * A returning Telegram user is a new user with nothing, except that a block survives the erasure (DEC-116), and so do
  * the block of his contact requests and the number of the owners' marks of the warning's window (DEC-125; neither for
- * a user without a Telegram id, whose hash no first contact can meet): see `UserResolver` and
- * `SeekerMarks`.
+ * a user without a Telegram id, whose hash no first contact can meet), and, until their end dates, his requests of the
+ * day and the owners' blocks of him: see `UserResolver`, `SeekerMarks` and `ErasedSeekerLimits`. The last two are not in
+ * the ledger's copy outside the database: a replay on a restored database keeps what that database still holds.
  */
 final class ErasureService
 {
@@ -306,6 +310,11 @@ final class ErasureService
         $telegram = $user->telegram_user_id !== null;
         $requestsBlocked = $requestsBlockedOverride ?? ($telegram && DB::table('request_blocks')->where('user_id', $userId)->exists());
         $liveMarks = $telegram ? SeekerMarks::live($userId, $now) : 0;
+
+        if ($telegram && $existed) {
+            ErasedSeekerLimits::keep($user, $hash, $now);
+        }
+
         /** @var list<string> $radars */
         $radars = DB::table('radars')->where('user_id', $userId)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
         /** @var list<int> $viewed */
@@ -528,6 +537,7 @@ final class ErasureService
      * - the bot's radar screens (WP-55): the poll marks `bot:fp:marks:<id>` and the open poll `bot:fp:open:<id>`
      *   (`FoundPoll`), and `bot:sb:latest:<id>:<radar id>` of the user's radars (`RadarRowMemo`). The shared radar-write
      *   bucket of the bot and the API (`RadarWriteLimit`) is the `v1-radars` bucket of `USER_LIMITERS`;
+     * - the bucket of the radars' source calls (`RadarSourceBudget::key()`);
      * - the bot's daily language-model queries (WP-55): the bucket `bot:query:day:<id>` and its notice mark
      *   (`UserQueryAnswer::dailyKey()`, `dailyNoticeKey()`).
      *
@@ -568,7 +578,7 @@ final class ErasureService
 
         Cache::forget(UserQueryAnswer::dailyNoticeKey($id));
 
-        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user), UserQueryAnswer::dailyKey($id)] as $bucket) {
+        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user), UserQueryAnswer::dailyKey($id), RadarSourceBudget::key($id)] as $bucket) {
             RateLimiter::clear($bucket);
         }
 

@@ -42,6 +42,8 @@
         <env name="OWNER_CABINET_ENABLED" value="true"/>
         <!-- Meta ads off in the test suites, whatever a developer's .env says (WP-63); a test switches them on through config(). -->
         <env name="META_ADS_ENABLED" value="false"/>
+        <!-- The rich card off in the test suites, whatever a developer's .env says (WP-66); a test switches it on through config(). -->
+        <env name="BOT_RICH_CARDS" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <!-- A synthetic bot token: `Tests\Support\InitDataSigner` signs launch data with it (WP-40). It is no bot's token. -->
         <env name="TELEGRAM_BOT_TOKEN" value="123456789:TEST-homi-synthetic-token"/>

@@ -18,7 +18,7 @@ final readonly class SourceContext
 
     public const array CURRENCIES = ['USD', 'UZS'];
 
-    /** Request header that picks another stub fixture or a named error (WP-10, "Stubs"). */
+    /** Request header that picks another stub fixture or a named error (WP-10, "Stubs"); not read on production. */
     public const string SCENARIO_HEADER = 'X-Stub-Scenario';
 
     public function __construct(
@@ -41,13 +41,14 @@ final readonly class SourceContext
     /**
      * The locale is the first supported `Accept-Language` tag by weight, else `ru`. The currency is the signed-in
      * user's (WP-40), read from his settings row and never written: `USD` for a guest, a collector, or a user without
-     * a row yet. A scenario that is not a snake_case word of at most 64 characters is dropped.
+     * a row yet. A scenario that is not a snake_case word of at most 64 characters is dropped, and on production every
+     * one is (WP-70, review S-F12): there a client must not choose what a method answers or leave its cache out.
      */
     public static function fromRequest(Request $request): self
     {
         $actor = $request->user();
         $user = $actor instanceof User ? $actor : null;
-        $scenario = $request->header(self::SCENARIO_HEADER);
+        $scenario = app()->isProduction() ? null : $request->header(self::SCENARIO_HEADER);
 
         return new self(
             locale: self::localeOf($request),

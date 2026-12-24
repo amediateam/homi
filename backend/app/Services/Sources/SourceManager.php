@@ -10,6 +10,7 @@ use App\Services\Sources\Contracts\LandingSource;
 use App\Services\Sources\Contracts\ListingSource;
 use App\Services\Sources\Contracts\ReferenceSource;
 use App\Services\Sources\Legacy\LegacyListingSource;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Contracts\Container\Container;
 use LogicException;
 
@@ -20,10 +21,10 @@ use LogicException;
  *     $page = $resolved->source->feed($query, $context);
  *     return $this->cursorPage(ListingPreviewResource::collection($page->items), $page->nextCursor, $resolved->driver);
  *
- * `listings()` gives the `legacy` driver of the listing capability wrapped in `OwnerListingMerge` (WP-86), so its answers hold the
- * owner listings HOMI's owners placed as well. The takedown decorator wraps the resulting listing source, whichever
- * driver answers, and `resolve()` of a listing feature goes through `listings()`, so no listing driver leaves here
- * unwrapped (WP-57, G12; `ListingSourceWrapTest`).
+ * `listings()` gives the `legacy` driver of the listing capability wrapped in `OwnerListingMerge` (WP-86), so its answers
+ * hold the owner listings HOMI's owners placed as well. `MeteredListingSource` counts the calls of the resulting listing
+ * source (WP-70), and the takedown decorator wraps both, whichever driver answers. `resolve()` of a listing feature goes
+ * through `listings()`, so no listing driver leaves here unwrapped (WP-57, G12; `ListingSourceWrapTest`).
  */
 final class SourceManager
 {
@@ -64,7 +65,7 @@ final class SourceManager
             ? new OwnerListingMerge($resolved->source, $this->container->make(NativeListingSource::class))
             : $resolved->source;
 
-        return new ResolvedSource($resolved->driver, new TakedownListingSource($source));
+        return new ResolvedSource($resolved->driver, new TakedownListingSource(new MeteredListingSource($source, $feature, $this->container->make(BotMetrics::class))));
     }
 
     /** @return ResolvedSource<LandingSource> */

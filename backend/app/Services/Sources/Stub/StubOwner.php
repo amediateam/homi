@@ -347,7 +347,8 @@ final class StubOwner
         return new OwnerPlace(null, null);
     }
 
-    public function demand(SourceContext $context): OwnerDemand
+    /** The demand of the fixture; a room has no usual price, as in `DemandEstimator`. */
+    public function demand(SourceContext $context, bool $room): OwnerDemand
     {
         $data = $this->fixtures->get('owner/demand');
         $few = $context->scenario === 'demand_few';
@@ -357,8 +358,8 @@ final class StubOwner
         return new OwnerDemand(
             count: ! $radars ? 0 : ($few ? null : Fields::nullableInt($data, 'count')),
             few: $radars && ($few || Fields::bool($data, 'few')),
-            usualLowUsd: Fields::nullableInt($data, 'usual_low_usd'),
-            usualHighUsd: Fields::nullableInt($data, 'usual_high_usd'),
+            usualLowUsd: $room ? null : Fields::nullableInt($data, 'usual_low_usd'),
+            usualHighUsd: $room ? null : Fields::nullableInt($data, 'usual_high_usd'),
         );
     }
 
@@ -435,7 +436,7 @@ final class StubOwner
         $state = ['status' => 'paused', 'held' => true, 'published_at' => null];
 
         return $context->scenario === 'held_check'
-            ? [...$state, 'hold_reason' => 'check_agent']
+            ? [...$state, 'hold_reason' => 'on_hold']
             : [...$state, 'review' => true, 'review_code' => $context->scenario === 'review' ? self::REVIEW_CODE : null];
     }
 
