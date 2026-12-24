@@ -34,8 +34,9 @@ use RuntimeException;
  * - `release()` — a held listing: the hold is cleared (`held_at`, `hold_reason`, `hold_reminded_at`); one held at its
  *   first publish (no `published_at`) becomes `active` with `published_at` and `OwnerListingPublished` (`first`), an
  *   `active` one returns to the feed with `released`; the public copies are written again under a new token. The
- *   votes that crossed on its number are settled (`VoteService::settleListing()`), or the listing would stay out of the
- *   feed as «сдано». A `rejected` listing returns to `draft` without its reason.
+ *   votes that crossed on its number and the realtor mark of the owner's number are settled
+ *   (`VoteService::settleListing()`, DEC-135), or the listing would stay out of the feed as «сдано» and the owner a
+ *   realtor. A `rejected` listing returns to `draft` without its reason.
  * - `withdraw()` — any listing with a number that has not left for good: `withdrawn_at`, `withdraw_reason`,
  *   `left_feed_at`, the public copies deleted, `OwnerListingWithdrawn` (`withdrawn`); final.
  * - `denyPhone()` — the author key goes on the deny list and every listing with it that has not left is withdrawn; a
@@ -98,7 +99,7 @@ final class OwnerModeration
 
             $locked->save();
             [$id, $number] = [$locked->id, (int) $locked->number];
-            $this->votes->settleListing($number);
+            $this->votes->settleListing($number, $locked->phone_author_key);
             WritePublicPhotos::dispatch($id);
 
             if ($locked->status === OwnerListingStatus::Active) {
