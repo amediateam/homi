@@ -1153,6 +1153,7 @@ Run 2 verification used in-memory SQLite, array cache and fake Telegram calls.
   enabled radar lookup handles the launch. With radars off, the existing owner or news behavior applies.
 - `frontend/app/tests/deeplinks/radar.test.tsx` covers parsing, listing precedence, gates, a single replace, miss,
   error and radars off. `frontend/app/e2e/radar-launch.spec.ts` uses the first radar from `radars/list.json`.
+  Since 2026-12-24 it also launches with an unknown radar and, tagged `@radars-off`, with radars switched off.
   The default stub run has radars on. The separate `@radars-off` run selects tests tagged for radars or owner off.
 - Verification from `frontend`: `pnpm --filter app exec vitest run --config ../vitest.config.mts --project app tests/deeplinks`
   → 5 files, 63 tests passed. The workspace config supplies the fetch guard and aliases.
