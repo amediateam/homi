@@ -53,6 +53,12 @@ it('reads the stub card with the flags of the viewer and records no view', funct
         ->and($user->listingViews()->count())->toBe(0);
 });
 
+it('says whether the owner placed the listing himself (WP-66)', function (bool $self): void {
+    FakeListingSource::bind()->details = static fn (int $number): ListingDetails => ListingDetails::fromArray(ListingArrays::details(['number' => $number, 'owner_self' => $self]));
+
+    expect(app(ListingCardDataFactory::class)->for(User::factory()->create(), 100012, 'ru')->card?->ownerSelf)->toBe($self);
+})->with(['himself' => [true], 'not' => [false]]);
+
 it('answers the number of the answer for a merged duplicate', function (): void {
     $card = app(ListingCardDataFactory::class)->for(User::factory()->create(), 100016, 'ru')->card;
 

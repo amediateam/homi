@@ -52,11 +52,20 @@ export function noAccessStartUrl(source: string, number?: number, locale?: Local
   return botStartUrl(`s_${tagged}${number !== undefined ? `--l${number}` : ""}`);
 }
 
+/**
+ * The support chat. A bot's username always ends in "bot" and a bot takes the listing as its start parameter; an
+ * ordinary account ignores that one, so there the listing's number stands as the draft of the first message.
+ */
 export function supportUrl(username: string, number?: number): string | null {
   if (!isUsername(username) || (number !== undefined && !isPositive(number))) {
     return null;
   }
-  return `https://t.me/${username}${number !== undefined ? `?start=l_${number}` : ""}`;
+  if (number === undefined) {
+    return `https://t.me/${username}`;
+  }
+  return /bot$/i.test(username)
+    ? `https://t.me/${username}?start=l_${number}`
+    : `https://t.me/${username}?text=${encodeURIComponent(`№ ${number}`)}`;
 }
 
 export function channelPostUrl(channel: string, post: number): string | null {

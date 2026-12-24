@@ -1,6 +1,6 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { GL_MAX_ZOOM, toGlZoom } from "@/features/map/camera";
+import { fromGlZoom, GL_MAX_ZOOM, toGlZoom } from "@/features/map/camera";
 import { watchGlFailure } from "@/features/map/gl/glFailure";
 import { loadMapLibre, type MapLibreModule } from "@/features/map/gl/library";
 import { buildStyle } from "@/features/map/gl/style";
@@ -9,11 +9,10 @@ import { removePartialMap } from "@/features/map/mapRun";
 import { osmTransformRequest } from "@/features/map/tiles";
 import type { MapFailReason } from "@/features/map/types";
 
-import type { PickEngine, PickInput, PickInstance, UserPosition } from "./usePickerMap";
+import { FLIGHT_MS, type PickEngine, type PickInput, type PickInstance, type UserPosition } from "./usePickerMap";
 
 /** A tap eases the centre to the tapped point (SCR-051). */
 const TAP_EASE_MS = 300;
-const FLY_MS = 800;
 
 function styleOf(input: PickInput, user: UserPosition | null) {
   return buildStyle({
@@ -57,9 +56,14 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: PickInput
     };
     const onMoveStart = () => input.onMoveStart();
     const onMoveEnd = () => input.onMoveEnd(center());
-    const onClick = (event: { lngLat: { lng: number; lat: number } }) => map.easeTo({ center: [event.lngLat.lng, event.lngLat.lat], duration: TAP_EASE_MS });
+    const onDragStart = () => input.onUserMove();
+    const onClick = (event: { lngLat: { lng: number; lat: number } }) => {
+      input.onUserMove();
+      map.easeTo({ center: [event.lngLat.lng, event.lngLat.lat], duration: TAP_EASE_MS });
+    };
     map.on("movestart", onMoveStart);
     map.on("moveend", onMoveEnd);
+    map.on("dragstart", onDragStart);
     map.on("click", onClick);
     const disposeFailure = watchGlFailure(map, {
       isGpuError: (error) => error instanceof maplibre.GPUInitializationError,
@@ -68,8 +72,9 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: PickInput
     });
     return {
       center,
+      zoom: () => fromGlZoom(map.getZoom()),
       flyTo(point, zoom) {
-        map.flyTo({ center: [point.lon, point.lat], zoom: Math.max(map.getZoom(), toGlZoom(zoom)), duration: FLY_MS });
+        map.flyTo({ center: [point.lon, point.lat], zoom: Math.max(map.getZoom(), toGlZoom(zoom)), duration: FLIGHT_MS });
       },
       showUser(user) {
         map.setStyle(styleOf(input, user), { diff: true });
@@ -78,6 +83,7 @@ function create(maplibre: MapLibreModule, element: HTMLElement, input: PickInput
         disposeFailure();
         map.off("movestart", onMoveStart);
         map.off("moveend", onMoveEnd);
+        map.off("dragstart", onDragStart);
         map.off("click", onClick);
         map.remove();
       },

@@ -3,8 +3,8 @@
 namespace App\Enums;
 
 /**
- * Why a listing is on hold (WP-80): the realtor check at publish, a vote threshold, or an operator. The client shows every
- * hold as «На проверке».
+ * Why a listing is on hold (WP-80): the realtor check at publish, a vote threshold, or an operator. For the database, the
+ * operators' notices and the commands only: the API tells the owner `OwnerHoldNotice`.
  */
 enum OwnerHoldReason: string
 {

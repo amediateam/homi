@@ -10,6 +10,7 @@ use App\Services\Delivery\DigestComposer;
 use App\Services\Delivery\OutboxItem;
 use App\Services\Listings\ListingPointer;
 use App\Services\Notices\NoticeRenderer;
+use App\Services\Parsing\PiiMasker;
 use App\Services\Sources\Data\CityData;
 use App\Services\Sources\Data\GeoPoint;
 use App\Services\Sources\Data\ListingDetails;
@@ -147,10 +148,22 @@ function assertEscapedHtml(string $html, array $values, string $renderer): void
     }
 }
 
-/** Matches `StarterListRenderer::cut()` for expected truncated strings. */
+/** Matches `StarterListRenderer::cut()` for expected truncated strings: the limit counts UTF-16 code units. */
 function injectionStarterCut(string $text, int $limit): string
 {
-    return mb_strlen($text) <= $limit ? $text : rtrim(mb_substr($text, 0, $limit - 1)).'…';
+    $units = static fn (string $part): int => intdiv(strlen(mb_convert_encoding($part, 'UTF-16LE', 'UTF-8')), 2);
+
+    if ($units($text) <= $limit) {
+        return $text;
+    }
+
+    $kept = mb_strlen($text);
+
+    while ($units(mb_substr($text, 0, $kept)) > $limit - 1) {
+        $kept--;
+    }
+
+    return rtrim(mb_substr($text, 0, $kept)).'…';
 }
 
 it('renders corpus data literally in text, photo, withdrawn cards, starter, digest, radar card and keyboards', function (string $value): void {
@@ -331,7 +344,8 @@ it('renders corpus data literally in text, photo, withdrawn cards, starter, dige
     expect($newNotice)->not->toBeNull();
     Assert::assertSame([], FakeBotApi::violationsOf('sendMessage', $newNotice), 'notice request new');
     assertInjectionKeyboard($newNotice['reply_markup'] ?? null, $miniAppUrl, 'notice request new', expectUrl: false, expectWebApp: false, botUsername: $botUsername);
-    assertEscapedHtml((string) $newNotice['text'], [$district, $moveIn, 'msg '.$value], 'notice request new');
+    assertEscapedHtml((string) $newNotice['text'], [$district, PiiMasker::forReader($moveIn), PiiMasker::forReader('msg '.$value)], 'notice request new'); // the seeker's words: links hidden
+    Assert::assertStringNotContainsString('tg://', str_replace(Html::escape($district), '', (string) $newNotice['text']), 'notice request new: a link in the seeker\'s words');
 
     $givenSeeker = RadarScreens::user('C');
     $givenRequest = ContactRequest::factory()->on($ownerListing)->status(ContactRequestStatus::Given)->create([

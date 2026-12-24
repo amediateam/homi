@@ -14,11 +14,14 @@ use InvalidArgumentException;
  * label name must be one of `NAMES`, and a value at most 64 characters of `A-Z a-z 0-9 _ . -` without a run of four
  * or more digits — an HTTP status (`429`) or `5xx` passes, a Telegram id, a chat id or a phone does not. Anything else
  * throws, so a label that would put personal data into the metrics fails its test instead of reaching Redis.
+ *
+ * A histogram (WP-70) keeps one field per bucket, `<field>|le=<bound>` with the observations of that bucket alone (the
+ * endpoint adds them up), and `<field>|sum`, whole milliseconds. A label value never holds a `|`.
  */
 final class MetricLabels
 {
     /** The label names any bot metric may use. */
-    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason', 'kind'];
+    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason', 'kind', 'feature'];
 
     private const array CAUSES = ['breaker', 'broadcast', 'busy', 'chat', 'deferred', 'global', 'not_configured', 'paused', 'quiet_hours', 'retry_after', 'source_busy', 'telegram_refused'];
 
@@ -47,6 +50,24 @@ final class MetricLabels
         }
 
         return "ops:metrics:{$name}";
+    }
+
+    /** The field of a histogram's bucket; `null` is the last one, above every bound. */
+    public static function bucket(string $field, int|float|null $bound): string
+    {
+        return $field.'|le='.($bound ?? '+Inf');
+    }
+
+    /** The field of a histogram's sum. */
+    public static function sum(string $field): string
+    {
+        return $field.'|sum';
+    }
+
+    /** A duration as a histogram adds it up: whole milliseconds, never below zero (two clocks may disagree). */
+    public static function milliseconds(float $seconds): int
+    {
+        return max(0, (int) round($seconds * 1000));
     }
 
     /**

@@ -38,9 +38,13 @@ use Throwable;
  * - The list: the previews of the numbers (`source.listings.card`, in the user's language and currency); each number is
  *   claimed in WP-46's ledger (origin `starter`) before the send, and a number whose claim is refused — another sender
  *   delivered it, or this job ran already — is left out, so N is what is listed. A claim of the same radar that a dead
- *   run left without a message is taken over once it is older than this job's `timeout` (`adoptStarter()`), so a retry
- *   after a worker died between the claims and the send still lists them; a younger one may be another run's send and
- *   is left out. No list without a number. The send runs outside any transaction (each claim commits on its own). A
+ *   run left before its send is taken over once it is older than this job's `timeout` (`adoptStarter()`), so a retry
+ *   after a worker died between the claims and the send still lists them. While one is younger, the job claims nothing
+ *   and is released until it can be taken over (`starterWait()`), so the list goes out whole; its last try no longer
+ *   waits and leaves those numbers out. The claims are marked just before the send (`startStarter()`), and a run that
+ *   died after that leaves them alone: the list may be in the chat. Only numbers whose rows fit one message are
+ *   claimed (`StarterListRenderer::fits()`), so N, the grid and the claims are the rows shown. No list without a
+ *   number. The send runs outside any transaction (each claim commits on its own). A
  *   `403` releases this run's claims, raises `ChatUnreachable` and ends the job; a `429` releases them and the job for
  *   `retry_after`; any other failure releases them and is thrown, so the job's retry sends the list again. Once sent,
  *   the list's message is stored on every claim before the tip goes, so a failing tip never sends the list twice.
@@ -102,6 +106,14 @@ final class SendStarterList implements ShouldQueue
     /** Whether the job goes on to the tip: false once the chat refused the list or the job was released. */
     private function sendList(User $user, Radar $radar, string $locale, DeliveryLedger $ledger, SourceManager $sources, TelegramBot $bot, SettingsService $settings): bool
     {
+        $wait = $this->attempts() < $this->tries ? $ledger->starterWait($user, $this->numbers, $radar, $this->timeout) : null;
+
+        if ($wait !== null) {
+            $this->release($wait);
+
+            return false;
+        }
+
         $context = new SourceContext($locale, $settings->get($user)->currency->value, $user);
         $previews = $sources->listings('source.listings.card', $context)->source->previews($this->numbers, $context);
 
@@ -110,6 +122,10 @@ final class SendStarterList implements ShouldQueue
 
         foreach ($this->numbers as $number) {
             $item = $previews[$number] ?? null;
+
+            if ($item !== null && ! StarterListRenderer::fits([...$listed, $item], $locale)) {
+                break;
+            }
 
             if ($item !== null && ($ledger->claim($user, new ListingPointer($number, $item->sourceRef?->channel, $item->sourceRef?->postId), $radar, DeliveryOrigin::Starter)
                 || $ledger->adoptStarter($user, $number, $radar, $this->timeout))) {
@@ -125,6 +141,7 @@ final class SendStarterList implements ShouldQueue
         $chatId = (int) $user->telegram_user_id;
 
         try {
+            $ledger->startStarter($user, $numbers, $chatId);
             $sent = $bot->sendMessage([
                 'chat_id' => $chatId,
                 'text' => StarterListRenderer::render($listed, $locale)->toHtml(),

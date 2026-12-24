@@ -5,6 +5,7 @@ use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerListingErased;
 use App\Events\Owner\OwnerListingPublished;
 use App\Models\BlockedAuthor;
+use App\Models\ListingMark;
 use App\Models\ListingRef;
 use App\Models\OwnerListing;
 use App\Models\User;
@@ -196,3 +197,63 @@ it('retires the ref of a native listing purged by a replay, which raises no even
     expect([$ref->author_key, $ref->author_kind])->toBe([null, null])
         ->and($ref->gone_at)->not->toBeNull();
 });
+
+/**
+ * A caller who blocked the owner, with a legacy listing (100201) and two native ones of that owner filed under his key:
+ * 10000511, paused, and 10000512, brought into the state.
+ */
+function blockedOwnerOf(string $state): void
+{
+    $caller = User::factory()->telegram()->create();
+    BlockedAuthor::factory()->for($caller)->create(['author_key' => nativeOwnerKey(), 'kind' => 'phone', 'label' => 'Хозяин']);
+    ListingRef::factory()->ofAuthor(nativeOwnerKey())->create(['listing_number' => 100201]);
+    publishedNativeWithPhone(10000511)->forceFill(['status' => OwnerListingStatus::Paused])->save();
+    $listing = publishedNativeWithPhone(10000512);
+
+    match ($state) {
+        'held' => $listing->forceFill(['held_at' => now(), 'hold_reason' => 'moderator'])->save(),
+        'withdrawn' => $listing->forceFill(['withdrawn_at' => now(), 'withdraw_reason' => 'fraud', 'left_feed_at' => now()])->save(),
+        'taken down' => ListingMark::query()->create(['listing_number' => 10000512, 'taken_down_at' => now()]),
+        'switched off' => config(['owner.public' => false]),
+        default => null,
+    };
+    Sanctum::actingAs($caller, ['app:read', 'app:write']);
+}
+
+it('names and counts only the numbers of a blocked owner that a stranger may know of, a paused one among them', function (string $state, array $numbers): void {
+    blockedOwnerOf($state);
+
+    $this->putJson('/api/v1/listings/100201/blocked-author')->assertOk()
+        ->assertJsonPath('data.listing_numbers', $numbers)
+        ->assertJsonPath('data.count', count($numbers));
+    $this->getJson('/api/v1/hidden')->assertOk()->assertJsonPath('data.authors.0.count', count($numbers));
+})->with([
+    'listed' => ['listed', [100201, 10000511, 10000512]],
+    'held' => ['held', [100201, 10000511]],
+    'withdrawn' => ['withdrawn', [100201, 10000511]],
+    'taken down' => ['taken down', [100201, 10000511]],
+    'the switch off' => ['switched off', [100201]],
+]);
+
+it('undoes a block by a number of the owner only while a stranger may know of it, and answers alike', function (string $state, int $left): void {
+    blockedOwnerOf($state);
+
+    $this->deleteJson('/api/v1/listings/10000512/blocked-author')->assertNoContent();
+
+    expect(BlockedAuthor::query()->count())->toBe($left);
+})->with([
+    'listed' => ['listed', 0],
+    'held' => ['held', 1],
+    'withdrawn' => ['withdrawn', 1],
+    'taken down' => ['taken down', 1],
+    'the switch off' => ['switched off', 1],
+]);
+
+it('undoes a block by the number it was made from, whatever became of the listing', function (string $state): void {
+    blockedOwnerOf($state);
+    BlockedAuthor::query()->sole()->update(['listing_number' => 10000512]);
+
+    $this->deleteJson('/api/v1/listings/10000512/blocked-author')->assertNoContent();
+
+    expect(BlockedAuthor::query()->count())->toBe(0);
+})->with(['held', 'withdrawn', 'taken down']);

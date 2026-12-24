@@ -38,7 +38,8 @@ use Laravel\Telescope\Telescope;
  *
  * Servers are every environment but `local` and `testing`. A secret of a service that is not in use is not asked for:
  * the Redis password of a Redis on the loopback, the legacy key while the fixtures answer, the key of a language model
- * nobody configured, PostHog's keys without a project.
+ * nobody configured, PostHog's keys without a project, the mail password of a mailer that has none (`log`, `sendmail`, a
+ * relay on the loopback), the storage keys while every disk is local, Reverb's while nothing broadcasts through it.
  */
 #[Signature('security:check')]
 #[Description('Check the secrets and the security switches of this environment (prints names only, never a value)')]
@@ -122,6 +123,76 @@ class SecurityCheck extends Command
             $this->add($rule, 'POSTHOG_PROJECT_ID', self::missingOrShort('analytics.posthog.project_id'));
             $this->add($rule, 'POSTHOG_PERSONAL_API_KEY', self::missingOrShort('analytics.posthog.personal_api_key'));
         }
+
+        foreach ([...self::mailSecrets(), ...self::storageSecrets(), ...self::broadcastSecrets()] as $setting => $config) {
+            $this->add($rule, $setting, self::missingOrShort($config));
+        }
+    }
+
+    /**
+     * The secrets of the default mailer, and of each mailer behind a `failover` or `roundrobin` one.
+     *
+     * @return array<string, string> the config key by setting
+     */
+    private static function mailSecrets(): array
+    {
+        $default = Config::get('mail.default');
+        $mailers = [is_string($default) ? $default : ''];
+        $secrets = [];
+
+        if (in_array(Config::get("mail.mailers.{$mailers[0]}.transport"), ['failover', 'roundrobin'], true)) {
+            $mailers = array_values(array_filter(Config::array("mail.mailers.{$mailers[0]}.mailers", []), is_string(...)));
+        }
+
+        foreach ($mailers as $mailer) {
+            $secrets += match (Config::get("mail.mailers.{$mailer}.transport")) {
+                'smtp' => self::smtpSecrets("mail.mailers.{$mailer}"),
+                'ses', 'ses-v2' => ['AWS_ACCESS_KEY_ID' => 'services.ses.key', 'AWS_SECRET_ACCESS_KEY' => 'services.ses.secret'],
+                'postmark' => ['POSTMARK_API_KEY' => 'services.postmark.key'],
+                'resend' => ['RESEND_API_KEY' => 'services.resend.key'],
+                default => [],
+            };
+        }
+
+        return $secrets;
+    }
+
+    /** @return array<string, string> */
+    private static function smtpSecrets(string $mailer): array
+    {
+        if (! self::blank("{$mailer}.url")) {
+            // The address carries the user and the password (`MAIL_URL`).
+            return [];
+        }
+
+        $local = self::isLoopback(Config::get("{$mailer}.host")) && self::blank("{$mailer}.username");
+
+        return $local ? [] : ['MAIL_USERNAME' => "{$mailer}.username", 'MAIL_PASSWORD' => "{$mailer}.password"];
+    }
+
+    /**
+     * The keys of the object storage once a disk of HOMI is an `s3` one; all of them share one pair.
+     *
+     * @return array<string, string> the config key by setting
+     */
+    private static function storageSecrets(): array
+    {
+        $disks = [Config::get('filesystems.default'), Config::get('erasure.ledger_disk'), ...array_values(Config::array('media.disks', []))];
+        $disk = array_find($disks, static fn (mixed $disk): bool => is_string($disk) && Config::get("filesystems.disks.{$disk}.driver") === 's3');
+
+        return is_string($disk)
+            ? ['AWS_ACCESS_KEY_ID' => "filesystems.disks.{$disk}.key", 'AWS_SECRET_ACCESS_KEY' => "filesystems.disks.{$disk}.secret"]
+            : [];
+    }
+
+    /** @return array<string, string> the config key by setting */
+    private static function broadcastSecrets(): array
+    {
+        $connection = Config::get('broadcasting.default');
+
+        return is_string($connection) && Config::get("broadcasting.connections.{$connection}.driver") === 'reverb'
+            ? ['REVERB_APP_KEY' => "broadcasting.connections.{$connection}.key", 'REVERB_APP_SECRET' => "broadcasting.connections.{$connection}.secret"]
+            : [];
     }
 
     private function telegram(bool $server): void
@@ -270,8 +341,12 @@ class SecurityCheck extends Command
     {
         $host = Config::get('database.redis.default.host');
 
-        return self::blank('database.redis.default.url') && is_string($host)
-            && (in_array(strtolower($host), ['127.0.0.1', '::1', 'localhost'], true) || str_starts_with($host, '/'));
+        return self::blank('database.redis.default.url') && is_string($host) && (self::isLoopback($host) || str_starts_with($host, '/'));
+    }
+
+    private static function isLoopback(mixed $host): bool
+    {
+        return is_string($host) && in_array(strtolower($host), ['127.0.0.1', '::1', 'localhost'], true);
     }
 
     /** Read as Telescope reads it: any text but a blank one or `0` is on, `off` too. */

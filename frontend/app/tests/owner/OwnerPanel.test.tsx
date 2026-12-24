@@ -116,7 +116,7 @@ describe("OwnerPanel (WP-82, SCR-059)", () => {
 
     cleanup();
     resetResources();
-    state.listing = raw({ status: "paused", held: true, hold_reason: "votes_agent" });
+    state.listing = raw({ status: "paused", held: true, hold_reason: "on_hold" });
     await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
     expect(document.querySelector("[data-owner-hints]")).toBeNull();
     expect(document.querySelector("[data-owner-note]")?.textContent).toMatch(/^Объявление проверяем/);

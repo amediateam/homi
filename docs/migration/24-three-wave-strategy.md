@@ -181,7 +181,8 @@ DEC-124 the same day, asked by the intake of legacy landing releases `1f7feec3b5
 (`decisions/2026-12-03-landing-answers.md`); DEC-125 on 2026-12-04, asked by WP-85
 (`decisions/2026-12-04-developer-answers.md`); DEC-126 and DEC-127 on 2026-12-06, asked by WP-53, and DEC-128, asked by WP-54
 (`decisions/2026-12-06-developer-answers.md`); DEC-129 … DEC-134 on 2026-12-10, asked by the intake of the legacy
-release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`).
+release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`); DEC-135 on 2026-12-24, asked by the security review
+of the owner cabinet (`decisions/2026-12-24-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
 | -- | -------- | ------ | ----------- | ------ |
@@ -289,6 +290,7 @@ release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`).
 | DEC-132 | When `narrow_step_skipped` is sent (2026-12-10) | As legacy (`03` LB-APP-093): on the tap of «Включить как есть» with the filters untouched, before the create, also when the create then fails or finds the radar on; a narrowed create sends no event of its own. «Принять все (Рекомендуется)» | — | WP-65, WP-32 |
 | DEC-133 | Which flow the follow nudge's «Включить» uses (2026-12-10) | The flow it read when it was shown, with no new request; the feed's radar card and the return banner read the flow before the create. «Принять все (Рекомендуется)» | — | WP-65 |
 | DEC-134 | Whether the step comes before the check for an existing radar (2026-12-10) | As legacy (`03` LB-APP-094): the flow is checked first, so the step can be offered for a search whose radar is already on, and «Включить как есть» then gives the «уже включён» answer (`kind: existing`). «Принять все (Рекомендуется)» | — | WP-65 |
+| DEC-135 | Whether an operator's release takes the realtor mark off the owner's number (2026-12-24) | Yes: `owner:release` clears the mark for every listing with the number, whatever the listing was held for; the `agent` votes before it count no more, new voters can mark the number again. «метку «риелтор» снимать» | — | WP-44, WP-84, WP-70 |
 
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).

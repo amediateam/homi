@@ -287,3 +287,42 @@ it('reads the stored time as a numeric string, as Redis gives it back, when it t
     $this->travel(31)->seconds();
     expect(app(LegacyBreaker::class)->isOpen())->toBeFalse();
 });
+
+it('tells since when it is open: the first opening counts until a probe closes it', function (): void {
+    $breaker = app(LegacyBreaker::class);
+    expect($breaker->openedAt())->toBeNull();
+
+    answerWith(500);
+    failTimes(5);
+    $openedAt = now()->getTimestamp();
+    expect($breaker->openedAt())->toBe($openedAt);
+
+    // A call that was under way when it opened is told to slow down: the same outage.
+    $this->travel(10)->seconds();
+    $breaker->throttled(20, null);
+    expect($breaker->openedAt())->toBe($openedAt);
+
+    // The probe fails, and the next one is due: still the same outage.
+    $this->travel(31)->seconds();
+    breakerCall();
+    expect($breaker->openedAt())->toBe($openedAt);
+    $this->travel(31)->seconds();
+    expect($breaker->isOpen())->toBeFalse()
+        ->and($breaker->openedAt())->toBe($openedAt);
+
+    answerWith(200, ['ok' => true]);
+    expect(breakerCall())->toBeNull()
+        ->and($breaker->openedAt())->toBeNull();
+
+    // The next outage starts at its own time.
+    $this->travel(60)->seconds();
+    answerWith(500);
+    failTimes(5);
+    expect($breaker->openedAt())->toBe(now()->getTimestamp())->not->toBe($openedAt);
+});
+
+it('counts from now for a breaker that was opened without a time, by a release before this one', function (): void {
+    Cache::put('legacy:breaker:open_until', now()->getTimestamp() + 30, 120);
+
+    expect(app(LegacyBreaker::class)->openedAt())->toBe(now()->getTimestamp());
+});

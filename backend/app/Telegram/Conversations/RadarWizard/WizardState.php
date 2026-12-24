@@ -30,6 +30,7 @@ use InvalidArgumentException;
  * - `row`, `out`, `pm`: the ledger row last applied, how it was answered (`e` an edit, `n` the next step as a new
  *   message, `x` the amount refused) and the prompt it replaced — so a retried row answers what its first run decided;
  * - `nt`: a catalogue line the step shows once (`dev026`);
+ * - `cg`: the saved radar's city left the reference data and the edit opened on the default city (`cityReplaced`);
  * - `fq`: the draft came from a typed or spoken query (WP-55, BOT-054): the review is titled TXT-BOT-040.
  *
  * `notes` is never stored: the lines the next render shows once — the notes of a free-text review (TXT-BOT-041,
@@ -83,6 +84,12 @@ final class WizardState
      * @var list<string>
      */
     public array $retired = [];
+
+    /**
+     * Whether the city of the edited radar left the reference data, so the draft stands in the default city (WP-55): the
+     * edit screen says so until the area step is answered. It does not refuse the save, unlike `$retired`.
+     */
+    public bool $cityReplaced = false;
 
     public bool $freeText = false;
 
@@ -144,6 +151,7 @@ final class WizardState
         $state->promptMessageId = is_int($data['pm'] ?? null) ? $data['pm'] : null;
         $state->note = is_string($data['nt'] ?? null) ? $data['nt'] : null;
         $state->retired = self::strings($data['rt'] ?? []);
+        $state->cityReplaced = ($data['cg'] ?? false) === true;
         $state->freeText = ($data['fq'] ?? false) === true;
 
         return $state;
@@ -176,6 +184,7 @@ final class WizardState
             'pm' => $this->promptMessageId,
             'nt' => $this->note,
             'rt' => $this->retired,
+            'cg' => $this->cityReplaced ? true : null,
             'fq' => $this->freeText ? true : null,
         ], static fn (mixed $value): bool => $value !== null && $value !== []);
     }
@@ -252,6 +261,7 @@ final class WizardState
         }
 
         $this->retired = array_values(array_diff($this->retired, [$step]));
+        $this->cityReplaced = $this->cityReplaced && $step !== 'area';
     }
 
     public function unanswer(string ...$steps): void

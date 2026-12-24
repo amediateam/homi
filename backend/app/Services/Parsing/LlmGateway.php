@@ -7,6 +7,7 @@ use App\Exceptions\Parsing\LlmUnavailable;
 use App\Features\LlmQueryParsing;
 use App\Features\LlmVoiceQueries;
 use App\Models\LlmCall;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
@@ -46,8 +47,9 @@ use UnexpectedValueException;
  *   day's `llm_calls` rows, through `Cache::add()`.
  * - After an answer the reservation is settled to the real cost; an answer without usage (no tokens, no audio length)
  *   costs the reservation. A timeout or a provider error keeps the reservation as spent, and its row records it.
- * - The day's spend logs a `warning` when it first reaches half the cap and an `error` when it first reaches the cap
- *   (or a call is first refused at it), once each per UTC day; neither line carries a text.
+ * - The day's spend logs a `warning` when it first reaches half the cap and when it first reaches 80 % of it, and an
+ *   `error` when it first reaches the cap (or a call is first refused at it), once each per UTC day; no line carries a
+ *   text. `GET /api/internal/metrics` publishes the spend and the cap, read at the scrape.
  *
  * `complete()` masks the untrusted text (`PiiMasker`: the provider never sees a phone, a handle, a link or an e-mail),
  * wraps it in delimiters with the instruction that it is data (every `<` and `>` of the data becomes `‹` and `›`, so no
@@ -346,15 +348,17 @@ final class LlmGateway
         Cache::add($key, $spent, CarbonImmutable::now()->addDays(2));
     }
 
-    /** The spend alerts of the day: half the cap (a warning) and the cap (an error), each logged once per UTC day. */
+    /** The spend alerts of the day: 50 % and 80 % of the cap (warnings) and the cap (an error), each logged once per UTC day. */
     private static function alert(int $spent, bool $refused): void
     {
         $cap = self::cap();
         $day = self::day();
         $until = CarbonImmutable::now()->addDays(2);
 
-        if ($spent * 2 >= $cap && Cache::add(self::ALERT_KEY.'50:'.$day, 1, $until)) {
-            Log::warning('Language model spend alert.', ['threshold_percent' => 50, 'spent_micro_usd' => $spent, 'cap_micro_usd' => $cap]);
+        foreach ([50, 80] as $percent) {
+            if ($spent * 100 >= $cap * $percent && Cache::add(self::ALERT_KEY.$percent.':'.$day, 1, $until)) {
+                Log::warning('Language model spend alert.', ['threshold_percent' => $percent, 'spent_micro_usd' => $spent, 'cap_micro_usd' => $cap]);
+            }
         }
 
         if (($refused || $spent >= $cap) && Cache::add(self::ALERT_KEY.'100:'.$day, 1, $until)) {
@@ -413,7 +417,7 @@ final class LlmGateway
     }
 
     /** The daily cap in micro-USD. */
-    private static function cap(): int
+    public static function cap(): int
     {
         $limit = Config::get('ai.daily_spend_limit', 5);
 
@@ -450,6 +454,7 @@ final class LlmGateway
         ]);
     }
 
+    /** The one log line of a call or a refusal, and its count in `llm_calls_total`. */
     private static function log(string $level, string $reason, LlmTask $task, string $provider, string $model, int $durationMs): void
     {
         Log::log($level, 'Language model call.', [
@@ -459,6 +464,7 @@ final class LlmGateway
             'model' => $model,
             'duration_ms' => $durationMs,
         ]);
+        app(BotMetrics::class)->increment('llm_calls_total', ['result' => $reason]);
     }
 
     private static function since(int|float $started): int

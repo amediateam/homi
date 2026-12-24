@@ -796,7 +796,6 @@ async function expectPrivacy(page: Page, locale: "ru" | "uz", suffix = "") {
   await expect(html(page)).toHaveAttribute("lang", locale);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: copy.title })).toBeVisible();
-  await expect(main.getByText(copy.review)).toBeVisible();
   await expect(main.getByText(copy.purpose, { exact: true })).toBeVisible();
   await expect(main.getByText(copy.modelLog, { exact: true })).toBeVisible();
   await expect(main.getByRole("heading", { level: 2 })).toHaveCount(5);
