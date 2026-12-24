@@ -10,6 +10,7 @@ use App\Jobs\Notices\SendBotNotice;
 use App\Models\ContactRequest;
 use App\Services\Requests\RequestAnswers;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Sanctum\Sanctum;
 use Tests\Support\NoticeFixtures;
 use Tests\Support\Telegram\FakeBotApi;
 
@@ -56,4 +57,24 @@ it('links the expired notice to the listing retry start parameter', function ():
 
     expect($bot->calls()[0][1]['reply_markup']['inline_keyboard'][0][0]['url'])
         ->toBe('https://t.me/homi_test_bot?startapp=c_'.$request->listing_number);
+});
+
+it('shows the owner no contact a seeker wrote into his request, in the app or in the bot, and stores what he wrote', function (): void {
+    $bot = FakeBotApi::install();
+    $request = NoticeFixtures::request();
+    $written = ['seeker_first_name' => 'Anna t.me/homi_test_user', 'move_in' => '1 декабря, @homi_test_user', 'message' => 'Звоните 9O 123 45 67 или _instagram.com/homi_test_user'];
+    $request->update($written);
+
+    Sanctum::actingAs($request->owner, ['app:read']);
+    $this->getJson("/api/v1/owner/listings/{$request->owner_listing_id}/requests")->assertOk()
+        ->assertJsonPath('data.0.name', 'Anna ***')
+        ->assertJsonPath('data.0.move_in', '1 декабря, ***')
+        ->assertJsonPath('data.0.message', 'Звоните +998 ** *** ** 67 или _***');
+
+    NoticeFixtures::send($request->id, $request->owner_id);
+    $text = $bot->calls()[0][1]['text'];
+
+    expect($text)->toContain('1 декабря, ***')->toContain('+998 ** *** ** 67')
+        ->not->toContain('homi_test_user')->not->toContain('instagram')->not->toContain('123 45')
+        ->and($request->refresh()->only(array_keys($written)))->toBe($written);
 });

@@ -33,7 +33,8 @@
 |   quarter of HOMI's whole share of legacy (5 a second, `legacy.rate.per_second`: 300 a minute). Spent, a preview
 |   comes from the cache or is null, a write is kept without options, and a relax that needs a new offer is `503`. The
 |   starter's one feed call per write is not counted here; `rate_limits.radars.per_minute` limits it.
-| - `author_hide_rules`: whether «Скрыть похожие» may hide an author (promised by the bot's tip, never observed).
+| - `author_hide_rules`: whether «Скрыть похожие» may hide the realtor (the author's phone) for one radar, as the
+|   bot's tip promises. Off, the button is not shown and no such rule is stored; the rules stored before still hold.
 | - `found_cooldown_days`: «Нашли жильё?» is not asked again for this long after an answer (Q-API-030).
 |
 | Matching (WP-46; `25` §5): HOMI polls the listing source once per distinct filter set and fans each new listing out
@@ -97,7 +98,7 @@ return [
     'preview_budget_ms' => 4000,
     'preview_max_rounds' => 10,
     'source_calls_per_minute' => 72,
-    'author_hide_rules' => false,
+    'author_hide_rules' => true,
     'found_cooldown_days' => 30,
     'matching_enabled' => $flag('RADAR_MATCHING_ENABLED'),
     'poll_interval' => $positive('RADAR_POLL_INTERVAL', 300, 5),

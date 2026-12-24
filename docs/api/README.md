@@ -39,7 +39,7 @@ only on `422` and maps each field to its messages. A few codes add a key: `reaso
 | 403 | `radars_disabled` | Radars are switched off (`radars_enabled: false` of `GET /reference`): every radar create or change; `GET /radars` answers `[]` and `DELETE` works |
 | 403 | `owner_disabled` | The owner cabinet is switched off (`owner_enabled: false`, DEC-81) and the method changes content or creates or resumes a listing; or the caller is not on the allow-list when it is set (create, phone request, publish) |
 | 403 | `requests_blocked` | `POST /listings/{number}/contact-request`: requests of this user are closed |
-| 404 | `not_found` | Unknown route, or a resource or listing that does not exist |
+| 404 | `not_found` | Unknown route, or a resource or listing that does not exist; also an owner listing (`10000000` and up) that is held, withdrawn, purged or never published, and every one while `OWNER_LISTINGS_PUBLIC` is off: the same body as for an unknown number on every method of `/listings/{number}`, except to its owner (`own_listing`) and to a seeker who asked for its contact before (his status) |
 | 404 | `contact_unavailable` | `POST /listings/{number}/contact`: the listing has no phone, the disclosure limit is reached, or it is a `request`-mode listing without a `given` request of the caller |
 | 422 | `translation_not_needed` | `POST /listings/{number}/translation` with locale `ru`, the language of the originals |
 | 409 | `no_chat` | Radar writes and `POST /listings/{number}/contact-request`: the bot cannot write to the user yet; nothing was changed |
@@ -299,10 +299,11 @@ it too; the card's circle of `geo_radius_m: 500` holds the true point). Lists ke
 the preview and the contact of a native number answer `meta.source: native`. Count, the new-since
 count and the flow's `week` add the matching native listings, and the map adds them to `total` and `with_point`.
 The feed's `next_cursor` of a mixed page starts with `m1.` (legacy's own `l1.` once no native item is left); a page
-may be shorter than `limit` while the legacy part is short. A native listing that left the feed (paused, let,
-removed, held or withdrawn) still answers its card in a short form — title, price, deal and district, without a
+may be shorter than `limit` while the legacy part is short. A native listing that left the feed by its owner's hand
+(paused, let or removed) still answers its card in a short form — title, price, deal and district, without a
 description, landmark, point, facts, photos, floor, pets, price history, views, the owner's listing count, response
-time, contact mode or publication time — and a purged one, or one never published, is `404`. While
+time, contact mode or publication time — and one held, withdrawn, purged or never published is `404`, exactly as an
+unknown number. While
 `OWNER_LISTINGS_PUBLIC` is anything but blank, `true`, `1`, `yes` or `on`, no answer holds a native listing and a favourite, hide or block of a native
 number is `404`; a radar send of a native listing that left the feed is dropped. Gaps: the order across the two kinds
 is approximate where legacy omits `posted.at` (in the order by `new` such an item keeps its legacy place; Q-API-083,
@@ -381,6 +382,14 @@ package lands, and `php artisan sources:list` shows the current driver of each s
 `no_chat`, `radar_limit`, `radar_duplicate` (radar writes); `existing`, `starter`, `few` (radar create); `ask_found`
 (radar pause and delete); `agent_marked` (report). Settings: `card_rich` (`GET` and `PATCH /settings` with
 `card_style: "rich"`) and `card_sample_unsent` (`POST /settings/card-sample` answers `sent: false`).
+
+A held owner listing says only `hold_reason: on_hold` to its owner: which check, votes or operator stopped it stays with
+the operators. In the owner's lists of requests the seeker's name, move-in text and message come without phone numbers,
+links, e-mail addresses and @names (`***`), whoever wrote them.
+
+`rich_cards_enabled` of `GET /reference` (WP-66) is HOMI's configuration, not a scenario: whether the bot can send the card
+style `rich`. While it is `false` the Mini App does not offer the choice; `card_style` is read and written as before, and the
+sample of a user who saved `rich` is the classic card.
 
 The owner cabinet on stubs (WP-80): the stub listing catalogue has HOMI's own listings `10000001` … `10000008`
 (`origin: native`; request mode with no request, a request pending, given, declined, expired and cancelled; phone

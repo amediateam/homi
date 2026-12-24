@@ -36,10 +36,13 @@ fi
 radars="true"
 # The owner cabinet is on in the default run and off in the second (WP-81: `@owner-off` joins `@radars-off`).
 owner="true"
+# So is the choice of the bot's card style (WP-66).
+rich_cards="true"
 api_port="${HOMI_E2E_API_PORT:-8080}"
 if [ "${E2E_RADARS_OFF:-}" = "1" ]; then
     radars="false"
     owner=""
+    rich_cards=""
     # The next port, 8081 by default as in CI. Not the same one: the landing's build cache keeps an API's answers by its
     # address, so this run would get those of the default run, with the owner cabinet on.
     api_port=$((api_port + 1))
@@ -75,7 +78,7 @@ api_env() {
     env DB_CONNECTION=sqlite DB_DATABASE="$database" DB_URL= PULSE_DB_CONNECTION=sqlite CACHE_STORE=array \
         QUEUE_CONNECTION=sync SESSION_DRIVER=array TELESCOPE_ENABLED=false PULSE_ENABLED=false SOURCES_ALLOW_STUB=true \
         APP_ENV=local SOURCES_NATIVE_STUBS=true ACCESS_MODE=open RADAR_CREATION_ENABLED="$radars" OWNER_CABINET_ENABLED="$owner" \
-        MEDIA_PUBLIC_URL="$media_url" APP_URL="$app_url" "$@"
+        BOT_RICH_CARDS="$rich_cards" MEDIA_PUBLIC_URL="$media_url" APP_URL="$app_url" "$@"
 }
 
 : > "$database"
@@ -102,7 +105,7 @@ fi
 (cd backend/public && exec env DB_CONNECTION=sqlite DB_DATABASE="$database" DB_URL= PULSE_DB_CONNECTION=sqlite \
     CACHE_STORE=array QUEUE_CONNECTION=sync SESSION_DRIVER=array TELESCOPE_ENABLED=false PULSE_ENABLED=false \
     SOURCES_ALLOW_STUB=true APP_ENV=local SOURCES_NATIVE_STUBS=true ACCESS_MODE=open RADAR_CREATION_ENABLED="$radars" \
-    OWNER_CABINET_ENABLED="$owner" MEDIA_PUBLIC_URL="$media_url" APP_URL="$app_url" php -S "127.0.0.1:$api_port" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$api_log" 2>&1 &
+    OWNER_CABINET_ENABLED="$owner" BOT_RICH_CARDS="$rich_cards" MEDIA_PUBLIC_URL="$media_url" APP_URL="$app_url" php -S "127.0.0.1:$api_port" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$api_log" 2>&1 &
 api_pid=$!
 
 reference=""

@@ -66,13 +66,21 @@ final readonly class BlockedAuthorService
 
     /**
      * The undo by listing: removes the caller's entry of the author `listing_refs` files for the number (or its
-     * survivor), without asking the source; a listing whose author is not blocked changes nothing.
+     * survivor), without asking the source; a listing whose author is not blocked changes nothing. So does a native
+     * number no reader may be told of (`ListingRefs::isLive()`), or the entry that disappears would tell that it exists
+     * and whose it is; only the entry made from that very listing goes all the same.
      */
     public function unblockByListing(User $user, int $number): void
     {
         $keys = [];
 
         foreach (array_unique([$number, $this->resolver->survivor($number)]) as $listing) {
+            if (ListingNumber::isNative($listing) && ! $this->refs->isLive($listing)) {
+                $user->blockedAuthors()->where('listing_number', $listing)->delete();
+
+                continue;
+            }
+
             $author = $this->refs->author($listing);
 
             if ($author !== null) {

@@ -274,7 +274,7 @@
             "status": "paused",
             "withdrawn": false,
             "held": true,
-            "hold_reason": "moderator",
+            "hold_reason": "on_hold",
             "review": false,
             "review_code": null,
             "published_at": "2026-11-08T07:00:00+00:00",

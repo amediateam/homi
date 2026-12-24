@@ -162,3 +162,41 @@ it('reads a voice with its file id, duration, size and MIME type (WP-55), and no
         ->and(incoming($factory->text('двушка'))->voice())->toBeNull()
         ->and(incoming($factory->editedMessage())->voice())->toBeNull();
 });
+
+/** A press whose message has the given fields in place of its text. */
+function incomingPressOn(array $message): IncomingUpdate
+{
+    $update = (new UpdateFactory)->callback('k1:nw', 300);
+    unset($update['callback_query']['message']['text']);
+    $update['callback_query']['message'] = [...$update['callback_query']['message'], ...$message];
+
+    return incoming($update);
+}
+
+it('tells the kind of the pressed message, or that it is not given (WP-66)', function (array $message, ?bool $rich): void {
+    expect(incomingPressOn($message)->callbackMessageIsRich())->toBe($rich);
+})->with([
+    'a rich message' => [['rich_message' => ['blocks' => []]], true],
+    'a text' => [['text' => 'card'], false],
+    'a photo' => [['photo' => [['file_id' => 'photo-300']], 'caption' => 'card'], false],
+    'an inaccessible message' => [['date' => 0], null],
+]);
+
+it('gives the body of a pressed rich message and nothing of another one (WP-66)', function (): void {
+    $rich = ['blocks' => [['type' => 'paragraph', 'text' => 'card']]];
+
+    expect(incomingPressOn(['rich_message' => $rich])->callbackRichMessage())->toBe($rich)
+        ->and(incomingPressOn(['text' => 'card'])->callbackRichMessage())->toBeNull()
+        ->and(incoming((new UpdateFactory)->text('card'))->callbackRichMessage())->toBeNull();
+});
+
+it('lists the callback data of the pressed keyboard, and tells an empty one from one that is not given (WP-66)', function (): void {
+    $rows = [
+        [['text' => 'App', 'web_app' => ['url' => 'https://app.homi.test/']], ['text' => 'Map', 'callback_data' => 'k1:cd:255r:map']],
+        [['text' => 'Post', 'url' => 'https://t.me/kanal_test/4001'], ['text' => 'Fav', 'callback_data' => 'k1:cd:255r:fv:1']],
+    ];
+
+    expect(incomingPressOn(['reply_markup' => ['inline_keyboard' => $rows]])->callbackMessageButtons())->toBe(['k1:cd:255r:map', 'k1:cd:255r:fv:1'])
+        ->and(incomingPressOn(['reply_markup' => ['inline_keyboard' => []]])->callbackMessageButtons())->toBe([])
+        ->and(incomingPressOn(['date' => 0])->callbackMessageButtons())->toBeNull();
+});

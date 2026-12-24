@@ -17,9 +17,9 @@ use Tests\Support\RequestFixtures;
 
 /*
  * WP-86, test 14a: `owner.public` off takes every native listing out of the public answers — feed, count, new-since,
- * flow and map hold none, a native card is `404 not_found`, a request on an active native listing is
- * `409 request_closed`, the disclosure of a phone-mode one `404 contact_unavailable` — while the owner's own list is
- * unchanged; with the switch on again everything returns.
+ * flow and map hold none; a native card, a request on an active native listing and the disclosure of a phone-mode one
+ * are `404 not_found`, as for an unknown number — while the owner's own list is unchanged; with the switch on again
+ * everything returns.
  */
 
 beforeEach(function (): void {
@@ -84,19 +84,19 @@ it('answers a native card with 404 not_found while the switch is off, and the ca
     $this->getJson('/api/v1/listings/10000601')->assertOk()->assertJsonPath('data.number', 10000601);
 });
 
-it('answers a request on an active native listing with 409 request_closed while the switch is off, and creates it once it is on', function (): void {
+it('answers a request on an active native listing with 404 not_found while the switch is off, and creates it once it is on', function (): void {
     config(['owner.public' => false]);
 
-    $this->postJson('/api/v1/listings/10000601/contact-request', RequestFixtures::body($this->seeker))->assertStatus(409)->assertJsonPath('code', 'request_closed');
+    $this->postJson('/api/v1/listings/10000601/contact-request', RequestFixtures::body($this->seeker))->assertNotFound()->assertJsonPath('code', 'not_found');
 
     config(['owner.public' => true]);
     $this->postJson('/api/v1/listings/10000601/contact-request', RequestFixtures::body($this->seeker))->assertCreated()->assertJsonPath('data.status', 'pending');
 });
 
-it('answers the disclosure of a phone-mode native listing with 404 contact_unavailable while the switch is off, and gives the number once it is on', function (): void {
+it('answers the disclosure of a phone-mode native listing with 404 not_found while the switch is off, and gives the number once it is on', function (): void {
     config(['owner.public' => false]);
 
-    $this->postJson('/api/v1/listings/10000602/contact')->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
+    $this->postJson('/api/v1/listings/10000602/contact')->assertNotFound()->assertJsonPath('code', 'not_found');
 
     config(['owner.public' => true]);
     $this->postJson('/api/v1/listings/10000602/contact')->assertOk()->assertJsonPath('data.phone', '+998901234567');

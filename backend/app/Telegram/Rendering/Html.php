@@ -133,6 +133,12 @@ final class Html
         return array_sum(array_column(self::tokens($html), 1));
     }
 
+    /** The visible text of HTML built here: its tags gone, its entities decoded. */
+    public static function plain(string $html): string
+    {
+        return html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML401, 'UTF-8');
+    }
+
     private static function html(string|HtmlString $text): string
     {
         return $text instanceof HtmlString ? $text->toHtml() : self::escape($text);

@@ -133,7 +133,7 @@ function adLeakRadar(): void
 it('keeps the click out of the log, the jobs and Telescope from the link to a refusal and a failure of Meta', function (): void {
     // Meta's answers repeat what they were sent, as an error message can.
     Http::fake(['graph.facebook.com/*' => function (Request $request) {
-        return Http::response(['error' => ['message' => $request->body(), 'code' => 100]], str_contains($request->body(), 'Subscribe') ? 500 : 400);
+        return Http::response(['error' => ['message' => $request->body(), 'code' => 100]], str_contains($request->body(), 'Lead') ? 500 : 400);
     }]);
 
     adRecorded(function (): void {

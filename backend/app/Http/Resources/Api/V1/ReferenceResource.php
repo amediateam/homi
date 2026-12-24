@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Config;
  * `radars_enabled`, `owner_enabled` and the cabinet's renovations (`renovations.owner`, localised by the request's
  * locale) come from HOMI's configuration for every driver (DEC-40, DEC-51, DEC-81; WP-80). `meta_ads` is HOMI's own
  * for every driver as well: whether the privacy texts describe the Meta ads (DEC-122, DEC-123; WP-63).
+ * `rich_cards_enabled` (WP-66) says whether the bot can send the card style `rich`; while it is false the Mini App
+ * does not offer the choice.
  *
  * @property-read ReferenceData $resource
  */
@@ -46,6 +48,7 @@ class ReferenceResource extends JsonResource
             ],
             'radars_enabled' => Config::boolean('radar.creation_enabled'),
             'owner_enabled' => Config::boolean('owner.enabled'),
+            'rich_cards_enabled' => Config::boolean('bot.card.rich'),
             'meta_ads' => self::metaAds(),
             'rates' => ['usd_uzs' => $this->data->usdUzs],
             'map' => ['tiles_url' => $this->data->tilesUrl],

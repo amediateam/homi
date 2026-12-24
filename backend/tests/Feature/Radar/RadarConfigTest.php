@@ -91,7 +91,7 @@ it('has every key of the design with its type', function (): void {
         ->and($config['preview_budget_ms'])->toBe(4000)
         ->and($config['preview_max_rounds'])->toBe(10)
         ->and($config['source_calls_per_minute'])->toBe(72)
-        ->and($config['author_hide_rules'])->toBeFalse()
+        ->and($config['author_hide_rules'])->toBeTrue()
         ->and($config['found_cooldown_days'])->toBe(30)
         ->and($config['poll_max_pages'])->toBe(3)
         ->and($config['seen_ring'])->toBe(200)
