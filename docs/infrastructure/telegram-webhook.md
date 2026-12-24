@@ -85,7 +85,8 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
   `phone_hmac` plus the outcome marker `cabinet: {listing_id, result, reason}` when the window takes the contact.
   Neither the number nor the contact's name or Telegram id is in the marker or job. A failed transaction rolls back
   both writes. A duplicate never calls the interceptor. Processing removes the whole contact from the ledger row.
-- **The job** `ProcessTelegramUpdateJob(botId, updateId)` on the `telegram` queue: unlimited releases within ten
+- **The job** `ProcessTelegramUpdateJob(botId, updateId)` on the `telegram` queue (the support bot's updates on
+  `telegram-support`, run by `supervisor-telegram-support`, one process): unlimited releases within ten
   minutes of its dispatch (`retryUntil`), at most three exceptions, timeout 25 s, back-off 2 s and 10 s. Updates of
   one chat run in `update_id` order: a job waits (release 1 s) while an earlier row of the chat, inserted within the
   last ten minutes, is `received` or `processing`. An atomic `UPDATE … WHERE status = 'received' OR (processing and
@@ -116,7 +117,7 @@ redacted update), `status`, `error`, `processed_at`, timestamps.
   drops every name-like key left (`first_name`, `last_name`, `username`, `title`, `vcard`, `phone_number`, …).
 - **Encryption.** The payload is encrypted with its own key, `TELEGRAM_UPDATES_ENCRYPTION_KEY` (`aes-256-cbc`), which
   may not equal `APP_KEY`. Rotating it makes the stored rows unreadable: unprocessed ones end `failed`. Rotate when
-  the `telegram` queue is empty.
+  the `telegram` and `telegram-support` queues are empty.
 - **After processing** (`afterProcessing()`): an allow-list keeps ids, types, dates, statuses, the redacted user and
   chat objects and a `kind` naming the content that was there. Texts, captions, media, contacts, locations,
   keyboards, `callback_query.data`, invite links and payments are gone. A `failed` row keeps its redacted, encrypted
@@ -730,7 +731,7 @@ Telegram retries them with the new one.
 
 Rotate `TELEGRAM_BOT_TOKEN` only with the `telegram` queue drained. A job queued before WP-59 carries no bot selector,
 so after a main token rotation it ends `failed` with reason `unknown_bot` (`telegram_updates_unknown_bot_total`). A
-support job ends the same way after a support token rotation.
+support job ends the same way after a support token rotation, so drain `telegram-support` before one.
 
 A set `TELEGRAM_SUPPORT_BOT_TOKEN` is checked at every boot, even while the support URL and secret are blank. A
 malformed token, or one with the main bot's id, stops the whole application: the main webhook, the API and every

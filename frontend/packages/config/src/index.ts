@@ -18,7 +18,8 @@ export const sitePaths = {
 
 export const currencies = ["UZS", "USD"] as const;
 export type Currency = (typeof currencies)[number];
-export const defaultCurrency: Currency = "UZS";
+/** As `config/settings.php` of the backend (ADR-0006, amended on 2026-12-24). */
+export const defaultCurrency: Currency = "USD";
 
 /** Display time zone; the API stores and returns UTC. */
 export const displayTimeZone = "Asia/Tashkent";

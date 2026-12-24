@@ -25,8 +25,9 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Processes one row of the update ledger exactly once (WP-50, KV-TG-002, SEC-REQ-010), on the `telegram` queue. The
- * payload holds only the ids and the selector recorded by the ledger.
+ * Processes one row of the update ledger exactly once (WP-50, KV-TG-002, SEC-REQ-010), on the `telegram` queue, or on
+ * `telegram-support` for the support bot (WP-59, Y15). The payload holds only the ids and the selector recorded by the
+ * ledger. A job keeps the queue it was pushed to, so one queued before the split is still run from `telegram`.
  *
  * 1. The row is loaded; a missing row (pruned or erased) ends the job.
  * 2. Order per chat: while a row of the same bot and chat with a smaller `update_id` is `received` or `processing`, the
@@ -70,7 +71,9 @@ class ProcessTelegramUpdateJob implements ShouldQueue
     public function __construct(public readonly int $botId, public readonly int $updateId, ?TelegramBotKey $acceptedBot = null)
     {
         $this->acceptedBot = $acceptedBot?->value;
-        $this->onQueue(Config::string('telegram.queue', 'telegram'));
+        $this->onQueue(UpdateProcessorResolver::keyFor($botId, $acceptedBot) === TelegramBotKey::Support
+            ? Config::string('telegram.support.queue', 'telegram-support')
+            : Config::string('telegram.queue', 'telegram'));
     }
 
     public function retryUntil(): DateTimeInterface

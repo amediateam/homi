@@ -449,7 +449,7 @@ it('keeps support secrets, message text and Telegram ids out of logs and failed_
     $updates->postSupport($failUpdate)->assertOk();
 
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        $availableAt = DB::table('jobs')->where('queue', 'telegram')->min('available_at');
+        $availableAt = DB::table('jobs')->where('queue', 'telegram-support')->min('available_at');
 
         if ($availableAt === null) {
             break;
@@ -459,10 +459,10 @@ it('keeps support secrets, message text and Telegram ids out of logs and failed_
             $this->travelTo(CarbonImmutable::createFromTimestamp((int) $availableAt));
         }
 
-        $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'telegram', '--once' => true, '--sleep' => 0])->assertSuccessful();
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'telegram-support', '--once' => true, '--sleep' => 0])->assertSuccessful();
     }
 
-    expect(DB::table('jobs')->where('queue', 'telegram')->count())->toBe(0);
+    expect(DB::table('jobs')->where('queue', 'telegram-support')->count())->toBe(0);
 
     $failedRow = TelegramUpdate::query()->where('bot_id', UpdateFactory::SUPPORT_BOT_ID)->where('update_id', $failUpdate['update_id'])->sole();
     $failedJob = (string) DB::table('failed_jobs')->value('exception');

@@ -121,7 +121,7 @@ it('deduplicates and reports each bot in its own series', function (): void {
     $this->updates->post($update)->assertExactJson(['ok' => true, 'duplicate' => true]);
     $this->updates->postSupport($update)->assertExactJson(['ok' => true, 'duplicate' => true]);
 
-    Queue::assertPushedOn('telegram', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === UpdateFactory::SUPPORT_BOT_ID);
+    Queue::assertPushedOn('telegram-support', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === UpdateFactory::SUPPORT_BOT_ID);
     expect(TelegramUpdate::query()->orderBy('bot_id')->pluck('bot_id')->all())->toBe([123456789, UpdateFactory::SUPPORT_BOT_ID]);
     $metrics = app(BotMetrics::class);
     expect($metrics->read('webhook_requests_total'))->toBe(['status=200' => 2])
