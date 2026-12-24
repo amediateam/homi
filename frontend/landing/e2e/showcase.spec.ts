@@ -4,9 +4,9 @@ import type { Page } from "@playwright/test";
 
 import { tashkentDistricts } from "../lib/landing/districts";
 import { homes } from "./addresses";
+import { onPhone } from "./device";
 
 const root = (page: Page) => page.locator("#vit");
-const phone = () => test.info().project.name === "landing-phone";
 const bot = "https://t.me/homi_ci_bot?startapp=";
 const saleRequest = (url: URL) => url.pathname === "/api/pins/" && url.searchParams.get("deal") === "sale"
   && url.searchParams.get("view") === "showcase";
@@ -82,7 +82,7 @@ for (const [path, locale] of homes) {
 test("vit-search encodes all four fields and resets just the budget for a purchase", async ({ page }) => {
   await openHome(page);
   const block = root(page);
-  if (phone()) await block.getByRole("button", { name: /Где искать/ }).click();
+  if (onPhone()) await block.getByRole("button", { name: /Где искать/ }).click();
   const form = block.getByRole("search", { name: "Поиск квартиры" });
   await form.getByRole("combobox", { name: "Где" }).selectOption("yunusobod");
   await form.getByRole("combobox", { name: "Комнаты" }).selectOption("2");
@@ -90,9 +90,9 @@ test("vit-search encodes all four fields and resets just the budget for a purcha
   await form.getByRole("switch", { name: "Только хозяева" }).check();
   const submit = form.getByRole("link", { name: "Найти" });
   await expect(submit).toHaveAttribute("href", bot + "f_rent-ctashkent-dyunusobod-r2-m700-o-web");
-  if (phone()) await block.getByRole("button", { name: "Закрыть" }).click();
+  if (onPhone()) await block.getByRole("button", { name: "Закрыть" }).click();
   await block.getByRole("button", { name: "Купить" }).click();
-  if (phone()) await block.getByRole("button", { name: /Где искать/ }).click();
+  if (onPhone()) await block.getByRole("button", { name: /Где искать/ }).click();
   await expect(submit).toHaveAttribute("href", bot + "f_sale-ctashkent-dyunusobod-r2-o-web");
 });
 
@@ -124,7 +124,7 @@ test("the two scroll buttons stop at the ends of the rent row", async ({ page })
 });
 
 test("vit-sheet-phone closes on Back, Escape, backdrop, cross and resize without losing the locale", async ({ page }) => {
-  test.skip(!phone(), "the phone sheet at 390 px");
+  test.skip(!onPhone(), "the phone sheet at 390 px");
   await openHome(page, "/uz/");
   const { vit } = getLandingMessages("uz");
   const address = page.url();
