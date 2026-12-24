@@ -109,8 +109,9 @@ Older page-number lists (`?page[number]=&page[size]=`) put `page`, `size`, `tota
 ## Stub scenarios
 
 While a method answers from stubs, the request header `X-Stub-Scenario: <name>` picks another fixture of that
-method, for example `first_launch`. The header has an effect only when the driver is `stub`, so it is harmless
-anywhere else. A scenario that a method does not know is ignored, so one value can stay set across many requests.
+method, for example `first_launch`. The header has an effect only when the driver is `stub`, and in the `production`
+environment it is not read at all (WP-70, review S-F12). A scenario that a method does not know is ignored, so one
+value can stay set across many requests.
 Each method lists its scenarios in its specification. Every stub method knows these four:
 
 | Scenario | Answer |

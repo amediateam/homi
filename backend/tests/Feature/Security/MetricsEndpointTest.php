@@ -24,10 +24,27 @@ use Tests\Support\LeakStorageProbe;
 beforeEach(function (): void {
     Http::preventStrayRequests();
     $this->token = str_repeat('metrics-', 5);
-    config(['metrics.token' => $this->token, 'metrics.allowed_ips' => ['192.0.2.10', '198.51.100.0/24', '2001:db8:1::5', '2001:db8:2::/48']]);
+    config(['ai.daily_spend_limit' => 5.0, 'metrics.token' => $this->token, 'metrics.allowed_ips' => ['192.0.2.10', '198.51.100.0/24', '2001:db8:1::5', '2001:db8:2::/48']]);
 
     $this->scrape = fn (string $address = '192.0.2.10', ?string $token = null, string $method = 'GET'): TestResponse => $this
         ->call($method, '/api/internal/metrics', server: ['REMOTE_ADDR' => $address, 'HTTP_AUTHORIZATION' => 'Bearer '.($token ?? $this->token)]);
+
+    /** The gauges read at the scrape itself, on a closed breaker and a day without spend: in every answer. */
+    $this->live = implode("\n", [
+        '# HELP legacy_breaker_open 1 from the opening of the legacy breaker until a probe closes it.',
+        '# TYPE legacy_breaker_open gauge',
+        'legacy_breaker_open 0',
+        '# HELP legacy_breaker_open_seconds Seconds since the legacy breaker opened, 0 while it is closed.',
+        '# TYPE legacy_breaker_open_seconds gauge',
+        'legacy_breaker_open_seconds 0',
+        '# HELP llm_spend_cap_micro_usd Daily cap of the language model spend, in millionths of a US dollar.',
+        '# TYPE llm_spend_cap_micro_usd gauge',
+        'llm_spend_cap_micro_usd 5000000',
+        '# HELP llm_spend_micro_usd Language model spend of the current UTC day, in millionths of a US dollar.',
+        '# TYPE llm_spend_micro_usd gauge',
+        'llm_spend_micro_usd 0',
+        '',
+    ]);
 
     /** Status, body and header names and values but the two that differ between any two answers. */
     $this->shape = fn (TestResponse $response): array => [
@@ -48,7 +65,7 @@ it('answers the exact exposition: HELP, TYPE, sorted labels, both bots, and no m
 
     $response = ($this->scrape)()->assertOk();
 
-    expect($response->getContent())->toBe(implode("\n", [
+    expect($response->getContent())->toBe($this->live.implode("\n", [
         '# HELP scheduler_heartbeat_timestamp Unix time of the last scheduler run.',
         '# TYPE scheduler_heartbeat_timestamp gauge',
         'scheduler_heartbeat_timestamp 1790000000',
@@ -71,7 +88,7 @@ it('sends the content type of the text format and forbids caching', function ():
 
     expect($response->headers->get('Content-Type'))->toBe('text/plain; version=0.0.4; charset=utf-8')
         ->and($response->headers->get('Cache-Control'))->toContain('no-store')
-        ->and($response->getContent())->toBe('');
+        ->and($response->getContent())->toBe($this->live);
 });
 
 it('escapes a backslash, a quote and a line break in a label value', function (): void {
@@ -80,7 +97,7 @@ it('escapes a backslash, a quote and a line break in a label value', function ()
 
     expect(($this->scrape)()->assertOk()->getContent())->toBe(
         "# HELP bot_notice_total Bot notices, by kind and result.\n# TYPE bot_notice_total counter\n"
-        .'bot_notice_total{kind="a\\\\b\"c\nd",result="x=y"} 2'."\n",
+        .'bot_notice_total{kind="a\\\\b\"c\nd",result="x=y"} 2'."\n".$this->live,
     );
 });
 

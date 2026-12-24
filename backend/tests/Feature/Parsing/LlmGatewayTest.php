@@ -510,7 +510,7 @@ it('seeds a day missing from the cache with the spend of the day\'s call rows be
     expect(LlmGateway::spentToday())->toBe(10_000);
 });
 
-it('logs a warning at half the cap and an error at the cap, once each per UTC day, without a text', function (): void {
+it('logs a warning at half the cap and at 80 % of it and an error at the cap, once each per UTC day, without a text', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-12-12 10:00:00', 'UTC'));
     config(['ai.daily_spend_limit' => 0.0012]);
     LlmAgent::fake([gatewayAnswer(['deal' => 'sale'], 1000, 500), gatewayAnswer(['deal' => 'sale'], 1000, 500), gatewayAnswer(['deal' => 'sale'], 1000, 500)]);
@@ -530,7 +530,7 @@ it('logs a warning at half the cap and an error at the cap, once each per UTC da
     });
     $alerts = array_values(array_filter($lines, fn (array $line): bool => $line['message'] === 'Language model spend alert.'));
 
-    expect(array_map(fn (array $line): array => [$line['level'], $line['context']['threshold_percent']], $alerts))->toBe([['warning', 50], ['error', 100]])
+    expect(array_map(fn (array $line): array => [$line['level'], $line['context']['threshold_percent']], $alerts))->toBe([['warning', 50], ['warning', 80], ['error', 100]])
         ->and(array_keys($alerts[0]['context']))->toBe(['threshold_percent', 'spent_micro_usd', 'cap_micro_usd'])
         ->and((string) json_encode($alerts, JSON_UNESCAPED_UNICODE))->not->toContain('купить');
 

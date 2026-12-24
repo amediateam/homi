@@ -223,7 +223,7 @@ start of its window.
 
 `BotMetrics` (`App\Services\Telegram\Metrics`): one Redis hash per metric on the default connection, key
 `<redis prefix>ops:metrics:<metric>`, field = the sorted `label=value` pairs joined by commas (`_` without labels).
-Label names are limited to `method`, `result`, `status`, `type`, `cause`, `reason` and `kind`. The `cause` and `reason`
+Label names are limited to `method`, `result`, `status`, `type`, `cause`, `reason`, `kind` and `feature`. The `cause` and `reason`
 values come from fixed lists. A value is at most 64 characters of
 `A-Z a-z 0-9 _ . -` with no run of four digits, so a chat id, a user id or a phone can never become a label (the
 code throws). A Redis error loses the metric and logs `telegram.metrics.unavailable` with the exception class.
@@ -231,6 +231,7 @@ code throws). A Redis error loses the metric and logs `telegram.metrics.unavaila
 | Metric | Kind | Set by |
 | ------ | ---- | ------ |
 | `webhook_requests_total{status}` | counter | `RecordWebhookMetrics` |
+| `webhook_ack_seconds` | histogram | `RecordWebhookMetrics`, after the answer was sent. A histogram keeps the fields `<labels>\|le=<bound>` and `<labels>\|sum` (milliseconds); the endpoint makes the cumulative buckets of them |
 | `telegram_updates_processed_total{type,result}` | counter | the ledger (`duplicate`, `ignored` for a type outside the list), the job (`done`; `ignored` while the null processor of WP-50 is bound; `failed`), `telegram:close-abandoned` (`failed`). `type` is a Bot API update type, else `other` |
 | `telegram_send_total{method,result}` | counter | `TelegramClient`, once per call that was sent |
 | `notice_moderator_unreachable_total` | counter | Configured moderators skipped at dispatch because they have no reachable HOMI chat. The warning contains only the count. |
