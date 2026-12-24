@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * radars are off), all by its number; `daily` the opens of the last 7 days in Asia/Tashkent, oldest first, today
  * last (`owner_listing_opens`); `days_listed` whole days since `published_at` there; `pending`, `requests` (all) and
  * `given` of its contact requests (WP-85, `RequestCounts`); `price_delta` and `price_tone` from the harvested median (`MedianBook`, `MarketVerdict`),
- * `null` without one. The counts read the partial indexes on native numbers: their predicate is repeated as a literal,
+ * `null` without one and for a room (the medians are those of flats). The counts read the partial indexes on native numbers: their predicate is repeated as a literal,
  * so a plan for a bound number still uses them.
  */
 final class OwnerStats
@@ -39,11 +39,10 @@ final class OwnerStats
             ->where('day', '>=', $today->subDays(6)->toDateString())->pluck('opens', 'day')
             ->mapWithKeys(fn (mixed $opens, mixed $day): array => [substr((string) $day, 0, 10) => (int) $opens]);
         $daily = [];
-        $rooms = $listing->room ? 1 : $listing->rooms;
         $verdict = null;
 
-        if ($listing->city !== null && $rooms !== null && $listing->price_usd !== null) {
-            $median = MedianBook::for($listing->city, $listing->district_code, $rooms);
+        if (! $listing->room && $listing->city !== null && $listing->rooms !== null && $listing->price_usd !== null) {
+            $median = MedianBook::for($listing->city, $listing->district_code, $listing->rooms);
             $verdict = $median === null ? null : MarketVerdict::for($listing->price_usd, $median);
         }
 

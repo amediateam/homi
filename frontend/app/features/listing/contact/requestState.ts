@@ -7,9 +7,9 @@ import { invalidate, readResource, seedResource } from "@/lib/data/useResource";
 import { listingKey, type ListingRecord } from "../listingData";
 
 /**
- * The per-number request state of this launch (WP-83, DEC-85): a listing whose request answered `409 request_closed`
- * while its card, read again, still offers a request — the owner closed his requests to this seeker only — keeps the
- * closed bar until the launch ends, so the button does not come back. The server never says why.
+ * The per-number request state of this launch (WP-83, DEC-85): a listing whose request answered
+ * `409 request_closed` or `404` while its card, read again, still offers a request — the owner closed his requests to
+ * this seeker only — keeps the closed bar until the launch ends, so the button does not come back. The server never says why.
  */
 const closedHere = new Set<number>();
 const listeners = new Set<() => void>();

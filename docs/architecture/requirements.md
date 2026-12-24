@@ -16,7 +16,7 @@ Purpose: turn the preliminary Russian product description into trackable require
 | FR-08 | Radar: Telegram notifications for new listings matching saved filters, including free-text queries | ASSUMED | Free-text parsing via AI |
 | FR-09 | Favourites (♡) and "already rented" hide | ASSUMED | |
 | FR-10 | Market analytics: medians by rooms, monthly dynamics, district heatmaps, CSV export | ASSUMED | |
-| FR-11 | UI in ru/uz/en; user chooses language and currency | CONFIRMED | Defaults ru + UZS (ADR-0006) |
+| FR-11 | UI in ru/uz/en; user chooses language and currency | CONFIRMED | Defaults ru + USD (ADR-0006, amended 2026-12-24) |
 | FR-12 | Telegram Mini App + PWA; no separate registration, Telegram ID is the identity | CONFIRMED | Bearer tokens (ADR-0003) |
 | FR-13 | Closed-beta waitlist | ASSUMED | Pennant feature flags |
 | FR-14 | `/privacy` bot command deletes all user data | ASSUMED | Backups handling OPEN |

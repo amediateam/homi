@@ -22,15 +22,15 @@ final class AdAttribution
     public function __construct(private readonly MetaAds $ads, private readonly MetaConversions $conversions) {}
 
     /**
-     * The user started the bot with a click's token: the click, still within the retention and of no user, becomes the
-     * user's. `MetaEvent::Start` is queued only when no other click HOMI holds of the user has it: a second click links
-     * without an event. An unknown, used or expired token changes nothing.
+     * The user started the bot with a click's token: the click, not older than `meta_ads.link_days` and of no user,
+     * becomes the user's. `MetaEvent::Start` is queued only when no other click HOMI holds of the user has it: a second click links
+     * without an event. An unknown or used token, or one past those days, changes nothing.
      */
     public function botStarted(User $user, #[\SensitiveParameter] string $clickToken): void
     {
         $this->claim($user, MetaEvent::Start, function () use ($user, $clickToken): ?AdClick {
             $first = AdClick::query()->where('user_id', $user->id)->whereNotNull('start_sent_at')->doesntExist();
-            $linked = AdClick::query()->retained()->where('token', $clickToken)->whereNull('user_id')
+            $linked = AdClick::query()->linkable()->where('token', $clickToken)->whereNull('user_id')
                 ->update(['user_id' => $user->id, 'start_sent_at' => $first ? now() : null]);
 
             return $linked === 1 && $first ? AdClick::query()->where('token', $clickToken)->first() : null;

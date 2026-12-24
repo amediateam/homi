@@ -1,17 +1,25 @@
 <?php
 
+use App\Models\RadarOutboxItem;
+use App\Models\User;
+use App\Services\Parsing\LlmGateway;
+use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Telegram\Metrics\ArrayBotMetrics;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Services\Telegram\Metrics\MetricCatalogue;
 use App\Services\Telegram\Metrics\MetricLabels;
 use App\Services\Telegram\Metrics\RedisBotMetrics;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\EnvOverride;
+use Tests\Support\FailingCacheStore;
 use Tests\Support\LeakMetricWriters;
 use Tests\Support\LeakStorageProbe;
 
@@ -24,10 +32,27 @@ use Tests\Support\LeakStorageProbe;
 beforeEach(function (): void {
     Http::preventStrayRequests();
     $this->token = str_repeat('metrics-', 5);
-    config(['metrics.token' => $this->token, 'metrics.allowed_ips' => ['192.0.2.10', '198.51.100.0/24', '2001:db8:1::5', '2001:db8:2::/48']]);
+    config(['ai.daily_spend_limit' => 5.0, 'metrics.token' => $this->token, 'metrics.allowed_ips' => ['192.0.2.10', '198.51.100.0/24', '2001:db8:1::5', '2001:db8:2::/48']]);
 
     $this->scrape = fn (string $address = '192.0.2.10', ?string $token = null, string $method = 'GET'): TestResponse => $this
         ->call($method, '/api/internal/metrics', server: ['REMOTE_ADDR' => $address, 'HTTP_AUTHORIZATION' => 'Bearer '.($token ?? $this->token)]);
+
+    /** The gauges read at the scrape itself, on a closed breaker and a day without spend: in every answer. */
+    $this->live = implode("\n", [
+        '# HELP legacy_breaker_open 1 from the opening of the legacy breaker until a probe closes it.',
+        '# TYPE legacy_breaker_open gauge',
+        'legacy_breaker_open 0',
+        '# HELP legacy_breaker_open_seconds Seconds since the legacy breaker opened, 0 while it is closed.',
+        '# TYPE legacy_breaker_open_seconds gauge',
+        'legacy_breaker_open_seconds 0',
+        '# HELP llm_spend_cap_micro_usd Daily cap of the language model spend, in millionths of a US dollar.',
+        '# TYPE llm_spend_cap_micro_usd gauge',
+        'llm_spend_cap_micro_usd 5000000',
+        '# HELP llm_spend_micro_usd Language model spend of the current UTC day, in millionths of a US dollar.',
+        '# TYPE llm_spend_micro_usd gauge',
+        'llm_spend_micro_usd 0',
+        '',
+    ]);
 
     /** Status, body and header names and values but the two that differ between any two answers. */
     $this->shape = fn (TestResponse $response): array => [
@@ -48,7 +73,7 @@ it('answers the exact exposition: HELP, TYPE, sorted labels, both bots, and no m
 
     $response = ($this->scrape)()->assertOk();
 
-    expect($response->getContent())->toBe(implode("\n", [
+    expect($response->getContent())->toBe($this->live.implode("\n", [
         '# HELP scheduler_heartbeat_timestamp Unix time of the last scheduler run.',
         '# TYPE scheduler_heartbeat_timestamp gauge',
         'scheduler_heartbeat_timestamp 1790000000',
@@ -71,7 +96,7 @@ it('sends the content type of the text format and forbids caching', function ():
 
     expect($response->headers->get('Content-Type'))->toBe('text/plain; version=0.0.4; charset=utf-8')
         ->and($response->headers->get('Cache-Control'))->toContain('no-store')
-        ->and($response->getContent())->toBe('');
+        ->and($response->getContent())->toBe($this->live);
 });
 
 it('escapes a backslash, a quote and a line break in a label value', function (): void {
@@ -80,7 +105,7 @@ it('escapes a backslash, a quote and a line break in a label value', function ()
 
     expect(($this->scrape)()->assertOk()->getContent())->toBe(
         "# HELP bot_notice_total Bot notices, by kind and result.\n# TYPE bot_notice_total counter\n"
-        .'bot_notice_total{kind="a\\\\b\"c\nd",result="x=y"} 2'."\n",
+        .'bot_notice_total{kind="a\\\\b\"c\nd",result="x=y"} 2'."\n".$this->live,
     );
 });
 
@@ -219,3 +244,113 @@ it('runs the heartbeat every minute, on every server, and writes the time of the
     expect(app(BotMetrics::class))->toBeInstanceOf(ArrayBotMetrics::class)
         ->and(app(BotMetrics::class)->read('scheduler_heartbeat_timestamp'))->toBe(['_' => Date::now()->getTimestamp()]);
 });
+
+it('publishes a histogram with cumulative buckets, the sum in seconds and the count', function (): void {
+    $metrics = app(BotMetrics::class);
+    array_map(fn (float $seconds) => $metrics->observe('webhook_ack_seconds', $seconds), [0.02, 0.2, 7.0]);
+
+    expect(($this->scrape)()->assertOk()->getContent())->toBe($this->live.implode("\n", [
+        '# HELP webhook_ack_seconds Seconds from the start of a webhook request to the end of its answer.',
+        '# TYPE webhook_ack_seconds histogram',
+        'webhook_ack_seconds_bucket{le="0.01"} 0',
+        'webhook_ack_seconds_bucket{le="0.025"} 1',
+        'webhook_ack_seconds_bucket{le="0.05"} 1',
+        'webhook_ack_seconds_bucket{le="0.1"} 1',
+        'webhook_ack_seconds_bucket{le="0.2"} 2',
+        'webhook_ack_seconds_bucket{le="0.3"} 2',
+        'webhook_ack_seconds_bucket{le="0.5"} 2',
+        'webhook_ack_seconds_bucket{le="1"} 2',
+        'webhook_ack_seconds_bucket{le="2.5"} 2',
+        'webhook_ack_seconds_bucket{le="5"} 2',
+        'webhook_ack_seconds_bucket{le="+Inf"} 3',
+        'webhook_ack_seconds_sum 7.22',
+        'webhook_ack_seconds_count 3',
+        '',
+    ]));
+});
+
+it('publishes the series of each label set of a histogram apart', function (): void {
+    $metrics = app(BotMetrics::class);
+    $metrics->observe('delivery_match_to_push_seconds', 3, ['type' => 'instant']);
+    $metrics->observe('delivery_match_to_push_seconds', 45, ['type' => 'instant']);
+    $metrics->observe('delivery_match_to_push_seconds', 7200, ['type' => 'digest']);
+
+    $lines = explode("\n", ($this->scrape)()->assertOk()->getContent());
+
+    expect($lines)->toContain(
+        'delivery_match_to_push_seconds_bucket{type="instant",le="5"} 1',
+        'delivery_match_to_push_seconds_bucket{type="instant",le="30"} 1',
+        'delivery_match_to_push_seconds_bucket{type="instant",le="60"} 2',
+        'delivery_match_to_push_seconds_bucket{type="instant",le="+Inf"} 2',
+        'delivery_match_to_push_seconds_sum{type="instant"} 48',
+        'delivery_match_to_push_seconds_count{type="instant"} 2',
+        'delivery_match_to_push_seconds_bucket{type="digest",le="3600"} 0',
+        'delivery_match_to_push_seconds_bucket{type="digest",le="10800"} 1',
+        'delivery_match_to_push_seconds_sum{type="digest"} 7200',
+        'delivery_match_to_push_seconds_count{type="digest"} 1',
+    )
+        ->and(array_filter($lines, fn (string $line): bool => str_starts_with($line, '# TYPE delivery_match_to_push_seconds')))->toHaveCount(1);
+});
+
+it('shows an open breaker with its age, also after its time is up, until it closes', function (): void {
+    $this->freezeTime();
+    app(LegacyBreaker::class)->throttled(60, null);
+    $this->travel(45)->seconds();
+    expect(($this->scrape)()->assertOk()->getContent())->toContain("\nlegacy_breaker_open 1\n", "\nlegacy_breaker_open_seconds 45\n");
+
+    $this->travel(355)->seconds();
+    expect(($this->scrape)()->assertOk()->getContent())->toContain("\nlegacy_breaker_open 1\n", "\nlegacy_breaker_open_seconds 400\n");
+});
+
+it('shows the spend of the current UTC day only', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-24 23:59:59', 'UTC'));
+    Cache::put(LlmGateway::spendKey(), 1_250_000, 172_800);
+    expect(($this->scrape)()->assertOk()->getContent())->toContain("\nllm_spend_micro_usd 1250000\n");
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-25 00:00:01', 'UTC'));
+    expect(($this->scrape)()->assertOk()->getContent())->toContain("\nllm_spend_micro_usd 0\n");
+});
+
+it('answers 503 without a value when the cache store does not answer', function (string $down): void {
+    FailingCacheStore::install($down);
+    // The breaker is given the default store, which may have been built before the failing one was installed.
+    app()->forgetInstance('cache.store');
+    app(BotMetrics::class)->gauge('scheduler_heartbeat_timestamp', 1_790_000_000);
+
+    expect(($this->scrape)()->assertStatus(503)->getContent())->toBe("# The metrics storage cannot be read.\n");
+})->with(['the state of the breaker' => 'legacy:breaker', 'the spend of the day' => 'llm:spend:']);
+
+it('takes a snapshot of Horizon every five minutes, on one server and never twice at once', function (): void {
+    $snapshot = collect(app(Schedule::class)->events())->sole(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'horizon:snapshot'));
+
+    expect($snapshot->expression)->toBe('*/5 * * * *')
+        ->and($snapshot->onOneServer)->toBeTrue()
+        ->and($snapshot->withoutOverlapping)->toBeTrue()
+        ->and($snapshot->environments)->toBe([]);
+});
+
+it('writes the due outbox rows every minute as radar:status counts them, also while matching is off', function (bool $matching): void {
+    config(['radar.matching_enabled' => $matching]);
+    $user = User::factory()->create();
+
+    foreach ([
+        ['release_at' => '2020-01-01 00:00:00'],
+        ['release_at' => '2020-01-02 00:00:00'],
+        ['release_at' => '2100-01-01 00:00:00'],
+        ['release_at' => '2020-01-01 00:00:00', 'sent_at' => '2020-01-01 00:01:00'],
+        ['release_at' => '2020-01-01 00:00:00', 'failed_at' => '2020-01-01 00:01:00', 'fail_reason' => 'server_error'],
+    ] as $row) {
+        RadarOutboxItem::factory()->create(['user_id' => $user->id, ...$row]);
+    }
+
+    $gauge = collect(app(Schedule::class)->events())->sole(fn (ScheduledEvent $event): bool => $event->description === 'metrics:radar-outbox');
+    expect($gauge->expression)->toBe('* * * * *')
+        ->and($gauge->onOneServer)->toBeTrue()
+        ->and($gauge->isDue(app()))->toBeTrue();
+
+    $gauge->run(app());
+    Artisan::call('radar:status');
+
+    expect(app(BotMetrics::class)->read('radar_outbox_due'))->toBe(['_' => 2])
+        ->and(Artisan::output())->toMatch('/\|\s*Outbox rows due\s*\|\s*2\s*\|/');
+})->with(['matching on' => true, 'matching off' => false]);

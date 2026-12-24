@@ -102,13 +102,13 @@ Out:
     on the same key; no new `kind` (default 24);
   - HOMI's realtor check and the report votes never reject or withdraw on their own: they hold the listing
     (`hold_reason`) for the operators to decide (WP-84); a publish they hold answers `200` with `status: paused`,
-    `held: true` and `hold_reason` (default 26); `reject_reason` is `denied` (the operators' deny list, legacy's
+    `held: true` and `hold_reason: on_hold` (default 26); `reject_reason` is `denied` (the operators' deny list, legacy's
     `fraud`; default 32) or `limit` (the phone limit at the confirmation), and legacy's `agent` is not produced;
   - `OWNER_CABINET_ALLOWED_IDS`: when set, only these Telegram ids may create a draft, ask for the phone and publish
     (the staging run with staff accounts of DEC-88; WP-84 enforces it; default 30); `OWNER_LISTINGS_PUBLIC` (on
     unless set to `false`): off takes every native listing out of every public answer at once and closes the seeker's
-    side of a native number — the request method answers `409 request_closed`, the contact method `404
-    contact_unavailable` — while the owner's cabinet and his answers to requests already open keep working (WP-86 and
+    side of a native number — the request and the contact method answer `404 not_found`, as for an unknown number
+    (WP-85, "Closeout") — while the owner's cabinet and his answers to requests already open keep working (WP-86 and
     WP-85 enforce it; default 31);
   - the consent of an owner and of a seeker is recorded on the server with the version of the privacy text in force
     (`config('owner.consent_version')`, WP-84 and WP-85), so no method takes a consent field;
@@ -117,7 +117,8 @@ Out:
     request and `200` for an existing one; an untouched draft is answered whatever the limit; `422
     validation_failed` naming `init_data` when the launch data does not verify; `422` (not `409`) for a status
     change that the listing's status does not offer; the place lookup reads its point at 3 decimals; the block answer
-    of a native author lists every number HOMI knows with the owner's phone key, native and legacy (WP-13, WP-44); the
+    of a native author lists every number HOMI knows with the owner's phone key, native and legacy (WP-13, WP-44), a
+    native one only while it answers a card (WP-86, "Closeout"); the
     rate limits of the owner routes ("Methods of the owner cabinet").
 
 ## Design
@@ -143,7 +144,7 @@ of the owner-cabinet plan).
 | --- | ----- | ------- |
 | `enabled` | `(bool) env('OWNER_CABINET_ENABLED', false)` | the middleware below; `owner_enabled` of `GET /reference` |
 | `allowed_ids` | `OWNER_CABINET_ALLOWED_IDS`: comma-separated Telegram ids, a list of integers; empty = no allow-list | WP-84's middleware check (create, phone request, publish) |
-| `public` | `env('OWNER_LISTINGS_PUBLIC') !== false`: blank or unset = on, only `false` turns it off (a blank value reads as `''`, which a `(bool)` cast would turn off) | WP-86's merge: off takes every native listing out of every list, count, map, card and radar; WP-85: off closes the request (`409 request_closed`) and the disclosure (`404 contact_unavailable`) of a native number |
+| `public` | `env('OWNER_LISTINGS_PUBLIC') !== false`: blank or unset = on, only `false` turns it off (a blank value reads as `''`, which a `(bool)` cast would turn off) | WP-86's merge: off takes every native listing out of every list, count, map, card and radar; WP-85: off closes the request and the disclosure of a native number (`404 not_found` both) |
 | `limits.listings` | `2` — the listings that count, per account and per phone alike | `max` of the list; `limits.owner_listings` |
 | `limits.photos` | `10` | `limits.owner_photos`; the photo method |
 | `limits.requests` | `['day' => 10, 'week' => 30, 'pause_minutes' => 10]` | `limits.requests`; WP-85 reads them from env |
@@ -201,7 +202,7 @@ the list uses the item shape below (`OwnerListingItemResource`):
 | `number` | the public listing number, `null` before the first publish | `listing_id` |
 | `status` | `draft`, `active`, `paused`, `rented`, `removed`, `rejected` | same |
 | `withdrawn`, `held` | booleans, always present: `withdrawn` taken down for good by the operators; `held` on hold, with `status: paused` — put there by the operators or, for the operators to decide, by HOMI's realtor check or the report votes (WP-84); not resumable by the owner (BR-API-177) | `withdrawn?`, `held?` |
-| `hold_reason` | with `held`: `check_agent` (the realtor check at publish), `votes_agent`, `votes_fraud`, `votes_rented` (a vote threshold), `moderator` (an operator); else `null`. The client shows every hold as «На проверке» and never names a realtor | none |
+| `hold_reason` | with `held`: `on_hold` for every hold (`OwnerHoldNotice`); else `null`. The owner is never told whether the realtor check, the votes or an operator stopped the listing: the five internal reasons (`OwnerHoldReason`) stay with the operators (WP-84, "Closeout"). The client shows every hold as «На проверке» and never names a realtor | none |
 | `published_at` | ISO 8601 or `null`; `null` until the listing first enters the feed (a listing held at its first publish has a `number` and no `published_at`) | same |
 | `photos` | always an array, at most `limits.owner_photos`, the first is the cover; `url` absolute; a published listing's addresses have the media form `…/<digits>/<digits>.jpg?…` (`owner/<token>/<n>.jpg?v=<version>`, WP-84), so the client's small variant `.s.jpg` works (RES-002); a draft's are owner-only addresses valid for at least 10 minutes | `photos` |
 | `form` | always an object, every key present, `null` = not set (table below) | `form` |
@@ -347,7 +348,7 @@ phone request, keyed per route and actor, on top of `owner-writes`), `owner-plac
   `max`); `422 validation_failed` naming `point` (outside the country
   or the city); `409 owner_rejected` (`reason: denied`: the number is on the operators' deny list). A listing that
   HOMI's realtor check flags is not refused: the answer is `200` with its `number`, `status: paused`, `held: true`
-  and `hold_reason: check_agent`, and the listing waits for the operators (WP-84); the client shows «На проверке». On
+  and `hold_reason: on_hold`, and the listing waits for the operators (WP-84); the client shows «На проверке». On
   an `active` listing `publish` answers it unchanged (DEC-80); on a `paused` listing it keeps it paused. Behind the
   switch.
 
@@ -375,7 +376,7 @@ phone request, keyed per route and actor, on top of `owner-writes`), `owner-plac
   {"count": 7, "few": false, "usual_low_usd": 550, "usual_high_usd": 680}}`. `count` is the number of active radars
   that would match the flat when it is 5 or more; for 1 … 4 the answer is `count: null` with `few: true`, never the
   number; 0 is `count: 0`, also while radars are off (DEC-51); `few` is `true` only for 1 … 4 (DEC-84, DEV-063). The
-  bounds are `null` without a harvested median (DEC-78).
+  bounds are `null` without a harvested median (DEC-78), and for a room: the medians are those of flats.
 
 ### The request method: `POST /listings/{number}/contact-request`
 
@@ -573,13 +574,13 @@ verified, else `null`) and `contact.mode: null`, `contact.request: null`.
 
 - `list.json` — nine listings: an untouched draft (no form key set beyond the defaults, no photo), a draft without
   a point, a complete draft without a phone, an active listing with two pending requests (number `10000008`), a
-  paused, a held (`paused`, `held: true`, `hold_reason: "moderator"`), a withdrawn, a let (`rented`) and a rejected
+  paused, a held (`paused`, `held: true`, `hold_reason: "on_hold"`), a withdrawn, a let (`rented`) and a rejected
   listing (`reject_reason: "denied"`); `max: 2`, `can_add: false`, `past: 3` (the list holds three listings that
   count, more than `max`, so that every status is seen on one screen). `list.empty.json` (`items: []`, `can_add:
   true`, `past: 0`) and `list.returning.json` (`items: []`, `can_add: true`, `past: 3`).
 - `requests.json` — requests in every owner-side status, two of them `pending`, one `declined` with `can_undo`, one
   `given` with `can_late`, one `agent` with `agent_marked`.
-- `demand.json` (`count: 7`, `few: false`, both bounds), `place.json`.
+- `demand.json` (`count: 7`, `few: false`, both bounds; with `room=1` the bounds are `null`), `place.json`.
 - Photo addresses reuse the photos of the native catalogue entries, so `sources:publish-stub-media` covers them.
 
 Show answers the entry of `list.json` with that id (`404` for any other id); writes answer that entry with the sent
@@ -605,7 +606,7 @@ false}`, so the owner signals do not show in every end-to-end spec).
 | `phone_set` | show | the complete draft with `phone_set: true` and `phone_display` |
 | `phone_not_uz`, `phone_not_own` | show | the complete draft with `phone_error` `not_uz` or `not_own` |
 | `rejected_denied`, `rejected_limit` | publish; show | `409 owner_rejected` with `reason` `denied` or `limit`; show answers the complete draft `rejected` with that `reject_reason` |
-| `held_check` | publish; show | `200` with the complete draft held by the realtor check: a number, `status: paused`, `held: true`, `hold_reason: check_agent`, `published_at: null` |
+| `held_check` | publish; show | `200` with the complete draft held by the realtor check: a number, `status: paused`, `held: true`, `hold_reason: on_hold`, `published_at: null` |
 | `publish_missing` | publish | `422` naming `place` and `photos` |
 | `listing_locked` | update, photo writes, contact mode, status, publish, delete | `409 owner_listing_locked` |
 | `request_answer_closed` | answer | `409 request_answer_closed` |
@@ -643,8 +644,8 @@ stub never verifies `init_data` beyond its rules of form.
   `contactMode`, `contactRequest`, and its `fromArray()` masks `owner.description`.
 - Enums in `App\Enums`: `ListingOrigin`, `OwnerTier`, `ContactMode`, `ContactRequestStatus` (the six owner-side
   values; the seeker form maps `agent` to `declined`), `OwnerListingStatus`, `OwnerRequestAction`,
-  `OwnerRejectReason` (`denied`, `limit`), `OwnerHoldReason` (`check_agent`, `votes_agent`, `votes_fraud`,
-  `votes_rented`, `moderator`), `OwnerPhoneError`, `RequestWho`.
+  `OwnerRejectReason` (`denied`, `limit`), `OwnerHoldNotice` (`on_hold`, what the API answers), `OwnerHoldReason`
+  (`check_agent`, `votes_agent`, `votes_fraud`, `votes_rented`, `moderator`; internal), `OwnerPhoneError`, `RequestWho`.
 - `App\Http\Middleware\EnsureOwnerCabinetEnabled`; the exceptions of "Error codes"; `App\Services\Listings\ListingNumber`;
   `App\Services\Sources\Stub\StubOwner`; the four named limiters in `App\Providers\AppServiceProvider`.
 
@@ -661,7 +662,7 @@ stub never verifies `init_data` beyond its rules of form.
 - `backend/app/Services/Owner/Data/*.php`; `backend/app/Services/Sources/Data/{ListingOwner,ContactRequestState,ListingSummary,ListingDetails,MapPoint}.php`;
   `backend/app/Services/Listings/ListingNumber.php`
 - `backend/app/Services/Sources/Stub/{StubOwner,StubListingSource,StubListingRefs}.php`
-- `backend/app/Enums/{ListingOrigin,OwnerTier,ContactMode,ContactRequestStatus,OwnerListingStatus,OwnerRequestAction,OwnerRejectReason,OwnerHoldReason,OwnerPhoneError,RequestWho}.php`
+- `backend/app/Enums/{ListingOrigin,OwnerTier,ContactMode,ContactRequestStatus,OwnerListingStatus,OwnerRequestAction,OwnerRejectReason,OwnerHoldNotice,OwnerHoldReason,OwnerPhoneError,RequestWho}.php`
 - `backend/app/Exceptions/Owner/*.php`, `backend/app/Exceptions/Requests/*.php`
 - `backend/resources/fixtures/v1/listings/catalog.json`, `favorites/default.json`, `history/default.json`, `me/*.json`,
   `owner/{list,list.empty,list.returning,requests,demand,place}.json`
@@ -752,7 +753,7 @@ items placed by HOMI's own owners carry `origin: native`.»
 - Phone, mode, publish: mode `request`, `phone` → `200`, `open` → `422`; phone request → `200`; publish of the
   complete draft → `409 owner_phone_required`, in `phone_set` → `200` with a number; `rejected_denied` and
   `rejected_limit` → `409 owner_rejected` with `reason` `denied` and `limit`; `held_check` → `200` with `status:
-  paused`, `held: true`, `hold_reason: check_agent`; `publish_missing` → `422` naming `place` and `photos`; show in
+  paused`, `held: true`, `hold_reason: on_hold`; `publish_missing` → `422` naming `place` and `photos`; show in
   `phone_not_uz` and `phone_not_own` → `phone_error`; no answer carries `reject_reason` `agent` or `fraud`.
 - Switch (`config(['owner.enabled' => false])`): store, update, the three photo methods, mode, phone request and
   publish → `403 owner_disabled`, also with an invalid body and with a scenario in the header; status `active` →

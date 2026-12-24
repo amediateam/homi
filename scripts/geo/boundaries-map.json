@@ -1,0 +1,52 @@
+{
+  "about": "OpenStreetMap relation -> HOMI boundary, read by build_boundaries.py. 'reference' codes stand in the reference fixtures (backend/resources/fixtures/v1/reference); 'candidate' codes are used by HOMI texts but were never seen in GET /reference; 'without_code' districts are listed by the legacy bot, their codes are unknown. See docs/infrastructure/geo-boundaries.md.",
+  "features": [
+    { "relation": 196240, "kind": "country", "code": "uz", "name": "Oʻzbekiston", "status": "reference" },
+
+    { "relation": 2216724, "kind": "city", "code": "tashkent", "name": "Toshkent", "status": "reference" },
+    { "relation": 196251, "kind": "city", "code": "tashkent_region", "name": "Toshkent viloyati", "status": "reference" },
+    { "relation": 15534510, "kind": "city", "code": "andijan", "name": "Andijon shahri", "status": "reference" },
+    { "relation": 15550186, "kind": "city", "code": "namangan", "name": "Namangan shahri", "status": "candidate" },
+    { "relation": 15537298, "kind": "city", "code": "kokand", "name": "Qoʻqon shahri", "status": "candidate" },
+    { "relation": 15537982, "kind": "city", "code": "fergana", "name": "Fargʻona shahri", "status": "candidate" },
+
+    { "relation": 2447560, "kind": "district", "code": "bektemir", "city_code": "tashkent", "name": "Bektemir tumani", "status": "reference" },
+    { "relation": 2441810, "kind": "district", "code": "chilonzor", "city_code": "tashkent", "name": "Chilonzor tumani", "status": "reference" },
+    { "relation": 2447634, "kind": "district", "code": "mirobod", "city_code": "tashkent", "name": "Mirobod tumani", "status": "reference" },
+    { "relation": 5620904, "kind": "district", "code": "mirzo_ulugbek", "city_code": "tashkent", "name": "Mirzo Ulugʻbek tumani", "status": "reference" },
+    { "relation": 2441651, "kind": "district", "code": "olmazor", "city_code": "tashkent", "name": "Olmazor tumani", "status": "reference" },
+    { "relation": 2447546, "kind": "district", "code": "sergeli", "city_code": "tashkent", "name": "Sergeli tumani", "status": "reference" },
+    { "relation": 2439529, "kind": "district", "code": "shayxontohur", "city_code": "tashkent", "name": "Shayxontohur tumani", "status": "reference" },
+    { "relation": 2434059, "kind": "district", "code": "uchtepa", "city_code": "tashkent", "name": "Uchtepa tumani", "status": "reference" },
+    { "relation": 2443769, "kind": "district", "code": "yakkasaroy", "city_code": "tashkent", "name": "Yakkasaroy tumani", "status": "reference" },
+    { "relation": 12030887, "kind": "district", "code": "yangihayot", "city_code": "tashkent", "name": "Yangihayot tumani", "status": "reference" },
+    { "relation": 1751444, "kind": "district", "code": "yashnobod", "city_code": "tashkent", "name": "Yashnobod tumani", "status": "reference" },
+    { "relation": 2448072, "kind": "district", "code": "yunusobod", "city_code": "tashkent", "name": "Yunusobod tumani", "status": "reference" },
+
+    { "relation": 7723809, "kind": "district", "code": "chirchiq", "city_code": "tashkent_region", "name": "Chirchiq shahri", "status": "reference" },
+    { "relation": 7726941, "kind": "district", "code": "olmaliq", "city_code": "tashkent_region", "name": "Olmaliq shahri", "status": "reference" },
+    { "relation": 5745803, "kind": "district", "code": "qibray", "city_code": "tashkent_region", "name": "Qibray tumani", "status": "reference" },
+    { "relation": 11071441, "kind": "district", "code": "toshkent_tumani", "city_code": "tashkent_region", "name": "Toshkent tumani", "status": "reference" },
+    { "relation": 4060435, "kind": "district", "code": "zangiota", "city_code": "tashkent_region", "name": "Zangiota tumani", "status": "reference" }
+  ],
+  "without_code": [
+    { "relation": 17389398, "city_code": "tashkent", "name": "Yangi Toshkent tumani" },
+    { "relation": 7774377, "city_code": "tashkent_region", "name": "Angren shahri" },
+    { "relation": 7726940, "city_code": "tashkent_region", "name": "Bekobod shahri" },
+    { "relation": 5750396, "city_code": "tashkent_region", "name": "Bekobod tumani" },
+    { "relation": 5750395, "city_code": "tashkent_region", "name": "Boʻka tumani" },
+    { "relation": 2120216, "city_code": "tashkent_region", "name": "Boʻstonliq tumani" },
+    { "relation": 5748414, "city_code": "tashkent_region", "name": "Chinoz tumani" },
+    { "relation": 18507227, "city_code": "tashkent_region", "name": "Nurafshon shahri" },
+    { "relation": 18507147, "city_code": "tashkent_region", "name": "Ohangaron shahri" },
+    { "relation": 5745852, "city_code": "tashkent_region", "name": "Ohangaron tumani" },
+    { "relation": 5750388, "city_code": "tashkent_region", "name": "Oqqoʻrgʻon tumani" },
+    { "relation": 5748378, "city_code": "tashkent_region", "name": "Oʻrtachirchiq tumani" },
+    { "relation": 5745823, "city_code": "tashkent_region", "name": "Parkent tumani" },
+    { "relation": 5750391, "city_code": "tashkent_region", "name": "Piskent tumani" },
+    { "relation": 5748465, "city_code": "tashkent_region", "name": "Quyichirchiq tumani" },
+    { "relation": 7163853, "city_code": "tashkent_region", "name": "Yangiyoʻl shahri" },
+    { "relation": 5748407, "city_code": "tashkent_region", "name": "Yangiyoʻl tumani" },
+    { "relation": 5745839, "city_code": "tashkent_region", "name": "Yuqorichirchiq tumani" }
+  ]
+}

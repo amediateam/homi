@@ -62,9 +62,11 @@ required client across `ru`, `uz` and `en` (switching language in the bot or cli
    pass with their own test accounts after the production track deployed and synced the profile.
 2. **Production safety rules (V17, V18):**
    - On production, run every card button that writes — `📞 Показать номер`, «Уже сдано», «Это риелтор» and the hide
-     rules — **only on a native listing owned by a test owner account**. Never disclose a third-party phone number,
-     and never mark or vote on a third party's listing on production. With no such listing, mark those lines
-     `n/a — skipped on production` and say so in the production sign-off.
+     rules — **only on a native listing owned by a test owner account**. One exception (DEC-151): `📞 Показать номер` may
+     be pressed on a real listing to prove that numbers of the legacy source arrive; the number is not written down, not
+     called and not in a screenshot, only the listing's number and the date are recorded. Never mark or vote on a third
+     party's listing on production. With no test listing, mark those lines `n/a — skipped on production` and say so in
+     the production sign-off.
    - On production, run the data-deletion line (`/privacy` → delete my data) only with a throw-away account.
    - **Broadcasts are staging only, and sent only to test accounts.** Do not send a service-news broadcast on
      production (mark the broadcast line `n/a — skipped on production` in notes).

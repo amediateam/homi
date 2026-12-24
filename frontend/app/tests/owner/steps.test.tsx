@@ -194,7 +194,7 @@ describe("DoneStep (WP-81, SCR-056)", () => {
 
   it("a held publish: «На проверке», no confetti, never a reason", () => {
     recordDone(ID, "held");
-    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, hold_reason: "realtor_check" }))!, <DoneStep />));
+    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, hold_reason: "on_hold" }))!, <DoneStep />));
 
     expect(document.querySelector("[data-owner-title]")?.textContent).toBe("На проверке");
     expect(document.querySelectorAll("[data-confetti-piece]")).toHaveLength(0);
@@ -270,7 +270,7 @@ describe("PhoneStep (WP-81, SCR-053, SCR-054)", () => {
   it("a tap opens the bot's window, then asks Telegram for the contact and waits", async () => {
     state.requestPhone.mockResolvedValue(ok(raw({ phone_set: false })));
     render(inForm(normalizeOwnerListing(raw({ phone_set: false }))!, <PhoneStep />));
-    expect(document.querySelector("[data-phone-kept]")?.getAttribute("data-legal-review")).toBe("pending");
+    expect(document.querySelector("[data-phone-kept]")?.textContent).toContain("HOMI хранит номер и показывает его только так");
     await act(async () => fireEvent.click(button("share-phone")));
 
     expect(state.requestPhone).toHaveBeenCalledWith({ id: ID });

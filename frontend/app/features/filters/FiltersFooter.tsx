@@ -34,7 +34,9 @@ export interface FiltersFooterProps {
   onRelax: (option: LiveFlowOption) => void;
 }
 
-const BUTTON = "h-[48px] min-w-0 flex-1 px-[20px] text-[16px]";
+const BUTTON = "h-[48px] px-[20px] text-[16px]";
+/** Two buttons share a row. Never on a button of the column itself: there `flex-1` sets the height and beats `h-[48px]`. */
+const IN_ROW = cn(BUTTON, "min-w-0 flex-1");
 
 /**
  * The footer of the full filters sheet (SCR-014, SCR-029, SCR-030; legacy `SheetFooter.jsx`).
@@ -128,7 +130,7 @@ export function FiltersFooter({
                 data-action="subscribe"
                 disabled={submitting}
                 onClick={onSubscribe}
-                className={BUTTON}
+                className={IN_ROW}
                 {...saveButtonProps(phase)}
               >
                 <SaveState phase={phase}>
@@ -138,7 +140,7 @@ export function FiltersFooter({
               </Button>
             )
           ) : null}
-          <Button data-action="apply" onClick={onApply} className={BUTTON}>
+          <Button data-action="apply" onClick={onApply} className={IN_ROW}>
             {count === null ? t("sheet.show") : count > 0 ? rollText((n) => t("sheet.showN", { n }), count) : t("sheet.nothing")}
           </Button>
         </div>
@@ -169,7 +171,7 @@ export function FiltersFooter({
               </SaveState>
             </Button>
           ) : (
-            <Button data-action="save" disabled={submitting} onClick={onSave} className={BUTTON} {...saveButtonProps(phase)}>
+            <Button data-action="save" disabled={submitting} onClick={onSave} className={cn(BUTTON, "w-full")} {...saveButtonProps(phase)}>
               <SaveState phase={phase}>{t("sheet.save")}</SaveState>
             </Button>
           )}

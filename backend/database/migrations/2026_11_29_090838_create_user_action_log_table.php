@@ -17,8 +17,8 @@ use Illuminate\Support\Facades\Schema;
  * migration creates the current month and `partitions.tables.user_action_log.months_ahead` (3) after it through
  * `PartitionManager::ensure()`; there is no DEFAULT partition (a row of a month without a partition fails its insert,
  * see `PartitionManager`). The primary key holds the partition key, as PostgreSQL requires; the identity is the
- * parent's, shared by every partition. Retention is by partition: `partitions:drop-expired` drops a month once it is
- * wholly older than 180 days, never a row-level delete.
+ * parent's, shared by every partition. Retention is by partition: `partitions:drop-expired` drops a month before
+ * its oldest row is 180 days old (`config/partitions.php`), never a row-level delete.
  *
  * The indexes are partitioned indexes on the parent, so every partition attached later gets them, built on the new
  * empty table by the attach. A partitioned parent cannot take `CREATE INDEX CONCURRENTLY`, and none is needed: the

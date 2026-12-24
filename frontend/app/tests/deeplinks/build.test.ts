@@ -32,7 +32,9 @@ describe("deep-link builders (TMA-013)", () => {
 
   it("build the support and channel links", () => {
     expect(supportUrl("homi_support")).toBe("https://t.me/homi_support");
-    expect(supportUrl("homi_support", 42)).toBe("https://t.me/homi_support?start=l_42");
+    expect(supportUrl("homi_support", 42)).toBe("https://t.me/homi_support?text=%E2%84%96%2042");
+    expect(supportUrl("homi_support_bot", 42)).toBe("https://t.me/homi_support_bot?start=l_42");
+    expect(supportUrl("HomiSupportBot", 42)).toBe("https://t.me/HomiSupportBot?start=l_42");
     expect(channelPostUrl("homi_rent", 15)).toBe("https://t.me/homi_rent/15");
   });
 

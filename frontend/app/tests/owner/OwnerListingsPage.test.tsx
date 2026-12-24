@@ -87,7 +87,7 @@ beforeEach(() => {
   state.confirm.mockResolvedValue(true);
   state.reads = 0;
   state.search = "";
-  state.list = listOf([item(1, "draft"), item(3, "active", {}, pendingStats), item(5, "paused"), item(8, "rented"), item(9, "rejected"), item(6, "paused", { held: true, hold_reason: "votes_agent" }), item(7, "active", { withdrawn: true })], { can_add: false, past: 3 });
+  state.list = listOf([item(1, "draft"), item(3, "active", {}, pendingStats), item(5, "paused"), item(8, "rented"), item(9, "rejected"), item(6, "paused", { held: true, hold_reason: "on_hold" }), item(7, "active", { withdrawn: true })], { can_add: false, past: 3 });
   resetResources();
   fake = fakeTelegram({ version: "8.0" });
 });

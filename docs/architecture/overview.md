@@ -70,7 +70,7 @@ Modules are namespaces inside one Laravel app (no microservices). A module may d
 ## Cross-cutting rules
 
 - API: `/api/v1`, success/error envelope, opaque ids, Resources only (ADR-0007).
-- Time UTC / display `Asia/Tashkent`; locales ru/uz/en; prices in minor units with explicit currency, default UZS (ADR-0006).
+- Time UTC / display `Asia/Tashkent`; locales ru/uz/en; prices in minor units with explicit currency, shown in USD by default (ADR-0006, amended 2026-12-24).
 - Secrets only in server-side `.env`; agents read `.env.example` (master prompt §15.4).
 - Observability baseline: Pulse, Telescope (non-prod), structured logs with request id, Horizon metrics (master prompt §17).
 

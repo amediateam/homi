@@ -8,9 +8,8 @@ import { AdsSection } from "./AdsSection";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 
-const textUpdated = "2026-12-19";
-/** The page is dated by the ads section while it shows one (WP-63). */
-const adsUpdated = "2026-12-24";
+/** The day the texts last changed, the ads section included. */
+const updated = "2026-12-24";
 
 export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
   locale: Locale;
@@ -21,7 +20,6 @@ export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
   const t = useTranslations("privacy");
   const brand = site.name;
   const host = new URL(site.siteUrl).host;
-  const updated = metaAds ? adsUpdated : textUpdated;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(updated));
 
   return (
@@ -31,8 +29,8 @@ export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
         <h1>{t("title")}</h1>
         <div className="privacy-status">
           <time dateTime={updated}>{t("updated", { date })}</time>
-          <strong>{t("review")}</strong>
         </div>
+        <p>{t("operator", { brand })}</p>
         <section>
           <h2>{t("site", { site: host })}</h2>
           <p>{t("visit")}</p>
@@ -57,7 +55,6 @@ export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
           <p>{t("retention")}</p>
           <h3>{t("requests")}</h3>
           <p>{t("answers")}</p>
-          <p>{t("relay")}</p>
         </section>
         <section>
           <h2>{t("erase")}</h2>
@@ -72,6 +69,7 @@ export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
         </section>
         <section>
           <h2>{t("questions")}</h2>
+          <p>{t("copy")}</p>
           <p>{t("team", { brand })}</p>
           {site.supportUsername
             ? <a href={supportUrl(site.supportUsername)}>@{site.supportUsername}</a>

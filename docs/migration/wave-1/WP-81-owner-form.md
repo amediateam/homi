@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | REVIEW (#107) |
+| Status | WAITING (merged in #107 on 2026-11-21; what remains is in the queue) |
 | Depends on | WP-80, WP-28, WP-36, WP-39 (`RollNumber`, the save phase and the leave helper, *added by the intake of `index-YX9bFVws.js`*) |
 | Size | about 3 350 changed lines with tests, L (about 350 of them for legacy release `index-YX9bFVws.js`: the upload ring and its transport, the limit ring, the save phase; if the PR passes 3 000 lines, the upload progress goes into a PR of its own after it) |
 | Behaviour reference | `03` SCR-050 … SCR-056, §1.9 (lazy chunks), §3.3 (`owner_place_set`, `owner_place_autofill`, `owner_mascot_tap`), BR-APP-075 … BR-APP-087, BR-APP-113, BR-APP-114, BR-APP-119, BR-APP-120 (since `index-YX9bFVws.js`, with Q-APP-031), BR-APP-093, BR-APP-096, BR-APP-097, LB-APP-054 … LB-APP-058, LB-APP-060 … LB-APP-065, LB-APP-067, LB-APP-068, LB-APP-071; `05` TMA-034, TMA-035, TMA-046, TMA-047; `09` DEV-054 … DEV-058, DEV-061, DEV-062 |
@@ -527,7 +527,7 @@ Changed:
   такую ищут несколько человек с радаром» when `few` is `true`; none when `count` is 0.
 - «≈ обычная цена: {range} — {what}, {place}» when both `usual_low_usd` and `usual_high_usd` are set and a rooms
   choice exists; in a UZS form the range is in millions through `reference.rates.usd_uzs` (`money.mln`), else
-  «$low–high». Without a harvested median the line is absent.
+  «$low–high». There is no such line without a harvested median, nor for a room (medians are of whole flats).
 
 ### Phone (SCR-053, BR-APP-084, TMA-034, LB-APP-060)
 

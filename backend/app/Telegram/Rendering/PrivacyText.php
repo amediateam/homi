@@ -2,12 +2,14 @@
 
 namespace App\Telegram\Rendering;
 
+use App\Enums\Telegram\TelegramBotKey;
 use App\Features\LlmVoiceQueries;
 use App\Services\Ads\MetaAds;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Parsing\LlmTask;
 use App\Services\Parsing\QueryParser;
 use App\Support\Brand;
+use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\HtmlString;
 use Laravel\Pennant\Feature;
@@ -35,6 +37,11 @@ use Laravel\Pennant\Feature;
  * `privacy.ads`, the paragraph on the Meta ads (WP-63, DEC-122, DEC-123), follows the one `:analytics_text` ends, only
  * while `MetaAds::disclosed()`: the switch is on, or a click recorded before is still held.
  *
+ * `:contact_text`, the paragraph on support (WP-70), follows the support bot of WP-59: `privacy.support` («обычный
+ * аккаунт Telegram») while it is not configured, `privacy.support_bot` once its token, webhook address and secret
+ * are set — Telegram delivers the message, the bot passes it to the operators' own accounts, HOMI keeps the thread for
+ * the periods of `telegram:support-prune` and `config/retention.php`.
+ *
  * The text is sent as several messages when it is longer than Telegram's 4 096 characters, cut only between
  * paragraphs (`split()`).
  */
@@ -54,6 +61,7 @@ final readonly class PrivacyText
         return BotText::get('privacy.text', [
             'llm_text' => $this->llmSentence($locale),
             'analytics_text' => Html::raw($this->analyticsSentence($locale)->toHtml().$this->adsParagraph($locale)),
+            'contact_text' => $this->supportParagraph($locale),
             'privacy_url' => Brand::privacyUrl($locale) ?? Brand::site(),
         ], $locale);
     }
@@ -98,6 +106,14 @@ final readonly class PrivacyText
         $eu = in_array(is_string($name) ? strtolower($name) : '', ['eu.posthog.com', 'eu.i.posthog.com'], true);
 
         return Html::raw(BotText::get($eu ? 'privacy.analytics_eu' : 'privacy.analytics', [], $locale));
+    }
+
+    /** The paragraph on support, by whether the support bot is configured. */
+    public function supportParagraph(string $locale): HtmlString
+    {
+        $bot = TelegramBotIdentity::for(TelegramBotKey::Support)->isConfigured();
+
+        return Html::raw(BotText::get($bot ? 'privacy.support_bot' : 'privacy.support', [], $locale));
     }
 
     /** The paragraph on the Meta ads with the blank line before it, or nothing while there is nothing to disclose. */

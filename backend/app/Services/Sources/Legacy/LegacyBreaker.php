@@ -93,6 +93,22 @@ final class LegacyBreaker
         return is_numeric($openUntil) && now()->getTimestamp() < (int) $openUntil;
     }
 
+    /**
+     * When the breaker opened (a Unix time), `null` while it is closed (WP-70, the metrics endpoint). Other than
+     * `isOpen()` it counts from the first opening until a probe has closed the breaker, so an outage that outlasts
+     * `open_for` many times is one opening. Only reads the state.
+     */
+    public function openedAt(): ?int
+    {
+        if (! is_numeric($this->cache->get("{$this->prefix}:open_until"))) {
+            return null;
+        }
+
+        $openedAt = $this->cache->get("{$this->prefix}:opened_at");
+
+        return is_numeric($openedAt) ? (int) $openedAt : now()->getTimestamp();
+    }
+
     /** An answered call that is not a failure: the count starts again, and the probe's success closes the breaker. */
     public function succeeded(?Lock $probe): void
     {
@@ -103,6 +119,7 @@ final class LegacyBreaker
         }
 
         $this->cache->forget("{$this->prefix}:open_until");
+        $this->cache->forget("{$this->prefix}:opened_at");
         Log::warning('The legacy breaker closed.', ['breaker' => $this->prefix]);
         $probe->release();
     }
@@ -143,7 +160,9 @@ final class LegacyBreaker
 
     private function open(int $seconds, string $why): void
     {
+        $openedAt = $this->openedAt() ?? now()->getTimestamp();
         $this->cache->forget("{$this->prefix}:failures");
+        $this->cache->put("{$this->prefix}:opened_at", $openedAt, $seconds + self::KEEP_SECONDS);
         $this->cache->put("{$this->prefix}:open_until", now()->getTimestamp() + $seconds, $seconds + self::KEEP_SECONDS);
         Log::warning('The legacy breaker opened.', ['seconds' => $seconds, 'why' => $why, 'breaker' => $this->prefix]);
     }

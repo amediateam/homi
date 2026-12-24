@@ -51,6 +51,9 @@ jobs:
       - name: Secret and log scan tests (planted secrets, no network)
         run: python3 scripts/security/test_scans.py
 
+      - name: Git hook tests (temporary repositories, a stand-in for Pint)
+        run: python3 scripts/git/test_hooks.py
+
       - name: settings.json is valid JSON and every hook script exists
         run: |
           jq -e . .claude/settings.json > /dev/null

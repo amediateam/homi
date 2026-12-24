@@ -6,7 +6,7 @@ SHELL := /bin/bash
 DEV := scripts/dev
 
 .PHONY: help dev-setup dev-start dev-stop dev-restart dev-status dev-logs dev-check dev-reset \
-        dev-hosts dev-certs dev-nginx dev-nginx-restart dev-storage registry registry-check ci-backend ci-frontend e2e perf bundle-check test-pgsql ai-sync ai-skills ai-hooks-test
+        dev-hosts dev-certs dev-nginx dev-nginx-restart dev-storage git-hooks registry registry-check ci-backend ci-frontend e2e perf bundle-check test-pgsql ai-sync ai-skills ai-hooks-test
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -50,6 +50,9 @@ dev-nginx-restart: ## Test the config, then stop nginx (waits; fast shutdown if 
 
 dev-storage: ## Prepare the local media directory served by cdn.homi.loc
 	@$(DEV)/storage.sh prepare
+
+git-hooks: ## Install or update the git hooks: no push to main, Pint on staged backend PHP (ADR-0010; dev-setup runs it)
+	@scripts/git/install-hooks.sh
 
 dev-reset: ## DESTRUCTIVE (local only): stop processes, drop run/log state, migrate:fresh. Asks for confirmation
 	@read -r -p "This stops processes, clears infra/local/{run,logs} and runs 'php artisan migrate:fresh' on the LOCAL database. Type 'reset' to continue: " ans; \

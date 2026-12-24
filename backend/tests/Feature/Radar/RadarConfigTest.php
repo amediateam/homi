@@ -78,7 +78,7 @@ it('has every key of the design with its type', function (): void {
 
     expect(array_keys($config))->toBe([
         'max', 'max_total', 'creation_enabled', 'limit_scope', 'require_chat', 'starter_enabled', 'starter_window_days', 'starter_max',
-        'options_max', 'preview_ttl', 'preview_budget_ms', 'preview_max_rounds', 'author_hide_rules', 'found_cooldown_days',
+        'options_max', 'preview_ttl', 'preview_budget_ms', 'preview_max_rounds', 'source_calls_per_minute', 'author_hide_rules', 'found_cooldown_days',
         'matching_enabled', 'poll_interval', 'poll_budget_per_minute', 'poll_max_pages', 'seen_ring', 'fanout_chunk', 'fanout_warn',
         'watermark_tolerance',
     ])
@@ -90,7 +90,8 @@ it('has every key of the design with its type', function (): void {
         ->and($config['preview_ttl'])->toBe(120)
         ->and($config['preview_budget_ms'])->toBe(4000)
         ->and($config['preview_max_rounds'])->toBe(10)
-        ->and($config['author_hide_rules'])->toBeFalse()
+        ->and($config['source_calls_per_minute'])->toBe(72)
+        ->and($config['author_hide_rules'])->toBeTrue()
         ->and($config['found_cooldown_days'])->toBe(30)
         ->and($config['poll_max_pages'])->toBe(3)
         ->and($config['seen_ring'])->toBe(200)

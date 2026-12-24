@@ -21,3 +21,11 @@ it('the demand: a count from 5 on with the bounds, few for 1 … 4; city require
     $this->getJson('/api/v1/owner/demand?city=tashkent', ['X-Stub-Scenario' => 'demand_few'])->assertJsonPath('data.count', null)->assertJsonPath('data.few', true);
     $this->getJson('/api/v1/owner/demand?rooms=9')->assertStatus(422)->assertJsonValidationErrors(['city', 'rooms']);
 });
+
+it('the demand of a room names no usual price, which only whole flats have', function (array $headers, ?int $count, bool $few): void {
+    $this->getJson('/api/v1/owner/demand?city=tashkent&room=1&price=200&currency=USD', $headers)->assertOk()
+        ->assertJsonPath('data', ['count' => $count, 'few' => $few, 'usual_low_usd' => null, 'usual_high_usd' => null]);
+})->with([
+    'the usual answer' => [[], 7, false],
+    'few' => [['X-Stub-Scenario' => 'demand_few'], null, true],
+]);

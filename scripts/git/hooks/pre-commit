@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# homi-git-hook — installed by scripts/git/install-hooks.sh; edit the source in scripts/git/hooks, not the copy.
+# Runs Pint in test mode over the staged PHP files of backend/ (ADR-0010). It checks the staged content, not the
+# working copy: the files are exported from the index into a temporary directory, with backend/pint.json beside them.
+
+set -euo pipefail
+
+# git starts the hook at the root of the working tree. Pint comes from this checkout, or from the main checkout when
+# this is a linked worktree without backend/vendor.
+main_checkout="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+pint=""
+for checkout in "$PWD" "$main_checkout"; do
+    if [ -x "$checkout/backend/vendor/bin/pint" ]; then
+        pint="$checkout/backend/vendor/bin/pint"
+        break
+    fi
+done
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+git diff --cached --name-only -z --diff-filter=ACMRT -- 'backend/*.php' > "$tmp/staged"
+[ -s "$tmp/staged" ] || exit 0
+
+if [ -z "$pint" ]; then
+    echo "pre-commit: Pint is not installed (cd backend && composer install); the staged PHP files were not checked." >&2
+    exit 0
+fi
+
+git checkout-index -z --stdin --prefix="$tmp/tree/" < "$tmp/staged"
+git ls-files -z -- backend/pint.json | git checkout-index -z --stdin --prefix="$tmp/tree/"
+
+# Without a path Pint takes every file below the current directory and skips what it skips in CI (Blade templates, for
+# example). It keeps its cache in TMPDIR, so the cache goes away with the export.
+status=0
+(cd "$tmp/tree/backend" && TMPDIR="$tmp" "$pint" --test) >&2 || status=$?
+
+case "$status" in
+    0) ;;
+    127)
+        echo "pre-commit: Pint could not start (is php in PATH?); the staged PHP files were not checked." >&2
+        ;;
+    *)
+        echo "pre-commit: refused, Pint did not accept the staged PHP files above. Fix: (cd backend && '$pint' --dirty), then stage them again." >&2
+        exit 1
+        ;;
+esac
