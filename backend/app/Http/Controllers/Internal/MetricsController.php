@@ -61,7 +61,11 @@ class MetricsController extends Controller
             && is_array($allowed) && $address !== null && IpUtils::checkIp($address, $allowed);
     }
 
-    /** Whether the storage answers; the driver of the tests keeps its values in memory. */
+    /**
+     * Whether the storage answers now; the driver of the tests keeps its values in memory.
+     *
+     * @phpstan-impure
+     */
     private static function readable(BotMetrics $metrics): bool
     {
         if (! $metrics instanceof RedisBotMetrics) {

@@ -126,6 +126,7 @@ class Burst extends Command
      * One burst: the times of the `2xx` answers in milliseconds, ascending, and the count of every status. Bodies are
      * dropped as they arrive, and Telescope records none of the requests.
      *
+     * @param  int<1, max>  $concurrency
      * @return array{times: list<float>, statuses: array<array-key, int>}
      */
     private function burst(string $url, string $method, #[\SensitiveParameter] ?string $token, int $requests, int $concurrency): array
@@ -136,7 +137,7 @@ class Burst extends Command
         Telescope::withoutRecording(function () use (&$answers, $url, $query, $token, $requests, $concurrency): void {
             $answers = Http::pool(function (Pool $pool) use ($url, $query, $token, $requests): void {
                 for ($sent = 0; $sent < $requests; $sent++) {
-                    $request = $pool->newRequest()->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(30)->sink('/dev/null');
+                    $request = $pool->as((string) $sent)->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(30)->sink('/dev/null');
 
                     if ($token !== null) {
                         $request->withToken($token);
@@ -229,6 +230,7 @@ class Burst extends Command
         return $token;
     }
 
+    /** @return int<1, max> */
     private static function whole(mixed $value, int $max, string $option): int
     {
         $number = filter_var(trim(self::text($value)), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $max]]);
