@@ -182,7 +182,8 @@ DEC-124 the same day, asked by the intake of legacy landing releases `1f7feec3b5
 (`decisions/2026-12-04-developer-answers.md`); DEC-126 and DEC-127 on 2026-12-06, asked by WP-53, and DEC-128, asked by WP-54
 (`decisions/2026-12-06-developer-answers.md`); DEC-129 … DEC-134 on 2026-12-10, asked by the intake of the legacy
 release `index-BUU2_cHg.js` (`decisions/2026-12-10-developer-answers.md`); DEC-135 on 2026-12-24, asked by the security review
-of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the launch (`decisions/2026-12-24-developer-answers.md`).
+of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the launch (`decisions/2026-12-24-developer-answers.md`); DEC-153 on
+2026-12-25, a sentence the privacy texts lacked (`decisions/2026-12-25-developer-answers.md`).
 
 | ID | Decision | Answer | Still needs | Shapes |
 | -- | -------- | ------ | ----------- | ------ |
@@ -308,6 +309,7 @@ of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the lau
 | DEC-150 | Unused packages, interface parts and `composer run dev` (2026-12-24) | Nothing is removed. «Ничего не удалять» | — | `docs/security/unused-packages.md` |
 | DEC-151 | Opening a real author's number on production to prove the contact (2026-12-24) | Allowed at any time; the number is written nowhere and nobody is called. «всегда можно» | — | WP-48, WP-71 |
 | DEC-152 | The launch date (2026-12-24) | None: the launch is declared when the checklist is green, and the day of the old bot's post is agreed then. «По готовности (Рекомендую)» | — | WP-71 |
+| DEC-153 | What the privacy texts say of the fingerprint of an owner's number after his erasure (2026-12-25) | One paragraph in both texts: it stays with other users' realtor marks and blocks while their accounts exist, and with the mark itself up to three years, not linked to his account. A report for another reason stores no fingerprint. «1» | — | WP-44, WP-56, WP-61, WP-84 |
 
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).

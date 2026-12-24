@@ -87,7 +87,9 @@ final readonly class VoteService
             throw new InvalidArgumentException('A report detail goes only with wrong_data.');
         }
 
-        $author = $this->authorOf($pointer->number);
+        // Only an `agent` vote counts per author. The key of a phone author outlives his erasure in this row, so no other
+        // reason stores it: the privacy texts name the realtor marks and the blocks alone.
+        $author = $reason === ReportReason::Agent ? $this->authorOf($pointer->number) : null;
         $subject = $this->subjectOf($pointer->number, $reason, $author);
         $detecting = $subject !== null && $this->detecting($reason);
         $hiding = match ($reason) {
@@ -288,9 +290,9 @@ final readonly class VoteService
     }
 
     /**
-     * The vote row, or the first one again: a repeat after a withdrawal counts it anew, and a repeat of a vote stored
-     * without an author key — cast before `listing_refs` filed the author — takes the key filed now, so it counts for
-     * that author; a stored key is never overwritten.
+     * The vote row, or the first one again: a repeat after a withdrawal counts it anew, and a repeat of an `agent` vote
+     * stored without an author key — cast before `listing_refs` filed the author — takes the key filed now, so it
+     * counts for that author; a stored key is never overwritten.
      */
     private function cast(User $user, ListingPointer $pointer, ReportReason $reason, ?ReportDetail $detail, ?string $author): bool
     {

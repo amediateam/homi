@@ -429,15 +429,19 @@ it('accepts agent on a listing without an author, with no author effect', functi
         ->and(array_map(fn (ReportOutcome $outcome): bool => $outcome->agentMarked, $outcomes))->toBe([false, false, false]);
 });
 
-it('stores the author key a vote of another reason finds, without counting it per author', function (): void {
+it('stores no author key with a vote of another reason, on a legacy and on an owner listing, a repeat included', function (ReportReason $reason, int $number): void {
     ListingRef::factory()->ofAuthor(VOTE_AUTHOR)->create(['listing_number' => 100001]);
+    OwnerListing::factory()->active()->create(['number' => 10000005, 'phone_author_key' => VOTE_AUTHOR]);
+    $voters = voters(4);
 
-    reportBy(voters(4), ReportReason::Rented, 100001);
+    reportBy($voters, $reason, $number);
+    reportBy($voters, $reason, $number);
 
-    expect(ListingVote::query()->pluck('author_key')->unique()->all())->toBe([VOTE_AUTHOR])
+    expect(ListingVote::query()->where('reason', $reason->value)->count())->toBe(4)
+        ->and(ListingVote::query()->whereNotNull('author_key')->count())->toBe(0)
         ->and(AuthorMark::query()->find(VOTE_AUTHOR))->toBeNull()
-        ->and(array_column(decisions(), 0))->toBe(['listing']);
-});
+        ->and(array_column(decisions(), 0))->not->toContain('author');
+})->with([ReportReason::Rented, ReportReason::WrongData, ReportReason::Fraud])->with(['legacy' => [100001], 'owner' => [10000005]]);
 
 it('never marks anything for wrong_data, nor for fraud on a legacy number', function (): void {
     reportBy(voters(3), ReportReason::WrongData);
