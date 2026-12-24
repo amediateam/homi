@@ -55,6 +55,7 @@ There is no config cache (`bootstrap/cache/config.php` does not exist), so php-f
 ## What the CDN vhost does
 
 - `/originals/…` and `/derived/…`: content-addressed keys (`config/media.php`), `Cache-Control: public, max-age=31536000, immutable`, edge cache 30 days in the host's shared `s3_cache` zone.
+- `/tiles/…`: the basemap file ("Basemap file" below): byte ranges straight from MinIO, no edge cache, CORS for the Mini App's origin only, `public, max-age=31536000, immutable`.
 - Any other key in the public bucket: `public, max-age=3600`, edge cache 1 hour.
 - `/_probe/ok.txt`: `no-store` and never cached, so the probe reaches MinIO every time.
 - A missing key (MinIO answers 404, or 403 when the request is not covered by the policy) becomes a plain nginx 404 with `max-age=60`, so no MinIO XML reaches the client. `/` is a 404.
@@ -100,6 +101,111 @@ curl -sI "<a photo_url of an answer of the API>" | grep -iE '^HTTP|content-type|
 ```
 
 nginx keeps the address it resolved for the API host until the next reload: reload if the legacy host moves. *Back:* remove the file from `snippets/`, restore the vhost from `$B`, `nginx -t`, reload.
+
+## Basemap file
+
+The Mini App draws its map from one file of HOMI's own, `https://<cdn host>/tiles/uzbekistan-<date>.pmtiles` (about 0.7 GB), instead of the public OpenStreetMap tile server. The browser reads byte ranges of it. What the file covers, its licence and the credit: `scripts/maps/README.md`.
+
+- **One file per environment**, the same bytes in both public buckets. Each vhost then allows one origin, and staging tries a new file before production has it. It costs 0.7 GB more.
+- **No edge cache.** MinIO is on the same host and disk, so a cache would be a second copy in the zone shared with other tenants. Without the `slice` module it would also fetch the whole file for the first range. If the file ever moves to another host, `slice` is the way.
+- **CORS.** MinIO answers every origin; the vhost hides that and names only the Mini App of its environment. The PMTiles reader needs `ETag` and `Content-Range`, so both are exposed. New browsers send `Range` without asking; for older ones the vhost answers the preflight with 204. This holds for the CDN address only. The same public object can also be read through `https://s3.hc.uz/<bucket>/tiles/…`, where MinIO allows every origin and the rate limit of `/tiles/` does not apply, so another site can still use the file (concluded from `production-notes.md` §14, not tried with this file). Closing that means changing the shared `s3.hc` vhost or MinIO's global CORS: a decision of the host's owner.
+- **The name is the version.** The file is cached for a year, so a name never gets other bytes. Anyone may download the file.
+
+### Put a file in place
+
+1. **Build**, on your own machine, from a checkout. Protomaps keeps about one week of builds; a wrong date prints the newest ones.
+
+   ```bash
+   scripts/maps/build-map.sh --date 20261224 --dry-run          # about 717 MB
+   scripts/maps/build-map.sh --date 20261224 --out ~/homi-maps  # note the sha256
+   ```
+
+2. **Vhosts first** (MinIO host, both environments, once). **Shared with other projects.** Without the new vhost `/tiles/` falls into the general location, which would copy the whole file into the shared cache. Copy both reviewed vhosts to `/root/homi-launch/`, then run this for staging, do the checks below, and repeat it for production. It installs the vhost only: the snippet of the legacy photos stays as it is.
+
+   ```bash
+   V=cdn.staging.homi.conf                                        # production: V=cdn.homi.conf
+   nginx -t                                                       # must pass before you change anything, or stop
+   grep -n proxy_max_temp_file_size /etc/nginx/snippets/proxy-buffers-minio.conf   # must print nothing, see below
+   diff "/etc/nginx/sites-available/homi/$V" "/root/homi-launch/$V"   # only changes you know; no difference: installed already, go on
+   B=/root/.homi-backups/$(date +%Y%m%d-%H%M%S)-tiles; mkdir -p "$B" && cp -a "/etc/nginx/sites-available/homi/$V" "$B/" \
+     && cp "/root/homi-launch/$V" "/etc/nginx/sites-available/homi/$V"      # no backup, no copy
+   nginx -t && systemctl reload nginx || { cp -a "$B/$V" "/etc/nginx/sites-available/homi/$V"; echo "RESTORED $V"; nginx -t; }
+   ```
+
+   - **If the `grep` prints a line,** the snippet sets the directive already, and nginx refuses it twice in one location. Delete the `proxy_max_temp_file_size` line of `/tiles/` from the copy in `/root/homi-launch/` before the `cp`, and from the repository.
+   - **If it says `RESTORED`,** nginx still runs with the old configuration, and the last `nginx -t` must pass. Never leave a failing file there: every reload on this host starts with `nginx -t`, the one after a certificate renewal too, so all projects would be stuck, and nginx would not start after a reboot.
+   - **Check:** `curl -sI https://<cdn host>/_probe/ok.txt` is 200, a photo still opens, and `curl -s -D - -X OPTIONS https://<cdn host>/tiles/x` is 204 with the Mini App's address in `access-control-allow-origin`: the new location answers. Then `svn commit` ("Not covered").
+
+3. **Upload** to staging. The admin alias `s3hc` is on the MinIO host.
+
+   ```bash
+   M=uzbekistan-20261224.pmtiles                                  # on both machines
+   scp ~/homi-maps/$M root@31.220.104.38:/root/                   # from your machine; the rest on the MinIO host
+   df -h /data/minio                                              # twice the size free: the copy here and the object
+   mcli stat s3hc/homi-staging-public/tiles/$M                    # must not exist
+   mcli cp /root/$M s3hc/homi-staging-public/tiles/$M
+   mcli cat s3hc/homi-staging-public/tiles/$M | sha256sum         # the sha256 of step 1
+   rm /root/$M
+   ```
+
+   Production, after staging has been looked at (step 6), gets the same object: `mcli cp s3hc/homi-staging-public/tiles/$M s3hc/homi-public/tiles/$M`, then the same `sha256sum`.
+
+4. **Check** from anywhere. Staging: `H=cdn.staging.homi.uz; O=https://app.staging.homi.uz`. Production: `H=cdn.homi.uz; O=https://app.homi.uz`.
+
+   ```bash
+   M=uzbekistan-20261224.pmtiles; U=https://$H/tiles/$M
+   curl -s -D - -o /dev/null -r 0-16383 -H "Origin: $O" -H 'Accept-Encoding: gzip' "$U"
+   # 206; content-length: 16384; content-range: bytes 0-16383/<size>; etag without W/; one access-control-allow-origin: $O;
+   # access-control-expose-headers with Content-Range and ETag; one cache-control with immutable;
+   # no content-encoding, no access-control-allow-credentials
+   curl -s -r 0-6 "$U"; echo                                                                # PMTiles
+   curl -s -D - -o /dev/null -r 0-6 -H 'Origin: https://foreign.example' "$U" | grep -i allow-origin   # still $O, never the foreign one
+   curl -s -D - -o /dev/null -X OPTIONS -H "Origin: $O" -H 'Access-Control-Request-Method: GET' \
+        -H 'Access-Control-Request-Headers: range' "$U"                                      # 204, allow-headers with Range
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST "$U"                                     # 404
+   curl -sI "https://$H/tiles/" | head -1                                                   # 404: no listing
+   curl -sI "https://$H/tiles/no-such.pmtiles" | grep -iE '^HTTP|cache-control'             # 404, max-age=60
+   ```
+
+5. **Switch**, on the app host, with the names and helpers of `deployment.md` (A5, B0). Two things must be true first: the deployed release knows `MAP_TILES_URL` (`backend/config/maps.php` exists), and `source.reference` is on the `legacy` driver (`php artisan sources:list`). The stub driver always answers `null`, so an environment that still runs on stubs can take steps 1 to 4 but not this one and the next. The CSP comes first: without the origin in it the browser refuses the file and the app stays on the raster.
+
+   ```bash
+   env_set "$FA" CSP_TILE_HOSTS "https://tile.openstreetmap.org,https://$C"   # OpenStreetMap stays: the fallback and the way back need it
+   systemctl restart "$N-app"
+   curl -sI "https://app.$D/ru" | grep -ci "connect-src [^;]*https://$C"      # 1
+   env_set "$F" MAP_TILES_URL "https://$C/tiles/uzbekistan-20261224.pmtiles"
+   curl -s "https://api.$D/api/v1/reference" | grep -oE '"(tiles_url|source)":[^,}]*'   # the address, and "legacy"
+   ```
+
+   `null` with `"stub"`: the driver, not the value. `null` with `"legacy"`: an older release, or a value that is not accepted (then the log says `maps.tiles.invalid`).
+
+   The API needs no restart and has no key for the CSP. The app keeps reference data for about ten minutes, an hour at most; a second `systemctl restart "$N-app"` shows the new address at once. An open Mini App keeps the old one until it is opened again. Then add `https://<cdn host>` to the `connect-src` line of the Mini App in `docs/security/headers.<env>.txt`.
+
+6. **Look at the app** inside Telegram, on a phone and on Desktop:
+   - the credit reads «© OpenStreetMap · Protomaps»; «© OpenStreetMap» alone means the app fell back to the raster (look for `map_tiles_failed` in the error reports);
+   - the map of Tashkent, Samarkand and Nukus, close (streets, houses) and far (the whole country), in the light and the dark theme;
+   - names in Russian, Uzbek and English. The file has no `name:uz`: Uzbek shows the local name, which is Latin in most places. A place without a Russian or English name shows the local one too;
+   - the same with `?map=leaflet` (the choice is remembered; `?map=auto` forgets it), in lite mode, and the small map of a listing;
+   - in the browser's network panel: requests to `/tiles/` are 206, and none goes to `tile.openstreetmap.org`.
+
+### Update the map
+
+Every few months, or when new streets are missing. Build from a new date, then steps 3 to 6, staging first. Leave the previous file for at least one day, because open Mini Apps still read it (one that loses it falls back to the raster). Then delete it with its versions: a plain delete would keep the 0.7 GB for 30 days.
+
+```bash
+mcli ls s3hc/homi-public/tiles/                                                   # on the MinIO host
+curl -s https://api.homi.uz/api/v1/reference | grep -o '"tiles_url":[^,}]*'       # not the one you delete; null proves nothing
+grep '^MAP_TILES_URL=' /var/www/homi.uz/backend/.env                              # on the app host: not the one you delete either
+mcli rm --versions --force s3hc/homi-public/tiles/uzbekistan-<old date>.pmtiles   # the full name, never the folder
+```
+
+Staging: `homi-staging-public`, `api.staging.homi.uz` and `/var/www/staging.homi.uz`. The media buckets have no backup, and Protomaps drops old builds: keep the file in use on your own machine too, or build a new one.
+
+### Go back
+
+- **To the previous file,** while it is still there: `MAP_TILES_URL` with its name.
+- **To the OpenStreetMap raster:** `env_set "$F" MAP_TILES_URL ""`, then `systemctl restart "$N-app"`. `CSP_TILE_HOSTS` stays as it is. The public tile server is not meant for the traffic of a launched product, so this is a stopgap.
+- **To the previous vhost:** first go back to the raster, then remove the file from the bucket (`mcli rm s3hc/<bucket>/tiles/<file>`; the version stays for 30 days). Open Mini Apps still ask for it, and the old vhost would copy it into the shared cache. Then, on the MinIO host, `cp -a` the vhost from its `/root/.homi-backups/<time>-tiles/` to `/etc/nginx/sites-available/homi/`, `nginx -t`, reload, `svn commit`.
 
 ## Checks
 
