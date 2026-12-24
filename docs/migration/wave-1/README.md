@@ -229,7 +229,7 @@ its row is its place in the queue.
 
 | Package | Title | Depends on | Status |
 | ------- | ----- | ---------- | ------ |
-| [WP-70](WP-70-hardening.md) | Hardening: security, performance, monitoring, legal texts | WP-48, WP-58, WP-61, WP-63 | REVIEW (code and documents #277, #278, the audit #279, tests and fixes `feat/wp-70-tests`; owed: the security review of the owner cabinet; production track: scrape, alerts, a Laravel scheduler on the servers, headers, access logs, measurements, restore drill; product owner and lawyer: `docs/legal/privacy-facts.md`) |
+| [WP-70](WP-70-hardening.md) | Hardening: security, performance, monitoring, legal texts | WP-48, WP-58, WP-61, WP-63 | REVIEW (code and documents #277, #278, the audit #279, tests and fixes #280, the owner cabinet's review and its fixes `fix/owner-cabinet-review`; the developer: KI-84; production track: scrape, alerts, a Laravel scheduler on the servers, headers, access logs, measurements, restore drill; product owner and lawyer: `docs/legal/privacy-facts.md`) |
 | [WP-71](WP-71-launch.md) | Launch and watch | WP-70 | TODO |
 
 ## Specification template

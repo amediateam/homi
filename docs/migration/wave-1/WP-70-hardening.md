@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | REVIEW (`feat/wp-70-tests`; the code is #277, #278 and #279). The checks on the servers, the legal texts and the review of the owner cabinet are open, see "Handoff" |
+| Status | REVIEW (the code is #277, #278 and #279, the tests #280, the fixes of the owner cabinet's review `fix/owner-cabinet-review`). The checks on the servers, the legal texts and four decisions of that review are open, see "Handoff" |
 | Depends on | WP-48, WP-58, WP-61, WP-63 |
 | Size | about 2 000 changed lines, M: tests, scans, three small commands, one endpoint, documents |
 | Behaviour reference | `16` §3 (findings), §4 (SEC-REQ-001 … SEC-REQ-050; SEC-036 … SEC-040 and SEC-REQ-051 … SEC-REQ-053 of the owner cabinet, *added by the owner-cabinet plan*), §5 (test plan), §6.1; `25` §2 rule 7, §3.9, §3.10, §9, §14 item 7; `24` §8.2 (Q-SEC-021), §8.3 (RK-25, RK-27); `17` §12 (signals); task files KV-QA-015, KV-QA-016, KV-QA-017, KV-QA-020, KV-QA-022, KV-INF-004, KV-INF-011, KV-INF-012, KV-INF-013, KV-INF-025, KV-INF-026 |
@@ -496,7 +496,11 @@ Rule 6: where the code disagreed with this specification, the code won.
   `docs/testing/performance.md`, `docs/legal/privacy-facts.md` (a draft, not signed).
 - **Tests:** every one of "Tests" and the eight of WP-63 exist; the list, the findings of the security review and what was
   done about each are in `docs/security/checklist.md`.
-- **Owed, in the repository:** the security review of the owner cabinet (rows 51 – 53, row 45).
+- **The review of the owner cabinet** (rows 45, 51 – 53) followed on 2026-12-24: one high finding in two parts, one medium,
+  five low; `docs/security/checklist.md` ("Security review of the owner cabinet"). Fixed in `fix/owner-cabinet-review`: a
+  release settles the votes on the listing, failed photo deletions are tried again and swept, a listing never published
+  answers `404` to a contact request, `access:block` names the public listings of the user. Open: the realtor mark after
+  a release (KI-84, the developer) and three low findings for the product owner (C4 – C6).
 - **Owed, on the servers (production track):** everything under "Requests to the production track": the scrape and the
   alerts, the header and log checks, `security:check` on both environments, the measurements, the restore drill.
 - **Owed by the product owner and the lawyer:** `docs/legal/privacy-facts.md` lists 19 differences between the texts, the
@@ -513,4 +517,4 @@ Rule 6: where the code disagreed with this specification, the code won.
   6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
      finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.
 - **To close in CI:** a bundle baseline from a fresh build (`node scripts/perf/bundle-size.mjs --write-baseline`), then the size step blocks.
-- **Next step:** the staging checks with the production track; the review of the owner cabinet before its switch is on.
+- **Next step:** the staging checks with the production track; before the owner cabinet goes on on production, the list at the end of its review.

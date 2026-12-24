@@ -269,6 +269,9 @@ array), `OwnerListingPhoto`, `OwnerListingOpen`, `GeoBoundary`, `OwnerWaitlistEn
   its owner. The edge cache may still answer a deleted key for up to an hour to a client that already holds its
   address (the production track's need (4)). The private originals stay for the owner's «История» until the purge
   below.
+- A deletion the storage refused is logged (`owner.photos.delete_failed`) and tried again by `DeleteOwnerPhotoFiles`; `php
+  artisan owner:sweep-photos` (daily, 05:10 Tashkent) deletes the sets of copies older than an hour that no listing names
+  (*added by WP-70's review, 2026-12-24*).
 - Order: the full list of ids; another set → `422` naming `ids` (WP-80).
 
 ### Location (`ShownPoint`, `PlaceLookup`)
@@ -454,6 +457,10 @@ cards for every reason except `paused` (WP-89, "Sent cards of a native listing t
   number of voters) and `OwnerListingHeld`; it never withdraws, and the operators decide. The `author_marks` row of an
   `agent` crossing is WP-44's own step 5 for the listing's author key, which for a native number is its
   `phone_author_key` (WP-80, "Listing items and the card"), so that number's next publish is held as well.
+- A release settles the votes on the listing (*added by WP-70's review, 2026-12-24*): `OwnerModeration::release()` calls
+  `VoteService::settleListing()`, which takes the mark «сдано» off and writes a `vote_decisions` row `released` for each
+  of `rented` and `fraud` that had crossed. Votes older than that row count no more, so the listing is in the feed again
+  and new voters can hold it again. The realtor mark of the number stays (KI-84).
 
 ### Waitlist and `GET /me` (part B)
 
