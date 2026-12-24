@@ -8,6 +8,10 @@ set -e
 cd "$HOMI_ROOT"
 NO_SUDO=0; [ "${1:-}" = "--no-sudo" ] && NO_SUDO=1
 
+# First, because it needs nothing but git and a later step may stop the setup. A foreign hook is not overwritten.
+info "git hooks (ADR-0010)"
+scripts/git/install-hooks.sh || warn "git hooks not installed (see above); then run: make git-hooks"
+
 info "1/8 Homebrew dependencies"
 need_cmd brew "https://brew.sh"
 for f in php composer node pnpm postgresql@18 redis nginx mkcert; do
