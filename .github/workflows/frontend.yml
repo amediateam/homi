@@ -91,13 +91,7 @@ jobs:
         run: node ../scripts/perf/bundle-size.mjs --report
         continue-on-error: true
 
-      # Last, so an advisory published today does not hide the results above. A time-boxed exception:
-      # docs/security/audit-exceptions.md.
-      - name: Dependency audit (production)
-        run: pnpm audit --prod --audit-level=high
-
-      # Not blocking while eslint's cross-spawn 7.0.6 has open advisories (docs/security/audit-exceptions.md, "Open
-      # findings"). After the lock file has 7.1.1, remove the step above and `continue-on-error` here.
-      - name: Dependency audit (with development tools)
+      # Last, so an advisory published today does not hide the results above. Development tools are included. A time-boxed
+      # exception: docs/security/audit-exceptions.md.
+      - name: Dependency audit
         run: pnpm audit --audit-level=high
-        continue-on-error: true
