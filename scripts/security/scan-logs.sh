@@ -50,6 +50,9 @@ my @patterns = (
     ['bot-token', qr/(?<![0-9])[0-9]{6,12}(?::|%(?:25)*3A)(?![0-9a-f]{8}-[0-9a-f]{4}-)(?=[0-9_-]*[A-Za-z])[A-Za-z0-9_-]{30,50}(?![A-Za-z0-9_-])/i],
     ['init-data', qr/auth_date$EQ[0-9]{9,}|\b(?:initData|init_data|tgWebAppData)\\?["']?\s*(?:=>|[=:]|%(?:25)*3D)\s*\\?["']?(?!$MASKED)[^\s"'\\&,}\]]{8,}/i],
     ['bearer-token', qr/\bBearer\s+(?!$MASKED)[A-Za-z0-9._~+\/|=-]{20,}|(?<![0-9])[0-9]+(?:\||%7C)[A-Za-z0-9_]{40,}/i],
+    # The tag and the token of an ad click (`/go/`, the bot's start payload) and the token of a call link (`/call/`).
+    ['ad-click', qr/\bfbclid$EQ(?!$MASKED)[A-Za-z0-9_-]+|\bgo_[a-z0-9_]{1,32}--c[a-z0-9]{16}(?![a-z0-9])/i],
+    ['call-link', qr{/call/(?!$MASKED)[A-Za-z0-9_.-]{16,}}],
     ['phone-998', qr/(?<![0-9])998$sep{0,3}[0-9]{2}$sep{0,3}[0-9]{3}$sep{0,3}[0-9]{2}$sep{0,3}[0-9]{2}(?![0-9])/],
     ['phone-grouped', qr/(?<![0-9+.:\/-])(?<!998)(?<!998[ \t\-(])\(?(?:$codes)\)?$gap{1,3}[0-9]{3}$gap{1,3}[0-9]{2}$gap{0,3}[0-9]{2}(?![0-9])/],
 );

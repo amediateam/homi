@@ -153,7 +153,7 @@ class LogScanTest(unittest.TestCase):
         return done.returncode, done.stdout
 
     def test_a_redacted_log_passes(self):
-        (self.logs / "laravel.log").write_text("[2026-12-24 10:00:00] local.INFO: token [redacted], phone [phone], 203.0.113.7\n", encoding="utf-8")
+        (self.logs / "laravel.log").write_text("[2026-12-24 10:00:00] local.INFO: token [redacted], phone [phone], 203.0.113.7\nGET /go/spring?fbclid=[redacted] /call/[redacted] go_spring\n", encoding="utf-8")
         self.assertEqual(self.scan({"TELEGRAM_WEBHOOK_SECRET": SECRET})[0], 0)
 
     def test_each_kind_of_leak_fails(self):
@@ -162,6 +162,9 @@ class LogScanTest(unittest.TestCase):
             "launch data": "initData=auth_date=1798102800&hash=" + HASH,
             "bearer": "Authorization: Bearer 12|" + "aB3" * 16,
             "phone": "called " + PHONE,
+            "ad tag": "GET /go/spring?fbclid=" + "IwAR0-" + "private_tag HTTP/1.1",
+            "ad click": "start go_spring--c" + "a1b2" * 4,
+            "call link": "GET /call/" + "eyJuIjox" * 3 + "." + "c2ln" * 6 + " HTTP/1.1",
             "configured value": "header " + SECRET,
         }.items():
             with self.subTest(name):
