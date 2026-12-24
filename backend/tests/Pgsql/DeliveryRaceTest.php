@@ -42,6 +42,7 @@ use Tests\Support\PairFailureGuard;
  *   `starter` and holds its transaction open for 1.5 s; the other fans the listing out 0.3 s later, so its read of the
  *   delivered set missed the uncommitted claim. Its plan takes the pair's lock (`DeliveryLedger::lockPair()`), which the
  *   starter claim holds, waits, reads the ledger again and plans nothing.
+ * - Runs of one starter job reaching at once for the claim a dead run left: one takes it over (WP-54).
  * - A claim blocked past its lock timeout (DEC-114): one child holds the second outbox row of a digest slot locked for
  *   3 s; the delivery run of the user starts 0.5 s later with `delivery.claim_lock_timeout_ms` at 300, claims the first
  *   row and waits on the second. It answers within the timeout instead of outliving its claims' moment: the run ends
@@ -197,6 +198,35 @@ it('plans nothing for a listing a starter claim holds while a poll of the same l
         ->and($planned)->toBe(0)
         ->and(RadarOutboxItem::query()->count())->toBe(0)
         ->and(RadarDelivery::query()->sole()->origin)->toBe(DeliveryOrigin::Starter);
+});
+
+/** A child that takes over the starter claim a dead run left, as the retry of its job does; whether it did. */
+function starterTakeoverTask(int $userId, string $radarId, int $number, float $startAt): Closure
+{
+    return static function () use ($userId, $radarId, $number, $startAt): bool {
+        $user = User::query()->findOrFail($userId);
+        $radar = Radar::query()->findOrFail($radarId);
+        $ledger = app(DeliveryLedger::class);
+
+        if ($startAt > microtime(true)) {
+            time_sleep_until($startAt);
+        }
+
+        return $ledger->adoptStarter($user, $number, $radar, 60);
+    };
+}
+
+it('hands the starter claim of a dead run to one of four runs that reach for it at once', function (): void {
+    $radar = Radar::factory()->create();
+    RadarDelivery::factory()->create([
+        'user_id' => $radar->user_id, 'listing_number' => 100001, 'first_radar_id' => $radar->id, 'origin' => DeliveryOrigin::Starter, 'delivered_at' => now()->subMinutes(2),
+    ]);
+    $startAt = microtime(true) + 2.0;
+
+    $answers = concurrently(array_map(fn (int $copy): Closure => starterTakeoverTask($radar->user_id, $radar->id, 100001, $startAt), range(1, 4)));
+
+    expect(array_filter($answers))->toHaveCount(1)
+        ->and(RadarDelivery::query()->count())->toBe(1);
 });
 
 /** A child that holds the outbox row locked (`FOR UPDATE`) in a transaction for the given microseconds. */

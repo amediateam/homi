@@ -26,6 +26,7 @@ use App\Services\Listings\TranslationService;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
 use App\Services\Radar\FoundAskPolicy;
+use App\Services\Radar\RadarSourceBudget;
 use App\Services\Radar\RadarWriteLimit;
 use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\Subs\RadarRowMemo;
@@ -236,7 +237,7 @@ it('forgets the cache keys and limiter buckets of the user', function (): void {
         FoundPoll::marksKey(ERASED_ID), FoundPoll::openKey(ERASED_ID), RadarRowMemo::latestKey(ERASED_ID, $radar->id),
         UserQueryAnswer::dailyNoticeKey(ERASED_ID),
     ];
-    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID), RadarWriteLimit::key(ERASED_ID), UserQueryAnswer::dailyKey(ERASED_ID)];
+    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID), RadarWriteLimit::key(ERASED_ID), RadarSourceBudget::key(ERASED_ID), UserQueryAnswer::dailyKey(ERASED_ID)];
 
     foreach ($keys as $key) {
         Cache::put($key, 'x', 600);
