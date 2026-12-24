@@ -93,7 +93,7 @@ The 53 requirements of `docs/migration/wave-1/WP-70-hardening.md` ("Security che
 3. **Tokens in access logs.** No file in `infra/` has a location or a log rule for `/call/` or `/go/`, and the log format is the default one, with path and query. A live call token and `fbclid` would be logged. `backend/routes/pages.php` expects nginx to leave the `/call/` token out; WP-63 asks the same for `/go/`.
 4. **Telescope is on by default.** `TELESCOPE_ENABLED` is not in `backend/.env.example`, and `backend/config/telescope.php` falls back to `true`. Both servers record everything while in development (`docs/infrastructure/deployment.md` "Dashboards").
 5. **A new bot token does not end sessions.** The Mini App's tokens are Sanctum rows that live 24 hours, whatever the bot token is (`docs/security/incident.md`).
-6. **A used-up contact day can start again.** DEC-117 closes the contact day of a person who erased the data and came back the same day (`exhaustToday()`, mark `e`). `ContactDisclosure::settle()` writes the day back without that mark (`backend/app/Services/Listings/ContactDisclosure.php:149`). On such a day one path reaches that line: the number of an owner listing whose request the owner accepted (`backend/app/Services/Listings/ContactService.php:99-104`). After it the person has the whole soft limit again. Read from the code, not reproduced. It matters only while the quota is on.
+6. **A used-up contact day could start again: fixed on 2026-12-24 (KI-83).** DEC-117 closes the contact day of a person who erased the data and came back the same day. A number given through an accepted owner request dropped that mark. The mark now stays; `Feature/Listings/ContactDisclosureTest.php`, `Feature/Requests/DisclosureTest.php`.
 
 ## Tests of WP-70
 
@@ -162,4 +162,4 @@ The `security-reviewer` agent read the code of WP-80, WP-84, WP-85, WP-86, WP-88
 | C6 | low | `GET /owner/listings` names `check_agent` or `votes_agent` as the reason of a hold; the Mini App does not show it | open: a change of the contract |
 | C7 | low | A listing held at its first publish has a `404` card, but the request method answered `409` | fixed: `404` to everybody but its owner |
 
-**Before `OWNER_CABINET_ENABLED` goes on on production:** the decision on C1a, KI-83 with both contact limits set, the Laravel scheduler, and the lawyer's text (DEC-87). For staging with staff accounts (DEC-88) the review found nothing that stands in the way.
+**Before `OWNER_CABINET_ENABLED` goes on on production:** the decision on C1a, both contact limits set (`CONTACT_SOFT_LIMIT`, `CONTACT_HARD_LIMIT`), the Laravel scheduler, and the lawyer's text (DEC-87). For staging with staff accounts (DEC-88) the review found nothing that stands in the way.
