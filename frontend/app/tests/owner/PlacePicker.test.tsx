@@ -1,5 +1,5 @@
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -310,6 +310,43 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
     render(withIntl(<PlacePicker start={START} first={false} onDone={vi.fn()} onManual={vi.fn()} onCancel={onCancel} onSwipe={vi.fn()} />));
     fireEvent.click(button("pick-cancel"));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a dialog named «Где квартира?» that takes the focus, covers the shell and gives the focus back", async () => {
+    const below = (picker: boolean) =>
+      withIntl(
+        <div data-shell="">
+          <button type="button" data-map-button="" />
+          {picker ? <PlacePicker start={START} first={false} onDone={vi.fn()} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={vi.fn()} /> : null}
+        </div>,
+      );
+    const { rerender } = render(below(false));
+    const opener = document.querySelector<HTMLButtonElement>("[data-map-button]")!;
+    const shell = document.querySelector("[data-shell]")!;
+    opener.focus();
+
+    rerender(below(true));
+    await act(async () => {});
+    const dialog = screen.getByRole("dialog", { name: "Где квартира?" });
+    expect(dialog.hasAttribute("data-owner-picker")).toBe(true);
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement).toBe(dialog);
+    expect(shell.hasAttribute("inert")).toBe(true);
+
+    rerender(below(false));
+    await act(async () => {});
+    expect(shell.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("Escape is the picker's Back, once for a held key", () => {
+    const onSwipe = vi.fn();
+    render(withIntl(<PlacePicker start={START} first onDone={vi.fn()} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={onSwipe} />));
+
+    fireEvent.keyDown(button("pick-done"), { key: "Escape" });
+    fireEvent.keyDown(button("pick-done"), { key: "Escape", repeat: true });
+
+    expect(onSwipe).toHaveBeenCalledTimes(1);
   });
 
   it("is portalled into the body, marked for the edge-only swipe", () => {

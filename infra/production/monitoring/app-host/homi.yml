@@ -539,6 +539,18 @@ groups:
           summary: "HOMI production: {{ $value }} radar matches are due and not sent"
           description: "Check: php artisan radar:status; the queues radar and notifications; whether delivery:pause is on; HomiTelegramSendThrottled."
 
+      # A pause nobody lifted. Not `> 3600`: the gauge is -1 for a pause whose start was not recorded.
+      - alert: HomiDeliveryPaused
+        expr: homi_app_delivery_paused_seconds{env="production"} != 0
+        for: 1h
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the bot's sends have been paused for more than an hour"
+          description: "No radar push, broadcast or reminder goes out. Who paused them and when: php artisan delivery:pause status. To resume: php artisan delivery:pause off --by=<name> --reason=<text>."
+
       # WP-70's 5 % over 10 minutes. No floor: publishes are rare, and each failure is an owner turned away.
       - alert: HomiOwnerPublishFailing
         expr: sum(increase(homi_app_owner_publish_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_owner_publish_total{env="production"}[10m])) > 0.05 or sum((homi_app_owner_publish_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_owner_publish_total{env="production", result=~"unavailable|error"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
@@ -560,3 +572,14 @@ groups:
         annotations:
           summary: "HOMI production: contact requests to owners fail"
           description: "The method answered 5xx or 503 in the last 10 minutes. Check the Laravel log of those minutes."
+
+      # DEC-138: an account over the hard limit of contacts is marked for the operator; HOMI blocks nobody by itself.
+      - alert: HomiContactQuotaExceeded
+        expr: increase(homi_app_contact_quota_exceeded_total{env="production"}[1h]) > 0 or ((homi_app_contact_quota_exceeded_total{env="production"} > 0 unless homi_app_contact_quota_exceeded_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: an account asked for more phone numbers than the hard limit"
+          description: "HOMI does not block it. The bot's message to the moderators and the log line 'A user passed the hard limit of contact disclosures today.' name the internal user id and the count. To stop it: php artisan access:block; docs/launch/rollback.md 3.10."

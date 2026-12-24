@@ -210,6 +210,8 @@ return [
     | `notifications` (latency-sensitive; WP-57: the bot's own sends — radar cards and digests, withdrawn-card edits,
     | broadcasts — paced by `TelegramPacer`, in their own supervisor so a fan-out never waits behind `default`; one try
     | at the supervisor, every job on it sets its own `tries` and, when it releases itself, `retryUntil`).
+    | A supervisor whose timeout is not below the `retry_after` of `redis` (90 s) works on `redis-long`, the same queues
+    | with a longer reservation (config/queue.php says why): `media`, `ingest` and `radar`.
     | Local runs everything in one supervisor; staging mirrors production at a smaller scale.
     */
     'defaults' => [
@@ -253,7 +255,7 @@ return [
             'nice' => 0,
         ],
         'supervisor-media' => [
-            'connection' => 'redis',
+            'connection' => 'redis-long',
             'queue' => ['media'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'size',
@@ -266,7 +268,7 @@ return [
             'nice' => 5,
         ],
         'supervisor-ingest' => [
-            'connection' => 'redis',
+            'connection' => 'redis-long',
             'queue' => ['ingest'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'size',
@@ -279,7 +281,7 @@ return [
             'nice' => 5,
         ],
         'supervisor-radar' => [
-            'connection' => 'redis',
+            'connection' => 'redis-long',
             'queue' => ['radar'],
             'balance' => 'simple',
             'autoScalingStrategy' => 'time',

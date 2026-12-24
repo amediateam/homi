@@ -34,8 +34,10 @@ use Illuminate\Validation\ValidationException;
  * - `update()`: the sent keys; `room` clears `rooms`; a district must belong to the city (a city change drops a district
  *   that no longer does); a point must lie inside the country and the city (`errors.point`; without loaded boundaries
  *   every point is refused and logged once); `floor ≤ floors_total`; a listing that is not a draft refuses an
- *   implausible monthly rent (`errors.price`, DEC-119); `price_usd` from the reference rate; a moved point gets a new
- *   shown point. A change of a published listing is live at once (DEC-80); its description change sets off
+ *   implausible monthly rent (`errors.price`, DEC-119) and, by the same exception to DEC-80, a change that leaves it
+ *   without a city (`errors.city`) or without both `rooms` and `room` (`errors.rooms`), which `OwnerPublisher` would
+ *   not publish; its photos are not checked here; `price_usd` from the reference rate; a moved point gets a new shown
+ *   point. Any other change of a published listing is live at once (DEC-80); its description change sets off
  *   `OwnerListingChanges`.
  * - `destroy()`: a draft or a rejected listing, with its photo references, and an `owner_listing` entry `delete` in the
  *   erasure ledger after the commit (`OwnerRetention`); anything else is locked.
@@ -221,14 +223,39 @@ final class OwnerListingService
             $errors['floor'] = 'The floor must not be above the floors of the building.';
         }
 
-        if ($listing->status !== OwnerListingStatus::Draft && (array_key_exists('price', $changes) || array_key_exists('currency', $changes))
-            && ! self::plausible($listing->price, $listing->currency)) {
-            $errors['price'] = 'The monthly rent is not plausible.';
+        if ($listing->status !== OwnerListingStatus::Draft) {
+            $errors += self::lostParts($listing, $changes);
         }
 
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * What a listing that is not a draft would lose by the sent keys. A part that was missing before and is not sent
+     * refuses nothing, so an unrelated save of such a listing passes.
+     *
+     * @param  array<string, mixed>  $changes
+     * @return array<string, string>
+     */
+    private static function lostParts(OwnerListing $listing, array $changes): array
+    {
+        $errors = [];
+
+        if (array_key_exists('city', $changes) && $listing->city === null) {
+            $errors['city'] = 'The city is missing.';
+        }
+
+        if ((array_key_exists('rooms', $changes) || array_key_exists('room', $changes)) && $listing->rooms === null && ! $listing->room) {
+            $errors['rooms'] = 'The rooms are missing.';
+        }
+
+        if ((array_key_exists('price', $changes) || array_key_exists('currency', $changes)) && ! self::plausible($listing->price, $listing->currency)) {
+            $errors['price'] = 'The monthly rent is not plausible.';
+        }
+
+        return $errors;
     }
 
     /** Whether a monthly rent lies in the plausible range of its currency (DEC-119); no price is not plausible. */

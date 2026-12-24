@@ -60,7 +60,7 @@ export function SpotMapRoute() {
   useLayoutEffect(() => () => setOpening((count) => count + 1), []);
 
   return (
-    <RouteOverlay data-route="listing/location" className="z-(--z-viewer) overflow-hidden bg-bg2">
+    <RouteOverlay data-route="listing/location" scrolls={false} className="z-(--z-viewer) bg-bg2">
       <SpotMapFullscreen key={opening} spot={leave ? null : spot} place={details === null ? null : placeLine(details)} onClose={close} />
     </RouteOverlay>
   );

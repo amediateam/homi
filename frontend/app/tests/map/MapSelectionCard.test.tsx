@@ -76,7 +76,7 @@ vi.mock("@/i18n/navigation", () => ({
 import { useSearchParams } from "next/navigation";
 
 import { resetPendingFavorites } from "@/features/feed/FavButton";
-import { MapSelectionCard } from "@/features/map/MapSelectionCard";
+import { MapSelectionCard, TRACK_REST_MS } from "@/features/map/MapSelectionCard";
 import { useCardLayer } from "@/features/map/useCardLayer";
 import { usePathname } from "@/i18n/navigation";
 import { failureOf } from "@/lib/api/errors";
@@ -159,8 +159,11 @@ function Card({
       <button type="button" data-test-open="" onClick={() => setSelection({ numbers: [100001], at: 0 })}>
         open
       </button>
-      <button type="button" data-test-spread="" onClick={() => setSelection((current) => current && { ...current, at: 4 })}>
+      <button type="button" data-test-spread="" onClick={() => setSelection((current) => current && { ...current, at: 4, taps: (current.taps ?? 0) + 1 })}>
         spread
+      </button>
+      <button type="button" data-test-shown="" onClick={() => setSelection((current) => current && { ...current, taps: (current.taps ?? 0) + 1 })}>
+        shown
       </button>
       <button type="button" data-test-other="" onClick={() => setSelection({ numbers: [200001, 200002, 200003], at: 0 })}>
         other
@@ -440,6 +443,88 @@ describe("MapSelectionCard: a stack (SCR-013)", () => {
     swipe(4 * STEP);
     expect(onIndex).not.toHaveBeenCalled();
     expect(haptics()).toEqual([]);
+  });
+
+  describe("a tap on a pin while the track still snaps after a swipe (KI-60)", () => {
+    const tapPin = (name: "spread" | "shown") => fireEvent.click(document.querySelector(`[data-test-${name}]`)!);
+    const snapType = () => track().style.getPropertyValue("scroll-snap-type");
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("the tapped slot wins: what the old swipe still scrolls is taken back, with no report and no haptic", () => {
+      const onIndex = vi.fn();
+      renderCard({ initial: { numbers: STACK, at: 0 }, onIndex });
+      swipe(0.6 * STEP);
+      expect(onIndex.mock.calls).toEqual([[1]]);
+
+      tapPin("spread");
+      expect(snapType()).toBe("none");
+      for (const left of [0.8 * STEP, 0.95 * STEP, STEP]) {
+        act(() => vi.advanceTimersByTime(TRACK_REST_MS - 1));
+        swipe(left);
+        expect(track().scrollLeft).toBe(4 * STEP);
+      }
+
+      expect(header()).toBe("5 из 7");
+      expect(onIndex.mock.calls).toEqual([[1]]);
+      expect(haptics()).toEqual(["HapticFeedback.impactOccurred(light)"]);
+    });
+
+    it("a tap on the pin of the slot the track is leaving brings it back there", () => {
+      const onIndex = vi.fn();
+      renderCard({ initial: { numbers: STACK, at: 0 }, onIndex });
+      swipe(0.4 * STEP);
+
+      tapPin("shown");
+      expect(track().scrollLeft).toBe(0);
+      swipe(0.7 * STEP);
+
+      expect(track().scrollLeft).toBe(0);
+      expect(header()).toBe("1 из 7");
+      expect(onIndex).not.toHaveBeenCalled();
+    });
+
+    it("once the track rests it snaps again and a swipe is reported", () => {
+      const onIndex = vi.fn();
+      renderCard({ initial: { numbers: STACK, at: 0 }, onIndex });
+      tapPin("spread");
+
+      act(() => vi.advanceTimersByTime(TRACK_REST_MS));
+      expect(snapType()).toBe("");
+      swipe(5 * STEP);
+
+      expect(track().scrollLeft).toBe(5 * STEP);
+      expect(onIndex.mock.calls).toEqual([[5]]);
+    });
+
+    it.each(["touchStart", "pointerDown"] as const)("a new touch of the track (%s) ends the hold: that swipe is the user's", (press) => {
+      const onIndex = vi.fn();
+      renderCard({ initial: { numbers: STACK, at: 0 }, onIndex });
+      tapPin("spread");
+
+      fireEvent[press](track());
+      expect(snapType()).toBe("");
+      swipe(3 * STEP);
+
+      expect(track().scrollLeft).toBe(3 * STEP);
+      expect(onIndex.mock.calls).toEqual([[3]]);
+    });
+
+    it("a swipe that reports its slot is not held by the answer to that report", () => {
+      renderCard({ initial: { numbers: STACK, at: 0 } });
+      tapPin("spread");
+      act(() => vi.advanceTimersByTime(TRACK_REST_MS));
+
+      swipe(3.4 * STEP);
+
+      expect(track().scrollLeft).toBe(3.4 * STEP);
+      expect(snapType()).toBe("");
+    });
   });
 
   it("new numbers start a new track at the first slot", () => {

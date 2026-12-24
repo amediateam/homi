@@ -2,6 +2,7 @@
 
 namespace App\Services\Sources;
 
+use App\Enums\SourceDriver;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Listings\OwnerListingMerge;
@@ -78,6 +79,20 @@ final class SourceManager
     public function boundDrivers(string $feature): array
     {
         return array_keys($this->config->capability($this->config->feature($feature)['capability'])['drivers']);
+    }
+
+    /** The driver that would answer everyone under the rule, or null when the method would answer `503` (`sources:reset`). */
+    public function everyoneUnder(string $feature, SourceRule $rule): ?SourceDriver
+    {
+        $driver = $this->selector->everyoneUnder($feature, $rule);
+
+        return $driver !== null && in_array($driver->value, $this->boundDrivers($feature), true) ? $driver : null;
+    }
+
+    /** @return list<string> the bound drivers that can be used here, for example no `stub` where stubs are off */
+    public function usableDrivers(string $feature): array
+    {
+        return array_values(array_filter($this->boundDrivers($feature), fn (string $name): bool => $this->selector->usable($name) !== null));
     }
 
     /**

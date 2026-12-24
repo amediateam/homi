@@ -84,6 +84,7 @@ it('denies a listing\'s number and withdraws every listing with it, never storin
     $other = OwnerListing::factory()->active()->withPhone('+998909998877')->create();
 
     $this->artisan('owner:deny-phone', ['listing' => (string) $first->number, '--reason' => 'fraud', '--by' => 'op'])
+        ->expectsConfirmation('Deny the number and withdraw 2 listing(s) with it?', 'yes')
         ->expectsOutputToContain('2 listing(s) withdrawn')->assertSuccessful();
 
     expect($first->fresh()?->withdrawn_at)->not->toBeNull()->and($second->fresh()?->withdrawn_at)->not->toBeNull()
@@ -159,7 +160,7 @@ it('denies one number read from standard input, storing only its author key, and
     rewind($stdin);
     $command = app(OwnerDenyPhone::class);
     $command->setLaravel(app());
-    $input = new ArrayInput(['--stdin' => true, '--reason' => 'fraud', '--by' => 'op'], $command->getDefinition());
+    $input = new ArrayInput(['--stdin' => true, '--force' => true, '--reason' => 'fraud', '--by' => 'op'], $command->getDefinition());
     $input->setStream($stdin);
     $output = new BufferedOutput;
 
@@ -280,7 +281,7 @@ it('reminds no withdrawn hold and masks a number in a deny-list reason', functio
     Event::assertNotDispatched(OwnerHoldOverdue::class);
 
     $listing = OwnerListing::factory()->active()->withPhone('+998905550011')->create();
-    $this->artisan('owner:deny-phone', ['listing' => $listing->id, '--by' => 'op', '--reason' => 'scam 90 555 00 11'])->assertSuccessful();
+    $this->artisan('owner:deny-phone', ['listing' => $listing->id, '--by' => 'op', '--reason' => 'scam 90 555 00 11', '--force' => true])->assertSuccessful();
 
     expect(OwnerPhoneDenial::query()->sole()->reason)->not->toContain('555 00 11')->not->toContain('5550011');
 });

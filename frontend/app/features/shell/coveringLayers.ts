@@ -3,8 +3,11 @@
  * accessibility tree and of the taps. The layers of the shell — `RouteOverlay`, `SubPage` — register their root here
  * (`useCoveringLayer`); the one shown on top decides, and everything beside its path up to the shell's root
  * (`[data-shell]`) is marked. So the layer's own subtree stays usable (its child routes, an in-place standalone sheet),
- * and so does everything outside the shell: the sheets and dialogs portalled to `<body>`, the app's toast. A layer
- * outside a shell (the development gallery) marks nothing.
+ * and so does everything outside the shell: the sheets and dialogs portalled to `<body>`, the app's toast. A layer that
+ * is itself portalled to `<body>` — the photo viewer, the owner's place picker — covers the shell as a whole and marks
+ * nothing beside it. Over the picker the sheets and the toast stay in sight and usable; the viewer and the fullscreen
+ * map are painted above the toast on purpose (`--z-viewer`, `03` §3.6). Without a shell in the document (the
+ * development gallery) a layer marks nothing.
  *
  * Every change unmarks at once and marks again in a microtask, after the commit and before the paint: a layer that
  * opens still finds the element that had the focus, and one that closes can give the focus back to an element that
@@ -12,6 +15,11 @@
  */
 
 const SHELL = "[data-shell]";
+
+/** The layer is portalled out of the shell it covers. */
+export function outsideShell(layer: HTMLElement): boolean {
+  return layer.closest(SHELL) === null;
+}
 
 /** The roots of the layers shown now; a hidden (`<Activity>`) or unmounted layer has left. */
 const layers = new Set<HTMLElement>();
@@ -72,12 +80,23 @@ function unmark(): void {
   marked.clear();
 }
 
+function markElement(element: Element): void {
+  if (element instanceof HTMLElement && !element.hasAttribute("inert")) {
+    element.setAttribute("inert", "");
+    marked.add(element);
+  }
+}
+
 function mark(): void {
   scheduled = false;
   unmark();
   const top = topLayer();
-  const shell = top?.closest<HTMLElement>(SHELL) ?? null;
-  if (top === null || shell === null) {
+  if (top === null) {
+    return;
+  }
+  const shell = top.closest<HTMLElement>(SHELL);
+  if (shell === null) {
+    document.querySelectorAll(SHELL).forEach(markElement);
     return;
   }
   // A page part that streams in later, or a nudge that shows under the layer, is marked too.
@@ -85,9 +104,8 @@ function mark(): void {
   for (let node = top; node !== shell && node.parentElement !== null; node = node.parentElement) {
     observer.observe(node.parentElement, { childList: true });
     for (const sibling of node.parentElement.children) {
-      if (sibling !== node && sibling instanceof HTMLElement && !sibling.hasAttribute("inert")) {
-        sibling.setAttribute("inert", "");
-        marked.add(sibling);
+      if (sibling !== node) {
+        markElement(sibling);
       }
     }
   }

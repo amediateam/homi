@@ -234,8 +234,9 @@ export function MapScreen() {
     }
     const open = shown.current;
     if (open !== null && sameNumbers(open.numbers, numbers)) {
-      if (open.at !== at) {
-        setSelection({ numbers: open.numbers, at });
+      // Also for the slot already shown: the card's track may still be snapping away from it (KI-60).
+      if (open.numbers.length > 1) {
+        setSelection({ numbers: open.numbers, at, taps: (open.taps ?? 0) + 1 });
       }
       return;
     }
@@ -243,7 +244,7 @@ export function MapScreen() {
     setSelection({ numbers, at });
   }, []);
   const onIndex = useCallback((at: number) => {
-    setSelection((open) => (open === null || open.at === at ? open : { numbers: open.numbers, at }));
+    setSelection((open) => (open === null || open.at === at ? open : { ...open, at }));
   }, []);
   const close = useCallback(() => setSelection(null), []);
   useCardLayer(selection, close);

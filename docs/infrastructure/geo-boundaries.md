@@ -125,9 +125,10 @@ The answer is `21 boundaries loaded.` A load replaces all rows in one transactio
 way back. `Codes not in the reference, nothing loaded: …` names what to correct in the map: the command compares with
 the reference of that environment, the live one on the `legacy` driver.
 
-The command does not report the opposite case, a city or district of the reference without a boundary. A district then
-stays empty in the picker; **a city without a boundary refuses every point**, so an owner cannot publish there. Compare
-the list of `GET /reference` with the file before the cabinet opens.
+After the load the command lists the opposite case, the cities and districts of the reference without a boundary, and
+still exits 0. A district then stays empty in the picker; **a city without a boundary refuses every point**, so an owner
+cannot publish there: draw it before the cabinet opens. `php artisan launch:check` row 12 fails while the country or a
+city of the reference has none, so it also notices a city that legacy adds later.
 
 Then check that PostGIS accepts every shape, with no row as the right answer:
 

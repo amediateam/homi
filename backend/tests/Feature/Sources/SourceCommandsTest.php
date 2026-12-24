@@ -107,6 +107,101 @@ it('resets one part of the rule or all of it', function (): void {
         ->and(SourceFlagChange::query()->where('actor', 'operator')->count())->toBe(4);
 });
 
+it('refuses a reset that leaves no usable driver, writes nothing and names the command to use', function (array $options, array $rule): void {
+    config(['sources.allow_stub' => false]);
+    FakeCapabilityController::storeRule($rule);
+    SourceFlagChange::query()->delete();
+
+    $this->artisan('sources:reset', sourceChange($options))
+        ->expectsOutputToContain('php artisan sources:set '.FakeCapabilityController::FEATURE.' legacy --by=<name> --reason=<text>')
+        ->expectsOutputToContain(isset($rule['everyone']) ? 'now: "legacy" answers everyone' : 'now: no driver answers everyone')
+        ->assertExitCode(1);
+
+    expect(storedFakeRule())->toBe($rule)
+        ->and(SourceFlagChange::query()->count())->toBe(0);
+})->with([
+    'the driver for everyone' => [[], ['everyone' => 'legacy']],
+    'the whole rule' => [['--all' => true], ['everyone' => 'legacy', 'users' => [5 => 'legacy']]],
+    'a share, while nobody else has a driver' => [['--share' => true], ['share' => ['driver' => 'legacy', 'percent' => 10]]],
+]);
+
+it('refuses a reset to a default that is not bound', function (): void {
+    FakeCapabilityController::install(['*' => 'native']);
+    FakeCapabilityController::storeRule(['everyone' => 'legacy']);
+
+    $this->artisan('sources:reset', sourceChange(['--all' => true]))
+        ->expectsOutputToContain('sources:set '.FakeCapabilityController::FEATURE.' stub|legacy ')->assertExitCode(1);
+
+    expect(storedFakeRule())->toBe(['everyone' => 'legacy']);
+});
+
+it('resets to an unusable default with --force and says that the method is 503 now', function (): void {
+    config(['sources.allow_stub' => false]);
+    FakeCapabilityController::storeRule(['everyone' => 'legacy']);
+
+    $this->artisan('sources:reset', sourceChange(['--all' => true, '--force' => true]))
+        ->expectsOutputToContain('now: no driver answers everyone, the method is 503.')->assertSuccessful();
+
+    expect(storedFakeRule())->toBe([])
+        ->and(SourceFlagChange::query()->where('actor', 'operator')->count())->toBe(1);
+    $this->getJson('/api/v1/_test/fake')->assertStatus(503);
+});
+
+it('puts named users back with everyone else without --force, also where nobody else has a driver', function (): void {
+    config(['sources.allow_stub' => false]);
+    FakeCapabilityController::storeRule(['users' => [5 => 'legacy', 7 => 'legacy']]);
+
+    $this->artisan('sources:reset', sourceChange(['--user' => ['5']]))
+        ->expectsOutputToContain('now: no driver answers everyone, the method is 503; named users with a driver of their own: 1.')->assertSuccessful();
+
+    expect(storedFakeRule())->toBe(['users' => [7 => 'legacy']]);
+});
+
+it('cleans up the share and the named users once everyone is on legacy, although the default stays a refused stub', function (): void {
+    config(['sources.allow_stub' => false]);
+    FakeCapabilityController::storeRule(['everyone' => 'legacy', 'share' => ['driver' => 'legacy', 'percent' => 50], 'users' => [5 => 'legacy']]);
+
+    $this->artisan('sources:reset', sourceChange(['--share' => true, '--user' => ['5']]))
+        ->expectsOutputToContain('now: "legacy" answers everyone.')->assertSuccessful();
+
+    expect(storedFakeRule())->toBe(['everyone' => 'legacy']);
+    $this->getJson('/api/v1/_test/fake')->assertOk()->assertJsonPath('meta.source', 'legacy');
+});
+
+it('empties the rule after the soak, once the default of a server is legacy', function (string $environment): void {
+    config(['sources.allow_stub' => false]);
+    FakeCapabilityController::install(['*' => 'stub', 'staging' => 'legacy', 'production' => 'legacy']);
+    FakeCapabilityController::storeRule(['everyone' => 'legacy']);
+    app()->instance('env', $environment);
+
+    try {
+        $this->artisan('sources:reset', sourceChange(['--all' => true]))
+            ->expectsOutputToContain('now: "legacy" answers everyone.')->assertSuccessful();
+        $this->getJson('/api/v1/_test/fake')->assertOk()->assertJsonPath('meta.source', 'legacy');
+    } finally {
+        app()->instance('env', 'testing');
+    }
+
+    expect(storedFakeRule())->toBe([]);
+})->with(['staging', 'production']);
+
+it('says which driver answers after an ordinary reset', function (): void {
+    FakeCapabilityController::storeRule(['everyone' => 'legacy']);
+
+    $this->artisan('sources:reset', sourceChange([]))->expectsOutputToContain('now: "stub" answers everyone.')->assertSuccessful();
+    $this->getJson('/api/v1/_test/fake')->assertOk()->assertJsonPath('meta.source', 'stub');
+});
+
+it('prints the driver the endpoint answers from when the rule names one that is refused here', function (): void {
+    config(['sources.allow_stub' => false]);
+    FakeCapabilityController::install(['*' => 'legacy']);
+    FakeCapabilityController::storeRule(['everyone' => 'stub', 'users' => [5 => 'legacy']]);
+
+    $this->artisan('sources:reset', sourceChange(['--user' => ['5']]))->expectsOutputToContain('now: "legacy" answers everyone.')->assertSuccessful();
+
+    $this->getJson('/api/v1/_test/fake')->assertOk()->assertJsonPath('meta.source', 'legacy');
+});
+
 it('lists every feature with its capability, default, rule and bound drivers', function (): void {
     FakeCapabilityController::storeRule(['everyone' => 'legacy']);
 

@@ -10807,12 +10807,7 @@
                         "$ref": "#/components/schemas/Theme"
                     },
                     "city": {
-                        "type": "string",
-                        "enum": [
-                            "tashkent",
-                            "tashkent_region",
-                            "andijan"
-                        ]
+                        "type": "string"
                     },
                     "quiet_hours": {
                         "type": [

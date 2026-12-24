@@ -3,6 +3,7 @@
 use App\Enums\Delivery\CardMessageState;
 use App\Enums\Delivery\CardOrigin;
 use App\Events\Listings\ListingWithdrawn;
+use App\Jobs\Delivery\RepeatTakedownFanOut;
 use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\BotListingMessage;
 use App\Models\ListingMark;
@@ -16,11 +17,13 @@ use App\Models\User;
 use App\Services\Delivery\RadarMatcher;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\TakedownListingSource;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Personal\VoteDetectors;
 use App\Services\Sources\Data\ListingSummary;
 use App\Telegram\Callbacks\CallbackCodec;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Pennant\Feature;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\ListingArrays;
@@ -69,14 +72,14 @@ it('returns not found for a taken-down full card and preview', function (): void
     $this->getJson('/api/v1/listings/100001?preview=1')->assertNotFound()->assertJsonPath('code', 'not_found');
 });
 
-it('returns not found for a taken-down contact, including a native listing', function (): void {
+it('returns not found for a taken-down contact, including a native listing marked by an earlier release', function (): void {
     $this->postJson('/api/v1/listings/100001/contact')->assertOk();
 
     takeDownListing();
     $this->postJson('/api/v1/listings/100001/contact')->assertNotFound()->assertJsonPath('code', 'not_found');
 
     $native = OwnerListing::factory()->active()->create();
-    takeDownListing($native->number);
+    TakedownMarks::mark([(int) $native->number]);
     $this->postJson("/api/v1/listings/{$native->number}/contact")->assertNotFound()->assertJsonPath('code', 'not_found');
 });
 
@@ -197,7 +200,15 @@ it('hides an alias of a taken-down survivor', function (): void {
     $this->getJson('/api/v1/listings/100001')->assertNotFound()->assertJsonPath('code', 'not_found');
 });
 
-it('refuses to restore an entire alias set that contains any native number', function (string $nativeAt): void {
+dataset('native member of a merged set', ['requested', 'survivor', 'other alias']);
+
+/**
+ * A merged set of three numbers, one of them an owner listing's.
+ *
+ * @return array{0: int, 1: int, 2: int} the number given, the survivor, another alias
+ */
+function mergedSetWithNative(string $nativeAt): array
+{
     $native = ListingNumber::floor();
     [$number, $survivor, $alias] = match ($nativeAt) {
         'requested' => [$native, 100002, 100003],
@@ -208,10 +219,17 @@ it('refuses to restore an entire alias set that contains any native number', fun
     foreach ([$number, $alias] as $entry) {
         ListingRef::factory()->create(['listing_number' => $entry, 'merged_into' => $survivor]);
     }
-    $marks = collect([$number, $survivor, $alias])->map(fn (int $entry): ListingMark => ListingMark::factory()
+
+    return [$number, $survivor, $alias];
+}
+
+it('refuses to restore an entire alias set that contains any native number', function (string $nativeAt): void {
+    $set = mergedSetWithNative($nativeAt);
+    $marks = collect($set)->map(fn (int $entry): ListingMark => ListingMark::factory()
         ->create(['listing_number' => $entry, 'taken_down_at' => now()]));
 
-    $this->artisan('delivery:withdraw', ['number' => (string) $number, '--by' => 'operator-test', '--reason' => 'restore', '--restore' => true])
+    $this->artisan('delivery:withdraw', ['number' => (string) $set[0], '--by' => 'operator-test', '--reason' => 'restore', '--restore' => true])
+        ->expectsOutputToContain('php artisan owner:restore '.ListingNumber::floor().' --by=<name> --reason=<text>')
         ->assertExitCode(1);
 
     foreach ($marks as $mark) {
@@ -220,4 +238,21 @@ it('refuses to restore an entire alias set that contains any native number', fun
     }
     expect(OperatorAction::query()->count())->toBe(0);
     Event::assertNotDispatched(ListingWithdrawn::class);
-})->with(['requested', 'survivor', 'other alias']);
+})->with('native member of a merged set');
+
+it('refuses to take a native number down, writes nothing and names the commands to use', function (string $nativeAt): void {
+    Queue::fake([RepeatTakedownFanOut::class]);
+    $native = ListingNumber::floor();
+    [$number] = mergedSetWithNative($nativeAt);
+
+    $this->artisan('delivery:withdraw', ['number' => (string) $number, '--by' => 'operator-test', '--reason' => 'author request'])
+        ->expectsOutputToContain("Nothing changed: {$native} is an owner listing.")
+        ->expectsOutputToContain("php artisan owner:hold {$native} --by=<name>")
+        ->expectsOutputToContain("php artisan owner:withdraw {$native} --by=<name> --reason=<text>")
+        ->assertExitCode(1);
+
+    expect(ListingMark::query()->count())->toBe(0)
+        ->and(OperatorAction::query()->count())->toBe(0);
+    Event::assertNotDispatched(ListingWithdrawn::class);
+    Queue::assertNothingPushed();
+})->with('native member of a merged set');

@@ -3,6 +3,7 @@
 import { useBodyClass } from "@homi/ui";
 import { type ReactNode, Suspense, use, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { ROUTE_OVERLAY_SCROLLER } from "@/features/shell/overlayScroller";
 import { RouteOverlay } from "@/features/shell/RouteOverlay";
 import type { RoutePresentation } from "@/features/shell/RouteSheet";
 import { useLayerFocus } from "@/features/shell/useCoveringLayer";
@@ -197,7 +198,7 @@ export function ListingLayer({ params, presentation, screen, children }: Listing
   useLayerFocus(root, opening);
 
   const scrollToTop = useCallback(() => {
-    root.current?.closest<HTMLElement>('[data-slot="route-overlay"]')?.scrollTo({ top: 0 });
+    root.current?.closest<HTMLElement>(ROUTE_OVERLAY_SCROLLER)?.scrollTo({ top: 0 });
   }, []);
   const reportView = useCallback((state: ListingView["state"]) => setView(state), []);
   const value = useMemo<ListingLayerValue>(

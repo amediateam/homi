@@ -32,12 +32,17 @@ class UpdateSettingsRequest extends FormRequest
     public function rules(): array
     {
         $options = app(SettingsOptions::class);
+        $cities = $this->cityCodes();
 
         return [
             'locale' => ['sometimes', Rule::enum(Locale::class)],
             'currency' => ['sometimes', Rule::enum(Currency::class)],
             'theme' => ['sometimes', Rule::enum(Theme::class)],
-            'city' => ['sometimes', 'string', Rule::in($this->cityCodes())],
+            'city' => ['sometimes', 'string', function (string $attribute, mixed $value, Closure $fail) use ($cities): void {
+                if (! in_array($value, $cities, true)) {
+                    $fail('validation.in')->translate();
+                }
+            }],
             'quiet_hours' => ['sometimes', 'nullable', 'array', function (string $attribute, mixed $value, Closure $fail) use ($options): void {
                 if (! $options->isQuietHours($value)) {
                     $fail('The :attribute field must be one of the offered quiet hours.');
@@ -55,7 +60,12 @@ class UpdateSettingsRequest extends FormRequest
         ];
     }
 
-    /** @return list<string> */
+    /**
+     * The codes `city` may take. `rules()` compares them in a closure, not with `Rule::in()`, so the exported contract
+     * types the city as a string and does not list the cities of the reference the export read (KI-34).
+     *
+     * @return list<string>
+     */
     private function cityCodes(): array
     {
         $context = SourceContext::fromRequest($this);

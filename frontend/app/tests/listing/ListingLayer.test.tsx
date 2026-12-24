@@ -240,7 +240,7 @@ describe("ListingLayer (WP-26, D-20)", () => {
     expect(probe()).toBe(error);
   });
 
-  it("scrollToTop scrolls the overlay, the layer's scroll container", async () => {
+  it("scrollToTop scrolls the scroller inside the overlay, not the layer a swipe moves", async () => {
     const scrollTo = vi.fn();
     Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: scrollTo });
     try {
@@ -248,7 +248,7 @@ describe("ListingLayer (WP-26, D-20)", () => {
       act(() => document.querySelector<HTMLButtonElement>("[data-scroll-top]")!.click());
 
       expect(scrollTo).toHaveBeenCalledTimes(1);
-      expect(scrollTo.mock.contexts[0]).toBe(overlay());
+      expect(scrollTo.mock.contexts[0]).toBe(overlay().querySelector('[data-slot="route-overlay-scroller"]'));
       expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
     } finally {
       delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;

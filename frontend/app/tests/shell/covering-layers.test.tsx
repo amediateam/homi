@@ -1,13 +1,14 @@
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
 import { act, cleanup, render } from "@testing-library/react";
 import { Activity, type ReactNode, useRef } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/navigation/useBack", () => ({ useBack: () => ({ canGoBack: true, back: vi.fn() }) }));
 
 import { RouteOverlay, type RouteOverlayProps } from "@/features/shell/RouteOverlay";
 import { SubPage } from "@/features/shell/SubPage";
-import { useLayerFocus } from "@/features/shell/useCoveringLayer";
+import { useCoveringLayer, useLayerFocus } from "@/features/shell/useCoveringLayer";
 
 import { withIntl } from "../settings/harness";
 
@@ -52,6 +53,31 @@ function FocusLayer({ name, children, ...props }: RouteOverlayProps & { name: st
     </RouteOverlay>
   );
 }
+
+/** The fullscreen map: its content holds the focus rule, so that effect runs before the one of its own `RouteOverlay`. */
+function MapLayer({ name }: { name: string }) {
+  return (
+    <RouteOverlay scrolls={false}>
+      <MapContent name={name} />
+    </RouteOverlay>
+  );
+}
+
+function MapContent({ name }: { name: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayerFocus(root);
+  return <div ref={root} tabIndex={-1} data-root={name} data-part={name} />;
+}
+
+/** A layer portalled to `<body>`, as the photo viewer and the place picker are. */
+function PortalLayer({ name }: { name: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  useCoveringLayer(root);
+  useLayerFocus(root);
+  return createPortal(<div ref={root} tabIndex={-1} data-root={name} data-part={name} />, document.body);
+}
+
+const shellInert = () => document.querySelector("[data-shell]")!.hasAttribute("inert");
 
 /** The marks are set in a microtask after the commit, those of a part that streamed in by an observer. */
 const settle = () => act(async () => {});
@@ -209,6 +235,53 @@ describe("one layer over another (KI-41)", () => {
   });
 });
 
+describe("a layer portalled out of the shell (KI-41)", () => {
+  it("covers the whole shell and nothing beside it: the toast and a sheet portalled to body stay usable", async () => {
+    const sheet = document.body.appendChild(document.createElement("div"));
+    sheet.dataset.part = "sheet";
+    const view = await show(<Shell slot={<PortalLayer name="viewer" />} />);
+    expect(shellInert()).toBe(true);
+    expect(inert()).toEqual([]);
+
+    await view.update(<Shell />);
+    expect(shellInert()).toBe(false);
+    sheet.remove();
+  });
+
+  it("over a layer of the shell: closing it leaves what that layer covers, and only that", async () => {
+    const layers = (viewer: boolean) => <Shell slot={<FocusLayer name="listing">{viewer ? <PortalLayer name="viewer" /> : null}</FocusLayer>} />;
+    const view = await show(layers(true));
+    expect(shellInert()).toBe(true);
+
+    await view.update(layers(false));
+    expect(shellInert()).toBe(false);
+    expect(inert()).toEqual(["topbar", "main", "tabbar"]);
+  });
+
+  it("an inert the shell had from another owner stays when the layer closes", async () => {
+    const view = await show(<Shell />);
+    document.querySelector("[data-shell]")!.setAttribute("inert", "");
+
+    await view.update(<Shell slot={<PortalLayer name="viewer" />} />);
+    await view.update(<Shell />);
+
+    expect(shellInert()).toBe(true);
+  });
+
+  it("takes the focus and gives it back into the layer below, which is usable by then", async () => {
+    const layers = (viewer: boolean) => <Shell slot={<FocusLayer name="listing">{viewer ? <PortalLayer name="viewer" /> : null}</FocusLayer>} />;
+    const view = await show(layers(false));
+    const refused = watchFocus(root("listing"));
+
+    await view.update(layers(true));
+    expect(document.activeElement).toBe(root("viewer"));
+
+    await view.update(layers(false));
+    expect(refused).toEqual([false]);
+    expect(document.activeElement).toBe(root("listing"));
+  });
+});
+
 describe("the focus of a full-screen layer (KI-41)", () => {
   it.each([
     ["a sub-page", () => <Shell inPage={<SubPage title="Тема" />} />, '[data-slot="subpage"]'],
@@ -239,6 +312,99 @@ describe("the focus of a full-screen layer (KI-41)", () => {
     );
 
     expect(document.activeElement).toBe(root("location"));
+  });
+
+  /** A listing pushed with its photos, a draft opened at step «where»: the child's effect runs before its parent's. */
+  describe.each([
+    ["inside it", () => <FocusLayer name="child" />],
+    ["portalled out of the shell", () => <PortalLayer name="child" />],
+  ] as const)("a layer and its child %s opened in one commit", (_name, child) => {
+    const layers = (open: boolean) => <Shell slot={<FocusLayer name="below">{open ? child() : null}</FocusLayer>} />;
+
+    it("the child has the focus, gives it to the layer below it, and that one gives it to the opener", async () => {
+      const view = await show(<Shell />);
+      opener().focus();
+
+      await view.update(layers(true));
+      expect(document.activeElement).toBe(root("child"));
+
+      await view.update(layers(false));
+      expect(document.activeElement).toBe(root("below"));
+
+      await view.update(<Shell />);
+      expect(document.activeElement).toBe(opener());
+    });
+
+    it("both closed in one commit, the opener has the focus", async () => {
+      const view = await show(<Shell />);
+      opener().focus();
+      await view.update(layers(true));
+
+      await view.update(<Shell />);
+
+      expect(document.activeElement).toBe(opener());
+    });
+
+    it("both hidden with their cached route, the opener has the focus; shown again, the child", async () => {
+      const cached = (mode: "visible" | "hidden") => (
+        <Shell
+          slot={
+            <Activity mode={mode}>
+              <FocusLayer name="below">{child()}</FocusLayer>
+            </Activity>
+          }
+        />
+      );
+      const view = await show(cached("hidden"));
+      opener().focus();
+      await view.update(cached("visible"));
+      expect(document.activeElement).toBe(root("child"));
+
+      await view.update(cached("hidden"));
+      expect(document.activeElement).toBe(opener());
+
+      await view.update(cached("visible"));
+      expect(document.activeElement).toBe(root("child"));
+    });
+  });
+
+  it.each([
+    ["the fullscreen map, whose content holds the focus rule", () => <MapLayer name="child" />],
+    ["a layer that holds it itself", () => <FocusLayer name="child" />],
+    ["a layer portalled out of the shell", () => <PortalLayer name="child" />],
+  ] as const)("over a listing loaded directly, whose layer marks the hidden copy: %s is usable when it takes the focus again", async (_name, child) => {
+    const cached = (mode: "visible" | "hidden") => (
+      <Shell
+        inPage={
+          <RouteOverlay presentation="standalone">
+            <button type="button" data-mini-map="" />
+          </RouteOverlay>
+        }
+        slot={
+          <div data-part="slot">
+            <Activity mode={mode}>
+              <FocusLayer name="below">{child()}</FocusLayer>
+            </Activity>
+          </div>
+        }
+      />
+    );
+    const view = await show(cached("hidden"));
+    const mini = document.querySelector<HTMLButtonElement>("[data-mini-map]")!;
+    mini.focus();
+    await view.update(cached("visible"));
+    expect(document.activeElement).toBe(root("child"));
+    await view.update(cached("hidden"));
+    expect(document.activeElement).toBe(mini);
+    expect(inert()).toContain("slot");
+    const refused = watchFocus(root("child"));
+    const parentAsked = watchFocus(root("below"));
+
+    await view.update(cached("visible"));
+
+    expect(refused).toEqual([false]);
+    expect(parentAsked).toEqual([]);
+    expect(document.activeElement).toBe(root("child"));
   });
 
   it("closing a child layer gives the focus back into the layer below it, not to the page", async () => {
