@@ -130,7 +130,9 @@ describe("landing head", () => {
       </NextIntlClientProvider>,
     );
     const footer = screen.getByRole("group", { name: messages.lang.aria });
-    expect(within(footer).getAllByRole("button").map((button) => button.lang)).toEqual(["ru", "en"]);
+    expect(within(footer).getAllByRole("link").map((link) => [link.lang, link.getAttribute("href")])).toEqual([
+      ["ru", "/sdat-kvartiru/"], ["en", "/en/list-your-apartment/"],
+    ]);
     const trigger = screen.getByRole("button", { name: /EN —/ });
     fireEvent.keyDown(trigger, { key: "ArrowUp" });
     const items = screen.getAllByRole("menuitemradio");
