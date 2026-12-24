@@ -3,6 +3,7 @@
 use App\Enums\Personal\ReportDetail;
 use App\Enums\Personal\ReportReason;
 use App\Models\AuthorMark;
+use App\Models\ErasedSeekerLimit;
 use App\Models\ListingRef;
 use App\Models\ListingVote;
 use App\Models\VoteDecision;
@@ -97,6 +98,22 @@ it('deletes a phone author mark three years after its last mark, or after its cr
         ->toBe(collect([$young, $lockYoung, $legacy])->pluck('author_key')->sort()->values()->all())
         ->and($old->fresh())->toBeNull()
         ->and($lockOld->fresh())->toBeNull();
+});
+
+it('deletes what limits an erased seeker at its own end, the day\'s requests and an owner\'s block alike', function (): void {
+    $gone = [
+        ErasedSeekerLimit::factory()->requestsOfDay(3)->create(['expires_at' => now()->subSecond()]),
+        ErasedSeekerLimit::factory()->create(['expires_at' => now()->subSecond()]),
+    ];
+    $counting = [
+        ErasedSeekerLimit::factory()->requestsOfDay(3)->create(['expires_at' => now()->addMinute()]),
+        ErasedSeekerLimit::factory()->create(['expires_at' => now()->addMinute()]),
+    ];
+
+    $this->artisan('privacy:purge-operational')->expectsOutputToContain('erased_seeker_limits: 2 rows deleted.')->assertSuccessful();
+
+    expect(ErasedSeekerLimit::query()->orderBy('id')->pluck('id')->all())->toBe(array_column($counting, 'id'))
+        ->and(ErasedSeekerLimit::query()->find(array_column($gone, 'id')))->toBeEmpty();
 });
 
 it('walks each rule in batches by its indexed age column', function (): void {

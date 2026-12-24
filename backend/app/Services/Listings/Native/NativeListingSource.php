@@ -38,18 +38,15 @@ use Throwable;
  *   two days, as WP-42's legacy counters) counts it (RK-36). A search of another deal than long-term rent reads
  *   nothing (the cabinet has rent only).
  * - The count, the new-since count, the flow's week and the map points are counts and projections of the candidates.
- * - A card, a preview and previews by number: `active` and listed → the card of the presenter; `paused`, `rented`,
- *   `removed`, or held or withdrawn → its unlisted card; purged, a draft, a rejected row or an unknown number →
- *   `SourceNotFound`.
+ * - A card, a preview and previews by number: `active` → the card of the presenter; `paused`, `rented` or `removed` →
+ *   its unlisted card; held, withdrawn, purged, never published or an unknown number → `SourceNotFound`, one answer for
+ *   all, so a walk of the numbers tells nothing (`OwnerListing::known()`).
  * - While `owner.public` is off (`OWNER_LISTINGS_PUBLIC=false`) there are no candidates and every number is not found.
  *
  * It never reads the true point or the owner's number: `NativeRow::COLUMNS` selects neither.
  */
 final class NativeListingSource
 {
-    /** The statuses whose card is answered; a listing of another status is not found. */
-    private const array CARDED = ['active', 'paused', 'rented', 'removed'];
-
     public function __construct(
         private readonly SourceManager $sources,
         private readonly NativeListingPresenter $presenter,
@@ -240,9 +237,8 @@ final class NativeListingSource
     }
 
     /**
-     * The listings of the numbers that answer a card, keyed by number: published once and not purged. A listing held at
-     * its first publish has a number but was never in the feed, so it answers no card (spec review of WP-86: its numbers
-     * are sequential, and its title, price and district would otherwise be read by walking them).
+     * The listings of the numbers that answer a card (`OwnerListing::whereKnown()`), keyed by number. The numbers are
+     * sequential, so a held, withdrawn, purged or never published one must not differ from an unknown one.
      *
      * @param  list<int>  $numbers
      * @return array<int, OwnerListing>
@@ -256,8 +252,7 @@ final class NativeListingSource
         $listings = [];
 
         foreach (array_chunk(array_values(array_unique($numbers)), 500) as $chunk) {
-            $found = OwnerListing::query()->select(NativeRow::COLUMNS)->with('photos')->whereIn('number', $chunk)
-                ->whereIn('status', self::CARDED)->whereNotNull('published_at')->whereNull('purged_at')->get();
+            $found = OwnerListing::query()->select(NativeRow::COLUMNS)->with('photos')->whereKnown()->whereIn('number', $chunk)->get();
 
             foreach ($found as $listing) {
                 $listings[(int) $listing->number] = $listing;

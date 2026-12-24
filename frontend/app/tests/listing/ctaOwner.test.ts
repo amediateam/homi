@@ -52,6 +52,8 @@ describe("requestOutcome (SCR-061)", () => {
     expect(requestOutcome(failure("rate_limited"), limits).line).toEqual({ key: "common.saveFailed" });
     expect(requestOutcome(failure("requests_blocked"), limits).line).toEqual({ key: "contact.err.blocked" });
     expect(requestOutcome(failure("request_closed"), limits)).toEqual({ line: { key: "contact.err.closed" }, reread: true, close: false, closeHere: true });
+    // A listing held or withdrawn while its card was open answers as an unknown number.
+    expect(requestOutcome({ ...failure("not_found"), error: "not_found", status: 404 }, limits)).toEqual({ line: { key: "contact.err.closed" }, reread: true, close: false, closeHere: true });
     expect(requestOutcome(failure("own_listing"), limits)).toEqual({ line: null, reread: true, close: true, closeHere: false });
     expect(requestOutcome(failure("contact_open"), limits)).toEqual({ line: null, reread: true, close: true, closeHere: false });
     expect(requestOutcome(failure("server_error"), limits).line).toEqual({ key: "common.saveFailed" });
