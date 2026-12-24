@@ -194,3 +194,13 @@ intake сразу WP-91 через Codex») the new legacy release `index-Bu4n8z
   Codex reviews gave fix rounds R1–R6 and S1–S2 and a clean third pass; the lead's gates (`make ci-frontend`, five map
   e2e specs, 83 passed) ran after each round (#248). Briefs now forbid `pnpm` and name the `node_modules/.bin`
   binaries, and no further `node_modules` breakage happened.
+
+On 2026-12-24 (developer: «Да надо перенести все! Чтобы в main было все акутальное и последное и еще чтобы не слитые
+ветки не было») the two legacy releases `index-iUBzVnPW` (WP-93, #267) and `index-BQ21TiYL` (WP-94, #269) and every
+open dependency update were brought into `main`:
+- Developer's decisions: `chore/php-8.6` is merged («Слить в main», #265; `main` is not deployable until the hosts run
+  PHP 8.6); Dependabot PR #5 (TypeScript 7) stays open («Оставить открытым»).
+- #264 replaced the six Dependabot pull requests #258 … #263 by one, so that each lock file was written once; #268 took
+  in the developer's own local `composer update`.
+- Codex had no credits and Gemini no quota, so Claude agents (`executor`) built and reviewed; the lead decided and ran
+  the gates. The review of WP-94 found one High (an author label with an emoji before it could show the legacy brand).

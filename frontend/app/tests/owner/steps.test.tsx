@@ -226,7 +226,7 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("review");
   });
 
-  it("a review that ended while the step is open shows what the publish came to, not the review", () => {
+  it("a review that ended while the step is open: the celebration only for a published listing, never after a refusal", () => {
     const shown = (fields: Record<string, unknown>) => {
       recordDone(ID, "review");
       const { unmount } = render(inForm(normalizeOwnerListing(raw(fields))!, <DoneStep />));
@@ -236,6 +236,9 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     };
     expect(shown({ status: "active" })).toEqual(["new", null]);
     expect(shown({ status: "paused", held: true })).toEqual(["held", null]);
+    for (const ended of [{ status: "rejected" }, { status: "removed" }, { status: "paused", withdrawn: true }, { status: "active", withdrawn: true }]) {
+      expect(shown(ended)[0]).toBe("review");
+    }
   });
 
   it("«Открыть бот» opens HOMI's bot; without the bot's name it closes the Mini App", () => {
