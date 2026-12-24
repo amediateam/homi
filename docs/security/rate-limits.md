@@ -60,7 +60,7 @@ The disclosure quota and the request limits fail closed: without a cache the con
 | Name | Key | Value | Answer | Package | Place | Test |
 |---|---|---|---|---|---|---|
 | `call-page`, `/call/{token}` | address | 30 a minute | the page's own `429` | WP-43 | `AppServiceProvider.php:257` | `Feature/Listings/CallPageTest.php:164,271` |
-| `ads-go`, `/go/{code}` | address | 120 a minute | still `302` to the bot; no click is stored | WP-63 | `backend/app/Http/Controllers/Pages/AdGoController.php:68` | `Feature/Ads/AdGoTest.php` |
+| `ads-go`, `/go/{code}` | address (IPv6: its /64 network), and all together | 120 a minute, 300 together | still `302` to the bot; no click is stored | WP-63 | `backend/app/Http/Controllers/Pages/AdGoController.php:68` | `Feature/Ads/AdGoTest.php` |
 | `telegram-webhook` | bot id and address; support has its own prefix | 3 000 a minute (`telegram.webhook.rate_limit`) | `429` | WP-50, WP-59 | `AppServiceProvider.php:264` | `Feature/Bot/WebhookAuthenticityTest.php:144`; `Feature/Support/SupportWebhookTest.php:133` |
 | Metrics endpoint | — | no limiter; a token and an address list instead | `404` | WP-70 | `backend/app/Http/Controllers/Internal/MetricsController.php` | `Feature/Security/MetricsEndpointTest.php` |
 | Media host, nginx `zone=static` | as the host defines the zone, not in this repository | burst 200 for `/originals/` and `/derived/`, 100 for the rest | nginx's own | production track | `infra/production/minio-host/nginx/cdn.homi.conf:38,83`; staging `:40,87` | — |
