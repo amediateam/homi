@@ -12,11 +12,20 @@ Written for whoever continues the **development track**. The production track's 
 - 2026-12-12: ADR-0022: HOMI's own local `.env*` are readable, an edit asks first. Values never go into a commit, doc, PR or external brief.
 - 2026-12-24: «никаких тестов, никаких гейтов, только разработка по плану» covered WP-63 and the first build of WP-70 only. Later that day: «да, пиши недостающие тесты и обнови cross-spawn», so tests are written and run again. Ask before skipping them for another package.
 - Merge permission is given per PR. 2026-12-24: «сливай #277 и PR WP-70 после зелёного CI» = #277 (merged) and #278; «сливай #279 и #280 после зелёного CI».
-- 2026-12-24: «пока ждём CI, продолжай разработку по плану» = the two branches on top of the stack. No merge word for them.
+- 2026-12-24: «пока ждём CI, продолжай разработку по плану» = #281 and #282, on top of the stack. No merge word was given for these two.
+- 2026-12-24, the last word of the day: «На сегодня заканчиваем, коллега продолжит».
 
 ## State at handoff
 - Merged on 2026-12-24: #275 `16e4af43`, #274 `c01e5816`, #276 `bbc48e83` (WP-63), #277 `7d90db73` (log redaction).
-- The stack, merged in this order, each retargeted to `main` before its base branch is deleted: **#278** `feat/wp-70-hardening` → **#279** `chore/wp-70-cross-spawn` → **#280** `feat/wp-70-tests` (merge words given, each on green `ci` and `e2e`) → **`fix/owner-cabinet-review`** → **`feat/wp-71-launch`** (this memory rides in it; no merge word for these two). `gh pr list` shows what is left.
+- **Nothing of the stack is merged yet.** Seen at 06:30 UTC, all five mergeable:
+  | PR | Branch, head | Base | Checks | Merge word |
+  |---|---|---|---|---|
+  | #278 | `feat/wp-70-hardening` `5c1d8c89` | `main` | `ci` green, `e2e` running since 06:09 | given, after green CI |
+  | #279 | `chore/wp-70-cross-spawn` `3540f1a7` | #278 | all green | given, after green CI |
+  | #280 | `feat/wp-70-tests` `b0b4e469` | #279 | `ci` green, `e2e` running | given, after green CI |
+  | #281 | `fix/owner-cabinet-review` `ca2b6d63` | #280 | just started | none |
+  | #282 | `feat/wp-71-launch` (this memory rides in it) | #281 | just started | none |
+- How they merge: in this order with a merge commit; retarget the next one to `main` (`gh pr edit <n> --base main`) before the base branch is deleted, or GitHub closes it. An `e2e` run takes 35 to 45 minutes.
 - No other worktree. Dependabot #5 stays open. `main` is not deployable until the hosts run PHP 8.6 (unchanged).
 - WP-71: the command and the documents are built; the launch waits for the seven blockers of `docs/launch/checklist.md`, section 1. WP-66 waits for Q-BOT-046, WP-87 for the operator.
 - Next numbers: DEC-135, AM-139, KI-85, ADR-0024, WP-95.
@@ -31,8 +40,8 @@ Written for whoever continues the **development track**. The production track's 
 - **Not run:** the whole Playwright suite locally (CI runs it); anything on staging or production; the three drills.
 
 ## Waiting for the developer (do NOT start on your own)
-1. The merge words for the pull requests of `fix/owner-cabinet-review` and `feat/wp-71-launch`. **KI-84, one question:** should an operator's release also take the realtor mark off the owner's number? It covers all listings with the number, the legacy ones too; on 2026-11-28 (DEC-112) such a command was offered and not chosen.
-2. KI-83, a one-line fix of the contact quota with its test, in its own PR.
+1. The merge words for #281 and #282. **KI-84, one question, not asked yet:** should an operator's release also take the realtor mark off the owner's number? It covers all listings with the number, the legacy ones too; on 2026-11-28 (DEC-112) such a command was offered and not chosen.
+2. KI-83, a one-line fix of the contact quota with its test, in its own PR: asked, not answered.
 3. Product owner: how long after a click it may be linked to an account (today 7 days; an hour or a day would do); the event name `Subscribe` for a free radar; the open questions of `docs/legal/privacy-facts.md`; the contacts in `docs/security/incident.md`. The low findings C3 – C6 of the cabinet's review. For WP-71: the three announcement texts, the day with the operator, the approver of the five flags of DEC-58. The lawyer: the questions in the same file, 2 and 4 before Meta ads are on.
 4. Production track, for WP-70: a Laravel scheduler on the servers (no retention rule runs without it, the 7 days of the ad clicks included), the access logs of `/call/` and `/go/`, `X-Frame-Options` of the Mini App, the scrape with `METRICS_*`, `security:check` on both servers (it now also asks for `APP_DEBUG=false` and explicit `https` origins). For WP-63: the migration `ad_clicks`, nginx `/go/`, the keys left blank.
 5. The keys `META_*` and `METRICS_*` are not in the local `backend/.env` (an edit asks first).
