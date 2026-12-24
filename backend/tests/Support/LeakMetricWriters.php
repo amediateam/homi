@@ -7,9 +7,9 @@ use App\Services\Telegram\Metrics\MetricLabels;
 use Symfony\Component\Finder\Finder;
 
 /**
- * The metrics the code writes, read from its source (WP-70): every `->increment(` and `->gauge(` of a file of `app/` or
- * `routes/` that names `BotMetrics`, but the drivers themselves. `->` leaves out the static calls of `Cache` and
- * `RateLimiter`; a query's `->increment('column')` in such a file would be reported as a metric without a line, so it
+ * The metrics the code writes, read from its source (WP-70): every `->increment(`, `->gauge(` and `->observe(` of a file
+ * of `app/` or `routes/` that names `BotMetrics`, but the drivers themselves. `->` leaves out the static calls of `Cache`
+ * and `RateLimiter`; a query's `->increment('column')` in such a file would be reported as a metric without a line, so it
  * is seen and not skipped.
  */
 final class LeakMetricWriters
@@ -31,7 +31,7 @@ final class LeakMetricWriters
                 continue;
             }
 
-            preg_match_all('/->(increment|gauge)\(\s*(?:(\$\w+)|(MetricLabels::forBot\([^\']*)?\'([^\']+)\')?/', $source, $calls, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+            preg_match_all('/->(increment|gauge|observe)\(\s*(?:(\$\w+)|(MetricLabels::forBot\([^\']*)?\'([^\']+)\')?/', $source, $calls, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
 
             foreach ($calls as [, $call, $variable, $perBot, $name]) {
                 if ($variable !== null && preg_match('/'.preg_quote($variable, '/').'\s*=\s*(MetricLabels::forBot\([^\']*)?\'([^\']+)\'/', $source, $assigned, PREG_UNMATCHED_AS_NULL) === 1) {
@@ -45,7 +45,7 @@ final class LeakMetricWriters
                 }
 
                 foreach ($perBot === null ? [$name] : array_map(fn (TelegramBotKey $bot): string => MetricLabels::forBot($bot, $name), TelegramBotKey::cases()) as $stored) {
-                    $written[$stored][] = $call === 'increment' ? 'counter' : 'gauge';
+                    $written[$stored][] = ['increment' => 'counter', 'gauge' => 'gauge', 'observe' => 'histogram'][$call];
                 }
             }
         }

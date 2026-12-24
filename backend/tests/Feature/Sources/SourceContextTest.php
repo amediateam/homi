@@ -84,3 +84,18 @@ it('refuses a locale or currency the API does not serve', function (): void {
     expect(fn () => SourceContext::system('de'))->toThrow(InvalidArgumentException::class)
         ->and(fn () => new SourceContext('ru', 'EUR'))->toThrow(InvalidArgumentException::class);
 });
+
+it('reads the stub scenario header everywhere but on production', function (string $environment, ?string $scenario): void {
+    app()->instance('env', $environment);
+
+    try {
+        expect(SourceContext::fromRequest(contextRequest(['X-Stub-Scenario' => 'first_launch']))->scenario)->toBe($scenario);
+    } finally {
+        app()->instance('env', 'testing');
+    }
+})->with([
+    'production' => ['production', null],
+    'staging' => ['staging', 'first_launch'],
+    'local' => ['local', 'first_launch'],
+    'testing' => ['testing', 'first_launch'],
+]);

@@ -15,6 +15,7 @@ use App\Services\Sources\Data\ListingPage;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Data\ListingTranslation;
 use App\Services\Sources\Data\MapPoints;
+use App\Services\Sources\MeteredListingSource;
 use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,7 +31,8 @@ final readonly class TakedownListingSource implements ListingSource
 
     public function mergesOwnerListings(): bool
     {
-        return $this->source instanceof OwnerListingMerge;
+        return $this->source instanceof OwnerListingMerge
+            || ($this->source instanceof MeteredListingSource && $this->source->mergesOwnerListings());
     }
 
     public static function requireVisible(int $number): void

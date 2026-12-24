@@ -3,9 +3,12 @@
 use App\Enums\Telegram\TelegramBotKey;
 use App\Models\AdClick;
 use App\Models\BotNotice;
+use App\Models\RadarOutboxItem;
 use App\Models\TelegramUpdate;
+use App\Services\Delivery\DatabaseClock;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBotIdentity;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Schedule;
 
 // The scheduler's heartbeat (WP-70): the time of the last run, every minute, for the monitoring of
@@ -13,6 +16,16 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::call(static function (BotMetrics $metrics): void {
     $metrics->gauge('scheduler_heartbeat_timestamp', now()->getTimestamp());
 })->name('scheduler:heartbeat')->everyMinute();
+
+// Horizon's metrics (WP-70): the throughput and the wait time of each queue, from which its dashboard and the alert
+// "queue wait" are read. Horizon records nothing over time without this command.
+Schedule::command('horizon:snapshot')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+
+// The due rows of the radar outbox (WP-70), as `radar:status` counts them: every minute and whether matching is on or
+// not, since rows that wait while nothing is released are what the alert "delivery lag" looks for.
+Schedule::call(static function (BotMetrics $metrics, DatabaseClock $clock): void {
+    $metrics->gauge('radar_outbox_due', RadarOutboxItem::query()->pending(CarbonImmutable::now()->utc())->where('release_at', '<=', $clock->now())->count());
+})->name('metrics:radar-outbox')->everyMinute()->withoutOverlapping(10)->onOneServer();
 
 // Mini App tokens expire after a day (WP-40, config/access.php); their rows go a day after that.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
