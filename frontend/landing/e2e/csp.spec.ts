@@ -45,3 +45,43 @@ test("redirects and metadata responses also get one policy", async ({ request })
     assertPolicy(response.headersArray());
   }
 });
+
+/**
+ * What the static policy stops (WP-70, SEC-REQ-031). It allows inline scripts by decision (ADR-0023: the pages are
+ * prerendered, so there is no nonce), which is why an injected inline script is not a case here: a script, an image and a
+ * request of a foreign host are.
+ */
+test("a foreign script, image and request are refused by the policy", async ({ page }) => {
+  await page.route("**/", async (route) => {
+    if (route.request().resourceType() !== "document") {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/<head[^>]*>/, (head) => `${head}<script>
+      window.refusals = [];
+      document.addEventListener("securitypolicyviolation", (event) => window.refusals.push(event.effectiveDirective + " " + event.blockedURI));
+    </script><script src="https://foreign.example.invalid/injected.js"></script>`);
+    expect(html).toContain("injected.js");
+    await route.fulfill({ response, body: html });
+  });
+  await page.goto("/", { waitUntil: "load" });
+
+  const answers = await page.evaluate(async () => {
+    const image = new Image();
+    const drawn = new Promise<string>((resolve) => {
+      image.onload = () => resolve("loaded");
+      image.onerror = () => resolve("refused");
+    });
+    image.src = "https://foreign.example.invalid/pixel.png";
+    document.body.append(image);
+    const asked = await fetch("https://foreign.example.invalid/collect").then(() => "sent", () => "refused");
+    return { drawn: await drawn, asked, refusals: Reflect.get(window, "refusals") as string[] };
+  });
+
+  expect(answers.drawn).toBe("refused");
+  expect(answers.asked).toBe("refused");
+  expect(answers.refusals).toContain("script-src-elem https://foreign.example.invalid/injected.js");
+  expect(answers.refusals).toContain("img-src https://foreign.example.invalid/pixel.png");
+  expect(answers.refusals).toContain("connect-src https://foreign.example.invalid/collect");
+});
