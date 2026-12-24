@@ -71,6 +71,6 @@ What the documents say, and what the code does:
 
 ## Found while writing
 
-- `App\Logging\RedactSecrets` removes the configured secret values from log lines. `APP_PREVIOUS_KEYS` is not on its list, so an old application key would pass during a rotation.
+- `App\Logging\RedactSecrets` removes the configured secret values from log lines, the keys of `APP_PREVIOUS_KEYS` included. The `emergency` channel and Telescope's log watcher are outside it.
 - `php artisan security:check` did not check the mail password, the storage secret or the Reverb secret when this was written.
 - The specification's table does not have: the support bot's token and webhook secret, the call-link signing key, Meta's access token, mail, object storage, Reverb, and everything outside `.env`.

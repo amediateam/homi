@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | TODO |
+| Status | IN_PROGRESS (`feat/wp-70-hardening`: the code and the documents; the tests, the reviews and the checks on the servers are owed, see "Handoff") |
 | Depends on | WP-48, WP-58, WP-61, WP-63 |
 | Size | about 2 000 changed lines, M: tests, scans, three small commands, one endpoint, documents |
 | Behaviour reference | `16` §3 (findings), §4 (SEC-REQ-001 … SEC-REQ-050; SEC-036 … SEC-040 and SEC-REQ-051 … SEC-REQ-053 of the owner cabinet, *added by the owner-cabinet plan*), §5 (test plan), §6.1; `25` §2 rule 7, §3.9, §3.10, §9, §14 item 7; `24` §8.2 (Q-SEC-021), §8.3 (RK-25, RK-27); `17` §12 (signals); task files KV-QA-015, KV-QA-016, KV-QA-017, KV-QA-020, KV-QA-022, KV-INF-004, KV-INF-011, KV-INF-012, KV-INF-013, KV-INF-025, KV-INF-026 |
@@ -460,6 +460,55 @@ users:
       same; `PrivacyPromisesTest` has no `todo`. If this line cannot be ticked, the reason is in "Handoff".
 - [ ] `make ci-backend` and `make ci-frontend` are green; the security review is recorded in the PR.
 
+## Corrections as built (2026-12-24)
+
+Rule 6: where the code disagreed with this specification, the code won.
+
+| Subject | Written above | As built or found |
+| ------- | ------------- | ----------------- |
+| Where the redaction sits | a processor on every channel | a processor and a wrapper of each formatter (`RedactingFormatter`): the message and trace of an exception become text only there. The `emergency` channel takes no `tap`, and Telescope's log watcher reads the event before the processors |
+| Rotation of the bot token | "every session ends" | sessions are Sanctum tokens of 24 hours; they go on, and no command ends them all (`docs/security/incident.md`) |
+| `sources:reset` in an incident | moves a method back | the default driver of every feature is `stub`, so a reset answers `503`, or demo listings where stubs are allowed; `sources:set` is the switch |
+| Landing limiter | 120 a minute | 60, one bucket with `/reference` and `/cities` |
+| Telegram pacing | per chat | per bot and user |
+| LLM spend alert | at 80 % of the cap | the code logs at 50 % and 100 % |
+| Webhook acknowledgement, delivery lag, digest fan-out | measured from metrics | no timing metric exists, `delivery_lag_seconds` keeps the last value only, no run with 10 000 users was found (`docs/testing/performance.md`) |
+| Alert signals | read from the metrics endpoint | failed jobs, listing source and breaker, LLM spend, API `5xx`, due outbox rows, the relay and publish errors have no metric: nothing writes one |
+| `perf:burst` | 200 requests per method | the API's own limits are lower (`/me` 30 a minute, public methods 60, reads 300), so a full burst also shows `429`; measure with fewer `--requests`, or with raised limits on staging |
+| `SearchFiltersBoundaryTest` | only the normaliser constructs `SearchFilters` | radar, bot and legacy code read stored values through `fromNormalised()`; the rule has to allow it |
+| The relay's callback secret in `security:check` | checked when set | no such setting exists: WP-87 is not built |
+| Dependency audit of the frontend | `pnpm audit` blocks from the start | `--prod` blocks; the full audit reports only, because `cross-spawn` 7.0.6 under `eslint` has one critical and two high advisories. 7.1.1 fixes them and needs a change of the lock file only |
+| JavaScript per route | CI fails on growth above 10 % | the step reports only: no baseline is committed, and the local builds were too old to make one |
+| Header check, CORS | no CORS header for a foreign origin | the script refuses `*` and the foreign origin itself: Laravel may name its one allowed origin in every answer |
+| Backups | 14 days | 14 days and 7 more for the older version: up to 21, as both privacy texts say |
+
 ## Handoff
 
-Empty — nobody has started this package.
+- **State on 2026-12-24:** the code and the documents of the package are built; the shared-files part is #277. The
+  developer's word for that day was «никаких тестов, никаких гейтов, только разработка по плану», so the package is
+  **not finished**: the acceptance checklist is not ticked anywhere, and WP-71 stays blocked.
+- **Built:** `App\Logging\{RedactSecrets,RedactingFormatter,AddRedaction}`; `security:check`; `perf:burst`; `GET
+  /api/internal/metrics` with `MetricCatalogue` and `config/metrics.php`; the scheduler heartbeat; the scripts of
+  `scripts/security` and `scripts/perf` with their CI steps; the ESLint rule; `docs/security/*`,
+  `docs/testing/performance.md`, `docs/legal/privacy-facts.md` (a draft, not signed).
+- **Owed, in the repository:** every test of "Tests" and the eight of WP-63 with its security review; the list with
+  what already stands near each is in `docs/security/checklist.md` ("Owed tests"). The security review of the owner
+  cabinet (rows 51 – 53, row 45) was not done.
+- **Owed, on the servers (production track):** everything under "Requests to the production track": the scrape and the
+  alerts, the header and log checks, `security:check` on both environments, the measurements, the restore drill.
+- **Owed by the product owner and the lawyer:** `docs/legal/privacy-facts.md` lists 19 differences between the texts, the
+  code and this specification, and the open questions. The privacy texts were not changed.
+- **Findings, each for its owner:**
+  1. No Laravel scheduler runs on the servers (`docs/infrastructure/deployment.md`, `docs/infrastructure/monitoring.md`), so no
+     retention rule runs there, the 7 days of the ad clicks included. Before real users.
+  2. No nginx file in `infra/` leaves the path of `/call/` or the query of `/go/` out of the access log.
+  3. nginx sends `X-Frame-Options: SAMEORIGIN` for `app.*`, which the app leaves out for Telegram Web. The effect in a
+     browser was not tried.
+  4. `ContactDisclosure::settle()` stores the day without the mark `e` of DEC-117, so a contact confirmed on such a day
+     opens the user's daily quota again. A small PR to WP-47's code; it matters only while the quota is on.
+  5. `TELESCOPE_ENABLED` is missing in `backend/.env.example`, and the default is on.
+  6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
+     finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.
+- **To close in CI:** `cross-spawn` 7.1.1 in `frontend/pnpm-lock.yaml`, then the full `pnpm audit` blocks; a bundle baseline
+  from a fresh build (`node scripts/perf/bundle-size.mjs --write-baseline`), then the size step blocks.
+- **Next step:** the owed tests, in the order of the checklist's gaps; then the staging checks with the production track.

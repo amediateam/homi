@@ -229,7 +229,7 @@ its row is its place in the queue.
 
 | Package | Title | Depends on | Status |
 | ------- | ----- | ---------- | ------ |
-| [WP-70](WP-70-hardening.md) | Hardening: security, performance, monitoring, legal texts | WP-48, WP-58, WP-61, WP-63 | TODO |
+| [WP-70](WP-70-hardening.md) | Hardening: security, performance, monitoring, legal texts | WP-48, WP-58, WP-61, WP-63 | IN_PROGRESS (`feat/wp-70-hardening` on the shared files #277: the code, the CI steps and the documents, built without tests and gates on the developer's word of 2026-12-24; owed: its tests, those of WP-63, both security reviews; production track: scrape, alerts, a Laravel scheduler on the servers, headers, access logs, measurements, restore drill; product owner and lawyer: `docs/legal/privacy-facts.md`) |
 | [WP-71](WP-71-launch.md) | Launch and watch | WP-70 | TODO |
 
 ## Specification template

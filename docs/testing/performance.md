@@ -17,7 +17,7 @@ A missed budget is a finding. It is fixed in the owning package, or accepted in 
 | Digest fan-out | 10 000 users in 10 minutes | the run of WP-57 on the fake Bot API | No: no run of this size was found in the tests. By arithmetic, 10 000 messages at the pacer's 25 a second take at least 400 s; 25 a second is the limit for all sends together | not measured |
 | Mini App, LCP | ≤ 2.5 s at p75 on a mobile profile | Lighthouse by hand on staging, in a viewport of Telegram's size | After the deploy to staging | not measured |
 | Mini App, CLS | ≤ 0.1 | the same | the same | not measured |
-| Mini App, JavaScript per route | recorded; CI fails on growth above 10 % | `scripts/perf/bundle-size.mjs` over the build output | Once the script is finished: it did not exist when this was written | not measured |
+| Mini App, JavaScript per route | recorded; CI fails on growth above 10 % | `scripts/perf/bundle-size.mjs` over the build output | The CI step prints the sizes and does not fail yet: no baseline is committed (`--write-baseline` after a fresh build) | not measured |
 | Landing, `/`, LCP | ≤ 2.5 s | Lighthouse on staging | After the deploy to staging | not measured |
 | Landing, `/`, CLS | ≤ 0.1 | the same | the same | not measured |
 

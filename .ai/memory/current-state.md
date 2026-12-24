@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24, second session (WP-63 Meta ads in #276 on top of the env keys #275, both open, `main` still at `f609c97d`) — before: 2026-12-24 (PHP 8.6 pin, the six dependency updates of #264, the intakes of legacy `index-iUBzVnPW` with WP-93 and `index-BQ21TiYL` with WP-94; later that day the local e2e runner #271 and the radar link tests #273, `main` at `94e00a4f`) — before: 2026-12-19 (`main` at `913a6e4a`: the `codex-astra` provider #254, WP-61 part B2 #255 and part C #256 merged) — before: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged)
+updated: 2026-12-24, third session (WP-63 merged as #276, `main` at `bbc48e83`; WP-70's code and documents on `feat/wp-70-hardening` over the shared files #277) — before: 2026-12-24, second session (WP-63 built) — before: 2026-12-24 (PHP 8.6 pin, the six dependency updates of #264, the intakes of legacy `index-iUBzVnPW` with WP-93 and `index-BQ21TiYL` with WP-94; later that day the local e2e runner #271 and the radar link tests #273, `main` at `94e00a4f`) — before: 2026-12-19 (`main` at `913a6e4a`: the `codex-astra` provider #254, WP-61 part B2 #255 and part C #256 merged) — before: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -395,7 +395,15 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   `?from=news`. `POST /events` keeps the nine owner-cabinet events (35 client names). The author label of a legacy card
   is dropped when it repeats the tier, also behind an emoji, or names the legacy brand. `tabular-nums` stands on `body`,
   because the production build reset it in the rule of `font`. Lead decisions L1–L13 in the specification.
-- **WP-63 (#276 on #275, 2026-12-24; backend, landing, one migration `ad_clicks`, six env keys; open, not in `main`, not
+- **WP-70 (#277 shared files and `feat/wp-70-hardening`, 2026-12-24; backend, CI, scripts, documents; env keys
+  `METRICS_TOKEN`, `METRICS_ALLOWED_IPS`; no migration; not deployed; built without tests):** `App\Logging` redacts secrets,
+  tokens, `initData`, phones and message texts on nine log channels (not `emergency`, not Telescope's log watcher);
+  `security:check`; `perf:burst`; `GET /api/internal/metrics` (404 without the token and a listed address, 503 without
+  Redis) over the 45 names of `MetricCatalogue`; the scheduler heartbeat; `scripts/security/{scan-secrets,scan-logs,check-headers}.sh`,
+  `scripts/perf/bundle-size.mjs`; the secret scan on every pull request, `composer audit` and `pnpm audit --prod` blocking,
+  the full audit and the bundle size reporting only; the ESLint rule against `dangerouslySetInnerHTML`; `docs/security/`,
+  `docs/testing/performance.md`, `docs/legal/privacy-facts.md` (draft). The checklist counts 16 of 53 requirements covered, 28 partly, 2 owed.
+- **WP-63 (#275 and #276, merged on 2026-12-24 as `16e4af43` and `bbc48e83`; backend, landing, one migration `ad_clicks`, six env keys; not
   deployed):** HOMI's Meta ads, off until `META_ADS_ENABLED` and both keys are set (`config/meta_ads.php`). `GET
   /go/{code}` (`routes/ads.php`, no middleware) answers a `302` into the bot and records a click only for a listed
   campaign with the switch on; `ad_clicks` is pruned hourly after 7 days and erased with the user; the start payload
