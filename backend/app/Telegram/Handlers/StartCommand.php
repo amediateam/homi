@@ -5,6 +5,7 @@ namespace App\Telegram\Handlers;
 use App\Enums\Telegram\StartPayloadKind;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Models\UserAttribution;
+use App\Services\Ads\AdAttribution;
 use App\Services\Telegram\AttributionRecorder;
 use App\Services\Telegram\BotCommandList;
 use App\Telegram\Analytics\BotEvents;
@@ -30,7 +31,9 @@ use Illuminate\Support\Facades\Log;
  * listing number gets the hand-off as a third message (`ListingHandoff`; `l_<n>` only while `bot.dev037` is on), whose
  * channel and post then fill the stored row — at most `bot.limits.handoff_per_minute` and `handoff_per_day` a user,
  * past which `/start` sends the welcome only. Every payload gets the ordinary welcome; an attribution write that fails
- * in the database is logged by class and skipped.
+ * in the database is logged by class and skipped. A payload with the click of a Meta ad hands it to
+ * `AdAttribution::botStarted()` once the attribution is recorded (WP-63); it decides alone whether the start counts, and
+ * a failure of it never reaches `/start`.
  */
 final readonly class StartCommand implements CommandHandler
 {
@@ -41,6 +44,7 @@ final readonly class StartCommand implements CommandHandler
         private BotCommandList $commands,
         private OwnerNewStart $ownerNew,
         private OwnerPhoneStart $ownerPhone,
+        private AdAttribution $ads,
     ) {}
 
     public function handle(BotContext $ctx, string $payload): array
@@ -53,6 +57,11 @@ final readonly class StartCommand implements CommandHandler
             'has_listing' => $parsed?->listingNumber === null ? 'no' : 'yes',
         ]);
         $row = $parsed === null ? null : $this->safely(fn (): ?UserAttribution => $this->attribution->record($ctx->user, $parsed, ledgerRowId: $ctx->ledgerRowId));
+
+        if ($parsed?->clickToken !== null) {
+            $this->ads->botStarted($ctx->user, $parsed->clickToken);
+        }
+
         $this->commands->syncChat($ctx->user);
         $replies = [new SendSticker('welcome'), $this->welcome->message($ctx->user, $ctx->locale)];
 

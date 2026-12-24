@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  * user has `bot.attribution.max_rows` rows the newest one is overwritten, so the first touch is never lost; the count
  * and the write run under a lock of the user's row, so parallel starts cannot pass the cap. Idempotent per ledger row:
  * a retry of the same update answers the row it wrote (`bot:attribution:row:<ledger row>`, an hour). No name, no text
- * beyond the payload.
+ * beyond the payload; the row of a Meta ad holds `go_<code>` only — `StartPayload::$clickToken` is never written here,
+ * so nothing that outlives the click record ties the user to it (WP-63).
  */
 final class AttributionRecorder
 {

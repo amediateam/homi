@@ -836,8 +836,8 @@
             "after": {
                 "attributions": 12,
                 "attribution": {
-                    "kind": "unknown",
-                    "raw_payload": "go_meta1--cabcdefghij012345",
+                    "kind": "ad",
+                    "raw_payload": "go_meta1",
                     "source": null,
                     "tag": null,
                     "seo_lang": null,

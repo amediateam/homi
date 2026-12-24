@@ -50,7 +50,7 @@ it('parses a payload', function (string $raw, StartPayloadKind $kind, array $exp
     'owner_phone' => ['owner_phone', StartPayloadKind::OwnerPhone, []],
     'owner_newx' => ['owner_newx', StartPayloadKind::Unknown, []],
     'owner start with a suffix' => ['owner_new--l42', StartPayloadKind::Unknown, []],
-    'go_ is unknown until WP-63' => ['go_meta1--cabcdefghij012345', StartPayloadKind::Unknown, []],
+    'a Meta ad (WP-63)' => ['go_meta1', StartPayloadKind::Ad, []],
     'a tag of 41 characters' => ['s_web_'.str_repeat('a', 41), StartPayloadKind::Unknown, []],
     'unknown keeps no visit' => ['hello--vabcdefghij', StartPayloadKind::Unknown, []],
     'seo with a language and a trailing underscore: the language is part of the slice' => ['s_seo_en_', StartPayloadKind::Seo, ['source' => 'seo', 'seo_lang' => 'ru', 'seo_slice' => 'en_']],

@@ -207,7 +207,8 @@
             "bot.privacy.llm_voice",
             "bot.privacy.analytics_eu",
             "bot.privacy.analytics",
-            "bot.privacy.analytics_none"
+            "bot.privacy.analytics_none",
+            "bot.privacy.ads"
         ],
         "TXT-BOT-084": ["bot.privacy.delete_confirm", "bot.privacy.deleted"],
         "TXT-BOT-085": ["bot.ping.details"],
