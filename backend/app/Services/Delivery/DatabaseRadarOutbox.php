@@ -33,8 +33,9 @@ use PDOException;
  *   window (`SettingsService`: a user without settings gets his default row) and the access gate's decision without
  *   admitting a seat (`AccessGate::peek()`: it writes no grant and keeps out of the API middleware's cached decision).
  *   Only while the gate lets the user through and his quiet hours do not hold the moment, for a user who blocked an
- *   author, it reads the cards of the send's listings HOMI never filed (`DeliveryEligibility::fileAuthor()`), so the
- *   block applies to a listing seconds old; the reads stop at the first card that cannot be read now. Then each row in
+ *   author and for an item whose radar has an author hide rule, it reads the cards of the send's listings HOMI never
+ *   filed (`DeliveryEligibility::fileAuthor()`), so the block and the rule apply to a listing seconds old; the reads
+ *   stop at the first card that cannot be read now. Then each row in
  *   its own transaction, locked (`FOR UPDATE` on PostgreSQL), its lock waits bounded by
  *   `delivery.claim_lock_timeout_ms` on PostgreSQL (`lock_timeout`; a wait past it rolls the transaction back and
  *   throws `ClaimBlocked`, the row as it was):
@@ -188,9 +189,9 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
     }
 
     /**
-     * The author checks of a send, for a user who blocked an author (see the class): the answer of
-     * `DeliveryEligibility::fileAuthor()` by item id, where it is not null, and whether the send waits. The reads stop
-     * at the first card that cannot be read now (the send waits anyway). An `unreadable` card whose refusal is the
+     * The author checks of a send, for a user who blocked an author or a radar that hides one (see the class): the
+     * answer of `DeliveryEligibility::fileAuthor()` by item id, where it is not null, and whether the send
+     * waits. The reads stop at the first card that cannot be read now (the send waits anyway). An `unreadable` card whose refusal is the
      * item's tenth (`MAX_AUTHOR_CHECKS`) turns `author_unchecked`, and the rest of the send goes on without it.
      *
      * @param  list<OutboxItem>  $items
@@ -201,7 +202,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         $answers = [];
 
         foreach ($items as $item) {
-            $answer = $this->eligibility->fileAuthor($user, $item->listing->number);
+            $answer = $this->eligibility->fileAuthor($user, $item->listing->number, $item->radarId);
 
             if ($answer !== null) {
                 $answers[$item->id] = $answer;

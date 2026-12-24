@@ -49,7 +49,10 @@ use Throwable;
  *   save stores the radar without them; the edit screen's summary shows the radar as it will be saved. An edit never
  *   widens a radar silently (M1): when a list loses every code (`WizardState::$retired`), the edit screen carries the
  *   notice `radar.retired.<area, renovation or appliances>` and the save is refused with it until the area step is
- *   answered again; renovation and appliances have no step in the bot, so such a radar is changed in the Mini App.
+ *   answered again; renovation and appliances have no step in the bot, so such a radar is changed in the Mini App. A
+ *   radar whose city left the reference data opens on the default city of a new wizard (`moveToDefaultCity()`), and
+ *   the edit screen says why the city changed (`radar.retired.city`) until the area step is answered; nothing is stored
+ *   before `✅ Сохранить`, which takes the draft as the screen shows it.
  * - `save()`: called by `SaveRadar` inside its lock and its per-row memo for a `WizardEdit`. The radar is found through
  *   the actor's relation again; the draft goes through the normaliser once more with the wizard's tenant (SEC-REQ-017),
  *   the saved message is drawn from those normalised filters — the ones stored — and they replace the radar's filters
@@ -83,6 +86,15 @@ final readonly class RadarEdit
         }
 
         $state = WizardState::seeded(SearchFilters::fromNormalised($kept), 'edit_radar', EditScreenStep::KEY, []);
+
+        try {
+            if (! $this->normaliser->knowsCity($radar->city)) {
+                self::moveToDefaultCity($wizard->run($ctx, new Conversation(ConversationKind::WizardEdit, 'draft0', null)), $state);
+            }
+        } catch (FilterRejected|SourceUnavailable) {
+            return [new Toast(BotText::plain('common.source_unavailable', [], $ctx->locale))];
+        }
+
         $state->answered = array_map(static fn ($step): string => $step->key(), $wizard->graph()->shown($state));
         $state->step = EditScreenStep::KEY;
         $state->row = $ctx->ledgerRowId;
@@ -105,6 +117,21 @@ final readonly class RadarEdit
         $ctx->conversation()->update($conversation);
 
         return [new SilentAnswer, new EditMessage($message->text, $message->keyboard, $conversation->messageId ?? $ctx->messageId)];
+    }
+
+    /**
+     * The draft of a radar whose city is gone, in the city a new wizard starts with: the districts, the zones and the
+     * area drawn on the map belonged to the old city and go; the metro and «Не дороже рынка» stay only where the new city
+     * has them (`WizardRun::change()`).
+     *
+     * @throws FilterRejected
+     * @throws SourceUnavailable
+     */
+    private static function moveToDefaultCity(WizardRun $run, WizardState $state): void
+    {
+        $city = $run->defaultCity();
+        $run->change($state, static fn (array $draft): array => [...$draft, 'city' => $city, 'districts' => [], 'zones' => [], 'polygon' => null]);
+        $state->cityReplaced = true;
     }
 
     /**

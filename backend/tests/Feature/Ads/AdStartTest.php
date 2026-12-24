@@ -150,17 +150,17 @@ it('leaves the click of another user alone', function (): void {
     Queue::assertNotPushed(SendMetaConversion::class);
 });
 
-it('takes a click younger than seven days only, purged or not', function (int $seconds, bool $linked): void {
-    $click = AdClick::factory()->create(['clicked_at' => now()->subDays(7)->addSeconds($seconds)]);
+it('takes a click younger than one day only, although the row stays for seven', function (int $seconds, bool $linked): void {
+    $click = AdClick::factory()->create(['clicked_at' => now()->subDay()->addSeconds($seconds)]);
 
     adStart('go_test_campaign--c'.$click->token);
 
     expect(adClickState($click)[0])->toBe($linked ? User::query()->sole()->id : null);
     Queue::assertPushedTimes(SendMetaConversion::class, $linked ? 1 : 0);
 })->with([
-    'one second short of seven days' => [1, true],
-    'seven days' => [0, false],
-    'over seven days' => [-60, false],
+    'one second short of a day' => [1, true],
+    'a day' => [0, false],
+    'over a day' => [-60, false],
 ]);
 
 it('changes nothing for a token no click has', function (): void {

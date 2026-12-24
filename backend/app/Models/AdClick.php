@@ -63,6 +63,17 @@ class AdClick extends Model
     }
 
     /**
+     * The clicks a start of the bot may still link to an account (`meta_ads.link_days`), a part of the retained ones.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeLinkable(Builder $query): Builder
+    {
+        return $query->where('clicked_at', '>', now()->subDays(app(MetaAds::class)->linkDays()));
+    }
+
+    /**
      * Rows older than the retention are deleted by `model:prune` (hourly, routes/console.php).
      *
      * @return Builder<static>

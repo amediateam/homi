@@ -77,7 +77,7 @@ it('sends exactly the tag, the address and the browser of the click', function (
     $job->assertNotFailed();
 })->with([
     'the first start' => [MetaEvent::Start, '[{"event_name":"CompleteRegistration","event_time":1798104600,"event_id":"eventkey00000001-start","action_source":"chat","user_data":{"fbc":"fb.1.1798102800000.IwAR0_Test-Click","client_ip_address":"203.0.113.7","client_user_agent":"Mozilla/5.0 (Linux; Android 16) \"synthetic\"/\u00e9"}}]'],
-    'the first radar' => [MetaEvent::Radar, '[{"event_name":"Subscribe","event_time":1798105500,"event_id":"eventkey00000001-radar","action_source":"chat","user_data":{"fbc":"fb.1.1798102800000.IwAR0_Test-Click","client_ip_address":"203.0.113.7","client_user_agent":"Mozilla/5.0 (Linux; Android 16) \"synthetic\"/\u00e9"}}]'],
+    'the first radar' => [MetaEvent::Radar, '[{"event_name":"Lead","event_time":1798105500,"event_id":"eventkey00000001-radar","action_source":"chat","user_data":{"fbc":"fb.1.1798102800000.IwAR0_Test-Click","client_ip_address":"203.0.113.7","client_user_agent":"Mozilla/5.0 (Linux; Android 16) \"synthetic\"/\u00e9"}}]'],
 ]);
 
 it('adds the test event code only when it is set', function (?string $code, array $fields): void {
@@ -127,14 +127,13 @@ it('logs a refusal once with the click, the status and Meta\'s code, and does no
 })->with([
     'a bad token' => [401, ['error' => ['message' => 'Synthetic refusal of IwAR0_Test-Click', 'code' => 190]], 190],
     'a bad parameter' => [400, ['error' => ['code' => 100, 'error_user_msg' => '203.0.113.7']], 100],
-    'a temporary code with a 4xx (open point 3)' => [400, ['error' => ['code' => 2]], 2],
     'too many requests' => [429, [], null],
     'a code that is text' => [400, ['error' => ['code' => 'IwAR0_Test-Click']], null],
     'no JSON' => [404, 'not json', null],
     'a redirect, never followed' => [302, '', null],
 ]);
 
-it('asks again after 1, 5 and 30 minutes, then logs once and ends', function (Closure $answer, ?int $status): void {
+it('asks again after 1, 5 and 30 minutes, then logs once and ends', function (Closure $answer, ?int $status, ?int $code = null): void {
     $lines = AdFixtures::logged();
     adMetaAnswers(fn (): mixed => $answer());
     $click = adSentClick();
@@ -150,11 +149,15 @@ it('asks again after 1, 5 and 30 minutes, then logs once and ends', function (Cl
     $last = adRunJob($click->id, attempt: 4);
     $last->assertNotReleased();
     $last->assertNotFailed();
-    expect(AdFixtures::adLines($lines))->toBe([['warning', 'ads.meta.unreachable', ['click' => $click->id, 'status' => $status]]]);
+    expect(AdFixtures::adLines($lines))->toBe([$code === null
+        ? ['warning', 'ads.meta.unreachable', ['click' => $click->id, 'status' => $status]]
+        : ['warning', 'ads.meta.refused', ['click' => $click->id, 'status' => $status, 'code' => $code]]]);
 })->with([
     'a server error' => [fn (): mixed => Http::response(['error' => ['code' => 1]], 500), 500],
     'a gateway timeout' => [fn (): mixed => Http::response('', 504), 504],
     'no connection or no answer in time' => [fn (): mixed => Http::failedConnection('cURL error 28: Operation timed out'), null],
+    'a temporary code with a 4xx' => [fn (): mixed => Http::response(['error' => ['code' => 2]], 400), 400, 2],
+    'a call limit with a 429' => [fn (): mixed => Http::response(['error' => ['code' => 4]], 429), 429, 4],
 ]);
 
 it('sends four times at most through a real queue, with one event_id, and leaves no job behind', function (): void {

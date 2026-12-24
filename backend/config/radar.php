@@ -26,7 +26,8 @@
 |   previews of `GET /radars?include=previews`, shared per filter set, and the time all of them may take.
 |   `preview_max_rounds`: the source rounds (feed, count and flow of one filter set not in the cache) one list may
 |   make, the radars switched on first; the radars past it that are not cached get no preview (no env key).
-| - `author_hide_rules`: whether «Скрыть похожие» may hide an author (promised by the bot's tip, never observed).
+| - `author_hide_rules`: whether «Скрыть похожие» may hide the realtor (the author's phone) for one radar, as the
+|   bot's tip promises. Off, the button is not shown and no such rule is stored; the rules stored before still hold.
 | - `found_cooldown_days`: «Нашли жильё?» is not asked again for this long after an answer (Q-API-030).
 |
 | Matching (WP-46; `25` §5): HOMI polls the listing source once per distinct filter set and fans each new listing out
@@ -89,7 +90,7 @@ return [
     'preview_ttl' => 120,
     'preview_budget_ms' => 4000,
     'preview_max_rounds' => 10,
-    'author_hide_rules' => false,
+    'author_hide_rules' => true,
     'found_cooldown_days' => 30,
     'matching_enabled' => $flag('RADAR_MATCHING_ENABLED'),
     'poll_interval' => $positive('RADAR_POLL_INTERVAL', 300, 5),
