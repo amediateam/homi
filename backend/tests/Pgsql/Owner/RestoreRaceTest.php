@@ -22,7 +22,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    if (is_file($this->flag)) {
+    if (is_file($this->flag ?? '')) { // unset where the suite is skipped
         unlink($this->flag);
     }
 });

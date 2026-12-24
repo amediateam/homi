@@ -116,10 +116,17 @@ it('answers every call on a number a stranger may not know of as on an unknown o
 
 it('clears the caller\'s lists with one answer for a listed, a held and an unknown number', function (string $state): void {
     refusedListing($state);
+    $answers = [];
 
     foreach (CLEARING_CALLS as $call) {
         [$method, $path] = explode(' ', $call);
-
-        $this->json($method, '/api/v1/'.str_replace('{number}', (string) REFUSED_NUMBER, $path))->assertNoContent();
+        $response = $this->json($method, '/api/v1/'.str_replace('{number}', (string) REFUSED_NUMBER, $path));
+        $answers[$call] = [$response->status(), $response->status() === 204 ? null : $response->json('data')];
     }
+
+    expect($answers)->toBe([
+        'DELETE favorites/{number}' => [200, ['favorite' => false]],
+        'DELETE hidden/listings/{number}' => [204, null],
+        'DELETE listings/{number}/blocked-author' => [204, null],
+    ]);
 })->with(['listed', 'held', 'unknown']);
