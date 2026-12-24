@@ -1,7 +1,7 @@
 import { expect, launchApp, setScenario, stubMedia, test } from "@homi/testing/playwright";
 import type { Page } from "@playwright/test";
 
-import { DRAFT, OWN_LISTING, SHOWS_TIMEOUT_MS } from "./support/pages";
+import { DRAFT, OWN_LISTING, RADAR, SHOWS_TIMEOUT_MS } from "./support/pages";
 
 /**
  * The exact sizes of the interface (KI-33): one spacing step is 4 px although the root font is 15 px, and what grew
@@ -70,6 +70,20 @@ test.describe("exact sizes (cookie mode)", () => {
     expect(await height("gallery-open-sheet-full")).toBe("40px");
     expect(await height("gallery-filter-chip-apartment")).toBe("36px");
   });
+
+  for (const [path, action, screen] of [
+    ["/filters", "apply", "SCR-014"],
+    ["/radars/new", "subscribe", "SCR-029"],
+    [`/radars/${RADAR}/edit`, "save", "SCR-030"],
+  ] as const) {
+    test(`the main button of ${path} is 48 px high`, { annotation: [{ type: "screen", description: screen }] }, async ({ page }) => {
+      await stubMedia(page);
+      await launchApp(page, { mode: "cookie", path: `/ru${path}` });
+      const button = visible(page, `[data-slot="filters-footer"] [data-action="${action}"]`);
+      await expect(button).toBeVisible({ timeout: SHOWS_TIMEOUT_MS });
+      expect(await button.evaluate((element) => getComputedStyle(element).height)).toBe("48px");
+    });
+  }
 
   for (const width of [375, 390]) {
     test(`the owner's footer at ${width} px: «Отклики» across the bar, the four other buttons in one row under it`, { annotation: [{ type: "screen", description: "SCR-059" }] }, async ({ page }) => {
