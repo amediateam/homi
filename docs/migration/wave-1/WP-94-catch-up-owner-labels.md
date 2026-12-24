@@ -352,8 +352,8 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
   `review_no_code`; the nine owner events of L12.
 - **Checks before the pull request.** `php artisan test` 10 230 passed, 163 skipped (before L12; the analytics and
   contract tests after it, 479 passed); `vitest` of the app and `@homi/i18n` 5 018 passed; end to end, cookie mode, the owner,
-  contact, form and map specs: 55 passed. One map scenario, "2.5 s on the list warms the map up", fails on the
-  developer's machine, on WP-93's branch as well, and passes in CI.
+  contact, form and map specs: 55 passed. One map scenario, "2.5 s on the list warms the map up",
+  failed there because the worktree had no `backend/.env` (KI-82, fixed since) and passes in CI.
 - **Left to people.** The uz and en words of `owner.selfSource` and `owner.info.selfSourceText`, and the ru ones, are the
   package's own: the product owner approves them. The privacy page still speaks of the mark of a verified owner
   («отметки проверенного хозяина», WP-70).

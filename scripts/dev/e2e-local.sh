@@ -65,10 +65,15 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 # The CI job's variables (they override the env file); DB_URL is emptied so a URL in that file cannot win over them.
+# MEDIA_PUBLIC_URL and APP_URL are those of `.env.example`, which the CI job copies: in a linked worktree without
+# `backend/.env` the stub photos would get relative addresses, answer 404 and hold back what waits for the first photo.
+media_url="https://cdn.homi.loc"
+app_url="https://api.homi.loc"
 api_env() {
     env DB_CONNECTION=sqlite DB_DATABASE="$database" DB_URL= PULSE_DB_CONNECTION=sqlite CACHE_STORE=array \
         QUEUE_CONNECTION=sync SESSION_DRIVER=array TELESCOPE_ENABLED=false PULSE_ENABLED=false SOURCES_ALLOW_STUB=true \
-        APP_ENV=local SOURCES_NATIVE_STUBS=true ACCESS_MODE=open RADAR_CREATION_ENABLED="$radars" OWNER_CABINET_ENABLED="$owner" "$@"
+        APP_ENV=local SOURCES_NATIVE_STUBS=true ACCESS_MODE=open RADAR_CREATION_ENABLED="$radars" OWNER_CABINET_ENABLED="$owner" \
+        MEDIA_PUBLIC_URL="$media_url" APP_URL="$app_url" "$@"
 }
 
 : > "$database"
@@ -95,7 +100,7 @@ fi
 (cd backend/public && exec env DB_CONNECTION=sqlite DB_DATABASE="$database" DB_URL= PULSE_DB_CONNECTION=sqlite \
     CACHE_STORE=array QUEUE_CONNECTION=sync SESSION_DRIVER=array TELESCOPE_ENABLED=false PULSE_ENABLED=false \
     SOURCES_ALLOW_STUB=true APP_ENV=local SOURCES_NATIVE_STUBS=true ACCESS_MODE=open RADAR_CREATION_ENABLED="$radars" \
-    OWNER_CABINET_ENABLED="$owner" php -S "127.0.0.1:$api_port" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$api_log" 2>&1 &
+    OWNER_CABINET_ENABLED="$owner" MEDIA_PUBLIC_URL="$media_url" APP_URL="$app_url" php -S "127.0.0.1:$api_port" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$api_log" 2>&1 &
 api_pid=$!
 
 reference=""
@@ -122,7 +127,7 @@ cd "$HOMI_ROOT/frontend"
 # The variables of the CI job's "End-to-end tests" step, and `CI` itself for the config's one worker and tag filter.
 CI=1 \
     API_URL="http://127.0.0.1:$api_port/api/v1" \
-    NEXT_PUBLIC_CDN_URL="https://cdn.homi.loc" \
+    NEXT_PUBLIC_CDN_URL="$media_url" \
     NEXT_PUBLIC_APP_ENV="ci" \
     NEXT_PUBLIC_API_URL="https://api.homi.loc/api/v1" \
     CSP_TILE_HOSTS="https://tile.openstreetmap.org" \

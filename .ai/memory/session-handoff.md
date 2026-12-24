@@ -39,7 +39,7 @@ Written for whoever continues the **development track**. The production track's 
 - The production CSS build writes the `font` shorthand last in its rule and resets `font-variant-*`: keep them in separate rules.
 - An event the Mini App sends must also stand in `backend/config/analytics.php`; an unknown name answers `204` and is lost silently.
 - `e2e` takes about 35 minutes, so batch the review fixes into one push. `make registry` settles conflicts in the package registry.
-- Codex was out of credits, Gemini out of quota until 2026-12-27. KI-82: one map scenario fails on this machine only.
+- Codex was out of credits, Gemini out of quota until 2026-12-27. A worktree without `backend/.env` needs an `APP_KEY` for `scripts/dev/e2e-local.sh`; the media address is set by the script (KI-82).
 
 ## Active subagent work at handoff
 - None.
