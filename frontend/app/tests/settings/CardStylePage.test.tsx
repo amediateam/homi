@@ -72,6 +72,13 @@ describe("CardStylePage (WP-31, SCR-048, BR-APP-074)", () => {
     expect(document.body.textContent).not.toContain("Новое");
   });
 
+  it("without the switch there is nothing to choose and no sample to ask for (WP-66)", () => {
+    feedReference({ reference: { rich_cards_enabled: false } });
+    render(withIntl(<CardStylePage />));
+
+    expect(document.querySelector("[data-card-style-option], [data-action='card-sample']")).toBeNull();
+  });
+
   it("an unknown card style checks «Классический»", () => {
     seedResource(SETTINGS_KEY, settingsOf({ card_style: "fancy" as never }));
     render(withIntl(<CardStylePage />));

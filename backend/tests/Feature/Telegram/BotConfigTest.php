@@ -64,3 +64,20 @@ it('caps a voice query at 60 seconds and 384 KiB, and a user at 40 language-mode
     expect($bot['voice'])->toBe(['max_seconds' => 60, 'max_bytes' => 393_216])
         ->and($bot['limits']['queries_per_day'])->toBe(40);
 });
+
+it('switches the rich card on only for a value that says so (WP-66)', function (?string $raw, bool $on): void {
+    $bot = EnvOverride::with('BOT_RICH_CARDS', $raw, fn (): array => require config_path('bot.php'));
+
+    expect($bot['card']['rich'])->toBe($on);
+})->with([
+    'unset' => [null, false],
+    'blank' => ['', false],
+    'false' => ['false', false],
+    'off' => ['off', false],
+    'no' => ['no', false],
+    '0' => ['0', false],
+    'a typo' => ['ture', false],
+    'true' => ['true', true],
+    'on' => ['on', true],
+    '1' => ['1', true],
+]);
