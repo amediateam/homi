@@ -194,7 +194,7 @@ describe("DoneStep (WP-81, SCR-056)", () => {
 
   it("a held publish: «На проверке», no confetti, never a reason", () => {
     recordDone(ID, "held");
-    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, hold_reason: "realtor_check" }))!, <DoneStep />));
+    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, hold_reason: "on_hold" }))!, <DoneStep />));
 
     expect(document.querySelector("[data-owner-title]")?.textContent).toBe("На проверке");
     expect(document.querySelectorAll("[data-confetti-piece]")).toHaveLength(0);
