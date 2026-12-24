@@ -8,20 +8,43 @@ on:
       - '.claude/settings.json'
       - 'scripts/ai/**'
       - '.github/workflows/tooling.yml'
+  # Every pull request, without a path filter: a secret can be committed into any file (WP-70).
   pull_request:
-    paths:
-      - '.ai/hooks/**'
-      - '.claude/settings.json'
-      - 'scripts/ai/**'
-      - '.github/workflows/tooling.yml'
+
+permissions:
+  contents: read
 
 jobs:
+  secret-scan:
+    name: Secret scan (the PR's commits + tracked files)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The whole history: the scan reads every commit of the PR, and a secret that a later commit removed is still one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Commits of the pull request
+        run: scripts/security/scan-secrets.sh commits "origin/$BASE_REF..$HEAD_SHA"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Tracked files
+        if: ${{ !cancelled() }}
+        run: scripts/security/scan-secrets.sh tree
+
   agent-hooks:
     name: Agent hooks (unit tests + settings sanity)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Hook unit tests (system python, standard library only)
         run: python3 -m unittest discover -s .ai/hooks/tests -v

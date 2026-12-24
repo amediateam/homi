@@ -31,6 +31,26 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // No raw HTML in React (WP-70): dangerouslySetInnerHTML turns a string into markup and script. The files
+    // below are the only ones allowed to use it, each for a string no request, user or API value reaches. `[` is escaped,
+    // or the glob would read `[locale]` as a set of letters. The maps' own entry comes after this one and replaces it there.
+    files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    ignores: [
+      "app/\\[locale\\]/layout.tsx", // the boot scripts: the text of boot/stubs.js and boot/boot.js
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXAttribute[name.name='dangerouslySetInnerHTML'], Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']",
+          message:
+            "No dangerouslySetInnerHTML: render text as text. A constant script needs a reviewed entry in this rule's `ignores` (WP-70).",
+        },
+      ],
+    },
+  },
+  {
     // Text only on the maps (WP-27, LB-APP-020): markers, cards and popups set every server string with textContent
     // on nodes made by createElement; no HTML parser is reachable from these folders. `setHTML` is MapLibre's Popup.
     files: ["features/map/**", "features/listing/spot/**"],

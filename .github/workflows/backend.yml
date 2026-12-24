@@ -106,3 +106,8 @@ jobs:
 
       - name: Package registry is current
         run: php ../scripts/packages/registry --check
+
+      # Last, so an advisory published today does not hide the result of the tests (WP-70). It fails on high and critical
+      # advisories and on one without a severity; a time-boxed exception: docs/security/audit-exceptions.md.
+      - name: Dependency audit
+        run: composer audit --locked --abandoned=report --ignore-severity=low --ignore-severity=medium
