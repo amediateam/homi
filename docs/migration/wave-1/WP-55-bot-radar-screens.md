@@ -532,7 +532,11 @@ Steps 1–9, built in two builder rounds, then a security review, a specificatio
   `radar.retired.<area, renovation or appliances>` (new keys, uz/en drafts) and the save is refused with it until the
   area step is answered again (Back does not count). Renovation and appliances have no step in the bot: such a radar
   is changed in the Mini App. A list that only got shorter is saved without the retired codes, as before. A city that
-  left the reference data is not handled: every press still answers «Форма устарела».
+  left the reference data is replaced (decided by the lead on the developer's word, 2026-12-24): the edit opens on the
+  default city of a new wizard — the city of the user's settings while the reference has it, else the first one —
+  without the old city's districts, zones and drawn area, and the metro and «Не дороже рынка» stay only where the new
+  city has them. The edit screen says why in one sentence (`radar.retired.city`, uz/en drafts) until the area step is
+  answered. Nothing is stored before `✅ Сохранить`, and the save is not refused: the screen names the new city.
 - **Privacy.** Telescope hides `bot:sb:` and `bot:fp:` cache keys; erasure (WP-47) forgets `bot:fp:marks:<id>`,
   `bot:fp:open:<id>` and `bot:sb:latest:<id>:<radar>` of each of the user's radars.
 - **Transcripts.** `subs`, `radar-card`, `found-poll`, `radar-edit` (ru).
@@ -650,14 +654,17 @@ Steps 10–17, built in two builder rounds. A security review (`security-reviewe
    - Accepted by the lead, unchanged here: `PATCH /settings` and `POST /settings/card-sample` already share the
      `v1-radars` bucket, so the Mini App's settings writes use the bot's radar-write budget too.
    - Erasure needed no new line: the key is `v1-radars` of `USER_LIMITERS`; the erasure test pins it.
-9. **Known issue, not fixed: a city that left the reference data.** The retired-code drop covers codes within a
-   city only. A radar whose city is gone answers «Форма устарела» on every edit press. Proposed fix: open the edit
-   with the radar's city replaced by the default city and `districts`/`zones` cleared, and say so on the edit
-   screen; it needs copy and a product decision.
+9. **Fixed on 2026-12-24: a city that left the reference data.** The edit opens on the default city and says why
+   ("Reference drift" above; `RadarEdit::moveToDefaultCity()`, `WizardState::$cityReplaced`). Until the user saves, the
+   radar keeps its old city. The tests are owed.
 10. **Side effects the lead's fixes accept.**
    - One open poll per user: a press on an older unanswered poll, once a newer poll was sent or any poll answered,
      gets the outdated alert and loses its keyboard (the lead, 2026-12-10).
    - The retired-code drop no longer widens a radar (M1): an emptied list blocks the save behind its notice.
+   - «Скрыть похожие» offers `👤 Этого риелтора` since 2026-12-24 (`radar.author_hide_rules` is on), as the tip after a
+     save promises. A rule on an author now also makes the claim read the card of a listing HOMI never filed
+     (`DeliveryEligibility::fileAuthor()`); before, it held only for listings filed already. A listing stopped there is
+     not counted in the radar's `hidden_count`, and the starter list and the previews know only filed authors.
 11. **Two mutations survive**, listed as known test gaps in "As built (part A)".
 12. **Recorded after the narrow re-review (the lead, 2026-12-10).**
    - L3: the `bot:sb:latest:<user>:<radar>` keys of radars deleted before an erasure are not forgotten by it; they

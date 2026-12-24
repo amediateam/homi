@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One moderation step of the cabinet (WP-84 part B, SEC-REQ-046): `hold`, `release`, `withdraw` or `deny_phone`, with
- * the operator (`by`) and the system user. No user link; append-only (a PostgreSQL trigger refuses changes).
+ * One moderation step of the cabinet (WP-84 part B, SEC-REQ-046): `hold`, `release`, `withdraw`, `restore`
+ * or `deny_phone`, with the operator (`by`) and the system user. No user link; append-only (a PostgreSQL trigger refuses changes).
  *
  * @property int $id
  * @property string|null $owner_listing_id

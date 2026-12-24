@@ -16,6 +16,7 @@ use Illuminate\Support\Sleep;
 use Laravel\Pennant\Feature;
 use Tests\Support\LegacyFixtures;
 use Tests\Support\LegacyListingsHttp;
+use Tests\Support\NativeListings;
 
 /*
  * WP-43: `TranslationService` on the stub driver (the default of `source.listings.translation`) and across drivers —
@@ -144,4 +145,16 @@ it('keeps the cache of the legacy driver whatever scenario a request names', fun
 
     expect(LegacyListingsHttp::sent('/api/listings/100001/translate'))->toHaveCount(1)
         ->and(Cache::has('legacy:translation:100001:uz:header:Accept-Language'))->toBeTrue();
+});
+
+it('refuses the translation of HOMI\'s own listing without using the limit, and ru still first', function (): void {
+    NativeListings::onLegacy();
+    NativeListings::publish(['number' => 10000801]);
+
+    foreach ([10000801, 10000899] as $number) {
+        expect(fn () => translateFor($this->user, $number, 'en'))->toThrow(SourceNotFound::class)
+            ->and(fn () => translateFor($this->user, $number, 'ru'))->toThrow(TranslationNotNeeded::class);
+    }
+
+    expect(RateLimiter::attempts(TranslationService::limiterKey($this->user)))->toBe(0);
 });

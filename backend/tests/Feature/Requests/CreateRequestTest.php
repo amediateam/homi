@@ -100,7 +100,7 @@ it('refuses the caller\'s own listing with 409 own_listing and a phone-mode list
     expect(ContactRequest::query()->count())->toBe(0);
 });
 
-it('refuses a listing that takes no request with 409 request_closed, whatever the reason, and writes nothing', function (string $state): void {
+it('refuses a listing that takes no request with 409 request_closed, one nobody may know of with 404, and writes nothing', function (string $state, int $status, string $code): void {
     $closed = RequestFixtures::listing(['number' => 10000010]);
 
     match ($state) {
@@ -113,10 +113,13 @@ it('refuses a listing that takes no request with 409 request_closed, whatever th
         'blocked' => OwnerSeekerBlock::factory()->create(['owner_id' => $closed->user_id, 'seeker_id' => $this->seeker->id]),
     };
 
-    crPost($this, 10000010)->assertStatus(409)->assertJsonPath('code', 'request_closed');
+    crPost($this, 10000010)->assertStatus($status)->assertJsonPath('code', $code);
 
     expect(ContactRequest::query()->count())->toBe(0);
-})->with(['paused', 'rented', 'removed', 'draft', 'held', 'withdrawn', 'blocked']);
+})->with([
+    ['paused', 409, 'request_closed'], ['rented', 409, 'request_closed'], ['removed', 409, 'request_closed'], ['blocked', 409, 'request_closed'],
+    ['draft', 404, 'not_found'], ['held', 404, 'not_found'], ['withdrawn', 404, 'not_found'],
+]);
 
 it('answers 404 for a listing held at its first publish, as its card does, and own_listing to its owner', function (): void {
     $unpublished = ['published_at' => null, 'status' => OwnerListingStatus::Paused, 'held_at' => now()];
@@ -197,13 +200,13 @@ it('stores a blank move_in and message as null and refuses a body without who', 
     $this->postJson('/api/v1/listings/10000001/contact-request', $body)->assertStatus(422)->assertJsonValidationErrors(['who']);
 });
 
-it('closes a listing to every seeker while owner.public is off: 409 request_closed, never contact_open, no row; the owner\'s answer still works', function (): void {
+it('closes a listing to every seeker while owner.public is off: 404 as for an unknown number, never contact_open, no row; the owner\'s answer still works', function (): void {
     $pending = ContactRequest::factory()->on($this->listing)->create();
     $phone = RequestFixtures::listing(['number' => 10000003, 'contact_mode' => ContactMode::Phone]);
     config(['owner.public' => false]);
 
-    crPost($this)->assertStatus(409)->assertJsonPath('code', 'request_closed');
-    crPost($this, $phone->number)->assertStatus(409)->assertJsonPath('code', 'request_closed');
+    crPost($this)->assertNotFound()->assertJsonPath('code', 'not_found');
+    crPost($this, $phone->number)->assertNotFound()->assertJsonPath('code', 'not_found');
     expect(ContactRequest::query()->count())->toBe(1);
 
     Sanctum::actingAs(User::query()->findOrFail($this->listing->user_id), ['app:read', 'app:write']);
