@@ -46,7 +46,7 @@ Measured on the first developer's machine on 2026-11-09; the Laravel and package
 | 0007 | `/api/v1`, `{success, data, meta}` / `{success:false, message, errors, code}` envelope, Resources only, OpenAPI as the contract → generated TS client | three apps and external collectors on one API need one stable contract |
 | 0008 | Local: Homebrew nginx + php-fpm, `/etc/hosts` `.loc` names, mkcert HTTPS | the first developer's machine already runs ~100 projects this way and the second was declared to use the same Homebrew stack (Phase 0, "2D"); no Docker |
 | 0009 | HOMI owns the listing DB; collectors push through an idempotent intake API (`/api/v1/intake/*`, batch 1–100, `Idempotency-Key`, 202) | collection is done by sibling systems; HOMI must not read their databases |
-| 0010 | Git: PRs only into `main`, branch naming, Conventional Commits, CODEOWNERS, worktrees for parallel agents | free GitHub plan has no branch protection — protection by convention and local tooling (the tooling part is not built yet, KI-19) |
+| 0010 | Git: PRs only into `main`, branch naming, Conventional Commits, CODEOWNERS, worktrees for parallel agents | free GitHub plan has no branch protection — protection by convention and local git hooks (`make git-hooks`) |
 | 0011 | Web/app on `159.253.19.121`, PostgreSQL on `5.45.127.98`, MinIO on `31.220.104.38` (`s3.hc.uz`); staging and production on the same hosts, strictly separated | the team's existing servers; agents never get production credentials |
 | 0012 | **No MinIO locally**: media on the `public` disk behind `https://cdn.homi.loc`; S3 disks only in staging/production; `MEDIA_PUBLIC_URL` is the single URL base | the developer's decision — matches the other local projects; code never branches on the driver |
 | 0013 | Next apps run as SSR (`next start`) behind nginx in production (ports 3100–3102, staging 3200–3202) | SEO / GEO / AEO need server-rendered HTML |
@@ -87,7 +87,7 @@ Assumption mismatches are numbered `AM-<n>` inside the phase reports (latest AM-
 ## 7. Known problems worth knowing on day one
 
 - KI-13 (high): never `brew services` for nginx.
-- KI-19: pushes to `main` are not blocked technically yet — PRs only, by convention.
+- Pushes to `main`: PRs only. The local `pre-push` hook refuses them once `make dev-setup` or `make git-hooks` has run in your clone (KI-19); GitHub itself does not.
 - KI-20: `.ai/memory/session-handoff.md` is one file overwritten per session — with two tracks it conflicts; rule in `docs/handoff/parallel-work.md` §5.
 - KI-11/KI-12: Next typecheck needs `next typegen` first (built into `pnpm typecheck`); PHPStan needs `--memory-limit=1G` (built into `composer types:check`).
 - Tests run on in-memory SQLite (`phpunit.xml`) — PostgreSQL-specific SQL behaves differently there; check such code against the real database.
