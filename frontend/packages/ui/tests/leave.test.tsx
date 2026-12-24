@@ -486,3 +486,45 @@ describe("useLeave, leaveRef, skipLeave", () => {
     skipLeave(null);
   });
 });
+
+describe("useLeave: the stylesheets are read ahead of the first leave", () => {
+  /** Shows a node that will leave, from a module that has not read the stylesheets yet; counts the reads of their list. */
+  async function show(): Promise<() => number> {
+    vi.resetModules();
+    const fresh = await import("../src/lib/leave");
+    const reads = vi.spyOn(document, "styleSheets", "get");
+    function Sheet() {
+      const ref = useRef<HTMLDivElement>(null);
+      fresh.useLeave(ref, "sheet");
+      return <div ref={ref} />;
+    }
+    render(<Sheet />);
+    return () => reads.mock.calls.length;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("once, a second after the node shows", async () => {
+    const reads = await show();
+    vi.advanceTimersByTime(999);
+    expect(reads()).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(reads()).toBe(1);
+    vi.advanceTimersByTime(10_000);
+    expect(reads()).toBe(1);
+  });
+
+  it("not when the page is gone by then", async () => {
+    const reads = await show();
+    vi.stubGlobal("document", undefined);
+    try {
+      expect(() => vi.advanceTimersByTime(1_000)).not.toThrow();
+    } finally {
+      // The cleanup of the suite needs the document back.
+      vi.unstubAllGlobals();
+    }
+    expect(reads()).toBe(0);
+  });
+});
