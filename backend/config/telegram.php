@@ -8,7 +8,7 @@
 | One bot per environment (dev / staging / production — ADR-0011). The token and
 | the webhook secret come from the environment only and are never logged.
 | Webhook flow: Telegram → hook.* vhost → verify secret → dedup (bot_id, update_id)
-| → durable `telegram` queue → ProcessTelegramUpdateJob.
+| → durable `telegram` queue (the support bot: `telegram-support`) → ProcessTelegramUpdateJob.
 |
 */
 
@@ -71,6 +71,9 @@ return [
         'limits' => ['user_messages_per_hour' => 20],
         'header_gap_minutes' => 30,
         'receipt_gap_hours' => 12,
+        // The support bot's updates have their own queue and supervisor (WP-59, Y15), so they neither wait behind the
+        // main bot's updates nor hold them up. No env name.
+        'queue' => 'telegram-support',
     ],
 
     'webhook' => [

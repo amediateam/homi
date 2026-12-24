@@ -21,8 +21,8 @@ use Tests\Support\Telegram\FakeBotApi;
  */
 
 const LAUNCH_SUPERVISORS = [
-    'supervisor-default', 'supervisor-telegram', 'supervisor-media', 'supervisor-ingest', 'supervisor-radar',
-    'supervisor-llm', 'supervisor-delivery',
+    'supervisor-default', 'supervisor-telegram', 'supervisor-telegram-support', 'supervisor-media', 'supervisor-ingest',
+    'supervisor-radar', 'supervisor-llm', 'supervisor-delivery',
 ];
 
 beforeEach(function (): void {

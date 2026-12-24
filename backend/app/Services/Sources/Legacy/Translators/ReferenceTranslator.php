@@ -13,7 +13,8 @@ use InvalidArgumentException;
  * it without the application, so it reads no configuration and writes no log; whoever catches its
  * `LegacyContractError` logs it.
  *
- * - `usd_uzs` → `rates.usd_uzs` (a number > 0); `tiles` is ignored: `map.tiles_url` stays `null` until HOMI hosts tiles.
+ * - `usd_uzs` → `rates.usd_uzs` (a number > 0); `tiles` is ignored and `map.tiles_url` is `null` here: HOMI's own
+ *   address (MAP_TILES_URL) is added by `LegacyReferenceSource`, outside the cached answer.
  * - `new_features` → `features`, only the codes HOMI announces (`pets`); legacy's `cards` is dropped (DEC-57).
  * - `locales` → the same with HOMI's codes (`uz_Latn` → `uz`); a code HOMI does not serve is dropped.
  * - `cities[]`: `center` `[lat, lon]` → an object, `zoom` 12 when absent, `is_region` = zoom below 11, `has_metro` =
