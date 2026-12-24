@@ -247,3 +247,28 @@ it('treats unavailable listing data as a retryable pre-send failure', function (
         ->toThrow(SendFailed::class, 'source_unavailable');
     $this->bot->assertNothingSent();
 });
+
+it('observes the time from the match to the accepted push once per message, a digest from its oldest match', function (): void {
+    $older = OutboxItem::fromModel(RadarSending::plan($this->radar, 100002, RadarSending::at('12:25:00')));
+    $metrics = app(BotMetrics::class);
+
+    $this->sender->sendDigest($this->user, [$this->item, $older]);
+    expect($metrics->read('delivery_match_to_push_seconds'))->toBe(['type=digest|le=300' => 1, 'type=digest|sum' => 300_000]);
+
+    $this->travel(45)->seconds();
+    $this->sender->sendCard($this->user, $this->item);
+    expect($metrics->read('delivery_match_to_push_seconds'))->toBe([
+        'type=digest|le=300' => 1,
+        'type=digest|sum' => 300_000,
+        'type=instant|le=60' => 1,
+        'type=instant|sum' => 45_000,
+    ]);
+});
+
+it('observes no push that Telegram refused', function (): void {
+    $this->bot->answer('sendPhoto', FakeBotApi::tooManyRequests(3));
+
+    expect(fn () => $this->sender->sendCard($this->user, $this->item))->toThrow(SendDeferred::class);
+    expect($this->bot->methods())->toBe(['sendPhoto'])
+        ->and(app(BotMetrics::class)->read('delivery_match_to_push_seconds'))->toBe([]);
+});

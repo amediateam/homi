@@ -11,6 +11,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Sources\Legacy\LegacyCall;
 use App\Services\Sources\Legacy\LegacyClient;
 use App\Services\Sources\Legacy\LegacyWaitBudget;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Psr7\Response;
@@ -449,3 +450,16 @@ it('does not wait or retry a paced preview batch with a wait budget from its cal
     Http::assertSentCount(1);
     Sleep::assertNeverSlept();
 });
+
+it('counts a refused key once, and a pause of legacy never', function (int $status, array $body, array $counted): void {
+    Http::fake(['legacy.test/*' => Http::response($body, $status)]);
+
+    legacyFailure(fn () => legacyClient()->get('/api/cities'));
+
+    expect(app(BotMetrics::class)->read('legacy_key_refused_total'))->toBe($counted);
+})->with([
+    'a 401' => [401, [], ['_' => 1]],
+    'a 403' => [403, ['detail' => 'Forbidden'], ['_' => 1]],
+    'a pause' => [403, ['detail' => 'paused'], []],
+    'a server error' => [500, [], []],
+]);

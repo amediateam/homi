@@ -8,6 +8,7 @@ use App\Models\LlmCall;
 use App\Services\Parsing\LlmAgent;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Parsing\LlmTask;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\JsonSchema\JsonSchema;
@@ -591,4 +592,41 @@ it('switches the voice feature apart from the text feature, off by default', fun
     $this->artisan('llm:feature', ['feature' => 'voice-queries', 'state' => 'status'])->expectsOutputToContain('voice-queries: on.')->assertExitCode(0);
     $this->artisan('llm:feature', ['feature' => 'voice-queries', 'state' => 'off'])->expectsOutputToContain('voice-queries: off.')->assertExitCode(0);
     expect(DB::table('features')->where('name', 'llm-voice-queries')->where('scope', '__laravel_global')->value('value'))->toBe('false');
+});
+
+it('counts every call and every refusal by result', function (): void {
+    $answers = [
+        gatewayAnswer(['deal' => 'sale'], 1000, 500),
+        gatewayAnswer(['deal' => 'steal'], 100, 10),
+        new ConnectionException('cURL error 28: Operation timed out'),
+        new RuntimeException('HTTP 500'),
+    ];
+    LlmAgent::fake(function () use (&$answers): StructuredTextResponse {
+        $next = array_shift($answers);
+
+        return $next instanceof Throwable ? throw $next : $next;
+    });
+    $gateway = app(LlmGateway::class);
+    $call = fn (): array => gatewayLogLines(fn () => $gateway->complete(gatewayTask(), 'купить', gatewaySchema()));
+
+    array_map(fn (): array => $call(), range(1, 4));
+    config(['ai.default' => null]);
+    $call();
+    config(['ai.default' => 'openai']);
+    Feature::globally()->deactivate(LlmQueryParsing::class);
+    $call();
+    Feature::globally()->activate(LlmQueryParsing::class);
+    Cache::put(LlmGateway::spendKey(), 5_000_000, 3600);
+    $call();
+    $call();
+
+    expect(app(BotMetrics::class)->read('llm_calls_total'))->toBe([
+        'result=cap_reached' => 2,
+        'result=feature_off' => 1,
+        'result=invalid_output' => 1,
+        'result=not_configured' => 1,
+        'result=ok' => 1,
+        'result=provider_error' => 1,
+        'result=timeout' => 1,
+    ]);
 });
