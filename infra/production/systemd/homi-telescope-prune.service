@@ -1,6 +1,6 @@
 # HOMI — drop Telescope entries older than 24 hours in both environments
 # (docs/infrastructure/deployment.md "Dashboards"). Started every hour by homi-telescope-prune.timer.
-# There is no Laravel scheduler on the host, so this unit runs the command itself.
+# The Laravel scheduler prunes too, at 48 hours (backend/routes/console.php); this unit keeps the stricter limit.
 [Unit]
 Description=HOMI Telescope prune, production and staging (24 h)
 

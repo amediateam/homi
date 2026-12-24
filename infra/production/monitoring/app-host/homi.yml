@@ -174,6 +174,16 @@ groups:
           summary: "HOMI production: {{ $value }} jobs waiting on queue {{ $labels.queue }}"
           description: "Workers are not keeping up or are stuck. Check Horizon and journalctl -u horizon-homi."
 
+      - alert: HomiQueueWaiting
+        expr: min_over_time(homi_queue_jobs{env="production", queue=~"telegram|telegram-support|notifications|radar", state="ready"}[3m]) > 10
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: queue {{ $labels.queue }} has not been empty for 3 minutes"
+          description: "At least {{ $value }} jobs waited at every reading. These queues carry the bot's answers and alerts, so users see the delay. Check Horizon and the supervisor of the queue in config/horizon.php."
+
       - alert: HomiJobsFailing
         expr: delta(homi_horizon_failed_jobs{env="production"}[15m]) > 0
         labels:
@@ -204,3 +214,349 @@ groups:
         annotations:
           summary: "HOMI: homi-metrics has not written homi.prom for 5 minutes"
           description: "The Redis, queue, Horizon and log checks are blind. Check: systemctl status homi-metrics.timer homi-metrics.service; journalctl -u homi-metrics.service."
+
+  # The application's own metrics (GET /api/internal/metrics), read by homi-metrics → homi_app.prom, prefix homi_app_.
+  # The table of docs/migration/wave-1/WP-70-hardening.md. A counter appears with its first event, which
+  # increase() cannot see, so `unless … offset` adds the series that did not exist a window ago. It holds only if the
+  # metrics were read a window ago (homi_app_metrics_up): after one missed read every old counter would look new. The
+  # price: a counter born a window after a missed read is reported late or, if it does not grow again, not at all.
+  # Range functions drop the metric name, so a rule over several metrics is spelled out (`or`, or one rule per counter).
+  # What has no rule yet and why: docs/infrastructure/monitoring.md "Not covered yet". While production has no key of
+  # the legacy API and refuses the stubs, HomiApi5xx fires by design (deployment.md "Production before the legacy key").
+  - name: homi-application
+    rules:
+      - alert: HomiAppMetricsDown
+        expr: homi_app_metrics_up{env="production"} == 0 or absent(homi_app_metrics_up{env="production"})
+        for: 5m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the application's metrics cannot be read"
+          description: "homi-metrics gets no 200 from https://api.homi.uz/api/internal/metrics, or /root/.homi-secrets/metrics-production.token is missing. The checks of the group homi-application are blind. Check: journalctl -u homi-metrics.service; METRICS_TOKEN and METRICS_ALLOWED_IPS of backend/.env."
+
+      - alert: HomiSchedulerStale
+        expr: time() - homi_app_scheduler_heartbeat_timestamp{env="production"} > 300 or (homi_app_metrics_up{env="production"} == 1 unless on (env) homi_app_scheduler_heartbeat_timestamp)
+        for: 2m
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the Laravel scheduler has not run for 5 minutes"
+          description: "Radars, retention and the erasure passes stand still. Check: systemctl status homi-schedule.timer homi-schedule.service; journalctl -u homi-schedule. A failed homi-deploy leaves the timer stopped."
+
+      - alert: HomiStagingSchedulerStale
+        expr: time() - homi_app_scheduler_heartbeat_timestamp{env="staging"} > 300
+        for: 15m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI staging: the Laravel scheduler has not run for 5 minutes"
+          description: "Check: systemctl status homi-staging-schedule.timer homi-staging-schedule.service."
+
+      - alert: HomiWebhookPending
+        expr: homi_app_telegram_webhook_pending_updates{env="production"} > 100 or homi_app_support_webhook_pending_updates{env="production"} > 100
+        for: 5m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value }} updates wait at Telegram"
+          description: "The webhook does not take the updates of a bot. Check: sudo -u www-data php artisan telegram:health in /var/www/homi.uz/backend; docs/infrastructure/telegram-webhook.md."
+
+      - alert: HomiWebhookError
+        expr: homi_app_telegram_webhook_last_error_age_seconds{env="production"} >= 0 < 600 or homi_app_support_webhook_last_error_age_seconds{env="production"} >= 0 < 600
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: Telegram reports a webhook error"
+          description: "Telegram could not deliver an update in the last 10 minutes. A refused secret shows here too. Check: php artisan telegram:health; the hook.homi.uz logs."
+
+      - alert: HomiWebhookServerErrors
+        expr: sum(increase(homi_app_webhook_requests_total{env="production", status=~"5.."}[10m])) > 0 or sum((homi_app_webhook_requests_total{env="production", status=~"5.."} > 0 unless homi_app_webhook_requests_total{env="production", status=~"5.."} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0 or sum(increase(homi_app_support_webhook_requests_total{env="production", status=~"5.."}[10m])) > 0 or sum((homi_app_support_webhook_requests_total{env="production", status=~"5.."} > 0 unless homi_app_support_webhook_requests_total{env="production", status=~"5.."} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the webhook answered 5xx"
+          description: "Telegram repeats such an update, so it is late and not lost. Check the Laravel log and the php8.6-fpm pool homi."
+
+      - alert: HomiWebhookMisconfigured
+        expr: homi_app_telegram_webhook_url_ok{env="production"} == 0 or homi_app_telegram_webhook_allowed_updates_ok{env="production"} == 0 or homi_app_support_webhook_url_ok{env="production"} == 0 or homi_app_support_webhook_allowed_updates_ok{env="production"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the webhook at Telegram is not the configured one"
+          description: "Its address or its update types differ from the configuration. Check: php artisan telegram:health."
+
+      - alert: HomiTelegramHealthStale
+        expr: time() - homi_app_telegram_health_last_run_timestamp{env="production"} > 900
+        for: 5m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: telegram:health has had no answer for 15 minutes"
+          description: "The webhook checks above show old values. Check the scheduler, then php artisan telegram:health."
+
+      - alert: HomiTelegramUpdatesStuck
+        expr: homi_app_telegram_updates_stuck{env="production"} > 0 or homi_app_support_updates_stuck{env="production"} > 0
+        for: 15m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value }} Telegram updates are left unprocessed"
+          description: "Check the queue telegram and php artisan telegram:health."
+
+      - alert: HomiTelegramSendThrottled
+        expr: sum(increase(homi_app_telegram_send_total{env="production", result="429"}[5m])) > 100
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: Telegram answers 429 to more than 20 calls a minute"
+          description: "The pacer sends too fast. Check TELEGRAM_SEND_RATE_GLOBAL and any broadcast under way."
+
+      - alert: HomiTelegramSendFailing
+        expr: sum(increase(homi_app_telegram_send_total{env="production", result!~"ok|403|429"}[10m])) / sum(increase(homi_app_telegram_send_total{env="production"}[10m])) > 0.01 and sum(increase(homi_app_telegram_send_total{env="production", result!~"ok|403|429"}[10m])) > 3
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value | humanizePercentage }} of the Bot API calls fail"
+          description: "403 (the user blocked the bot) and 429 are not counted. See the label result of homi_app_telegram_send_total."
+
+      - alert: HomiTelegramBreakerOpened
+        expr: increase(homi_app_telegram_breaker_open_total{env="production"}[10m]) > 0 or ((homi_app_telegram_breaker_open_total{env="production"} > 0 unless homi_app_telegram_breaker_open_total{env="production"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) or increase(homi_app_support_breaker_open_total{env="production"}[10m]) > 0 or ((homi_app_support_breaker_open_total{env="production"} > 0 unless homi_app_support_breaker_open_total{env="production"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1))
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the Telegram send breaker opened"
+          description: "Sends are paused after repeated failures. Check the token, the network to api.telegram.org and the Laravel log."
+
+      - alert: HomiNoticeUnknown
+        expr: increase(homi_app_notice_unknown_total{env="production"}[1h]) > 0 or ((homi_app_notice_unknown_total{env="production"} > 0 unless homi_app_notice_unknown_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the outcome of a bot notice is unknown"
+          description: "The notice may or may not have reached its reader, and it is not sent again. Check the Laravel log."
+
+      - alert: HomiOwnerCabinetFailures
+        expr: increase(homi_app_notice_moderator_unreachable_total{env="production"}[1h]) > 0 or ((homi_app_notice_moderator_unreachable_total{env="production"} > 0 unless homi_app_notice_moderator_unreachable_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: notice_moderator_unreachable_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last hour"
+          description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
+
+      - alert: HomiOwnerCabinetFailures
+        expr: increase(homi_app_notice_redaction_gave_up_total{env="production"}[1h]) > 0 or ((homi_app_notice_redaction_gave_up_total{env="production"} > 0 unless homi_app_notice_redaction_gave_up_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: notice_redaction_gave_up_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last hour"
+          description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
+
+      - alert: HomiOwnerCabinetFailures
+        expr: increase(homi_app_moderation_cover_failed_total{env="production"}[1h]) > 0 or ((homi_app_moderation_cover_failed_total{env="production"} > 0 unless homi_app_moderation_cover_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: moderation_cover_failed_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last hour"
+          description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
+
+      - alert: HomiOwnerCabinetFailures
+        expr: increase(homi_app_owner_retention_failed_total{env="production"}[1h]) > 0 or ((homi_app_owner_retention_failed_total{env="production"} > 0 unless homi_app_owner_retention_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: owner_retention_failed_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last hour"
+          description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
+
+      - alert: HomiOwnerCabinetFailures
+        expr: increase(homi_app_privacy_bot_erase_failed_total{env="production"}[1h]) > 0 or ((homi_app_privacy_bot_erase_failed_total{env="production"} > 0 unless homi_app_privacy_bot_erase_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: privacy_bot_erase_failed_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last hour"
+          description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
+
+      - alert: HomiOwnerCabinetFailures
+        expr: increase(homi_app_privacy_bot_notify_failed_total{env="production"}[1h]) > 0 or ((homi_app_privacy_bot_notify_failed_total{env="production"} > 0 unless homi_app_privacy_bot_notify_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: privacy_bot_notify_failed_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last hour"
+          description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
+
+      - alert: HomiTransactionRetries
+        expr: increase(homi_app_erasure_transaction_retries_total{env="production"}[1d]) > 0 or ((homi_app_erasure_transaction_retries_total{env="production"} > 0 unless homi_app_erasure_transaction_retries_total{env="production"} offset 1d) and on (env) (homi_app_metrics_up{env="production"} offset 1d == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: erasure_transaction_retries_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last day"
+          description: "Transactions met a conflict and were tried again; repeated growth needs a look (WP-89)."
+
+      - alert: HomiTransactionRetries
+        expr: increase(homi_app_owner_retention_retries_total{env="production"}[1d]) > 0 or ((homi_app_owner_retention_retries_total{env="production"} > 0 unless homi_app_owner_retention_retries_total{env="production"} offset 1d) and on (env) (homi_app_metrics_up{env="production"} offset 1d == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          counter: owner_retention_retries_total
+        annotations:
+          summary: "HOMI production: {{ $labels.counter }} grew in the last day"
+          description: "Transactions met a conflict and were tried again; repeated growth needs a look (WP-89)."
+
+      - alert: HomiNativeTakedownUnedited
+        expr: homi_app_native_takedown_unedited{env="production"} > 0
+        for: 1h
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value }} cards of taken-down listings are still not edited"
+          description: "People still see a listing that was taken down. Check php artisan delivery:sweep-native-takedowns and the queue notifications."
+
+      # WP-70's 1 % over 5 minutes; more than 5 answers, so that one failed call at night is not 1 %.
+      - alert: HomiApi5xx
+        expr: sum(increase(homi_app_api_responses_total{env="production", status="5xx"}[5m])) / sum(increase(homi_app_api_responses_total{env="production"}[5m])) > 0.01 and sum(increase(homi_app_api_responses_total{env="production", status="5xx"}[5m])) > 5
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value | humanizePercentage }} of the API's answers are 5xx"
+          description: "Counted over all /api/v1 routes, 503 of a missing listing source included. Check: php artisan sources:check and legacy:ping in /var/www/homi.uz/backend, then the Laravel log."
+
+      # WP-70's 5 % over 10 minutes; more than 3 calls. The other results (not_found, refused, busy) are no outage.
+      - alert: HomiListingSourceFailing
+        expr: sum(increase(homi_app_source_calls_total{env="production", result=~"unavailable|error|contract_error"}[10m])) / sum(increase(homi_app_source_calls_total{env="production"}[10m])) > 0.05 and sum(increase(homi_app_source_calls_total{env="production", result=~"unavailable|error|contract_error"}[10m])) > 3
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value | humanizePercentage }} of the calls to the listing source fail"
+          description: "The feed, cards and radars get no listings. By feature: homi_app_source_calls_total. Check: php artisan legacy:ping; docs/launch/rollback.md 3.1."
+
+      # WP-70's 5 minutes: a shorter pause is the breaker doing its work.
+      - alert: HomiLegacyBreakerOpen
+        expr: homi_app_legacy_breaker_open_seconds{env="production"} > 300
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the breaker of the legacy API has been open for {{ $value | humanizeDuration }}"
+          description: "HOMI does not call legacy, and radars are not polled. Check: php artisan legacy:ping; the log line of the opening names the reason."
+
+      # Once is enough (WP-70): a refused key does not recover by itself, and every listing depends on it.
+      - alert: HomiLegacyKeyRefused
+        expr: increase(homi_app_legacy_key_refused_total{env="production"}[15m]) > 0 or ((homi_app_legacy_key_refused_total{env="production"} > 0 unless homi_app_legacy_key_refused_total{env="production"} offset 15m) and on (env) (homi_app_metrics_up{env="production"} offset 15m == 1))
+        labels:
+          severity: critical
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: legacy refused the service key"
+          description: "Check: php artisan legacy:ping. Then ask the operator of the legacy product whether the key was changed or withdrawn. Never paste the key into a chat."
+
+      # WP-70's 80 % of the daily cap (AI_DAILY_SPEND_LIMIT): time to act before calls are refused at 100 %.
+      - alert: HomiLlmSpendHigh
+        expr: homi_app_llm_spend_micro_usd{env="production"} / homi_app_llm_spend_cap_micro_usd{env="production"} >= 0.8 and homi_app_llm_spend_cap_micro_usd{env="production"} > 0
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value | humanizePercentage }} of today's language model budget is spent"
+          description: "At the cap the bot stops reading free text until midnight UTC. Check llm_calls for a loop or an abuse; docs/launch/rollback.md 3.6."
+
+      # WP-70's 20 % over 10 minutes of the calls that were sent; more than 3, since single timeouts are normal.
+      - alert: HomiLlmFailing
+        expr: sum(increase(homi_app_llm_calls_total{env="production", result=~"timeout|provider_error|invalid_output"}[10m])) / sum(increase(homi_app_llm_calls_total{env="production", result!~"not_configured|feature_off|cap_reached"}[10m])) > 0.2 and sum(increase(homi_app_llm_calls_total{env="production", result=~"timeout|provider_error|invalid_output"}[10m])) > 3
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value | humanizePercentage }} of the language model calls fail"
+          description: "The bot does not understand free text or voice meanwhile. By result: homi_app_llm_calls_total. Check the provider's status and the Laravel log."
+
+      # WP-70's 500 rows for 10 minutes: about 8 a second would have to be sent to clear that many within a minute.
+      - alert: HomiRadarOutboxDue
+        expr: homi_app_radar_outbox_due{env="production"} > 500
+        for: 10m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value }} radar matches are due and not sent"
+          description: "Check: php artisan radar:status; the queues radar and notifications; whether delivery:pause is on; HomiTelegramSendThrottled."
+
+      # WP-70's 5 % over 10 minutes. No floor: publishes are rare, and each failure is an owner turned away.
+      - alert: HomiOwnerPublishFailing
+        expr: sum(increase(homi_app_owner_publish_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_owner_publish_total{env="production"}[10m])) > 0.05 or sum((homi_app_owner_publish_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_owner_publish_total{env="production", result=~"unavailable|error"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: owners cannot publish their listings"
+          description: "The publish method answered 5xx or 503 in the last 10 minutes. Check the Laravel log and php artisan security:check (SHOWN_POINT_SECRET, PostGIS, the limits)."
+
+      # WP-70's 1 %, over the same 10 minutes. No floor: a seeker's request is not sent again by itself.
+      - alert: HomiContactRequestFailing
+        expr: sum(increase(homi_app_contact_request_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_contact_request_total{env="production"}[10m])) > 0.01 or sum((homi_app_contact_request_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_contact_request_total{env="production", result=~"unavailable|error"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: contact requests to owners fail"
+          description: "The method answered 5xx or 503 in the last 10 minutes. Check the Laravel log of those minutes."

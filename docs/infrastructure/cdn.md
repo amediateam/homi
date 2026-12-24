@@ -62,7 +62,47 @@ There is no config cache (`bootstrap/cache/config.php` does not exist), so php-f
 - Query strings are not forwarded and not part of the cache key (no cache busting, no `?versionId` or other S3 sub-resources). The cache key carries the host, because the zone is shared with other tenants.
 - `/minio/…` → 403. The private and tmp buckets are not reachable through this vhost.
 - Every response carries the host's security headers (HSTS preload, `nosniff`, `X-Frame-Options DENY`, …). Staging also adds `X-Robots-Tag: noindex, nofollow`, like every `*.staging.homi.uz` host.
-- Logs: `/var/log/nginx/homi/cdn{,.staging}.{access,error}.log`, rotated by the host's `/etc/logrotate.d/nginx-vhosts.conf`.
+- `/lm/…` and `/ls/<id>.webp`: photos of the legacy product, once their file is installed (next section). Until then both are 404.
+- Logs: `/var/log/nginx/homi/cdn{,.staging}.{access,error}.log`, without query strings (the query of `/lm/` is a signature), rotated by the host's `/etc/logrotate.d/nginx-vhosts.conf`, whose pattern `/var/log/nginx/*/*.log` covers every tenant. The logs hold IP addresses, so they may stay 14 days at most: check its `rotate` and `maxage`. HOMI installs no file of its own there, because logrotate refuses a log named twice. If it keeps more than 14 days, the owner of the host decides.
+
+## Legacy photo proxies
+
+The browser never sees a legacy host: the API rewrites photo addresses to HOMI's media host, which fetches and caches them for at most 24 hours.
+
+| Address | From | Key in `backend/.env` | Specification |
+|---|---|---|---|
+| `https://<cdn host>/lm/<path>?<signature>` | `https://<host of LEGACY_API_URL>/media/<path>` | `LEGACY_MEDIA_PUBLIC_URL=https://<cdn host>/lm` | WP-42 |
+| `https://<cdn host>/ls/<id>.webp` | `https://<host of LEGACY_LANDING_URL>/img/snap/<id>.webp` | `LEGACY_LANDING_MEDIA_PUBLIC_URL=https://<cdn host>/ls` | WP-60 |
+
+The locations are in `infra/production/minio-host/nginx/snippets/homi-legacy-photos.conf.template`, one template for both environments. It is a template because the repository does not name the legacy hosts a server uses: they are those of its `.env`. The CDN vhost includes the rendered copy if it exists.
+
+Install, on the MinIO host. **Shared with other projects:** `nginx -t` before the reload. Copy the environment's CDN vhost and the template to `/root/homi-launch/` first, and type the two hosts without `https://`.
+
+```bash
+E=staging; V=cdn.staging.homi.conf; H=cdn.staging.homi.uz        # production: E=production; V=cdn.homi.conf; H=cdn.homi.uz
+API_HOST=…; LANDING_HOST=…
+RESOLVER=$(awk '/^nameserver/ { print ($2 ~ /:/ ? "[" $2 "]" : $2); exit }' /etc/resolv.conf)
+L=/root/homi-launch; A=/etc/nginx/sites-available/homi; T=/etc/nginx/snippets; P=homi-legacy-photos-$E.conf
+sed -e "s/__LEGACY_API_HOST__/$API_HOST/g" -e "s/__LEGACY_LANDING_HOST__/$LANDING_HOST/g" -e "s/__RESOLVER__/$RESOLVER/g" -e '/^#/d' \
+    "$L/homi-legacy-photos.conf.template" >"$L/$P"
+B=/root/.homi-backups/$(date +%Y%m%d-%H%M%S)-photos
+if nginx -t && [[ -s $L/$V && -s $L/$P ]] && ! grep -nE '__|https:///|https://https|…' "$L/$P" \
+  && mkdir -p "$B" && cp -a "$A/$V" "$B/" && { [[ ! -e $T/$P ]] || cp -a "$T/$P" "$B/"; }; then
+  cp "$L/$V" "$A/$V" && cp "$L/$P" "$T/$P" && nginx -t && systemctl reload nginx && echo "INSTALLED $V" || {
+    cp -a "$B/$V" "$A/$V"; if [[ -e $B/$P ]]; then cp -a "$B/$P" "$T/$P"; else rm -f "$T/$P"; fi; echo "RESTORED $V"; nginx -t; }
+else echo "NOT INSTALLED, nothing was changed: nginx, a copied file, a host name or the backup is wrong"; fi
+```
+
+If it says `RESTORED`, nginx still runs with the old configuration, and the last `nginx -t` must pass: a failing file would block every project on this host. `nginx -t` does not find a wrong legacy host, because both names are resolved per request. So check with real addresses:
+
+```bash
+curl -sI "https://$H/_probe/ok.txt" | head -1                    # 200: the bucket still answers
+curl -sI "https://$H/ls/no-such.webp" | head -1                  # 404
+curl -sI "https://$H/lm/" | grep -iE '^HTTP|x-robots-tag'        # noindex; a 502 means that the API host does not resolve or answer
+curl -sI "<a photo_url of an answer of the API>" | grep -iE '^HTTP|content-type|x-robots-tag|set-cookie'  # 200, an image, noindex, no cookie
+```
+
+Only the photo of the last line proves the API host. No reload is needed when a legacy host moves, and one that stops resolving breaks its own photos only. Install again if the host's DNS server (`/etc/resolv.conf`) changes. *Back:* restore the vhost from `$B`, and the file in `snippets/` too, or remove it if `$B` has none; `nginx -t`, reload.
 
 ## Checks
 
