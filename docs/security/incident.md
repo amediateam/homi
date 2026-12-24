@@ -48,7 +48,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 ### The bot token leaked
 
 1. The owner of the bot revokes the token in BotFather. HOMI's bot is silent from then on.
-2. Write the new token to `TELEGRAM_BOT_TOKEN`, restart Horizon, run `setWebhook` with the production track's script.
+2. Write the new token to `TELEGRAM_BOT_TOKEN`, restart Horizon, run `setWebhook` with the command of step B8 in `docs/infrastructure/deployment.md`.
 3. Check: `php artisan telegram:health`. For the support bot: `TELEGRAM_SUPPORT_BOT_TOKEN`, first `php artisan about`, then `php artisan telegram:health --bot=support`.
 4. **Sessions stay valid for up to 24 hours.** With the stolen token somebody could sign a launch value for any user and get a session. Set `ACCESS_PAUSED=true` for that time, or delete the Sanctum tokens; there is no command for the second.
 5. Look for messages that HOMI did not send. The Bot API gives no list of them.
@@ -99,5 +99,4 @@ Follow `docs/infrastructure/backup-recovery.md`, "Restore". Then, **before users
 - The names and contacts of section 1.
 - A command that ends all sessions.
 - A rehearsal on staging (WP-70 asks for it).
-- The `setWebhook` script of the servers is not in this repository.
 - The pause of the sends lives in the cache only, so a cache flush in an incident starts the sends again.

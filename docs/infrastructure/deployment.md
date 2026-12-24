@@ -21,7 +21,7 @@ Purpose: how HOMI is laid out and operated on `159.253.19.121`, and the exact se
 
 ## Staging on the same host
 
-Same layout under `/var/www/staging.homi.uz` with staging names: hosts `staging.homi.uz`, `app.`, `arm.`, `api.`, `hook.staging.homi.uz` (all `noindex`), Next on `127.0.0.1:3200–3202`, units `horizon-homi-staging.service`, `homi-staging-next-{landing,app,arm}.service` and `homi-staging-schedule.{service,timer}`, database `homi_staging_db`, `REDIS_DB=5` / `REDIS_CACHE_DB=6`, `APP_ENV=staging`, logs `/var/log/nginx/homi/staging-*.log`. Files: `infra/staging/`. `homi-deploy staging` deploys it (no migration gate on staging). Both checkouts follow `main` today; a release branch or tag for production is an open decision.
+Same layout under `/var/www/staging.homi.uz` with staging names: hosts `staging.homi.uz`, `app.`, `arm.`, `api.`, `hook.staging.homi.uz` (all `noindex`), Next on `127.0.0.1:3200–3202`, units `horizon-homi-staging.service`, `homi-staging-next-{landing,app,arm}.service` and `homi-staging-schedule.{service,timer}`, database `homi_staging_db`, `REDIS_DB=5` / `REDIS_CACHE_DB=6`, `APP_ENV=staging`, logs `/var/log/nginx/homi/staging-*.log`. Files: `infra/staging/`. `homi-deploy staging` deploys it (no migration gate on staging). Both checkouts follow `main`: every merge goes to staging and then to production, by hand, and there is no release tag or branch (DEC-147).
 
 ## Deploy
 
@@ -97,14 +97,15 @@ systemctl restart homi-next-landing homi-next-app homi-next-arm
 
 ## First deploy of Wave 1
 
-From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. The `infra/` files must be on `main` first. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24 and not executed yet: correct it here as you go.
+From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. Every launch branch must be on `main` first, `infra/` included, except `feat/wp-48-server-defaults`: it waits for the soak on production (WP-48), and merged earlier it would take the demo data from staging. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24 and not executed yet: correct it here as you go.
 
 - **[SHARED]** marks a step that touches something other projects use: the FPM master, nginx, Prometheus, the MinIO host, the PostgreSQL cluster. Run its test command first, and stop if the test fails.
 - Everything runs as `root` on `159.253.19.121` in one `bash` session, unless the step names another host. No command prints a secret. Do not add `set -x`, and do not `cat` an `.env`.
-- **Decide before starting** (nobody can decide these at the keyboard):
-  1. **Stubs.** Without `LEGACY_API_URL` and `LEGACY_SERVICE_KEY` every listing method can only answer from stubs. `SOURCES_ALLOW_STUB=true` shows demo data, `false` answers `503`. `security:check` demands `false` on both servers and stays red until then.
-  2. **The legacy hosts** for `/lm/` and `/ls/` (B11). Without them the photos of legacy listings do not load.
-  3. `TELESCOPE_ENABLED` and `TELESCOPE_RECORD_ALL` must be `false` on production before real users.
+- **Decided on 2026-12-24** (`docs/migration/decisions/2026-12-24-developer-answers.md`):
+  1. **Stubs.** Staging runs with `SOURCES_ALLOW_STUB=true` until the legacy key is there. Production runs with `false` from the start, so its listings answer `503` until the key; no deploy of Wave 1 is announced before that. What this changes in part B: "Production before the legacy key".
+  2. **PostGIS** in `homi_db` is allowed, after a backup (DEC-146).
+  3. Telescope is off on production. Support is the account `homisupport`, and the support bot stays off (DEC-142). No language model, no voice and no Meta ads at the launch.
+- **Still missing:** the table under B2 names each key and who gives it. Without the bot's token do not start B6.
 
 ### A. The host, once
 
@@ -127,10 +128,13 @@ With `opcache.validate_timestamps` off, every deploy would need a reload of the 
 **A2. The reviewed files, before any checkout moves.** Back up what they replace.
 
 ```bash
-git -C /var/www/staging.homi.uz fetch origin main
+G=/var/www/staging.homi.uz
+git -C "$G" fetch origin main
+git -C "$G" ls-tree -r --name-only origin/main | grep -cE '^(infra/production/php-fpm/homi\.conf|frontend/landing/public/img/qr-(homiuzbot|shaharbot)\.svg)$' # 3, or the landing does not build
+git -C "$G" show origin/main:backend/config/sources.php | grep -c "'production' => 'legacy'"   # 0: WP-48's defaults are not merged yet
 W=/root/homi-launch; B=/root/.homi-backups/$(date +%Y%m%d)-wave1
 rm -rf "$W"; mkdir -p "$W" "$B"; chmod 700 "$B"
-git -C /var/www/staging.homi.uz archive origin/main infra scripts/security docs/security | tar -x -C "$W"
+git -C "$G" archive origin/main infra scripts/security docs/security backend/.env.example | tar -x -C "$W"
 cp -a /etc/nginx/sites-available/homi "$B/nginx-homi"
 cp -a /usr/local/sbin/homi-{deploy,metrics,backup} "$B/"
 cp -a /etc/systemd/system/{horizon-homi,homi-}* "$B/"
@@ -164,10 +168,10 @@ logrotate --debug /etc/logrotate.conf 2>&1 | grep -iE 'error|duplicate' # empty
 **A5. Helpers for the environment files.** Values travel through pipes and shell builtins only, so none is in an argument list, in the history or on the screen.
 
 ```bash
-umask 077
 env_put() { # env_put <file> <KEY>  — the value comes on standard input; owner and mode of the file stay
     local file=$1 key=$2 value= line tmp
-    IFS= read -r value || [[ -n $value ]] || { echo "$key: empty, nothing written"; return 1; }
+    IFS= read -r value || true
+    [[ -n $value ]] || { echo "$key: empty, nothing written"; return 1; }
     [[ $value != *\'* ]] || { echo "$key: a quote in the value, nothing written"; return 1; }
     tmp=$(mktemp "$file.XXXXXX") && chown --reference="$file" "$tmp" && chmod --reference="$file" "$tmp" || return 1
     while IFS= read -r line || [[ -n $line ]]; do
@@ -196,8 +200,9 @@ db() { # db <backend dir> <psql arguments>  — psql as the application's role
 **B0. Names.** Run one of the two lines; every step below uses them.
 
 ```bash
-E=staging    D=staging.homi.uz R=/var/www/staging.homi.uz Q=horizon-homi-staging S=homi-staging-schedule N=homi-staging-next C=cdn.staging.homi.uz
-E=production D=homi.uz         R=/var/www/homi.uz         Q=horizon-homi         S=homi-schedule         N=homi-next         C=cdn.homi.uz
+E=staging    D=staging.homi.uz R=/var/www/staging.homi.uz Q=horizon-homi-staging S=homi-staging-schedule N=homi-staging-next C=cdn.staging.homi.uz BOT=shaharbot
+E=production D=homi.uz         R=/var/www/homi.uz         Q=horizon-homi         S=homi-schedule         N=homi-next         C=cdn.homi.uz         BOT=homiuzbot
+cd /   # www-data cannot read /root
 F=$R/backend/.env; FA=$R/frontend/app/.env.local; FL=$R/frontend/landing/.env.local
 ```
 
@@ -215,7 +220,7 @@ A `502` means the pool: `journalctl -u php8.6-fpm`. *Back:* `cp "$B"/nginx-homi/
 **B2. Backend keys.** First the list of names the server does not have yet, then the values.
 
 ```bash
-comm -13 <(grep -oE '^[A-Z0-9_]+=' "$F" | sort -u) <(git -C "$R" show origin/main:backend/.env.example | grep -oE '^[A-Z0-9_]+=' | sort -u)
+comm -13 <(grep -oE '^[A-Z0-9_]+=' "$F" | sort -u) <(grep -oE '^[A-Z0-9_]+=' "$W/backend/.env.example" | sort -u)
 
 # Generated here, different in every environment
 for k in TELEGRAM_WEBHOOK_SECRET PHONE_HMAC_PEPPER ERASURE_SUBJECT_KEY AUTHOR_KEY_SECRET CALL_LINK_SIGNING_KEY SHOWN_POINT_SECRET METRICS_TOKEN; do env_new "$F" "$k"; done
@@ -232,17 +237,32 @@ env_set "$F" BRAND_SITE_URL "https://$D"
 env_set "$F" LEGACY_MEDIA_PUBLIC_URL "https://$C/lm"
 env_set "$F" LEGACY_LANDING_MEDIA_PUBLIC_URL "https://$C/ls"
 for k in RADAR_CREATION_ENABLED RADAR_MATCHING_ENABLED RADAR_REQUIRE_CHAT RADAR_STARTER_ENABLED OWNER_CABINET_ENABLED META_ADS_ENABLED TELEGRAM_BROADCAST_ENABLED TELESCOPE_RECORD_ALL; do env_set "$F" "$k" false; done
+env_set "$F" SOURCES_ALLOW_STUB "$([[ $E == staging ]] && echo true || echo false)"
 [[ $E == production ]] && env_set "$F" TELESCOPE_ENABLED false
-env_ask "$F" SOURCES_ALLOW_STUB                                # decision 1: type true or false; this prompt shows nothing either
+env_set "$F" TELEGRAM_BOT_USERNAME "$BOT"                      # DEC-144
+env_set "$F" TELEGRAM_SUPPORT_USERNAME homisupport             # DEC-142
+env_set "$F" CONTACT_SOFT_LIMIT 30                             # DEC-138
+env_set "$F" CONTACT_HARD_LIMIT 60
 
-# From the operator or the password manager, only those that exist: paste at the prompt
-for k in TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME TELEGRAM_SUPPORT_USERNAME LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL; do env_ask "$F" "$k"; done
+# Given by a person: paste at the prompt; Enter skips a key that is not there yet
+for k in TELEGRAM_BOT_TOKEN LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL OWNER_MODERATOR_IDS; do env_ask "$F" "$k"; done
+[[ $E == staging ]] && env_ask "$F" OWNER_CABINET_ALLOWED_IDS  # the testers' Telegram ids; on production it stays blank
 
 stat -c '%U:%G %a' "$F"                                        # root:www-data 640
 ```
 
+Keys still missing on 2026-12-24, and what waits for them:
+
+| Key | Who gives it | Until then |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN`, one per environment | the developer, from BotFather, typed on the server | no sign-in, no bot: do not start B6 |
+| `LEGACY_API_URL`, `LEGACY_SERVICE_KEY`, `LEGACY_LANDING_URL` (`https`) | the operator of the legacy product, promised for 2026-12-25 | staging shows demo listings, production answers `503`; the photo proxies of B11 wait |
+| `OWNER_MODERATOR_IDS`; on staging `OWNER_CABINET_ALLOWED_IDS` too | the developer: his numeric Telegram id (DEC-143) | the owner cabinet stays off (B12) |
+| `POSTHOG_PROJECT_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_PERSONAL_API_KEY` | the developer: two projects in the EU region (DEC-148) | no product analytics; "Keys that come later" |
+| `MAP_TILES_URL` | the development track, once the map file is hosted (a condition of the launch) | the map draws OpenStreetMap's raster |
+
 - `TELEGRAM_BOT_TOKEN` must be the token of **this** environment's bot. An empty answer leaves the key as it was.
-- Leave blank: `ACCESS_PAUSED`, `ACCESS_MAX_SEATS`, `TELEGRAM_INITDATA_MAX_AGE`, `RATE_LIMIT_LISTING_OPENS_PER_DAY`, `CONTACT_SOFT_LIMIT`, `CONTACT_HARD_LIMIT`, `POSTHOG_*`, `META_*`, `*_PREVIOUS`, `*_ROTATED_AT`, `TELEGRAM_SUPPORT_BOT_TOKEN` and its webhook keys (the support bot comes later), `OWNER_*`.
+- Leave blank: `ACCESS_PAUSED`, `ACCESS_MAX_SEATS`, `TELEGRAM_INITDATA_MAX_AGE`, `RATE_LIMIT_LISTING_OPENS_PER_DAY`, `AI_*`, `BRAND_LLM_VENDOR`, `META_*` without the switch, `BOT_RICH_CARDS`, `*_PREVIOUS`, `*_ROTATED_AT`, `TELEGRAM_SUPPORT_BOT_TOKEN` and its webhook keys, `REQUEST_*`. A blank `OWNER_LISTINGS_PUBLIC` means on.
 - **The application does not boot at all** with `SOURCES_NATIVE_STUBS=true`, with `LEGACY_FAKE=true` on production, with a `LEGACY_LANDING_URL` that is not `https`, or with a malformed `TELEGRAM_SUPPORT_BOT_TOKEN`.
 - **Copy for the password manager.** `ERASURE_SUBJECT_KEY`, `AUTHOR_KEY_SECRET`, `PHONE_HMAC_PEPPER` and `SHOWN_POINT_SECRET` can never be generated again once data exists. The developer copies the whole `backend/.env` from an own terminal (`scp`, not through a chat or an agent), stores it as `backup-recovery.md` "Not backed up here" says, and deletes the local file. Do it before B6.
 
@@ -251,32 +271,26 @@ stat -c '%U:%G %a' "$F"                                        # root:www-data 6
 **B3. Frontend keys.** Public values. The Mini App's deployment id and version are not among them: `homi-deploy` writes them.
 
 ```bash
-env_set "$FA" API_URL "https://api.$D/api/v1"
-env_set "$FA" NEXT_PUBLIC_SITE_URL "https://$D"
+touch "$FA" "$FL"
+for f in "$FA" "$FL"; do
+    env_set "$f" NEXT_PUBLIC_APP_ENV "$E"
+    env_set "$f" NEXT_PUBLIC_API_URL "https://api.$D/api/v1"
+    env_set "$f" NEXT_PUBLIC_CDN_URL "https://$C"
+    env_set "$f" NEXT_PUBLIC_TELEGRAM_BOT_USERNAME "$BOT"
+    env_set "$f" NEXT_PUBLIC_SITE_URL "https://$D"
+    env_set "$f" API_URL "https://api.$D/api/v1"
+done
 env_set "$FA" CSP_TILE_HOSTS https://tile.openstreetmap.org    # without it the map has no background
 env_set "$FA" CSP_PRIVATE_MEDIA_HOSTS https://s3.hc.uz
 [[ $E == staging ]] && env_set "$FA" CSP_REPORT_ONLY 1         # first staging deploy only; removed in B10
-env_set "$FL" API_URL "https://api.$D/api/v1"
-env_set "$FL" NEXT_PUBLIC_SITE_URL "https://$D"
-env_ask "$FL" NEXT_PUBLIC_SUPPORT_USERNAME                     # the same as TELEGRAM_SUPPORT_USERNAME; empty skips it
-grep -hoE '^[A-Z_]+=' "$FA" "$FL" | sort | uniq -c             # both also need NEXT_PUBLIC_{APP_ENV,API_URL,CDN_URL,TELEGRAM_BOT_USERNAME}, the landing NEXT_PUBLIC_APP_URL
+env_set "$FL" NEXT_PUBLIC_APP_URL "https://app.$D"
+env_set "$FL" NEXT_PUBLIC_SUPPORT_USERNAME homisupport         # the same as TELEGRAM_SUPPORT_USERNAME
 chmod 0644 "$FA" "$FL"
 ```
 
-The build of the landing fails without `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`. The PostHog keys (`NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `CSP_ANALYTICS_HOSTS`) wait for the project.
+The build of the landing fails without `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` or without the QR image of that bot (A2). It does not need the API: without an answer the pages are built with no numbers.
 
-**B4. PostGIS.** `homi_staging_db` has it. **Production: [SHARED cluster]** — only a superuser may create it, so it is done on the DB host as `postgres`, with its own go. It changes `homi_db` only; `kc_db` is not touched and nothing restarts.
-
-```bash
-# production only
-ssh root@5.45.127.98 "sudo -u postgres psql -d homi_db -c 'CREATE EXTENSION IF NOT EXISTS postgis;'"   # CREATE EXTENSION
-# both
-db "$R/backend" -c 'select postgis_version()'                  # 3.7 …; an error here would stop the migrations halfway
-```
-
-*Back* (before B6 only): `DROP EXTENSION postgis;` by the same way.
-
-**B5. What the migrations expect, and the backup.**
+**B4. What the migrations expect, and the backup.** Before any change of the database.
 
 ```bash
 db "$R/backend" -c 'select count(*) from telegram_updates' -c 'show timezone'   # 0, UTC
@@ -288,6 +302,17 @@ cat "/var/lib/homi-backup/$E.last-success"                     # now; write the 
 - Another time zone than UTC: read AM-114 before going on.
 - The migrations delete the stub user `stub@homi.invalid` with its tokens. Nothing else is deleted.
 
+**B5. PostGIS.** `homi_staging_db` has it. **Production: [SHARED cluster]** — only a superuser may create it, so it is done on the DB host as `postgres`; allowed on 2026-12-24, after the backup of B4. It changes `homi_db` only; `kc_db` is not touched and nothing restarts.
+
+```bash
+# production only
+ssh root@5.45.127.98 "sudo -u postgres psql -d homi_db -c 'CREATE EXTENSION IF NOT EXISTS postgis;'"   # CREATE EXTENSION
+# both
+db "$R/backend" -c 'select postgis_version()'                  # 3.7 …; an error here would stop the migrations halfway
+```
+
+*Back* (before B6 only): `DROP EXTENSION postgis;` by the same way.
+
 **B6. Deploy.** About as long as a full build; the site can fail during it.
 
 ```bash
@@ -295,12 +320,12 @@ homi-deploy "$E" --dry-run $([[ $E == production ]] && echo --migrate)   # read 
 homi-deploy "$E" $([[ $E == production ]] && echo --migrate)
 ```
 
-- Production: the plan's target must be the commit staging runs (`cat /var/lib/homi-deploy/staging.sha`).
+- Production: the plan's target must be the commit staging runs (`cat /var/lib/homi-deploy/staging.sha`). If `main` has moved on, deploy staging again first (DEC-147).
 - Expected end: only `ok` lines, among them `https://app.$D/ → 307 https://app.$D/ru` and `the Mini App carries the deployment id …`; then `security:check` with the names still to set; then `deployed <sha>`.
 - `WARNING: … timer is not enabled` is right at this point. A drift warning is not, except for the other environment.
-- *Back:* `homi-deploy $E --ref d9a5328`. The schema stays; the old code ran on stubs and does not read the new tables. To take the schema back too, restore the backup of B5 (`backup-recovery.md` "Restore", item 3, with the filtered list) after the rollback, with the developer's approval.
+- *Back:* `homi-deploy $E --ref d9a5328`. The schema stays; the old code ran on stubs and does not read the new tables. To take the schema back too, restore the backup of B4 (`backup-recovery.md` "Restore", item 3, with the filtered list) after the rollback, with the developer's approval.
 
-**B7. The scheduler.**
+**B7. The scheduler.** Go on to B8 at once: `telegram:health` runs every five minutes and logs an error until the webhook is set.
 
 ```bash
 runuser -u www-data -- php "$R/backend/artisan" schedule:list | head -40
@@ -322,14 +347,25 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://hook.$D/telegram/webho
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://api.$D/telegram/webhook"    # 404
 ```
 
-From here the bot answers people. *Back:* the same command with `deleteWebhook` and only its `url` line.
+Then the bot's profile (names, commands, menu button; `telegram-webhook.md` "Bot profile"). The switch is on for this command only:
+
+```bash
+env_set "$F" TELEGRAM_PROFILE_SYNC_ALLOWED true
+runuser -u www-data -- php "$R/backend/artisan" telegram:profile diff          # the changes, and the list for BotFather by hand
+runuser -u www-data -- php "$R/backend/artisan" telegram:profile sync --approved --by=development-track
+env_set "$F" TELEGRAM_PROFILE_SYNC_ALLOWED false
+runuser -u www-data -- php "$R/backend/artisan" telegram:profile diff; echo $? # No changes., 0
+```
+
+From here the bot answers people. *Back:* the webhook command above with `deleteWebhook` and only its `url` line.
 
 **B9. Checks.**
 
 ```bash
 A="runuser -u www-data -- php $R/backend/artisan"
-$A security:check; $A sources:check; $A sources:list
-[[ $E == production ]] && $A launch:check
+$A security:check                                              # red until the missing keys of B2 are there; on staging also SOURCES_ALLOW_STUB
+$A sources:check; $A sources:list                              # staging: 0, twelve features on stub
+[[ $E == production ]] && $A launch:check                      # red until the launch, see below
 grep -qE "^SOURCES_ALLOW_STUB=['\"]?true" "$F" && $A sources:publish-stub-media   # placeholder photos of the demo listings
 "$W/scripts/security/check-headers.sh" "$E"                    # with CSP_REPORT_ONLY=1 its CSP lines fail, no others
 curl -sI "https://api.$D/call/x" | grep -iE '^HTTP|referrer-policy'      # 404, one no-referrer
@@ -350,7 +386,40 @@ sed -i '/^CSP_REPORT_ONLY=/d' "$FA"; systemctl restart "$N-app"
 "$W/scripts/security/check-headers.sh" staging                 # exit 0
 ```
 
-**B11. [SHARED: MinIO host `31.220.104.38`] The media host.** Needs decision 2 for the photo proxies; the vhost alone can go in before. Copy `infra/$E/minio-host/nginx/$C`'s file and the template there first (`cdn.md` "Legacy photo proxies" has the commands, the check and the way back).
+**B11. [SHARED: MinIO host `31.220.104.38`] The media host.** Needs the two legacy hosts of B2 for the photo proxies; the vhost alone can go in before. Copy `infra/$E/minio-host/nginx/$C`'s file and the template there first (`cdn.md` "Legacy photo proxies" has the commands, the check and the way back).
+
+**B12. The radars and the owner cabinet stay off** in this run, although both belong to the launch (DEC-139). Their switches have conditions of their own; read them whole before setting a key:
+
+- `RADAR_CREATION_ENABLED` and `RADAR_MATCHING_ENABLED` together, with `RADAR_REQUIRE_CHAT` and `RADAR_STARTER_ENABLED`: `docs/migration/wave-1/WP-57-bot-sending.md` "Switching radars on". It needs the real feed; the stub driver is never polled.
+- `OWNER_CABINET_ENABLED`: the seven gates of `docs/migration/25-wave-1-plan.md` §5 and the "Handoff" of `docs/migration/wave-1/WP-84-owner-listings-native.md`. Among them: the boundaries loaded (`geo-boundaries.md`), `OWNER_MODERATOR_IDS`, on staging `OWNER_CABINET_ALLOWED_IDS`, and the PostgreSQL parameter logging off on the DB host.
+- The relay of requests to legacy (WP-87) is not built yet.
+
+### Production before the legacy key
+
+With `SOURCES_ALLOW_STUB=false` and no key, B1 – B8 go through as written. Read in the code, not run: migrations, Horizon, scheduler, builds, webhook and the health checks of `homi-deploy` (`/up`, `/`, `/ru`) need no listing source. These steps answer otherwise or wait:
+
+| Step | What happens | After the key |
+|---|---|---|
+| B6 | `security:check` names `LEGACY_SERVICE_KEY`; the deploy is recorded all the same | clean |
+| B9 `sources:check` | exit 1, twelve rows `"stub" is unknown or not allowed here` | still exit 1 while a feature's default is `stub`, whatever its rule says: exit 0 only after `feat/wp-48-server-defaults` is deployed |
+| B9 `launch:check` | fails: source flags, driver binding, legacy API, radar switches, secrets | passes after that deploy, with the radars on (B12) |
+| B9 `check-headers.sh` | one address fails: `/api/v1/reference` is `503` instead of `200` | exit 0 |
+| B9 by hand | the Mini App opens and signs in, its lists say "could not load"; the landing has no numbers; the bot says the listings are unavailable | listings |
+| B11 | only the vhost, without `/lm/` and `/ls/` | the proxies |
+| The boundaries of B12 | `geo:load-boundaries` fails: it compares the codes with the reference | loads |
+| B6 and C2 | `HomiLaravelErrors` fires from B6, `HomiApi5xx` once C2 is in: every refused call is a 503, and is logged once a minute per method | remove the silence |
+
+The silence, on the app host, before production's B6. It hides real errors too, so read the Laravel log by hand meanwhile:
+
+```bash
+amtool silence add --alertmanager.url=http://127.0.0.1:9093 'alertname=~"HomiApi5xx|HomiLaravelErrors"' --duration=72h --comment="production waits for the legacy key"
+```
+
+### Keys that come later
+
+- **The legacy key.** `for k in LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL; do env_ask "$F" "$k"; done`, `systemctl restart $Q`, `$A legacy:ping` (exit 0), B11; then the switch of `docs/migration/wave-1/WP-48-stubs-off.md`. On production there is no demo data to fall back to: until a feature is on `legacy` it answers `503`. At the end staging gets `SOURCES_ALLOW_STUB=false` too.
+- **PostHog.** Backend: `env_set` of `POSTHOG_HOST` (`https://eu.i.posthog.com`), `POSTHOG_API_HOST` (`https://eu.posthog.com`), `ANALYTICS_FORWARD_TO_POSTHOG`; `env_ask` of the three keys of the table; restart Horizon. In `$FA` and `$FL`: `NEXT_PUBLIC_POSTHOG_KEY` (the same project key) and `NEXT_PUBLIC_POSTHOG_HOST`; in `$FA` also `CSP_ANALYTICS_HOSTS` (the same host). Then `homi-deploy $E --full`.
+- **The map file.** `MAP_TILES_URL` in `$F`, its host added to `CSP_TILE_HOSTS` in `$FA`, `systemctl restart $N-app`.
 
 ### C. Monitoring, after both environments (C3 earlier)
 
@@ -453,7 +522,7 @@ The DB host runs PostgreSQL **18.7** (pgdg, Debian 13; upgraded from 18.6 on 202
 | Database | Extensions (2026-11-13) |
 |---|---|
 | `homi_staging_db` | `plpgsql`, **`postgis 3.7.0`** (DEC-09, created by `postgres`) |
-| `homi_db` | `plpgsql`. PostGIS is added in step B4 of "First deploy of Wave 1", which needs its own go |
+| `homi_db` | `plpgsql`. PostGIS is added in step B5 of "First deploy of Wave 1", after a backup (allowed on 2026-12-24) |
 | `kc_db`, `postgres` | `plpgsql` only, unchanged |
 
 - **Packages.** `postgresql-18-postgis-3` and `-scripts` `3.7.0+dfsg-1.pgdg13+2` plus 48 libraries (GDAL 3.13, PROJ 9.9, GEOS 3.15, SFCGAL 2.3, …). The install log is in `/root/postgis-install-20261113.log` on the DB host.

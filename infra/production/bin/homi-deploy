@@ -23,7 +23,7 @@ STATE_DIR=${HOMI_DEPLOY_STATE_DIR:-/var/lib/homi-deploy} # override only to test
 LOG_DIR=/var/log/homi-deploy
 LOCK_FILE=/run/lock/homi-deploy.lock # one deploy at a time on the host, any environment
 INSTALLED=/usr/local/sbin/homi-deploy
-BRANCH=main # both environments follow main; release tags are an open decision
+BRANCH=main # both environments follow main, there is no release tag (DEC-147)
 PHP_MIN=8.6                    # backend/composer.json, "php"
 APP_ENV_MARK='# Written by homi-deploy at every Mini App build — do not edit.'
 

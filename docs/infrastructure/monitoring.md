@@ -31,7 +31,7 @@ All alerts go to one chat, the elmarket ops chat, by the developer's decision of
 | `HomiRedisSnapshotFailing` | internal | the last RDB snapshot failed, for 10 min (RDB is the only persistence) | warning |
 | `HomiHorizonNotRunning` / `HomiStagingHorizonNotRunning` | internal | no live Horizon master, or a paused one (the `horizon:status` logic), for 5 / 15 min | critical / warning |
 | `HomiQueueBacklog` / `HomiQueueBacklogCritical` | internal | > 100 / > 1000 ready jobs on one production queue for 10 min | warning / critical |
-| `HomiQueueWaiting` | internal | more than 10 ready jobs on `telegram`, `notifications` or `radar` at every reading of 3 min (production) | warning |
+| `HomiQueueWaiting` | internal | more than 10 ready jobs on `telegram`, `telegram-support`, `notifications` or `radar` at every reading of 3 min (production) | warning |
 | `HomiJobsFailing` | internal | Horizon's failed-job set grew in 15 min (production) | warning |
 | `HomiLaravelErrors` | internal | ≥ 1 production log entry at ERROR or above in the last 15 min | warning |
 | `HomiMetricsStale` | internal | `homi.prom` not rewritten for 5 min, or missing | warning |
@@ -50,8 +50,16 @@ All alerts go to one chat, the elmarket ops chat, by the developer's decision of
 | `HomiOwnerCabinetFailures` | internal | one of six counters grew in the last hour (label `counter`): unreachable moderator, redaction given up, failed cover, retention, erasure, erasure answer | warning |
 | `HomiTransactionRetries` | internal | conflict retries of erasure or retention in the last day | warning |
 | `HomiNativeTakedownUnedited` | internal | cards of taken-down listings not edited for an hour | warning |
+| `HomiApi5xx` | internal | > 1 % of the `/api/v1` answers (and more than 5) are 5xx, over 5 min | critical |
+| `HomiListingSourceFailing` | internal | > 5 % of the calls to the listing source (and more than 3) fail, over 10 min | critical |
+| `HomiLegacyBreakerOpen` | internal | the breaker of the legacy API has been open for more than 5 min | critical |
+| `HomiLegacyKeyRefused` | internal | legacy refused the service key in the last 15 min, once is enough | critical |
+| `HomiLlmSpendHigh` | internal | ≥ 80 % of the daily cap of the language model is spent | warning |
+| `HomiLlmFailing` | internal | > 20 % of the model calls that were sent (and more than 3) fail, over 10 min | warning |
+| `HomiRadarOutboxDue` | internal | > 500 radar matches due and not sent for 10 min | warning |
+| `HomiOwnerPublishFailing` / `HomiContactRequestFailing` | internal | > 5 % of the publishes / > 1 % of the contact requests answer 5xx or 503, over 10 min | warning |
 
-The thresholds above are starting values, set when Redis held 4.8 MB and every queue was empty. Change them in `app-host/homi.yml` and here. Of staging's `homi-metrics` values only the scheduler and Horizon raise an alert.
+The thresholds above are starting values, set when Redis held 4.8 MB and every queue was empty. Those of the application's metrics are the ones WP-70 proposes; the comment above a rule says why it has a floor. Change them in `app-host/homi.yml` and here. Of staging's `homi-metrics` values only the scheduler and Horizon raise an alert.
 
 Probed URLs:
 - production: `https://homi.uz/`, `https://app.homi.uz/ru` (`/` answers a redirect to a locale), `https://arm.homi.uz/`, `https://api.homi.uz/up`, `https://hook.homi.uz/up`, `https://cdn.homi.uz/_probe/ok.txt`;
@@ -63,21 +71,22 @@ The probe module is `homi_https`: IPv4, TLS required, no redirects followed, tim
 
 How `homi-metrics` measures. It is read-only, needs no new package and never reads `.env`. Its one secret is the metrics token (below).
 - **Redis:** one `INFO` on the instance gives `used_memory`, `maxmemory`, `evicted_keys`, `rdb_last_bgsave_status` and the key counts of DB 3–6.
-- **Queues:** `LLEN <prefix>queues:<q>` (ready), plus `ZCARD` of `:delayed` and `:reserved`, for every queue of `config/horizon.php`: `default`, `notifications`, `telegram`, `radar`, `media`, `ingest` and `llm`. A new queue must be added to `QUEUES` in the script. The prefix is `homi-production-` (DB 3) or `homi-staging-` (DB 5).
+- **Queues:** `LLEN <prefix>queues:<q>` (ready), plus `ZCARD` of `:delayed` and `:reserved`, for every queue of `config/horizon.php`: `default`, `notifications`, `telegram`, `telegram-support`, `radar`, `media`, `ingest` and `llm`. A new queue must be added to `QUEUES` in the script. The prefix is `homi-production-` (DB 3) or `homi-staging-` (DB 5).
 - **Failed jobs:** `ZCARD homi_horizon:failed_jobs`. This is Horizon's 7-day set; the `failed_jobs` table holds the same failures.
 - **Horizon status:** live masters are the entries in `homi_horizon:masters` from the last 14 s, and `HGET …:master:<name> status`.
 - **Laravel errors:** lines that match `[YYYY-MM-DD HH:MM:SS] <env>.(ERROR|CRITICAL|ALERT|EMERGENCY):` in the last 15 min (UTC, the app timezone) in yesterday's and today's `laravel-<date>.log`, reading at most the last 20 MB of each.
 - **Application metrics:** `GET https://api.<domain>/api/internal/metrics` of each environment, over loopback.
   - The bearer token is `METRICS_TOKEN` of that environment, read from `/root/.homi-secrets/metrics-<env>.token` (root, 0600) and passed through curl's standard input. A new token goes into the `.env` and into this file. `METRICS_ALLOWED_IPS` must hold `127.0.0.1`. The endpoint answers every other caller 404.
-  - They land in `homi_app.prom`, each name with the prefix `homi_app_` and the label `env`, for example `homi_app_scheduler_heartbeat_timestamp{env="production"}`. Names and meanings: `App\Services\Telegram\Metrics\MetricCatalogue`; the support bot's begin with `homi_app_support_`.
+  - They land in `homi_app.prom`, each name with the prefix `homi_app_` and the label `env`, for example `homi_app_scheduler_heartbeat_timestamp{env="production"}`. Names and meanings: `App\Services\Telegram\Metrics\MetricCatalogue`; the support bot's begin with `homi_app_support_`. Two are histograms without a rule: `homi_app_webhook_ack_seconds` (budget: p95 ≤ 200 ms) and `homi_app_delivery_match_to_push_seconds`, which counts quiet hours too.
   - `homi_app_metrics_up{env}` is 1 for an answer. Without a token file the environment is skipped.
   - Why not a scrape of Prometheus itself: its token would have to be readable by the `prometheus` user, in a configuration shared with other projects.
 - **Constants:** the Redis DB numbers and prefixes are constants in the script and must match each `backend/.env` (`environments.md`).
 
 Not covered yet:
 - The size of single MinIO buckets (`homi-backups`, the media buckets). ILM keeps backups and tmp small, and `HomiMinioDisk*` watch the disk they share.
-- These signals of the WP-70 table have no metric in the application, so no rule exists: the listing source and the legacy breaker, API 5xx and 401 rates, LLM spend and failures, due rows of the radar outbox, the relay, the daily limits of the owner cabinet. `HomiLaravelErrors` sees those that log an error.
-- Job wait times in seconds. `HomiQueueWaiting` and the backlog rules count waiting jobs instead: Horizon's snapshot (`horizon:snapshot`) is not in the schedule, and the age of a job in Redis is wrong for a delayed or released one.
+- These signals of the WP-70 table have no metric in the application, so no rule exists: the `401` rate (the API counts status classes only), the relay to legacy (`legacy_relay_blocked_total`, WP-87 is not built), and per person or per operator counts of the owner cabinet (numbers disclosed to one user, `request_new` to one owner, holds a day, decisions outside working hours).
+- A method whose driver is not usable at all (stubs refused, no legacy key) is not a call to the source: it shows in `HomiApi5xx`, not in `HomiListingSourceFailing`.
+- Job wait times in seconds. `horizon:snapshot` records them every five minutes for Horizon's own dashboard (`/horizon`, Metrics), too rarely for WP-70's 10 seconds. `HomiQueueWaiting` counts waiting jobs every minute instead.
 - The state of the scheduler's units. The heartbeat covers it; `node_exporter`'s unit list is in a shared drop-in and stays as it is.
 
 ## Files (reviewed copies in `infra/production/monitoring/`)
