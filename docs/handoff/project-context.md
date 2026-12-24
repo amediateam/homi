@@ -12,7 +12,7 @@ HOMI (homi.uz) turns housing listings (rent and sale) from public Telegram chann
 
 ## 2. Architecture (target; details in `docs/architecture/overview.md`)
 
-- One Laravel 13 API (`backend/`, `/api/v1`, Sanctum bearer tokens) + Horizon workers on Redis; PostgreSQL 18; object storage MinIO (staging/production) / local disk (development); three Next.js 16 apps in a pnpm workspace (`frontend/landing`, `app`, `arm`) with shared packages in `frontend/packages/*`.
+- One Laravel 13 API (`backend/`, `/api/v1`, Sanctum bearer tokens) + Horizon workers on Redis; PostgreSQL 19 (18 locally); object storage MinIO (staging/production) / local disk (development); three Next.js 16 apps in a pnpm workspace (`frontend/landing`, `app`, `arm`) with shared packages in `frontend/packages/*`.
 - Domains: `homi.uz` (landing), `app.` (user app + Telegram Mini App), `arm.` (team admin), `api.`, `cdn.` (public media), `hook.` (third-party webhooks only — the Telegram Bot API). Local: the same names under `.loc`. Full matrix and hosts: `docs/infrastructure/environments.md`.
 - **Listings are pushed into HOMI.** Collectors live outside this repository — `telegram.uz` (Telegram channels, Laravel + MadelineProto), `geo.uz` (web sources), later `datahub.uz` (canonical properties) — and push through an authenticated, idempotent intake API under `/api/v1/intake/*` (ADR-0009). What the collectors store and expose, and the payload draft: `docs/api/intake-sources.md`.
 - Backend modules (namespaces in one app): Identity, Geo, Listings, Intake, Media, Pricing & Stats, Radar & Notifications, Bot, Admin (ARM API), AI — dependencies between them are fixed in `overview.md` §Backend module boundaries.

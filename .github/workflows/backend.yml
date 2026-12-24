@@ -28,13 +28,13 @@ jobs:
         working-directory: backend
 
     # `.env.example` defaults to PostgreSQL (ADR-0006/0008), so `composer setup` runs `migrate`
-    # against a real PostgreSQL 18 — the same major as staging/production (ADR-0011).
+    # against a real PostgreSQL 19 — the same major as staging/production (ADR-0011).
     # The tests of `ci:check` run on this PostgreSQL database too: its DB_* variables override phpunit.xml's unforced `<env>`.
     # The image carries PostGIS 3.7 (WP-84: the owner listings' geography columns and `geo_boundaries`), the version of
-    # the servers' PostgreSQL 18 and of the local Homebrew install; the migrations create the extension themselves.
+    # the servers' PostgreSQL 19 and of the local Homebrew install; the migrations create the extension themselves.
     services:
       postgres:
-        image: postgis/postgis:18-3.7
+        image: postgis/postgis:19-3.7
         env:
           POSTGRES_DB: homi
           POSTGRES_USER: homi
