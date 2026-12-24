@@ -10,6 +10,7 @@ use App\Models\BotListingMessage;
 use App\Services\Delivery\Contracts\PacedTelegramJob;
 use App\Services\Delivery\DigestComposer;
 use App\Services\Listings\TakedownListingSource;
+use App\Services\Owner\PersonalWrites;
 use App\Telegram\Client\Exceptions\BadRequest;
 use App\Telegram\Client\Exceptions\ChatUnreachable;
 use App\Telegram\Client\Exceptions\MessageCantBeEdited;
@@ -49,7 +50,7 @@ final class EditDigestWithdrawn implements PacedTelegramJob, ShouldBeEncrypted, 
     public function middleware(): array
     {
         $lock = (new WithoutOverlapping($this->uniqueId()))->releaseAfter(5)->expireAfter(120);
-        $copy = $this->copies()->first(['user_id']);
+        $copy = PersonalWrites::run(fn (): ?BotListingMessage => $this->copies()->first(['user_id']));
 
         return $copy === null ? [$lock] : [$lock, new PaceTelegramSends($copy->user_id, repeatableEdit: true)];
     }
@@ -69,9 +70,15 @@ final class EditDigestWithdrawn implements PacedTelegramJob, ShouldBeEncrypted, 
      * `edited_takedown` or `edit_failed` is shown withdrawn and loses its button. The new body is written back to the
      * snapshot before the edit, so a withdrawn row's text is gone from the database whatever Telegram answers. Each
      * pending row then ends as its listing's takedown mark says (G4): `edited_takedown` or `edited_withdrawn`, or
-     * `edit_failed` when Telegram refused the edit or the message has no snapshot.
+     * `edit_failed` when Telegram refused the edit or the message has no snapshot. A failed query is mapped: it binds the
+     * chat id, which the `failed_jobs` row would keep.
      */
     public function handle(): void
+    {
+        PersonalWrites::run(fn () => $this->edit());
+    }
+
+    private function edit(): void
     {
         $rows = $this->copies()
             ->whereIn('state', [CardMessageState::WithdrawPending, CardMessageState::EditedWithdrawn, CardMessageState::EditedTakedown, CardMessageState::EditFailed])

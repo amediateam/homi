@@ -319,7 +319,7 @@ final readonly class DatabaseRadarOutbox implements RadarOutbox
         });
     }
 
-    public function markSent(OutboxItem $item, int $chatId, int $messageId, CarbonImmutable $claimedAt): void
+    public function markSent(OutboxItem $item, #[\SensitiveParameter] int $chatId, int $messageId, CarbonImmutable $claimedAt): void
     {
         $this->whileClaimed($item, $claimedAt, null, function (RadarOutboxItem $row, User $user, CarbonImmutable $now) use ($chatId, $messageId): void {
             $row->forceFill(['sent_at' => $now])->save();
