@@ -163,6 +163,27 @@ it('takes a click younger than one day only, although the row stays for seven', 
     'over a day' => [-60, false],
 ]);
 
+it('links within the configured days, never past the retention, and within one day for a value it cannot use', function (array $config, int $days): void {
+    config($config);
+    $late = AdClick::factory()->create(['clicked_at' => now()->subDays($days)]);
+    $inTime = AdClick::factory()->create(['clicked_at' => now()->subDays($days)->addSecond()]);
+
+    adStart('go_test_campaign--c'.$late->token);
+    adStart('go_test_campaign--c'.$inTime->token);
+
+    expect(adClickState($late))->toBe([null, null, null])
+        ->and(adClickState($inTime)[0])->toBe(User::query()->sole()->id);
+    Queue::assertPushedTimes(SendMetaConversion::class, 1);
+})->with([
+    'three days' => [['meta_ads.link_days' => 3], 3],
+    'more than the seven days a click is kept' => [['meta_ads.link_days' => 30], 7],
+    'more than a shorter retention' => [['meta_ads.link_days' => 5, 'meta_ads.retention_days' => 2], 2],
+    'zero' => [['meta_ads.link_days' => 0], 1],
+    'negative' => [['meta_ads.link_days' => -1], 1],
+    'missing' => [['meta_ads.link_days' => null], 1],
+    'text' => [['meta_ads.link_days' => '3'], 1],
+]);
+
 it('changes nothing for a token no click has', function (): void {
     $click = AdClick::factory()->create(['token' => str_repeat('a', 16)]);
 

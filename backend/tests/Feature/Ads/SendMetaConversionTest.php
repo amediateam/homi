@@ -158,6 +158,10 @@ it('asks again after 1, 5 and 30 minutes, then logs once and ends', function (Cl
     'no connection or no answer in time' => [fn (): mixed => Http::failedConnection('cURL error 28: Operation timed out'), null],
     'a temporary code with a 4xx' => [fn (): mixed => Http::response(['error' => ['code' => 2]], 400), 400, 2],
     'a call limit with a 429' => [fn (): mixed => Http::response(['error' => ['code' => 4]], 429), 429, 4],
+    'an unknown error with a 4xx' => [fn (): mixed => Http::response(['error' => ['code' => 1]], 400), 400, 1],
+    'the call limit of the account' => [fn (): mixed => Http::response(['error' => ['code' => 17]], 400), 400, 17],
+    'the call limit of the application' => [fn (): mixed => Http::response(['error' => ['code' => 341]], 400), 400, 341],
+    'a temporary block' => [fn (): mixed => Http::response(['error' => ['code' => 368]], 403), 403, 368],
 ]);
 
 it('sends four times at most through a real queue, with one event_id, and leaves no job behind', function (): void {
@@ -186,9 +190,9 @@ it('sends four times at most through a real queue, with one event_id, and leaves
         ->and(DB::table('failed_jobs')->count())->toBe(0);
 });
 
-it('stops after a retry that Meta accepts', function (): void {
+it('stops after a retry that Meta accepts, and logs nothing', function (mixed $body, int $status): void {
     $lines = AdFixtures::logged();
-    Http::fake(['graph.facebook.com/*' => Http::sequence()->push('', 500)->push(['events_received' => 1])]);
+    Http::fake(['graph.facebook.com/*' => Http::sequence()->push($body, $status)->push(['events_received' => 1])]);
     $click = adSentClick();
 
     adRunJob($click->id)->assertReleased(60);
@@ -196,7 +200,10 @@ it('stops after a retry that Meta accepts', function (): void {
 
     Http::assertSentCount(2);
     expect(AdFixtures::adLines($lines))->toBe([]);
-});
+})->with([
+    'after a server error' => ['', 500],
+    'after a temporary code with a 4xx' => [['error' => ['code' => 2]], 400],
+]);
 
 it('ends without a call, a retry or a failure', function (Closure $change): void {
     adMetaAnswers(Http::response());
