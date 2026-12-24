@@ -158,6 +158,8 @@ return [
                 // (`bot:<user id>:…`), the verdict and reply count of an update (`bot:limits:row:…`, `bot:replies:…`)
                 // — and the sticker ids, which need no record either.
                 '/^bot:/',
+                // WP-63: the click counter of an ad link names the client's address (`ads-go:<ip>`).
+                '/^ads-go:/',
                 '/^tg:pace:(?:chat|user):/',
                 '/^radar:deliver:/',
                 '/^laravel_unique_job:\S*DeliverRadarItems:/',

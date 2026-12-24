@@ -99,6 +99,8 @@ Mercator. Keep the extent and the 1 800 × 1 125 proportions when you draw it ag
   the sale cards with `deal=sale`, `view=showcase` and a `locale`.
 - `app/[locale]/` serves the privacy and owners' pages. The owners' pages answer 404 while `owner_enabled`
   is false. `lib/links/site.ts` re-exports their localized paths from `@homi/config`.
+- The privacy page shows `components/landing/AdsSection.tsx` (Meta ads, WP-63) while `meta_ads` of
+  `GET /reference` is true, and then carries that section's later date.
 - `components/SiteAnalytics.tsx` schedules PostHog with memory persistence and no cookies. Set
   `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` to enable it.
 - `NEXT_PUBLIC_SITE_URL` sets the landing origin, `NEXT_PUBLIC_SUPPORT_USERNAME` the Telegram support

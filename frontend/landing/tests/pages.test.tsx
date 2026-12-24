@@ -47,7 +47,7 @@ it.each(locales)("renders the %s owner page with the right current tab and untag
 
 it.each(locales)("renders the %s policy, including the cabinet terms even when the cabinet is off", (locale) => {
   const { privacy, top } = getLandingMessages(locale);
-  const { container, rerender } = render(translated(locale, <PrivacyPage site={site} locale={locale} ownerEnabled={false} />));
+  const { container, rerender } = render(translated(locale, <PrivacyPage site={site} locale={locale} ownerEnabled={false} metaAds={false} />));
   const main = screen.getByRole("main");
   expect(within(main).getAllByRole("heading", { level: 2 })).toHaveLength(5);
   expect(within(main).getByRole("heading", { level: 3, name: privacy.requests })).toBeTruthy();
@@ -77,7 +77,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(container.querySelector("#landing-language-hint")).toBeNull();
 
   const configured = { ...site, llmVendor: "Example AI", supportUsername: null };
-  rerender(translated(locale, <PrivacyPage site={configured} locale={locale} ownerEnabled />));
+  rerender(translated(locale, <PrivacyPage site={configured} locale={locale} ownerEnabled metaAds={false} />));
   expect(main.textContent).toContain("Example AI");
   expect(main.textContent).not.toContain(privacy.noModel.replace("{brand}", site.name));
   expect(main.textContent).toContain(privacy.unavailable);
@@ -90,7 +90,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
 it.each(locales)("discloses text and unmasked voice processing independently in %s", (locale) => {
   const { privacy } = getLandingMessages(locale);
   const policy = (llmVendor: string | null, transcriptionVendor: string | null) => translated(locale,
-    <PrivacyPage site={{ ...site, llmVendor, transcriptionVendor }} locale={locale} ownerEnabled={false} />,
+    <PrivacyPage site={{ ...site, llmVendor, transcriptionVendor }} locale={locale} ownerEnabled={false} metaAds={false} />,
   );
   const { rerender } = render(policy(null, null));
   const main = screen.getByRole("main");

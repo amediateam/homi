@@ -41,6 +41,13 @@ export async function getOwnerEnabled(locale: Locale) {
   return landingData.getOwnerEnabled(locale);
 }
 
+/** The privacy page needs both switches: one read instead of two. */
+export async function getReferenceSwitches(locale: Locale) {
+  "use cache";
+  cacheLife("landing");
+  return landingData.getReferenceSwitches(locale);
+}
+
 /** Share one view of the per-locale switches between the route and its metadata. */
 export const getOwnerLocales = cache(async () => {
   const enabled = await Promise.all(locales.map((locale) => getOwnerEnabled(locale)));

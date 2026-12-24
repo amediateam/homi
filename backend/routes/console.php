@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Telegram\TelegramBotKey;
+use App\Models\AdClick;
 use App\Models\BotNotice;
 use App\Models\TelegramUpdate;
 use App\Telegram\Client\TelegramBotIdentity;
@@ -84,6 +85,11 @@ Schedule::command('notices:sweep-erasing')->dailyAt('05:20')->timezone('Asia/Tas
 // Prune the Telegram update ledger and bot notices at 03:30 Tashkent on one server. Each model applies its own
 // retention rule. The overlap mutex expires after 30 minutes.
 Schedule::command('model:prune', ['--model' => [TelegramUpdate::class, BotNotice::class]])->dailyAt('03:30')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+
+// Ad clicks (WP-63, DEC-122): deleted seven days after the click, as the privacy texts promise, whatever the switch of
+// Meta ads says. Hourly, not with the daily purges, so a row never lives into its eighth day. The overlap mutex expires
+// after 30 minutes.
+Schedule::command('model:prune', ['--model' => [AdClick::class]])->hourly()->withoutOverlapping(30)->onOneServer();
 
 // Abandoned ledger rows (WP-50): every five minutes, the rows still `received` or `processing` 15 minutes after they
 // arrived — no job of theirs can still run — become `failed` and lose their text (telegram:close-abandoned). Its overlap

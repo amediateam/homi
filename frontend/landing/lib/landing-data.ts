@@ -259,8 +259,16 @@ export async function getPins(locale: Locale, deal: LandingDeal): Promise<Landin
   };
 }
 
-export async function getOwnerEnabled(locale: Locale): Promise<boolean> {
+export type ReferenceSwitches = { ownerEnabled: boolean; metaAds: boolean };
+
+/** The two switches of one `GET /reference`; both are off after any failure. */
+export async function getReferenceSwitches(locale: Locale): Promise<ReferenceSwitches> {
   const response = await read(locale, (call, signal) => call("get", "/reference", { signal }));
   const data: unknown = response?.data;
-  return isSource(response?.meta?.source) && isRecord(data) && data.owner_enabled === true;
+  if (!isSource(response?.meta?.source) || !isRecord(data)) return { ownerEnabled: false, metaAds: false };
+  return { ownerEnabled: data.owner_enabled === true, metaAds: data.meta_ads === true };
+}
+
+export async function getOwnerEnabled(locale: Locale): Promise<boolean> {
+  return (await getReferenceSwitches(locale)).ownerEnabled;
 }

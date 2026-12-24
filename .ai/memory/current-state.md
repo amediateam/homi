@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24 (PHP 8.6 pin, the six dependency updates of #264, the intakes of legacy `index-iUBzVnPW` with WP-93 and `index-BQ21TiYL` with WP-94; later that day the local e2e runner #271 and the radar link tests #273, `main` at `94e00a4f`) — before: 2026-12-19 (`main` at `913a6e4a`: the `codex-astra` provider #254, WP-61 part B2 #255 and part C #256 merged) — before: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged)
+updated: 2026-12-24, second session (WP-63 Meta ads in #276 on top of the env keys #275, both open, `main` still at `f609c97d`) — before: 2026-12-24 (PHP 8.6 pin, the six dependency updates of #264, the intakes of legacy `index-iUBzVnPW` with WP-93 and `index-BQ21TiYL` with WP-94; later that day the local e2e runner #271 and the radar link tests #273, `main` at `94e00a4f`) — before: 2026-12-19 (`main` at `913a6e4a`: the `codex-astra` provider #254, WP-61 part B2 #255 and part C #256 merged) — before: 2026-12-17 (`main` at `01e2c010`: WP-92 #248, #249, the Leaflet cluster fix #251 and WP-61 part B1 #250 merged)
 source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-plan.md, docs/ai/reports/production-notes.md, docs/architecture/decisions/, HANDOFF.md §6, `make dev-check`, `make ci-backend`, `make ai-hooks-test` output
 ---
 
@@ -395,6 +395,14 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   `?from=news`. `POST /events` keeps the nine owner-cabinet events (35 client names). The author label of a legacy card
   is dropped when it repeats the tier, also behind an emoji, or names the legacy brand. `tabular-nums` stands on `body`,
   because the production build reset it in the rule of `font`. Lead decisions L1–L13 in the specification.
+- **WP-63 (#276 on #275, 2026-12-24; backend, landing, one migration `ad_clicks`, six env keys; open, not in `main`, not
+  deployed):** HOMI's Meta ads, off until `META_ADS_ENABLED` and both keys are set (`config/meta_ads.php`). `GET
+  /go/{code}` (`routes/ads.php`, no middleware) answers a `302` into the bot and records a click only for a listed
+  campaign with the switch on; `ad_clicks` is pruned hourly after 7 days and erased with the user; the start payload
+  `go_<code>[--c<click>]` is kind `ad`; `App\Services\Ads\AdAttribution` queues `SendMetaConversion` for the first
+  start and, from the listener `ReportFirstRadarToAds`, for the first radar; `meta_ads` of `GET /reference` shows the ads
+  paragraph of the landing's privacy page and of the bot's `/privacy`. Built without its tests and without the security
+  review (the developer's word of that day); the lead ran `/go`, the parser and the start trigger once in `tinker`.
 - **WP-91 (#247, 2026-12-16; Mini App only, no backend change, env key or migration; not deployed):** the catch-up with
   legacy `index-Bu4n8zm5` (intake #246 `764f2a9`, pin since 2026-12-16). `features/map/gl/glFailure.ts` classifies a map
   `error` (typed GPU → `webgl`, worker prefix → `chunk`, basemap `sourceId` → raster, then

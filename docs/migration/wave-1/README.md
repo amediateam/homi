@@ -223,7 +223,7 @@ its row is its place in the queue.
 | [WP-60](WP-60-landing-data.md) | Landing data | WP-41 | WAITING: legacy driver built (L1–L20, F1–F15, G1–G9); production track: env, `/ls/` proxy, staging switch; product owner: photo retention (L18); then the defaults PR |
 | [WP-62](WP-62-launch-with-filter.md) | Mini App launch with a search filter (the landing showcase's links, DEC-95) | WP-25, WP-36 | WAITING (built and gated, P1–P19 and F1–F4; production track: the regular deploy of the Mini App and the backend, then the checklist inside Telegram) |
 | [WP-61](WP-61-landing-pages.md) | Landing pages | WP-60, WP-20, WP-62, WP-80 | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255 and the PR of part C); production track: the landing at `https://homi.uz` and `https://staging.homi.uz`, its env keys, the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); product owner: the owners' page texts (DEV-070) and `faq.a8`; the privacy texts' legal review (WP-70) |
-| [WP-63](WP-63-meta-ads.md) | Meta ads: the `/go/` link, click records and the Conversions API (DEC-122, DEC-123; off by `META_ADS_ENABLED`) | WP-52, WP-61, WP-47, WP-45, WP-56 | TODO |
+| [WP-63](WP-63-meta-ads.md) | Meta ads: the `/go/` link, click records and the Conversions API (DEC-122, DEC-123; off by `META_ADS_ENABLED`) | WP-52, WP-61, WP-47, WP-45, WP-56 | WAITING (#276, env keys #275; built without its tests and without the security review on the developer's word of 2026-12-24 — WP-70 owes both; production track: the migration `ad_clicks`, nginx `/go/` on the landing's hosts, the env keys left blank) |
 
 ## Stage F — Launch
 

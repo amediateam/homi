@@ -37,6 +37,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // HOMI's public pages on the API host (WP-43: the call page); no session, no cookie, no Inertia.
             Route::middleware('public-pages')->group(__DIR__.'/../routes/pages.php');
+
+            // The link of HOMI's Meta ads (WP-63); no middleware at all, so no session and no cookie.
+            Route::group([], __DIR__.'/../routes/ads.php');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

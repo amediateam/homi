@@ -7,13 +7,19 @@ use App\Enums\Telegram\StartPayloadKind;
 /**
  * The strict parser of a `/start` payload (WP-52, section 2; `04` §6.1). Order: (1) longer than 64 bytes or a
  * character outside `[A-Za-z0-9_-]` → `Unknown`, not storable; (2) one trailing `--v[a-z0-9]{10}` → the visit;
- * (3) one trailing `--l<positive number>` → the listing; (4) the rest lower-cased and matched: `s_web`,
+ * (3) one trailing `--l<positive number>` → the listing; (3b) of a `go_…` payload with neither suffix, one trailing
+ * `--c[a-z0-9]{16}` → the click of a Meta ad (WP-63); (4) the rest lower-cased and matched: `s_web`,
  * `s_web_<tag>` (tag `[a-z0-9_-]{1,40}`), `s_seo[_uz|_en][_<slice>]`, `s_friend`, `s_<source>` (source
- * `[a-z0-9]{1,40}`), `l_<positive number>`; a listing suffix goes with an `s_…` kind only. An `s_…` payload whose own
+ * `[a-z0-9]{1,40}`), `l_<positive number>`, `go_<code>` (code `[a-z0-9_]{1,32}`); a listing suffix goes with an `s_…`
+ * kind only. An `s_…` payload whose own
  * part (without the visit and listing suffixes, `-` and `_`) holds nine digits in a row is `Unknown` and not storable
  * (a phone number in a tag, a source or a slice). Anything else is `Unknown` with its raw value only — no visit, no
  * listing — and not storable when the value without `-` and `_` holds nine digits in a row (a phone number typed after
- * `/start`; security review F4). Pure.
+ * `/start`; security review F4).
+ *
+ * The click part never reaches `raw`: an `Ad` answers `go_<code>` as its raw value, and a `go_…` payload that does not
+ * fit but holds a click part is `Unknown` and not storable. An `Ad` whose code holds nine digits in a row keeps its kind
+ * and click and is not storable. Pure.
  */
 final class StartPayloadParser
 {
@@ -45,6 +51,16 @@ final class StartPayloadParser
 
         if (preg_match('/^(.*)--l('.self::NUMBER.')$/Ds', $rest, $m) === 1 && self::number($m[2]) !== null) {
             [$rest, $listing] = [$m[1], self::number($m[2])];
+        }
+
+        if ($visit === null && $listing === null && preg_match('/^(go_[a-z0-9_]{1,32})(?-i:--c([a-z0-9]{16}))?$/Di', $rest, $m) === 1) {
+            $code = strtolower($m[1]);
+
+            return new StartPayload(StartPayloadKind::Ad, $code, preg_match('/[0-9]{9}/', str_replace('_', '', $code)) !== 1, clickToken: $m[2] ?? null);
+        }
+
+        if (preg_match('/^go_.*--c[a-z0-9]{16}/i', $raw) === 1) {
+            return new StartPayload(StartPayloadKind::Unknown, $raw, false);
         }
 
         $rest = strtolower($rest);

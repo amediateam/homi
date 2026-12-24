@@ -208,3 +208,15 @@ open dependency update were brought into `main`:
   (KI-82, #271), which had also shared one API port between its two runs; the baseline rows of WP-94 are closed (#272);
   the bot's radar link was checked in a browser on stubs and got tests for an unknown radar and for radars switched off
   (#273). It has not been opened from Telegram itself: that needs WP-52 and WP-57 on staging.
+
+On 2026-12-24, in a second session (developer: «давай ускоримся, никаких тестов, никаких гейтов, только разработка по
+плану»), WP-63 (Meta ads) was built and opened as #276 on top of its env keys #275:
+- Developer's decision: for that session no new tests, no local suites and no review rounds. The lead read it as
+  leaving the rule of one pull request per package in force, so nothing was pushed to `main` and nothing was merged.
+- Applied: a workflow with one documentation agent and three `executor` agents on disjoint files over one fixed PHP
+  contract; the lead ran the generators, tried `/go`, the parser and the start trigger once in `tinker`, and wrote the
+  corrections of step 1 into the specification (form-encoded body, the token as a body field, seconds and
+  milliseconds, the retry kept because Meta drops a repeated `event_id`).
+- Not applied: the tests 1 – 8 of WP-63 and its security review; WP-70 owes them before the switch is on.
+- Stopped by the developer («на сегодня все! … новые задачи не делай»): WP-70 was scoped into four parts and not
+  started; no branch of it exists.

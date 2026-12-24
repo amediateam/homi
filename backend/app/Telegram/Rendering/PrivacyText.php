@@ -3,6 +3,7 @@
 namespace App\Telegram\Rendering;
 
 use App\Features\LlmVoiceQueries;
+use App\Services\Ads\MetaAds;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Parsing\LlmTask;
 use App\Services\Parsing\QueryParser;
@@ -31,12 +32,15 @@ use Laravel\Pennant\Feature;
  * `privacy.analytics_eu` («серверы в ЕС»), any other host `privacy.analytics` without a region, a blank host
  * `privacy.analytics_none` — nothing is sent. The privacy page is `Brand::privacyUrl($locale)`.
  *
+ * `privacy.ads`, the paragraph on the Meta ads (WP-63, DEC-122, DEC-123), follows the one `:analytics_text` ends, only
+ * while `MetaAds::disclosed()`: the switch is on, or a click recorded before is still held.
+ *
  * The text is sent as several messages when it is longer than Telegram's 4 096 characters, cut only between
  * paragraphs (`split()`).
  */
 final readonly class PrivacyText
 {
-    public function __construct(private LlmGateway $gateway) {}
+    public function __construct(private LlmGateway $gateway, private MetaAds $ads) {}
 
     /** @return non-empty-list<HtmlString> the messages of the policy, in order; the delete button goes under the last */
     public function messages(string $locale): array
@@ -49,7 +53,7 @@ final readonly class PrivacyText
     {
         return BotText::get('privacy.text', [
             'llm_text' => $this->llmSentence($locale),
-            'analytics_text' => $this->analyticsSentence($locale),
+            'analytics_text' => Html::raw($this->analyticsSentence($locale)->toHtml().$this->adsParagraph($locale)),
             'privacy_url' => Brand::privacyUrl($locale) ?? Brand::site(),
         ], $locale);
     }
@@ -94,6 +98,12 @@ final readonly class PrivacyText
         $eu = in_array(is_string($name) ? strtolower($name) : '', ['eu.posthog.com', 'eu.i.posthog.com'], true);
 
         return Html::raw(BotText::get($eu ? 'privacy.analytics_eu' : 'privacy.analytics', [], $locale));
+    }
+
+    /** The paragraph on the Meta ads with the blank line before it, or nothing while there is nothing to disclose. */
+    private function adsParagraph(string $locale): string
+    {
+        return $this->ads->disclosed() ? "\n\n".BotText::get('privacy.ads', [], $locale) : '';
     }
 
     /**

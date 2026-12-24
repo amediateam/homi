@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\Pages\AdGoController;
 use App\Http\Controllers\Pages\CallPageController;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\DashboardAccess;
@@ -9,7 +10,9 @@ use App\Jobs\Delivery\EditDigestWithdrawn;
 use App\Jobs\Privacy\EraseUserFromBot;
 use App\Jobs\Telegram\ParseUserQuery;
 use App\Jobs\Telegram\TranscribeVoiceQuery;
+use App\Models\AdClick;
 use App\Models\User;
+use App\Services\Ads\MetaConversions;
 use App\Services\Owner\PersonalWrites;
 use App\Telegram\Client\TelegramBotIdentity;
 use App\Telegram\Client\TelegramClient;
@@ -36,7 +39,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';
 
-    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|legacy:landing:|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):|support:/';
+    private const string SENSITIVE_KEYS = '/[a-z]:translation:|legacy:v1:listings:(?:contact|card|preview):|legacy:landing:|contact:\d+:\d{4}-\d{2}-\d{2}|personal:realtor-author-keys|requests:(?:\d|response:)|bot:conv:|bot:wz:|bot:sb:|bot:fp:|tg:pace:|tg:pause_until:|tg:breaker:|delivery:paused|radar:deliver:|laravel_unique_job:\S*(?:DeliverRadarItems|SendBotNotice|EraseUserFromBot):|support:|ads-go:/';
 
     /**
      * Register any application services.
@@ -52,7 +55,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
         // the provider would keep its whole application alive — in the single-process test run, one per test.
         Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry) || self::containsSupportData($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isAdClick($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry) || self::containsSupportData($entry)) {
                 return false;
             }
 
@@ -201,6 +204,46 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $path = (string) preg_replace('#^/+#', '/', rawurldecode(explode('?', $uri, 2)[0]));
 
         return preg_match('#^/+call(/|$)#i', $path) === 1;
+    }
+
+    /**
+     * An entry of a Meta ad's click (WP-63, DEC-122): never kept, in any environment, failed ones included. A request of
+     * `GET /go/{code}`, whose address holds the ad's tag (`fbclid`) and whose answer the click's token, known by its
+     * controller or by its path as `isCallPage()` reads it; an outgoing request to Meta, whose payload holds the token
+     * of the Conversions API with the tag, the address and the browser; and a model entry of a click. Its queries are
+     * dropped by `PersonalWrites::TABLES`, the counter of its address by `SENSITIVE_KEYS`.
+     */
+    private static function isAdClick(IncomingEntry $entry): bool
+    {
+        if ($entry->type === EntryType::MODEL) {
+            return is_string($model = $entry->content['model'] ?? null) && str_starts_with(ltrim($model, '\\'), AdClick::class.':');
+        }
+
+        $uri = $entry->content['uri'] ?? null;
+
+        if ($entry->type === EntryType::CLIENT_REQUEST) {
+            $host = is_string($uri) ? parse_url($uri, PHP_URL_HOST) : null;
+
+            return is_string($host) && strtolower($host) === MetaConversions::HOST;
+        }
+
+        if ($entry->type !== EntryType::REQUEST) {
+            return false;
+        }
+
+        $action = $entry->content['controller_action'] ?? null;
+
+        if (is_string($action) && ($action === AdGoController::class || str_starts_with($action, AdGoController::class.'@'))) {
+            return true;
+        }
+
+        if (! is_string($uri)) {
+            return false;
+        }
+
+        $path = (string) preg_replace('#^/+#', '/', rawurldecode(explode('?', $uri, 2)[0]));
+
+        return preg_match('#^/+go(/|$)#i', $path) === 1;
     }
 
     /**

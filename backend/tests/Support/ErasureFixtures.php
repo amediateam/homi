@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Enums\Personal\ReportReason;
 use App\Models\AccessGrant;
 use App\Models\ActionLogEntry;
+use App\Models\AdClick;
 use App\Models\BlockedAuthor;
 use App\Models\BotListingMessage;
 use App\Models\ContactRequest;
@@ -48,7 +49,7 @@ final class ErasureFixtures
 
     /**
      * A user with every relation of Wave 1: settings, an owner verification (WP-56), grant, token, favourite, view, hidden listing, blocked author, a
-     * vote that a rented mark depends on, a survey answer, a radar with a hide rule, a delivery to his chat, an outbox
+     * vote that a rented mark depends on, a survey answer, a linked ad click (WP-63), a radar with a hide rule, a delivery to his chat, an outbox
      * row, two action log rows and two media references (one file his alone, one shared with another user).
      *
      * @return array{user: User, other: User, voted: int, alone: MediaFile, shared: MediaFile}
@@ -70,6 +71,7 @@ final class ErasureFixtures
         ListingMark::factory()->create(['listing_number' => self::VOTED]);
         FoundAnswer::factory()->for($user)->create();
         UserAttribution::factory()->for($user)->create(['raw_payload' => 's_web_erased', 'visit_id' => 'erasedvis1']);
+        AdClick::factory()->started($user)->create();
         BotListingMessage::factory()->for($user)->create(['chat_id' => $user->telegram_user_id, 'message_id' => 7001, 'listing_number' => 100001]);
         $radar = Radar::factory()->for($user)->create();
         RadarHideRule::factory()->create(['radar_id' => $radar->id]);

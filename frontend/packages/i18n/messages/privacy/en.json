@@ -9,6 +9,14 @@
   "site": "The {site} website",
   "visit": "The site sets no cookies. Your browser remembers the language you choose. We keep a random visit number for this tab and pass it to the bot when you open it from a search button. This helps us understand how people find us.",
   "analytics": "When analytics are enabled, we use a separate PostHog project for {brand}. We use random identifiers to count page views and clicks and see which features people use. The site has no advertising trackers.",
+  "ads": {
+    "title": "Ads on Instagram and Facebook",
+    "click": "If you came from our ad on Instagram or Facebook, the link goes through {site}/go/… straight to the bot — there is no page and no cookie there. On that hop we keep Meta’s ad click ID from the link (fbclid), your IP address and browser type for 7 days.",
+    "events": "When you start the bot from such a link for the first time and when you turn on your first radar, our server tells Meta about it (Conversions API): we send only that click ID, IP address and browser type — no Telegram ID, name, phone or what you’re searching for.",
+    "purpose": "This way Meta learns which ads bring people who find {brand} useful and shows them to similar people.",
+    "delete": "After 7 days we delete this data; to delete it sooner, use the /privacy command.",
+    "settings": "How Meta handles data is described in its <policy>privacy policy</policy>; you can change which ads you see in your Instagram and Facebook ad settings."
+  },
   "telegram": "The {brand} bot and app on Telegram",
   "data": "We keep your Telegram ID, language, settings, radars, favourites, marks on listings, listings you opened and cards we sent. We also keep the tag in the bot link and, if you came from the site, your visit number. We log what you tap in the bot and app and when for 180 days, without message text. If we cannot process a message after retries, we keep it encrypted for about two weeks to diagnose the problem, then erase it. The bot only keeps names and contact details in the cases described below for owners and requests.",
   "purpose": "We use this data to show your feed, send matching listings, learn how people find us and understand which features work well. We do not sell your data.",
