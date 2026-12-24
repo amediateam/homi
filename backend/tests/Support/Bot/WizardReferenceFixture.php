@@ -16,7 +16,8 @@ use App\Services\Sources\Stub\StubReferenceSource;
  * districts, and adds the rest so the counts are the legacy ones: Tashkent 12, the region 22, Andijan 15, Namangan 13,
  * Fergana 17, Kokand none. The added districts are synthetic (`<city>_NN`, «Район NN», `NN-tuman`, `District NN`).
  * Presets and typical prices are those of `04` §3.6. `down` makes both methods throw `SourceUnavailable`; `extra` adds
- * districts to a city (codes of any shape the legacy driver may pass through, Q-API-012) and `drop` leaves codes out.
+ * districts to a city (codes of any shape the legacy driver may pass through, Q-API-012), `drop` leaves codes out and
+ * `noCities` answers a reference without a city.
  */
 final class WizardReferenceFixture implements ReferenceSource
 {
@@ -49,6 +50,8 @@ final class WizardReferenceFixture implements ReferenceSource
 
     /** @var list<string> district, zone, renovation and appliance codes left out of the reference (a code that left the list) */
     public array $drop = [];
+
+    public bool $noCities = false;
 
     public static function bind(): self
     {
@@ -95,7 +98,7 @@ final class WizardReferenceFixture implements ReferenceSource
             $cities[$code] = $city;
         }
 
-        $data['cities'] = array_values($cities);
+        $data['cities'] = $this->noCities ? [] : array_values($cities);
         $data['appliances'] = array_values(array_filter($data['appliances'], fn (array $item): bool => ! in_array($item['code'], $this->drop, true)));
 
         foreach ($data['renovations'] as $deal => $renovations) {

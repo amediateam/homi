@@ -1,25 +1,26 @@
 # Announcement in the old bot (WP-71)
 
-**Draft, not approved.** The text that tells the users of the old bot where to go, and what HOMI asks of its operator. HOMI holds neither the old bot nor its token: the operator of legacy posts the message.
+**The Russian text is approved (2026-12-24, DEC-149). The Uzbek one is still to be read, and no day is set.** The text that tells the users of the old bot where to go, and what HOMI asks of its operator. HOMI holds neither the old bot nor its token: the operator of legacy posts the message.
 
 ## 1. State
 
 | Step | Who | Date |
 |---|---|---|
-| Russian text approved | product owner | |
-| Uzbek text approved | product owner | |
-| English text approved | product owner | |
-| All three proofread, the Uzbek one above all | proofreader, to be named | |
-| Day and hour agreed | product owner with the operator | |
+| Russian text approved | head of HOMITECH (DEC-141, DEC-149) | 2026-12-24 |
+| Uzbek text read and approved | the same person, before the launch, from one table beside the Russian | |
+| English text read and approved | the same person, after the launch (DEC-149) | |
+| Day and hour agreed | head of HOMITECH with the operator, once the checklist is green (DEC-152) | |
 | Posted | operator | |
 
-The date depends on the operator (`Q-SYS-009`, open). The rest of [the checklist](checklist.md) does not wait for it.
+The day is open: it depends on the operator (`Q-SYS-009`). Neither the rest of [the checklist](checklist.md) nor the launch waits for the post.
+
+The English text is read after the launch. If the post goes out before that, the go record says who let it go out unread, or it goes out in Russian and Uzbek only.
 
 ## 2. Placeholders
 
 | Placeholder | What to put there |
 |---|---|
-| `<HOMI bot link>` | `https://t.me/<production bot username>?start=s_oldbot`. The username is the value of `TELEGRAM_BOT_USERNAME` on production; compare it with the bot itself before sending. Keep `?start=s_oldbot` in all three languages |
+| `<HOMI bot link>` | `https://t.me/homiuzbot?start=s_oldbot` (the production bot, DEC-144). Compare it with `TELEGRAM_BOT_USERNAME` on production and with the bot itself before sending. Keep `?start=s_oldbot` in all three languages |
 | `<date>` | the last day of the old bot, **only if the operator has fixed one**. Otherwise leave the last line of the text out |
 
 ## 3. The texts
@@ -68,7 +69,7 @@ The date depends on the operator (`Q-SYS-009`, open). The rest of [the checklist
 
 ## 4. What is asked of the operator
 
-Through the product owner, at least a week ahead:
+Through the head of HOMITECH, at least a week ahead:
 
 1. The day and the hour.
 2. The audience: users who did not opt out of service news.
@@ -84,7 +85,7 @@ Checked in the code on 2026-12-24, not on a server. `s_oldbot` **is attributed**
 
 Limits:
 
-- No command and no metric shows the number. The production track reads it from the database:
+- No command and no metric shows the number. Read it from the production database:
 
   ```sql
   select count(distinct user_id) from user_attributions where kind = 'source' and source = 'oldbot';

@@ -18,11 +18,14 @@ Purpose: the rules that let two developers (each with AI agents) work at the sam
 
 When production needs an application change (trusted proxies, a health check, a production config value), it describes it; the development track implements it. One-line config or `.env.example` additions may come from production as a tiny PR reviewed by the development track.
 
+**Until the launch the development track does the server work itself (DEC-146, 2026-12-24).** The developer of that track and the AI assistant do it, on staging and on production; the first developer agreed, as the developer reports. It covers the two "production" rows of the table above, the bots and their webhooks included. The bounds: HOMI's own files and services only, nothing of the other projects on those hosts, and a backup before any change of the production database. Every merge goes to staging and production by hand (DEC-147). The table holds again after the launch.
+
 ## 2. Branches and pull requests
 
 - Base: `main` (the phase stack was merged into it on 2026-11-09, `HANDOFF.md` §3). Branch from the latest `origin/main`, open PRs against `main`; the `chore/phase-*` branches are history.
 - One task = one branch from the latest base: `feat/<area>-<slug>`, `fix/…`, `docs/…`, `chore/…` (ADR-0010); production work uses `chore/infra-<slug>`.
-- **Never push to `main`** — PRs only. This is not blocked technically yet (KI-19), so it is on you.
+- **Never push to `main`** — PRs only. A local `pre-push` hook refuses it (`make dev-setup` installs it, `make git-hooks` installs it alone; ADR-0010). GitHub does not refuse it, so a clone without the hook is unprotected: `make dev-check` warns about that. `--no-verify` is only for the first developer's documented exceptions.
+- **A session handoff is no exception.** Handoff notes used to be committed straight to `main` at times (`6c5e7400`); that has ended. Commit the note on the branch of the session's own open PR, or, when there is none, on `docs/session-handoff-<date>` with a small PR of its own. If that PR is still open when the session ends, name it in the last message, because the next session reads the note from `main` only after the merge.
 - Never force-push a branch someone else works on. Your own unshared feature branch may be rebased on `main` and pushed with `--force-with-lease`; with a shared branch merge `main` into it instead.
 - Merge method: **merge commit** (no squash, no rebase-merge) — the phase stack #1 → #4 was merged that way, and history keeps matching the phase reports. Revisit together if you want squash later.
 - PRs stay small (one task, roughly ≤ 400 changed lines without generated files) with green CI. The other developer reviews every PR (CODEOWNERS paths always); the author merges after that approval. Generated files are committed together with the change that produced them.

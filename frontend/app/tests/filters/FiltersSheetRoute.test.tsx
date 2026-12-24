@@ -98,6 +98,7 @@ import { consumeDrawRequest } from "@/lib/ui/shellState";
 import { cityOf, feedReference } from "../helpers/reference";
 
 const TASHKENT = cityOf({ zones: [{ code: "center", name: "Центр" }], districts: [{ code: "yunusabad", name: "Юнусабад" }] });
+const BUKHARA = cityOf({ code: "bukhara", name: "Бухара", zones: [], districts: [] });
 const SAMARKAND = cityOf({ code: "samarkand", name: "Самарканд", zones: [], districts: [], has_metro: false, has_median: false });
 
 const intl = (children: ReactNode) => (
@@ -151,7 +152,7 @@ beforeEach(() => {
   }
   state.updateSettings.mockResolvedValue({ ok: true, data: {}, meta: {} } as ActionResult<unknown>);
   layer.set(null);
-  feedReference({ cities: [TASHKENT, SAMARKAND], stats: [], reference: { radars_enabled: true } });
+  feedReference({ cities: [TASHKENT, SAMARKAND, BUKHARA], stats: [], reference: { radars_enabled: true } });
   window.localStorage.clear();
   consumeDrawRequest();
   fake = fakeTelegram({ version: "8.0" });
@@ -341,6 +342,17 @@ describe("FiltersSheetRoute: the pets entry (BR-APP-057)", () => {
     expect(await apply()).toBe(href);
   });
 
+  it("a city that arrives late moves the pets search and does not mount the sheet anew (KI-54)", async () => {
+    state.search = "deal=sale&focus=pets";
+    route();
+    content().setAttribute("data-probe", "kept");
+
+    act(() => storageSet("homi-city", "samarkand"));
+
+    expect(content().getAttribute("data-probe")).toBe("kept");
+    expect(await apply()).toBe("/?city=samarkand");
+  });
+
   it("scrolls to the pets section after 350 ms", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const scrolled: (string | null)[] = [];
@@ -383,6 +395,81 @@ describe("FiltersSheetRoute: the draft's lifetime", () => {
     act(() => storageSet("homi-city", "samarkand"));
     expect(await apply()).toBe("/?city=samarkand");
     expect(state.updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe("FiltersSheetRoute: the fallback city arrives while the sheet is up (KI-54)", () => {
+  /** The saved city becomes known after the hydration render, or the profile's after the sign-in. */
+  const cityArrives = (code: string) => act(() => storageSet("homi-city", code));
+  const probe = () => content().getAttribute("data-probe");
+
+  beforeEach(() => {
+    state.search = "";
+    window.history.replaceState(null, "", "/ru/filters");
+  });
+
+  it.each([
+    ["an edit is kept and the city follows", "Семья", "/?city=samarkand&tenant=family"],
+    ["a filter the new city has no data for goes", "🚇 Рядом с метро", "/?city=samarkand"],
+    ["a district keeps the search in its city", "Юнусабад", "/?city=tashkent&districts=yunusabad"],
+  ])("%s; «Показать» saves no city the user did not pick", async (_rule, chip, href) => {
+    route();
+    fireEvent.click(within(content()).getByRole("button", { name: chip }));
+    content().setAttribute("data-probe", "kept");
+
+    cityArrives("samarkand");
+
+    expect(probe()).toBe("kept");
+    expect(await apply()).toBe(href);
+    expect(state.updateSettings).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("homi-city")).toBe("samarkand");
+  });
+
+  it("«Обвести на карте» saves no city the draft was only given either", async () => {
+    route();
+    fireEvent.click(within(content()).getByRole("button", { name: "Юнусабад" }));
+    cityArrives("samarkand");
+
+    fireEvent.click(within(content()).getByRole("button", { name: "Обвести на карте" }));
+    await settle();
+
+    expect(navigated()).toEqual(["/map?city=tashkent"]);
+    expect(state.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("a city picked in the sheet wins over the late one and is saved; the sheet is not mounted anew by the save", async () => {
+    route();
+    pickCity("samarkand");
+    content().setAttribute("data-probe", "kept");
+    cityArrives("bukhara");
+
+    expect(await apply()).toBe("/?city=samarkand");
+    expect(state.updateSettings).toHaveBeenCalledWith({ city: "samarkand" }, undefined, "ru");
+    expect(window.localStorage.getItem("homi-city")).toBe("samarkand");
+    expect(probe()).toBe("kept");
+  });
+});
+
+describe("FiltersSheetRoute: a standalone copy under a @sheet copy (KI-66)", () => {
+  it("yields while the @sheet copy shows (a directly loaded picker closed at depth 0) and comes back after it", () => {
+    const copies = (layerShown: boolean) =>
+      intl(
+        <>
+          <FiltersSheetRoute presentation="standalone" />
+          {layerShown ? <FiltersSheetRoute presentation="layer" /> : null}
+        </>,
+      );
+    // Not the lifeless copy a closed sheet plays its leave on (`@homi/ui` `leave.ts`).
+    const shown = () =>
+      [...document.querySelectorAll('[data-route="filters"]')].filter((copy) => copy.closest("[data-leave]") === null).map((copy) => copy.getAttribute("data-layer"));
+    const view = render(copies(false));
+    expect(shown()).toEqual([null]);
+
+    view.rerender(copies(true));
+    expect(shown()).toEqual(["sheet"]);
+
+    view.rerender(copies(false));
+    expect(shown()).toEqual([null]);
   });
 });
 

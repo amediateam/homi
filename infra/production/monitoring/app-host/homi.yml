@@ -217,8 +217,10 @@ groups:
 
   # The application's own metrics (GET /api/internal/metrics), read by homi-metrics → homi_app.prom, prefix homi_app_.
   # The table of docs/migration/wave-1/WP-70-hardening.md. A counter appears with its first event, which
-  # increase() cannot see, so `unless … offset` adds the series that did not exist a window ago. Range functions
-  # drop the metric name, so a rule over several metrics is spelled out (`or`, or one rule per counter).
+  # increase() cannot see, so `unless … offset` adds the series that did not exist a window ago. It holds only if the
+  # metrics were read a window ago (homi_app_metrics_up): after one missed read every old counter would look new. The
+  # price: a counter born a window after a missed read is reported late or, if it does not grow again, not at all.
+  # Range functions drop the metric name, so a rule over several metrics is spelled out (`or`, or one rule per counter).
   # What has no rule yet and why: docs/infrastructure/monitoring.md "Not covered yet". While production has no key of
   # the legacy API and refuses the stubs, HomiApi5xx fires by design (deployment.md "Production before the legacy key").
   - name: homi-application
@@ -278,7 +280,7 @@ groups:
           description: "Telegram could not deliver an update in the last 10 minutes. A refused secret shows here too. Check: php artisan telegram:health; the hook.homi.uz logs."
 
       - alert: HomiWebhookServerErrors
-        expr: sum(increase(homi_app_webhook_requests_total{env="production", status=~"5.."}[10m])) > 0 or sum(homi_app_webhook_requests_total{env="production", status=~"5.."} > 0 unless homi_app_webhook_requests_total{env="production", status=~"5.."} offset 10m) > 0 or sum(increase(homi_app_support_webhook_requests_total{env="production", status=~"5.."}[10m])) > 0 or sum(homi_app_support_webhook_requests_total{env="production", status=~"5.."} > 0 unless homi_app_support_webhook_requests_total{env="production", status=~"5.."} offset 10m) > 0
+        expr: sum(increase(homi_app_webhook_requests_total{env="production", status=~"5.."}[10m])) > 0 or sum((homi_app_webhook_requests_total{env="production", status=~"5.."} > 0 unless homi_app_webhook_requests_total{env="production", status=~"5.."} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0 or sum(increase(homi_app_support_webhook_requests_total{env="production", status=~"5.."}[10m])) > 0 or sum((homi_app_support_webhook_requests_total{env="production", status=~"5.."} > 0 unless homi_app_support_webhook_requests_total{env="production", status=~"5.."} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
         labels:
           severity: critical
           project: homi
@@ -341,7 +343,7 @@ groups:
           description: "403 (the user blocked the bot) and 429 are not counted. See the label result of homi_app_telegram_send_total."
 
       - alert: HomiTelegramBreakerOpened
-        expr: increase(homi_app_telegram_breaker_open_total{env="production"}[10m]) > 0 or (homi_app_telegram_breaker_open_total{env="production"} > 0 unless homi_app_telegram_breaker_open_total{env="production"} offset 10m) or increase(homi_app_support_breaker_open_total{env="production"}[10m]) > 0 or (homi_app_support_breaker_open_total{env="production"} > 0 unless homi_app_support_breaker_open_total{env="production"} offset 10m)
+        expr: increase(homi_app_telegram_breaker_open_total{env="production"}[10m]) > 0 or ((homi_app_telegram_breaker_open_total{env="production"} > 0 unless homi_app_telegram_breaker_open_total{env="production"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) or increase(homi_app_support_breaker_open_total{env="production"}[10m]) > 0 or ((homi_app_support_breaker_open_total{env="production"} > 0 unless homi_app_support_breaker_open_total{env="production"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1))
         labels:
           severity: critical
           project: homi
@@ -351,7 +353,7 @@ groups:
           description: "Sends are paused after repeated failures. Check the token, the network to api.telegram.org and the Laravel log."
 
       - alert: HomiNoticeUnknown
-        expr: increase(homi_app_notice_unknown_total{env="production"}[1h]) > 0 or (homi_app_notice_unknown_total{env="production"} > 0 unless homi_app_notice_unknown_total{env="production"} offset 1h)
+        expr: increase(homi_app_notice_unknown_total{env="production"}[1h]) > 0 or ((homi_app_notice_unknown_total{env="production"} > 0 unless homi_app_notice_unknown_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -361,7 +363,7 @@ groups:
           description: "The notice may or may not have reached its reader, and it is not sent again. Check the Laravel log."
 
       - alert: HomiOwnerCabinetFailures
-        expr: increase(homi_app_notice_moderator_unreachable_total{env="production"}[1h]) > 0 or (homi_app_notice_moderator_unreachable_total{env="production"} > 0 unless homi_app_notice_moderator_unreachable_total{env="production"} offset 1h)
+        expr: increase(homi_app_notice_moderator_unreachable_total{env="production"}[1h]) > 0 or ((homi_app_notice_moderator_unreachable_total{env="production"} > 0 unless homi_app_notice_moderator_unreachable_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -372,7 +374,7 @@ groups:
           description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
 
       - alert: HomiOwnerCabinetFailures
-        expr: increase(homi_app_notice_redaction_gave_up_total{env="production"}[1h]) > 0 or (homi_app_notice_redaction_gave_up_total{env="production"} > 0 unless homi_app_notice_redaction_gave_up_total{env="production"} offset 1h)
+        expr: increase(homi_app_notice_redaction_gave_up_total{env="production"}[1h]) > 0 or ((homi_app_notice_redaction_gave_up_total{env="production"} > 0 unless homi_app_notice_redaction_gave_up_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -383,7 +385,7 @@ groups:
           description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
 
       - alert: HomiOwnerCabinetFailures
-        expr: increase(homi_app_moderation_cover_failed_total{env="production"}[1h]) > 0 or (homi_app_moderation_cover_failed_total{env="production"} > 0 unless homi_app_moderation_cover_failed_total{env="production"} offset 1h)
+        expr: increase(homi_app_moderation_cover_failed_total{env="production"}[1h]) > 0 or ((homi_app_moderation_cover_failed_total{env="production"} > 0 unless homi_app_moderation_cover_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -394,7 +396,7 @@ groups:
           description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
 
       - alert: HomiOwnerCabinetFailures
-        expr: increase(homi_app_owner_retention_failed_total{env="production"}[1h]) > 0 or (homi_app_owner_retention_failed_total{env="production"} > 0 unless homi_app_owner_retention_failed_total{env="production"} offset 1h)
+        expr: increase(homi_app_owner_retention_failed_total{env="production"}[1h]) > 0 or ((homi_app_owner_retention_failed_total{env="production"} > 0 unless homi_app_owner_retention_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -405,7 +407,7 @@ groups:
           description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
 
       - alert: HomiOwnerCabinetFailures
-        expr: increase(homi_app_privacy_bot_erase_failed_total{env="production"}[1h]) > 0 or (homi_app_privacy_bot_erase_failed_total{env="production"} > 0 unless homi_app_privacy_bot_erase_failed_total{env="production"} offset 1h)
+        expr: increase(homi_app_privacy_bot_erase_failed_total{env="production"}[1h]) > 0 or ((homi_app_privacy_bot_erase_failed_total{env="production"} > 0 unless homi_app_privacy_bot_erase_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -416,7 +418,7 @@ groups:
           description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
 
       - alert: HomiOwnerCabinetFailures
-        expr: increase(homi_app_privacy_bot_notify_failed_total{env="production"}[1h]) > 0 or (homi_app_privacy_bot_notify_failed_total{env="production"} > 0 unless homi_app_privacy_bot_notify_failed_total{env="production"} offset 1h)
+        expr: increase(homi_app_privacy_bot_notify_failed_total{env="production"}[1h]) > 0 or ((homi_app_privacy_bot_notify_failed_total{env="production"} > 0 unless homi_app_privacy_bot_notify_failed_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
         labels:
           severity: warning
           project: homi
@@ -427,7 +429,7 @@ groups:
           description: "A moderator, an erasure or the retention of the owner cabinet was not served. Check the Laravel log of that hour."
 
       - alert: HomiTransactionRetries
-        expr: increase(homi_app_erasure_transaction_retries_total{env="production"}[1d]) > 0 or (homi_app_erasure_transaction_retries_total{env="production"} > 0 unless homi_app_erasure_transaction_retries_total{env="production"} offset 1d)
+        expr: increase(homi_app_erasure_transaction_retries_total{env="production"}[1d]) > 0 or ((homi_app_erasure_transaction_retries_total{env="production"} > 0 unless homi_app_erasure_transaction_retries_total{env="production"} offset 1d) and on (env) (homi_app_metrics_up{env="production"} offset 1d == 1))
         labels:
           severity: warning
           project: homi
@@ -438,7 +440,7 @@ groups:
           description: "Transactions met a conflict and were tried again; repeated growth needs a look (WP-89)."
 
       - alert: HomiTransactionRetries
-        expr: increase(homi_app_owner_retention_retries_total{env="production"}[1d]) > 0 or (homi_app_owner_retention_retries_total{env="production"} > 0 unless homi_app_owner_retention_retries_total{env="production"} offset 1d)
+        expr: increase(homi_app_owner_retention_retries_total{env="production"}[1d]) > 0 or ((homi_app_owner_retention_retries_total{env="production"} > 0 unless homi_app_owner_retention_retries_total{env="production"} offset 1d) and on (env) (homi_app_metrics_up{env="production"} offset 1d == 1))
         labels:
           severity: warning
           project: homi
@@ -494,7 +496,7 @@ groups:
 
       # Once is enough (WP-70): a refused key does not recover by itself, and every listing depends on it.
       - alert: HomiLegacyKeyRefused
-        expr: increase(homi_app_legacy_key_refused_total{env="production"}[15m]) > 0 or (homi_app_legacy_key_refused_total{env="production"} > 0 unless homi_app_legacy_key_refused_total{env="production"} offset 15m)
+        expr: increase(homi_app_legacy_key_refused_total{env="production"}[15m]) > 0 or ((homi_app_legacy_key_refused_total{env="production"} > 0 unless homi_app_legacy_key_refused_total{env="production"} offset 15m) and on (env) (homi_app_metrics_up{env="production"} offset 15m == 1))
         labels:
           severity: critical
           project: homi
@@ -539,7 +541,7 @@ groups:
 
       # WP-70's 5 % over 10 minutes. No floor: publishes are rare, and each failure is an owner turned away.
       - alert: HomiOwnerPublishFailing
-        expr: sum(increase(homi_app_owner_publish_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_owner_publish_total{env="production"}[10m])) > 0.05 or sum(homi_app_owner_publish_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_owner_publish_total{env="production", result=~"unavailable|error"} offset 10m) > 0
+        expr: sum(increase(homi_app_owner_publish_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_owner_publish_total{env="production"}[10m])) > 0.05 or sum((homi_app_owner_publish_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_owner_publish_total{env="production", result=~"unavailable|error"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
         labels:
           severity: warning
           project: homi
@@ -550,7 +552,7 @@ groups:
 
       # WP-70's 1 %, over the same 10 minutes. No floor: a seeker's request is not sent again by itself.
       - alert: HomiContactRequestFailing
-        expr: sum(increase(homi_app_contact_request_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_contact_request_total{env="production"}[10m])) > 0.01 or sum(homi_app_contact_request_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_contact_request_total{env="production", result=~"unavailable|error"} offset 10m) > 0
+        expr: sum(increase(homi_app_contact_request_total{env="production", result=~"unavailable|error"}[10m])) / sum(increase(homi_app_contact_request_total{env="production"}[10m])) > 0.01 or sum((homi_app_contact_request_total{env="production", result=~"unavailable|error"} > 0 unless homi_app_contact_request_total{env="production", result=~"unavailable|error"} offset 10m) and on (env) (homi_app_metrics_up{env="production"} offset 10m == 1)) > 0
         labels:
           severity: warning
           project: homi

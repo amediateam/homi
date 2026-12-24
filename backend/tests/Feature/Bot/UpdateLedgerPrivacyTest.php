@@ -10,8 +10,10 @@ use App\Telegram\Updates\UpdateProcessor;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\EnvOverride;
 use Tests\Support\Telegram\RecordingUpdateProcessor;
@@ -144,6 +146,64 @@ it('keeps the text of a failed update, encrypted, until the prune', function ():
     expect($row->status)->toBe(TelegramUpdateStatus::Failed)
         ->and($row->payload['message']['text'])->toBe('Synthetic private words')
         ->and($raw)->not->toContain('Synthetic');
+});
+
+it('keeps the click of an ad while the update may still be retried, and takes it out of the text once it failed for good', function (): void {
+    $token = 'abcdefgh12345678';
+    $update = $this->factory->command('/start', 'go_test_campaign--c'.$token);
+    app()->instance(UpdateProcessor::class, new RecordingUpdateProcessor(failures: 3));
+    $this->factory->post($update)->assertOk();
+    $job = new ProcessTelegramUpdateJob(123456789, $update['update_id']);
+
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class);
+    $waiting = TelegramUpdate::query()->sole();
+    expect($waiting->status)->toBe(TelegramUpdateStatus::Received)
+        ->and($waiting->payload['message']['text'])->toBe('/start go_test_campaign--c'.$token);
+
+    $job->failed(new RuntimeException('The synthetic handler failed.'));
+
+    $row = TelegramUpdate::query()->sole();
+    expect($row->status)->toBe(TelegramUpdateStatus::Failed)
+        ->and($row->payload['message']['text'])->toBe('/start go_test_campaign')
+        ->and(json_encode($row->payload))->not->toContain($token)
+        ->and((string) DB::table('telegram_updates')->value('payload'))->not->toContain('go_test_campaign');
+});
+
+it('takes the click of an ad out of a quoted message and a link of a failed update, and changes nothing else', function (): void {
+    $token = 'abcdefgh12345678';
+    $update = $this->factory->text('Synthetic private words');
+    $update['message']['entities'] = [['type' => 'text_link', 'offset' => 0, 'length' => 9, 'url' => 'https://t.me/homi_test_bot?start=go_test_campaign--c'.$token]];
+    $update['message']['reply_to_message'] = ['message_id' => 7, 'date' => $update['message']['date'], 'chat' => $update['message']['chat'], 'text' => '/start go_test_campaign--c'.$token];
+    app()->instance(UpdateProcessor::class, new RecordingUpdateProcessor);
+    $this->factory->post($update)->assertOk();
+    $stored = TelegramUpdate::query()->sole()->payload;
+
+    (new ProcessTelegramUpdateJob(123456789, $update['update_id']))->failed(new RuntimeException('The synthetic handler failed.'));
+
+    $expected = $stored;
+    $expected['message']['entities'][0]['url'] = 'https://t.me/homi_test_bot?start=go_test_campaign';
+    $expected['message']['reply_to_message']['text'] = '/start go_test_campaign';
+    expect(json_encode($stored))->toContain($token)
+        ->and(TelegramUpdate::query()->sole()->payload)->toBe($expected);
+});
+
+it('marks an update failed although its payload no longer opens, logging the class only and leaving the payload as it is', function (): void {
+    TelegramUpdate::factory()->create(['update_id' => 21]);
+    DB::table('telegram_updates')->update(['payload' => 'unreadable-synthetic-payload']);
+    app()->instance(UpdateProcessor::class, new RecordingUpdateProcessor);
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $line) use (&$logged): void {
+        $logged[$line->message] = $line->context;
+    });
+
+    (new ProcessTelegramUpdateJob(123456789, 21))->failed(new RuntimeException('The synthetic handler failed.'));
+
+    $row = DB::table('telegram_updates')->sole();
+    expect($row->status)->toBe(TelegramUpdateStatus::Failed->value)
+        ->and($row->payload)->toBe('unreadable-synthetic-payload')
+        ->and($logged['telegram.update.failed_click_strip_threw'] ?? null)->toBe(['exception_class' => DecryptException::class])
+        ->and($logged['telegram.update.failed_handler_threw'] ?? null)->toBe(['exception_class' => DecryptException::class])
+        ->and(json_encode($logged))->not->toContain('unreadable-synthetic-payload');
 });
 
 it('stores ciphertext that the ledger key opens and APP_KEY does not', function (): void {

@@ -1,12 +1,12 @@
 # Rollback and switches (WP-71)
 
-What the person on duty does when HOMI misbehaves after the launch, on production (the same on staging, with its own paths). Symptom, command, how to check, how to undo. Written on 2026-12-24. Names and options of the commands were checked with `php artisan help` and in the code. **Nothing here was run on a server.**
+What the person on duty does when HOMI misbehaves after the launch, on production (the same on staging, with its own paths). Symptom, command, how to check, how to undo. Written on 2026-12-24. Names and options of the commands were checked with `php artisan help` and in the code. The owner rows of 3.8, `access:block` and the row of `BOT_RICH_CARDS` follow the code of `feat/owner-cabinet-closeout` and `feat/wp-66-rich-card`, and hold once those are merged and deployed. **Nothing here was run on a server.**
 
 When personal data or a secret leaks, use [the incident note](../security/incident.md) first.
 
 ## 1. Before you start
 
-- A server action needs the approval that `CLAUDE.md` asks for. The switches are run by the production track.
+- A server action needs the approval that `CLAUDE.md` asks for. Until the launch the development track runs the switches, production included (DEC-146); one person is on duty (DEC-143).
 - Run Artisan in `/var/www/homi.uz/backend` (staging: `/var/www/staging.homi.uz/backend`) as `runuser -u www-data -- php artisan …`. The commands below leave that prefix out.
 - **"Change the env"** below always means both steps: edit the key in `backend/.env`, then `systemctl restart horizon-homi` (staging: `horizon-homi-staging`). The API reads the file at the next request. Horizon reads it only at its start. Check: `php artisan horizon:status`.
 - An Artisan command reads the file itself. It shows the new value even when Horizon still works with the old one.
@@ -26,6 +26,7 @@ When personal data or a secret leaks, use [the incident note](../security/incide
 | The language model answers nonsense, fails or costs too much | [3.6](#36-stop-or-change-the-language-model) |
 | A broadcast with a mistake is on its way | [3.7](#37-stop-a-broadcast) |
 | An owner's listing shows what it must not | [3.8](#38-owner-listings-and-the-cabinet) |
+| Cards of the `rich` style look wrong or do not arrive | [3.13](#313-the-rich-card-of-the-bot) |
 | The landing shows no numbers, or old ones | [3.9](#39-the-landings-numbers) |
 | The bot is silent | [3.10](#310-the-bot-is-silent-or-must-be-silent) |
 | Everything is wrong, or you do not know the path | [3.11](#311-close-the-service-for-users) |
@@ -80,7 +81,7 @@ Takes effect at the next request and the next job. No deploy, no restart.
 
 Refused: an unknown feature; a driver other than `stub`, `legacy`, `native`; a driver that is not bound; `stub` while `SOURCES_ALLOW_STUB=false`; a share outside 0 to 100; no `--by` or no `--reason`.
 
-**Do not use `sources:reset <feature> --all`, or `sources:reset <feature>` without an option, to repair a method.** Both bring back the default, and the default of every feature is `stub` today (`backend/config/sources.php`). With stubs refused the method answers `503`; with stubs allowed users see demo listings. This ends when the defaults of WP-48 part B are merged.
+**Do not use `sources:reset <feature> --all`, or `sources:reset <feature>` without an option, to repair a method.** Both bring back the default, and the default of every feature is `stub` today (`backend/config/sources.php`). With stubs refused the method answers `503`; with stubs allowed users see demo listings. This ends when `feat/wp-48-server-defaults` is merged and deployed, after the soak: the default on staging and production is then `legacy`, and a reset is a safe way back from a wrong `sources:set`. Rewrite this paragraph then.
 
 A wrong default that was deployed: override it at once with `sources:set`, then revert its pull request and deploy.
 
@@ -146,15 +147,18 @@ For all broadcasts: `TELEGRAM_BROADCAST_ENABLED=false` (the default) with a Hori
 
 | To | Do | Check | Undo |
 |---|---|---|---|
-| take one listing out | `php artisan owner:hold <listing> --by=<name>` | the listing is gone from the feed | `php artisan owner:release <listing> --by=<name>` |
+| take one listing out | `php artisan owner:hold <listing> --by=<name>` | the listing is gone from the feed, its card answers `404` | `php artisan owner:release <listing> --by=<name>`. Refused while the owner is blocked: `access:unblock` first |
+| take one listing out for good | `php artisan owner:withdraw <listing> --by=<name> --reason=<text>` | the card answers `404` | `php artisan owner:restore <listing> --by=<name> --reason=<text>`, until the content is purged. It asks first, and without a terminal the answer is no. Refused for a blocked owner, a denied number, or a number also taken down with `delivery:withdraw` |
 | take **every** owner listing out of the feed, map, radars and bot | change the env: `OWNER_LISTINGS_PUBLIC=false` | a known card answers `404` | `true`, restart Horizon. Blank also means on |
 | refuse new drafts, edits, photos and publishing | change the env: `OWNER_CABINET_ENABLED=false` | `GET /api/v1/reference` answers `owner_enabled: false` | `true`, restart Horizon |
 
-A release also settles the votes on that listing, so it is in the feed again. A realtor mark of the owner's number stays (KI-84).
+The `--reason` of `owner:withdraw` takes at most 32 characters. A listing that was on hold when it was withdrawn comes back on hold: release it after that. **Do not take an owner listing (number 10000000 and up) down with `delivery:withdraw`:** its `--restore` refuses such a number, and `owner:restore` refuses it afterwards.
+
+A release also settles the votes on that listing, so it is in the feed again, and takes the realtor mark off the owner's number, for every listing with it (DEC-135). To take a mark off while no listing of the owner is held: hold one of them, then release it.
 
 The third switch leaves published listings in the feed; owners can still pause, remove and mark them let, and answer requests. Use the second one too when the listings themselves are the problem.
 
-The relay of requests to legacy has no switch, because it is not built (WP-87). `LEGACY_RELAY_ENABLED` does not exist.
+The relay of requests to legacy has no switch yet, because it is not built (WP-87). It belongs to the launch (DEC-139): its switch, `LEGACY_RELAY_ENABLED`, gets its row here with the package.
 
 ### 3.9 The landing's numbers
 
@@ -174,11 +178,11 @@ HOMI keeps serving the last good files for up to 24 hours (log `landing.serving_
 
 **Must be silent** (last resort): the production track removes the webhook.
 
-- No command of this repository does it: `php artisan telegram:webhook` refuses on staging and production, and the script of the servers is not here ([the incident note](../security/incident.md), section 6).
+- No Artisan command does it: `php artisan telegram:webhook` refuses on staging and production. The command for the servers, with its way back, is step B8 of "First deploy of Wave 1" in [deployment](../infrastructure/deployment.md), written on `infra/launch-servers` and not run yet.
 - Write down the time. Telegram keeps updates only for a limited time.
 - Check after the webhook is back: `php artisan telegram:health` exits 0.
 
-A single user: `php artisan access:block <user> --by=<name> --reason=<text>`; back with `access:unblock`.
+A single user: `php artisan access:block <user> --by=<name> --reason=<text>`; back with `access:unblock`. The block also puts the public listings of that owner on hold and closes his open phone windows. If it stops halfway, run it again: it holds what is left. `access:unblock` releases none of them and prints their numbers; release each with `owner:release`.
 
 ### 3.11 Close the service for users
 
@@ -197,6 +201,14 @@ A single user: `php artisan access:block <user> --by=<name> --reason=<text>`; ba
 3. Forward again: `homi-deploy production` returns to `main`.
 
 Migrations are not rolled back: a bad migration is repaired with a new one ([deployment](../infrastructure/deployment.md#rollback)).
+
+### 3.13 The rich card of the bot
+
+1. Change the env: `BOT_RICH_CARDS=false`, and restart Horizon.
+2. Check: `GET /api/v1/reference` answers `rich_cards_enabled: false`. The Mini App hides the choice when its copy expires, normally within about ten minutes.
+3. Undo: `true`, restart Horizon.
+
+Users who chose the style get the ordinary card, and their choice is kept. Cards already sent stay as they are. The switch is off by default and stays off until the pass on real devices.
 
 ## 4. What needs a deploy
 
@@ -222,7 +234,7 @@ Before each drill read the state (`sources:list`, `delivery:pause status`, `llm:
 
 Drill 1 needs a method behind the sign-in, such as `source.listings.count`, and the internal id of a test account. When everyone is on `legacy` already and stubs are refused, no second driver is left to move to: the drill then shows the command, the rule and the audit row, not a change of `meta.source`.
 
-The audit rows of drill 1, read from the database by the production track:
+The audit rows of drill 1, read from the database of the server:
 
 ```sql
 select feature, old_rule, new_rule, actor, reason, created_at from source_flag_changes order by id desc limit 10;

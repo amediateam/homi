@@ -24,7 +24,7 @@ final readonly class ShowOnMap implements CardOperation
     public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
         if (! $card->hasPoint()) {
-            $this->sender->rerender($ctx, $card);
+            $this->sender->rerender($ctx, $card, keyboardOnly: true);
 
             return [new SilentAnswer];
         }

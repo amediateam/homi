@@ -49,7 +49,7 @@ What the documents say, and what the code does:
 
 1. **The order.** The specification gives: revoke in BotFather, write the new token, run `setWebhook`. `setWebhook` on a server is the command of step B8 of "First deploy of Wave 1" in `docs/infrastructure/deployment.md`; `php artisan telegram:webhook` refuses to run on staging and production.
 2. **The queue.** Rotate only with the `telegram` queue drained (`docs/infrastructure/telegram-webhook.md`, "Secret rotation"). In an incident this cannot always be kept: jobs left behind may end as `failed` with the reason `unknown_bot`.
-3. **Sessions do not end.** The specification says that "every session ends". The code differs: a session is a Sanctum token that lives 24 hours (`backend/app/Services/Identity/TokenIssuer.php`) and does not depend on the bot token. Only launch values signed with the old token stop working. There is no command that revokes every token.
+3. **Sessions do not end.** The specification says that "every session ends". The code differs: a session is a Sanctum token that lives 24 hours (`backend/app/Services/Identity/TokenIssuer.php`) and does not depend on the bot token. Only launch values signed with the old token stop working. After a leak, end the sessions once the new token is in place: `php artisan security:end-sessions --reason=<text>` deletes every session token of the Mini App and leaves other tokens (a collector's) alone.
 4. **Check.** `php artisan telegram:health` and `php artisan telegram:health --bot=support`.
 
 ## On the servers, outside `.env`
@@ -72,5 +72,5 @@ What the documents say, and what the code does:
 ## Found while writing
 
 - `App\Logging\RedactSecrets` removes the configured secret values from log lines, the keys of `APP_PREVIOUS_KEYS` included. The `emergency` channel and Telescope's log watcher are outside it.
-- `php artisan security:check` did not check the mail password, the storage secret or the Reverb secret when this was written.
+- `php artisan security:check` reads the mail, storage and Reverb secrets while their driver is in use: a mailer that needs one, an `s3` disk, `BROADCAST_CONNECTION=reverb`.
 - The specification's table does not have: the support bot's token and webhook secret, the call-link signing key, Meta's access token, mail, object storage, Reverb, and everything outside `.env`.

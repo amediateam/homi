@@ -24,12 +24,13 @@ Laravel  ─ Horizon (Redis :6379) · PostgreSQL :5432 · `public` disk = storag
 
 | Target | What it does | sudo |
 |---|---|---|
-| `make dev-setup` | brew deps → backend install + `.env` + migrate → pnpm install + `.env.local` → cert → nginx link/test/reload → hosts → storage dir → `dev-check` | yes (announced) |
+| `make dev-setup` | git hooks → brew deps → backend install + `.env` + migrate → pnpm install + `.env.local` → cert → nginx link/test/reload → hosts → storage dir → `dev-check` | yes (announced) |
 | `make dev-start` / `dev-stop` / `dev-restart` / `dev-status` | Horizon + Next dev servers | no |
 | `make dev-logs` | tail nginx vhost, Horizon and Next logs | no |
 | `make dev-check` | §6.6 health check — see below | no |
 | `make dev-hosts`, `dev-certs`, `dev-nginx`, `dev-storage` | the individual setup steps | hosts / certs-install / nginx: yes |
 | `make dev-nginx-restart` | `nginx -t`, then stop the shared root nginx (graceful quit, fast shutdown after 10 s) and start a new master; run it from Terminal or iTerm (KI-31) | yes |
+| `make git-hooks` | installs or updates the git hooks: `pre-push` refuses `main`, `pre-commit` runs Pint on staged backend PHP (ADR-0010) | no |
 | `make dev-reset` | **destructive, local only**: stop, clear run/logs, `migrate:fresh` after typing `reset` | no |
 | `make ci-backend`, `make ci-frontend` | the CI gates locally | no |
 | `scripts/dev/e2e-local.sh [playwright arguments]` | Playwright against an API of its own, as the CI job runs it: the API on stubs under `php -S` on SQLite with the array cache, for the run only (a temporary database outside the checkout). It needs neither nginx nor the database of `backend/.env`, and the `api` rate limit never accumulates (KI-32); port 3001 must be free. `E2E_RADARS_OFF=1` runs the `@radars-off` tests against an API with radars switched off | no |
@@ -40,12 +41,13 @@ Laravel  ─ Horizon (Redis :6379) · PostgreSQL :5432 · `public` disk = storag
 
 ## What `dev-check` verifies
 
-Version pins (`.node-version`, `packageManager`, composer platform, PHP extensions) · `/etc/hosts` entries · certificate present, covers all six hosts, not expiring, **trusted by the system keychain** · php-fpm/PostgreSQL/Redis/nginx ports · `https://api.homi.loc/up` → 200 without `-k` · `https://cdn.homi.loc/health.txt` → 200 · database reachable and no pending migrations · Horizon running · `QUEUE_CONNECTION=redis` (ADR-0005) · Next dev servers · `https://homi.loc/`, `https://app.homi.loc/` and `https://arm.homi.loc/` through nginx → 200 after redirects on the same host (the app's `/` answers 307 to its default locale `/ru`, and the line says `via /ru`; KI-30) · `.env` **key** parity against `.env.example` for backend and each app (values are never printed). Exit code 1 on any FAIL, with a fix hint per line.
+Version pins (`.node-version`, `packageManager`, composer platform, PHP extensions) · `/etc/hosts` entries · certificate present, covers all six hosts, not expiring, **trusted by the system keychain** · php-fpm/PostgreSQL/Redis/nginx ports · `https://api.homi.loc/up` → 200 without `-k` · `https://cdn.homi.loc/health.txt` → 200 · database reachable and no pending migrations · Horizon running · `QUEUE_CONNECTION=redis` (ADR-0005) · Next dev servers · `https://homi.loc/`, `https://app.homi.loc/` and `https://arm.homi.loc/` through nginx → 200 after redirects on the same host (the app's `/` answers 307 to its default locale `/ru`, and the line says `via /ru`; KI-30) · git hooks installed and current (a warning only) · `.env` **key** parity against `.env.example` for backend and each app (values are never printed). Exit code 1 on any FAIL, with a fix hint per line.
 
 ## Environment files
 
 - `backend/.env.example` is the authoritative key list (ADR-0005/0006 defaults, `MEDIA_PUBLIC_URL`, blank `AWS_*` for staging/production, Telegram and CORS keys). Secrets never enter the repository.
 - The owner cabinet is off unless switched on: set `OWNER_CABINET_ENABLED=true` in the local `backend/.env` (the example leaves it blank because the servers' env files were built from it; `backend/phpunit.xml` sets it for the suites; WP-80, DEC-81).
+- «Вид карточек» in the Mini App's settings shows only with `BOT_RICH_CARDS=true` in the local `backend/.env` (WP-66); without it the bot sends every card as `classic`. An end-to-end run against the local stack needs it, for SCR-048.
 - `frontend/{landing,app,arm}/.env.example` → copy to `.env.local` (gitignored). Besides `NEXT_PUBLIC_*`, the app has server-only keys since WP-21 (`API_URL`, `CSP_*`). After pulling, a key added to a template shows up in `dev-check` as "keys missing"; copy it from the template with its default.
 - Machine-specific overrides for the scripts: `.ai/local.env` (template `.ai/local.env.example`): Next ports, `NGINX_ETC`, reference-project paths.
 

@@ -24,6 +24,7 @@ it('sends the Bot API method of each wrapper', function (string $method, Closure
 })->with([
     'sendMessage' => ['sendMessage', fn (TelegramBot $bot) => $bot->sendMessage(['chat_id' => 1, 'text' => 'x'])],
     'sendPhoto' => ['sendPhoto', fn (TelegramBot $bot) => $bot->sendPhoto(['chat_id' => 1, 'photo' => 'file-id'])],
+    'sendRichMessage' => ['sendRichMessage', fn (TelegramBot $bot) => $bot->sendRichMessage(['chat_id' => 1, 'rich_message' => ['blocks' => [['type' => 'paragraph', 'text' => 'x']]]])],
     'sendMediaGroup' => ['sendMediaGroup', fn (TelegramBot $bot) => $bot->sendMediaGroup(['chat_id' => 1, 'media' => [['type' => 'photo', 'media' => 'a'], ['type' => 'photo', 'media' => 'b']]])],
     'sendSticker' => ['sendSticker', fn (TelegramBot $bot) => $bot->sendSticker(['chat_id' => 1, 'sticker' => 'sticker-id'])],
     'sendVenue' => ['sendVenue', fn (TelegramBot $bot) => $bot->sendVenue(['chat_id' => 1, 'latitude' => 41.31, 'longitude' => 69.28, 'title' => 'Synthetic', 'address' => 'Synthetic street'])],

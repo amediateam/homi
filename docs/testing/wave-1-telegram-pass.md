@@ -49,6 +49,15 @@ example a row that stubs or radars switched off cannot show inside Telegram, lis
 | Screens of the owner cabinet | 1 – 14 (only once WP-89 switches the cabinet on there, DEC-81) | | | | |
 | Scenarios of `index-CIa0Ldj2.js` | 1 – 32 | | | | |
 | Scenarios of `index-YX9bFVws.js` | 1 – 17 | | | | |
+| Scenarios of `index-D95lzbQ1.js` … `index-BWBs2Kjq.js` | 1 – 28 (16 – 22 with the cabinet on, 23 – 25 with radars on) | | | | |
+| Scenarios of `index-BUU2_cHg.js` | 1 – 14 (with radars on) | | | | |
+| Scenarios of `index-Bu4n8zm5.js` | 1 – 5 (an engine failure cannot be caused by hand: `n/a` unless one is seen) | | | | |
+| Scenarios of `index-iUBzVnPW.js` | 1 – 13 | | | | |
+| Scenarios of `index-BQ21TiYL.js` | 1 – 18 (the owner's form and labels with the cabinet on) | | | | |
+
+The 64 screens of the audit (`../migration/data/screens.json`) are all in these rows: 48 in "Screens", SCR-049 … SCR-062
+in the cabinet's 14, SCR-063 (the pill «Показать N новых») in the scenarios of `index-CIa0Ldj2.js`, SCR-064 (the share
+strip) in those of `index-iUBzVnPW.js`.
 
 Failed rows:
 
@@ -82,8 +91,10 @@ DEC-43); the write-access prompt after `no_chat` and the restart-bot confirm; th
 share window and a real call page; a session that expires by age. On staging a tester on Telegram Web may set
 `homi_stub_scenario` in the browser to see these; on production nothing can.
 
-Not reachable inside Telegram at all in WP-33: the radar screens beyond their "soon" state, and the three nudges and
-cards that offer a radar. Staging and production keep radars switched off until WP-57 (DEC-51). Rows 26 … 31, 40, 46
+Not reachable while radars are off: the radar screens beyond their "soon" state, the step «Уточним радар», and the three
+nudges and cards that offer a radar. The bot's sending is built (WP-57), but staging and production keep radars switched
+off until the production track switches them on (DEC-51). Repeat these rows after that: line 7 of the launch checklist
+needs them. Rows 26 … 31, 40, 46
 and 47 of the screen table are proven by the suite and on the local stack; here only the "soon" state is checked.
 
 Seen on this run anyway, or worth listing for WP-48:

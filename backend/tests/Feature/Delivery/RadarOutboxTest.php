@@ -562,6 +562,54 @@ it('claims the listing of another author after the card read, and reads no card 
         ->and($source->callsOf('details'))->toHaveCount(2);
 });
 
+it('reads the card of a listing HOMI never filed for a radar that hides an author, and holds that author\'s listing back', function (): void {
+    $source = cardOnLegacy('phone:'.str_repeat('b', 32));
+    RadarHideRule::factory()->for($this->radar)->create(['kind' => HideRuleKind::Author, 'target' => 'phone:'.str_repeat('b', 32)]);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->fail_reason)->toBe('ineligible')
+        ->and(app(DeliveryEligibility::class)->check($this->user, $this->radar, new ListingPointer(100001, 'kvartiry_tashkent', 501)))->toBe('hide_rule')
+        ->and($source->callsOf('details'))->toHaveCount(1)
+        ->and(RadarDelivery::query()->count())->toBe(0);
+});
+
+it('sends the listing of another author through a radar that hides one', function (): void {
+    $source = cardOnLegacy('phone:'.str_repeat('c', 32));
+    RadarHideRule::factory()->for($this->radar)->create(['kind' => HideRuleKind::Author, 'target' => 'phone:'.str_repeat('b', 32)]);
+
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar))))->toBeTrue()
+        ->and($source->callsOf('details'))->toHaveCount(1);
+});
+
+it('reads no card for a rule that names no author, nor for an author rule of the user\'s other radar', function (Closure $rule): void {
+    $source = cardOnLegacy('phone:'.str_repeat('b', 32));
+    $rule($this->radar);
+
+    expect($this->outbox->claim(outboxItem(outboxRow($this->radar))))->toBeTrue()
+        ->and($source->callsOf('details'))->toBe([]);
+})->with([
+    'a channel rule' => [fn (Radar $radar) => RadarHideRule::factory()->for($radar)->create(['kind' => HideRuleKind::Channel, 'target' => 'other_channel'])],
+    'a district rule' => [fn (Radar $radar) => RadarHideRule::factory()->for($radar)->create(['kind' => HideRuleKind::District, 'target' => 'chilanzar'])],
+    'an author rule of another radar' => [fn (Radar $radar) => RadarHideRule::factory()->for(Radar::factory()->create(['user_id' => $radar->user_id]))->create(['kind' => HideRuleKind::Author, 'target' => 'phone:'.str_repeat('b', 32)])],
+]);
+
+it('makes the send of a radar that hides an author wait while the card cannot be read, and sends it once it can', function (): void {
+    $source = cardOnLegacy('phone:'.str_repeat('c', 32));
+    $source->failure = new SourceUnavailable;
+    RadarHideRule::factory()->for($this->radar)->create(['kind' => HideRuleKind::Author, 'target' => 'phone:'.str_repeat('b', 32)]);
+    $row = outboxRow($this->radar);
+
+    expect($this->outbox->claim(outboxItem($row)))->toBeFalse()
+        ->and($row->fresh()?->release_at->toDateTimeString())->toBe('2026-11-27 05:01:00')
+        ->and($row->fresh()?->failed_at)->toBeNull()
+        ->and(RadarDelivery::query()->count())->toBe(0);
+
+    $source->failure = null;
+    Date::setTestNow('2026-11-27 05:01:00');
+    expect($this->outbox->claim(outboxItem($row)))->toBeTrue();
+});
+
 it('defers the item by 60 s, without an attempt, when the card of an unfiled listing cannot be read now', function (Closure $failure): void {
     $source = cardOnLegacy(null);
     $source->failure = $failure();

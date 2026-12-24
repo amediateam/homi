@@ -76,6 +76,9 @@ for pair in homi.loc:landing app.homi.loc:app arm.homi.loc:arm; do
     fi
 done
 
+info "git hooks"
+run_sub "$HOMI_ROOT/scripts/git/install-hooks.sh" --check
+
 info "env files (key names only)"
 run_sub "$HOMI_ROOT/scripts/dev/env-keys.sh"
 

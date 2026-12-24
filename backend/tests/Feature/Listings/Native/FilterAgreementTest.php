@@ -2,6 +2,7 @@
 
 use App\Enums\Currency;
 use App\Models\HarvestedMedian;
+use App\Models\OwnerListing;
 use App\Services\Listings\Native\NativeListingFilter;
 use App\Services\Listings\Native\NativeRow;
 use App\Services\Owner\Data\OwnerListingForm;
@@ -64,4 +65,19 @@ it('differs on posted_days only: the demand count always takes the flat', functi
 
     expect(NativeListingFilter::matches($filters, $row))->toBeFalse()
         ->and(DemandMatcher::matches($filters, agreementForm($row), $row->shown))->toBeTrue();
+});
+
+it('finds a room under the median in neither: medians are of whole flats', function (): void {
+    $median = HarvestedMedian::factory()->make(['city' => 'tashkent', 'district_code' => 'chilonzor', 'rooms' => 1, 'value_usd' => 700]);
+    $room = OwnerListing::factory()->active()->create(['room' => true, 'rooms' => null]);
+    $flat = OwnerListing::factory()->active()->create(['rooms' => 1]);
+    $answers = function (OwnerListing $listing, string $type) use ($median): array {
+        $filters = SearchFilters::fromNormalised([...RadarFactory::DEFAULT_FILTERS, 'types' => [$type], 'below_median' => true]);
+        $row = NativeRow::from($listing, [], $median);
+
+        return [NativeListingFilter::matches($filters, $row), DemandMatcher::matches($filters, agreementForm($row), $row->shown, $median)];
+    };
+
+    expect($answers($flat, 'apartment'))->toBe([true, true])
+        ->and($answers($room, 'room'))->toBe([false, false]);
 });

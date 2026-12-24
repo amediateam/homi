@@ -11,8 +11,9 @@ use App\Telegram\Rendering\RadarSummaryRenderer;
 /**
  * The edit screen of a saved radar (WP-55; BOT-066, TXT-BOT-033, BTN-055, BTN-056), a screen of the step graph under
  * `edit_screen` — the step `edit_radar` returns to: `Радар — что изменить?`, the summary rows of the draft (with the
- * extra-filters line for a radar made in the Mini App), the `✏️` buttons of the steps the branch shows two per row
- * (`ed:<step>`, the review's labels), then `✅ Сохранить` (`sv`, style `primary`) · `✖️ Отмена` (`cx`). Unnumbered and
+ * extra-filters line for a radar made in the Mini App), why the city is another one when the radar's own left the
+ * reference data (`radar.retired.city`), the notices of `WizardState::$retired`, the `✏️` buttons of the steps the
+ * branch shows two per row (`ed:<step>`, the review's labels), then `✅ Сохранить` (`sv`, style `primary`) · `✖️ Отмена` (`cx`). Unnumbered and
  * without a frame; the engine adds nothing to its keyboard.
  *
  * `ed:<step>` opens that step in place with the header `Изменение радара · шаг N из M` and the current value ticked;
@@ -49,6 +50,7 @@ final class EditScreenStep implements Step
         $lines = [
             BotText::get('radar.edit_title', [], $locale),
             implode("\n", RadarSummaryRenderer::rows($state->filters(), $locale, $run->reference, $tenant)),
+            ...($state->cityReplaced ? [BotText::get('radar.retired.city', [], $locale)] : []),
             ...array_map(static fn (string $notice) => BotText::get('radar.retired.'.$notice, [], $locale), $state->retired),
         ];
         $keyboard = InlineKeyboard::make()->maxPerRow(2);

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# homi-git-hook — installed by scripts/git/install-hooks.sh; edit the source in scripts/git/hooks, not the copy.
+# Refuses every push that would change `main` on a remote (ADR-0010): `main` moves only through a pull request.
+#
+# git writes one line per pushed ref to stdin: <local ref> <local object> <remote ref> <remote object>. Only the
+# remote ref counts, so `HEAD:main`, a deletion and a forced push are all covered.
+
+set -u
+
+while read -r _local_ref _local_object remote_ref _remote_object; do
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+        echo "pre-push: refused, main changes only through a pull request (ADR-0010); --no-verify is only for the first developer's documented exceptions." >&2
+        exit 1
+    fi
+done
+exit 0

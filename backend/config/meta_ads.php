@@ -19,6 +19,9 @@
 |   and then every link opens the bot without a payload and without a record.
 | - `retention_days`: how long a click is kept. The privacy texts promise seven days, so it is no env value, and
 |   `MetaAds::retentionDays()` never answers more.
+| - `link_days`: how long after the click its link can still tie it to the account that starts the bot; the row itself
+|   stays for `retention_days`. One day, so that a link passed on seldom ties one person's click to another's account.
+|   Never more than the retention (`MetaAds::linkDays()`); no env value.
 |
 | A blank env value is the default, as if the key were absent.
 */
@@ -40,4 +43,5 @@ return [
     'campaigns' => array_values(array_filter(array_map(trim(...), explode(',', $value('META_ADS_CAMPAIGNS') ?? '')))),
 
     'retention_days' => 7,
+    'link_days' => 1,
 ];

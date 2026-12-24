@@ -41,6 +41,7 @@ final class ContractShapes
             'limits' => ['radars' => 'int', 'owner_listings' => 'int', 'owner_photos' => 'int', 'requests' => ['day' => 'int', 'week' => 'int', 'pause_minutes' => 'int']],
             'radars_enabled' => 'bool',
             'owner_enabled' => 'bool',
+            'rich_cards_enabled' => 'bool',
             'meta_ads' => 'bool',
             'rates' => ['usd_uzs' => 'float|int'],
             'map' => ['tiles_url' => 'null'],

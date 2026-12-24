@@ -21,9 +21,12 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * The owner's answers to a request (WP-85, "The owner's answers"; BR-API-180, BR-API-181, BR-APP-090), under a shared
- * lock on its owner listing's row and then a lock on the request's row — listing before request, the order of
- * «Сдано», of a new request and of the owner's erasure — so an answer and «Сдано» take turns:
+ * The owner's answers to a request (WP-85, "The owner's answers"; BR-API-180, BR-API-181, BR-APP-090). The locks follow
+ * the cabinet's one order: the owner's and the seeker's account rows `FOR KEY SHARE`, by id (the lock a realtor mark's
+ * `owner_seeker_blocks` row takes anyway through its foreign keys; `access:block`, `owner:release`, `owner:restore`, a
+ * publish and an erasure lock an account before its listings), then a shared lock on the owner listing's row, then a
+ * lock on the request's row — accounts, listing, request, the order of a new request and of the erasure, and of «Сдано»
+ * from the listing on — so an answer and «Сдано» take turns:
  *
  * | Action | Allowed when | Result |
  * | `give` | `pending` | `given`; the undo window (`owner.requests.undo_minutes`) and the late window (`late_days`) open |
@@ -53,11 +56,12 @@ final readonly class RequestAnswers
     public function answer(User $owner, string $requestId, OwnerRequestAction $action): ContactRequest
     {
         $request = PersonalWrites::run(fn (): ContactRequest => DB::transaction(function () use ($owner, $requestId, $action): ContactRequest {
-            $listingId = ContactRequest::query()
+            $found = ContactRequest::query()
                 ->whereKey($requestId)
                 ->whereIn('owner_listing_id', OwnerListing::query()->whereBelongsTo($owner)->select('id'))
-                ->firstOrFail(['owner_listing_id'])
-                ->owner_listing_id;
+                ->firstOrFail(['owner_listing_id', 'owner_id', 'seeker_id']);
+            $listingId = $found->owner_listing_id;
+            User::query()->whereKey([$found->owner_id, $found->seeker_id])->orderBy('id')->lock('for key share')->get(['id']);
             $listing = OwnerListing::query()->whereKey($listingId)->sharedLock()->firstOrFail(['id', 'status']);
             $request = ContactRequest::query()->whereKey($requestId)->where('owner_listing_id', $listingId)->lockForUpdate()->firstOrFail();
             $now = CarbonImmutable::now();

@@ -64,7 +64,7 @@ export const tg = {
   onHidden: (callback: () => void): (() => void) => onVisibility("hidden", callback),
 };
 
-export { initTelegramApp } from "./init";
+export { initTelegramApp, restoreDocumentAttributes } from "./init";
 export { detectLocale } from "./language";
 export { HOME_SCREEN_TIMEOUT_MS } from "./homeScreen";
 export { LINK_DEBOUNCE_MS } from "./links";

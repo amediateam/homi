@@ -6,6 +6,7 @@ use App\Services\Listings\AuthorKey;
 use App\Services\Listings\ListingOverlay;
 use App\Services\Listings\ListingPointer;
 use App\Services\Listings\ListingRefs;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Data\ListingPage;
@@ -155,6 +156,19 @@ it('finds the newest live numbers of one author, ascending, up to the limit (WP-
     expect(refs()->liveNumbersOfAuthor('phone:one', 3))->toBe([300, 400, 500])
         ->and(refs()->liveNumbersOfAuthor('phone:one', 10))->toBe([100, 200, 300, 400, 500])
         ->and(refs()->liveNumbersOfAuthor('phone:none', 10))->toBe([]);
+});
+
+it('tells nobody of a legacy number HOMI has taken down', function (): void {
+    foreach ([501, 502] as $number) {
+        ListingRef::factory()->ofAuthor('phone:one')->create(['listing_number' => $number]);
+    }
+
+    TakedownMarks::mark([502]);
+
+    expect(refs()->isLive(501))->toBeTrue()
+        ->and(refs()->isLive(502))->toBeFalse()
+        ->and(refs()->liveNumbersOfAuthor('phone:one', 10))->toBe([501])
+        ->and(refs()->liveCountsOfAuthors(['phone:one']))->toBe(['phone:one' => 1]);
 });
 
 it('marks a known number gone, and files nothing for a number it does not know', function (): void {

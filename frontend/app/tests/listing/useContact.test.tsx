@@ -19,6 +19,8 @@ import {
   isStale,
   useContact,
 } from "@/features/listing/cta/useContact";
+import { listingKey } from "@/features/listing/listingData";
+import { resetResources, useResource } from "@/lib/data/useResource";
 
 import { contactOf } from "../helpers/details";
 
@@ -33,6 +35,7 @@ const UNAVAILABLE: ActionResult<ContactData> = {
   method: "POST",
   path: "listings/:number/contact",
 };
+const GONE: ActionResult<ContactData> = { ...UNAVAILABLE, code: "not_found" };
 const DOWN: ActionResult<ContactData> = {
   ok: false,
   error: "source_unavailable",
@@ -75,6 +78,7 @@ function setVisibility(hidden: boolean): void {
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
   state.getContact.mockReset();
+  resetResources();
 });
 
 afterEach(() => {
@@ -332,6 +336,27 @@ describe("useContact (WP-26, DEC-52)", () => {
     });
     expect(state.getContact).toHaveBeenCalledTimes(2);
     expect(found).not.toBeNull();
+  });
+
+  it.each([
+    ["contact_unavailable", UNAVAILABLE, 1],
+    ["not_found, a listing gone since the card was read", GONE, 1],
+    ["a source that is down", DOWN, 0],
+  ])("%s: the open card is read again only when the contact is gone", async (_name, failure, reads) => {
+    const readCard = vi.fn(async () => ({ ok: true as const, data: {}, meta: { source: "stub" as const } }));
+    renderHook(() => useResource(listingKey(100001), readCard));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(readCard).toHaveBeenCalledTimes(1);
+
+    state.getContact.mockResolvedValueOnce(failure);
+    const { result } = contactHook();
+    await act(async () => {
+      await result.current.reveal();
+    });
+
+    expect(readCard).toHaveBeenCalledTimes(1 + reads);
   });
 
   it("an answer without a number keeps the call link and null phone fields", async () => {

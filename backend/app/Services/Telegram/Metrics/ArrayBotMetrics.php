@@ -25,6 +25,16 @@ final class ArrayBotMetrics implements BotMetrics
         $this->hashes[MetricLabels::key($name)][MetricLabels::field($labels)] = $value;
     }
 
+    public function observe(string $name, float $seconds, array $labels = []): void
+    {
+        $key = MetricLabels::key($name);
+        $field = MetricLabels::field($labels);
+
+        foreach ([MetricLabels::bucket($field, MetricCatalogue::boundOf($name, $seconds)) => 1, MetricLabels::sum($field) => MetricLabels::milliseconds($seconds)] as $part => $by) {
+            $this->hashes[$key][$part] = (int) ($this->hashes[$key][$part] ?? 0) + $by;
+        }
+    }
+
     public function read(string $name): array
     {
         $values = $this->hashes[MetricLabels::key($name)] ?? [];

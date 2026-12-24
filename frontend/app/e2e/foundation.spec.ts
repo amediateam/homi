@@ -212,9 +212,8 @@ test.describe("layers", () => {
     await page.goForward();
     await expect(page.locator('[data-route="filters"][data-layer="sheet"]')).toBeVisible();
     await page.reload();
-    // The form is keyed on the city (KI-54): this address has none that counts, so the form is mounted anew when the
-    // profile's city arrives. For the length of the exit there are two copies, the leaving one `aria-hidden` under
-    // the new one; a strict locator met both in CI (KI-63). The check is on the copy that stays.
+    // A strict locator met a leaving copy of the form under the one that stays in CI (KI-63), so the check is on the
+    // latter; since KI-54 the form follows the profile's city in place.
     await expect(page.locator('[data-route="filters"]:not([data-layer]):not([aria-hidden="true"])').last()).toBeVisible();
     await expect(page.locator('[data-route="filters"]:not([data-layer])')).toHaveCount(1);
     await expect(page.locator('[data-route="feed"]')).toHaveCount(0);

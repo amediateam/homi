@@ -51,7 +51,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   const main = screen.getByRole("main");
   expect(within(main).getAllByRole("heading", { level: 2 })).toHaveLength(5);
   expect(within(main).getByRole("heading", { level: 3, name: privacy.requests })).toBeTruthy();
-  expect(main.textContent).toContain(privacy.review);
+  expect(main.textContent).toContain(privacy.operator.replace("{brand}", site.name));
   expect(main.textContent).toContain(new URL(site.siteUrl).host);
   expect(main.textContent).toContain(privacy.noModel.replace("{brand}", site.name));
   expect(main.textContent).toContain(privacy.botAnalytics);
@@ -65,7 +65,11 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(main.textContent).toContain(privacy.delete);
   expect(privacy.delete).toContain("/privacy");
   expect(main.textContent).toContain(privacy.record);
-  expect(main.textContent).toContain(privacy.relay);
+  expect(main.textContent).toContain(privacy.safety);
+  expect(main.textContent).toContain(privacy.location);
+  expect(main.textContent).toContain(privacy.visit);
+  expect(privacy.visit).toMatch(/IP.*\b14\b/);
+  expect(main.textContent).toContain(privacy.copy);
   expect(privacy.retention).toMatch(/180.*90/);
   expect(privacy.answers).toContain("90");
   expect(privacy.backups).toMatch(/21.*30/);
@@ -85,6 +89,44 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   const tabs = screen.getByRole("navigation", { name: top.tabs_aria });
   expect(tabs.querySelector("[aria-current]")).toBeNull();
   expect(within(tabs).getByRole("link", { name: top.rent_out }).getAttribute("href")).toBe(sitePaths.owners[locale]);
+});
+
+const promises = {
+  ru: {
+    shifted: "сдвинутую", denied: "три года", block: /заблокировали, — 30 дней.*до конца этого дня/, encrypted: /шифр/i,
+    account: "обычный аккаунт Telegram", review: "держат на проверке", linked: /связана с вашим аккаунтом, её можно удалить сразу.*Несвязанная запись ждёт этих 7 дней/,
+    absent: /бот\S* поддержки|отдельн\S+ бот|12 месяцев|листаете|передаём этому сервису/i,
+  },
+  uz: {
+    shifted: "surilgan", denied: "uch yil", block: /bloklaganini 30 kun.*oʻsha kun oxirigacha/, encrypted: /shifr/i,
+    account: "Telegramdagi oddiy akkaunt", review: "tekshiruvda turgani", linked: /akkauntingizga bogʻlangan boʻlsa, uni darhol.*Bogʻlanmagan yozuv shu 7 kunni kutadi/,
+    absent: /yordam boti|alohida bot|12 oy|varaqla|oʻsha xizmatga/i,
+  },
+  en: {
+    shifted: "shifted", denied: "three years", block: /blocked you, for 30 days.*until the end of that day/, encrypted: /encrypt/i,
+    account: "ordinary Telegram account", review: "held for review", linked: /linked to your account, you can delete it at once.*not linked waits for those 7 days/,
+    absent: /support bot|separate (Telegram )?bot|12 months|scroll|to that service/i,
+  },
+} satisfies Record<Locale, Record<string, string | RegExp>>;
+
+it.each(locales)("says in %s what is kept, for how long and who answers, and nothing of what is not built or off", (locale) => {
+  const { privacy } = getLandingMessages(locale);
+  const promise = promises[locale];
+  render(translated(locale, <PrivacyPage site={site} locale={locale} ownerEnabled metaAds />));
+  const main = screen.getByRole("main");
+  const shown = (text: string) => within(main).getByText(text.replaceAll("{brand}", site.name)).textContent;
+
+  expect(shown(privacy.safety)).toMatch(/\b180\b/);
+  expect(shown(privacy.location)).toContain(promise.shifted);
+  expect(shown(privacy.retention)).toContain(promise.denied);
+  expect(shown(privacy.delete)).toMatch(/\b30\b/);
+  expect(shown(privacy.record)).toMatch(promise.block);
+  expect(shown(privacy.record)).not.toMatch(promise.encrypted);
+  expect(shown(privacy.team)).toMatch(/\b10\b/);
+  expect(shown(privacy.team)).toContain(promise.account);
+  expect(shown(privacy.team)).toContain(promise.review);
+  expect(shown(privacy.ads.delete)).toMatch(promise.linked);
+  expect(main.textContent).not.toMatch(promise.absent);
 });
 
 it.each(locales)("discloses text and unmasked voice processing independently in %s", (locale) => {
@@ -108,18 +150,15 @@ it.each(locales)("discloses text and unmasked voice processing independently in 
       expect(main.textContent?.includes(model)).toBe(text);
       expect(main.textContent?.includes(voice)).toBe(audio);
       expect(within(main).getByText(privacy.modelLog)).toBeTruthy();
-      expect(main.textContent).toContain(privacy.review);
     }
   }
 });
 
-it.each(locales)("shows the %s ads section, and dates the page by it, only while HOMI's Meta ads are disclosed", (locale) => {
+it.each(locales)("shows the %s ads section only while HOMI's Meta ads are disclosed", (locale) => {
   const { privacy } = getLandingMessages(locale);
   const policy = (metaAds: boolean) => translated(locale, <PrivacyPage site={site} locale={locale} ownerEnabled={false} metaAds={metaAds} />);
   const { rerender } = render(policy(false));
   const main = within(screen.getByRole("main"));
-  const date = () => screen.getByRole("main").querySelector("time")?.getAttribute("datetime") ?? "";
-  const silent = date();
   expect(main.queryByRole("heading", { level: 2, name: privacy.ads.title })).toBeNull();
   expect(main.queryByRole("link", { name: /Meta/ })).toBeNull();
 
@@ -131,10 +170,10 @@ it.each(locales)("shows the %s ads section, and dates the page by it, only while
   expect(text).toContain(privacy.ads.purpose.replace("{brand}", site.name));
   expect(text).toContain(privacy.ads.delete);
   expect(privacy.ads.click).toContain("fbclid");
-  expect(privacy.ads.click).toMatch(/\b7\b/);
+  expect(privacy.ads.click).toMatch(/\b7\b.*\b1\b/);
   expect(privacy.ads.delete).toContain("/privacy");
+  expect(privacy.ads.delete).toMatch(/\b21\b/);
   expect(text).not.toMatch(/[{}<>]/);
   const links = within(section).getAllByRole("link");
   expect(links.map((link) => link.getAttribute("href"))).toEqual(["https://www.facebook.com/privacy/policy/"]);
-  expect(date() > silent).toBe(true);
 });

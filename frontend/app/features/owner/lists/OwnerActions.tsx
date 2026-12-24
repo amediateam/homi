@@ -102,8 +102,9 @@ export function OwnerActions({
           variant={action === "continue" || (action === "requests" && place === "panel") ? "primary" : action === "remove" ? "danger" : "secondary"}
           disabled={busy}
           data-action={action}
-          // The panel's footer: its first action across the bar, the others side by side under it.
-          className={place === "panel" && index === 0 && actions.length > 1 ? "basis-full" : "flex-1"}
+          // The panel's footer: its first action across the bar, the others side by side under it, with less padding so
+          // that four Russian labels keep to one row on a 375 px phone.
+          className={place !== "panel" ? "flex-1" : index === 0 && actions.length > 1 ? "basis-full" : "flex-1 px-[12px]"}
           onClick={(event) => {
             event.stopPropagation();
             tap(action);

@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | TODO |
+| Status | WAITING (merged in #149 on 2026-12-03; what remains is in the queue) |
 | Depends on | WP-44 (and, by queue order, WP-45 and WP-46: their tables are registered here) |
 | Size | about 2 600 changed lines, L |
 | Behaviour reference | WP-11 (`POST /events`: body, catalogue, codes — unchanged here); `25` §3.9, §5 (action log, erasure); `24` §8.1 (DEC-47), §8.2 (Q-SEC-021); `08` row of API-034; `03` §3.3; `16` SEC-REQ-022, SEC-REQ-036, SEC-REQ-038, SEC-REQ-039, SEC-REQ-047; tasks `tasks/backend/KV-BE-150-action-log.md`, `KV-BE-151-api-events.md`, `KV-BE-152-posthog-server.md`, `KV-BE-165-retention-m4-m6-m7.md`, `KV-BE-050-erasure-service.md` (rules, edge cases, tests — not their legacy route or migration tables), and `KV-BE-049-retention-deletion-adr.md` for the proposed retention periods |
@@ -60,7 +60,8 @@ on SQLite (tests) as a plain table with the same columns.
 Indexes: BRIN on `created_at`; btree (`user_id`, `created_at`). `App\Services\Analytics\PartitionManager`:
 `ensure(string $table, int $monthsAhead)` creates monthly partitions named `<table>_y2026m11`;
 `dropExpired(string $table, int $days)` drops a partition only when its upper bound is older than now minus `days`.
-`config/partitions.php`: `user_action_log` → 3 months ahead, 180 days. Commands `partitions:ensure` (called by the
+`config/partitions.php`: `user_action_log` → 3 months ahead, dropped 145 days after the month ended, so that no row is
+older than 180 days (*changed with WP-70, it was 180 days after the month ended*). Commands `partitions:ensure` (called by the
 migration and daily) and `partitions:drop-expired` (daily). On SQLite both are no-ops and a row-level delete
 replaces the drop. The logger never creates partitions itself.
 
@@ -202,7 +203,7 @@ batches of 10 000 by an indexed age column) applies the rules.
 
 | Table | Rule |
 | ----- | ---- |
-| `user_action_log` | partitions dropped after 180 days |
+| `user_action_log` | partitions dropped before their oldest row is 180 days old |
 | `listing_votes` | `detail` set to null after 180 days |
 | `radar_outbox` | deleted 30 days after `sent_at` or `failed_at` (`radar:prune` of WP-46 is registered as the executor) |
 | `listing_refs` | rows with `gone_at` older than 90 days deleted |

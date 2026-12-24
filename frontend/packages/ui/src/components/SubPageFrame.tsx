@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, type ReactNode, useId, useRef } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useId, useRef } from "react";
 
 import { cn } from "../cn";
 import { useBodyClass } from "../hooks/useBodyClass";
@@ -9,6 +9,8 @@ import { useSwipeBack } from "../hooks/useSwipeBack";
 import { useLeave } from "../lib/leave";
 
 export interface SubPageFrameProps extends Omit<ComponentProps<"section">, "title" | "ref"> {
+  /** The page's root element, for the app's layer rules (the focus, what lies below). */
+  rootRef?: RefObject<HTMLElement | null>;
   /** The page title. */
   title: ReactNode;
   /** Before the title in the header, e.g. a back button where Telegram shows none. */
@@ -35,6 +37,7 @@ export interface SubPageFrameProps extends Omit<ComponentProps<"section">, "titl
  * goes, a copy of it leaves to the right (`lib/leave.ts`, WP-39), unless the swipe took it away.
  */
 export function SubPageFrame({
+  rootRef,
   title,
   back,
   hint,
@@ -47,7 +50,8 @@ export function SubPageFrame({
   children,
   ...props
 }: SubPageFrameProps) {
-  const pageRef = useRef<HTMLElement>(null);
+  const ownRef = useRef<HTMLElement>(null);
+  const pageRef = rootRef ?? ownRef;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const scrolled = useScrolled(pageRef, sentinelRef);

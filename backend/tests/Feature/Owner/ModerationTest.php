@@ -7,6 +7,7 @@ use App\Events\Owner\OwnerHoldOverdue;
 use App\Events\Owner\OwnerListingPublished;
 use App\Events\Owner\OwnerListingRented;
 use App\Events\Owner\OwnerListingWithdrawn;
+use App\Models\AccessGrant;
 use App\Models\OwnerListing;
 use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
@@ -282,4 +283,47 @@ it('reminds no withdrawn hold and masks a number in a deny-list reason', functio
     $this->artisan('owner:deny-phone', ['listing' => $listing->id, '--by' => 'op', '--reason' => 'scam 90 555 00 11'])->assertSuccessful();
 
     expect(OwnerPhoneDenial::query()->sole()->reason)->not->toContain('555 00 11')->not->toContain('5550011');
+});
+
+it('tells the owner one neutral reason for every hold, and none once the listing is not held', function (OwnerHoldReason $reason): void {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['app:read', 'app:write']);
+    $listing = OwnerListing::factory()->for($user)->active()->create(['held_at' => now(), 'hold_reason' => $reason]);
+
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()
+        ->assertJsonPath('data.held', true)->assertJsonPath('data.hold_reason', 'on_hold');
+    $this->getJson('/api/v1/owner/listings')->assertOk()->assertDontSee($reason->value);
+
+    $this->artisan('owner:release', ['listing' => $listing->id, '--by' => 'op'])->assertSuccessful();
+    $this->getJson("/api/v1/owner/listings/{$listing->id}")->assertOk()
+        ->assertJsonPath('data.held', false)->assertJsonPath('data.hold_reason', null);
+})->with(OwnerHoldReason::cases());
+
+it('releases nothing of a blocked owner until he is unblocked', function (): void {
+    $user = User::factory()->create();
+    $listing = OwnerListing::factory()->for($user)->active()->create();
+    $this->artisan('access:block', ['user' => (string) $user->id, '--by' => 'op', '--reason' => 'fraud'])->assertSuccessful();
+
+    $this->artisan('owner:release', ['listing' => $listing->id, '--by' => 'op'])
+        ->expectsOutputToContain('The owner is blocked')->assertFailed();
+    expect($listing->fresh()?->held_at)->not->toBeNull()
+        ->and(OwnerModerationAction::query()->where('action', 'release')->count())->toBe(0);
+    Event::assertNotDispatched(OwnerListingPublished::class);
+
+    $this->artisan('access:unblock', ['user' => (string) $user->id, '--by' => 'op', '--reason' => 'a mistake'])->assertSuccessful();
+    $this->artisan('owner:release', ['listing' => $listing->id, '--by' => 'op'])->assertSuccessful();
+    expect($listing->fresh()?->held_at)->toBeNull();
+    Event::assertDispatchedTimes(OwnerListingPublished::class, 1);
+});
+
+it('returns a rejected listing of a blocked owner to a draft, which publishes nothing', function (): void {
+    $user = User::factory()->create();
+    AccessGrant::factory()->for($user)->blocked()->create();
+    $rejected = OwnerListing::factory()->for($user)->create(['status' => OwnerListingStatus::Rejected, 'reject_reason' => 'denied']);
+
+    $this->artisan('owner:release', ['listing' => $rejected->id, '--by' => 'op'])->assertSuccessful();
+
+    expect($rejected->fresh()?->status)->toBe(OwnerListingStatus::Draft)
+        ->and($rejected->fresh()?->number)->toBeNull();
+    Event::assertNotDispatched(OwnerListingPublished::class);
 });
