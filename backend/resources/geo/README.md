@@ -12,6 +12,7 @@ It is generated: never edit it by hand. Why this source, how to rebuild it and w
 | Licence | Open Data Commons Open Database License (ODbL) 1.0, <https://opendatacommons.org/licenses/odbl/1-0/>. It covers this file and every copy of it, not the rest of the repository |
 | Attribution | © OpenStreetMap contributors, linked to <https://www.openstreetmap.org/copyright> |
 | Content | 1 country, 3 cities (`tashkent`, `tashkent_region`, `andijan`), 17 districts (12 of Tashkent, 5 of the region) |
+| Not in the file | the cities `namangan`, `kokand` and `fergana`, whose codes no reference answer has confirmed, and 18 districts whose HOMI code is unknown (17 of the region, and Yangi Toshkent): an owner cannot publish in those cities, and an address in those districts has no district |
 | Size | 639 232 bytes |
 
 Load it from `backend/`, on PostgreSQL with PostGIS:

@@ -179,5 +179,5 @@ Boundaries change rarely; look once a year and after a news item about a new dis
   districts for them (BR-BOT-026), more than a city has, so legacy may mean the regions. If so, an owner outside the
   city border is refused today. The regions are the relations 178016, 178017 and 178018; `kokand` inside Fergana region
   would still win, because the smaller city answers.
-- **The developer's word on the licence**: the credit, and handing out the boundary file on request.
+- **The licence** is confirmed by the developer on 2026-12-24: the credit, and handing out the boundary file on request.
 - **Nothing was loaded into PostgreSQL yet.** The checks above ran on the file only.
