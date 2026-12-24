@@ -209,6 +209,30 @@ it('answers the 121st click of an address in a minute 302 without a row, and rec
     expect(AdClick::query()->where('ip', '203.0.113.10')->count())->toBe(121);
 });
 
+it('counts an IPv6 address by its /64 network', function (): void {
+    foreach (range(1, 121) as $host) {
+        $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:0:1::'.dechex($host)])->get('/go/test_campaign?fbclid=ValidTag')->assertStatus(302);
+    }
+
+    expect(AdClick::query()->count())->toBe(120);
+
+    $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:0:2::1'])->get('/go/test_campaign?fbclid=ValidTag');
+    expect(AdClick::query()->where('ip', '2001:db8:0:2::1')->count())->toBe(1);
+});
+
+it('records 300 clicks a minute from all addresses together, and still opens the bot after them', function (): void {
+    foreach (range(1, 301) as $click) {
+        $last = $this->withServerVariables(['REMOTE_ADDR' => '198.51.'.intdiv($click, 100).'.'.($click % 100 + 1)])->get('/go/test_campaign?fbclid=ValidTag');
+    }
+
+    assertAdRedirect($last, 'https://t.me/homi_test_bot?start=go_test_campaign');
+    expect(AdClick::query()->count())->toBe(300);
+
+    $this->travel(61)->seconds();
+    $this->get('/go/test_campaign?fbclid=ValidTag');
+    expect(AdClick::query()->count())->toBe(301);
+});
+
 it('counts only a request that would be recorded', function (): void {
     for ($request = 1; $request <= 130; $request++) {
         $this->get(['/go/test_campaign', '/go/other_campaign?fbclid=ValidTag', '/go/test_campaign?fbclid=no.tag'][$request % 3])->assertStatus(302);

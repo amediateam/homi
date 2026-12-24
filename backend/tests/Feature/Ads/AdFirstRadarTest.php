@@ -157,7 +157,7 @@ it('queues nothing while Meta ads are off or a key is missing', function (array 
     'no access token' => [['meta_ads.access_token' => null]],
 ]);
 
-it('sends one event a click: a radar saved after the first was deleted counts only with another click', function (): void {
+it('sends one event a user: a radar saved after the first was deleted does not count, with another click neither', function (): void {
     AdClick::factory()->started($this->user)->create();
     adSaveRadar($this->user);
     app(RadarService::class)->delete($this->user, Radar::query()->sole());
@@ -169,8 +169,8 @@ it('sends one event a click: a radar saved after the first was deleted counts on
     $another = AdClick::factory()->create(['user_id' => $this->user->id]);
     adSaveRadar($this->user, 900);
 
-    Queue::assertPushedTimes(SendMetaConversion::class, 2);
-    expect(adRadarSentAt($another))->toBe('2026-12-24 10:00:00');
+    Queue::assertPushedTimes(SendMetaConversion::class, 1);
+    expect(adRadarSentAt($another))->toBeNull();
 });
 
 it('saves the radar when the click cannot be claimed, and queues nothing', function (): void {

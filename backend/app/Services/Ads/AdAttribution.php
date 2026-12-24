@@ -38,13 +38,15 @@ final class AdAttribution
     }
 
     /**
-     * The user saved a new radar (called after its commit): `MetaEvent::Radar` is queued for the latest click of his
-     * within the retention that has none yet, when the radar is the only one he has.
+     * The user saved a new radar (called after its commit): `MetaEvent::Radar` is queued for the user's latest click
+     * within the retention, when the radar is the only one and no click HOMI holds of the user has the event: deleting
+     * the radar and clicking again tells Meta of no second "first radar".
      */
     public function radarCreated(User $user): void
     {
         $this->claim($user, MetaEvent::Radar, function () use ($user): ?AdClick {
-            if (Radar::query()->where('user_id', $user->id)->count() !== 1) {
+            if (Radar::query()->where('user_id', $user->id)->count() !== 1
+                || AdClick::query()->where('user_id', $user->id)->whereNotNull('radar_sent_at')->exists()) {
                 return null;
             }
 
