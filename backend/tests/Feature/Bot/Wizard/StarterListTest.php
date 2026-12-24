@@ -309,6 +309,118 @@ it('waits for a claim of the same radar younger than the job\'s timeout, claimin
         ->and(array_column($api->calls()[0][1]['reply_markup']['inline_keyboard'][0], 'callback_data'))->toBe(['k1:ln:'.CallbackCodec::toBase36(100001).':s:'.$radar->id, 'k1:ln:'.CallbackCodec::toBase36(100002).':s:'.$radar->id]);
 });
 
+it('waits for the youngest of the claims a dead run left', function (): void {
+    $this->freezeSecond();
+    starterSource(3);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $api = FakeBotApi::install();
+    app(DeliveryLedger::class)->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+    $this->travel(30)->seconds();
+    app(DeliveryLedger::class)->claim($user, new ListingPointer(100002, null, null), $radar, DeliveryOrigin::Starter);
+    $this->travel(10)->seconds();
+    $job = (new SendStarterList($user->id, $radar->id, [100001, 100002, 100003], withTip: false))->withFakeQueueInteractions();
+
+    starterRun($job);
+
+    $job->assertReleased(50);
+    expect($api->calls())->toBe([]);
+});
+
+it('does not wait on its last try: it lists the other numbers and goes on to the tip', function (): void {
+    starterSource(2);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    app(DeliveryLedger::class)->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+    $api = FakeBotApi::install();
+    $job = (new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: true))->withFakeQueueInteractions();
+    $job->job->attempts = 3;
+
+    starterRun($job);
+
+    $job->assertNotReleased();
+    expect($api->methods())->toBe(['sendMessage', 'sendMessage'])
+        ->and($api->calls()[0][1]['text'])->toStartWith('🗂 Уже есть за последние 3 дня: 1 — свежие сверху')
+        ->and($api->calls()[1][1]['text'])->toContain('💡')
+        ->and(RadarDelivery::query()->whereNotNull('message_id')->pluck('listing_number')->all())->toBe([100002]);
+});
+
+it('never lists again a number whose send had begun when its run died, and does not wait for it', function (int $age): void {
+    starterSource(2);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    app(DeliveryLedger::class)->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+    app(DeliveryLedger::class)->startStarter($user, [100001], UpdateFactory::FIRST_USER_ID);
+    $api = FakeBotApi::install();
+    $this->travel($age)->seconds();
+    $job = (new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: false))->withFakeQueueInteractions();
+
+    starterRun($job);
+
+    $job->assertNotReleased();
+    expect($api->methods())->toBe(['sendMessage'])
+        ->and(array_column($api->calls()[0][1]['reply_markup']['inline_keyboard'][0], 'callback_data'))->toBe(['k1:ln:'.CallbackCodec::toBase36(100002).':s:'.$radar->id])
+        ->and(RadarDelivery::query()->where('listing_number', 100001)->sole()->message_id)->toBeNull();
+})->with(['younger than the job\'s timeout' => [5], 'older than it' => [61]]);
+
+it('marks the claims as handed to the sender before the send, so a run killed during it leaves them marked', function (): void {
+    starterSource(2);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $during = null;
+    FakeBotApi::install()->during('sendMessage', static function () use (&$during): void {
+        $during = RadarDelivery::query()->orderBy('listing_number')->get()->map(static fn (RadarDelivery $claim): array => [$claim->listing_number, $claim->chat_id, $claim->message_id])->all();
+    });
+
+    starterRun(new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: false));
+
+    expect($during)->toBe([[100001, UpdateFactory::FIRST_USER_ID, null], [100002, UpdateFactory::FIRST_USER_ID, null]]);
+});
+
+it('waits for no claim that is not an unsent one of its own radar\'s list', function (Closure $claim, int $listed): void {
+    starterSource(2);
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $claim(app(DeliveryLedger::class), $user, $radar);
+    $api = FakeBotApi::install();
+    $job = (new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: false))->withFakeQueueInteractions();
+
+    starterRun($job);
+
+    $job->assertNotReleased();
+    expect($api->calls()[0][1]['text'])->toStartWith("🗂 Уже есть за последние 3 дня: {$listed} — свежие сверху");
+})->with([
+    'another radar of the user' => [fn (DeliveryLedger $ledger, User $user, Radar $radar) => $ledger->claim($user, new ListingPointer(100001, null, null), Radar::factory()->for($user)->create(), DeliveryOrigin::Starter), 1],
+    'an instant delivery of the radar' => [fn (DeliveryLedger $ledger, User $user, Radar $radar) => $ledger->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Instant), 1],
+    'a listing already in the chat' => [function (DeliveryLedger $ledger, User $user, Radar $radar): void {
+        $ledger->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
+        $ledger->attachMessage($user, 100001, UpdateFactory::FIRST_USER_ID, 501);
+    }, 1],
+    'another user\'s claim' => [fn (DeliveryLedger $ledger, User $user, Radar $radar) => $ledger->claim(User::factory()->create(), new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter), 2],
+]);
+
+it('claims only the numbers whose rows fit into one message: N, the grid and the claims are the rows shown', function (): void {
+    starterSource(0)->withItems(array_fill_keys(range(100001, 100040), [
+        'title' => str_repeat('Очень длинный заголовок ', 20),
+        'district' => ['code' => 'yunusobod', 'name' => str_repeat('Юнусабад ', 20)],
+        'source_ref' => ['channel' => str_repeat('c', 32), 'post_id' => 4812],
+    ]));
+    $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
+    $radar = Radar::factory()->for($user)->create();
+    $api = FakeBotApi::install();
+
+    starterRun(new SendStarterList($user->id, $radar->id, range(100001, 100040), withTip: false));
+
+    $api->assertNoViolations();
+    $list = $api->calls()[0];
+    $shown = preg_match_all('/^\d+\. /mu', $list[1]['text']);
+    expect($shown)->toBeGreaterThanOrEqual(20)->toBeLessThan(40)
+        ->and($list[1]['text'])->toStartWith("🗂 Уже есть за последние 3 дня: {$shown} — свежие сверху")
+        ->toEndWith('Нажмите номер, чтобы открыть карточку.')
+        ->and(array_merge(...starterGrid($list)))->toBe(array_map(strval(...), range(1, $shown)))
+        ->and(RadarDelivery::query()->orderBy('listing_number')->pluck('listing_number')->all())->toBe(range(100001, 100000 + $shown));
+});
+
 it('holds the tip while a run is sending it, and sends it once that run is past the job\'s timeout', function (): void {
     starterSource(0);
     $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
