@@ -194,7 +194,8 @@ it('stays within the limits of the Bot API with ten photos and the longest post'
 
     // The 500 blocks a rich message may have; every object with a `type` is counted, so more than Telegram counts.
     $objects = 0;
-    array_walk_recursive($card->message, static function (mixed $value, int|string $key) use (&$objects): void {
+    $message = $card->message;
+    array_walk_recursive($message, static function (mixed $value, int|string $key) use (&$objects): void {
         $objects += $key === 'type' ? 1 : 0;
     });
     expect($objects)->toBeLessThanOrEqual(500);
