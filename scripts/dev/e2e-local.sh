@@ -40,7 +40,9 @@ api_port="${HOMI_E2E_API_PORT:-8080}"
 if [ "${E2E_RADARS_OFF:-}" = "1" ]; then
     radars="false"
     owner=""
-    api_port="${HOMI_E2E_API_PORT:-8081}"
+    # The next port, 8081 by default as in CI. Not the same one: the landing's build cache keeps an API's answers by its
+    # address, so this run would get those of the default run, with the owner cabinet on.
+    api_port=$((api_port + 1))
 fi
 if port_listening "$api_port"; then
     die "port $api_port is busy (choose another with HOMI_E2E_API_PORT)"
