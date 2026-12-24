@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { sendCardSample } from "@/lib/actions/settings";
 import { useAction } from "@/lib/actions/useAction";
+import { useReference } from "@/lib/reference/useReference";
 import { tg } from "@/lib/telegram";
 
 import { CardPreview } from "./CardPreview";
@@ -22,14 +23,16 @@ const STYLES = ["classic", "rich"] as const;
  * them). The button plays a light impact and asks the bot for a sample: «Пример — в чате с ботом» with how to see it
  * and the success haptic, or «Пример не отправился — вид всё равно сохранён» and the warning haptic for `sent: false`
  * or a failure. The result stays until the next pick or until the settings tab unmounts (LB-APP-053). No «Новое»
- * pill (DEC-57).
+ * pill (DEC-57). Without `rich_cards_enabled` of `GET /reference` (WP-66) it renders nothing, so neither a tap nor an
+ * arrow key can save a style: a saved `rich` stays as it is.
  */
 export function CardStylePage() {
   const t = useTranslations();
+  const { richCardsEnabled } = useReference();
   const { settings, save } = usePresetSave();
   const sample = useCardSample();
   const send = useAction(sendCardSample);
-  if (settings === undefined) {
+  if (settings === undefined || !richCardsEnabled) {
     return null;
   }
   const current = cardStyleOf(settings);

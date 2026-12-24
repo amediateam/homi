@@ -5,6 +5,7 @@ namespace App\Telegram\Handlers\Card;
 use App\Enums\Radar\HideRuleKind;
 use App\Exceptions\Radar\RadarsDisabled;
 use App\Models\Radar;
+use App\Services\Delivery\CardSender;
 use App\Services\Radar\RadarHideRuleService;
 use App\Services\Radar\RadarWriteLimit;
 use App\Telegram\Analytics\BotEvents;
@@ -14,7 +15,6 @@ use App\Telegram\Keyboards\ListingCardKeyboard;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\CardVariant;
 use App\Telegram\Rendering\ListingCardData;
-use App\Telegram\Rendering\ListingCardRenderer;
 use App\Telegram\Rendering\RadarTitle;
 use App\Telegram\Replies\EditKeyboard;
 use App\Telegram\Replies\Reply;
@@ -52,7 +52,7 @@ final readonly class HideSimilar implements CardOperation
     /** @var array<string, HideRuleKind> */
     private const array KINDS = ['hc' => HideRuleKind::Channel, 'hd' => HideRuleKind::District, 'ha' => HideRuleKind::Author];
 
-    public function __construct(private RadarHideRuleService $rules, private ListingCardRenderer $renderer) {}
+    public function __construct(private RadarHideRuleService $rules, private CardSender $sender) {}
 
     /** Whether the submenu offers `👤 Этого риелтора` for the card. */
     public static function realtorAllowed(ListingCardData $card): bool
@@ -176,6 +176,6 @@ final readonly class HideSimilar implements CardOperation
 
     private function cardKeyboard(BotContext $ctx, ListingCardData $card): ?InlineKeyboard
     {
-        return $this->renderer->renderAs($card, $ctx->update->callbackMessageIsPhoto())->keyboard;
+        return $this->sender->keyboard($ctx, $card);
     }
 }

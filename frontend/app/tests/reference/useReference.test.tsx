@@ -47,6 +47,21 @@ describe("useReference (WP-22, DEC-51)", () => {
     expect(empty).toMatchObject({ loaded: false, radarsEnabled: false, radarLimit: 10, cities: [], supportUsername: null });
   });
 
+  it.each([
+    ["true", true, true],
+    ["false", false, false],
+    ["a string", "true", false],
+    ["absent, as an older API answers", undefined, false],
+  ])("the rich card is offered only for rich_cards_enabled true: %s (WP-66)", (_name, value, offered) => {
+    feed({ ...EMPTY_REFERENCE, rich_cards_enabled: value });
+
+    expect(renderHook(() => useReference()).result.current.richCardsEnabled).toBe(offered);
+  });
+
+  it("no rich card before the reference data is there (WP-66)", () => {
+    expect(renderHook(() => useReference()).result.current.richCardsEnabled).toBe(false);
+  });
+
   it("findCity and the support account; useCityStats per city", () => {
     feed(
       { ...EMPTY_REFERENCE, cities: [tashkent], bot: { username: "homi_bot", support_username: "homi_help" }, limits: { radars: 5 } },

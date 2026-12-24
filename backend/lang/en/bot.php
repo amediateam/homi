@@ -446,6 +446,22 @@ Right away, one by one — or as a digest in the morning and evening, at :times.
         // spec — Q-BOT-002
         'radar_line' => '📡 Radar: :title',
         'demo_marker' => '🧪 Demo data',
+        // spec — WP-66: the rich card; the names of its rows are those of the Mini App's preview (`settings.cards.demo.*`)
+        'rich' => [
+            'price_month' => ':price/month',
+            'center' => '~:km km to the centre',
+            'area_only' => ':area m²',
+            'area_floor' => ':area m² · floor :floor/:floors',
+            'rows' => [
+                'district' => 'District',
+                'metro' => 'Metro',
+                'area' => 'Area',
+                'landlord' => 'Listed by',
+                'seller' => 'Listed by',
+            ],
+            'owner' => '🏠 Owner',
+            'details' => '📝 Description',
+        ],
     ],
 
     'subs' => [

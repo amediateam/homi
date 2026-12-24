@@ -736,7 +736,7 @@ earlier line of this specification that says otherwise; they close A12.
   (4) the Mini App's reader of `?radar=`. Step 12's documentation goes with run 4. Migrations, all additive:
   `listing_marks.taken_down_at`, `bot_digest_snapshots`, `broadcasts`, `broadcast_recipients`.
 - **B1. `rich` moves to WP-66.** The Bot API has no message that carries swipeable photos and an inline keyboard
-  except `sendPaidMedia` (paid), and `sendRichMessage` (Bot API 10.3, 2026-08-24) is new enough that Q-BOT-046
+  except `sendPaidMedia` (paid), and `sendRichMessage` (Bot API 10.1, 2026-06-11) is new enough that Q-BOT-046
   (version floor, what an older client receives) cannot be answered from here. A guessed layout would change the
   one-message-per-copy log that every edit of this package relies on. So part B does not touch `card_style`: every
   card stays `classic`, including the sample. WP-66 «Rich card style» (new, Wave 1, after WP-57) builds `rich` once

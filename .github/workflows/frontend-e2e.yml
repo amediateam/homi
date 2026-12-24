@@ -112,6 +112,8 @@ jobs:
           ACCESS_MODE: open
           # The owner cabinet is on for the default run (WP-81); the second API keeps it unset for `@owner-off`.
           OWNER_CABINET_ENABLED: 'true'
+          # The card styles are offered in the default run (WP-66, SCR-048); the second API keeps the switch unset.
+          BOT_RICH_CARDS: 'true'
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env

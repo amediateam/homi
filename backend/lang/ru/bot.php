@@ -453,6 +453,22 @@ return [
         // spec — Q-BOT-002
         'radar_line' => '📡 Радар: :title',
         'demo_marker' => '🧪 Демо-данные',
+        // spec — WP-66: the rich card; the names of its rows are those of the Mini App's preview (`settings.cards.demo.*`)
+        'rich' => [
+            'price_month' => ':price/мес',
+            'center' => '~:km км до центра',
+            'area_only' => ':area м²',
+            'area_floor' => ':area м² · :floor/:floors этаж',
+            'rows' => [
+                'district' => 'Район',
+                'metro' => 'Метро',
+                'area' => 'Площадь',
+                'landlord' => 'Сдаёт',
+                'seller' => 'Продаёт',
+            ],
+            'owner' => '🏠 Хозяин',
+            'details' => '📝 Описание',
+        ],
     ],
 
     'subs' => [
