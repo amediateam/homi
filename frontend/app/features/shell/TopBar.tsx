@@ -29,8 +29,7 @@ const TITLE = "text-[28px] font-bold tracking-[-0.03em]";
 /**
  * A round glass button of the map bar (legacy `icon-round`, 44 px) on the `HeaderChip` primitive, its badge moved to
  * the corner (legacy `dot-badge`). `.glass` is unlayered CSS and would win over the highlighted colours, so a
- * highlighted button goes without it. Legacy sizes are pixels: the spacing scale is in rem and the root is 15 px, so
- * the shell spells them out.
+ * highlighted button goes without it. The shell spells the legacy pixels out.
  */
 const ROUND =
   "relative h-[44px] w-[44px] justify-center rounded-pill border-0 px-0 [&>[data-slot=header-chip-badge]]:absolute [&>[data-slot=header-chip-badge]]:-top-[3px] [&>[data-slot=header-chip-badge]]:-right-[3px]";

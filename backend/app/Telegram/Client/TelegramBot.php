@@ -11,7 +11,7 @@ use App\Enums\Telegram\TelegramBotKey;
  *
  * | Group | Methods | First used by |
  * | ----- | ------- | ------------- |
- * | Messages | `sendMessage`, `sendPhoto`, `sendMediaGroup`, `sendSticker`, `sendVenue`, `deleteMessage` | WP-51, WP-53, WP-57 |
+ * | Messages | `sendMessage`, `sendPhoto`, `sendRichMessage`, `sendMediaGroup`, `sendSticker`, `sendVenue`, `deleteMessage` | WP-51, WP-53, WP-57, WP-66 |
  * | Copying | `copyMessage` | WP-59 |
  * | Edits | `editMessageText`, `editMessageCaption`, `editMessageMedia`, `editMessageReplyMarkup` | WP-51, WP-53, WP-57 |
  * | Callbacks and reactions | `answerCallbackQuery`, `setMessageReaction` | WP-51, WP-55 |
@@ -89,6 +89,16 @@ final readonly class TelegramBot
     }
 
     /**
+     * @param  array<string, mixed>  $params  `rich_message` built by `RichBlocks` (WP-66)
+     * @param  array<string, string|array{contents: string, filename?: string}>  $files
+     * @return array<array-key, mixed> the sent Message
+     */
+    public function sendRichMessage(#[\SensitiveParameter] array $params, #[\SensitiveParameter] array $files = []): array
+    {
+        return $this->object('sendRichMessage', $params, $files);
+    }
+
+    /**
      * @param  array<string, mixed>  $params
      * @param  array<string, string|array{contents: string, filename?: string}>  $files
      * @return array<array-key, mixed> the sent Messages
@@ -124,12 +134,13 @@ final readonly class TelegramBot
     }
 
     /**
-     * @param  array<string, mixed>  $params
+     * @param  array<string, mixed>  $params  `text`, or `rich_message` for a rich copy (WP-66)
+     * @param  array<string, string|array{contents: string, filename?: string}>  $files  the photos of a `rich_message`
      * @return array<array-key, mixed>|true the edited Message, or `true` for an inline message
      */
-    public function editMessageText(#[\SensitiveParameter] array $params): array|bool
+    public function editMessageText(#[\SensitiveParameter] array $params, #[\SensitiveParameter] array $files = []): array|bool
     {
-        return $this->edited('editMessageText', $params);
+        return $this->edited('editMessageText', $params, $files);
     }
 
     /**

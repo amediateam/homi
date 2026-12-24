@@ -60,7 +60,7 @@ beforeEach(() => {
   resetGraphicsRow();
   window.localStorage.clear();
   fake = fakeTelegram({ version: "8.0", answers: { homeScreenStatus: "added" } });
-  feedReference({ reference: {} });
+  feedReference({ reference: { rich_cards_enabled: true } });
 });
 
 afterEach(() => {
@@ -173,6 +173,29 @@ describe("SettingsScreen: groups, rows and values", () => {
     shown({ settings: ok(settingsOf({ card_style: "rich" })) });
     await settle();
     expect(value("cards")).toBe("Новый");
+  });
+
+  it.each([
+    ["off", { rich_cards_enabled: false }],
+    ["absent", { rich_cards_enabled: undefined }],
+    ["unread", null],
+  ])("the rich card %s: no «Чат с ботом», also with «Новый» saved (WP-66)", async (_name, reference) => {
+    feedReference({ reference });
+    shown({ settings: ok(settingsOf({ card_style: "rich" })) });
+    await settle();
+
+    expect(groups()).toEqual(["look", "region", "notify", "about"]);
+    expect(row("cards")).toBeNull();
+  });
+
+  it("«Чат с ботом» appears when the reference data arrives with the rich card on (WP-66)", async () => {
+    resetReference();
+    shown();
+    await settle();
+    expect(group("chat")).toBeNull();
+
+    act(() => feedReference({ reference: { rich_cards_enabled: true } }));
+    expect(value("cards")).toBe("Классический");
   });
 
   it("the graphics row: not by default, on Android, or once the mode was set by hand (BR-APP-052)", async () => {

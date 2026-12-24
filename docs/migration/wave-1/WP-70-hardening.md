@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | REVIEW (the code is #277, #278 and #279, the tests #280, the fixes of the owner cabinet's review `fix/owner-cabinet-review`). The checks on the servers, the legal texts and four decisions of that review are open, see "Handoff" |
+| Status | REVIEW (the code is #277, #278 and #279, the tests #280, the fixes of the owner cabinet's review `fix/owner-cabinet-review`). The checks on the servers, the legal texts and three decisions of that review are open, see "Handoff" |
 | Depends on | WP-48, WP-58, WP-61, WP-63 |
 | Size | about 2 000 changed lines, M: tests, scans, three small commands, one endpoint, documents |
 | Behaviour reference | `16` §3 (findings), §4 (SEC-REQ-001 … SEC-REQ-050; SEC-036 … SEC-040 and SEC-REQ-051 … SEC-REQ-053 of the owner cabinet, *added by the owner-cabinet plan*), §5 (test plan), §6.1; `25` §2 rule 7, §3.9, §3.10, §9, §14 item 7; `24` §8.2 (Q-SEC-021), §8.3 (RK-25, RK-27); `17` §12 (signals); task files KV-QA-015, KV-QA-016, KV-QA-017, KV-QA-020, KV-QA-022, KV-INF-004, KV-INF-011, KV-INF-012, KV-INF-013, KV-INF-025, KV-INF-026 |
@@ -499,8 +499,9 @@ Rule 6: where the code disagreed with this specification, the code won.
 - **The review of the owner cabinet** (rows 45, 51 – 53) followed on 2026-12-24: one high finding in two parts, one medium,
   five low; `docs/security/checklist.md` ("Security review of the owner cabinet"). Fixed in `fix/owner-cabinet-review`: a
   release settles the votes on the listing, failed photo deletions are tried again and swept, a listing never published
-  answers `404` to a contact request, `access:block` names the public listings of the user. Open: the realtor mark after
-  a release (KI-84, the developer) and three low findings for the product owner (C4 – C6).
+  answers `404` to a contact request, `access:block` names the public listings of the user. The
+  realtor mark goes with a release too (DEC-135, `fix/release-clears-realtor-mark`). Open: three low findings for the product
+  owner (C4 – C6).
 - **Owed, on the servers (production track):** everything under "Requests to the production track": the scrape and the
   alerts, the header and log checks, `security:check` on both environments, the measurements, the restore drill.
 - **Owed by the product owner and the lawyer:** `docs/legal/privacy-facts.md` lists 19 differences between the texts, the
@@ -512,7 +513,7 @@ Rule 6: where the code disagreed with this specification, the code won.
   3. nginx sends `X-Frame-Options: SAMEORIGIN` for `app.*`, which the app leaves out for Telegram Web. The effect in a
      browser was not tried.
   4. `ContactDisclosure::settle()` stores the day without the mark `e` of DEC-117, so a contact confirmed on such a day
-     opens the user's daily quota again. A small PR to WP-47's code; it matters only while the quota is on.
+     opens the user's daily quota again. Fixed on 2026-12-24 in `fix/contact-day-after-erasure` (KI-83).
   5. `TELESCOPE_ENABLED` is missing in `backend/.env.example`, and the default is on.
   6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
      finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.

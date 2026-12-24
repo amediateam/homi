@@ -3,9 +3,12 @@
 use App\Enums\Telegram\TelegramBotKey;
 use App\Models\AdClick;
 use App\Models\BotNotice;
+use App\Models\RadarOutboxItem;
 use App\Models\TelegramUpdate;
+use App\Services\Delivery\DatabaseClock;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBotIdentity;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Schedule;
 
 // The scheduler's heartbeat (WP-70): the time of the last run, every minute, for the monitoring of
@@ -13,6 +16,16 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::call(static function (BotMetrics $metrics): void {
     $metrics->gauge('scheduler_heartbeat_timestamp', now()->getTimestamp());
 })->name('scheduler:heartbeat')->everyMinute();
+
+// Horizon's metrics (WP-70): the throughput and the wait time of each queue, from which its dashboard and the alert
+// "queue wait" are read. Horizon records nothing over time without this command.
+Schedule::command('horizon:snapshot')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+
+// The due rows of the radar outbox (WP-70), as `radar:status` counts them: every minute and whether matching is on or
+// not, since rows that wait while nothing is released are what the alert "delivery lag" looks for.
+Schedule::call(static function (BotMetrics $metrics, DatabaseClock $clock): void {
+    $metrics->gauge('radar_outbox_due', RadarOutboxItem::query()->pending(CarbonImmutable::now()->utc())->where('release_at', '<=', $clock->now())->count());
+})->name('metrics:radar-outbox')->everyMinute()->withoutOverlapping(10)->onOneServer();
 
 // Mini App tokens expire after a day (WP-40, config/access.php); their rows go a day after that.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
@@ -37,9 +50,9 @@ Schedule::command('radar:poll')->everyMinute()->withoutOverlapping(10)->onOneSer
 Schedule::command('radar:prune')->dailyAt('04:10')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
 
 // Monthly partitions (WP-47): the current UTC month and three ahead are created at 03:50 in Tashkent (22:50 UTC), and
-// the months wholly older than their retention (180 days for the action log) are dropped at 04:20, both in the quiet
-// hours around `radar:prune` (04:10) and before the operational purge (04:30), so the brief locks on the parent never
-// meet the day's traffic. Each overlap mutex expires after 30 minutes.
+// the months whose retention is over (145 days after the month ended for the action log, so that no row is older than
+// 180) are dropped at 04:20, both in the quiet hours around `radar:prune` (04:10) and before the operational purge
+// (04:30), so the brief locks on the parent never meet the day's traffic. Each overlap mutex expires after 30 minutes.
 Schedule::command('partitions:ensure')->dailyAt('03:50')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 Schedule::command('partitions:drop-expired')->dailyAt('04:20')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 

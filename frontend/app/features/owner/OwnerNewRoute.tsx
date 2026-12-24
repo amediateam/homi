@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { RouteOverlay } from "@/features/shell/RouteOverlay";
 import type { RoutePresentation } from "@/features/shell/RouteSheet";
+import { useLayerFocus } from "@/features/shell/useCoveringLayer";
 import { createOwnerListing } from "@/lib/actions/owner";
 import { useAction } from "@/lib/actions/useAction";
 import type { ApiFailure } from "@/lib/api/errors";
@@ -49,8 +50,10 @@ function OwnerNewOpening({ presentation }: { presentation: RoutePresentation }) 
   const create = useAction(createOwnerListing);
   const [state, setState] = useState<State>({ kind: "creating" });
   const started = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => markOwnerFormOpened(), []);
+  useLayerFocus(root);
   const close = useCallback(() => void closeOwnerForm(), []);
   // Loaded directly, this page stays below the form's overlay copy: it owns Back only at its own address.
   const atNew = matchRoute(usePathname()).route === "ownerNew";
@@ -136,7 +139,13 @@ function OwnerNewOpening({ presentation }: { presentation: RoutePresentation }) 
 
   return (
     <RouteOverlay presentation={presentation} className="z-(--z-owner)" swipeBack={presentation === "layer"} onClose={close} entrance={presentation === "layer"}>
-      <div data-route="owner-new" data-layer={presentation === "layer" ? "overlay" : undefined} className="min-h-full">
+      <div
+        ref={root}
+        tabIndex={-1}
+        data-route="owner-new"
+        data-layer={presentation === "layer" ? "overlay" : undefined}
+        className="min-h-full outline-none"
+      >
         {content}
       </div>
     </RouteOverlay>

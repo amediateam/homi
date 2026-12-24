@@ -12,6 +12,7 @@ import { invalidateOwner } from "@/features/owner/store";
 import { getGraphicsMode, useGraphicsMode } from "@/lib/graphics";
 import { nav } from "@/lib/navigation/nav";
 import { routes, type SettingsPage } from "@/lib/navigation/routes";
+import { useReference } from "@/lib/reference/useReference";
 import { useSession } from "@/lib/session/SessionProvider";
 import { tg } from "@/lib/telegram";
 import { registerRefresh } from "@/lib/ui/shellState";
@@ -76,6 +77,8 @@ export function SettingsFallback() {
  *   answer, else the code;
  * - «Когда присылать»: «23–08» or «Выкл», «9 и 21»; the footer «Время — ташкентское.»;
  * - «Чат с ботом»: «Классический» or «Новый» (anything else reads «Классический», LB-APP-051), no «Новое» pill (DEC-57);
+ *   the whole group only while `rich_cards_enabled` of `GET /reference` is true (WP-66): with one style left there is
+ *   nothing to choose, and a saved `rich` would name a card the bot does not send;
  * - «Лента»: «Скрытое» with the count of hidden listings plus blocked authors, only while it is above 0 (BR-APP-053);
  * - «О приложении» (`AboutGroup`).
  *
@@ -90,6 +93,7 @@ export function SettingsScreen({ initialSettings, initialHidden, ownerGroup }: S
   const translate: Translate = (key, values) => t(key, values);
   const locale = useLocale() as Locale;
   const { me } = useSession();
+  const { richCardsEnabled } = useReference();
   const view = useSettings({ initial: initialSettings });
   const hidden = useHidden({ initial: initialHidden });
   const theme = useThemePreference();
@@ -165,15 +169,17 @@ export function SettingsScreen({ initialSettings, initialHidden, ownerGroup }: S
           <SettingsRow id="quiet-hours" icon={<Moon size={18} />} label={t("notify.quiet")} value={quietLabel(settings.quiet_hours, translate)} onClick={() => open("quiet-hours")} />
           <SettingsRow id="digest" icon={<Clock size={18} />} label={t("notify.digest")} value={digestLabel(settings.digest_hours, translate)} onClick={() => open("digest")} />
         </SettingsGroup>
-        <SettingsGroup id="chat" title={t("settings.group.chat")}>
-          <SettingsRow
-            id="cards"
-            icon={<GalleryHorizontal size={18} />}
-            label={t("settings.cards._")}
-            value={t(`settings.cards.${cardStyleOf(settings)}`)}
-            onClick={() => open("cards")}
-          />
-        </SettingsGroup>
+        {richCardsEnabled ? (
+          <SettingsGroup id="chat" title={t("settings.group.chat")}>
+            <SettingsRow
+              id="cards"
+              icon={<GalleryHorizontal size={18} />}
+              label={t("settings.cards._")}
+              value={t(`settings.cards.${cardStyleOf(settings)}`)}
+              onClick={() => open("cards")}
+            />
+          </SettingsGroup>
+        ) : null}
         {hidden.count > 0 ? (
           <SettingsGroup id="feed" title={t("settings.group.feed")}>
             <SettingsRow id="hidden" icon={<EyeOff size={18} />} label={t("settings.hidden")} value={String(hidden.count)} onClick={() => open("hidden")} />

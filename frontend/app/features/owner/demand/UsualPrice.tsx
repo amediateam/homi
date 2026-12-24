@@ -16,7 +16,8 @@ function millions(usd: number, rate: number): string {
 /**
  * «≈ обычная цена: {range} — {what}, {place}» (WP-81, BR-APP-083, DEC-78): only when the demand answer gives both
  * bounds and a rooms choice exists; in a UZS form the range is in millions through `rates.usd_uzs`, else «$low–high».
- * Without a harvested median it is absent.
+ * Without a harvested median it is absent; for a room too, since the server gives no bounds then (the medians are those
+ * of flats).
  */
 export function UsualPrice({ demand, form }: { demand: Demand | null; form: OwnerForm }) {
   const t = useTranslations();

@@ -21,7 +21,7 @@ use Tests\Support\Telegram\UpdateFactory;
 it('has the columns of the specification and no text column', function (): void {
     expect(Schema::getColumnListing('bot_listing_messages'))->toEqualCanonicalizing([
         'id', 'user_id', 'chat_id', 'message_id', 'listing_number', 'source_channel', 'source_post_id', 'radar_id',
-        'origin', 'is_photo', 'state', 'sent_at', 'edited_at',
+        'origin', 'is_photo', 'is_rich', 'state', 'sent_at', 'edited_at',
     ]);
 });
 

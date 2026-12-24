@@ -6,8 +6,9 @@ use Illuminate\Support\Facades\Artisan;
 
 /**
  * A complete configuration of a server for `security:check` (WP-70), every value synthetic and built at run time. Each
- * value has a length of its own that no message of the command names, so a printed length is found too. The default
- * connection stays the one of the suite (SQLite): the command only reads the password entry of whatever it is.
+ * value has a length of its own that no message of the command names, so a printed length is found too; the number of
+ * its checks (41 on this configuration) is printed, so no value may be that long. The default connection stays the one
+ * of the suite (SQLite): the command only reads the password entry of whatever it is.
  */
 final class LeakServerConfig
 {
@@ -24,7 +25,7 @@ final class LeakServerConfig
             'cors.allowed_origins' => ['https://homi.uz', 'https://app.homi.uz'],
             'cors.allowed_origins_patterns' => [],
             'database.default' => 'checked',
-            'database.connections.checked.password' => self::value('db', 41),
+            'database.connections.checked.password' => self::value('db', 45),
             'database.redis.default.host' => 'redis.server.test',
             'database.redis.default.url' => null,
             'database.redis.default.password' => self::value('redis', 43),
@@ -35,6 +36,18 @@ final class LeakServerConfig
             'contacts.call_link_signing_key' => self::value('call', 61),
             'contacts.soft_limit' => 20,
             'contacts.hard_limit' => 50,
+            'mail.default' => 'smtp',
+            'mail.mailers.smtp.url' => null,
+            'mail.mailers.smtp.host' => 'smtp.server.test',
+            'mail.mailers.smtp.username' => self::value('mailuser', 137),
+            'mail.mailers.smtp.password' => self::value('mailpass', 139),
+            // The one role on object storage here: a test of the storage keys can switch it off alone.
+            'erasure.ledger_disk' => 's3_private',
+            'filesystems.disks.s3_private.key' => self::value('objectkey', 149),
+            'filesystems.disks.s3_private.secret' => self::value('objectsecret', 151),
+            'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.key' => self::value('socketkey', 157),
+            'broadcasting.connections.reverb.secret' => self::value('socketsecret', 163),
             'legacy.fake' => false,
             'legacy.service_key' => self::value('legacy', 67),
             'ai.default' => 'openai',
@@ -99,7 +112,7 @@ final class LeakServerConfig
      */
     public static function values(array $config): array
     {
-        $named = ['database.default', 'database.redis.default.host', 'ai.default', 'ai.default_for_transcription', 'contacts.soft_limit', 'contacts.hard_limit'];
+        $named = ['database.default', 'database.redis.default.host', 'ai.default', 'ai.default_for_transcription', 'mail.default', 'mail.mailers.smtp.host', 'erasure.ledger_disk', 'broadcasting.default', 'contacts.soft_limit', 'contacts.hard_limit'];
         $values = [];
 
         array_walk_recursive($config, function (mixed $value, int|string $key) use (&$values, $named): void {

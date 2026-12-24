@@ -123,7 +123,16 @@ final readonly class CardPhotoSource
      */
     public function remember(string $address, array $message): void
     {
-        $sizes = is_array($message['photo'] ?? null) ? $message['photo'] : [];
+        $this->rememberSizes($address, is_array($message['photo'] ?? null) ? $message['photo'] : []);
+    }
+
+    /**
+     * Caches the `file_id` of the largest of a sent photo's sizes (`PhotoSize`, the largest last).
+     *
+     * @param  array<array-key, mixed>  $sizes
+     */
+    public function rememberSizes(string $address, array $sizes): void
+    {
         $largest = end($sizes);
         $fileId = is_array($largest) ? ($largest['file_id'] ?? null) : null;
 

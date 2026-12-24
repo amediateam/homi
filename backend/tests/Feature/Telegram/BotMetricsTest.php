@@ -281,3 +281,58 @@ it('counts nothing when the done write finds the row moved on by the processor',
     expect(TelegramUpdate::query()->sole()->status)->toBe(TelegramUpdateStatus::Failed)
         ->and(app(BotMetrics::class)->read('telegram_updates_processed_total'))->toBe([]);
 });
+
+it('stores a histogram the same way in both drivers: one bucket per duration and the sum in milliseconds', function (): void {
+    $connection = fakeRedisConnection();
+    Redis::shouldReceive('connection')->andReturn($connection);
+    $array = new ArrayBotMetrics;
+    $redis = new RedisBotMetrics;
+
+    foreach ([$array, $redis] as $metrics) {
+        // On a bound, between two, above the last one, and below zero (two clocks that disagree).
+        foreach ([0.2, 0.201, 6.0, -1.0] as $seconds) {
+            $metrics->observe('webhook_ack_seconds', $seconds);
+        }
+
+        $metrics->observe('delivery_match_to_push_seconds', 45, ['type' => 'instant']);
+    }
+
+    expect($redis->read('webhook_ack_seconds'))->toBe($array->read('webhook_ack_seconds'))
+        ->and($redis->read('webhook_ack_seconds'))->toEqual(['_|le=0.01' => 1, '_|le=0.2' => 1, '_|le=0.3' => 1, '_|le=+Inf' => 1, '_|sum' => 6401])
+        ->and($redis->read('delivery_match_to_push_seconds'))->toBe($array->read('delivery_match_to_push_seconds'))
+        ->and($redis->read('delivery_match_to_push_seconds'))->toBe(['type=instant|le=60' => 1, 'type=instant|sum' => 45_000]);
+});
+
+it('refuses to observe a metric that is no histogram, or a label that is not allowed, before Redis is asked', function (string $metric, array $labels): void {
+    Redis::shouldReceive('connection')->never();
+
+    expect(fn () => (new ArrayBotMetrics)->observe($metric, 1.0, $labels))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => (new RedisBotMetrics)->observe($metric, 1.0, $labels))->toThrow(InvalidArgumentException::class);
+})->with([
+    'a counter' => ['webhook_requests_total', []],
+    'a metric outside the catalogue' => ['not_in_the_catalogue_seconds', []],
+    'a chat id' => ['delivery_match_to_push_seconds', ['type' => (string) UpdateFactory::FIRST_USER_ID]],
+]);
+
+it('observes the acknowledgement time of every webhook answer once, a refusal too, for each bot apart', function (): void {
+    Queue::fake();
+    config([
+        'telegram.support.token' => UpdateFactory::SUPPORT_TOKEN,
+        'telegram.support.webhook_secret' => UpdateFactory::SUPPORT_SECRET,
+        'telegram.support.webhook_url' => UpdateFactory::SUPPORT_URL,
+        'telegram.support.username' => 'homi_support_test',
+    ]);
+    $factory = new UpdateFactory;
+    $observed = fn (string $metric): int => array_sum(array_filter(
+        app(BotMetrics::class)->read($metric),
+        fn (string $field): bool => str_contains($field, '|le='),
+        ARRAY_FILTER_USE_KEY,
+    ));
+
+    $factory->post($factory->text())->assertOk();
+    $factory->post($factory->text(), 'wrong-secret-wrong-secret-wrong-secret')->assertForbidden();
+    $factory->postSupport($factory->text())->assertOk();
+
+    expect($observed('webhook_ack_seconds'))->toBe(2)
+        ->and($observed('support_webhook_ack_seconds'))->toBe(1);
+});

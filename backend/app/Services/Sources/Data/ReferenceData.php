@@ -42,6 +42,12 @@ final readonly class ReferenceData
         );
     }
 
+    /** The same data with HOMI's own tile address; the legacy driver adds it to what it reads from its cache. */
+    public function withTilesUrl(?string $tilesUrl): self
+    {
+        return new self($this->usdUzs, $tilesUrl, $this->features, $this->locales, $this->cities, $this->renovations, $this->appliances, $this->pricePresets);
+    }
+
     /**
      * The same data with only the given cities; the stub scenario `single_city` uses it.
      *

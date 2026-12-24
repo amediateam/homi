@@ -27,8 +27,11 @@ use Illuminate\Support\Facades\DB;
  *   nothing. The outbox's own claim takes no such lock: it holds the outbox row, which a plan of the same pair waits
  *   for, so taking the lock too could deadlock; and its pair is planned already.
  * - `releaseStarter()` removes the `starter` claims a starter list inserted when the list could not be sent (WP-54),
- *   only those without a message. `adoptStarter()` hands a run of the same radar's list the `starter` claim a dead run
- *   left without a message, once it is older than that job could live.
+ *   only those without a message. `startStarter()` writes the chat on the claims just before the list is sent, so a
+ *   chat without a message is a send whose outcome nobody recorded. `adoptStarter()` hands a run of the same radar's
+ *   list the `starter` claim a dead run left before its send, once it is older than that job could live, and
+ *   `starterWait()` says how long until then. A claim whose send had begun is never handed on: its listing may be in
+ *   the chat (at most once, as the outbox's `sending_at`).
  * - `release()` removes a claim of a radar origin (`instant`, `digest`: the outbox's own) while no message exists for
  *   it (the send failed before any message, or is retried later), so a later claim can deliver. A row with a message
  *   is never released, nor a `starter` row: the outbox releases only what its claim inserted, and a caller that did not
@@ -136,17 +139,52 @@ final readonly class DeliveryLedger implements DeliveredSet
     }
 
     /**
+     * Marks the user's `starter` claims of these listings as handed to the sender (WP-54): the chat without a message.
+     * `SendStarterList` calls it just before the send; from then on a retry leaves them out (`adoptStarter()`). A failed
+     * write is mapped and the chat hidden, as in `attachMessage()`.
+     *
+     * @param  list<int>  $numbers
+     */
+    public function startStarter(User $user, array $numbers, #[\SensitiveParameter] int $chatId): void
+    {
+        PersonalWrites::run(fn (): int => RadarDelivery::query()->where('user_id', $user->id)->whereIn('listing_number', $numbers)
+            ->whereNull('message_id')->where('origin', DeliveryOrigin::Starter->value)->update(['chat_id' => $chatId]));
+    }
+
+    /**
+     * How many seconds until every claim of these listings that a run of the same radar's starter list holds, its send
+     * not begun, is older than `$staleSeconds` and so `adoptStarter()` may take it; `null` when none is younger.
+     *
+     * @param  list<int>  $numbers
+     */
+    public function starterWait(User $user, array $numbers, Radar $radar, int $staleSeconds): ?int
+    {
+        if ($numbers === []) {
+            return null;
+        }
+
+        $now = now()->utc();
+        $youngest = RadarDelivery::query()->where('user_id', $user->id)->whereIn('listing_number', $numbers)
+            ->whereNull('chat_id')->whereNull('message_id')
+            ->where('origin', DeliveryOrigin::Starter->value)->where('first_radar_id', $radar->id)
+            ->where('delivered_at', '>', $now->subSeconds($staleSeconds))->orderByDesc('delivered_at')->first();
+
+        return $youngest === null ? null : max(1, $youngest->delivered_at->getTimestamp() + $staleSeconds - $now->getTimestamp());
+    }
+
+    /**
      * Takes over the user's `starter` claim of the listing that a run of the same radar's starter list inserted and
-     * left without a message — its worker died between the claim and the send — once the claim is older than
+     * left before its send — its worker died between the claim and the send — once the claim is older than
      * `$staleSeconds` (the job's timeout: a run still alive never holds a claim that long). One conditional update that
-     * renews the claim's time, so of two runs only one takes it over; whether this call did. A claim with a message, of
-     * another radar or another origin is never taken.
+     * renews the claim's time, so of two runs only one takes it over; whether this call did. A claim whose send had
+     * begun (`startStarter()`), with a message, of another radar or another origin is never taken.
      */
     public function adoptStarter(User $user, int $number, Radar $radar, int $staleSeconds): bool
     {
         $now = now()->utc();
 
-        return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)->whereNull('message_id')
+        return RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)
+            ->whereNull('chat_id')->whereNull('message_id')
             ->where('origin', DeliveryOrigin::Starter->value)->where('first_radar_id', $radar->id)
             ->where('delivered_at', '<=', $now->subSeconds($staleSeconds))->update(['delivered_at' => $now]) === 1;
     }

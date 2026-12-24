@@ -720,3 +720,7 @@ in before the PR.
    - the starter list's limits count characters while Telegram counts UTF-16 units: twenty emoji-heavy titles can
      pass 4 096, and the cut drops the last rows while the header, the grid and the claims still count them. Budget
      the rows in UTF-16 units, or count only the rows that fit.
+
+   Both done (2026-12-24): the job claims nothing and is released until a young starter claim of its radar can be taken
+   over (within its three tries), and never takes over a claim whose send had begun (`DeliveryLedger::starterWait()`,
+   `startStarter()`); row parts are cut in UTF-16 units, and only numbers whose rows fit the message are claimed.
