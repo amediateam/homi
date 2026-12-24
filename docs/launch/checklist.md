@@ -17,7 +17,7 @@ How to use it:
 | 2 | No Laravel scheduler runs on the servers | [monitoring](../infrastructure/monitoring.md), [security checklist](../security/checklist.md#gaps-to-look-at-first) | 1, 10, 12 |
 | 3 | The service key of legacy is pending; part B of WP-48 (the switch to `legacy`) is not done; the default of all twelve features is `stub` | [queue](../migration/wave-1/README.md), `backend/config/sources.php` | 1, 2, 3, 8, 10, 11 |
 | 4 | The privacy texts are not signed; questions to the product owner and the lawyer are open | [privacy facts](../legal/privacy-facts.md#4-signature) | 11, 12 |
-| 5 | The review of the owner cabinet left conditions for production: the decision on the realtor mark (KI-84), KI-83 with both contact limits set, the scheduler, the lawyer's text | [security checklist](../security/checklist.md#security-review-of-the-owner-cabinet-2026-12-24) | 12, item 9 of section 6 |
+| 5 | The review of the owner cabinet left conditions for production: the decision on the realtor mark (KI-84), both contact limits set, the scheduler, the lawyer's text | [security checklist](../security/checklist.md#security-review-of-the-owner-cabinet-2026-12-24) | 12, item 9 of section 6 |
 | 6 | PostGIS is recorded as missing in `homi_db`; the owner cabinet needs it | [deployment](../infrastructure/deployment.md) | item 9 of section 6 |
 | 7 | WP-66 is not started, WP-87 waits for the operator | [queue](../migration/wave-1/README.md) | 19 |
 

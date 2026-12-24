@@ -512,7 +512,7 @@ Rule 6: where the code disagreed with this specification, the code won.
   3. nginx sends `X-Frame-Options: SAMEORIGIN` for `app.*`, which the app leaves out for Telegram Web. The effect in a
      browser was not tried.
   4. `ContactDisclosure::settle()` stores the day without the mark `e` of DEC-117, so a contact confirmed on such a day
-     opens the user's daily quota again. A small PR to WP-47's code; it matters only while the quota is on.
+     opens the user's daily quota again. Fixed on 2026-12-24 in `fix/contact-day-after-erasure` (KI-83).
   5. `TELESCOPE_ENABLED` is missing in `backend/.env.example`, and the default is on.
   6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
      finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.
