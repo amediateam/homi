@@ -379,7 +379,7 @@ CSP) is D17.
   required. The ingestion origin enters `connect-src` only with a key. `lib/analytics/posthog-config.ts` refuses
   wildcard hosts. The pageview keeps `s` only if it passes `isSourceTag` in `lib/links/telegram.ts`. Step 15 asks
   for the keyless browser check in `e2e/analytics.spec.ts`. Since 2026-12-25 the `@analytics` run covers the landing
-  too, on a build with a fake key: one pageview and a click, no cookies, no storage, nothing of the visitor's search.
+  too, on a build with a fake key: one pageview and a click, no cookies, nothing stored but the visit id, no search.
   The guard over PostHog's `localStorage` probe spans the load of its code, not only `init()`: the module probes when it
   is evaluated on a page that has loaded. Before an event
   leaves, every URL is cut down: a path outside the landing's public pages becomes `/404`, fragments go, referrers
