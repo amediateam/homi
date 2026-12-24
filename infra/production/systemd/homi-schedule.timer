@@ -1,0 +1,11 @@
+# HOMI production — run the Laravel scheduler every minute. homi-deploy stops this timer while it changes the code
+# and the schema, and starts it again once the migrations are in.
+[Unit]
+Description=HOMI Laravel scheduler every minute (homi.uz production)
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

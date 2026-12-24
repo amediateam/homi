@@ -85,10 +85,12 @@ Every restore needs the developer's approval. A production restore overwrites li
      - Restore without those entries: `pg_restore --list <file>.dump | grep -v -E ' EXTENSION | COMMENT - EXTENSION | TABLE DATA public spatial_ref_sys ' > list.txt`, then the same command with `--use-list=list.txt`.
      - The extension stays as `postgres` created it.
      - Tested on 2026-11-13 into a scratch database owned by `homi_staging_db` (`pg_restore --role=homi_staging_db`): exit 0, the same tables and `migrations` rows as the live database, and a second run on top also exit 0 (`production-notes.md` §17).
+   - Stop the scheduler for the whole restore: `systemctl stop homi-schedule.timer`, and start it again at the end.
+   - **Replay the erasures** before the site serves again: `runuser -u www-data -- php artisan privacy:replay-erasures --since=<time of the dump, ISO 8601 with an offset>`, with the same `ERASURE_SUBJECT_KEY` as at the time of the dump. It erases again everyone who asked for it after the dump. A non-zero exit means a ledger entry was refused: stop and read its output (WP-47).
    - Then `systemctl start horizon-homi` and `php artisan up`.
    - Check: `homi-deploy production --dry-run`.
-   - Staging is the same, with `homi_staging_db`, `/var/www/staging.homi.uz` and `horizon-homi-staging`.
-4. **Storage**:
+   - Staging is the same, with `homi_staging_db`, `/var/www/staging.homi.uz`, `horizon-homi-staging` and `homi-staging-schedule.timer`.
+4. **Storage**. Extract over the existing directory and never empty it first: with a blank `ERASURE_LEDGER_DISK` it also holds the erasure ledger, which must not go back in time.
    ```bash
    zstd -dc <env>-storage-<stamp>.tar.zst | tar -C /var/www/<env-dir>/backend/storage -xf -
    chown -R www-data:www-data /var/www/<env-dir>/backend/storage/app

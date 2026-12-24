@@ -8,7 +8,8 @@
 #
 # Runs the runbook's deploy sequence: fetch → checkout → composer → migrations
 # → backend assets → Horizon restart → pnpm build → Next restarts → health
-# checks. A step runs only when its inputs changed since the last successful
+# checks. The Laravel scheduler is paused from the checkout until the migrations
+# are in. A step runs only when its inputs changed since the last successful
 # deploy of that environment (git diff against the recorded commit); --full
 # runs every step. Nothing is recorded unless the health checks pass.
 
@@ -23,6 +24,8 @@ LOG_DIR=/var/log/homi-deploy
 LOCK_FILE=/run/lock/homi-deploy.lock # one deploy at a time on the host, any environment
 INSTALLED=/usr/local/sbin/homi-deploy
 BRANCH=main # both environments follow main; release tags are an open decision
+PHP_MIN=8.6                    # backend/composer.json, "php"
+APP_ENV_MARK='# Written by homi-deploy at every Mini App build — do not edit.'
 
 usage() {
     cat <<'EOF'
@@ -43,6 +46,9 @@ log() { printf '%s [%s] %s\n' "$(date '+%F %T')" "${ENV_NAME:-homi-deploy}" "$*"
 rollback_hint() {
     if ((${STARTED:-0})) && [[ -n ${BASE:-} ]]; then
         log "nothing recorded; last successful deploy: $BASE — roll back with: homi-deploy $ENV_NAME --ref $BASE"
+    fi
+    if ((${SCHEDULER_PAUSED:-0})); then
+        log "the scheduler stays stopped, because code and schema may not match: the next deploy starts it, or: systemctl start $SCHEDULE_UNIT.timer"
     fi
 }
 die() {
@@ -85,6 +91,8 @@ configure() {
         DOMAIN=homi.uz
         UNIT_PREFIX=homi-next
         HORIZON_UNIT=horizon-homi
+        SCHEDULE_UNIT=homi-schedule
+        FPM_POOL=homi
         NEXT_PORT_BASE=3100
         MIGRATION_GATE=1 # new migrations need --migrate (docs/handoff/parallel-work.md §3)
         ;;
@@ -93,12 +101,16 @@ configure() {
         DOMAIN=staging.homi.uz
         UNIT_PREFIX=homi-staging-next
         HORIZON_UNIT=horizon-homi-staging
+        SCHEDULE_UNIT=homi-staging-schedule
+        FPM_POOL=homi-staging
         NEXT_PORT_BASE=3200
         MIGRATION_GATE=0
         ;;
     esac
     APPS=(landing app arm) # Next.js apps; port = NEXT_PORT_BASE + index
     NEXT_UNITS=("${APPS[@]/#/$UNIT_PREFIX-}")
+    FPM_SOCKET=/run/php/php8.6-fpm-$FPM_POOL.sock
+    APP_ENV_FILE=$ROOT/frontend/app/.env.production.local
     STATE_FILE=$STATE_DIR/$ENV_NAME.sha
     HISTORY_FILE=$STATE_DIR/$ENV_NAME.history
     LOG_FILE=$LOG_DIR/$ENV_NAME.log
@@ -112,6 +124,13 @@ preflight() {
     for tool in git composer php node npm pnpm curl flock runuser ss systemctl; do
         command -v "$tool" >/dev/null || die "$tool not found in PATH"
     done
+    php -r 'exit(version_compare(PHP_VERSION, $argv[1], ">=") ? 0 : 1);' "$PHP_MIN" ||
+        die "php in PATH is older than $PHP_MIN"
+    [[ -S $FPM_SOCKET ]] || die "$FPM_SOCKET is missing — install infra/$ENV_NAME/php-fpm/$FPM_POOL.conf first (deployment.md)"
+    # Someone else's settings in that file would be lost, so they stop the deploy.
+    if [[ -e $APP_ENV_FILE && $(head -n 1 "$APP_ENV_FILE") != "$APP_ENV_MARK" ]]; then
+        die "$APP_ENV_FILE is not this script's — move its keys to .env.local"
+    fi
 }
 
 plan() {
@@ -132,6 +151,11 @@ plan() {
     fi
     if [[ -z $BASE ]]; then
         log "no record of a previous deploy in $STATE_FILE — every step runs"
+        FULL=1
+    elif [[ $HEAD_SHA != "$BASE" ]]; then
+        # A failed deploy left the checkout, and perhaps vendor/ and .next, between two commits. The diff against
+        # the recorded one would be empty for a rollback to it, and nothing would be installed or built.
+        log "the checkout is not at the last successful deploy — every step runs"
         FULL=1
     fi
 
@@ -217,6 +241,34 @@ plan() {
     fi
 }
 
+# The scheduler must not meet half-installed code or a schema behind it. A run in progress is waited for, not killed.
+# Only an enabled timer is touched: before the first deploy of the scheduler it is not enabled yet. "Enabled" and not
+# "active", so that the deploy after a failed one starts it again.
+pause_scheduler() {
+    local state
+    systemctl is-enabled --quiet "$SCHEDULE_UNIT.timer" 2>/dev/null || return 0
+    step "pause the scheduler ($SCHEDULE_UNIT.timer)"
+    systemctl stop "$SCHEDULE_UNIT.timer"
+    SCHEDULER_PAUSED=1
+    for _ in {1..150}; do
+        state=$(systemctl show -p ActiveState --value "$SCHEDULE_UNIT.service")
+        if [[ $state == inactive || $state == failed ]]; then # a running oneshot is "activating"
+            return 0
+        fi
+        sleep 2
+    done
+    resume_scheduler # nothing has changed yet
+    die "a scheduler run is still going after 300 s (journalctl -u $SCHEDULE_UNIT)"
+}
+
+resume_scheduler() {
+    if ((SCHEDULER_PAUSED)); then
+        systemctl start "$SCHEDULE_UNIT.timer"
+        SCHEDULER_PAUSED=0
+        log "    scheduler started again"
+    fi
+}
+
 checkout() {
     step "checkout ${TARGET:0:12}"
     if [[ -n $REF ]]; then
@@ -275,12 +327,22 @@ deploy_backend() {
         fix_ownership
     fi
     restart_horizon
+    resume_scheduler
+}
+
+# The Mini App's deployment id and version (WP-90, WP-32): the commit, so a page of the old build reloads itself on
+# its next navigation. `next build` and `next start` must see the same id, so both read it from this file
+# (git-ignored, no secret; the unit names it too). landing and arm have no id.
+write_app_env() {
+    printf '%s\n' "$APP_ENV_MARK" "NEXT_DEPLOYMENT_ID=$TARGET" "NEXT_PUBLIC_BUILD_VERSION=$TARGET" >"$APP_ENV_FILE"
+    chmod 0644 "$APP_ENV_FILE"
 }
 
 deploy_frontend() {
     cd "$ROOT/frontend"
     step "pnpm install --frozen-lockfile"
     CI=true nice pnpm install --frozen-lockfile # CI: no TTY prompt if node_modules must be rebuilt
+    write_app_env
     step "pnpm -r build (the running Next servers read the same .next — pages may fail until the restart)"
     nice pnpm -r build
     step "restart ${NEXT_UNITS[*]}"
@@ -308,6 +370,34 @@ expect_http() {
     done
     log "    FAIL  https://$1$2 → $code (expected $3)"
     return 1
+}
+
+# expect_redirect <host> <path> <status> <target path> — as expect_http, with the Location on the same host.
+expect_redirect() {
+    local answer
+    for _ in {1..30}; do
+        answer=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2" || true)
+        if [[ $answer == "$3 https://$1$4" ]]; then
+            log "    ok    https://$1$2 → $answer"
+            return 0
+        fi
+        sleep 2
+    done
+    log "    FAIL  https://$1$2 → $answer (expected $3 https://$1$4)"
+    return 1
+}
+
+# The page must name the id of its build; another one would make every navigation a full page load. Only a warning.
+check_deployment_id() {
+    local id page
+    id=$(sed -n 's/^NEXT_DEPLOYMENT_ID=//p' "$APP_ENV_FILE" 2>/dev/null || true)
+    [[ -n $id ]] || return 0
+    page=$(curl -s --max-time 10 --resolve "app.$DOMAIN:443:127.0.0.1" "https://app.$DOMAIN/ru" || true)
+    if [[ $page == *"data-dpl-id=\"$id\""* ]]; then
+        log "    ok    the Mini App carries the deployment id ${id:0:12}"
+    else
+        log "WARNING: https://app.$DOMAIN/ru does not carry the deployment id $id"
+    fi
 }
 
 # expect_loopback <app> <port> — the Next server listens, on 127.0.0.1 only;
@@ -340,6 +430,16 @@ checks() {
             failed=1
         fi
     done
+    if systemctl is-enabled --quiet "$SCHEDULE_UNIT.timer" 2>/dev/null; then
+        if systemctl is-active --quiet "$SCHEDULE_UNIT.timer"; then
+            log "    ok    $SCHEDULE_UNIT.timer active"
+        else
+            log "    FAIL  $SCHEDULE_UNIT.timer enabled but not active"
+            failed=1
+        fi
+    else
+        log "WARNING: $SCHEDULE_UNIT.timer is not enabled — nothing of routes/console.php runs (deployment.md)"
+    fi
     if horizon_running; then
         log "    ok    horizon:status running"
     else
@@ -352,9 +452,17 @@ checks() {
     expect_http "api.$DOMAIN" /up 200 || failed=1
     expect_http "hook.$DOMAIN" /up 200 || failed=1
     expect_http "hook.$DOMAIN" / 404 || failed=1
-    for host in "$DOMAIN" "app.$DOMAIN" "arm.$DOMAIN"; do
+    for host in "$DOMAIN" "arm.$DOMAIN"; do
         expect_http "$host" / 200 || failed=1
     done
+    # The Mini App sends `/` to a locale since WP-20. A checkout before it (a rollback) has no proxy.ts and answers 200.
+    if [[ -f $ROOT/frontend/app/proxy.ts ]]; then
+        expect_redirect "app.$DOMAIN" / 307 /ru || failed=1
+        expect_http "app.$DOMAIN" /ru 200 || failed=1
+        check_deployment_id
+    else
+        expect_http "app.$DOMAIN" / 200 || failed=1
+    fi
     ((failed == 0)) || die "health checks failed"
 }
 
@@ -362,6 +470,15 @@ record() {
     printf '%s\n' "$TARGET" >"$STATE_FILE.tmp"
     mv "$STATE_FILE.tmp" "$STATE_FILE"
     printf '%s %s %s\n' "$(date -Is)" "$TARGET" "${REF:-origin/$BRANCH}" >>"$HISTORY_FILE"
+}
+
+# What the application itself says about its settings: names only, never a value (WP-70). It does not fail a deploy,
+# because a setting may wait for its owner (docs/infrastructure/deployment.md "First deploy of Wave 1").
+settings_report() {
+    if [[ -f $ROOT/backend/app/Console/Commands/Security/SecurityCheck.php ]]; then
+        step "security:check"
+        artisan security:check || log "WARNING: security:check names settings to correct (see above)"
+    fi
 }
 
 # same_file <repository copy> <server path> — warn when the server copy drifted.
@@ -383,6 +500,10 @@ drift() {
     for f in "$dir"/systemd/*.service "$dir"/systemd/*.timer; do
         same_file "$f" "/etc/systemd/system/${f##*/}"
     done
+    for f in "$dir"/php-fpm/*.conf; do
+        same_file "$f" "/etc/php/8.6/fpm/pool.d/${f##*/}"
+    done
+    same_file "$ROOT/infra/production/logrotate/homi-nginx" /etc/logrotate.d/homi-nginx
     same_file "$ROOT/infra/production/bin/homi-deploy" "$INSTALLED"
     same_file "$ROOT/infra/production/bin/homi-backup" /usr/local/sbin/homi-backup
     same_file "$ROOT/infra/production/bin/homi-metrics" /usr/local/sbin/homi-metrics
@@ -402,7 +523,7 @@ main() {
         exit 2
         ;;
     esac
-    DRY_RUN=0 FULL=0 MIGRATE_OK=0 REF=
+    DRY_RUN=0 FULL=0 MIGRATE_OK=0 REF= SCHEDULER_PAUSED=0
     while (($#)); do
         case $1 in
         --dry-run) DRY_RUN=1 ;;
@@ -442,6 +563,9 @@ main() {
         return 0
     fi
 
+    if ((DO_BACKEND)); then
+        pause_scheduler
+    fi
     STARTED=1
     checkout
     if ((DO_BACKEND)); then
@@ -452,6 +576,7 @@ main() {
     fi
     checks
     record
+    settings_report
     drift
     log "deployed $TARGET in ${SECONDS}s"
 }

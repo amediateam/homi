@@ -1,0 +1,74 @@
+# ============================================================
+# HOMI — photos of the legacy product through HOMI's media host: /lm/ (WP-42) and /ls/ (WP-60)
+# Reviewed source: homi.uz repository, infra/production/minio-host/nginx/snippets/homi-legacy-photos.conf.template
+# On this host, one rendered copy per environment, included by its CDN vhost:
+#   /etc/nginx/snippets/homi-legacy-photos-production.conf   → cdn.homi.uz
+#   /etc/nginx/snippets/homi-legacy-photos-staging.conf      → cdn.staging.homi.uz
+#
+# Three marks are filled in on the host (docs/infrastructure/cdn.md "Legacy photo proxies"); a copy that still has
+# one must not be installed:
+#   __LEGACY_API_HOST__      the host of LEGACY_API_URL in that environment's backend/.env
+#   __LEGACY_LANDING_HOST__  the host of LEGACY_LANDING_URL there
+#   __RESOLVER__             the host's own DNS resolver
+# Without the file both addresses are plain 404s from the bucket.
+# ============================================================
+
+# LEGACY_MEDIA_PUBLIC_URL = https://<media host>/lm. The query holds the signature of the photo's address, so it is
+# passed on and is part of the key. $host stands in the key because the s3_cache zone is shared with other tenants.
+location ^~ /lm/ {
+    limit_except GET HEAD { deny all; }
+
+    proxy_pass https://__LEGACY_API_HOST__/media/;
+    proxy_set_header Host __LEGACY_API_HOST__;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_set_header Referer "";
+    proxy_hide_header Set-Cookie;
+    proxy_ignore_headers Set-Cookie X-Accel-Redirect;
+
+    proxy_cache s3_cache;
+    proxy_cache_key "$scheme$host$uri$is_args$args";
+    proxy_cache_valid 200 24h;
+    proxy_cache_valid 404 1m;
+
+    include /etc/nginx/snippets/security-headers.conf;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control "public, max-age=86400";
+    add_header X-Robots-Tag "noindex" always;
+}
+
+# LEGACY_LANDING_MEDIA_PUBLIC_URL = https://<media host>/ls; only /ls/<id>.webp is served (WP-60 F12).
+location ~ "^/ls/(?<landing_photo_id>[A-Za-z0-9_-]{1,64})\.webp$" {
+    limit_except GET HEAD { deny all; }
+
+    resolver __RESOLVER__;
+    proxy_pass https://__LEGACY_LANDING_HOST__/img/snap/$landing_photo_id.webp;
+    proxy_set_header Host __LEGACY_LANDING_HOST__;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_set_header Referer "";
+    proxy_hide_header Set-Cookie;
+    proxy_ignore_headers Set-Cookie X-Accel-Redirect;
+    proxy_hide_header Content-Type;
+    add_header Content-Type image/webp;
+    # An unlisted 3xx cannot redirect off the media host.
+    proxy_hide_header Location;
+    proxy_hide_header Refresh;
+    proxy_intercept_errors on;
+    error_page 301 302 303 307 308 400 401 403 404 405 410 429 500 501 502 503 504 =404 /ls-not-found;
+
+    proxy_cache s3_cache;
+    proxy_cache_key "$scheme$host$uri";
+    proxy_cache_valid 200 24h;
+    proxy_cache_valid 404 5m;
+
+    # The snippet brings Strict-Transport-Security, X-Content-Type-Options and Referrer-Policy.
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header X-Robots-Tag "noindex" always;
+    add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+}
+location = /ls-not-found { internal; return 404; }
+# Not `^~`: that would keep the pattern above from being tried.
+location /ls/ { return 404; }

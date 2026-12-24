@@ -9,6 +9,8 @@ User=www-data
 Group=www-data
 WorkingDirectory=/var/www/homi.uz/frontend/app
 Environment=NODE_ENV=production
+# The deployment id of the build, written by homi-deploy: `next start` must have the one `next build` had (WP-90).
+EnvironmentFile=-/var/www/homi.uz/frontend/app/.env.production.local
 ExecStart=/opt/node26/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3101
 Restart=always
 RestartSec=3
