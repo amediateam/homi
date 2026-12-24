@@ -1,0 +1,103 @@
+# Incident note (WP-70)
+
+What to switch off first when personal data or a secret leaks, or when HOMI does harm. Written on 2026-12-24. The names and options of the commands were checked against `php artisan list` and `--help`. **No step was rehearsed on a server.**
+
+Actions on staging and production need the approval that `CLAUDE.md` asks for.
+
+## 1. Who is told
+
+| Whom | Contact | When |
+|---|---|---|
+| Incident lead | to be named by the product owner | at once |
+| Product owner | to be named by the product owner | at once |
+| Lawyer | to be named by the product owner | when personal data may have left HOMI |
+| Operator of legacy | to be named by the product owner | when the service key or legacy data is involved |
+| Users and authorities | whether, when and how: a question to the lawyer | after the lawyer's answer |
+
+Alerts go to a chat shared with another project (`docs/infrastructure/monitoring.md`). Write no personal data and no secret there.
+
+## 2. Before you start
+
+- Run Artisan in `/var/www/homi.uz/backend` (staging: `/var/www/staging.homi.uz/backend`) as `www-data`: `runuser -u www-data -- php artisan …`.
+- **After every change of `backend/.env` restart Horizon**: `systemctl restart horizon-homi` (staging: `horizon-homi-staging`). The API reads the file on the next request; the queue workers do not.
+- `--by=` and `--reason=` are stored or logged. Write no personal data into them.
+- Write down the time of each step. Save the logs before you delete anything.
+
+## 3. Switches, from the narrowest to the widest
+
+| To stop | Do | What it does not do |
+|---|---|---|
+| One listing | `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`; back with `--restore` | |
+| One owner listing | `php artisan owner:hold <listing> --by=<name>`, or for good `php artisan owner:withdraw <listing> --by=<name> --reason=<text>` | |
+| One user | `php artisan access:block <user> --by=<name> --reason=<text>`; back: `access:unblock` | |
+| One seeker's contact requests | `php artisan requests:block <user> --by=<name> --reason=<text>`; back: `requests:unblock` | |
+| Radar cards, digests and broadcasts | `php artisan delivery:pause on`; look: `delivery:pause status`; back: `delivery:pause off` | Replies of the bot and the support bot go on. The pause is a cache entry: **`cache:clear` lifts it** |
+| One broadcast | `php artisan telegram:broadcast pause <id> --by=<name>` (`--by` is required); back: `resume <id> --by=<name>`; look: `status` | |
+| The language model | `php artisan llm:feature query-parsing off` and `php artisan llm:feature voice-queries off`; back: `on` | |
+| New radars; the radar polls | `RADAR_CREATION_ENABLED=false`; `RADAR_MATCHING_ENABLED=false` | |
+| Meta ads | `META_ADS_ENABLED=false` | Stops new records and events, also those already in the queue. Stored clicks stay until their prune |
+| Owner listings in the feed | `OWNER_LISTINGS_PUBLIC=false` | Blank means **on** |
+| The owner cabinet's writes | `OWNER_CABINET_ENABLED=false` | Published listings stay public: use the row above too |
+| One method's data source | `php artisan sources:set <feature> <driver> --by=<name> --reason=<text>`; names: `sources:list` | See the note below |
+| The whole service for users | `ACCESS_PAUSED=true` | Team accounts still pass. Reference data, the landing and the webhook keep answering |
+
+**`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again. The default of every feature is `stub` (`backend/config/sources.php`). Where `SOURCES_ALLOW_STUB=false`, the method then answers `503`; where stubs are allowed, users would see demo listings. Check with `sources:list` and `sources:check`.
+
+## 4. Cases
+
+### The bot token leaked
+
+1. The owner of the bot revokes the token in BotFather. HOMI's bot is silent from then on.
+2. Write the new token to `TELEGRAM_BOT_TOKEN`, restart Horizon, run `setWebhook` with the production track's script.
+3. Check: `php artisan telegram:health`. For the support bot: `TELEGRAM_SUPPORT_BOT_TOKEN`, first `php artisan about`, then `php artisan telegram:health --bot=support`.
+4. **Sessions stay valid for up to 24 hours.** With the stolen token somebody could sign a launch value for any user and get a session. Set `ACCESS_PAUSED=true` for that time, or delete the Sanctum tokens; there is no command for the second.
+5. Look for messages that HOMI did not send. The Bot API gives no list of them.
+
+### The webhook secret leaked
+
+Rotate it (`docs/infrastructure/telegram-webhook.md`, "Secret rotation"). In an incident leave `TELEGRAM_WEBHOOK_SECRET_PREVIOUS` **blank**: the 300 seconds of grace would also accept the thief. Updates in flight get `403`, and Telegram sends them again.
+
+### The service key of legacy leaked
+
+1. The operator revokes it. Tell him first: only he can.
+2. Until there is a new key, blank `LEGACY_SERVICE_KEY` and restart Horizon. The legacy driver answers `503`.
+3. Write the new key, restart Horizon, run `php artisan sources:check`.
+
+### Another secret leaked
+
+`docs/security/secrets.md` names the rotation of each. Several say "not documented", and four must not be changed without a plan.
+
+### Personal data left HOMI
+
+1. Stop the path with section 3. If you do not know the path, set `ACCESS_PAUSED=true` and run `php artisan delivery:pause on`.
+2. If it is in logs or Telescope: set `TELESCOPE_ENABLED=false`, restart Horizon, keep a protected copy as evidence, then clean up. Telescope records every request while `TELESCOPE_RECORD_ALL=true`.
+3. List what left, about whom and since when. `docs/legal/privacy-facts.md` says what HOMI holds and where it goes.
+4. The lawyer decides about users and authorities. This repository holds no answer on the time limits.
+
+### A person asks for removal
+
+- A user: the bot's `/privacy`, or `php artisan privacy:erase <user> --by=<name> --reason=<text>`.
+- The author of a listing: `php artisan delivery:withdraw …`.
+- An owner's number: `owner:deny-phone` (`--help` shows the options).
+
+### A bad release
+
+`homi-deploy <env> --ref <commit>`. The last good commits are in `/var/lib/homi-deploy/<env>.history`. Migrations are not rolled back (`docs/infrastructure/deployment.md`).
+
+### Lost or damaged database
+
+Follow `docs/infrastructure/backup-recovery.md`, "Restore". Then, **before users come back**, repeat the erasures made since the dump: `php artisan privacy:replay-erasures --since=<time of the dump, ISO 8601 with an offset>`. It needs the original `ERASURE_SUBJECT_KEY`. The dump is nightly, so up to a day is lost.
+
+## 5. Afterwards
+
+1. Lift the switches in the reverse order and check each: `delivery:pause status`, `sources:list`, `telegram:health`, `security:check`.
+2. Write a report: what happened, since when, who was affected, what was done, what will change.
+3. Add the missing alert or test, and correct this note.
+
+## 6. Missing
+
+- The names and contacts of section 1.
+- A command that ends all sessions.
+- A rehearsal on staging (WP-70 asks for it).
+- The `setWebhook` script of the servers is not in this repository.
+- The pause of the sends lives in the cache only, so a cache flush in an incident starts the sends again.
