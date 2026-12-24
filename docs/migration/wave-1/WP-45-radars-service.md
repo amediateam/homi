@@ -415,8 +415,8 @@ planning) is next in queue order.
 4. **Before WP-57 switches radars on** (from the security review; none can be reached while
    `RADAR_CREATION_ENABLED` is unset): a per-user limiter of preview misses and of the relax options' source calls — a
    create or replace with an empty starter costs one flow and up to five count calls, about 210 legacy calls a minute
-   at the 30 writes a minute of `v1-radars` while `RADAR_STARTER_ENABLED` is off (review S-F7, S-F2's rest); and, outside
-   this package, dropping `X-Stub-Scenario` in `SourceContext::fromRequest()` in production (S-F12).
+   at the 30 writes a minute of `v1-radars` while `RADAR_STARTER_ENABLED` is off (review S-F7, S-F2's rest): done, below.
+   Outside this package, dropping `X-Stub-Scenario` in `SourceContext::fromRequest()` in production (S-F12): done.
 
 **Known and left (for the next packages):**
 - Point 4 above, the per-user limiter: done (2026-12-24) — `RadarSourceBudget`, `radar.source_calls_per_minute` (72)

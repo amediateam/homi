@@ -1076,8 +1076,8 @@ Feedback and errors
 - **Open for the reviewer:**
   - remove the unused `Sheet*` and `Toast*` exports of `@homi/ui` (the app uses `BottomSheet` and its own
     `ToastHost`)?
-  - a production build still emits the gallery's client chunk (the guard blocks the rendering only): WP-33 removes
-    `/dev/ui` or confirms the guard with that known;
+  - closed by WP-33: the gallery is imported only inside the branch of local, `ci` and staging builds, which is meant to
+    keep its chunk out of a production build (`app/[locale]/dev/ui/page.tsx`);
   - the not-found screen has no tab bar, only its «К поиску»: add the tab bar there?
   - the tab bar stays on the map (legacy hides it; WP-28's spec, «between the top bar and the tab bar while
     drawing», assumes it stays); the collapsed view toggle has no ring (legacy draws a right one); the tab-bar lens
@@ -1086,8 +1086,8 @@ Feedback and errors
   - the title-tab radio group and the map's segmented control have no group name, and the map filters button's
     name «Фильтры, 4» is not a catalogue text: add `homi` keys?
   - spacing: the shell, `NoAccessScreen` and `LanguagePicker` spell legacy pixels, the part A primitives do not;
-    `--spacing: 4px` in `@theme` grows every primitive to its legacy size (the gallery needs a look): here, or the
-    KI candidate below?
+    `--spacing: 4px` in `@theme` grows every primitive to its legacy size: merged in #293, the look at the gallery is
+    owed (KI-33);
   - the drawing hint is one line with an ellipsis, as legacy; uz `map.areaHint` (46 characters) is cut at every
     phone width and en at ≤ 390 px; two lines would be a deliberate deviation from legacy;
   - `--chrome-fullscreen` / `--chrome-mini` of `layout.css` are read by nothing; remove both rules and the
@@ -1118,11 +1118,11 @@ Feedback and errors
     (`CACHE_STORE=array`);
   - Tailwind's rem spacing is 6.25 % small under the 15 px root font: the primitives (`Button` `size-10`,
     `SegmentedControl` `h-9` / `p-1` / `gap-1`, `Chip` `h-9` / `px-3.5`, every `gap-*` / `p-*`) are below their
-    legacy sizes; the one-line fix is `--spacing: 4px` in `@theme`, with the gallery checked;
+    legacy sizes; `--spacing: 4px` in `@theme` is merged (#293), the look at the gallery is owed (KI-33);
   - the generated `UpdateSettingsRequest` types `city` as the stub's three-city enum; the cast in `settings.ts` goes
     stale once a real reference driver serves more cities;
   - a late SDK (SCR-002, a start while `outside`) skips the DeviceStorage restore: `prepare()` is memoised and
-    restored before any SDK existed;
+    restored before any SDK existed; fixed in #292 (KI-35);
   - every `notFound()` under `<Suspense>` puts two identical `noindex` tags in the client head (Next.js 16.4.5: one
     from the server, one from the client boundary); the catch-all's `__next_error__` shell is fixed here;
   - `/bff/session` answers an API `429` with `502` (its `refusal()` maps only `401` / `403`; the read
@@ -1134,7 +1134,8 @@ Feedback and errors
   - `launchPending()` waits for the address to show the launch target: if that push is ever dropped, the launch
     stays pending and row 6 never fires in that launch;
   - the full-screen layers (`RouteOverlay`, `SubPage`) move no focus on open, restore none on close and leave the
-    page below in the Tab order (owners WP-26, WP-31; WP-33);
+    page below in the Tab order (owners WP-26, WP-31; WP-33); fixed in #292 for `RouteOverlay`, `SubPage`, the listing
+    layer and the owner form, the rest is in KI-41;
   - `SubPage` and a swipe-enabled `RouteOverlay` keep their layer slid out until unmount; if one ever stays mounted
     across its own `back()`, it needs the remount of `RouteSheet` (WP-26, WP-31);
   - `usePathname` / `useSearchParams` are global, so the page kept below an intercepted layer, and the chrome, read

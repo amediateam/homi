@@ -736,8 +736,8 @@ Steps 10–16 as specified, with these differences:
   specification review (2 bugs, 4 gaps, nits), a fix round, a narrow re-review (1 medium, 6 low, 2 info: the
   `testing` shell variable, look-alike hosts, multipart encoding, double-encoded tokens, quoted descriptions,
   `deleteMessage` repeats, the budget) and a second fix round. Open:
-  4. `downloadFile()` keeps the whole body in memory without a size cap (security review I3): WP-55, which first
-     downloads files, caps it at Telegram's 20 MB with a streamed sink.
+  4. Closed by WP-55 (security review I3): `downloadFile()` takes a limit and stops reading a longer body there; the one
+     caller, the voice query, passes it.
   5. WP-51 decides how interactive replies use the client inside the job's 25 s: a `send*` is never repeated after a
      timeout, so a reply may be lost rather than doubled.
   6. The production track (`docs/infrastructure/telegram-webhook.md`, "Production track", steps 1–7): the

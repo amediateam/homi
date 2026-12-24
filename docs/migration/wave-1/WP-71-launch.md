@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | REVIEW (the command and the documents). The launch itself waits for the blockers of `docs/launch/checklist.md`, section 1 |
+| Status | WAITING (the command and the documents are merged, #282 and #297). The launch itself waits for the blockers of `docs/launch/checklist.md`, section 1 |
 | Depends on | WP-70 |
 | Size | about 500 changed lines, S: one read-only command with its test, three documents |
 | Behaviour reference | `25` §4.3 (flags), §8 (release intake), §9 (definition of done of a package), §14 (definition of done of the wave); `24` §3 (rollback by flag), §8.2 (Q-SYS-009), §8.3 (RK-25 … RK-28), §9; `18` §5.4, §9, §10 (only the watch signals and the communication table; its stages are replaced); task file KV-QA-022; the specifications of WP-10, WP-48, WP-52, WP-57, WP-58, WP-70 |
@@ -350,12 +350,12 @@ Rule 6: where the code disagreed with this specification, the code won. The docu
 | `delivery:pause on` | everything outbound waits | the starter list still goes out; cabinet notices are lost after 6 hours, broadcast messages after a day; no `--by`, no audit row |
 | `RADAR_MATCHING_ENABLED=false` | nothing found is lost | delivery stops too, and rows that wait expire 36 hours after the match |
 | Relay switch | `LEGACY_RELAY_ENABLED` | does not exist yet: WP-87 is not built, and DEC-139 puts it into the launch |
-| Webhook | "the script of WP-50" | `telegram:webhook` refuses there. The command for the servers is step B8 of "First deploy of Wave 1" in `docs/infrastructure/deployment.md`, on `infra/launch-servers` |
+| Webhook | "the script of WP-50" | `telegram:webhook` refuses there. The command for the servers is step B8 of "First deploy of Wave 1" in `docs/infrastructure/deployment.md` |
 | Access paused | the bot answers by the gate | the bot stops only blocked users |
 | `DEV` flags | none is on | five flags of the Mini App are on by DEC-58; they need an approver in the go record |
 | Webhook threshold | above 100 | `telegram:health` fails at 100 |
-| Language model spend | alert at 80 % | the log speaks at 50 % and 100 %; at 80 % too with `fix/wp-70-ops-closeout` |
-| Watch signals | read from metrics | API `5xx`, legacy availability and latency, failed sign-ins, queue wait, blocked chats, the Mini App's error share and the landing's web vitals have no metric; the delivery lag has no p95. `docs/launch/watch-log.md` names a substitute for each. `fix/wp-70-ops-closeout` adds API `5xx`, legacy availability, the wait of the queues and a histogram of the delivery |
+| Language model spend | alert at 80 % | the log speaks at 50 %, 80 % and 100 % (80 % since #290) |
+| Watch signals | read from metrics | API `5xx`, legacy availability and latency, failed sign-ins, queue wait, blocked chats, the Mini App's error share and the landing's web vitals have no metric; the delivery lag has no p95. `docs/launch/watch-log.md` names a substitute for each. #290 adds API `5xx`, legacy availability, the wait of the queues and a histogram of the delivery |
 | Who signs | the product owner and both developers | the head of HOMITECH, who is both product owner and developer of the development track, and the developer of the production track (DEC-141) |
 | The contact of a legacy listing | only a test owner's listing on production | a real number may be opened for the proof at any time; it is written nowhere and nobody is called (DEC-151) |
 | Announcement | approved in three languages before the post | Russian approved, Uzbek read before the launch, English after it (DEC-149) |
@@ -368,5 +368,8 @@ Rule 6: where the code disagreed with this specification, the code won. The docu
 - **For the head of HOMITECH (DEC-141):** the approval of the five flags of the Mini App; the reading of the Uzbek texts; the numeric
   Telegram id, the two PostHog keys and the logo file; the day of the old bot's post, once the checklist is green.
 - **On the servers (the development track until the launch, DEC-146):** the runbook "First deploy of Wave 1" of
-  `docs/infrastructure/deployment.md` (`infra/launch-servers`: PHP 8.6, the scheduler, the queues `radar` and `llm` in
-  `homi-metrics`); the values of blockers 5, 10, 12 and 15; the three drills on staging.
+  `docs/infrastructure/deployment.md` (#298: PHP 8.6, the scheduler, the queues `radar` and `llm` in
+  `homi-metrics`), of which both servers have the keys of the new release, the log rotation and PostGIS on 2026-12-24,
+  and the scheduler's units, not enabled; the deploy itself and the PHP switch are not done (the backup script on the
+  server is its own earlier version, put back that night; the repository's copy was repaired in #302);
+  the values of blockers 5, 10, 12 and 15; the three drills on staging.

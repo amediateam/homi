@@ -1,18 +1,19 @@
 # Incident note (WP-70)
 
-What to switch off first when personal data or a secret leaks, or when HOMI does harm. Written on 2026-12-24. The names and options of the commands were checked against `php artisan list` and `--help`, except `security:end-sessions`, which was written later and has not been run yet. **No step was rehearsed on a server.**
+What to switch off first when personal data or a secret leaks, or when HOMI does harm. Written on 2026-12-24. The names and options of the commands were checked against `php artisan list` and `--help`, except `security:end-sessions`, which was written later and has only its tests (`backend/tests/Feature/Security/EndSessionsCommandTest.php`). **No step was rehearsed on a server.**
 
 Actions on staging and production need the approval that `CLAUDE.md` asks for.
 
 ## 1. Who is told
 
-| Whom | Contact | When |
+| Whom | Who it is | When |
 |---|---|---|
-| Incident lead | to be named by the product owner | at once |
-| Product owner | to be named by the product owner | at once |
-| Lawyer | to be named by the product owner | when personal data may have left HOMI |
-| Operator of legacy | to be named by the product owner | when the service key or legacy data is involved |
-| Users and authorities | whether, when and how: a question to the lawyer | after the lawyer's answer |
+| Incident lead | the head of HOMITECH, who is also the one person on duty (DEC-141, DEC-143) | at once |
+| Product owner | the same person (DEC-141) | at once |
+| Operator of legacy | told by the head of HOMITECH | when the service key or legacy data is involved |
+| Users and authorities | the head of HOMITECH, as incident lead, decides whether, when and how | when personal data may have left HOMI, after that decision |
+
+This repository is public: it names roles, no person and no contact.
 
 Alerts go to a chat shared with another project (`docs/infrastructure/monitoring.md`). Write no personal data and no secret there.
 
@@ -73,7 +74,7 @@ Rotate it (`docs/infrastructure/telegram-webhook.md`, "Secret rotation"). In an 
 1. Stop the path with section 3. If you do not know the path, set `ACCESS_PAUSED=true` and run `php artisan delivery:pause on`.
 2. If it is in logs or Telescope: set `TELESCOPE_ENABLED=false`, restart Horizon, keep a protected copy as evidence, then clean up. Telescope records every request while `TELESCOPE_RECORD_ALL=true`.
 3. List what left, about whom and since when. `docs/legal/privacy-facts.md` says what HOMI holds and where it goes.
-4. The lawyer decides about users and authorities. This repository holds no answer on the time limits.
+4. The head of HOMITECH, as incident lead, decides about users and authorities. This repository holds no answer on what the law requires and by when (section 6).
 
 ### A person asks for removal
 
@@ -97,6 +98,8 @@ Follow `docs/infrastructure/backup-recovery.md`, "Restore". Then, **before users
 
 ## 6. Missing
 
-- The names and contacts of section 1.
+- Somebody who stands in for the one person of section 1.
+- The contacts of section 1, the operator of legacy included. They are to be written down outside this repository; where is not recorded yet.
+- Whether and by when the law requires telling users and authorities. Nobody has answered it: a question for the head of HOMITECH, who can ask a lawyer.
 - A rehearsal on staging (WP-70 asks for it).
 - The pause of the sends lives in the cache only, so a cache flush in an incident starts the sends again.

@@ -605,9 +605,8 @@ The external dispatcher was not used for the reviews: Gemini was out of quota, s
 23. **S7 — consent version.** `owner_verifications.consent_version` (string, 32) is in the create migration (not
     deployed, edited in place); `verify()` writes `bot.owner_consent_version` (`2026-12-12`). A new wording of
     `bot.owner.intro` gets a new date there.
-24. **S8 — accepted, open before the owner cabinet goes on.** The erasure runs inline in the 25-second webhook job,
-    fine while the cabinet is off. Before `OWNER_CABINET_ENABLED` goes on, `dly` must hand the erasure to a dedicated
-    job (an owner with listings and photos takes longer).
+24. **S8 — closed.** The erasure ran inline in the 25-second webhook job, too short for an owner with listings and photos.
+    `dly` now hands it to a job of its own, `App\Jobs\Privacy\EraseUserFromBot`.
 25. **S9, S10 — the ledger keeps no third party's id.** `UpdateRedactor::beforeStore()` stores a contact as
     `{is_own, phone_hmac}` (`is_own` = its `user_id` was the message's own `from.id`); `IncomingUpdate::contact()` and
     `ContactMessage` read `is_own`. WP-50's tests are adapted (`UpdateRedactorTest`, `UpdateLedgerPrivacyTest`): their

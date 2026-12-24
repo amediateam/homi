@@ -512,7 +512,7 @@ for the product owner's approval; the checks below are about behaviour, not abou
 
 ### Production track
 
-- Set `AUTHOR_KEY_SECRET` wherever `owner.enabled` is on. A later package may add a boot or `make dev-check` assertion.
+- Set `AUTHOR_KEY_SECRET` wherever `owner.enabled` is on. `php artisan security:check` requires it on every server.
 - `cabinet_contact_seconds` is a last-value gauge because `BotMetrics` has no histogram.
 - Before the staging run with the cabinet enabled, sample Telescope and logs for author-key prefixes.
 

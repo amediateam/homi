@@ -243,11 +243,13 @@ the click row is gone, 7 days later. While radars are off (DEC-51) no radar is c
 4. Meta counts test events for targeting and measurement: `META_TEST_EVENT_CODE` stays blank on production, and
    staging uses a dataset of its own.
 5. The landing's backups paragraph says deleted data can stay in database backups for about three weeks, the new
-   section says a click is deleted after 7 days: the lawyer reads the two together (WP-70).
+   section says a click is deleted after 7 days. Closed: the ads section says itself how long a click stays in the
+   backups, and the head of HOMITECH approved the Russian text (DEC-141).
 
 ## Decided on 2026-12-24
 
-By the lead on the developer's word. The code and the existing assertions are changed; the new tests are owed.
+By the lead on the developer's word. Merged in #286 on 2026-12-25 with the tests of all four (`tests/Feature/Ads`,
+`UpdateLedgerPrivacyTest`).
 
 1. **The first radar is `Lead`** (`MetaEvent::Radar`). A saved radar is a person asking HOMI to write when something
    fits, which is free; the first start stays `CompleteRegistration`. The `event_id` keeps its suffix `-radar`. The

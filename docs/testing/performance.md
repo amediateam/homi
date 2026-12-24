@@ -8,7 +8,7 @@ A missed budget is a finding. It is fixed in the owning package, or accepted in 
 
 | Measure | Budget | How it is measured | Can it be measured today? | Measured |
 |---|---|---|---|---|
-| Native API methods: me, settings, personal lists, radars, events | p95 ≤ 300 ms on staging | `php artisan perf:burst`: 200 requests at concurrency 1 and at 10 | `GET` methods: the command is new, has no test and measures one `GET` method a run. `POST /events` and other writes: no tool | not measured |
+| Native API methods: me, settings, personal lists, radars, events | p95 ≤ 300 ms on staging | `php artisan perf:burst`: 200 requests at concurrency 1 and at 10 | `GET` methods: the command measures one `GET` method a run (its test: `backend/tests/Feature/Security/PerfBurstCommandTest.php`). `POST /events` and other writes: no tool | not measured |
 | Methods on legacy, HOMI's own share | p95 ≤ 150 ms above the source's time | a Pest benchmark with the fake legacy answering at once | No: the benchmark is not written | not measured |
 | Methods on legacy, end to end | the first run is the baseline; alert at twice the baseline; never above 15 s | `php artisan perf:burst` on staging through the real driver | After the service key and the switch to `legacy`. The driver allows 5 calls a second for all of HOMI, so a burst at concurrency 10 measures the limiter | not measured |
 | Webhook acknowledgement | p95 ≤ 200 ms, never above 1 s | `webhook_ack_seconds` of `GET /api/internal/metrics` (WP-70), a histogram with a bucket at 0.2 s and at 1 s; `support_webhook_ack_seconds` for the support bot | Yes, once the endpoint is scraped. It counts from the moment nginx hands the request to PHP until the answer is sent, so a wait for a free PHP worker is not in it | not measured |

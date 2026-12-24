@@ -1297,15 +1297,15 @@ inline.
    runner that cannot keep row 9 under 20 % is a finding for the developer, not a limit to raise. Rows 1 and 2 should
    match the local values; a difference means the builds differ.
 3. **Steps 14 and 15**, on servers that the development track deploys until the launch (DEC-146); one person walks the clients
-   (DEC-143). Before them: `X-Frame-Options` gone from the app's vhosts (on `infra/launch-servers`), the bots `@shaharbot`
+   (DEC-143). Before them: `X-Frame-Options` gone from the app's vhosts (merged in #298, not on the servers yet), the
+   bots `@shaharbot`
    on staging and `@homiuzbot` on production with their tokens (DEC-144), the PostHog key of staging (DEC-148) for the
    modes of iOS, Android and Desktop. First staging, then the pass inside Telegram, recorded in
    `docs/testing/wave-1-telegram-pass.md` and the verification log. What they find comes back as step 16, and step 17
    closes the package.
 4. **The nine class-D interceptions** of "As built", part 4: a small follow-up PR.
 5. **The lows of part 4's second review**, for any small PR of the development track:
-   - `scripts/migration/collect_ids.py` matches `DEC-` and `RK-` with two digits only, so DEC-100 … DEC-103 are
-     neither indexed in `ids.csv` nor checked; `\d{2,3}` fixes it (tried on a copy: `--check` exits 0).
+   - Done 2026-12-16 (KI-74): `scripts/migration/collect_ids.py` matches `DEC-` and `RK-` with two or three digits.
    - `check-budgets.mjs` has no test of its entry point: a guard that evaluated false would exit 0 with no output.
      A test that runs it through a symlink, or a CI step that requires the `check-budgets:` line, closes it.
    - The proof of the second map engine in `perf/chunks.spec.ts` counts markers from both launches, so its `pmtiles`

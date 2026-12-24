@@ -525,7 +525,7 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
      - `ANALYTICS_FORWARD_TO_POSTHOG=true` only once the capture keys are set; blank means off.
    - Name the production project's id under `staging`, `local` and `testing` in
      `analytics.posthog.forbidden_project_ids` (`config/analytics.php`, a PR), so the boot check works.
-   - Add a step to the restore procedure (`docs/infrastructure/backup-recovery.md`, not changed by this package): after
+   - The restore procedure has the step "Replay the erasures" (`docs/infrastructure/backup-recovery.md`): after
      a database restore and before it serves traffic, run `php artisan privacy:replay-erasures
      --since=<dump time, ISO 8601 with an offset>` with the same `ERASURE_SUBJECT_KEY`. A non-zero exit means a ledger
      object was refused or of an unknown kind: stop and read its output.

@@ -540,8 +540,8 @@ Changed:
   new tap starts a new attempt. Above it one line, `own.phoneKept` «Номер хранится в HOMI и виден только тем, кому вы
   его дадите.» with «Политика конфиденциальности» linked to `brand.links.privacy` of the locale (the link hidden while
   it is `null`; default (g)). A change of this line raises `owner.consent_version` in the same PR (WP-84,
-  "Configuration"). The line is part of the consent text of DEC-87: marked "pending legal review" until the lawyer
-  approves it, and the production switch-on waits for the approved text (`25` §5 gate 1).
+  "Configuration"). The line is part of the consent text of DEC-87; it is accepted, no lawyer is asked, and it carries no
+  mark (DEC-141, DEC-149).
 - A tap: medium haptic, `requestOwnerPhone({ id })` (opens the window of default 6), then `tg.requestContact()`.
   `null` (below 6.9) → the old-client text, and polling starts anyway; `false` → the denied text; `true` → polling.
 - Polling (`usePhonePoll`): `GET /owner/listings/{id}` at once, then every 1.5 s without overlap, for up to 90 s, and
@@ -797,4 +797,4 @@ WP-89 switches the cabinet on there with staff accounts (DEC-88).
   both engines.
 - Product owner: the new `homi` texts (`own.doneTextNoRadar`, `own.photoDeleted`, `own.cityChanged`, `own.disabled`,
   `own.photoUnreadable`, `own.support`, `own.edit.done`, `own.review.*`, `own.landmarkHint`, `own.demandFew`);
-  `own.phoneKept` also with the lawyer (DEC-87, marked `data-legal-review="pending"`).
+  all accepted in Russian, `own.phoneKept` included; the Uzbek ones are read before the launch (DEC-149).

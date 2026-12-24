@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C (the bot) |
-| Status | IN PROGRESS — the code is written and switched off (`BOT_RICH_CARDS`); the tests, one real `sendRichMessage` answer and the device pass below are owed |
+| Status | WAITING (merged with its tests in #288 on 2026-12-25, switched off: `BOT_RICH_CARDS`; owed: one real `sendRichMessage` answer, the device pass below and the client floor of Q-BOT-046) |
 | Depends on | WP-53 (the card renderer and `CardSender`), WP-57 (sending, the card log, the withdrawn edits, the native card sample) |
 | Size | about 700 changed lines without tests |
 | Behaviour reference | `03` SCR-048, `04` §3.10, BOT-085; DEC-57; Q-BOT-046 |
@@ -82,7 +82,11 @@ Q-BOT-046 decides the shape.
   `text` may replace a rich body is read from «edit text, rich and game messages», not proven). One message per copy
   stays true, so the log and the fan-out of WP-57 are unchanged.
 
-## Tests owed
+## Tests
+
+Merged with the code in #288, after a green CI. Two differences from the list: `ownerSelf` is covered in
+`tests/Feature/Bot/Card/ListingCardDataFactoryTest.php`, not in the unit file, and no case of its own shows that with the
+switch off the refusal mark is not read.
 
 - `tests/Feature/Bot/Card/RichCardRendererTest.php`: each block, each missing value, the three languages, the owner row
   for `true`, `null` and `false`, for `null` with `owner_verified` and with `owner_self`, and never for `false` with either;
@@ -115,8 +119,9 @@ Q-BOT-046 decides the shape.
   it appears when the data arrives with the switch on. `tests/settings/CardStylePage.test.tsx`: off, no option and no sample
   button. `tests/settings/CardStyleRoute.test.tsx` (new): one replace to `/settings` when off and after a failed read, none
   before the data is there (the frame stands, without options) or when on, `updateSettings` never called.
-- `frontend/app/e2e` in the `@radars-off` run: `/settings/cards` ends on `/settings` and the list has no row `cards`.
-- Done with the code, not yet run: the new texts in `txt-keys.json` and `translation-status.json` (`draft`), and the `card`
+- `frontend/app/e2e/cards-off.spec.ts` in the `@radars-off` run: `/settings/cards` ends on `/settings` and the list has
+  no row `cards`.
+- The new texts in `txt-keys.json` and `translation-status.json` (`draft`), and the `card`
   keys in `BotConfigTest`.
 
 ## Device pass, before `BOT_RICH_CARDS` is switched on

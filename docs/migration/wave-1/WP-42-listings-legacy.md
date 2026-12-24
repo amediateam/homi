@@ -577,6 +577,5 @@ key with a `legacy:` one).
 - WP-48 (the switch to `legacy`): until then the servers record views of **stub** listings (`100001` …) in
   `listing_views`; clear those rows at the switch (or before it), or they mark real legacy listings with the same
   numbers as viewed. `listing_refs` holds only cards read through the legacy driver.
-- KI-72: a number written with `/` or `,` between its digit groups (`+998/90/123/45/67`) is not masked — neither by
-  WP-12's masker; allowing those separators after a literal `+998` only (where `3/9` and `1,200,000` cannot collide)
-  is the candidate fix, guarded by the property tests.
+- KI-72, resolved 2026-12-16: a number written with `/` or `,` between its digit groups (`+998/90/123/45/67`) is masked
+  after a literal `+998`, where `3/9` and `1,200,000` cannot collide.

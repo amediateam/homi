@@ -74,8 +74,8 @@ Out:
 - DEC-86: «Это риелтор» is offered on the bot's card of a native listing as in the Mini App, also where
   `bot.dev010` hides it on other `ownerVerified` cards (WP-53); a vote from the bot holds the listing for the
   operators like the Mini App's (`votes_agent`).
-- DEC-87: the switch-on on production waits for the consent text approved by the lawyer (gate 1); until then the
-  cabinet's privacy and consent texts are marked "pending legal review".
+- DEC-87: the switch-on on production waited for the consent text approved by the lawyer (gate 1). No lawyer is asked: the
+  head of HOMITECH approves the texts (DEC-141), and the line `own.phoneKept` is accepted (DEC-149).
 - DEC-88: the switch goes on on staging before the legal gate, for staff accounts only (`OWNER_CABINET_ALLOWED_IDS`),
   with the written consent of each, their data erased after the checks, and the leak protections of gate 5 deployed
   first ("Switching the cabinet on").
@@ -979,10 +979,10 @@ no group «Сдаю квартиру» to a user without owner listings (WP-82).
 
    | Gate | Staging (staff accounts, DEC-88) | Production |
    | ---- | -------------------------------- | ---------- |
-   | 1 — the legal basis (Q-SEC-021) and the privacy texts, with the consent text (DEC-87) | not required (DEC-88), provided that `OWNER_CABINET_ALLOWED_IDS` lists only the test accounts (WP-84), each staff member whose real number is shared agrees in writing that it is stored, and every test account is erased with «Удалить мои данные» at the end of the run, recorded in the PR | closed: the product owner's written go; the texts of WP-56, WP-61 and WP-70 and the consent text of WP-81 and WP-83 approved by the lawyer and no longer "pending legal review" (DEC-87); `OWNER_CABINET_ALLOWED_IDS` blank |
+   | 1 — the legal basis (Q-SEC-021) and the privacy texts, with the consent text (DEC-87) | not required (DEC-88), provided that `OWNER_CABINET_ALLOWED_IDS` lists only the test accounts (WP-84), each staff member whose real number is shared agrees in writing that it is stored, and every test account is erased with «Удалить мои данные» at the end of the run, recorded in the PR | closed: the product owner's written go; the texts of WP-56, WP-61 and WP-70 and the consent text of WP-81 and WP-83 approved by the head of HOMITECH, no lawyer (DEC-87, DEC-141), and no longer "pending legal review"; `OWNER_CABINET_ALLOWED_IDS` blank |
    | 2 — the operator's answers (points 14 – 21) | not required: they block WP-87 only | not required |
    | 3 — the bot can confirm a phone and deliver requests | WP-88 and this package deployed | the same, and their staging checklists passed |
-   | 4 — infrastructure | PostGIS in `homi_staging_db` (present, `docs/infrastructure/deployment.md:139`); boundaries loaded (`geo:load-boundaries`, WP-84); `owner/` of the public disk served by the CDN host; `SHOWN_POINT_SECRET` and `OWNER_MODERATOR_IDS` set; the operators started the bot | the same on production, PostGIS in `homi_db` with its own go (`docs/infrastructure/deployment.md:140`) |
+   | 4 — infrastructure | PostGIS in `homi_staging_db` (present, `docs/infrastructure/deployment.md:139`); boundaries loaded (`geo:load-boundaries`, WP-84); `owner/` of the public disk served by the CDN host; `SHOWN_POINT_SECRET` and `OWNER_MODERATOR_IDS` set; the operators started the bot | the same on production, PostGIS in `homi_db` (installed on 2026-12-24) |
    | 5 — no number in the observability tools | required: the leak protections of WP-84 and WP-88 deployed (Telescope hides the phone, `init_data` and contact fields; the masking cast; the exception reporter without bindings or messages that carry the number), and Telescope records none of the cabinet's requests and jobs with values; whether `TELESCOPE_RECORD_ALL` changes on the servers is the production track's question | the same |
    | 6 — hardening and a way to contest | a team contact in the rejection, hold and privacy texts | WP-70 merged and deployed; a working contest channel: the support bot of WP-59 (DEC-56) or another contact named in the rejection, hold and privacy texts |
    | 7 — the disclosure quota | not required | DEC-19's soft and hard thresholds and Q-API-085's daily cap are numbers in the production env, not blank |
@@ -1267,12 +1267,12 @@ pins down that behaviour.
     - **N6.** The sweep also gives up an `erasing` row without a start time after 30 days.
     - Tests for N3 and N6, each caught by its mutation.
   - **Left for part B:**
-    - **N1.** The arch guard `tests/Arch/RequestDeleteRedactionTest.php` misses other delete forms: a model
-      `->delete()`, `DB::delete`, a `users` delete. No such path exists today.
-    - **N2.** Erasures of two users who requested each other's listings lock in opposite orders. Postgres aborts one
-      side and `ErasureService` retries it; add a `concurrently()` Pgsql test.
-    - **Disclosure.** An erased owner's chat id stays in `erasing` rows for up to 30 days. The receipt and the
-      privacy text (WP-70) should say so.
+    - **N1.** Done: the arch guard `tests/Arch/RequestDeleteRedactionTest.php` also reads the other delete forms: a model
+      `->delete()`, `DB::delete`, a `users` delete.
+    - **N2.** Done: `tests/Pgsql/Privacy/ErasureLockOrderRaceTest.php` erases two users who requested each other's
+      listings; neither transaction is retried.
+    - **Disclosure.** An erased owner's chat id stays in `erasing` rows for up to 30 days. The privacy texts of the bot and
+      the landing say so (`docs/legal/privacy-facts.md`, section 2, row 14).
     - **Alerts.** `notice_redaction_gave_up_total` above 0 on a day, and `erasing` rows older than 2 days.
 
 ### The migration
@@ -1524,7 +1524,7 @@ The spec reviewer's mutations of the build:
      - a daily query of `owner_moderation_actions` holds by `user:*`;
    - offboarding an operator: change the key, run `config:cache`, then `horizon:terminate`.
 2. **The switch-on** ("Switching the cabinet on", DEC-81): staging first, with staff on `OWNER_CABINET_ALLOWED_IDS`.
-   Production only after the lawyer-approved consent text (WP-70).
+   Production only by the gates there; the consent line is accepted, no lawyer is asked (DEC-141, DEC-149).
 3. **Product owner:** the `moderation.*` drafts in ru, uz and en.
 4. Done 2026-12-24 for `owner:withdraw`: the restore path of a mistaken native takedown (R30), `owner:restore`
    ("Closeout").
@@ -1874,8 +1874,6 @@ Run from `backend/`.
 
 #### Open
 
-- `docs/migration/wave-1/WP-85-contact-requests.md:549` still says `requests:prune-texts` runs at 05:10 after
-  `owner:purge`; it is another package's specification, left for the lead.
 - The `texts_pruned` translations remain drafts for product approval.
 
 ### Part B1, build run (Codex)
@@ -2275,7 +2273,7 @@ The PostgreSQL operator-erasure versus purge test still asserts `ERASING` and aw
 
 ## Closeout (2026-12-24)
 
-Decided by the lead on the developer's word. Not run yet: the gates and the owed tests belong to the lead's run.
+Decided by the lead on the developer's word. Merged with its tests in #285 on 2026-12-25, after a green CI; no server has it.
 
 - **R30.** `owner:restore {listing} --reason= --by=` restores an owner listing withdrawn by mistake, with a confirmation and
   a `restore` row in `owner_moderation_actions` (rules and refusals: WP-84, "Closeout"). Users' bot

@@ -829,8 +829,8 @@ All sheets:
     - fixed: C-1 (`AbortSignal.any` on Chrome 111–115 and Safari 16.4–17.3; WP-22 code; KI-55); C-3 (the quick
       sheet's key without `city`); P-2 (double taps on a sort row and on «Обвести на карте»); P-3 (a double tap on
       the city field pushed `pick=city` twice); P-4 (the listeners' JSDoc);
-    - not fixed: C-2, the sheet rising again for a moment on a city-less address, recorded in KI-54; P-1 is latent
-      until WP-30 (Next).
+    - not fixed here: C-2, the sheet rising again for a moment on a city-less address; fixed for the full sheet in #292,
+      open for the quick filter and the new-radar sheet (KI-54); P-1 is latent until WP-30 (Next).
   - **Security:** all six requirements met, with evidence (SEC-REQ-021 text rendering, SEC-REQ-017 re-normalised
     relax filters and the 25 keys, address input, the `{ city }` settings body, geolocation on the device, the
     `/bff` allow-list unchanged). Fixed: S-1 (the saved city checked against the reference data) and S-2 (a `null`

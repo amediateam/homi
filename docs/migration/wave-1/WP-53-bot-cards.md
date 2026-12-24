@@ -795,8 +795,8 @@ Steps 9–12, after a security review, a specification review and one fix round.
 
 ## Handoff
 
-1. **Card style.** The renderer ignores `card_style` (DEC-57); `POST /settings/card-sample` is still a stub. No step
-   of this package owns either: an open point for the plan.
+1. **Card style.** Closed: `POST /settings/card-sample` has a native body (`CardSampleSender`, WP-57), and the cards follow
+   `card_style` while `BOT_RICH_CARDS` is on (WP-66; off today).
 2. **Production track** — as the "Needs" row says: the media host reachable by Telegram (public https, no allow-list,
    `200 image/jpeg`), `TELEGRAM_MEDIA_UPLOAD` unset (#178), the additive migration
    `create_bot_listing_messages_table`; then the checklist inside Telegram. The hide-rule lines need `listing_refs`

@@ -579,14 +579,15 @@ and the owner's request list and answer are native; their WP-80 stub bodies move
 Production track, with the deploy that carries this package: the four additive migrations
 (`2026_12_04_113703_create_contact_requests_table`, `…113705_create_owner_seeker_blocks_table`,
 `…113706_create_request_blocks_table`, and DEC-125's `2026_12_04_144712_add_request_carry_to_erasure_requests_table`,
-two nullable columns); the four `REQUEST_*` keys of #160 blank; the scheduler already runs
-`schedule:run`, which picks up `requests:expire` and `requests:prune-texts`. Nothing is switched on: the seeker's side
+two nullable columns); the four `REQUEST_*` keys of #160 blank; the scheduler, once
+its units are enabled on the servers (installed on 2026-12-24, not enabled), picks up `requests:expire` and
+`requests:prune-texts`. Nothing is switched on: the seeker's side
 of a native number waits for native listings in the feed (WP-86) and `OWNER_CABINET_ENABLED`.
 
 ## Closeout (2026-12-24)
 
-Decided by the lead on the developer's word; where it differs from the text above, this section counts. Not run yet:
-the gates and the owed tests belong to the lead's run.
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Merged
+with its tests in #285 on 2026-12-25, after a green CI; no server has it.
 
 - **Contacts in the seeker's words.** `App\Services\Owner\Data\OwnerRequest::fromArray()` passes the name, the move-in
   text and the message through `PiiMasker::forReader()`: phones as DEC-52 hides them, then links, e-mail addresses and

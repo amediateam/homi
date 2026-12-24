@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App), with one public API method |
-| Status | WAITING (merged; the production track: the deploy and `NEXT_DEPLOYMENT_ID`, see Handoff) |
+| Status | WAITING (merged; the production track: the deploy, see Handoff) |
 | Depends on | intake `index-BWBs2Kjq` (`baseline.md`, rows 56 – 64); WP-47 (the action log), WP-39 (the save phases), WP-81 (the owner form) — all merged. The queue's place: right after the intake, before WP-84 (DEC-120) |
 | Size | about 800 changed lines with tests, M (the integrator's estimate: the no-access method and report about 260, the tab refresh and the pull about 260, the price check about 120, the radar card about 60, the stale-chunk guard about 120, the PostHog filter about 30) |
 | Behaviour reference | `03` §1.9, §2 (SCR-003, SCR-006, SCR-010, SCR-047, SCR-052), §3.3, §3.4, §4 (BR-APP-122 … BR-APP-128); `08` API-056; `09` DEV-068, DEV-069; `wave-1/baseline.md`, built code behind the pin, rows 56 – 63; the four sync reports under `$KVADRO_ROOT/demo/app/docs/releases/` (2026-11-22 … 2026-12-02) |
@@ -348,7 +348,8 @@ pull, the radar card and the price check, the stale chunks and the PostHog filte
 1. **The production track, with the deploy that carries this package:**
    - One new public route, `POST /api/v1/no-access`; no migration and no new environment key of the API (the two
      limits have defaults in `config/rate_limits.php`).
-   - Set `NEXT_DEPLOYMENT_ID` when the Mini App is built, one value per deploy (the git SHA), so a client of the old
+   - `NEXT_DEPLOYMENT_ID`, one value per deploy (the git SHA): `homi-deploy` writes it before every build of the Mini App
+     (`write_app_env` of `infra/production/bin/homi-deploy`), nothing is set by hand. A client of the old
      build does a full reload on its next navigation. The stale-chunk reload covers a lazy part loaded without one.
    - The manual checks of the acceptance checklist inside Telegram on staging.
 2. **WP-84** builds the server's price check with the numbers of `PRICE_RULES` (DEC-119; its test copies them).

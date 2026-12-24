@@ -11,8 +11,8 @@
 |   radar beyond it answers `409 radar_limit`; a twin that is answered or switched back on writes no row and is not
 |   refused, and lowering it keeps the radars a user has.
 | - `creation_enabled` (RADAR_CREATION_ENABLED): radars cannot be created or changed until the bot can deliver them
-|   (DEC-51). `GET /reference` reports it as `radars_enabled`. Staging and production leave it unset until WP-57; the
-|   local stack and the tests set it to true.
+|   (DEC-51). `GET /reference` reports it as `radars_enabled`. Staging and production keep it false until the steps of
+|   WP-57, "Switching radars on", which need the legacy feed; the local stack and the tests set it to true.
 | - `limit_scope`: `active` counts the radars that are switched on (Q-DATA-015), `total` every radar of the user.
 | - `require_chat` (RADAR_REQUIRE_CHAT): a radar write that would send (create, replace, switch on, relax) answers
 |   `409 no_chat` while the bot cannot write to the user (`users.bot_chat_state`). Off until the bot keeps that state
@@ -41,8 +41,8 @@
 | to the users whose active radar has that set.
 | - `matching_enabled` (RADAR_MATCHING_ENABLED): the one switch of the radars: while it is off `radar:poll` polls
 |   nothing, `radar:release` releases nothing and `DeliverRadarItems` sends nothing (the outbox waits untouched), so
-|   switching it off stops every radar message at once. Staging and production keep it false until the bot's sending
-|   package (WP-57), which switches it on together with `creation_enabled` (DEC-51).
+|   switching it off stops every radar message at once. Staging and production keep it false until the same steps of
+|   WP-57 switch it on together with `creation_enabled` (DEC-51).
 | - `poll_interval` (RADAR_POLL_INTERVAL): seconds between two polls of one filter set, before up to 30 s of jitter. A
 |   positive whole number; blank or anything else means 300.
 | - `poll_budget_per_minute` (RADAR_POLL_BUDGET_PER_MINUTE): how many filter sets one run of `radar:poll` (every
