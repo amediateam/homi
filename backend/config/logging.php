@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\AddRedaction;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -48,18 +49,24 @@ return [
     | Available drivers: "single", "daily", "monthly", "slack", "syslog",
     |                    "errorlog", "monolog", "custom", "stack"
     |
+    | Every channel that writes is tapped by `AddRedaction` (WP-70): secrets, tokens, `initData`, phones and message texts
+    | never reach a log. A new channel gets the same `tap`. `emergency` cannot have one (Laravel builds it without taps);
+    | it is used only when the configured channel cannot be created.
+    |
     */
 
     'channels' => [
 
         'stack' => [
             'driver' => 'stack',
+            'tap' => [AddRedaction::class],
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),
             'ignore_exceptions' => false,
         ],
 
         'single' => [
             'driver' => 'single',
+            'tap' => [AddRedaction::class],
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
@@ -67,6 +74,7 @@ return [
 
         'daily' => [
             'driver' => 'daily',
+            'tap' => [AddRedaction::class],
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => env('LOG_DAILY_DAYS', 14),
@@ -75,6 +83,7 @@ return [
 
         'monthly' => [
             'driver' => 'monthly',
+            'tap' => [AddRedaction::class],
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => 3,
@@ -83,6 +92,7 @@ return [
 
         'slack' => [
             'driver' => 'slack',
+            'tap' => [AddRedaction::class],
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
             'username' => env('LOG_SLACK_USERNAME', env('APP_NAME', 'Laravel')),
             'emoji' => env('LOG_SLACK_EMOJI', ':boom:'),
@@ -92,6 +102,7 @@ return [
 
         'papertrail' => [
             'driver' => 'monolog',
+            'tap' => [AddRedaction::class],
             'level' => env('LOG_LEVEL', 'debug'),
             'handler' => env('LOG_PAPERTRAIL_HANDLER', SyslogUdpHandler::class),
             'handler_with' => [
@@ -104,6 +115,7 @@ return [
 
         'stderr' => [
             'driver' => 'monolog',
+            'tap' => [AddRedaction::class],
             'level' => env('LOG_LEVEL', 'debug'),
             'handler' => StreamHandler::class,
             'handler_with' => [
@@ -115,6 +127,7 @@ return [
 
         'syslog' => [
             'driver' => 'syslog',
+            'tap' => [AddRedaction::class],
             'level' => env('LOG_LEVEL', 'debug'),
             'facility' => env('LOG_SYSLOG_FACILITY', LOG_USER),
             'replace_placeholders' => true,
@@ -122,6 +135,7 @@ return [
 
         'errorlog' => [
             'driver' => 'errorlog',
+            'tap' => [AddRedaction::class],
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
         ],
