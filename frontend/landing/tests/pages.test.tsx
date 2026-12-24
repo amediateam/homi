@@ -52,6 +52,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(within(main).getAllByRole("heading", { level: 2 })).toHaveLength(5);
   expect(within(main).getByRole("heading", { level: 3, name: privacy.requests })).toBeTruthy();
   expect(main.textContent).toContain(privacy.review);
+  expect(main.textContent).toContain(privacy.operator.replace("{brand}", site.name));
   expect(main.textContent).toContain(new URL(site.siteUrl).host);
   expect(main.textContent).toContain(privacy.noModel.replace("{brand}", site.name));
   expect(main.textContent).toContain(privacy.botAnalytics);
@@ -65,7 +66,11 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(main.textContent).toContain(privacy.delete);
   expect(privacy.delete).toContain("/privacy");
   expect(main.textContent).toContain(privacy.record);
-  expect(main.textContent).toContain(privacy.relay);
+  expect(main.textContent).toContain(privacy.safety);
+  expect(main.textContent).toContain(privacy.location);
+  expect(main.textContent).toContain(privacy.visit);
+  expect(privacy.visit).toMatch(/IP.*\b14\b/);
+  expect(main.textContent).toContain(privacy.copy);
   expect(privacy.retention).toMatch(/180.*90/);
   expect(privacy.answers).toContain("90");
   expect(privacy.backups).toMatch(/21.*30/);
@@ -113,13 +118,11 @@ it.each(locales)("discloses text and unmasked voice processing independently in 
   }
 });
 
-it.each(locales)("shows the %s ads section, and dates the page by it, only while HOMI's Meta ads are disclosed", (locale) => {
+it.each(locales)("shows the %s ads section only while HOMI's Meta ads are disclosed", (locale) => {
   const { privacy } = getLandingMessages(locale);
   const policy = (metaAds: boolean) => translated(locale, <PrivacyPage site={site} locale={locale} ownerEnabled={false} metaAds={metaAds} />);
   const { rerender } = render(policy(false));
   const main = within(screen.getByRole("main"));
-  const date = () => screen.getByRole("main").querySelector("time")?.getAttribute("datetime") ?? "";
-  const silent = date();
   expect(main.queryByRole("heading", { level: 2, name: privacy.ads.title })).toBeNull();
   expect(main.queryByRole("link", { name: /Meta/ })).toBeNull();
 
@@ -131,10 +134,10 @@ it.each(locales)("shows the %s ads section, and dates the page by it, only while
   expect(text).toContain(privacy.ads.purpose.replace("{brand}", site.name));
   expect(text).toContain(privacy.ads.delete);
   expect(privacy.ads.click).toContain("fbclid");
-  expect(privacy.ads.click).toMatch(/\b7\b/);
+  expect(privacy.ads.click).toMatch(/\b7\b.*\b1\b/);
   expect(privacy.ads.delete).toContain("/privacy");
+  expect(privacy.ads.delete).toMatch(/\b21\b/);
   expect(text).not.toMatch(/[{}<>]/);
   const links = within(section).getAllByRole("link");
   expect(links.map((link) => link.getAttribute("href"))).toEqual(["https://www.facebook.com/privacy/policy/"]);
-  expect(date() > silent).toBe(true);
 });

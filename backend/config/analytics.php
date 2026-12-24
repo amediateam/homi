@@ -17,7 +17,8 @@ use App\Telegram\Rendering\RequestMessageRenderer;
 |--------------------------------------------------------------------------
 | - `client` is what `GET /api/v1/me` tells the Mini App's PostHog client under `analytics`, next to the user's own
 |   `distinct_id` (`users.analytics_distinct_id`): whether it captures clicks by itself, whether it records the
-|   session, and the share of sessions it records. No env keys.
+|   session, and the share of sessions it records. No env keys. The privacy texts name no recording (WP-70): `replay`
+|   goes on only together with a sentence on it in the bot's `/privacy` and on the landing's privacy page.
 | - `events` is the catalogue of the action log `user_action_log` (WP-47): an event name, then each property it may
 |   keep with its type — `int` (a JSON integer), `bool`, `enum` with its `values`, `string` with its `max` length in
 |   characters. `App\Services\Analytics\ActionLogger` keeps only these; a name outside the catalogue stores nothing.

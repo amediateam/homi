@@ -467,6 +467,8 @@
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
         "bot.voice.too_long": "draft",
+        "bot.privacy.support": "draft",
+        "bot.privacy.support_bot": "draft",
         "bot.privacy.llm": "draft",
         "bot.privacy.llm_none": "draft",
         "bot.privacy.analytics_eu": "draft",
@@ -972,6 +974,8 @@
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
         "bot.voice.too_long": "draft",
+        "bot.privacy.support": "draft",
+        "bot.privacy.support_bot": "draft",
         "bot.privacy.llm": "draft",
         "bot.privacy.llm_none": "draft",
         "bot.privacy.analytics_eu": "draft",
@@ -1089,6 +1093,8 @@
         "pending": {
             "ru": [
                 "bot.privacy.text",
+                "bot.privacy.support",
+                "bot.privacy.support_bot",
                 "bot.privacy.llm",
                 "bot.privacy.llm_none",
                 "bot.privacy.llm_voice",
@@ -1102,6 +1108,8 @@
             ],
             "uz": [
                 "bot.privacy.text",
+                "bot.privacy.support",
+                "bot.privacy.support_bot",
                 "bot.privacy.llm",
                 "bot.privacy.llm_none",
                 "bot.privacy.llm_voice",
@@ -1115,6 +1123,8 @@
             ],
             "en": [
                 "bot.privacy.text",
+                "bot.privacy.support",
+                "bot.privacy.support_bot",
                 "bot.privacy.llm",
                 "bot.privacy.llm_none",
                 "bot.privacy.llm_voice",

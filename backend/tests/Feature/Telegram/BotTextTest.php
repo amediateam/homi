@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Lang;
 
 /*
  * WP-51, unit row 3: the translator wrapper of the bot. Every parameter is escaped unless it is `Html::raw()`, the
- * catalogue line itself is escaped too, the four brand placeholders are filled from the brand layer and cannot be
+ * catalogue line itself is escaped too, the brand placeholders are filled from the brand layer and cannot be
  * overridden, and counted texts follow the plural rules of each language. Created under Feature: it reads `lang/`
  * and the configuration.
  */

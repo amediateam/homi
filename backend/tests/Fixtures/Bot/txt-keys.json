@@ -202,6 +202,8 @@
         "TXT-BOT-082": ["bot.help.body"],
         "TXT-BOT-083": [
             "bot.privacy.text",
+            "bot.privacy.support",
+            "bot.privacy.support_bot",
             "bot.privacy.llm",
             "bot.privacy.llm_none",
             "bot.privacy.llm_voice",

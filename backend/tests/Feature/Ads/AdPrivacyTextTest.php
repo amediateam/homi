@@ -44,12 +44,12 @@ function adPrivacyAnswer(string $locale): string
 }
 
 dataset('ad languages', [
-    'ru' => ['ru', 'Реклама в Instagram и Facebook: ', 'на 7 дней'],
-    'uz' => ['uz', 'Instagram va Facebookdagi reklama: ', '7 kunga'],
-    'en' => ['en', 'Ads on Instagram and Facebook: ', 'for 7 days'],
+    'ru' => ['ru', 'Реклама в Instagram и Facebook: ', 'на 7 дней', 'в течение 1 дня после перехода, запись связывается с вашим аккаунтом'],
+    'uz' => ['uz', 'Instagram va Facebookdagi reklama: ', '7 kunga', '1 kun ichida shu havola orqali botni ishga tushirsangiz, bu yozuv akkauntingizga bogʻlanadi'],
+    'en' => ['en', 'Ads on Instagram and Facebook: ', 'for 7 days', 'within 1 day of the hop, this record is linked to your account'],
 ]);
 
-it('adds one paragraph on the ads after the analytics sentence while they are on, and changes nothing else', function (string $locale, string $opening, string $days): void {
+it('adds one paragraph on the ads after the analytics sentence while they are on, and changes nothing else', function (string $locale, string $opening, string $days, string $link): void {
     $off = adPrivacyAnswer($locale);
     config(['meta_ads.enabled' => true]);
     $on = adPrivacyAnswer($locale);
@@ -60,7 +60,7 @@ it('adds one paragraph on the ads after the analytics sentence while they are on
     expect($off)->not->toContain($opening)->not->toContain('fbclid')->not->toContain('Meta')
         ->and($paragraphs)->toHaveCount(1)
         ->and($on)->toBe(str_replace($analytics, $analytics."\n\n".$paragraphs[0], $off))
-        ->and($paragraphs[0])->toContain($days, 'fbclid', 'homi.test/go/', 'Conversions API', 'Telegram ID', '/privacy', 'HOMI')
+        ->and($paragraphs[0])->toContain($days, $link, '21', 'fbclid', 'homi.test/go/', 'Conversions API', 'Telegram ID', '/privacy', 'HOMI')
         ->and($paragraphs[0])->not->toMatch('/:[a-z_]{3,}/')
         ->and(mb_strtolower($paragraphs[0]))->not->toContain('kvadro');
     $this->api->assertNoViolations();

@@ -119,8 +119,8 @@ a difference is fixed in this specification before code.
   `Unknown` and **not stored**, so a token never reaches `raw_payload`; a code with nine digits in a row once its
   underscores are removed keeps its kind and its click but writes no `user_attributions` row (WP-52's phone-number
   rule) — campaign codes avoid such a run.
-- With a click token, the switch on and both keys set, and a row with that token, younger than 7 days and with
-  `user_id` null: the row gets the user's id. If no other `ad_clicks` row of the user has `start_sent_at` set, the
+- With a click token, the switch on and both keys set, and a row with that token, younger than 1 day (*changed on
+  2026-12-24, it was 7 days*) and with `user_id` null: the row gets the user's id. If no other `ad_clicks` row of the user has `start_sent_at` set, the
   event `CompleteRegistration` is queued and `start_sent_at` set — the first start of the bot through such a link that
   HOMI can still see (legacy: «когда вы впервые запускаете бота по такой ссылке»). A user may be known before (a Mini
   App sign-in, an earlier bot update): what counts is the start through the link, not the creation of the user. A
@@ -260,7 +260,7 @@ the click row is gone, 7 days later. While radars are off (DEC-51) no radar is c
   transcript, key and translation-status fixtures.
 - The security review ran on 2026-12-24: no blocker; its results are in `docs/security/checklist.md` ("Security review"). It added
   the limit of 300 clicks a minute together and the /64 network of IPv6. Open point 6 of that list (how long a click can be
-  linked) is the product owner's.
+  linked) was the product owner's: 1 day, decided on 2026-12-24.
 - What the tests found or fixed in writing: a `HEAD` request of the link, which link checkers and previews send, was
   recorded as a click and is not any more; blanks and line breaks around `fbclid` are trimmed by the framework before
   the check, so such a tag is recorded; the header is `no-store, private`.

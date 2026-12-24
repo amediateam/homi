@@ -82,9 +82,9 @@ it('sends the ru policy as its oracle, without a language model, with the delete
     $sent = privacyAsk($this->api);
     $oracle = Catalogue::fixture('texts.ru.json')['texts']['TXT-BOT-083'];
 
-    expect($sent)->toHaveCount(1)
+    expect($sent)->toHaveCount(2)
         ->and($oracle['decided'])->toBe('Q-SEC-021')
-        ->and(Catalogue::normalise($sent[0]['text']))->toBe(Catalogue::normalise($oracle['samples'][0]['text']))
+        ->and(Catalogue::normalise(implode("\n\n", array_column($sent, 'text'))))->toBe(Catalogue::normalise($oracle['samples'][0]['text']))
         ->and($sent[0]['text'])->toContain(BotText::get('privacy.llm_none'))
         ->and($sent[0]['chat_id'])->toBe(UpdateFactory::FIRST_USER_ID);
     $this->api->assertNoViolations();
@@ -168,9 +168,9 @@ it('answers a user an operator blocked, whose other commands get nothing (S2)', 
     $factory->post($factory->command('/privacy'))->assertOk();
 
     $sent = privacySent($this->api);
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0]['text'])->toBe(app(PrivacyText::class)->full('ru'))
-        ->and($sent[0]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:pv:dl');
+    expect($sent)->toHaveCount(2)
+        ->and(implode("\n\n", array_column($sent, 'text')))->toBe(app(PrivacyText::class)->full('ru'))
+        ->and($sent[1]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:pv:dl');
 });
 
 it('counts /privacy of a blocked user against the limits: past the window it is dropped silently (S2)', function (): void {
@@ -185,14 +185,20 @@ it('counts /privacy of a blocked user against the limits: past the window it is 
     }
 
     $texts = array_column(privacySent($this->api), 'text');
-    expect(array_count_values($texts)[app(PrivacyText::class)->full('ru')] ?? 0)->toBe(3)
-        ->and(count($texts))->toBeLessThanOrEqual(4);
+    $counts = array_count_values($texts);
+    $policy = app(PrivacyText::class)->messages('ru');
+
+    foreach ($policy as $message) {
+        expect($counts[$message->toHtml()] ?? 0)->toBe(3);
+    }
+
+    expect(count($texts))->toBeLessThanOrEqual(3 * count($policy) + 1);
 });
 
 it('answers while radars are switched off: /privacy is no radar entry', function (): void {
     config(['radar.creation_enabled' => false]);
 
-    expect(privacyAsk($this->api))->toHaveCount(1)
+    expect(privacyAsk($this->api))->toHaveCount(2)
         ->and(array_column($this->api->calls(), 1))->each->not->toHaveKey('text', BotText::get('radar.soon'));
 });
 
