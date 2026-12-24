@@ -315,6 +315,10 @@ Changed:
   note `own.reviewNote` with the code or `own.reviewText` without one, no actions on the card and no bar on the panel. The
   held listing keeps its texts `own.review.*` and its actions (*added by the intake of `index-BQ21TiYL.js`*; row 82,
   [WP-94](WP-94-catch-up-owner-labels.md)).
+- Since legacy release `index-cC-e-lty.js` a review without a code has the note `own.reviewGot`, and a refused listing
+  (`refused: true`, never from HOMI's server) comes after the review and before `held`: «Не опубликовано», `own.refused`
+  and the actions of a held one. `409 owner_answer_in_bot` on a status change shows `own.feeInBot` on the card and the
+  panel (*added by the intake of `index-cC-e-lty.js`*; rows 84–86, [WP-95](WP-95-catch-up-owner-refusal.md)).
 - Actions by status (BR-APP-088, DEC-73, DEV-056):
 
   | Listing | Card | Panel footer (SCR-059) |

@@ -44,6 +44,7 @@ final class OwnerListingView
             // No check before the first publication on HOMI (DEC-73).
             review: false,
             reviewCode: null,
+            refused: false,
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
             form: self::form($listing),

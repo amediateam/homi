@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ownerNote } from "@/features/owner/lists/parts";
 import { normalizeOwnerListing, type OwnerListingView } from "@/features/owner/normalize";
 import { actionsOf, daysListed, firstPending, isPast, manageable, mineRowValue, splitLists, statusLabel } from "@/features/owner/status";
 
@@ -47,8 +48,28 @@ describe("statusLabel (BR-APP-094)", () => {
     [{ status: "paused", held: true, review: true }, { key: "own.status.review" }],
     [{ status: "active", review: true }, { key: "own.status.review" }],
     [{ status: "paused", withdrawn: true, review: true }, { key: "own.status.withdrawn" }],
+    // A refusal of that review wins over the hold and the status; a withdrawal and a new review win over it (WP-95).
+    [{ status: "paused", held: true, refused: true }, { key: "own.status.refused" }],
+    [{ status: "active", refused: true }, { key: "own.status.refused" }],
+    [{ status: "paused", held: true, review: true, refused: true }, { key: "own.status.review" }],
+    [{ status: "paused", withdrawn: true, refused: true }, { key: "own.status.withdrawn" }],
   ])("%j → %j", (fields, label) => {
     expect(statusLabel(listing(fields), NOW)).toEqual(label);
+  });
+});
+
+describe("ownerNote: the same order as the status (WP-95, fix of LB-APP-103)", () => {
+  it.each([
+    [{ status: "active" }, null],
+    [{ status: "paused", held: true }, "own.review.text"],
+    [{ status: "paused", held: true, review: true, review_code: "4821" }, "own.reviewNote"],
+    [{ status: "paused", held: true, review: true, review_code: null }, "own.reviewGot"],
+    [{ status: "paused", held: true, refused: true }, "own.refused"],
+    [{ status: "paused", held: false, refused: true }, "own.refused"],
+    [{ status: "paused", held: true, review: true, review_code: null, refused: true }, "own.reviewGot"],
+    [{ status: "paused", held: true, review: true, refused: true, withdrawn: true }, "own.withdrawnNote"],
+  ])("%j → %s", (fields, key) => {
+    expect(ownerNote(listing(fields), (name) => name)).toBe(key);
   });
 });
 
@@ -69,12 +90,13 @@ describe("the split and the manageable rule (BR-APP-095, DEC-73)", () => {
     expect(items.map(isPast)).toEqual([false, false, false, false, true, true, true]);
   });
 
-  it("only an active or paused listing that is neither withdrawn nor held nor in review is manageable", () => {
+  it("only an active or paused listing that is neither withdrawn nor held nor in review nor refused is manageable", () => {
     expect(manageable(listing({ status: "active" }))).toBe(true);
     expect(manageable(listing({ status: "paused" }))).toBe(true);
     expect(manageable(listing({ status: "paused", held: true }))).toBe(false);
     expect(manageable(listing({ status: "active", withdrawn: true }))).toBe(false);
     expect(manageable(listing({ status: "active", review: true }))).toBe(false);
+    expect(manageable(listing({ status: "active", refused: true }))).toBe(false);
     expect(manageable(listing({ status: "draft" }))).toBe(false);
   });
 });
@@ -90,6 +112,9 @@ describe("actionsOf × the cabinet switch (BR-APP-088, DEC-73, DEC-81, DEV-056)"
     ["held with requests", { status: "paused", held: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
     ["in review, held besides", { status: "paused", held: true, review: true }, withRequests, [], [], [], []],
     ["in review, whatever the status", { status: "active", review: true }, withRequests, [], [], [], []],
+    ["refused, held besides", { status: "paused", held: true, refused: true }, null, ["support"], ["support"], ["support"], ["support"]],
+    ["refused, whatever the status", { status: "active", refused: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
+    ["refused and in review again", { status: "paused", held: true, review: true, refused: true }, withRequests, [], [], [], []],
     ["withdrawn in review", { status: "paused", withdrawn: true, review: true }, null, ["support"], ["support"], ["support"], ["support"]],
     ["withdrawn with requests", { status: "active", withdrawn: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
     ["rejected", { status: "rejected" }, null, ["support", "delete"], ["support", "delete"], ["support", "delete"], ["support", "delete"]],

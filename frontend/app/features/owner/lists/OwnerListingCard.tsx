@@ -23,10 +23,10 @@ import type { StatusChange } from "./useStatusAction";
 /**
  * A card of «Мои объявления» (WP-82, SCR-057): the cover with the glass status chip and the red «N новых откликов»
  * chip, the price with «/мес» and the market delta, «rooms · district», the stats line of a published listing, the
- * note of a withdrawn or held listing or of one in review (WP-94), a rejected listing's reason line (DEV-056), and the
- * actions, whose row goes when there are none. A tap on the card (light haptic;
- * not on its buttons): a draft opens the form (only while the cabinet is on, DEC-81), a published listing its public
- * page; anything else does nothing. `tip` is the card tip of SCR-060 when this card carries it.
+ * note of a withdrawn, held or refused listing or of one in review (WP-94, WP-95), a rejected listing's reason line
+ * (DEV-056), and the actions, whose row goes when there are none. A tap on the card (light haptic; not on its buttons):
+ * a draft opens the form (only while the cabinet is on, DEC-81), a published listing its public page; anything else
+ * does nothing. `tip` is the card tip of SCR-060 when this card carries it.
  */
 export function OwnerListingCard({
   listing,

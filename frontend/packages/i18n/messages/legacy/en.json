@@ -787,7 +787,7 @@
     "phoneNotOwn": "That was someone else’s contact. We need your own number — the one on this Telegram account: tap “Share phone number” again.",
     "rejectedTitle": "Couldn’t accept it",
     "rejected": {
-      "agent": "This number appears in listings for different flats — that’s how agents’ numbers look. “Rent out” is for owners only for now. If this is a mistake, contact support.",
+      "agent": "This number is on our list of agents. “Rent out” is for owners only for now. If this is a mistake, contact support.",
       "fraud": "We can’t accept this number. If this is a mistake, contact support.",
       "limit": "Two flats are already listed with this number. Mark one “Rented” or remove it in “My listings”, then add a new one."
     },
@@ -830,7 +830,8 @@
       "removed": "Removed",
       "withdrawn": "Removed after reports",
       "rejected": "Not accepted",
-      "review": "On review"
+      "review": "On review",
+      "refused": "Not published"
     },
     "withdrawnNote": "The listing was removed after people’s reports. If this is a mistake, write to support.",
     "tab": {
@@ -888,6 +889,8 @@
     "reviewCode": "It needs a round video message from this flat with the code {code}. The bot has told you what to show — send it there.",
     "reviewBot": "Open the bot",
     "reviewNote": "In a routine check before it goes live. It needs a round video from the flat with the code {code} — send it to the bot.",
+    "refused": "The listing didn’t pass the check, so we won’t publish it. If this is a mistake, contact support.",
+    "reviewGot": "We got your video and are checking it.",
     "held": "Paused by support — please contact support.",
     "addAnother": "Rent out another flat",
     "confirmRented": "Mark as “Rented”? The listing leaves the feed, and people waiting for a reply will hear it’s rented.",
@@ -900,6 +903,7 @@
       "removed": "Listing removed",
       "draftRemoved": "Draft deleted"
     },
+    "feeInBot": "We sent a question to the bot chat — answer it there with one tap",
     "requests": "Requests",
     "noRequests": "No requests yet.",
     "someone": "No name",

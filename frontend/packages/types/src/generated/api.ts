@@ -1507,8 +1507,10 @@ export interface components {
             hold_reason: components["schemas"]["OwnerHoldNotice"] | null;
             /** @description A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
             review: boolean;
-            /** @description The code to show in the video the check asks for. */
+            /** @description The code to show in the video the check asks for; `null` in a review once the video has come. */
             review_code: string | null;
+            /** @description The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73). */
+            refused: boolean;
             published_at: string | null;
             photos: components["schemas"]["OwnerPhotoResource"][];
             form: {
@@ -1545,8 +1547,10 @@ export interface components {
             hold_reason: components["schemas"]["OwnerHoldNotice"] | null;
             /** @description A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
             review: boolean;
-            /** @description The code to show in the video the check asks for. */
+            /** @description The code to show in the video the check asks for; `null` in a review once the video has come. */
             review_code: string | null;
+            /** @description The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73). */
+            refused: boolean;
             published_at: string | null;
             photos: components["schemas"]["OwnerPhotoResource"][];
             form: components["schemas"]["OwnerListingFormResource"];

@@ -1378,7 +1378,8 @@
     ],
     "storage_keys": [],
     "analytics_events": [],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-cC-e-lty.js the text of agent names a list of realtors; HOMI shows no reason (default 26, DEC-82)."
   },
   {
     "id": "SCR-055",
@@ -1406,7 +1407,8 @@
     "kind": "state",
     "entry_points": [
       "after a successful publish in the owner form (since index-CBlEKxdL.js)",
-      "after a publish or a saved edit whose answer has review: true: the state «На проверке» (since index-BQ21TiYL.js)"
+      "after a publish or a saved edit whose answer has review: true: the state «На проверке» (since index-BQ21TiYL.js)",
+      "after a publish or a saved edit whose answer has refused: true and no review: the state «Не опубликовано» (since index-cC-e-lty.js)"
     ],
     "source_files": [
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx",
@@ -1422,7 +1424,7 @@
       "owner_mascot_tap"
     ],
     "status": "CONFIRMED",
-    "notes": "States: new listing, edit, and since index-BQ21TiYL.js on review, with or without review_code (BR-APP-138)."
+    "notes": "States: new listing, edit, and since index-BQ21TiYL.js on review, with or without review_code (BR-APP-138); since index-cC-e-lty.js not published (refused), and on review without review_code the line that the video has come (BR-APP-140, LB-APP-104)."
   },
   {
     "id": "SCR-057",
@@ -1454,7 +1456,7 @@
       "owner_limit_sheet"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-BQ21TiYL.js the status «На проверке» of a listing in review (BR-APP-138)."
+    "notes": "Since index-BQ21TiYL.js the status «На проверке» of a listing in review (BR-APP-138). Since index-cC-e-lty.js the status «Не опубликовано» and the text of a refused listing, and a note of its own for a listing in review (BR-APP-140, LB-APP-103, LB-APP-105)."
   },
   {
     "id": "SCR-058",
@@ -1512,7 +1514,7 @@
       "owner_hint_opened"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-BQ21TiYL.js the state on review: the note with the code and no action bar (BR-APP-138, LB-APP-101, LB-APP-102)."
+    "notes": "Since index-BQ21TiYL.js the state on review: the note with the code and no action bar (BR-APP-138, LB-APP-101, LB-APP-102). Since index-cC-e-lty.js the note that the video has come, the status and the text of a refused listing, and the toast for a status change that waits for an answer in the bot (BR-APP-140, LB-APP-103)."
   },
   {
     "id": "SCR-060",

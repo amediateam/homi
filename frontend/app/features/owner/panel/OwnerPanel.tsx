@@ -33,9 +33,9 @@ export function useOwnerBar(listingId: string | null): boolean {
  * The panel «Ваше объявление» on the user's own listing (WP-82, SCR-059, BR-APP-103): the heading with the status chip
  * and «Этот блок видите только вы.»; «N человек ждут ответа · Ответить» while requests wait (`owner_attention` banner,
  * shown and clicked once per launch); the four stats tiles; «Открывали за 7 дней» with seven bars; «В HOMI N дней»;
- * the note of a withdrawn or held listing or of one in review; and, for a manageable listing while the cabinet is on, the fill hints. It
- * reads `GET /owner/listings/{id}` through the store: a skeleton while it loads, an island with «Повторить» after it
- * failed. The footer is `OwnerPanelFooter`.
+ * the note of a withdrawn, held or refused listing or of one in review; and, for a manageable listing while the cabinet
+ * is on, the fill hints. It reads `GET /owner/listings/{id}` through the store: a skeleton while it loads, an island
+ * with «Повторить» after it failed. The footer is `OwnerPanelFooter`.
  */
 export function OwnerPanel({ listingId, number }: { listingId: string; number: number }) {
   const t = useTranslations();

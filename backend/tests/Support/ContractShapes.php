@@ -198,7 +198,7 @@ final class ContractShapes
     /** The owner listing object (WP-80): the show answer and the owner's writes. */
     public const array OWNER_LISTING = [
         'id' => 'string', 'number' => 'int', 'status' => 'string', 'withdrawn' => 'bool', 'held' => 'bool', 'hold_reason' => 'string',
-        'review' => 'bool', 'review_code' => 'string', 'published_at' => 'string', 'photos' => ['*' => ['id' => 'string', 'url' => 'string']], 'form' => self::OWNER_FORM,
+        'review' => 'bool', 'review_code' => 'string', 'refused' => 'bool', 'published_at' => 'string', 'photos' => ['*' => ['id' => 'string', 'url' => 'string']], 'form' => self::OWNER_FORM,
         'stats' => [
             'pending' => 'int', 'requests' => 'int', 'given' => 'int', 'sent' => 'int', 'opened' => 'int', 'favorites' => 'int',
             'days_listed' => 'int', 'daily' => ['*' => 'int'], 'price_delta' => 'float|int', 'price_tone' => 'string',

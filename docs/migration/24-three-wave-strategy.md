@@ -316,7 +316,7 @@ The intake of `index-iUBzVnPW.js` (2026-12-24) pinned that release. WP-93 follow
 by the lead"; they are technical, so the developer decision register stays at DEC-134. The API contract and the landing
 pin are unchanged ([baseline](wave-1/baseline.md)).
 
-The intake of `index-BQ21TiYL.js`, the second of 2026-12-24, pins that release. WP-94 comes with it and records L1–L11
+The intake of `index-BQ21TiYL.js`, the second of 2026-12-24, pinned that release. WP-94 comes with it and records L1–L11
 under "Decided by the lead"; they are technical too, so the register stays at DEC-134. Two decisions are touched by the
 release and stay in force: DEC-73 (HOMI publishes at once and checks afterwards; the release's check before the
 publication is a state the Mini App can show and HOMI's server never sets) and DEC-77 (what the mark of a HOMI owner
@@ -324,12 +324,17 @@ listing means and HOMI's own check; only its label changes, from «Провер�
 HOMI wants such a check is Q-SYS-010. The contract gains `owner_self`, `review` and `review_code`; the landing pin is
 unchanged ([baseline](wave-1/baseline.md)).
 
+The intake of `index-cC-e-lty.js` (2026-12-25) pins that release. WP-95 comes with it and records L1–L7 under "Decided by
+the lead"; they are technical, so the register gains no row. DEC-73 stays in force: the release's check can now end in a
+refusal, which the Mini App can show and HOMI's server never sets. The contract gains `refused` and the error code
+`owner_answer_in_bot`, which HOMI's server never answers; the landing pin is unchanged ([baseline](wave-1/baseline.md)).
+
 ### 8.2 Questions
 
 | ID | Question | Check that closes it | Who can answer |
 | -- | -------- | -------------------- | -------------- |
 | `Q-SYS-009` | Open on 2026-12-24: the request and its owner-cabinet addendum were sent, an answer is promised for 2026-12-25; the launch does not wait for the post in the old bot (DEC-152). Who is the operator's contact, and by when will the operator deliver the service key, the dump and the schema, and later the announcement in the old bot? `UNVERIFIED` | A named contact and dates in writing | Product owner |
-| `Q-SYS-010` | Does HOMI want a check of a new owner listing before its publication, with a round video message from the flat sent to the bot, as legacy has since `index-BQ21TiYL.js` (`02` BR-API-201)? Today the answer is no: DEC-73 publishes at once and checks afterwards. The Mini App can show the state (WP-94); the server and the bot have nothing for it. `UNVERIFIED` | A product decision; a yes amends DEC-73 and needs a server, a bot and an operator part of its own | Product owner |
+| `Q-SYS-010` | Does HOMI want a check of a new owner listing before its publication, with a round video message from the flat sent to the bot, as legacy has since `index-BQ21TiYL.js` (`02` BR-API-201)? Since `index-cC-e-lty.js` legacy also refuses a listing after its check (BR-API-202). Today the answer is no: DEC-73 publishes at once and checks afterwards. The Mini App can show the state and the refusal (WP-94, WP-95); the server and the bot have nothing for it. `UNVERIFIED` | A product decision; a yes amends DEC-73 and needs a server, a bot and an operator part of its own | Product owner |
 | `Q-API-059` | Which limits apply to the service key? Legacy rate limits are unknown (Q-API-001), and HOMI will add load of its own: every user's search plus the radar matcher's polling. Legacy release `index-CIa0Ldj2.js` shows a daily cap on opening listings (`02` BR-API-193, Q-API-080): if it counts per service key, all of HOMI's users share it. `UNVERIFIED` | The operator's numbers; a measured ramp on staging | Operator |
 | `Q-API-060` | The service-key contract: header name, which routes it opens, whether it replaces the user's identity entirely. `UNVERIFIED` | The operator's specification; contract tests of the legacy driver | Operator |
 | `Q-API-061` | Can production `initData` of the legacy bot be validated without its token? `DEPRECATED_CANDIDATE`: not needed, HOMI has its own bot (DEC-40) | — | — |

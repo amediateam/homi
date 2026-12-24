@@ -9,6 +9,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": null,
             "photos": [],
             "form": {
@@ -47,6 +48,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": null,
             "photos": [
                 {
@@ -94,6 +96,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": null,
             "photos": [
                 {
@@ -149,6 +152,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": "2026-11-18T07:00:00+00:00",
             "photos": [
                 {
@@ -215,6 +219,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": "2026-11-10T07:00:00+00:00",
             "photos": [
                 {
@@ -277,6 +282,7 @@
             "hold_reason": "on_hold",
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": "2026-11-08T07:00:00+00:00",
             "photos": [
                 {
@@ -339,6 +345,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": "2026-11-01T07:00:00+00:00",
             "photos": [
                 {
@@ -397,6 +404,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": "2026-10-20T07:00:00+00:00",
             "photos": [
                 {
@@ -459,6 +467,7 @@
             "hold_reason": null,
             "review": false,
             "review_code": null,
+            "refused": false,
             "published_at": null,
             "photos": [
                 {

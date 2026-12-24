@@ -51,16 +51,25 @@ export function inReview(listing: Pick<OwnerListingView, "review" | "withdrawn">
   return listing.review && !listing.withdrawn;
 }
 
+/**
+ * Refused by the review before publication (WP-95), whatever its `status`: the server sends it `paused` and `held`
+ * besides, so this is asked before `held`. A withdrawn listing is only withdrawn, and one that is in review again is in
+ * review.
+ */
+export function isRefused(listing: Pick<OwnerListingView, "refused" | "review" | "withdrawn">): boolean {
+  return listing.refused && !listing.review && !listing.withdrawn;
+}
+
 /** The requests that wait for the owner's answer; none on a listing in review, where nothing can be answered (WP-94). */
 export function waitingRequests(listing: OwnerListingView): number {
   return inReview(listing) ? 0 : (listing.stats?.pending ?? 0);
 }
 
 /**
- * The status chip (BR-APP-094): a withdrawn listing «Снято с публикации», one in review «На проверке», a held one
- * «На проверке» whatever its `hold_reason` (default 26, WP-70 row 45: no reason is ever shown), `active` «Сдаётся · с
- * сегодня» on the day of publication, else «Сдаётся · N дней»; any other known status its label; an unknown one
- * `fallback.other` (fix of LB-APP-064).
+ * The status chip (BR-APP-094): a withdrawn listing «Снято с публикации», one in review «На проверке», a refused one «Не
+ * опубликовано», a held one «На проверке» whatever its `hold_reason` (default 26, WP-70 row 45: no reason is ever
+ * shown), `active` «Сдаётся · с сегодня» on the day of publication, else «Сдаётся · N дней»; any other known status its
+ * label; an unknown one `fallback.other` (fix of LB-APP-064).
  */
 export function statusLabel(listing: OwnerListingView, now: number): Label {
   if (listing.withdrawn) {
@@ -68,6 +77,9 @@ export function statusLabel(listing: OwnerListingView, now: number): Label {
   }
   if (inReview(listing)) {
     return { key: "own.status.review" };
+  }
+  if (isRefused(listing)) {
+    return { key: "own.status.refused" };
   }
   if (listing.held) {
     return { key: "own.review.title" };
@@ -88,9 +100,12 @@ export function isPast(listing: OwnerListingView): boolean {
   return listing.withdrawn || listing.status === "rented" || listing.status === "removed";
 }
 
-/** The listings the owner runs: published (`active` or `paused`), neither withdrawn nor held nor in review (DEC-73). */
+/**
+ * The listings the owner runs: published (`active` or `paused`), neither withdrawn nor held nor in review nor refused
+ * (DEC-73).
+ */
 export function manageable(listing: OwnerListingView): boolean {
-  return (listing.status === "active" || listing.status === "paused") && !listing.withdrawn && !listing.held && !inReview(listing);
+  return (listing.status === "active" || listing.status === "paused") && !listing.withdrawn && !listing.held && !inReview(listing) && !isRefused(listing);
 }
 
 /** The two tabs of «Мои объявления», each in the server's order. */
@@ -109,7 +124,7 @@ const NEEDS_CABINET: ReadonlySet<OwnerAction> = new Set(["continue", "edit", "re
  * | draft | delete, continue | delete, continue |
  * | manageable | requests, pause or resume, rented | requests, edit, pause or resume, rented, remove |
  * | in review | none | none |
- * | held or withdrawn | requests (with requests), support | support |
+ * | held, refused or withdrawn | requests (with requests), support | support |
  * | rejected | support, delete | support, delete |
  * | rented, removed, unknown | requests (with requests) | requests (with requests), again |
  *
@@ -121,7 +136,7 @@ export function actionsOf(listing: OwnerListingView, place: ActionPlace, options
     if (inReview(listing)) {
       return [];
     }
-    if (listing.withdrawn || listing.held) {
+    if (listing.withdrawn || listing.held || isRefused(listing)) {
       return place === "card" && hasRequests ? ["requests", "support"] : ["support"];
     }
     switch (listing.status) {

@@ -8961,7 +8961,11 @@
                             "string",
                             "null"
                         ],
-                        "description": "The code to show in the video the check asks for."
+                        "description": "The code to show in the video the check asks for; `null` in a review once the video has come."
+                    },
+                    "refused": {
+                        "type": "boolean",
+                        "description": "The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73)."
                     },
                     "published_at": {
                         "type": [
@@ -9137,6 +9141,7 @@
                     "hold_reason",
                     "review",
                     "review_code",
+                    "refused",
                     "published_at",
                     "photos",
                     "form",
@@ -9189,7 +9194,11 @@
                             "string",
                             "null"
                         ],
-                        "description": "The code to show in the video the check asks for."
+                        "description": "The code to show in the video the check asks for; `null` in a review once the video has come."
+                    },
+                    "refused": {
+                        "type": "boolean",
+                        "description": "The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73)."
                     },
                     "published_at": {
                         "type": [
@@ -9268,6 +9277,7 @@
                     "hold_reason",
                     "review",
                     "review_code",
+                    "refused",
                     "published_at",
                     "photos",
                     "form",
