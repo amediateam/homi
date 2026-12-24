@@ -594,11 +594,12 @@ the gates and the owed tests belong to the lead's run.
   are listing texts. A phone in other digits (bold, Arabic-Indic) or with an `O` for a zero is hidden too, and so is a
   domain beside a `_`, `-`, `.` or `@`; the masker for language models keeps its own patterns. The second security review
   added, for this reader only (`ReaderNumbers` and the `READER_*` patterns of `PiiMasker`): a number with any separators
-  and in any grouping, a code with three, two and two digits that ends in `000`, 9 to 15 digits in a row without a
-  currency behind them, the short links and newer endings (`bit.ly/…`, `ivan.pro`, `т.ме/…`), an e-mail with a space
-  before its `@`. Prices, dates, times, floors and areas stay, and so do `цена @ 500 usd` and `…a student.By the way`.
-  Not recognised: a name without `@`, a number in words or with letters for digits other than `O`, `ivan [at] gmail`,
-  seven digits without a code, an ending outside the list.
+  and in any grouping, a code with three, two and two digits that ends in `000`, 9 to 15 digits in a row (a currency
+  behind them makes an amount only of a number that is not written as a phone), the short links and newer endings
+  (`bit.ly/…`, `ivan.pro`, `т.ме/…`), an e-mail with a space before its `@`. Prices, dates, times, floors and areas
+  stay, and so do `цена @ 500 usd` and `…a student.By the way`. Not recognised: a name without `@`, a number in words
+  or with letters for digits other than `O`, `ivan [at] gmail`, seven digits without a code, an ending outside the
+  list.
 - **One `404` for a number that shows nothing.** A contact, a request, a card, a preview, a translation, a report, a
   favourite and a share of an owner listing that is held, withdrawn, purged or was never published
   (`OwnerListing::known()` is false), and of every one while `OWNER_LISTINGS_PUBLIC` is off, answer the body of an unknown

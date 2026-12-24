@@ -226,24 +226,23 @@ final class ListingRefs
     }
 
     /**
-     * The rows a reader may be told of: neither gone nor merged, and a native number only while it answers a card
-     * (`OwnerListing::known()`, no takedown mark, `owner.public` on). A hold, a withdrawal and a takedown leave
-     * `gone_at` empty, and such a number must not differ from an unknown one (WP-86, "Closeout").
+     * The rows a reader may be told of: neither gone nor merged, without a takedown mark (of a legacy number too), and a
+     * native number only while it answers a card (`OwnerListing::known()`, `owner.public` on). A hold, a withdrawal and a
+     * takedown leave `gone_at` empty, and such a number must not differ from an unknown one (WP-86, "Closeout").
      *
      * @return Builder<ListingRef>
      */
     private static function live(): Builder
     {
-        return ListingRef::query()->whereNull('gone_at')->whereNull('merged_into')->where(function (Builder $query): void {
-            $query->where('listing_number', '<', ListingNumber::floor());
+        return ListingRef::query()->whereNull('gone_at')->whereNull('merged_into')
+            ->whereNotIn('listing_number', ListingMark::query()->whereNotNull('taken_down_at')->select('listing_number'))
+            ->where(function (Builder $query): void {
+                $query->where('listing_number', '<', ListingNumber::floor());
 
-            if (NativeListingSource::public()) {
-                $query->orWhere(function (Builder $native): void {
-                    $native->whereIn('listing_number', OwnerListing::query()->whereKnown()->select('number'))
-                        ->whereNotIn('listing_number', ListingMark::query()->whereNotNull('taken_down_at')->select('listing_number'));
-                });
-            }
-        });
+                if (NativeListingSource::public()) {
+                    $query->orWhereIn('listing_number', OwnerListing::query()->whereKnown()->select('number'));
+                }
+            });
     }
 
     /**

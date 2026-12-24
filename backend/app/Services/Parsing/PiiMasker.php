@@ -86,8 +86,11 @@ final class PiiMasker
     /** `TLDS`, those of the common short links and profile pages, and `me` with a Cyrillic `м` or `е` (`т.ме`). */
     private const string READER_TLDS = self::TLDS.'|ly|cc|ee|gl|gg|link|pro|site|online|bio|tg|xyz|club|shop|[mм][eе]|xn--[a-z0-9\-]*[a-z0-9]';
 
-    /** A capitalised word is an ending only with a path: `…a student.By the way` is two sentences. */
-    private const string READER_ENDING = '(?!(?-i:\p{Lu}\p{Ll}+)(?![\p{L}\p{N}/]))(?:'.self::READER_TLDS.')(?![\p{L}\p{N}])';
+    /**
+     * A capitalised ending that is a word too, behind two small letters, counts only with a path: `…a student.By the way`
+     * is two sentences. Any other ending counts in every case.
+     */
+    private const string READER_ENDING = '(?!(?-i:(?<=\p{Ll}{2}\.)(?:By|Me|Pro|Link|Site|Club|Shop|Online))(?![\p{L}\p{N}/]))(?:'.self::READER_TLDS.')(?![\p{L}\p{N}])';
 
     private const string READER_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\.)+'.self::READER_ENDING.'(?:/\S*)?~iu';
 
