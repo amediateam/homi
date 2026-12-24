@@ -217,7 +217,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
     `[hidden]`), `PhoneWindow`, `OwnerPublisher` / `OwnerChecks` (locks: the number's key, the account, then
     listings by id), `OwnerStatuses`, `OwnerModeration` and the `owner:hold|release|withdraw|deny-phone|remind-holds`
     commands, `OwnerSummary`, `OwnerStats`, `MedianBook` / `MarketVerdict` / `DemandMatcher` / `DemandEstimator`
-    (`HarvestMedian` on `LegacyCardFetched`), `OwnerRetention` (`owner:purge` 04:45, `owner:reprice` 05:00 Tashkent),
+    (`HarvestMedian` on `LegacyCardFetched`), `OwnerRetention` (`owner:purge` 04:45, `owner:reprice` 05:00, `owner:sweep-photos` 05:10 Tashkent),
     the erasure-ledger kinds `owner_listing` `delete` / `purge` replayed by `privacy:replay-erasures`.
   - **Checks on `a456accc`:** CI green (ci 5m47s, e2e 44m45s); locally SQLite 4 988 of 5 073 (84 skipped,
     `ExampleTest` only red: no Vite manifest in a worktree), PostgreSQL 5 072 of 5 073, `--testsuite=Pgsql` 84,

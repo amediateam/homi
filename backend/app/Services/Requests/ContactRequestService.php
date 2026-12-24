@@ -73,6 +73,11 @@ final readonly class ContactRequestService
         TakedownListingSource::requireVisible($number);
         $listing = OwnerListing::query()->where('number', $number)->first() ?? throw new SourceNotFound;
 
+        // Held at its first publish, it was never public: its card answers 404, and so does this, to all but its owner.
+        if ($listing->published_at === null && $listing->user_id !== $seeker->getKey()) {
+            throw new SourceNotFound;
+        }
+
         if (! Config::boolean('owner.public')) {
             throw new RequestClosed;
         }

@@ -118,6 +118,16 @@ it('refuses a listing that takes no request with 409 request_closed, whatever th
     expect(ContactRequest::query()->count())->toBe(0);
 })->with(['paused', 'rented', 'removed', 'draft', 'held', 'withdrawn', 'blocked']);
 
+it('answers 404 for a listing held at its first publish, as its card does, and own_listing to its owner', function (): void {
+    $unpublished = ['published_at' => null, 'status' => OwnerListingStatus::Paused, 'held_at' => now()];
+    RequestFixtures::listing(['number' => 10000010, ...$unpublished]);
+    RequestFixtures::listing(['number' => 10000011, ...$unpublished], $this->seeker);
+
+    $this->getJson('/api/v1/listings/10000010')->assertNotFound();
+    crPost($this, 10000010)->assertNotFound()->assertJsonPath('code', 'not_found');
+    crPost($this, 10000011)->assertStatus(409)->assertJsonPath('code', 'own_listing');
+});
+
 it('closes a listing to the thirty-first request of a Tashkent day, from 31 seekers', function (): void {
     ContactRequest::factory()->on($this->listing)->count(30)->create(['created_at' => now()->subHour()]);
     expect(ContactRequest::query()->count())->toBe(30);

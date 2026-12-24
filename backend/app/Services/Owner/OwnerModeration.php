@@ -16,6 +16,7 @@ use App\Models\OwnerPhoneDenial;
 use App\Services\Listings\PhoneMasker;
 use App\Services\Listings\TakedownMarks;
 use App\Services\Notices\OwnerNoticeRedactor;
+use App\Services\Personal\VoteService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,8 +33,9 @@ use RuntimeException;
  *   and raises `OwnerListingHeld`. A listing already held stays as it is.
  * - `release()` — a held listing: the hold is cleared (`held_at`, `hold_reason`, `hold_reminded_at`); one held at its
  *   first publish (no `published_at`) becomes `active` with `published_at` and `OwnerListingPublished` (`first`), an
- *   `active` one returns to the feed with `released`; the public copies are written again under a new token. A
- *   `rejected` listing returns to `draft` without its reason.
+ *   `active` one returns to the feed with `released`; the public copies are written again under a new token. The
+ *   votes that crossed on its number are settled (`VoteService::settleListing()`), or the listing would stay out of the
+ *   feed as «сдано». A `rejected` listing returns to `draft` without its reason.
  * - `withdraw()` — any listing with a number that has not left for good: `withdrawn_at`, `withdraw_reason`,
  *   `left_feed_at`, the public copies deleted, `OwnerListingWithdrawn` (`withdrawn`); final.
  * - `denyPhone()` — the author key goes on the deny list and every listing with it that has not left is withdrawn; a
@@ -41,7 +43,7 @@ use RuntimeException;
  */
 final class OwnerModeration
 {
-    public function __construct(private readonly OwnerChecks $checks, private readonly OwnerNoticeRedactor $redactor) {}
+    public function __construct(private readonly OwnerChecks $checks, private readonly OwnerNoticeRedactor $redactor, private readonly VoteService $votes) {}
 
     /** @param  array<string, int|float>|null  $counts  the evidence of an automatic hold */
     public function hold(OwnerListing $listing, OwnerHoldReason $reason, string $by, ?array $counts = null): OwnerListing
@@ -95,8 +97,9 @@ final class OwnerModeration
             }
 
             $locked->save();
-            WritePublicPhotos::dispatch($locked->id);
             [$id, $number] = [$locked->id, (int) $locked->number];
+            $this->votes->settleListing($number);
+            WritePublicPhotos::dispatch($id);
 
             if ($locked->status === OwnerListingStatus::Active) {
                 DB::afterCommit(fn () => OwnerListingPublished::dispatch($id, $number, $first ? 'first' : 'released'));

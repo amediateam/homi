@@ -62,7 +62,7 @@ The 53 requirements of `docs/migration/wave-1/WP-70-hardening.md` ("Security che
 | 42 | Masking before any LLM call | SEC-REQ-042 | A | `Unit/Parsing/PiiMaskerTest.php:36,85`; `Feature/Parsing/LlmGatewayTest.php:178,418` | `covered` | Voice goes out as recorded, by decision |
 | 43 | Prompt-injection containment | SEC-REQ-043 | A | `Feature/Parsing/LlmGatewayTest.php:188,198,215,436`; `Arch/LlmBoundaryTest.php:70` | `covered` | |
 | 44 | LLM quotas and audit | SEC-REQ-044 | A | `Feature/Parsing/LlmGatewayTest.php:266` (daily cap), `:305` (call row without text), `:458,497,513` | `covered` | A blank cap means 5 USD a day |
-| 45 | No public suspicion labels | SEC-REQ-045 | A | `Feature/Owner/ModerationTest.php`, `Feature/Owner/PublishTest.php`, `Feature/Personal/VoteThresholdTest.php`, `Feature/Bot/Card/NativeCardVoteTest.php` | `partly` | The review of every label about another person: a reading job, not done |
+| 45 | No public suspicion labels | SEC-REQ-045 | A | `Feature/Owner/ModerationTest.php`, `Feature/Owner/PublishTest.php`, `Feature/Personal/VoteThresholdTest.php`, `Feature/Bot/Card/NativeCardVoteTest.php` | `partly` | The labels were read on 2026-12-24: none accuses a person. Open: a realtor mark that stays after an operator released the listing (KI-84), and the API tells an owner the automatic reason of a hold, which the Mini App hides |
 | 46 | Operator access | SEC-REQ-046 | C | `Feature/Http/DashboardAccessTest.php:10,32,55`; `Feature/Delivery/BroadcastTest.php:135,154`; `Pgsql/Delivery/OperatorAuditTest.php`; `Pgsql/Owner/ModerationAuditTest.php`; `Feature/Http/DashboardAccessTest.php:74` (`/pulse`) | `partly` | The three paths from outside (production track) |
 | 47 | Logging without personal data | SEC-REQ-047 | A | `Feature/Api/V1/Auth/SignInRedactionTest.php:93`; `Feature/Bot/UpdateRouterTest.php:646`; `Feature/Owner/PhoneLeakTest.php:125`; `Feature/Requests/RequestLeakTest.php:84`; `Feature/Notices/NoticeLeakTest.php:61`; `Feature/Bot/UserQueryNoTraceTest.php:65`; `Feature/Security/RedactionTest.php`, `LogLeakTest.php`, `FailedJobLeakTest.php` | `partly` | A run of `scripts/security/scan-logs.sh` on server logs (production track) |
 | 48 | Monitoring and incident readiness | SEC-REQ-048 | A | `docs/infrastructure/monitoring.md`; `GET /api/internal/metrics`; `Feature/Telegram/BotMetricsTest.php:102,221` (no personal data in a metric); `docs/security/incident.md`; `Feature/Security/MetricsEndpointTest.php:40,100,160,193` | `partly` | Each alert fired once on staging (production track) |
@@ -70,7 +70,7 @@ The 53 requirements of `docs/migration/wave-1/WP-70-hardening.md` ("Security che
 | 50 | Legal readiness before real users | SEC-REQ-050 | A | `docs/legal/privacy-facts.md`, a draft | `product owner` | The signature, the lawyer's answers, the corrected texts |
 | 51 | The owner's number (DEC-72) | SEC-REQ-051 | A | `Feature/Owner/PhoneLeakTest.php:44,103,125`; `Feature/Owner/TelescopeRedactionTest.php:97,101`; `Feature/Bot/CabinetContactNoTraceTest.php:42`; `Feature/Notices/NoticeLeakTest.php:163`; `Feature/Owner/RetentionTest.php:66`; `Feature/Security/LogLeakTest.php:180,197,215`; `Feature/Security/FailedJobLeakTest.php:78` | `covered` | |
 | 52 | Owner listing location and photos | SEC-REQ-052 | A | `Feature/Listings/Native/ShownPointLeakTest.php:109,113,126`; `Unit/Owner/ShownPointTest.php:19,46`; `Feature/Owner/PhotoTest.php:43` (no EXIF, no GPS) | `covered` | |
-| 53 | Requests between seekers and owners | SEC-REQ-053 | A | `Feature/Requests/RequestErasureTest.php:41`; `Feature/Requests/RequestLeakTest.php:84,110,207`; `Feature/Notices/NoticeLeakTest.php:61`; `Feature/Notices/NoticeErasureTest.php:18` | `partly` | The relay payload: WP-87 is not built |
+| 53 | Requests between seekers and owners | SEC-REQ-053 | A | `Feature/Requests/RequestErasureTest.php:41`; `Feature/Requests/RequestLeakTest.php:84,110,207`; `Feature/Notices/NoticeLeakTest.php:61`; `Feature/Notices/NoticeErasureTest.php:18` | `partly` | The relay payload: WP-87 is not built. The review of 2026-12-24 found the built part sound but for two low points (below, C4 and C5) |
 
 ## Count
 
@@ -127,7 +127,7 @@ The eight tests of `docs/migration/wave-1/WP-63-meta-ads.md` ("Tests"):
 
 ## Security review (2026-12-24)
 
-The `security-reviewer` agent read the diffs of WP-63 and WP-70 (`16e4af43..ff61188b`, `bbc48e83..4a15fc53`): no critical and no high finding, four medium, nine low. The owner cabinet (rows 45 and 51 – 53) was not part of it and is still owed.
+The `security-reviewer` agent read the diffs of WP-63 and WP-70 (`16e4af43..ff61188b`, `bbc48e83..4a15fc53`): no critical and no high finding, four medium, nine low. The owner cabinet (rows 45 and 51 – 53) had its own review the same day, below.
 
 | # | Severity | Finding | Result |
 |---|---|---|---|
@@ -146,3 +146,20 @@ The `security-reviewer` agent read the diffs of WP-63 and WP-70 (`16e4af43..ff61
 | 13 | low | A direct push to `main` was not scanned for secrets; the PostGIS image of CI is pinned by its tag | the scan runs on pushes to `main`; the image is open |
 
 The tests found two more: a `HEAD` of the ad link was recorded as a click, and the exception of a failed `EditDigestWithdrawn` or `SendStarterList` kept a chat id in `failed_jobs`. Both are fixed.
+
+## Security review of the owner cabinet (2026-12-24)
+
+The `security-reviewer` agent read the code of WP-80, WP-84, WP-85, WP-86, WP-88 and WP-89 for rows 45 and 51 – 53. It found no way to another person's listing, draft, photo, request or number, and no leak of the true point. It ran no test and looked at no server, no object storage and no Telegram client. The lead checked C1, C2, C3 and C7 in the code before fixing them.
+
+| # | Severity | Finding | Result |
+|---|---|---|---|
+| C1 | high | Three accounts could take an owner's listing out of the feed for good: the mark «сдано» of the votes outlived the operator's release. After a release from fraud votes, no later fraud votes could hold the listing again | fixed: a release settles the votes on the listing (`VoteService::settleListing()`), new voters can hold it again; `Feature/Owner/ReleaseSettlesVotesTest.php` |
+| C1a | high | The same for the realtor mark, which covers every listing with the owner's number, the legacy ones too: the owner badge and the filter «только хозяева» stay lost, and the next publish is held again | open (KI-84): a decision of the developer. On 2026-11-28 (DEC-112) a command that takes this mark off was offered and not chosen |
+| C2 | medium | One storage error, or a hold while copies were written, left public photo copies online with no log and no retry | fixed: `DeleteOwnerPhotoFiles` tries again, `owner:sweep-photos` deletes daily what no listing names; `Feature/Owner/PhotoDeletionTest.php`, `Feature/Owner/PublicCopiesTest.php`. The sweep needs the Laravel scheduler on the servers |
+| C3 | low | `access:block` leaves the listings of the blocked user public | `access:block` names them for the operator; holding them by itself is a decision of the product owner |
+| C4 | low | A link or an `@name` in a seeker's message reaches the owner in a message of HOMI's own bot | open: product owner; phones are masked there, links are not |
+| C5 | low | Erasing the account gives a seeker new requests on the same day and lifts an owner's block of him | open: product owner; the operator's block survives (DEC-125) |
+| C6 | low | `GET /owner/listings` names `check_agent` or `votes_agent` as the reason of a hold; the Mini App does not show it | open: a change of the contract |
+| C7 | low | A listing held at its first publish has a `404` card, but the request method answered `409` | fixed: `404` to everybody but its owner |
+
+**Before `OWNER_CABINET_ENABLED` goes on on production:** the decision on C1a, KI-83 with both contact limits set, the Laravel scheduler, and the lawyer's text (DEC-87). For staging with staff accounts (DEC-88) the review found nothing that stands in the way.

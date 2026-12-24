@@ -3,6 +3,7 @@
 use App\Enums\Access\AccessGrantState;
 use App\Enums\Access\AdmittedVia;
 use App\Models\AccessGrant;
+use App\Models\OwnerListing;
 use App\Models\User;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
@@ -38,6 +39,18 @@ it('blocks a user at once on every route, even while a granted decision is cache
         // The request id is the context the request before shared with the log (AssignRequestId).
         ->and(Arr::except($logged[0]->context, 'request_id'))->toBe(['user_id' => $user->id, 'by' => 'operator', 'reason' => 'spam from this account'])
         ->and(json_encode($logged[0]->context))->not->toContain((string) ACCESS_COMMAND_TELEGRAM_ID);
+});
+
+it('names the listings of a blocked user that stay public, and only those', function (): void {
+    $user = User::factory()->telegram()->create();
+    OwnerListing::factory()->for($user)->active()->create(['number' => 10000301]);
+    OwnerListing::factory()->for($user)->active()->create(['number' => 10000302, 'held_at' => now()]);
+    OwnerListing::factory()->for($user)->active()->create(['number' => 10000303, 'withdrawn_at' => now()]);
+    OwnerListing::factory()->active()->create(['number' => 10000304]);
+
+    $this->artisan('access:block', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'fraud'])
+        ->expectsOutputToContain('His listings stay public: 10000301.')
+        ->assertSuccessful();
 });
 
 it('keeps how a blocked user had been admitted, and gives the admission back on unblock', function (): void {

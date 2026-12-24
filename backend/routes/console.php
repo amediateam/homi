@@ -72,6 +72,10 @@ Schedule::command('owner:remind-holds')->hourly()->withoutOverlapping(30)->onOne
 // texts (04:30).
 Schedule::command('owner:purge')->dailyAt('04:45')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
 
+// Owner photo copies (WP-70, the review of the owner cabinet): public copies no listing names, left by a process that
+// died before it deleted them or by a storage that refused, are deleted daily at 05:10 in Tashkent on one server.
+Schedule::command('owner:sweep-photos')->dailyAt('05:10')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+
 // Owner prices (WP-84 part B): owner:reprice recomputes price_usd of the UZS-priced owner listings from the day's
 // reference rate, daily at 05:00 Asia/Tashkent, on one server. Its overlap mutex expires after 30 minutes.
 Schedule::command('owner:reprice')->dailyAt('05:00')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
