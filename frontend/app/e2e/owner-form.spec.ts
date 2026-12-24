@@ -100,8 +100,31 @@ for (const mode of ["cookie", "header"] as const) {
 
       await setScenario(page, "review_no_code");
       await launchApp(page, { mode, path: `/owner/${COMPLETE}/done` });
-      await expect(done.locator('[data-done="review"]')).toHaveText("Перед публикацией объявление проходит обычную проверку.");
+      await expect(done.locator('[data-done="review"]')).toContainText("Перед публикацией объявление проходит обычную проверку.");
+      await expect(done.locator("[data-review-got]")).toHaveText("Кружок получили — проверяем.");
       await expect(done.locator("[data-review-code]")).toHaveCount(0);
+      await setScenario(page, null);
+    });
+
+    test("a publish the review refused: «Не опубликовано» and «Мои объявления» alone (WP-95)", { annotation: [{ type: "screen", description: "SCR-056" }] }, async ({ page }) => {
+      await stubMedia(page);
+      await launchApp(page, { mode, path: `/owner/${COMPLETE}/mode` });
+      const publish = page.locator('[data-action="publish"]').filter({ visible: true });
+      await expect(publish).toBeEnabled();
+      await setScenario(page, "refused");
+      await publish.click();
+
+      await expect(page).toHaveURL(new RegExp(`/ru/owner/${COMPLETE}/done$`));
+      const done = page.locator('[data-owner-step="done"]').filter({ visible: true });
+      await expect(done.locator("[data-owner-title]")).toHaveText("Не опубликовано");
+      await expect(done.locator('[data-done="refused"]')).toContainText("Объявление не прошло проверку");
+      await expect(done.locator("[data-confetti-piece]")).toHaveCount(0);
+      await expect(done.locator("[data-owner-footer] [data-action]")).toHaveText(["Мои объявления"]);
+      // The only button fills the bar (the phone project is 390 px wide).
+      expect((await done.locator('[data-action="mine"]').boundingBox())!.width).toBeGreaterThan(340);
+
+      await done.locator('[data-action="mine"]').click();
+      await expect(page.locator('[data-owner-status="refused"]').filter({ visible: true })).toHaveText("Не опубликовано");
       await setScenario(page, null);
     });
 

@@ -202,7 +202,7 @@ final readonly class NativeOwnerStubs
         }
 
         $this->owner->entry($id);
-        $context = $this->stubs->check($request, $status === OwnerListingStatus::Active ? OwnerErrors::of(['owner_disabled']) : []);
+        $context = $this->stubs->check($request, OwnerErrors::of($status === OwnerListingStatus::Active ? ['owner_disabled', 'owner_answer_in_bot'] : ['owner_answer_in_bot']));
 
         return self::sourced(new OwnerListingResource($this->owner->status($id, $status, $context)));
     }

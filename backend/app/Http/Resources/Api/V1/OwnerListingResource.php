@@ -31,8 +31,10 @@ class OwnerListingResource extends JsonResource
             'hold_reason' => $listing->holdReason,
             /** A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
             'review' => $listing->review,
-            /** The code to show in the video the check asks for. */
+            /** The code to show in the video the check asks for; `null` in a review once the video has come. */
             'review_code' => $listing->reviewCode,
+            /** The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73). */
+            'refused' => $listing->refused,
             'published_at' => $listing->publishedAt,
             'photos' => OwnerPhotoResource::collection($listing->photos),
             'form' => new OwnerListingFormResource($listing->form),

@@ -49,7 +49,7 @@ export function OwnerFrame({ title, subtitle, footer, children, className, ...pr
       {footer === undefined ? null : (
         <div
           data-owner-footer=""
-          className="glass sticky bottom-0 z-(--z-owner-bar) border-t-[0.5px] border-sep px-(--gutter) pt-3 pb-[calc(12px+var(--bottom-inset))]"
+          className="glass sticky bottom-0 z-(--z-owner-bar) flex flex-col border-t-[0.5px] border-sep px-(--gutter) pt-3 pb-[calc(12px+var(--bottom-inset))]"
         >
           {footer}
         </div>

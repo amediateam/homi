@@ -68,8 +68,10 @@ export interface OwnerListingView {
   withdrawn: boolean;
   /** In review before publication (WP-94); read it through `inReview` of `status.ts`. */
   review: boolean;
-  /** The code the owner shows in the video of the review, `null` when the server has none. */
+  /** The code the owner shows in the video of the review, `null` once the video has come (WP-95). */
   reviewCode: string | null;
+  /** The review refused the listing (WP-95); read it through `isRefused` of `status.ts`. */
+  refused: boolean;
   holdReason: string | null;
   publishedAt: string | null;
   photos: OwnerPhoto[];
@@ -81,7 +83,7 @@ export interface OwnerListingView {
   phoneError: PhoneError | null;
   rejectReason: RejectReason | null;
   shownPoint: ShownPoint | null;
-  /** Held, withdrawn, in review, let or removed: the owner can no longer change it (WP-80's `locked()`). */
+  /** Held, withdrawn, in review, refused, let or removed: the owner can no longer change it (WP-80's `locked()`). */
   locked: boolean;
   /** The counters (WP-82), `null` for a draft or when the server sent none. */
   stats: OwnerStats | null;
@@ -147,6 +149,7 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
   const held = value.held === true;
   const withdrawn = value.withdrawn === true;
   const review = value.review === true;
+  const refused = value.refused === true;
   const reason = pick(value.reject_reason, ["denied", "limit"] as const);
   const number = num(value.number);
   return {
@@ -157,6 +160,7 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
     withdrawn,
     review,
     reviewCode: str(value.review_code),
+    refused,
     holdReason: str(value.hold_reason),
     publishedAt: str(value.published_at),
     photos: photosOf(value.photos),
@@ -167,7 +171,7 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
     phoneError: pick(value.phone_error, ["not_uz", "not_own"] as const),
     rejectReason: status === "rejected" ? (reason ?? "denied") : reason,
     shownPoint: shownPointOf(value.shown_point),
-    locked: held || withdrawn || review || status === "rented" || status === "removed",
+    locked: held || withdrawn || review || refused || status === "rented" || status === "removed",
     stats: statsOf(value.stats),
   };
 }
