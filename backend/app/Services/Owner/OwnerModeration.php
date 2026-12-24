@@ -48,8 +48,8 @@ use RuntimeException;
  * - `restore()` — a listing withdrawn by mistake returns to what it was (WP-89, R30): the withdrawal and the takedown
  *   mark are cleared; one that was on hold stays on hold, a paused one stays paused, an active one returns to the feed
  *   with its public copies and `released`. Refused once its content is purged, while its owner is blocked, while its
- *   number is on the deny list, and when `delivery:withdraw` took the number down too, before or after. Bot copies
- *   edited at the withdrawal stay edited.
+ *   number is on the deny list, and when `delivery:withdraw` took the number down too, before or after (that command
+ *   refuses an owner listing today, the rows of earlier releases stay). Bot copies edited at the withdrawal stay edited.
  * - `denyPhone()` — the author key goes on the deny list and every listing with it that has not left is withdrawn; a
  *   draft with it is rejected at its next check.
  */

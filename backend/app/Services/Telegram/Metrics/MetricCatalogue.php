@@ -55,6 +55,7 @@ final class MetricCatalogue
         'delivery_failed_total' => ['counter', 'Radar items that were not delivered, by reason.'],
         'delivery_lag_seconds' => ['gauge', 'Seconds from the publication of a listing to its last delivery.'],
         'delivery_match_to_push_seconds' => ['histogram', 'Seconds from the match of a radar item to the accepted send, by type; quiet hours and digest hours included.', self::PUSH_BOUNDS],
+        'delivery_paused_seconds' => ['gauge', 'Seconds since delivery:pause stopped the paced sends, 0 while they run, -1 when the start is not recorded.'],
         'delivery_release_lag_seconds' => ['gauge', 'Seconds from the due time of an item to its last delivery.'],
         'delivery_unlogged_claims' => ['gauge', 'Radar delivery claims without a recorded message.'],
         'erasure_transaction_retries_total' => ['counter', 'Erasure transactions tried again after a conflict.'],

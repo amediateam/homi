@@ -2,6 +2,7 @@
 
 namespace App\Services\Sources;
 
+use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\SourceFlagChange;
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
@@ -44,6 +45,7 @@ final class SourceRuleStore
      * @param  Closure(SourceRule): SourceRule  $change  receives the stored rule (empty when the stored value is malformed)
      *
      * @throws InvalidArgumentException for a feature that is not configured
+     * @throws SourceUnavailable when `$change` refuses with it (`sources:reset`): the rule stays, no row is written
      */
     public function change(string $feature, Closure $change, string $actor, string $reason): SourceFlagChange
     {

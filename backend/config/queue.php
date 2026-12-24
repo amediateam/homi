@@ -73,6 +73,28 @@ return [
             'after_commit' => false,
         ],
 
+        /*
+        | The same queues with a longer reservation, for the Horizon supervisors whose timeout is above the 90 s of
+        | `redis` (`media`, `ingest`, `radar` in config/horizon.php). Only workers use it; every job is dispatched to
+        | `redis`. That works because the two connections differ in nothing but `retry_after`: a queue's Redis key is
+        | `queues:<queue>`, without the connection's name, and `retry_after` is applied by the worker that takes a job
+        | (it writes the time at which the job may be taken again), never by the dispatcher. With one connection a job
+        | of 300 s would be given to a second worker after 90 s, while the first still runs it.
+        |
+        | Do not raise `retry_after` of `redis` instead: it is also how long an update of the bot waits after its worker
+        | was killed. Keep this one above the longest timeout of its supervisors (300 s); `tests/Arch/QueueTimeoutsTest`
+        | checks both. In Horizon and in `failed_jobs` these queues carry this connection's name (`redis-long:media` for
+        | `waits` and `queue:pause`); a retry puts the job on the same key, so the connection must stay in this file.
+        */
+        'redis-long' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => env('REDIS_QUEUE', 'default'),
+            'retry_after' => (int) env('REDIS_QUEUE_LONG_RETRY_AFTER', 360),
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

@@ -12,6 +12,8 @@ use App\Models\OwnerListing;
 use App\Models\OwnerModerationAction;
 use App\Models\OwnerPhoneDenial;
 use App\Models\User;
+use App\Services\Audit\OperatorAudit;
+use App\Services\Listings\TakedownMarks;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\PendingCommand;
@@ -129,9 +131,13 @@ it('refuses a listing that is not withdrawn', function (): void {
         ->and(OwnerModerationAction::query()->count())->toBe(0);
 });
 
-it('never lifts a takedown of delivery:withdraw, made before or after the operator\'s own', function (bool $before): void {
+it('never lifts a takedown an earlier release of delivery:withdraw made, before or after the operator\'s own', function (bool $before): void {
     $listing = OwnerListing::factory()->active()->create();
-    $takeDown = fn () => $this->artisan('delivery:withdraw', ['number' => (string) $listing->number, '--reason' => 'author request', '--by' => 'op'])->assertSuccessful();
+    // What the command wrote before it refused native numbers; such rows stay in the audit.
+    $takeDown = function () use ($listing): void {
+        TakedownMarks::mark([(int) $listing->number]);
+        app(OperatorAudit::class)->record('delivery.withdraw', (string) $listing->number, 'op', 'author request');
+    };
 
     if ($before) {
         $takeDown();

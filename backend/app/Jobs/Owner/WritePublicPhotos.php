@@ -22,6 +22,9 @@ class WritePublicPhotos implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $tries = 3;
 
+    /** Not above the 300 s of the writer's lock, or a second run could start beside a slow one. */
+    public int $timeout = 300;
+
     public int $uniqueFor = 600;
 
     public function __construct(public readonly string $listingId)

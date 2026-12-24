@@ -57,6 +57,7 @@ All alerts go to one chat, the elmarket ops chat, by the developer's decision of
 | `HomiLlmSpendHigh` | internal | ≥ 80 % of the daily cap of the language model is spent | warning |
 | `HomiLlmFailing` | internal | > 20 % of the model calls that were sent (and more than 3) fail, over 10 min | warning |
 | `HomiRadarOutboxDue` | internal | > 500 radar matches due and not sent for 10 min | warning |
+| `HomiDeliveryPaused` | internal | the bot's sends have been paused (`delivery:pause`) for an hour | warning |
 | `HomiOwnerPublishFailing` / `HomiContactRequestFailing` | internal | > 5 % of the publishes / > 1 % of the contact requests answer 5xx or 503, over 10 min | warning |
 
 The thresholds above are starting values, set when Redis held 4.8 MB and every queue was empty. Those of the application's metrics are the ones WP-70 proposes; the comment above a rule says why it has a floor. Change them in `app-host/homi.yml` and here. Of staging's `homi-metrics` values only the scheduler and Horizon raise an alert.

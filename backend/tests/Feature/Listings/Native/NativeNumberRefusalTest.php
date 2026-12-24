@@ -8,6 +8,7 @@ use App\Events\Owner\OwnerListingWithdrawn;
 use App\Jobs\Delivery\RepeatTakedownFanOut;
 use App\Models\ListingVote;
 use App\Models\User;
+use App\Services\Listings\TakedownMarks;
 use Carbon\CarbonImmutable;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Event;
@@ -58,7 +59,8 @@ function refusedListing(string $state): void
     match ($state) {
         'held' => test()->artisan('owner:hold', ['listing' => $listing->id, '--by' => 'op'])->assertSuccessful(),
         'withdrawn' => test()->artisan('owner:withdraw', ['listing' => $listing->id, '--reason' => 'fraud', '--by' => 'op'])->assertSuccessful(),
-        'taken down' => test()->artisan('delivery:withdraw', ['number' => (string) REFUSED_NUMBER, '--reason' => 'author request', '--by' => 'op'])->assertSuccessful(),
+        // The mark alone, as `delivery:withdraw` left it before it refused native numbers.
+        'taken down' => TakedownMarks::mark([REFUSED_NUMBER]),
         'switched off' => config(['owner.public' => false]),
         default => null,
     };

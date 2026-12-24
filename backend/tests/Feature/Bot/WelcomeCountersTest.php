@@ -65,7 +65,7 @@ it('answers a stale value and dispatches one refresh', function (): void {
     Bus::assertDispatchedTimes(RefreshWelcomeCounters::class, 1);
     expect((new RefreshWelcomeCounters)->uniqueFor())->toBe(120)
         ->and((new RefreshWelcomeCounters)->tries)->toBe(1)
-        ->and((new RefreshWelcomeCounters)->timeout)->toBe(90)
+        ->and((new RefreshWelcomeCounters)->timeout)->toBe(80)
         ->and(new RefreshWelcomeCounters)->toBeInstanceOf(ShouldBeUnique::class);
 });
 
