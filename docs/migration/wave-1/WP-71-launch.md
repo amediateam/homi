@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | TODO |
+| Status | REVIEW (the command and the documents). The launch itself waits for the blockers of `docs/launch/checklist.md`, section 1 |
 | Depends on | WP-70 |
 | Size | about 500 changed lines, S: one read-only command with its test, three documents |
 | Behaviour reference | `25` §4.3 (flags), §8 (release intake), §9 (definition of done of a package), §14 (definition of done of the wave); `24` §3 (rollback by flag), §8.2 (Q-SYS-009), §8.3 (RK-25 … RK-28), §9; `18` §5.4, §9, §10 (only the watch signals and the communication table; its stages are replaced); task file KV-QA-022; the specifications of WP-10, WP-48, WP-52, WP-57, WP-58, WP-70 |
@@ -327,6 +327,40 @@ done of `25` §14:
 - [ ] The queue shows every package `DONE`; the session handoff and `HANDOFF.md` say that Wave 1 is finished and
       what starts Wave 2.
 
+## Corrections as built (2026-12-24)
+
+Rule 6: where the code disagreed with this specification, the code won. The documents of `docs/launch/` follow the right column.
+
+| Subject | Written above | As built or found |
+| ------- | ------------- | ----------------- |
+| Row 5 of `launch:check` | `bot.interim_commands` is empty | the key is gone since the last interim command left; a missing key passes |
+| Row 7 | the result of `telegram:health` | also fails on a delivery error of the last hour: `telegram:health` only compares with its previous run |
+| Rows 6, 7 | the bot | the support bot too, when it is configured |
+| Row 1 | `sources.allow_stub` is false | `SOURCES_NATIVE_STUBS` must be off too |
+| Row 11 | a flag that is on is listed and needs an approval | `--approved=devNNN` names an approved flag, so an approved deviation does not fail for ever |
+| Definition of done | eight items, 48 screens | nine items (the ninth is the owner cabinet) and 63 screens (`25` §14) |
+| Expected drivers | the table | the card sample, no-access, the withdrawal of a report, contact requests and `/owner/*` are added; methods with `204` have no `meta.source` |
+| `sources:reset --all` as undo | brings the configured default back | the default is `stub` until WP-48 part B: the method answers `503`, or demo data where stubs are allowed |
+| Legacy is down | pushes wait and expire after 36 hours | a card is given up at the fifth attempt, after about 36 minutes |
+| Legacy is down | the landing hides its numbers | the savings block and the sample message show example numbers |
+| `delivery:pause on` | everything outbound waits | the starter list still goes out; cabinet notices are lost after 6 hours, broadcast messages after a day; no `--by`, no audit row |
+| `RADAR_MATCHING_ENABLED=false` | nothing found is lost | delivery stops too, and rows that wait expire 36 hours after the match |
+| Relay switch | `LEGACY_RELAY_ENABLED` | does not exist: WP-87 is not built |
+| Webhook | "the script of WP-50" | the servers' script is not in the repository; `telegram:webhook` refuses there |
+| Access paused | the bot answers by the gate | the bot stops only blocked users |
+| `DEV` flags | none is on | five flags of the Mini App are on by DEC-58; they need an approver in the go record |
+| Webhook threshold | above 100 | `telegram:health` fails at 100 |
+| Language model spend | alert at 80 % | the log speaks at 50 % and 100 % |
+| Watch signals | read from metrics | API `5xx`, legacy availability and latency, failed sign-ins, queue wait, blocked chats, the Mini App's error share and the landing's web vitals have no metric; the delivery lag has no p95. `docs/launch/watch-log.md` names a substitute for each |
+
 ## Handoff
 
-Empty — nobody has started this package.
+- **State on 2026-12-24:** steps 2 and 3 are built: `php artisan launch:check` with `LaunchCheckTest`, and the five documents of
+  `docs/launch/`. Their evidence, time and signature fields are empty: nothing ran on a server, nobody signed.
+- **Blocked:** steps 4 to 10, by the seven blockers of `docs/launch/checklist.md`, section 1.
+- **For the product owner:** the approval and proofreading of the three announcement texts and the day with the operator (step 1,
+  the longest lead time); the approver of the five flags; whether the contact of one legacy listing may be opened on production to
+  prove the driver (`docs/testing/bot-pass.md` allows only a test owner's listing).
+- **For the production track:** the queues `radar` and `llm` are missing in `homi-metrics` (`docs/infrastructure/monitoring.md`);
+  the scheduler entry of `docs/infrastructure/deployment.md` is still open while many tasks are scheduled now; the three drills on
+  staging.

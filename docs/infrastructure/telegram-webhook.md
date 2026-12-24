@@ -666,8 +666,9 @@ one test message directly to each reachable HOMI chat, outside the notice ledger
 An empty list prints the name of the configuration key. An empty list or a position without `sent` exits with
 status 1. Ask each intended operator to confirm receipt.
 
-To offboard an operator, remove their ID from `OWNER_MODERATOR_IDS`, run `php artisan config:cache`, then run
-`php artisan horizon:terminate` so the supervisor starts workers with the updated allow-list. The callback checks
+To offboard an operator, remove their ID from `OWNER_MODERATOR_IDS`, then restart Horizon (`systemctl restart horizon-homi`,
+staging: `horizon-homi-staging`) so its workers read the updated allow-list. The servers keep no config cache
+(`docs/infrastructure/deployment.md`): do not create one. The callback checks
 this list on every press, including presses from messages the operator had already received.
 
 ### Switching on the owner cabinet

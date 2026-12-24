@@ -129,8 +129,8 @@ After group 3 has soaked on production:
 2. After its deploy: `php artisan sources:reset <f> --all …` for the ten features, staging then production, so the
    configured default is what runs and no override is left. `sources:list` must show empty rules.
 3. The production track sets `SOURCES_ALLOW_STUB=false` (staging, then production) and runs `sources:check`. It
-   exits 0: the command looks only at whether the resolved driver is bound (WP-10), so the two landing features,
-   whose default is still a bound but now forbidden `stub`, do not fail it; they answer `503` until WP-60.
+   exits 0 only when no feature resolves to `stub`: since stubs can be forbidden, the command also fails on a `stub`
+   that `SOURCES_ALLOW_STUB=false` forbids (`CheckSources.php`; corrected on 2026-12-24).
 4. `RADAR_MATCHING_ENABLED` stays `false` and `RADAR_CREATION_ENABLED` stays unset. Both are switched on by the
    bot's sending package (WP-57), when a sender exists; a radar created before that would deliver nothing (RK-32),
    and matching without a sender would only build a backlog nobody can send.
