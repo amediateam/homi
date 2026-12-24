@@ -620,7 +620,7 @@ The mark is for owners who rent out or sell 1–2 of their own flats. If the num
     ],
 
     'privacy' => [
-        // WP-56 (L3, Q-SEC-021): adapted from TXT-BOT-083 — pending legal review (WP-70)
+        // WP-56 (L3, Q-SEC-021): adapted from TXT-BOT-083; the ru text is approved (DEC-141), this translation is a draft
         'text' => '🔒 Privacy
 
 :brand is run by :operator LLC, Uzbekistan, Tashkent. The servers that hold your data are outside Uzbekistan.
@@ -649,7 +649,7 @@ You can delete everything about yourself with the button below: from the databas
         'analytics_eu' => 'For statistics we use PostHog (servers in the EU): the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events — this happens there in the background, not at once.',
         'analytics' => 'For statistics we use PostHog: the action log goes there under a random number — without your Telegram ID, name and phone, and from the app — every tap and screen; phone numbers, listing texts and what you type are hidden. When you delete your data, that number is no longer linked to anyone, and we ask PostHog to erase it with its events — this happens there in the background, not at once.',
         'analytics_none' => 'No analytics service is connected at the moment: the action log and the taps in the app are not sent anywhere.',
-        // spec — WP-63 (DEC-122): adapted from legacy's landing policy — pending legal review (WP-70)
+        // spec — WP-63 (DEC-122): adapted from legacy's landing policy; the ru text is approved (DEC-141), this translation is a draft
         'ads' => 'Ads on Instagram and Facebook: if you came from our ad, the link went through :site/go/… straight to the bot — there is no page and no cookie there. On that hop we keep Meta’s ad click ID from the link (fbclid), your IP address and browser type for 7 days. If you start the bot from this link within 1 day of the hop, this record is linked to your account. When you start the bot from such a link for the first time and when you turn on your first radar, our server tells Meta about it (Conversions API): we send only that click ID, IP address and browser type — no Telegram ID, name, phone or what you’re searching for. This way Meta learns which ads bring people who find :brand useful and shows them to similar people. After 7 days we delete this record. If it is linked to your account, you can delete it at once: the /privacy command, the “Delete my data” button. A record that is not linked waits for those 7 days: we don’t know whose it is. Database backups keep the record for up to 21 days more.',
         'llm_voice' => 'A voice message goes to speech recognition at :llm as recorded, without hiding numbers; the bot doesn’t store the audio itself.',
         'delete_button' => '🗑 Delete my data',

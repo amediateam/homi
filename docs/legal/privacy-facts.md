@@ -1,16 +1,13 @@
-# Privacy facts (draft)
+# Privacy facts
 
-**Status: draft of 2026-12-24, not signed.** The head of OOO HOMITECH signs this file (section 4); no lawyer reviews the texts (the developer's answer of 2026-12-24). Until it is signed no text may cite it as approved. It is the one source of facts for two texts, which are changed together in ru, uz and en (WP-70, "Legal texts"):
+**Status: the Russian texts are approved.** On 2026-12-24 the head of OOO HOMITECH approved the Russian texts of the bot and of the landing as they stand in commit `92ab443d` (section 4, DEC-141); no lawyer reviews them. The Uzbek and English texts are drafts until they are read with the other translations: Uzbek before the launch, English after it (DEC-149). An approval of the wording confirms no fact: what this file calls open, not confirmed or not merged stays so. This is the one source of facts for two texts, which are changed together in ru, uz and en (WP-70, "Legal texts"):
 
 - the bot's `/privacy`: `privacy.*` of `backend/lang/{ru,uz,en}/bot.php`, put together by `backend/app/Telegram/Rendering/PrivacyText.php`;
 - the landing's page: `frontend/packages/i18n/messages/privacy/{ru,uz,en}.json`, shown by `frontend/landing/components/landing/PrivacyPage.tsx`.
 
-The texts stay marked as a draft until the signature. The marks, all to be removed in one step after it:
+No text a user sees carries a draft mark any more. The status of the bot's translations is in `backend/tests/Fixtures/Bot/translation-status.json`, where every `bot.privacy.*` key of uz and en is a `draft`; the landing's files have no such list, so this file is the only place that says it of them.
 
-- **seen by a user:** `review` of the three landing files, under the page's title ("Текст ожидает юридической проверки", "Matn hali huquqiy tekshiruvdan oʻtmagan", "Pending legal review"). The bot's `/privacy` shows no mark. It stays because nothing is signed, although its words name a legal review and the head of the company approves the text. The tests of the landing read this key, so they change when it goes;
-- **not seen by a user:** `legal_review.pending` of `backend/tests/Fixtures/Bot/translation-status.json`, the comments at `privacy.text` and `privacy.ads` of `backend/lang/{ru,uz,en}/bot.php`, and this file's status.
-
-Each fact below was read in the code on 2026-12-24; no test was run. The rows of section 2 marked **Corrected** were then corrected in the texts on the branch `fix/wp-70-privacy-texts`; the texts remain drafts. "Bot" and "landing" in the tables mean the two texts above.
+Each fact below was read in the code on 2026-12-24; no test was run. The rows of section 2 marked **Corrected** were then corrected in the texts on the branch `fix/wp-70-privacy-texts`, before the approval. "Bot" and "landing" in the tables mean the two texts above.
 
 ## 1. Facts
 
@@ -18,8 +15,8 @@ Each fact below was read in the code on 2026-12-24; no test was run. The rows of
 
 | Fact | What the repository holds | State |
 |---|---|---|
-| The operator of HOMI | OOO HOMITECH, Uzbekistan, Tashkent (the developer's answer of 2026-12-24). Both texts name it: `brand.operator` of `backend/config/brand.php` in the bot, `operator` of the landing files. The legal form is written ООО in ru, MChJ in uz, LLC in en. | The signer checks the name against the registration certificate, in all three languages |
-| The contact, for support and for questions about one's data | One ordinary Telegram account, answered by people within 10 days (the developer's answer of 2026-12-24): `TELEGRAM_SUPPORT_USERNAME`, `NEXT_PUBLIC_SUPPORT_USERNAME`, the same name in both. While it is unset the landing says the contact is unavailable, and the bot's sentences have a gap where the name goes. | **The username is not known yet.** Set both keys before the texts are published |
+| The operator of HOMI | OOO HOMITECH, Uzbekistan, Tashkent (the developer's answer of 2026-12-24). Both texts name it: `brand.operator` of `backend/config/brand.php` in the bot, `operator` of the landing files. The legal form is written ООО in ru, MChJ in uz, LLC in en. | Approved with the Russian texts. The name was not compared here with the registration certificate, in any of the three languages |
+| The contact, for support and for questions about one's data | One ordinary Telegram account, answered by people within 10 days (the developer's answer of 2026-12-24): `TELEGRAM_SUPPORT_USERNAME`, `NEXT_PUBLIC_SUPPORT_USERNAME`, the same name in both. While it is unset the landing says the contact is unavailable, and the bot's sentences have a gap where the name goes. | `@homisupport` (DEC-142). It is a value of the environment, never of a text: both keys are set on the servers before the texts are published |
 | Where the servers are | Outside Uzbekistan (the developer's answer of 2026-12-24). Both texts say so and name no country, provider or address. | Answered |
 | The legal basis | Nothing (Q-SEC-021). The texts name none. | Open; no lawyer is asked |
 
@@ -62,7 +59,7 @@ The periods are those of `backend/config/retention.php`. All these tables are in
 | The bot's copies of a request in the owner's chat are edited, not deleted. A chat that blocked the bot cannot be edited and keeps the text. | `docs/infrastructure/telegram-webhook.md` |
 | A keyed hash of a number the operators refused is kept three years after its last hit, else after the refusal. It has no link to an account, so an erasure leaves it. | `backend/config/retention.php` (`owner_phone_denials`) |
 | The relay of a request to another service (DEC-71) is **not built**: WP-87 waits for that service's operator. The texts do not mention it; the sentence comes back together with WP-87. | `docs/migration/wave-1/README.md` |
-| The consent line at the phone step says HOMI keeps the number and shows it only the way the owner chooses. | `own.phoneKept` of `frontend/packages/i18n/messages/homi/{ru,uz,en}.json`; the lawyer approves it (DEC-87) |
+| The consent line at the phone step says HOMI keeps the number and shows it only the way the owner chooses. | `own.phoneKept` of `frontend/packages/i18n/messages/homi/{ru,uz,en}.json`; the Russian line is accepted and needs no further approval (DEC-87, DEC-141, DEC-149) |
 
 ### 1.5 Support bot (WP-59), off until its token, secret and URL are set
 
@@ -71,7 +68,7 @@ The periods are those of `backend/config/retention.php`. All these tables are in
 | Fact | Source |
 |---|---|
 | A person writes to a separate support bot. It copies the message to the private Telegram chats of up to 10 operators and brings the answer back. | `backend/app/Telegram/Support/`, `docs/infrastructure/telegram-webhook.md` "Support bot" |
-| HOMI does not store the content. It keeps the thread: Telegram chat id, link to the account, language, listing number, status, times. | `support_threads`, `support_relays`; `backend/tests/Feature/Support/SupportPrivacyTest.php:154` |
+| HOMI does not store the content. It keeps the thread: Telegram chat id, link to the account, language, listing number, status, times. | `support_threads`, `support_relays`; `backend/tests/Feature/Support/SupportPrivacyTest.php:182` |
 | Copies stay in the operators' Telegram chats after an erasure. An operator deletes them by hand, "best effort". | `docs/infrastructure/telegram-webhook.md` "Operations" |
 | A closed thread goes after 30 days without messages, an open one after 180, a blocked one after 12 months; pointers to copies after 90 days. | `backend/config/retention.php` |
 | After an erasure a **blocked** person's row stays with the Telegram chat id in clear text, the status and the block time. It goes 12 months after the latest of the block, the last message before the erasure and any message the person sends to support after it: each new message starts the 12 months again. | `backend/app/Services/Privacy/Erasers/SupportThreadEraser.php`, `intakeThread()` of `backend/app/Telegram/Support/SupportUserFlow.php`, `telegram:support-prune` |
@@ -84,7 +81,7 @@ The periods are those of `backend/config/retention.php`. All these tables are in
 | Telegram | Everything the bots send and receive | Always |
 | The language-model provider | The search text with phones, handles, links and e-mails masked. The team may change the provider (DEC-55); `BRAND_LLM_VENDOR` changes in the same step. | `llm:feature query-parsing on` and a configured provider |
 | The speech-to-text provider | The voice as recorded, **not masked** | `llm:feature voice-queries on` and a configured provider |
-| PostHog, HOMI's own project | The action log under a random id; taps and screens of the Mini App. Session recording is built but **off** (`client.replay` in `backend/config/analytics.php`, no env key); the texts do not mention it, and it goes on only together with a sentence on it. The region follows `POSTHOG_HOST`. | Once the keys and `ANALYTICS_FORWARD_TO_POSTHOG` (server) or `NEXT_PUBLIC_POSTHOG_KEY` (apps) are set |
+| PostHog, HOMI's own project | The action log under a random id; taps and screens of the Mini App. Session recording is built but **off** (`client.replay` in `backend/config/analytics.php`, no env key); the texts do not mention it, and it goes on only together with a sentence on it. The region is the EU (DEC-148); the bot reads it from `POSTHOG_HOST`, blank in `backend/.env.example`, so the servers have to set it. | Once the keys and `ANALYTICS_FORWARD_TO_POSTHOG` (server) or `NEXT_PUBLIC_POSTHOG_KEY` (apps) are set |
 | The listing service (DEC-42) | HOMI's reads. It supplies the listings, phones and photos of public channels. | While a method runs on `legacy` |
 | Meta | 1.7 | `META_ADS_ENABLED` |
 | The operators' Telegram accounts | Messages to support; notices about held owner listings | WP-59, WP-89 |
@@ -96,9 +93,9 @@ HOMI keeps a row per language-model call for 180 days: date, task, provider, mod
 | Fact | Source |
 |---|---|
 | The ad link `/go/<code>` answers with a redirect to the bot: no page, no cookie. | `backend/app/Http/Controllers/Pages/AdGoController.php` |
-| A valid click keeps `fbclid`, the IP address, the browser string, the campaign code and the time. When the person starts the bot from the link within 1 day of the click, the row is **linked to the account**; a later start links nothing. | `ad_clicks` (`user_id`), `AdAttribution::botStarted()` |
+| A valid click keeps `fbclid`, the IP address, the browser string, the campaign code and the time. When the person starts the bot from the link within 1 day of the click, the row is **linked to the account**; a later start links nothing. | `ad_clicks` (`user_id`), `AdAttribution::botStarted()`, `meta_ads.link_days` of `backend/config/meta_ads.php`: on the branch `feat/launch-bot-decisions`, **not merged yet**; without it a start links for 7 days |
 | The row is deleted after 7 days by an hourly job, whatever the switch says; a row linked to the account also at once on erasure. | `backend/config/retention.php`, `backend/routes/console.php` |
-| Meta gets two events, the first start and the first radar: event name, time, a technical event id, and `fbclid` with the click time, IP address and browser string. No Telegram id, name, phone or search. | `backend/app/Services/Ads/MetaConversions.php` |
+| Meta gets two events, the first start (`CompleteRegistration`) and the first radar (`Lead` since `feat/launch-bot-decisions`, not merged yet; `Subscribe` before it): event name, time, a technical event id, and `fbclid` with the click time, IP address and browser string. No Telegram id, name, phone or search. | `backend/app/Services/Ads/MetaConversions.php` |
 | The site has no ad counter. | `frontend/landing/lib/security-headers.ts` allows no Meta host |
 
 ### 1.8 The site
@@ -122,8 +119,8 @@ HOMI keeps a row per language-model call for 180 days: date, task, provider, mod
 | The backups are **not encrypted** (the first developer's decision of 2026-11-13). | the same file |
 | A deleted media file can be restored for 30 days. | `docs/infrastructure/cdn.md` "Versioning" |
 | The public copies of an owner's photos stay in the edge cache up to an hour. Files under `/originals/` and `/derived/` stay up to 30 days; the owner cabinet publishes nothing there. | `infra/production/minio-host/nginx/cdn.homi.conf:50,95`; `backend/app/Services/Owner/PublicPhotoWriter.php` |
-| nginx writes an access log with the IP address, the browser string and the request line on every host. **The texts say these logs are kept 14 days. That depends on the servers and is not confirmed.** The branch with the server files (read, not merged, not installed) adds a logrotate file for the web host (13 files and today's, `maxage 14`) and logs the path without the query, so without `fbclid`. The CDN's logs follow that host's own `/etc/logrotate.d/nginx-vhosts.conf`, which is not in the repository. | `infra/production/nginx/*.conf`, `infra/production/logrotate/homi-nginx`, `docs/infrastructure/cdn.md` |
-| **Open before the ads are switched on:** on that branch `location ^~ /go/` has no error log, but still writes the access log: IP address, browser string, campaign code and time of a click for 14 days, also after an erasure. The ads paragraph promises that the click's IP address and browser type go after 7 days. `access_log off;` in that location, on production and staging, closes it. | `infra/production/nginx/homi.conf`, `infra/staging/nginx/staging.homi.conf` |
+| nginx writes an access log with the IP address, the browser string and the request line on every host; `/go/` and `/call/` are the exceptions of the next row. **The texts say these logs are kept 14 days. That depends on the servers and is not confirmed.** The branch `infra/launch-servers` (read, not merged, not installed) adds a logrotate file for the web host (13 files and today's, `maxage 14`) and logs the path without the query, so without `fbclid`. The CDN's logs follow that host's own `/etc/logrotate.d/nginx-vhosts.conf`, which is not in the repository. | `infra/production/nginx/*.conf`, `infra/production/logrotate/homi-nginx`, `docs/infrastructure/cdn.md` |
+| `/go/` (an ad click) and `/call/` (a call token) get no line in any nginx log: `access_log off;` and `error_log /dev/null crit;` in both locations, on production and staging. So the ads paragraph's 7 days for the IP address and the browser type of a click hold beside the 14 days of the other logs. **True once `infra/launch-servers` is installed**, which comes before the ads are switched on. | `infra/production/nginx/{homi,api.homi}.conf`, `infra/staging/nginx/{staging.homi,api.staging.homi}.conf` of that branch |
 
 **The periods need a scheduler.** Every period above is applied by a command of `backend/routes/console.php`. `docs/infrastructure/deployment.md` and `docs/infrastructure/monitoring.md` say that no `schedule:run` runs on the servers yet; only Telescope has its own timer. Until the production track adds it, HOMI keeps none of these periods, the 7 days of `ad_clicks` and the 180 days of the action log included. The 14 days of the web server's logs depend on the servers too, on logrotate (the table above).
 
@@ -158,7 +155,7 @@ The columns "Bot" and "Landing" show the texts as they were on 2026-12-24, befor
 
 ### Row 1: the landing's sentence, publish together with the support bot
 
-The landing is prerendered and has no switch for the support bot. While the bot is off, `team` speaks of the ordinary account. When the bot is switched on, these texts replace `team` in `frontend/packages/i18n/messages/privacy/{ru,uz,en}.json`, in the same step. They are drafts like the rest.
+The landing is prerendered and has no switch for the support bot. While the bot is off, `team` speaks of the ordinary account. When the bot is switched on, these texts replace `team` in `frontend/packages/i18n/messages/privacy/{ru,uz,en}.json`, in the same step. They are drafts: the approval of 2026-12-24 covers `team`, not these.
 
 - **ru:** По любым вопросам, в том числе о ваших данных, пишите в поддержку: команда {brand} отвечает через отдельного бота в Telegram в течение 10 дней. Туда же пишите, если не согласны с тем, что ваше объявление сняли, держат на проверке или не приняли. Telegram доставляет ваше сообщение, бот поддержки пересылает его операторам в их собственные аккаунты Telegram, а ответ приходит вам в тот же чат. Текст и файлы мы у себя не храним, они остаются в чатах Telegram. Храним само обращение: ваш Telegram ID, связь с аккаунтом {brand}, язык, номер объявления, статус и время. Закрытое обращение стираем через 30 дней после последнего сообщения, открытое — через 180 дней, заблокированное — через 12 месяцев, а номера пересланных сообщений — через 90 дней. Если вас заблокировали в поддержке, ваш Telegram ID храним ещё до 12 месяцев после удаления ваших данных или вашего последнего сообщения туда.
 - **uz:** Har qanday savol, jumladan maʼlumotlaringiz haqidagi savollar boʻyicha qoʻllab-quvvatlashga yozing: {brand} jamoasi Telegramdagi alohida bot orqali 10 kun ichida javob beradi. Eʼloningiz olib tashlangani, tekshiruvda turgani yoki qabul qilinmaganiga rozi boʻlmasangiz ham shu yerga yozing. Xabaringizni Telegram yetkazadi, yordam boti uni operatorlarning oʻz Telegram akkauntlariga uzatadi, javob sizga shu chatning oʻzida keladi. Matn va fayllarni oʻzimizda saqlamaymiz, ular Telegram chatlarida qoladi. Murojaatning oʻzini saqlaymiz: Telegram ID, {brand} akkauntingiz bilan bogʻliqlik, til, eʼlon raqami, holat va vaqt. Yopilgan murojaatni oxirgi xabardan 30 kun, ochiq murojaatni 180 kun, bloklanganini 12 oy oʻtib, uzatilgan xabarlar raqamlarini esa 90 kun oʻtib oʻchiramiz. Qoʻllab-quvvatlashda bloklangan boʻlsangiz, Telegram ID raqamingizni maʼlumotlaringiz oʻchirilganidan yoki u yerga oxirgi xabaringizdan keyin yana 12 oygacha saqlaymiz.
@@ -168,21 +165,21 @@ The landing is prerendered and has no switch for the support bot. While the bot 
 
 ### For the product owner
 
-1. Answered on 2026-12-24: OOO HOMITECH, Uzbekistan, Tashkent; the servers are outside Uzbekistan. Still to check: the registered name.
-2. Answered on 2026-12-24: an ordinary Telegram account, within 10 days. Still open: its username, and how a person who asks for a copy of the data is matched to an account there, since HOMI stores no username (`docs/infrastructure/telegram-webhook.md`, "A copy of a person's data").
+1. Answered on 2026-12-24 (DEC-140): OOO HOMITECH, Uzbekistan, Tashkent; the servers are outside Uzbekistan. Still to compare: the name with the registration certificate.
+2. Answered on 2026-12-24 (DEC-141, DEC-142): an ordinary Telegram account, `@homisupport`, within 10 days. Still open: how a person who asks for a copy of the data is matched to an account there, since HOMI stores no username (`docs/infrastructure/telegram-webhook.md`, "A copy of a person's data").
 3. When is the support bot switched on? Not at launch (2026-12-24). The bot's text changes by itself; the landing's sentence of row 1 is published in the same step.
-4. Do the unencrypted backups stand once real users exist?
+4. Answered on 2026-12-24 (DEC-145): the backups stay unencrypted.
 5. May «×11» and «40%» stay on HOMI's page?
-6. Meta calls the event `Subscribe` the start of a **paid** subscription (WP-63, open point 1). Is it kept for a free radar?
-7. Which PostHog region is used, and how long does its project keep the events? The bot promises the EU only when the host is an EU one, and the 180 days are HOMI's own log only.
+6. Answered on 2026-12-24 (a decision of the lead): the first radar is sent as `Lead`, not `Subscribe`, on the branch `feat/launch-bot-decisions`. The texts name no event of Meta.
+7. Answered on 2026-12-24 (DEC-148): the EU region, one project for staging and one for production. How long PostHog keeps the events is its own period (1.2). The bot promises the EU only when the host is an EU one, and the 180 days are HOMI's own log only.
 
 ### Legal questions without an answer
 
-They were meant for a lawyer. On 2026-12-24 the developer decided that the head of the company approves the text and no lawyer does, so the signer accepts these as open risks or has them answered.
+They were meant for a lawyer. On 2026-12-24 the developer decided that the head of the company approves the text and no lawyer does, so all but question 3 stay open risks: the approval of the texts answers none of them.
 
 1. The legal basis for processing users' data, and for showing phones and photos taken from another service (Q-SEC-021).
 2. May personal data leave the country for PostHog, the language-model provider and Meta, and what must the user agree to first?
-3. Is a line under a button enough consent for an owner's number in plain text (`own.phoneKept`, DEC-87)?
+3. Is a line under a button enough consent for an owner's number in plain text (`own.phoneKept`, DEC-87)? Closed on 2026-12-24: the line is accepted as it is and needs no further approval (DEC-141, DEC-149).
 4. May an IP address, a browser string and `fbclid` be kept and sent to Meta without an earlier consent?
 5. May the text say "deleted after 7 days" while a backup holds the row up to 21 days more?
 6. May a support block keep a Telegram id in clear text for 12 months after an erasure?
@@ -191,8 +188,17 @@ They were meant for a lawyer. On 2026-12-24 the developer decided that the head 
 
 ## 4. Signature
 
-The head of OOO HOMITECH approves this file and both texts in ru, uz and en. No lawyer's signature is planned.
+| Role | Date | What was approved | Words |
+|---|---|---|---|
+| Head of OOO HOMITECH | 2026-12-24 | The Russian texts of the bot and of the landing as they stand in commit `92ab443d`, the 10 days for an answer included. The document read held the conditional paragraphs of both texts too (language model, voice, analytics, ads) and the bot's paragraph for a support bot | «Да, утверждаю, 10 дней подходит» |
 
-| Role | Name | Date |
-|---|---|---|
-| Head of OOO HOMITECH | not signed | |
+The record is DEC-141 in `docs/migration/decisions/2026-12-24-developer-answers.md`. No lawyer's signature is planned.
+
+**A new approval is needed** for a change of what a Russian text says, in the bot or on the landing, and gets a row of its own above. In particular:
+
+- the operator, the place of the servers, the support contact's kind or the 10 days;
+- what is kept, for how long, what stays after a deletion, and who else receives data;
+- the landing's `team` for the day the support bot is switched on (the drafts under section 2);
+- the sentence on the relay of a request to another service (WP-87) and one on session recording, neither of which is in the texts today.
+
+**None is needed** for a translation that comes to say what the Russian text says, a typo, or a value the texts take from the configuration: the support username, the addresses, the provider's name, and which of the approved sentences a switch shows. The day of `updated` in `PrivacyPage.tsx` moves with every change of the landing's text.

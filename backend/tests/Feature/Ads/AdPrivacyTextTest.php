@@ -1,18 +1,22 @@
 <?php
 
+use App\Jobs\Ads\SendMetaConversion;
+use App\Jobs\Telegram\RefreshWelcomeCounters;
 use App\Models\AdClick;
+use App\Models\UserAttribution;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\PrivacyText;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\AdFixtures;
-use Tests\Support\Telegram\Catalogue;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-63, the bot half of "Tests" row 7 (DEC-122, DEC-123): `/privacy` describes the ads in the user's language while
- * they are on, and after that for as long as HOMI holds a click.
+ * they are on, and after that for as long as HOMI holds a click; what it promises of a click's link and deletion (WP-70).
  */
 
 beforeEach(function (): void {
@@ -84,9 +88,26 @@ it('says nothing of the ads while the switch is on and a key is missing', functi
     expect(app(PrivacyText::class)->full('ru'))->not->toContain('Instagram');
 })->with(['meta_ads.pixel_id', 'meta_ads.access_token']);
 
-it('lists the paragraph as pending legal review in every language', function (): void {
-    $pending = Catalogue::fixture('translation-status.json')['legal_review']['pending'];
+it('promises the deletion at once only for a record linked to the account, and the seven days for the others', function (string $locale, string $linked, string $unlinked): void {
+    config(['meta_ads.enabled' => true]);
 
-    expect(array_keys($pending))->toBe(['ru', 'uz', 'en'])
-        ->and($pending)->each->toContain('bot.privacy.ads');
+    expect(adPrivacyAnswer($locale))->toMatch($linked)->toMatch($unlinked);
+})->with([
+    'ru' => ['ru', '/связана с вашим аккаунтом, её можно удалить сразу: [^.]*\/privacy/u', '/Несвязанная запись ждёт этих 7 дней/u'],
+    'uz' => ['uz', '/Akkauntingizga bogʻlangan boʻlsa, darhol oʻchirish mumkin: [^.]*\/privacy/u', '/Bogʻlanmagan yozuv shu 7 kunni kutadi/u'],
+    'en' => ['en', '/linked to your account, you can delete it at once: [^.]*\/privacy/u', '/not linked waits for those 7 days/u'],
+]);
+
+it('keeps the promise of the one day: a later start links no click and leaves only the campaign code', function (): void {
+    config(['meta_ads.enabled' => true]);
+    Bus::fake([RefreshWelcomeCounters::class]);
+    Queue::fake([SendMetaConversion::class]);
+    $click = AdClick::factory()->create(['clicked_at' => now()->subDay()->subMinute()]);
+    $factory = new UpdateFactory;
+
+    $factory->post($factory->command('/start', 'go_test_campaign--c'.$click->token))->assertOk();
+
+    expect($click->fresh()?->user_id)->toBeNull()
+        ->and(UserAttribution::query()->sole()->raw_payload)->toBe('go_test_campaign');
+    Queue::assertNotPushed(SendMetaConversion::class);
 });

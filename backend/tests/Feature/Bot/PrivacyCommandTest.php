@@ -8,9 +8,12 @@ use App\Services\Access\AccessGate;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\PrivacyText;
+use Illuminate\Support\HtmlString;
 use Laravel\Pennant\Feature;
+use Tests\Support\AdFixtures;
 use Tests\Support\Telegram\Catalogue;
 use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\SupportFlow;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
@@ -19,7 +22,7 @@ use Tests\Support\Telegram\UpdateFactory;
  * (`texts.ru.json`, decided Q-SEC-021); a text longer than 4 096 characters is cut between paragraphs into several
  * messages; a placeholder value is escaped; the policy is answered for a user the access gate refuses — an operator's
  * block included (security review S2: `/privacy` is `blockFree`) — and while radars are off; no language names the
- * legacy product or its vendor; the three texts are listed as pending legal review. The tests run with the EU PostHog
+ * legacy product or its vendor; every variant of the policy fits two messages. The tests run with the EU PostHog
  * host, so the policy names «серверы в ЕС» (S4; the other hosts are row 6 of `PrivacyPromisesTest`). The four states of the language-model sentence are row 4 of
  * `PrivacyPromisesTest`.
  */
@@ -218,16 +221,50 @@ it('names neither the legacy product nor a fixed vendor in any language, in any 
     'voice' => ['OpenAI', true],
 ]);
 
-it('lists the policy texts of all three languages as pending legal review', function (): void {
-    $review = Catalogue::fixture('translation-status.json')['legal_review']['pending'];
+it('sends every variant of the policy in at most two messages, whole, with the longest support name Telegram allows', function (string $locale, array $llm, string $host, string $analytics, bool $ads, bool $supportBot): void {
+    config([
+        'brand.support_username' => str_repeat('s', 32),
+        'brand.site_url' => 'https://staging.homi.uz',
+        'brand.privacy_url' => 'https://staging.homi.uz/privacy',
+        'analytics.posthog.host' => $host,
+    ]);
 
-    expect(array_keys($review))->toBe(['ru', 'uz', 'en']);
-
-    foreach ($review as $locale => $keys) {
-        expect($keys)->toContain('bot.privacy.text', 'bot.privacy.llm', 'bot.privacy.llm_none', 'bot.privacy.llm_voice', 'bot.privacy.analytics_eu', 'bot.privacy.analytics', 'bot.privacy.analytics_none');
-
-        foreach ($keys as $key) {
-            expect(BotText::has($key, $locale))->toBeTrue("{$locale} {$key}");
-        }
+    if (in_array('llm', $llm, true)) {
+        config(['ai.default' => 'openai', 'ai.text_model' => 'model-a', 'ai.providers.openai.key' => 'test-key-a', 'brand.llm_vendor' => 'OpenAI GPT']);
     }
-});
+
+    if (in_array('llm_voice', $llm, true)) {
+        config(['ai.default_for_transcription' => 'whisperhost', 'ai.transcription_model' => 'whisper-a', 'ai.providers.whisperhost.key' => 'test-key-w']);
+        Feature::globally()->activate(LlmVoiceQueries::class);
+    }
+
+    if ($ads) {
+        AdFixtures::on();
+    }
+
+    if ($supportBot) {
+        SupportFlow::configure();
+    }
+
+    $full = app(PrivacyText::class)->full($locale);
+    $messages = array_map(fn (HtmlString $message): string => $message->toHtml(), app(PrivacyText::class)->messages($locale));
+    $sentences = ['llm' => ['llm' => 'OpenAI GPT'], 'llm_voice' => ['llm' => 'whisperhost'], 'llm_none' => [], 'analytics_eu' => [], 'analytics' => [], 'analytics_none' => [], 'ads' => [], 'support' => [], 'support_bot' => []];
+    $shown = array_keys(array_filter($sentences, fn (array $params, string $key): bool => str_contains($full, BotText::get('privacy.'.$key, $params, $locale)), ARRAY_FILTER_USE_BOTH));
+
+    expect($shown)->toBe([...$llm, $analytics, ...($ads ? ['ads'] : []), $supportBot ? 'support_bot' : 'support'])
+        ->and(count($messages))->toBeLessThanOrEqual(2)
+        ->and(implode("\n\n", $messages))->toBe($full);
+
+    foreach ($messages as $message) {
+        expect(Html::length($message))->toBeLessThanOrEqual(Html::TEXT_LIMIT);
+    }
+})->with(['ru', 'uz', 'en'])->with([
+    'no language model' => [['llm_none']],
+    'text' => [['llm']],
+    'voice' => [['llm_voice']],
+    'text and voice of two providers' => [['llm', 'llm_voice']],
+])->with([
+    'EU analytics' => ['https://eu.i.posthog.com', 'analytics_eu'],
+    'other analytics' => ['https://us.i.posthog.com', 'analytics'],
+    'no analytics' => ['', 'analytics_none'],
+])->with(['ads off' => [false], 'ads on' => [true]])->with(['ordinary support account' => [false], 'support bot' => [true]]);

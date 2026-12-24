@@ -29,7 +29,6 @@ export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
         <h1>{t("title")}</h1>
         <div className="privacy-status">
           <time dateTime={updated}>{t("updated", { date })}</time>
-          <strong>{t("review")}</strong>
         </div>
         <p>{t("operator", { brand })}</p>
         <section>

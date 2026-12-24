@@ -262,6 +262,31 @@ it('row 7: names Telegram, the operators\' own accounts and the periods of a thr
     }
 });
 
+it('row 7: promises an answer within 10 days, takes a disagreement with a decision on a listing, and tells of the 12 months of a blocked thread only with the support bot', function (string $locale, string $days, string $review, string $months): void {
+    $privacy = app(PrivacyText::class);
+
+    expect($privacy->supportParagraph($locale)->toHtml())->toContain('@homi_support_test', $days, $review)
+        ->and($privacy->full($locale))->not->toContain($months);
+
+    SupportFlow::configure();
+
+    expect($privacy->supportParagraph($locale)->toHtml())->toContain('@homi_support_test', $days, $review)
+        ->and($privacy->full($locale))->toContain($months);
+})->with([
+    'ru' => ['ru', 'в течение 10 дней', 'держат на проверке', '12 месяцев'],
+    'uz' => ['uz', '10 kun ichida', 'tekshiruvda turgani', '12 oy'],
+    'en' => ['en', 'within 10 days', 'held for review', '12 months'],
+]);
+
+it('row 7: keeps the ordinary account in the text while the support bot is configured in part', function (string $missing): void {
+    SupportFlow::configure();
+    config([$missing => null]);
+
+    foreach (['ru', 'uz', 'en'] as $locale) {
+        expect(app(PrivacyText::class)->supportParagraph($locale)->toHtml())->toBe(BotText::get('privacy.support', [], $locale));
+    }
+})->with(['telegram.support.token', 'telegram.support.webhook_url', 'telegram.support.webhook_secret']);
+
 it('row 8: edits the sent cards when the listing source withdraws the listing', function (): void {
     $api = FakeBotApi::install();
     $source = (new FakeListingSource)->withItems([100001 => ['status_text' => 'Withdrawn']]);
@@ -333,6 +358,27 @@ it('row 12: logs a language-model call about half a year (180 days) with its dat
         ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('храним около полугода — дату, модель, объём, стоимость и отпечаток запроса с секретным ключом, без самого текста');
 });
 
+it('says how long the web servers keep addresses and that a copy of the data is made by hand', function (string $locale, string $logs, string $copy): void {
+    expect(app(PrivacyText::class)->full($locale))->toMatch($logs)->toMatch($copy);
+})->with([
+    'ru' => ['ru', '/веб-серверов[^.]* с IP-адресами храним 14 дней/u', '/копия ваших данных[^.]*@homi_support_test[^.]*вручную/u'],
+    'uz' => ['uz', '/veb-serverlarining IP-manzillar[^.]* 14 kun saqlaymiz/u', '/Maʼlumotlaringiz nusxasi[^.]*@homi_support_test[^.]*qoʻlda/u'],
+    'en' => ['en', '/web server logs[^.]* with IP addresses, are kept for 14 days/u', '/copy of your data[^.]*@homi_support_test[^.]*by hand/u'],
+]);
+
+it('says nothing of a session recording while it is off, nor of passing a request to another service', function (string $locale, string $recording, string $relay): void {
+    config(['analytics.posthog.host' => 'https://eu.i.posthog.com']);
+    $privacy = app(PrivacyText::class);
+
+    expect(config('analytics.client.replay'))->toBeFalse()
+        ->and($privacy->analyticsSentence($locale)->toHtml())->not->toMatch($recording)
+        ->and($privacy->full($locale))->not->toMatch($relay);
+})->with([
+    'ru' => ['ru', '/запис|листаете/iu', '/оператор/iu'],
+    'uz' => ['uz', '/yozuv|varaqla/iu', '/operator/iu'],
+    'en' => ['en', '/record|scroll/iu', '/\boperator/iu'],
+]);
+
 it('row 13: keeps after an erasure only the keyed fingerprint of the Telegram id with the block marks — no name, no actions (S3)', function (): void {
     Queue::fake();
     Storage::fake('erasure-ledger');
@@ -360,3 +406,15 @@ it('row 13: keeps after an erasure only the keyed fingerprint of the Telegram id
         expect(BotText::get('privacy.text', ['llm_text' => '', 'analytics_text' => '', 'privacy_url' => ''], $locale))->toContain($words);
     }
 });
+
+it('row 13: names the 30 days of an owner\'s block and the end of the day of the request count, as a fingerprint and not as encryption', function (string $locale, string $limits, string $encrypted): void {
+    preg_match($limits, app(PrivacyText::class)->full($locale), $sentence);
+
+    expect($sentence)->not->toBe([])
+        ->and($sentence[0])->toContain((string) config('erasure.seeker_block_days', 30))
+        ->and($sentence[0])->not->toMatch($encrypted);
+})->with([
+    'ru' => ['ru', '/Под таким же отпечатком[^.]*заблокировали, — \d+ дней[^.]*до конца этого дня\./u', '/шифр/iu'],
+    'uz' => ['uz', '/shunday iz ostida[^.]*bloklaganini \d+ kun[^.]*oʻsha kun oxirigacha[^.]*\./u', '/shifr/iu'],
+    'en' => ['en', '/same kind of fingerprint[^.]*blocked you, for \d+ days[^.]*until the end of that day\./u', '/encrypt/iu'],
+]);

@@ -5,7 +5,6 @@
   },
   "title": "Privacy",
   "updated": "Updated {date}",
-  "review": "Pending legal review",
   "operator": "{brand} is run by HOMITECH LLC, Uzbekistan, Tashkent. The servers that hold your data are outside Uzbekistan.",
   "site": "The {site} website",
   "visit": "The site sets no cookies. Your browser remembers the language you choose. We keep a random visit number for this tab and pass it to the bot when you open it from a search button. This helps us understand how people find us. The web servers of the site and the app write IP addresses to their logs; we keep these logs for 14 days.",

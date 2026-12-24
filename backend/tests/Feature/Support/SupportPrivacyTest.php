@@ -151,6 +151,34 @@ it('prunes expired relays, closed threads and inactive threads using the applica
         ->and($operator->fresh())->not->toBeNull();
 });
 
+it('counts the twelve months of a blocked, erased person again from the last message to support', function (): void {
+    $this->freezeSecond();
+    SupportFlow::configure([601]);
+    FakeBotApi::install();
+    $user = User::factory()->telegram()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID]);
+    $thread = SupportThread::factory()->create([
+        'user_id' => $user->id,
+        'telegram_chat_id' => UpdateFactory::FIRST_USER_ID,
+        'status' => ThreadStatus::Blocked,
+        'blocked_at' => now(),
+    ]);
+    app(ErasureService::class)->erase($user, 'bot');
+    $blocked = now();
+    $written = $blocked->addMonthsNoOverflow(11);
+
+    $this->travelTo($written);
+    $updates = new UpdateFactory;
+    SupportFlow::run($this, $updates, $updates->text());
+
+    $this->travelTo($blocked->addMonthsNoOverflow(12)->addDay());
+    $this->artisan('telegram:support-prune')->assertSuccessful();
+    expect($thread->fresh())->not->toBeNull();
+
+    $this->travelTo($written->addMonthsNoOverflow(12)->addDay());
+    $this->artisan('telegram:support-prune')->assertSuccessful();
+    expect($thread->fresh())->toBeNull();
+});
+
 it('keeps support conversation content out of storage and logs', function (): void {
     SupportFlow::configure([601]);
     FakeBotApi::install();

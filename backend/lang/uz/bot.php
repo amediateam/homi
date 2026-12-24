@@ -621,7 +621,7 @@ Belgi oʻzining 1–2 ta kvartirasini ijaraga beradigan yoki sotadigan egalar uc
     ],
 
     'privacy' => [
-        // WP-56 (L3, Q-SEC-021): adapted from TXT-BOT-083 — pending legal review (WP-70)
+        // WP-56 (L3, Q-SEC-021): adapted from TXT-BOT-083; the ru text is approved (DEC-141), this translation is a draft
         'text' => '🔒 Maxfiylik
 
 :brand xizmatini «:operator» MChJ yuritadi, Oʻzbekiston, Toshkent. Maʼlumotlaringiz saqlanadigan serverlar Oʻzbekistondan tashqarida joylashgan.
@@ -650,7 +650,7 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
         'analytics_eu' => 'Statistika uchun PostHog xizmatidan foydalanamiz (serverlari YeIda): u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.',
         'analytics' => 'Statistika uchun PostHog xizmatidan foydalanamiz: u yerga harakatlar jurnali tasodifiy raqam ostida ketadi — Telegram ID, ism va telefonsiz, ilovadan esa har bir bosish va ekran; telefon raqamlari, eʼlon matnlari va siz kiritgan narsalar yashirilgan. Maʼlumotlaringizni oʻchirganingizda bu raqam endi hech kim bilan bogʻlanmaydi va PostHog dan uni hodisalar bilan birga oʻchirishni soʻraymiz — u yerda bu darhol emas, fonda boʻladi.',
         'analytics_none' => 'Statistika xizmati hozir ulanmagan: harakatlar jurnali va ilovadagi bosishlar hech qayerga yuborilmaydi.',
-        // spec — WP-63 (DEC-122): adapted from legacy's landing policy — pending legal review (WP-70)
+        // spec — WP-63 (DEC-122): adapted from legacy's landing policy; the ru text is approved (DEC-141), this translation is a draft
         'ads' => 'Instagram va Facebookdagi reklama: agar siz reklamamiz orqali kelgan boʻlsangiz, havola :site/go/… orqali toʻgʻridan-toʻgʻri botga olib kelgan — u yerda sahifa ham, cookie ham yoʻq. Shu oʻtishda havoladagi Meta reklama belgisini (fbclid), IP-manzil va brauzer turini 7 kunga eslab qolamiz. Oʻtishdan keyin 1 kun ichida shu havola orqali botni ishga tushirsangiz, bu yozuv akkauntingizga bogʻlanadi. Shunday havola orqali botni birinchi marta ishga tushirganingizda va birinchi radarni yoqqaningizda serverimiz bu haqda Metaga xabar beradi (Conversions API): faqat shu belgi, IP-manzil va brauzer turi yuboriladi — Telegram ID, ism, telefon va nima qidirayotganingizsiz. Shunda Meta qaysi reklama :brand foydali boʻlgan odamlarni olib kelishini tushunadi va uni oʻxshash odamlarga koʻrsatadi. 7 kundan keyin yozuv oʻchiriladi. Akkauntingizga bogʻlangan boʻlsa, darhol oʻchirish mumkin: /privacy buyrugʻi, «Maʼlumotlarimni oʻchirish» tugmasi. Bogʻlanmagan yozuv shu 7 kunni kutadi: kimniki ekanini bilmaymiz. Bazaning zaxira nusxalarida yozuv yana 21 kungacha qoladi.',
         'llm_voice' => 'Ovozli xabar :llm ga nutqni aniqlash uchun qanday boʻlsa shunday, raqamlar yashirilmasdan ketadi; audioning oʻzini bot saqlamaydi.',
         'delete_button' => '🗑 Maʼlumotlarimni oʻchirish',
