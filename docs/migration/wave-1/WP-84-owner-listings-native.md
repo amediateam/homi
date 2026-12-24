@@ -984,8 +984,9 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 2. **`SHOWN_POINT_SECRET`** per environment (`docs/infrastructure/environments.md`), before the cabinet stores a point.
 3. **Boundaries**: `php artisan geo:load-boundaries <file> --source=… --licence=… --attribution=…` once per environment
    from the boundaries dataset of DEC-79 (a GeoJSON FeatureCollection with `kind` `country` / `city` / `district`,
-   `code`, `city_code` for a district; codes must be those of `GET /reference`). The repository holds only the
-   synthetic test file. Without boundaries every point is refused and one error line an hour is logged.
+   `code`, `city_code` for a district; codes must be those of `GET /reference`). The file and the exact
+   command: `docs/infrastructure/geo-boundaries.md`. Without boundaries every point is refused and one error line an
+   hour is logged.
 4. **CDN and CSP**: the public bucket serves `owner/<token>/<n>.jpg` and `.s.jpg` under the existing rule for "any
    other key"; the Mini App's `img-src` must allow the host of the private disk's temporary addresses (WP-81's
    staging check).

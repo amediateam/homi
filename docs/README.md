@@ -29,6 +29,7 @@ Documentation is code: it lives next to the source, changes in the same PR as th
 | `infrastructure/monitoring.md` | Monitoring and alerts: external HTTPS/TLS probes from the MinIO host, systemd and backup checks on the app host, routing to the ops chat, change and rollback (production track) | living |
 | `infrastructure/cdn.md` | Media on MinIO and the CDN vhosts (staging and production): buckets, users, `.env` keys, cache, checks, rotation, rollback (production track) | living |
 | `infrastructure/telegram-webhook.md` | The two bots' webhooks, commands, profile, callbacks and what the production track sets up | living |
+| `infrastructure/geo-boundaries.md` | Boundaries of the owner cabinet's place picker: the source and its licence, download, conversion, load on staging and production, update | living |
 | `api/intake-sources.md` | What the collectors (`telegram.uz`, `datahub.uz`, `geo.uz`) store and expose; source-mapped intake payload draft | living |
 | `api/intake.md`, `api/openapi.json` | Intake contract and the OpenAPI spec — created with the first endpoint (Phase 3) | planned |
 | `testing/` | Signed passes of the Mini App and the bot, performance targets, `verification-log.md` | living |
