@@ -1424,7 +1424,7 @@ Each applied alone, the named tests run, the file restored.
 2. Product owner: the drafts `card.contact_owner`, `privacy.deleting`, `privacy.delete_failed`,
    `privacy.delete_running` in ru, uz and en.
 3. Done 2026-12-24 for `owner:withdraw`: the restore path for an operator's mistaken native takedown (R30, F8),
-   `owner:restore` ("Closeout"). A `delivery:withdraw` of a native number still has none.
+   `owner:restore` ("Closeout"). A `delivery:withdraw` of a native number had none; it is refused since 2026-12-25.
 4. Part B2 (steps 11 and 12), decided before its build.
 
 ## As built (part B2, 2026-12-13)
@@ -2279,7 +2279,7 @@ Decided by the lead on the developer's word. Merged with its tests in #285 on 20
   a `restore` row in `owner_moderation_actions` (rules and refusals: WP-84, "Closeout"). Users' bot
   messages that were edited to "withdrawn" are not edited back. An active listing dispatches `OwnerListingPublished`
   (`released`), as `owner:release` does, so the operators get the notice of a publication again. A number that
-  `delivery:withdraw` took down too is refused; that takedown of a native number still has no way back (open).
+  `delivery:withdraw` took down too is refused; since 2026-12-25 that command refuses a native number, so no new one arises.
 - **`owner:release`** refuses a held listing while its owner is blocked (WP-84, "Closeout"), also when the hourly
   `owner:remind-holds` asks for a decision: unblock him first, or withdraw the listing.
 - **The seeker's words in the bot** come without phones, links, e-mail addresses and @names: `RequestMessageRenderer` reads

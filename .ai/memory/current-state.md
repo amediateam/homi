@@ -348,7 +348,7 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   call, `CardSender`'s fallbacks after a definite `400` kept; digests through `DigestComposer`: one `sendMessage`
   ≤ 4 096 characters, ≤ 30 rows, «И ещё N — в приложении» `web_app` button, `bot_listing_messages` rows `digest`).
   `TelegramPacer` (global 1–28/s, default 25; one per chat per second; `tg:pause_until` from a `429`; breaker 20 a
-  minute), `DeliveryPause` / `delivery:pause`, `PaceTelegramSends` (for part B), `delivery:reconcile` every 10 min.
+  minute), `DeliveryPause` / `delivery:pause` (`on` and `off` with `--by= --reason=` since 2026-12-25), `PaceTelegramSends` (for part B), `delivery:reconcile` every 10 min.
   An ambiguous outcome is `unknown_outcome` (never twice, DEC-114); a pre-request failure goes back to the outbox;
   only `ChatUnreachable` marks a chat blocked. WP-46's `digest_max_items` 50 unchanged. Horizon `supervisor-delivery`
   on `notifications` (#213); env `TELEGRAM_SEND_RATE_GLOBAL`, `TELEGRAM_SEND_RATE_PER_CHAT` (fixed 1),
@@ -483,8 +483,8 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   description, «Это риелтор», «✉️ Связаться с хозяином» `startapp=c_<n>` in request mode); `WithdrawNativeCards`
   maps WP-84's events to WP-57's withdrawn edits (`takedown` for withdrawn/erased/purged replaces photo and text);
   `TakedownMarks` writes the mark in the change's transaction and keeps its first time; hourly
-  `delivery:sweep-native-takedowns` (three dispatches per copy, skips while paused); `delivery:withdraw --restore`
-  refuses native numbers. The bot's «Удалить мои данные» runs as the encrypted unique job `EraseUserFromBot` with a
+  `delivery:sweep-native-takedowns` (three dispatches per copy, skips while paused); `delivery:withdraw`
+  refuses native numbers (with `--restore` from the start, without it since 2026-12-25). The bot's «Удалить мои данные» runs as the encrypted unique job `EraseUserFromBot` with a
   token-carrying running mark. One lock order for every writer: owner_listings → listing_marks → contact_requests →
   bot_notices; `owner:purge` retries a deadlock, skips a listing that still fails and exits non-zero
   (`owner_retention_retries_total`, `owner_retention_failed_total`).

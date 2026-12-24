@@ -378,7 +378,10 @@ CSP) is D17.
   `lib/analytics/posthog.ts`, with memory persistence and cookieless mode. A key and a valid ingestion host are
   required. The ingestion origin enters `connect-src` only with a key. `lib/analytics/posthog-config.ts` refuses
   wildcard hosts. The pageview keeps `s` only if it passes `isSourceTag` in `lib/links/telegram.ts`. Step 15 asks
-  for the keyless browser check in `e2e/analytics.spec.ts`. There is no browser run with a key. Before an event
+  for the keyless browser check in `e2e/analytics.spec.ts`. Since 2026-12-25 the `@analytics` run covers the landing
+  too, on a build with a fake key: one pageview and a click, no cookies, no storage, nothing of the visitor's search.
+  The guard over PostHog's `localStorage` probe spans the load of its code, not only `init()`: the module probes when it
+  is evaluated on a page that has loaded. Before an event
   leaves, every URL is cut down: a path outside the landing's public pages becomes `/404`, fragments go, referrers
   keep their origin, and search-term and campaign properties are removed in every form (`ph_keyword`, `utm_*`, click
   ids, their `$initial_` and `$session_entry_` copies).
@@ -1465,7 +1468,8 @@ The pinned catalogue import was not run here because its source copy is outside 
   show froze the page when the phone was reached from below; the hold did not stop the swipe that started it (it moved
   790 px, now 0); v1 cut the hero in low and zoomed windows.
 - **Not checked:** Safari and Firefox, on a real device or in an engine of their own. Look at the v2 hold on an iPhone
-  in the staging pass.
+  in the staging pass. (Since 2026-12-25 the project `landing-ios` runs the specs on the phone profile in Playwright's
+  WebKit, in the manual full run only. Desktop Safari, Firefox and real devices are still unchecked.)
 - **Not in B1 (B2):** the live map and its card, the filters, favourites, the radar tile, sale pins in the phone, the
   demo finger, the tap cursor, «Попробуйте сами».
 - **Security review (Claude `security-reviewer`):** nothing high or medium; three low findings fixed in the landing:
@@ -1504,7 +1508,8 @@ The pinned catalogue import was not run here because its source copy is outside 
   With the developer's approval, the landing added `posthog-js` 1.457.5, the version the Mini App uses.
 - **First independent review (Codex GPT-6.3 Astra):** 3 high, 6 medium and 4 low defects. The Mini App's owners'
   links were still empty, the privacy pages left out voice messages and PostHog received any `s`. Round R1 fixed
-  the findings except the browser run with a PostHog key (D54) and the other districts' savings fallbacks (D50).
+  the findings except the browser run with a PostHog key (D54; it exists since 2026-12-25) and the other districts'
+  savings fallbacks (D50).
 - **Found by the end-to-end tests and fixed by the lead:** the focus after Back in the showcase sheet (D49), a
   scroll-button test that clicked a button the smooth scroll had just disabled, and a selector that found the
   second phone of `#live`.
@@ -1519,7 +1524,7 @@ The pinned catalogue import was not run here because its source copy is outside 
 - **End-to-end (2026-12-19):** the landing on the production build against the stub API, `landing-desktop` and
   `landing-phone` → 296 passed, 28 skipped (the device-bound scenarios on the other project); the `@owner-off` run
   against a stub API with the cabinet off → 6 passed.
-- **Not checked:** Safari, Firefox and real devices. Lighthouse on staging (step 16) and the checklist with
+- **Not checked:** Safari, Firefox and real devices (WebKit on the phone profile since 2026-12-25, see B1). Lighthouse on staging (step 16) and the checklist with
   screenshots (step 17) come after the deploy.
 - **On the servers:** set the landing's `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_USERNAME` (`homisupport`, the same as
   the backend's `TELEGRAM_SUPPORT_USERNAME`, DEC-142), `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (`homiuzbot` on production,

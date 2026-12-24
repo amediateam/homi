@@ -1043,5 +1043,11 @@ with its tests in #285 on 2026-12-25, after a green CI; no server has it.
 - **A room has no market verdict** in the owner's statistics (`price_delta`, `tone` are `null`), see WP-86, and no usual
   price: `GET /owner/demand` answers `usual_low_usd` and `usual_high_usd` `null` for `room=1`, on the stub too, and the
   form shows no «≈ обычная цена» line. Both fields were nullable already.
-- **Open:** a `delivery:withdraw` of an owner listing has no way back: its own `--restore` refuses native numbers, and
-  `owner:restore` refuses the number.
+- **Closed on 2026-12-25:** a `delivery:withdraw` of an owner listing had no way back, because its own `--restore` refuses
+  native numbers and `owner:restore` refuses the number. The command now refuses such a number and names `owner:hold` and
+  `owner:withdraw`, which have one.
+- **For the operator, since 2026-12-25:** `owner:deny-phone` says how many listings it withdraws and asks first (`--force`:
+  it does not); `owner:allow-phone` is its way back; `owner:holds` lists the listings on hold and `owner:show {listing}` shows
+  one of them.
+- **A published listing keeps its city and its rooms** (2026-12-25): a save that empties one of them is refused with `422`, by the
+  same exception to DEC-80 as an implausible price (DEC-119); a draft may lose both.

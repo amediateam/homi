@@ -1306,10 +1306,10 @@ inline.
 4. **The nine class-D interceptions** of "As built", part 4: a small follow-up PR.
 5. **The lows of part 4's second review**, for any small PR of the development track:
    - Done 2026-12-16 (KI-74): `scripts/migration/collect_ids.py` matches `DEC-` and `RK-` with two or three digits.
-   - `check-budgets.mjs` has no test of its entry point: a guard that evaluated false would exit 0 with no output.
-     A test that runs it through a symlink, or a CI step that requires the `check-budgets:` line, closes it.
-   - The proof of the second map engine in `perf/chunks.spec.ts` counts markers from both launches, so its `pmtiles`
-     is satisfied by the GL chunks; count only the scripts after the relaunch.
+   - Done 2026-12-25: `tests/scripts/checkBudgets.test.ts` starts `check-budgets.mjs` with node, directly and through
+     symbolic links, and asks for its printed line, so a guard that evaluated false no longer passes in silence.
+   - Done 2026-12-25: the proof of the second map engine in `perf/chunks.spec.ts` counts only the scripts asked for
+     after the relaunch.
 
 **WP-40 starts right after part 4 is merged (DEC-102).** It does not wait for steps 14 to 17, although rule 1 of the
 queue and "Exit to stage C" would make it wait until this package is `DONE`. A defect that the pass inside Telegram

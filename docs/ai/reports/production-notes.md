@@ -797,4 +797,3 @@ The developer gave this work to the development track's session, production incl
 7. **Not done, and why.**
    - **A3, B1:** the PHP-FPM master is shared with `proagent` and `tezsot`, and `process_control_timeout` is 0, so its reload cuts their running requests. It needs the developer's word for the minute.
    - **B6 and later:** the bot tokens are not on the servers.
-

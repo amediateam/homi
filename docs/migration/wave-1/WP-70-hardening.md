@@ -468,7 +468,7 @@ Rule 6: where the code disagreed with this specification, the code won.
 | ------- | ------------- | ----------------- |
 | Where the redaction sits | a processor on every channel | a processor and a wrapper of each formatter (`RedactingFormatter`): the message and trace of an exception become text only there. The `emergency` channel takes no `tap`, and Telescope's log watcher reads the event before the processors |
 | Rotation of the bot token | "every session ends" | sessions are Sanctum tokens of 24 hours; they go on after a rotation (`docs/security/incident.md`). `php artisan security:end-sessions --reason=<text>` (#290) ends them after a leak |
-| `sources:reset` in an incident | moves a method back | the default driver of every feature is `stub`, so a reset answers `503`, or demo listings where stubs are allowed; `sources:set` is the switch. This ends with `feat/wp-48-server-defaults`, which waits for the soak on production |
+| `sources:reset` in an incident | moves a method back | the default driver of every feature is `stub`, so after a reset the method would answer `503` (refused since 2026-12-25 without `--force`), or demo listings where stubs are allowed; `sources:set` is the switch. This ends with `feat/wp-48-server-defaults`, which waits for the soak on production |
 | Landing limiter | 120 a minute | 60, one bucket with `/reference` and `/cities` |
 | Telegram pacing | per chat | per bot and user |
 | LLM spend alert | at 80 % of the cap | the code logs at 50 %, 80 % and 100 % (80 % since #290) |

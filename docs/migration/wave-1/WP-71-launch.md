@@ -69,6 +69,9 @@ any failure. It prints names and states only, never a secret value.
 | 9 | Secrets and dashboards | the result of `security:check` (WP-70) |
 | 10 | Safety switches | `delivery:pause` is off; `telegram.broadcast_enabled` is false; the LLM feature state and the names of the configured providers and models are printed (on or off, configured or not: all pass — DEC-55); it fails only when a provider is configured and `brand.llm_vendor`, the name the privacy text shows, is empty |
 | 11 | Behaviour flags | every `bot.devNNN` key and `bot.hide_rules.scope` of `backend/config/bot.php` has its default — a flag that is on is listed and needs a named approval in the go record. The flags of `frontend/app/lib/flags.ts` and `frontend/landing/lib/flags.ts` are constants of the frontend builds, which no package exports to the API: the command cannot read them, so they are a line of the launch checklist, checked by reading the two files at the deployed commit |
+| 12 | Owner cabinet | added on 2026-12-25: `OWNER_CABINET_ENABLED` and `OWNER_LISTINGS_PUBLIC` are on; the country and every city of the reference have a boundary |
+| 13 | Access gate | added on 2026-12-25: `ACCESS_MODE` is `open`, `ACCESS_PAUSED` is off, `ACCESS_MAX_SEATS` is not 0 and leaves a seat free; a limit is printed as a state |
+| 14 | Support contact | added on 2026-12-25: `TELEGRAM_SUPPORT_USERNAME` is a Telegram username; whether HOMI's own map file is set is printed as a state and never fails |
 
 ### Expected driver of every method on production
 
@@ -182,11 +185,11 @@ WP-70 run all the time; this table is what a person reads once a day, in `docs/l
 | Sign-in failures | metrics | `401` on sign-in above 5 % | verifier, bot token or clock; check `security:check` |
 | Webhook | `telegram:health` | pending above 100; a new last error | Horizon `telegram` supervisor; the hook vhost; never re-register the webhook from a developer machine |
 | Update processing lag | queue wait of `telegram` | above 10 s for 2 minutes | scale the supervisor; check for a stuck handler |
-| Send failures | `telegram_send_total` | `429` above 20 a minute; other non-`403` failures above 1 % | the pacer rates; `delivery:pause on` if it keeps growing |
+| Send failures | `telegram_send_total` | `429` above 20 a minute; other non-`403` failures above 1 % | the pacer rates; `delivery:pause on --by= --reason=` if it keeps growing |
 | Blocked chats | `bot_alert_blocked` per day against `bot_alert_sent` | above 5 % | review what was sent the day before: too many cards per radar, a wrong digest hour |
 | Delivery lag | `delivery_lag_seconds`, `radar:status` | p95 above poll interval + 5 minutes; due rows above 500 | the `radar` and `notifications` supervisors; the legacy share of background calls |
 | Digest and quiet hours | the first digest hours and the first morning after the announcement | a digest later than 10 minutes after its hour | look at the first three slots by hand |
-| Re-sent cards | user reports; `delivery_unlogged_claims` | any confirmed duplicate | `delivery:pause on`; find the cause before resuming |
+| Re-sent cards | user reports; `delivery_unlogged_claims` | any confirmed duplicate | `delivery:pause on --by= --reason=`; find the cause before resuming |
 | LLM | spend and failure metrics | spend at 80 % of the cap before the evening; failures above 20 % | `llm:feature query-parsing off` |
 | Queues | Horizon | any failed job | read it the same day |
 | Mini App errors | `app_error` in the action log and PostHog | above 1 % of sessions | by client and version; fix forward |
@@ -224,7 +227,7 @@ Switching off single functions without a deploy:
 
 | Function | Switch | Effect |
 | -------- | ------ | ------ |
-| All outbound sending | `php artisan delivery:pause on` (WP-57) | pushes, digests, edits and broadcasts wait; replies to users continue |
+| All outbound sending | `php artisan delivery:pause on --by= --reason=` (WP-57) | pushes, digests, edits and broadcasts wait; replies to users continue |
 | Radar matching | `RADAR_MATCHING_ENABLED=false` in the server env, then a Horizon restart (production track; php-fpm reads `.env` on every request, Horizon only at start — `docs/infrastructure/deployment.md`) | no new matches are planned; nothing is lost that was not found |
 | Creating and changing radars | `RADAR_CREATION_ENABLED=false` the same way (WP-57, "Switching radars on") | the Mini App and the bot say "soon" again, writes are refused and the radar lists answer empty; stored radars are kept and come back with the switch. Use it together with the row above, otherwise hidden radars keep delivering |
 | The language model | change `AI_DEFAULT_PROVIDER`, the model and the key in the server env, then a Horizon restart (WP-55, DEC-55); empty the provider to stop all calls | the next phrase goes to the other provider; with none configured every phrase gets the not-understood reply |
@@ -268,8 +271,8 @@ that someone switched on must go back and it is a configuration default.
 4. Deploy. Ask the production track for the five command outputs on staging; fix or route back every `FAIL`.
 5. The same on production. Call one method of each row of the driver table and record `meta.source`.
 6. Collect the evidence for every checklist line; open issues for the red ones in their packages.
-7. Rehearse on staging: one `sources:set` for a named user and its reset; `delivery:pause on` and `off`;
-   `llm:feature query-parsing off` and `on`. Record the times in `rollback.md`.
+7. Rehearse on staging: one `sources:set` for a named user and its reset; `delivery:pause on` and `off` (each with `--by=` and
+   `--reason=`); `llm:feature query-parsing off` and `on`. Record the times in `rollback.md`.
 8. Go or no-go with the product owner; write `go-record.md`.
 9. The operator posts the announcement; start the watch; write the log daily for 14 days.
 10. The review after 14 days; close the wave (the four points above); run the `save-session` skill.
@@ -344,10 +347,10 @@ Rule 6: where the code disagreed with this specification, the code won. The docu
 | Row 11 | a flag that is on is listed and needs an approval | `--approved=devNNN` names an approved flag, so an approved deviation does not fail for ever |
 | Definition of done | eight items, 48 screens | nine items (the ninth is the owner cabinet) and 64 screens (`25` §14, with SCR-064) |
 | Expected drivers | the table | the card sample, no-access, the withdrawal of a report, contact requests and `/owner/*` are added; methods with `204` have no `meta.source` |
-| `sources:reset --all` as undo | brings the configured default back | the default is `stub` until WP-48 part B: the method answers `503`, or demo data where stubs are allowed. `feat/wp-48-server-defaults` makes it `legacy` on the servers, after the soak |
+| `sources:reset --all` as undo | brings the configured default back | the default is `stub` until WP-48 part B: the method would answer `503` (refused since 2026-12-25 without `--force`), or demo data where stubs are allowed. `feat/wp-48-server-defaults` makes it `legacy` on the servers, after the soak |
 | Legacy is down | pushes wait and expire after 36 hours | a card is given up at the fifth attempt, after about 36 minutes |
 | Legacy is down | the landing hides its numbers | the savings block and the sample message show example numbers |
-| `delivery:pause on` | everything outbound waits | the starter list still goes out; cabinet notices are lost after 6 hours, broadcast messages after a day; no `--by`, no audit row |
+| `delivery:pause on` | everything outbound waits | the starter list still goes out; cabinet notices are lost after 6 hours, broadcast messages after a day. `--by` and `--reason` are required and an audit row is written since 2026-12-25 |
 | `RADAR_MATCHING_ENABLED=false` | nothing found is lost | delivery stops too, and rows that wait expire 36 hours after the match |
 | Relay switch | `LEGACY_RELAY_ENABLED` | does not exist yet: WP-87 is not built, and DEC-139 puts it into the launch |
 | Webhook | "the script of WP-50" | `telegram:webhook` refuses there. The command for the servers is step B8 of "First deploy of Wave 1" in `docs/infrastructure/deployment.md` |

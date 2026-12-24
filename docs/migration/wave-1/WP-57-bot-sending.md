@@ -273,8 +273,8 @@ Legacy reads the page query `?radar=<id>` since `index-CIa0Ldj2.js` and opens th
   `breaker_open_seconds` (60), `max_release_seconds` (60).
 - Breaker open: `reserve()` answers `retryIn(breaker_open_seconds)`; one log line and one metric per opening; after
   the open time one probe send goes through and closes it on success.
-- `App\Services\Delivery\DeliveryPause` with `php artisan delivery:pause on|off|status` (cache key
-  `delivery:paused`). While on, nothing paced is sent and items stay due. It is an incident switch (WP-71 uses it),
+- `App\Services\Delivery\DeliveryPause` with `php artisan delivery:pause on|off|status` (`on` and `off` need `--by=` and
+  `--reason=` since 2026-12-25 and write an `operator_actions` row; cache key `delivery:paused`). While on, nothing paced is sent and items stay due. It is an incident switch (WP-71 uses it),
   not a rate cap.
 - `App\Jobs\Middleware\PaceTelegramSends` applies the same pacer to the jobs of this package that are not outbox
   items (`EditCardWithdrawn`, `SendBroadcastBatch`): not allowed → `$job->release($seconds)`; `429` → release for
@@ -304,7 +304,7 @@ first:
 
 Going back is the same two keys unset and a Horizon restart: writes are refused again, the lists answer empty
 (the radars stay stored and come back with the next switch-on) and no new match is planned. If cards are going
-out wrongly, `delivery:pause on` comes first. `RADAR_STARTER_ENABLED` and `RADAR_REQUIRE_CHAT` are not touched
+out wrongly, `delivery:pause on --by= --reason=` comes first. `RADAR_STARTER_ENABLED` and `RADAR_REQUIRE_CHAT` are not touched
 here: WP-54 switched them on.
 
 ### Withdrawn listings
@@ -322,7 +322,8 @@ How HOMI learns of a withdrawal in Wave 1 — legacy sends no events:
    last check is kept per number as the cache key `delivery:rechecked:{number}` with a TTL of
    `recheck_interval_hours` (a number is skipped while its key exists; no Redis sorted set, see "Pacer"). When the
    legacy breaker is open the run ends at once.
-3. `php artisan delivery:withdraw {number} --cause=takedown` for an author's request made to HOMI: dispatches the
+3. `php artisan delivery:withdraw {number} --cause=takedown --by= --reason=` for an author's request made to HOMI (a number of
+   an owner listing is refused since 2026-12-25; `owner:hold` and `owner:withdraw` are for those): dispatches the
    event and marks the listing so that HOMI stops showing it. WP-44 has no mark kinds: `listing_marks` holds
    `listing_number` and `rented_at` only. This PR adds the nullable column `listing_marks.taken_down_at` (additive
    migration) and makes `EloquentOverlayData::rentedByVotes()` of WP-44 return such numbers too, also while the

@@ -151,9 +151,10 @@ Out:
     fallback cross passes `leave`. Without `onClose` (the fullscreen spot map) `RouteOverlay` keeps `back()` and shows
     no cross.
   - The leave is a keyframe animation held at its end (`animate-listing-out`, `forwards`) that moves the layer's
-    insets (`left: 24%; right: -24%`), not a transform: the layer is its own scroller, and a transform would make it
-    the containing block of its fixed children (the CTA bar, the fallback cross), which would jump by the scroll
-    offset (review of WP-36; the swipe still does, KI-67). The entrance keeps the transform: it starts at the top. The
+    insets (`left: 24%; right: -24%`), not a transform: the layer was its own scroller then, and a transform would
+    have made it the containing block of its fixed children (the CTA bar, the fallback cross), which would have jumped
+    by the scroll offset (review of WP-36), as they did under the swipe until 2026-12-25 (KI-67: the layer now moves
+    and an inner element scrolls). The leave keeps the insets, so the bars stay where they are while it plays. The entrance keeps the transform: it starts at the top. The
     entrance class is dropped while the layer leaves (both utilities set `animation`, and `cn` keeps both), and the
     leave clears the inline `animation: none` that a swipe which slid back leaves behind (`useSwipeBack` stops the
     entrance that way). The layer takes no taps while it leaves (legacy `.leaving { pointer-events: none }`). After 200 ms the route changes
@@ -387,7 +388,7 @@ Run in ru, uz and en, light and dark, in Telegram on staging.
   animation classes while leaving; the entrance class is now dropped. A second look found that `useSwipeBack` leaves
   `animation: none` inline after a swipe that slid back, which would have stopped the leave; `RouteOverlay` clears it
   (`028a144`). Left as legacy: the layer takes no taps while
-  it leaves. Left for later: the swipe's same jump of the fixed children (KI-67, structural).
+  it leaves. Left for later: the swipe's same jump of the fixed children (KI-67, structural; fixed 2026-12-25).
 - **Checks.** `make ci-frontend` exit 0 on `028a144` (types, lint, typecheck, the three builds; app 217 files, 3 629
   tests); before it `pnpm test` app 3 628 on `5ef3961`. Mutation checks: `closeListing` without the direct-load rule, the layer without the depth-0 rule,
   `listingOpened` always false, `failureOf` keeping `daily` on any status, the chrome rule without the listing, and

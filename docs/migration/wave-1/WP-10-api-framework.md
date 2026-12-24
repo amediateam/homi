@@ -214,7 +214,7 @@ an error once per minute; if the default itself is `stub`, the method answers `5
 | ------- | ---- |
 | `sources:list` | Table: feature, capability, default here, stored rule, bound drivers |
 | `sources:set {feature} {driver} [--share=N] [--user=ID]* --by= --reason=` | Without options sets `everyone`; `--share` sets the share rule; `--user` sets named users. Refuses a driver that is not bound for the capability, and `stub` when `allow_stub` is false |
-| `sources:reset {feature} [--share] [--user=ID]* [--all] --by= --reason=` | Removes that part of the rule; `--all` empties it |
+| `sources:reset {feature} [--share] [--user=ID]* [--all] [--force] --by= --reason=` | Removes that part of the rule; `--all` empties it. Since 2026-12-25 it prints the driver that answers now, and refuses a reset after which no driver could answer (`503`) unless `--force` is given |
 | `sources:check` | Exit 1 when a feature resolves to an unbound driver in this environment; for `make dev-check` and deploy smoke tests |
 
 `sources:reset` without options removes `everyone`. `--by` and `--reason` are required. Each change inserts a row into `source_flag_changes` (`id`, `feature`,
