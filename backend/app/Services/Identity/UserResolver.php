@@ -47,7 +47,8 @@ use Throwable;
  * - the day's limits survive an erasure (DEC-117): when the erasure (`db_erased_at`) was made earlier in the same
  *   Asia/Tashkent day, the new user's card opens of the day (`CountListingOpens::exhaustUntil()`) and its contact
  *   limits of the day (`ContactDisclosure::exhaustToday()`, soft and hard) count as used up until that day ends; an
- *   erasure of an earlier day changes nothing.
+ *   erasure of an earlier day changes nothing. The requests he sent that day and the owners who closed their flats to
+ *   him are read by the hash at a request (`ErasedSeekerLimits`), not here.
  *
  * Outside `local` and `testing` a first contact is refused while `ERASURE_SUBJECT_KEY` is unusable (`NewUserRefused`,
  * `503 source_unavailable`, with one critical line at most once an hour per process): the ledger could not tell a

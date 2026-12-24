@@ -582,3 +582,31 @@ Production track, with the deploy that carries this package: the four additive m
 two nullable columns); the four `REQUEST_*` keys of #160 blank; the scheduler already runs
 `schedule:run`, which picks up `requests:expire` and `requests:prune-texts`. Nothing is switched on: the seeker's side
 of a native number waits for native listings in the feed (WP-86) and `OWNER_CABINET_ENABLED`.
+
+## Closeout (2026-12-24)
+
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Not run yet:
+the gates and the owed tests belong to the lead's run.
+
+- **Contacts in the seeker's words.** `App\Services\Owner\Data\OwnerRequest::fromArray()` passes the name, the move-in
+  text and the message through `PiiMasker::forReader()`: phones as DEC-52 hides them, then links, e-mail addresses and
+  @names as `***`. The API, the bot's notice and the stubs all build this object. The stored text is unchanged, and so
+  are listing texts. A phone in other digits (bold, Arabic-Indic) or with an `O` for a zero is hidden too, and so is a
+  domain behind a `_`, `-`, `.` or `@`; the masker for language models keeps its own patterns. A name written without
+  `@` is not recognised.
+- **One `404` for a number that shows nothing.** A contact, a request, a card, a preview, a translation, a report, a
+  favourite and a share of an owner listing that is held, withdrawn, purged or was never published
+  (`OwnerListing::known()` is false), and of every one while `OWNER_LISTINGS_PUBLIC` is off, answer the body of an unknown
+  number. Three answers stay, because their reader knows the listing already: the owner's own `own_listing`, the status
+  of a request the seeker sent before (while the switch is on), and the withdrawal of his own `rented` report. A listing its owner
+  paused, let or removed keeps its short card, `404 contact_unavailable` and `409 request_closed`. A share answers the
+  `404` also when the caller's prepared message is still cached: `ShareService` reads the preview of a native number
+  before it reuses one.
+- **An erasure lifts no limit** (the precedent of DEC-117 and DEC-125). `erased_seeker_limits`, written in the erasure's
+  transaction by `ErasedSeekerLimits`, keeps under the ledger's subject hash, never the Telegram id, the number of
+  requests of the day until Tashkent midnight, and the owners who closed their flats to the seeker for
+  `erasure.seeker_block_days` (30) days. Both are read by the hash at a request; nothing is copied to the new account.
+  `privacy:purge-operational` deletes a row past its `expires_at`, an owner's erasure deletes his. The ten-minute pause and
+  the week are not carried. The rows are not in the ledger's copy outside the database, so for a seeker who signed up
+  after a dump they are lost with a restore.
+- **Production track:** one additive migration, `2026_12_24_120000_create_erased_seeker_limits_table`. No key.

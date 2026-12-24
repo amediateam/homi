@@ -130,14 +130,14 @@ it('counts a room as one room and only for the radars that look for rooms', func
     $this->getJson('/api/v1/owner/demand?city=tashkent&room=1')->assertJsonPath('data.count', 5);
 });
 
-it('gives the usual price ± 10 % around the harvested median, the city\'s without a district row, none without rooms', function (): void {
+it('gives the usual price ± 10 % around the harvested median, the city\'s without a district row, none for a room or without rooms', function (): void {
     HarvestedMedian::factory()->create(['district_code' => 'yunusobod', 'rooms' => 2, 'value_usd' => 672]);
     HarvestedMedian::factory()->create(['district_code' => '', 'rooms' => 2, 'value_usd' => 600]);
     HarvestedMedian::factory()->create(['district_code' => '', 'rooms' => 1, 'value_usd' => 400]);
 
     $this->getJson(DEMAND_FLAT)->assertJsonPath('data.usual_low_usd', 605)->assertJsonPath('data.usual_high_usd', 739);
     $this->getJson('/api/v1/owner/demand?city=tashkent&district=chilonzor&rooms=2')->assertJsonPath('data.usual_low_usd', 540)->assertJsonPath('data.usual_high_usd', 660);
-    $this->getJson('/api/v1/owner/demand?city=tashkent&room=1')->assertJsonPath('data.usual_low_usd', 360)->assertJsonPath('data.usual_high_usd', 440);
+    $this->getJson('/api/v1/owner/demand?city=tashkent&room=1')->assertJsonPath('data.usual_low_usd', null)->assertJsonPath('data.usual_high_usd', null);
     $this->getJson('/api/v1/owner/demand?city=tashkent')->assertJsonPath('data.usual_low_usd', null)->assertJsonPath('data.usual_high_usd', null);
     $this->getJson('/api/v1/owner/demand?city=nowhere&rooms=2')->assertOk()->assertJsonPath('data', ['count' => 0, 'few' => false, 'usual_low_usd' => null, 'usual_high_usd' => null]);
 });

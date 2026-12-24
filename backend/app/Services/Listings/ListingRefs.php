@@ -2,9 +2,13 @@
 
 namespace App\Services\Listings;
 
+use App\Models\ListingMark;
 use App\Models\ListingRef;
+use App\Models\OwnerListing;
+use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Sources\Data\ListingDetails;
 use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -164,15 +168,15 @@ final class ListingRefs
     }
 
     /**
-     * The newest `$limit` live numbers — neither gone nor merged — filed under one author key (WP-44's block answer),
-     * ascending: the highest numbers, since legacy and HOMI number listings upwards, in one query on the primary key.
+     * The newest `$limit` live numbers (`live()`) filed under one author key (WP-44's block answer), ascending: the
+     * highest numbers, since legacy and HOMI number listings upwards, in one query.
      *
      * @param  positive-int  $limit
      * @return list<int>
      */
     public function liveNumbersOfAuthor(string $authorKey, int $limit): array
     {
-        $numbers = ListingRef::query()->where('author_key', $authorKey)->whereNull('gone_at')->whereNull('merged_into')
+        $numbers = self::live()->where('author_key', $authorKey)
             ->orderByDesc('listing_number')->limit($limit)->pluck('listing_number');
 
         return array_reverse(array_values(array_map(intval(...), $numbers->all())));
@@ -191,8 +195,8 @@ final class ListingRefs
     }
 
     /**
-     * How many live listings — neither gone nor merged — HOMI files under each of the author keys (WP-44's «Скрытое»),
-     * in one grouped query per chunk; a key without one counts 0.
+     * How many live listings (`live()`) HOMI files under each of the author keys (WP-44's «Скрытое»), in one grouped
+     * query per chunk; a key without one counts 0.
      *
      * @param  list<string>  $authorKeys
      * @return array<string, int> author key => live listings
@@ -202,7 +206,7 @@ final class ListingRefs
         $counts = array_fill_keys($authorKeys, 0);
 
         foreach (array_chunk(array_values(array_unique($authorKeys)), self::CHUNK) as $chunk) {
-            $rows = ListingRef::query()->whereIn('author_key', $chunk)->whereNull('gone_at')->whereNull('merged_into')
+            $rows = self::live()->whereIn('author_key', $chunk)
                 ->groupBy('author_key')->selectRaw('author_key, count(*) as listings')->toBase()->get();
 
             foreach ($rows as $row) {
@@ -213,6 +217,27 @@ final class ListingRefs
         }
 
         return $counts;
+    }
+
+    /**
+     * The rows a reader may be told of: neither gone nor merged, and a native number only while it answers a card
+     * (`OwnerListing::known()`, no takedown mark, `owner.public` on). A hold, a withdrawal and a takedown leave
+     * `gone_at` empty, and such a number must not differ from an unknown one (WP-86, "Closeout").
+     *
+     * @return Builder<ListingRef>
+     */
+    private static function live(): Builder
+    {
+        return ListingRef::query()->whereNull('gone_at')->whereNull('merged_into')->where(function (Builder $query): void {
+            $query->where('listing_number', '<', ListingNumber::floor());
+
+            if (NativeListingSource::public()) {
+                $query->orWhere(function (Builder $native): void {
+                    $native->whereIn('listing_number', OwnerListing::query()->whereKnown()->select('number'))
+                        ->whereNotIn('listing_number', ListingMark::query()->whereNotNull('taken_down_at')->select('listing_number'));
+                });
+            }
+        });
     }
 
     /**

@@ -71,6 +71,22 @@ final class PiiMasker
     /** A currency right after a run (one optional space): the run is an amount. */
     private const string CURRENCY_AFTER = '~^\s?(?:(?:сум|сўм|so[\'ʻʼ’`]?m|som|sum|uzs|usd|у\.е\.|уе)(?![\p{L}])|долл|\$|€)~iu';
 
+    /**
+     * The patterns of `forReader()` that differ from the ones above, which a mark glued to the front of a domain defeats
+     * (`_instagram.com/…`): only a letter or a digit in front refuses a match. The e-mail takes the path behind it and
+     * goes first, so that a domain after an `@` never leaves the name in front of it.
+     */
+    private const string READER_EMAIL = '~[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+(?:/\S*)?~u';
+
+    private const string READER_WWW = '~(?<![\p{L}\p{N}])www\.[^\s/]+\S*~iu';
+
+    private const string READER_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\.)+(?:'.self::TLDS.')(?![\p{L}\p{N}_\-])(?:/\S*)?~iu';
+
+    private const string READER_SPACED_DOMAIN = '~(?<![\p{L}\p{N}])(?:'.self::LABEL.'\s?\.\s?)+(?:'.self::TLDS.')/\S+~iu';
+
+    /** What `forReader()` writes for a hidden link, e-mail or handle. */
+    public const string HIDDEN = '***';
+
     /** @var array<string, array<string, string>> per kind: normalised value => placeholder */
     private array $seen = [];
 
@@ -87,6 +103,35 @@ final class PiiMasker
     public static function mask(#[\SensitiveParameter] string $text, array $codes = PhoneMasker::CODES): MaskedText
     {
         return (new self($codes))->run($text);
+    }
+
+    /**
+     * The text for a person who must not get a way round HOMI's contact rules (an owner reading a seeker's request):
+     * phone numbers as `PhoneMasker` writes them, and every link, e-mail, bare domain and handle of rules 1 to 4 as
+     * `HIDDEN`; an `@` repeated or set apart from its name counts too, and so does a domain behind a `_`, `-`, `.` or `@`.
+     * Numbers first, so no link can cut one in two, and once more on the normalised text, where a number in other digits
+     * or with an `O` for a zero reads as one. A text in which the normalised form hides nothing more stays as
+     * `PhoneMasker` left it, so only a text with something hidden there is shown normalised. Masking a masked text
+     * changes nothing. A text a pattern cannot read is hidden whole.
+     */
+    public static function forReader(#[\SensitiveParameter] string $text): string
+    {
+        $shown = PhoneMasker::mask($text);
+        $plain = self::normalised($shown);
+        $plain = $plain === null ? null : preg_replace('/@[\s@]*(?=[\p{L}\p{N}_]{3})/u', '@', $plain);
+        $hidden = $plain;
+
+        foreach ([PhoneMasker::LINK, self::SCHEME, self::READER_EMAIL, self::READER_WWW, self::READER_DOMAIN, self::READER_SPACED_DOMAIN, self::HANDLE] as $pattern) {
+            $hidden = $hidden === null ? null : preg_replace($pattern, self::HIDDEN, $hidden);
+        }
+
+        $hidden = $hidden === null ? null : PhoneMasker::mask($hidden);
+
+        return match ($hidden) {
+            null => self::HIDDEN,
+            $plain => $shown,
+            default => $hidden,
+        };
     }
 
     /** Whether the masker finds contact data or cannot safely read nonempty text. */

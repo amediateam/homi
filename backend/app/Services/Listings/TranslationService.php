@@ -4,6 +4,7 @@ namespace App\Services\Listings;
 
 use App\Enums\SourceDriver;
 use App\Exceptions\Listings\TranslationNotNeeded;
+use App\Exceptions\Sources\SourceNotFound;
 use App\Models\User;
 use App\Services\Access\RateLimits;
 use App\Services\Sources\Data\ListingTranslation;
@@ -20,7 +21,8 @@ use InvalidArgumentException;
  * The machine translation of a listing's original text (WP-43, API-010, BR-APP-034) behind `POST
  * /listings/{number}/translation`, on every driver of `source.listings.translation` (the stub included). In this order:
  *
- * 1. the locale `ru` is `422 translation_not_needed`: the originals are Russian and the client never asks;
+ * 1. the locale `ru` is `422 translation_not_needed`, whatever the number: the originals are Russian and the client
+ *    never asks; then a listing HOMI took down and every native number are `404 not_found`, uncounted;
  * 2. the cache `<driver>:translation:<number>:<locale>` — on the legacy driver
  *    `legacy:translation:<number>:<locale>:<via>[:<name>]`, the language selector legacy is asked with
  *    (`LegacyListingSource::translationSelector()`) — for `legacy.cache.translation` s (86 400; 0 disables it): a hit
@@ -55,13 +57,18 @@ final readonly class TranslationService
      */
     public function translate(User $user, int $number, SourceContext $context): ListingTranslation
     {
-        TakedownListingSource::requireVisible($number);
-
         if ($context->locale === 'ru') {
             throw new TranslationNotNeeded;
         }
 
+        TakedownListingSource::requireVisible($number);
         $resolved = $this->sources->listings('source.listings.translation', $context);
+
+        // HOMI's own listings have no translation: every native number answers alike, and none costs a miss.
+        if (OwnerListingMerge::driverFor($resolved, $number) === SourceDriver::Native) {
+            throw new SourceNotFound('Listing not found.');
+        }
+
         $key = self::key($resolved->driver, $number, $context->locale);
         $cacheable = $resolved->driver !== SourceDriver::Stub || $context->scenario === null;
         $cached = $cacheable ? $this->cached($key) : null;

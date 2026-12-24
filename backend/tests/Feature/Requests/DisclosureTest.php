@@ -138,7 +138,7 @@ it('refuses a hidden listing even with a given request', function (): void {
     Event::assertNotDispatched(ContactDisclosed::class);
 });
 
-it('refuses a held, withdrawn, paused, rented or removed native listing even with a given request', function (string $state): void {
+it('refuses a held, withdrawn, paused, rented or removed native listing even with a given request, a held or withdrawn one as an unknown number', function (string $state, string $code): void {
     $closed = RequestFixtures::listing(['number' => 10000002]);
     dcGiven($this, $closed);
 
@@ -150,8 +150,11 @@ it('refuses a held, withdrawn, paused, rented or removed native listing even wit
         'removed' => $closed->forceFill(['status' => OwnerListingStatus::Removed])->save(),
     };
 
-    dcContact(10000002)->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
-})->with(['held', 'withdrawn', 'paused', 'rented', 'removed']);
+    dcContact(10000002)->assertNotFound()->assertJsonPath('code', $code);
+})->with([
+    ['held', 'not_found'], ['withdrawn', 'not_found'],
+    ['paused', 'contact_unavailable'], ['rented', 'contact_unavailable'], ['removed', 'contact_unavailable'],
+]);
 
 it('refuses a listing without a confirmed number, and answers an unknown native number 404 not_found', function (): void {
     $bare = OwnerListing::factory()->active()->create(['number' => 10000002]);
@@ -177,8 +180,8 @@ it('closes the seeker\'s side of every native number while owner.public is off, 
     RequestFixtures::listing(['number' => 10000002, 'contact_mode' => ContactMode::Phone]);
     config(['owner.public' => false]);
 
-    dcContact(10000001)->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
-    dcContact(10000002)->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
+    dcContact(10000001)->assertNotFound()->assertJsonPath('code', 'not_found');
+    dcContact(10000002)->assertNotFound()->assertJsonPath('code', 'not_found');
     Event::assertNotDispatched(ContactDisclosed::class);
 
     config(['owner.public' => true]);

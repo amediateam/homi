@@ -18,8 +18,8 @@ use Tests\Support\NativeListings;
 /*
  * WP-86, test 10: the card, the preview and the map point of a native listing — in ru, uz and en and in USD and UZS,
  * the owner's number masked in every text and never in the author, the public photo copies without the listing
- * number, the comparison with a district, a city or no median, the unlisted card of a paused, held or withdrawn
- * listing, `404` for a purged one, and no key holding the true point.
+ * number, the comparison with a district, a city or no median, the unlisted card of a paused, rented or removed
+ * listing, one `404` for a held, withdrawn, purged or unknown one, and no key holding the true point.
  */
 
 beforeEach(function (): void {
@@ -224,26 +224,28 @@ it('answers the unlisted card of a listing out of the feed', function (array $co
         ->and([$card->preview->postedWhen, $card->preview->postedAt, $card->daysListed])->toBe(['', null, 0]);
 })->with([
     'paused' => [['status' => OwnerListingStatus::Paused]],
-    'held' => [['held_at' => now()]],
-    'withdrawn' => [['withdrawn_at' => now()]],
     'rented' => [['status' => OwnerListingStatus::Rented]],
     'removed' => [['status' => OwnerListingStatus::Removed]],
 ]);
 
-it('answers 404 not_found for a purged, a draft, a never published or an unknown native number, and meta.source native for a card', function (): void {
+it('answers one 404 not_found for a held, withdrawn, purged, draft, never published or unknown native number, and meta.source native for a card', function (): void {
     $user = User::factory()->create();
     NativeListings::publish(['number' => 10000301]);
     NativeListings::publish(['number' => 10000302, 'purged_at' => now()]);
     OwnerListing::factory()->filled()->create(['number' => 10000303, 'status' => OwnerListingStatus::Draft]);
     OwnerListing::factory()->active()->create(['number' => 10000304, 'status' => OwnerListingStatus::Paused, 'held_at' => now(), 'published_at' => null]);
+    NativeListings::publish(['number' => 10000305, 'held_at' => now()]);
+    NativeListings::publish(['number' => 10000306, 'withdrawn_at' => now()]);
     Sanctum::actingAs($user, ['app:read']);
 
     $this->getJson('/api/v1/listings/10000301')->assertOk()->assertJsonPath('meta.source', 'native')->assertJsonPath('data.origin', 'native');
     $this->getJson('/api/v1/listings/10000301?preview=1')->assertOk()->assertJsonPath('meta.source', 'native');
 
-    foreach ([10000302, 10000303, 10000304, 10000399] as $number) {
-        $this->getJson("/api/v1/listings/{$number}")->assertNotFound()->assertJsonPath('code', 'not_found');
-        $this->getJson("/api/v1/listings/{$number}?preview=1")->assertNotFound()->assertJsonPath('code', 'not_found');
+    $one = ['success' => false, 'message' => 'Listing not found.', 'code' => 'not_found'];
+
+    foreach ([10000302, 10000303, 10000304, 10000305, 10000306, 10000399] as $number) {
+        $this->getJson("/api/v1/listings/{$number}")->assertNotFound()->assertExactJson($one);
+        $this->getJson("/api/v1/listings/{$number}?preview=1")->assertNotFound()->assertExactJson($one);
     }
 });
 
