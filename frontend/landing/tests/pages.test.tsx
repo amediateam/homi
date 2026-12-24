@@ -112,3 +112,29 @@ it.each(locales)("discloses text and unmasked voice processing independently in 
     }
   }
 });
+
+it.each(locales)("shows the %s ads section, and dates the page by it, only while HOMI's Meta ads are disclosed", (locale) => {
+  const { privacy } = getLandingMessages(locale);
+  const policy = (metaAds: boolean) => translated(locale, <PrivacyPage site={site} locale={locale} ownerEnabled={false} metaAds={metaAds} />);
+  const { rerender } = render(policy(false));
+  const main = within(screen.getByRole("main"));
+  const date = () => screen.getByRole("main").querySelector("time")?.getAttribute("datetime") ?? "";
+  const silent = date();
+  expect(main.queryByRole("heading", { level: 2, name: privacy.ads.title })).toBeNull();
+  expect(main.queryByRole("link", { name: /Meta/ })).toBeNull();
+
+  rerender(policy(true));
+  const section = main.getByRole("heading", { level: 2, name: privacy.ads.title }).closest("section")!;
+  const text = section.textContent ?? "";
+  expect(text).toContain(privacy.ads.click.replace("{site}", new URL(site.siteUrl).host));
+  expect(text).toContain(privacy.ads.events);
+  expect(text).toContain(privacy.ads.purpose.replace("{brand}", site.name));
+  expect(text).toContain(privacy.ads.delete);
+  expect(privacy.ads.click).toContain("fbclid");
+  expect(privacy.ads.click).toMatch(/\b7\b/);
+  expect(privacy.ads.delete).toContain("/privacy");
+  expect(text).not.toMatch(/[{}<>]/);
+  const links = within(section).getAllByRole("link");
+  expect(links.map((link) => link.getAttribute("href"))).toEqual(["https://www.facebook.com/privacy/policy/"]);
+  expect(date() > silent).toBe(true);
+});

@@ -54,14 +54,14 @@ class AdGoController extends Controller
         return new Response('', 302, ['Location' => $target] + self::HEADERS);
     }
 
-    /** Stores the click and answers its token, or null when nothing is recorded. */
+    /** Stores the click and answers its token, or null when nothing is recorded: a `HEAD` is a link checker, no click. */
     private function record(Request $request, string $code, MetaAds $ads): ?string
     {
         try {
             $fbclid = $request->query('fbclid');
             $ip = $request->ip();
 
-            if (! $ads->enabled() || $ip === null || ! is_string($fbclid) || preg_match('/^[A-Za-z0-9_-]{1,500}$/D', $fbclid) !== 1) {
+            if (! $request->isMethod('GET') || ! $ads->enabled() || $ip === null || ! is_string($fbclid) || preg_match('/^[A-Za-z0-9_-]{1,500}$/D', $fbclid) !== 1) {
                 return null;
             }
 

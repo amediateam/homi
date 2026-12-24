@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\AdClick;
+use Illuminate\Support\Facades\Http;
 use Laravel\Pennant\Feature;
 use Tests\Support\ContractShapes;
 use Tests\Support\JsonShape;
@@ -72,4 +74,34 @@ it('may be cached per language', function (): void {
 
     expect($response->headers->get('Vary'))->toContain('Accept-Language')
         ->and($response->headers->getCacheControlDirective('public'))->toBeTrue();
+});
+
+it('reports the Meta ads on only with the switch and both keys (WP-63)', function (array $config, bool $shown): void {
+    Http::preventStrayRequests();
+    config([
+        'meta_ads.enabled' => true, 'meta_ads.pixel_id' => '1000000000000001', 'meta_ads.access_token' => str_repeat('synthetic', 3),
+        ...$config,
+    ]);
+
+    $this->getJson('/api/v1/reference')->assertOk()->assertJsonPath('data.meta_ads', $shown);
+})->with([
+    'on with both keys' => [[], true],
+    'the switch off' => [['meta_ads.enabled' => false], false],
+    'no pixel id' => [['meta_ads.pixel_id' => null], false],
+    'no access token' => [['meta_ads.access_token' => null], false],
+    'a blank access token' => [['meta_ads.access_token' => ' '], false],
+]);
+
+it('keeps reporting the Meta ads after the switch is off for as long as a click is held (WP-63)', function (): void {
+    Http::preventStrayRequests();
+    config(['meta_ads.enabled' => false]);
+    $click = AdClick::factory()->create();
+
+    $held = $this->getJson('/api/v1/reference')->assertJsonPath('data.meta_ads', true)->json();
+    $this->travelTo($click->clicked_at->addDays(7)->addMinute());
+    $this->artisan('model:prune', ['--model' => [AdClick::class]])->assertSuccessful();
+    $purged = $this->getJson('/api/v1/reference')->assertJsonPath('data.meta_ads', false)->json();
+
+    unset($held['data']['meta_ads'], $purged['data']['meta_ads']);
+    expect($purged)->toBe($held);
 });
