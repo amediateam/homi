@@ -9938,6 +9938,9 @@
                     "owner_enabled": {
                         "type": "boolean"
                     },
+                    "rich_cards_enabled": {
+                        "type": "boolean"
+                    },
                     "meta_ads": {
                         "type": "boolean"
                     },
@@ -10059,6 +10062,7 @@
                     "limits",
                     "radars_enabled",
                     "owner_enabled",
+                    "rich_cards_enabled",
                     "meta_ads",
                     "rates",
                     "map",
