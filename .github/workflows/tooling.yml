@@ -52,6 +52,9 @@ jobs:
       - name: External model dispatcher tests (stub CLIs, no network)
         run: python3 scripts/ai/test_run.py
 
+      - name: Secret and log scan tests (planted secrets, no network)
+        run: python3 scripts/security/test_scans.py
+
       - name: settings.json is valid JSON and every hook script exists
         run: |
           jq -e . .claude/settings.json > /dev/null
