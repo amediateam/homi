@@ -71,9 +71,7 @@ function bodyOf(input: unknown): SettingsBody | null {
     if (valid === null) {
       return null;
     }
-    // The generated body types `city` as the enum of the stub's three fixture cities; the API checks the code against
-    // `GET /reference` of the same driver, so any code-shaped city is sent. The enum goes stale (known issue).
-    body.city = valid as NonNullable<SettingsBody["city"]>;
+    body.city = valid;
   }
   if (theme !== undefined) {
     const valid = oneOf(theme, THEMES);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\GeoBoundary;
+use App\Services\Owner\BoundaryCoverage;
 use App\Services\Owner\Data\OwnerPlace;
 use App\Services\Owner\PostgisPlaceLookup;
 use App\Services\Sources\Data\GeoPoint;
@@ -26,6 +27,14 @@ it('loads every feature of the file as a shape PostGIS calls valid', function ()
 
     expect(GeoBoundary::query()->count())->toBe(count($collection['features']))
         ->and($invalid)->toBe([]);
+});
+
+it('has the country and every city and district of the reference', function (): void {
+    $coverage = app(BoundaryCoverage::class);
+
+    expect($coverage->hasCountry())->toBeTrue()
+        ->and($coverage->missingCities($coverage->reference()))->toBe([])
+        ->and($coverage->missingDistricts($coverage->reference()))->toBe([]);
 });
 
 it('answers the city and the district of a real point, and none outside', function (float $lat, float $lon, ?string $city, ?string $district): void {

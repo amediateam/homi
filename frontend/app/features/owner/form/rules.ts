@@ -187,10 +187,16 @@ export const NEED_FIELDS: Record<Need, readonly string[]> = {
   photos: ["photos"],
 };
 
-/** The fields a `422` key highlights: `floor` both floor fields, `point` both coordinates (the place). */
+/**
+ * The fields a `422` key highlights: `floor` both floor fields, `rooms` the rooms and «Комната» (a published listing
+ * keeps one of the two, and either may be the field sent), `point` both coordinates (the place).
+ */
 export function fieldsOfError(key: string): string[] {
   if (key === "floor" || key === "floors_total") {
     return ["floor", "floors_total"];
+  }
+  if (key === "rooms" || key === "room") {
+    return ["rooms", "room"];
   }
   if (key === "point" || key === "lat" || key === "lon") {
     return ["lat", "lon"];

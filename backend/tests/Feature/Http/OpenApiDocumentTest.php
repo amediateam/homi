@@ -120,6 +120,12 @@ it('documents the seven methods of the session and reference contract (WP-11)', 
         ->and($paths['/events'])->toHaveKey('post');
 });
 
+it('types the city of the settings body as any string, not as the cities of the reference the export read (KI-34)', function (): void {
+    $city = exportedOpenApi()['components']['schemas']['UpdateSettingsRequest']['properties']['city'];
+
+    expect($city)->toBe(['type' => 'string']);
+});
+
 it('documents the nine listing methods (WP-12)', function (): void {
     $paths = exportedOpenApi()['paths'];
 

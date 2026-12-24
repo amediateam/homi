@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Internal;
 
 use App\Http\Controllers\Controller;
+use App\Services\Delivery\DeliveryPause;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Telegram\Metrics\ArrayBotMetrics;
@@ -31,8 +32,9 @@ use Throwable;
  * `BotMetrics::read()` answers an empty list for a Redis error, so Redis is asked itself, before the reads and again
  * after them: a scrape is never empty or cut short under a `200`.
  *
- * Four gauges are not stored but read at the scrape (`live()`): the state of the legacy breaker and the day's spend of
- * the language model change with the clock alone, so a value kept from their last write would be wrong.
+ * Five gauges are not stored but read at the scrape (`live()`): the state of the legacy breaker, the day's spend of the
+ * language model and the age of the pause of the sends change with the clock alone, so a value kept from their last
+ * write would be wrong.
  */
 class MetricsController extends Controller
 {
@@ -41,13 +43,13 @@ class MetricsController extends Controller
         'Cache-Control' => 'no-store',
     ];
 
-    public function __invoke(Request $request, BotMetrics $metrics, LegacyBreaker $breaker): Response
+    public function __invoke(Request $request, BotMetrics $metrics, LegacyBreaker $breaker, DeliveryPause $pause): Response
     {
         if (! in_array($request->method(), ['GET', 'HEAD'], true) || ! self::allows($request)) {
             throw new NotFoundHttpException;
         }
 
-        $live = self::readable($metrics) ? self::live($breaker) : null;
+        $live = self::readable($metrics) ? self::live($breaker, $pause) : null;
         $body = $live === null ? null : self::exposition($metrics, $live);
 
         if ($body === null || ! self::readable($metrics)) {
@@ -87,7 +89,7 @@ class MetricsController extends Controller
     }
 
     /** The gauges that are right only when they are read, or `null` when the cache store does not answer. */
-    private static function live(LegacyBreaker $breaker): ?BotMetrics
+    private static function live(LegacyBreaker $breaker, DeliveryPause $pause): ?BotMetrics
     {
         $live = new ArrayBotMetrics;
 
@@ -97,6 +99,7 @@ class MetricsController extends Controller
             $live->gauge('legacy_breaker_open_seconds', $openedAt === null ? 0 : max(0, now()->getTimestamp() - $openedAt));
             $live->gauge('llm_spend_micro_usd', LlmGateway::spentToday());
             $live->gauge('llm_spend_cap_micro_usd', LlmGateway::cap());
+            $live->gauge('delivery_paused_seconds', $pause->seconds());
         } catch (Throwable) {
             return null;
         }

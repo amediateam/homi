@@ -227,7 +227,7 @@ curl -sI "https://app.$D/" | grep -ci x-frame-options          # 0
 
 A `502` means the pool: `journalctl -u php8.6-fpm`. *Back:* `cp "$B"/nginx-homi/*.conf /etc/nginx/sites-available/homi/`, `nginx -t`, reload.
 
-**B2. Backend keys.** First the list of names the server does not have yet, then the values.
+**B2. Backend keys.** First the list of names the server does not have yet, then the values. The list leaves out the commented lines of `.env.example` (`# NAME=`): the application has a default for them, and a server sets one only on purpose.
 
 ```bash
 comm -13 <(grep -oE '^[A-Z0-9_]+=' "$F" | sort -u) <(grep -oE '^[A-Z0-9_]+=' "$W/backend/.env.example" | sort -u)
@@ -255,7 +255,7 @@ env_set "$F" CONTACT_SOFT_LIMIT 30                             # DEC-138
 env_set "$F" CONTACT_HARD_LIMIT 60
 
 # Given by a person: paste at the prompt; Enter skips a key that is not there yet
-for k in TELEGRAM_BOT_TOKEN LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL OWNER_MODERATOR_IDS; do env_ask "$F" "$k"; done
+for k in TELEGRAM_BOT_TOKEN LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL OWNER_MODERATOR_IDS TELEGRAM_ADMIN_USER_IDS; do env_ask "$F" "$k"; done
 [[ $E == staging ]] && env_ask "$F" OWNER_CABINET_ALLOWED_IDS  # the testers' Telegram ids; on production it stays blank
 
 stat -c '%U:%G %a' "$F"                                        # root:www-data 640
@@ -268,10 +268,12 @@ Keys still missing on 2026-12-24, and what waits for them:
 | `TELEGRAM_BOT_TOKEN`, one per environment | the developer, from BotFather, typed on the server | no sign-in, no bot: do not start B6 |
 | `LEGACY_API_URL`, `LEGACY_SERVICE_KEY`, `LEGACY_LANDING_URL` (`https`) | the operator of the legacy product, promised for 2026-12-25 | staging shows demo listings, production answers `503`; the photo proxies of B11 wait |
 | `OWNER_MODERATOR_IDS`; on staging `OWNER_CABINET_ALLOWED_IDS` too | the developer: his numeric Telegram id (DEC-143) | the owner cabinet stays off (B12) |
+| `TELEGRAM_ADMIN_USER_IDS` | the same person, the same id | `/ping` answers him `pong` without the details (B9) |
 | `POSTHOG_PROJECT_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_PERSONAL_API_KEY` | the developer: two projects in the EU region (DEC-148) | no product analytics; "Keys that come later" |
 | `MAP_TILES_URL` | the development track, once the map file is hosted (a condition of the launch) | the map draws OpenStreetMap's raster |
 
 - `TELEGRAM_BOT_TOKEN` must be the token of **this** environment's bot. An empty answer leaves the key as it was.
+- `ACCESS_OWNER_TELEGRAM_IDS` stays blank while `ACCESS_MODE` is `open` without a limit of seats: it lets people in under `private`, under `invite` and past a full limit, nothing else. It does not make a team account and does not pass `ACCESS_PAUSED`. That is `users.is_team`, set after the person's first sign-in with `php artisan access:team <user> --by=<name> --reason=<text>`.
 - Leave blank: `ACCESS_PAUSED`, `ACCESS_MAX_SEATS`, `TELEGRAM_INITDATA_MAX_AGE`, `RATE_LIMIT_LISTING_OPENS_PER_DAY`, `AI_*`, `BRAND_LLM_VENDOR`, `META_*` without the switch, `BOT_RICH_CARDS`, `*_PREVIOUS`, `*_ROTATED_AT`, `TELEGRAM_SUPPORT_BOT_TOKEN` and its webhook keys, `REQUEST_*`. A blank `OWNER_LISTINGS_PUBLIC` means on.
 - **The application does not boot at all** with `SOURCES_NATIVE_STUBS=true`, with `LEGACY_FAKE=true` on production, with a `LEGACY_LANDING_URL` that is not `https`, or with a malformed `TELEGRAM_SUPPORT_BOT_TOKEN`.
 - **Copy for the password manager.** `ERASURE_SUBJECT_KEY`, `AUTHOR_KEY_SECRET`, `PHONE_HMAC_PEPPER` and `SHOWN_POINT_SECRET` can never be generated again once data exists. The developer copies the whole `backend/.env` from an own terminal (`scp`, not through a chat or an agent), stores it as `backup-recovery.md` "Not backed up here" says, and deletes the local file. Do it before B6.
@@ -387,6 +389,7 @@ tail -1 /var/log/nginx/homi/$([[ $E == staging ]] && echo staging-)api.access.lo
 ```
 
 - The last address must be one of `TRUSTED_PROXIES`. If it is not, every sign-in shares one limit of 10 a minute: correct the key (php-fpm reads it at once) and run `systemctl restart $Q`.
+- The person on duty (needs `OWNER_MODERATOR_IDS` and `TELEGRAM_ADMIN_USER_IDS`; restart `$Q` after a change of either): he presses Start in **this** environment's bot, then `$A notices:test-moderators` sends him a test message and prints a row for each moderator, exit 0. Then he sends `/ping`: the answer names the database and PostGIS. A bare `🏓 pong` means that his id is not in `TELEGRAM_ADMIN_USER_IDS`.
 - By hand: the Mini App inside Telegram on iOS, Android, Desktop and Web (it must open in the frame of `web.telegram.org`), a photo, the map, `/start` in the bot.
 
 **B10. Staging only: enforce the CSP** after the look inside Telegram.
@@ -412,7 +415,7 @@ With `SOURCES_ALLOW_STUB=false` and no key, B1 – B8 go through as written. Rea
 |---|---|---|
 | B6 | `security:check` names `LEGACY_SERVICE_KEY`; the deploy is recorded all the same | clean |
 | B9 `sources:check` | exit 1, twelve rows `"stub" is unknown or not allowed here` | still exit 1 while a feature's default is `stub`, whatever its rule says: exit 0 only after `feat/wp-48-server-defaults` is deployed |
-| B9 `launch:check` | fails: source flags, driver binding, legacy API, radar switches, secrets | passes after that deploy, with the radars on (B12) |
+| B9 `launch:check` | fails: source flags, driver binding, legacy API, radar switches, secrets, owner cabinet | passes after that deploy, with the radars and the cabinet on and the boundaries loaded (B12) |
 | B9 `check-headers.sh` | one address fails: `/api/v1/reference` is `503` instead of `200` | exit 0 |
 | B9 by hand | the Mini App opens and signs in, its lists say "could not load"; the landing has no numbers; the bot says the listings are unavailable | listings |
 | B11 | only the vhost, without `/lm/` and `/ls/` | the proxies |

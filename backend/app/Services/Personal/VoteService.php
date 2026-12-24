@@ -15,6 +15,7 @@ use App\Models\VoteDecision;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Listings\ListingRefs;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -35,7 +36,8 @@ use InvalidArgumentException;
  *   one weight per user, his heaviest vote, however many of the author's listings he reported — marks
  *   `author_marks.realtor_marked_at`; on a native number `fraud` per listing number crosses for the operators (WP-84
  *   holds the owner listing; here it is the audit row alone, and the subject's latest `vote_decisions` row says
- *   whether it is crossed). `wrong_data` and `fraud` on a legacy number count for nothing.
+ *   whether it is crossed). `wrong_data` and `fraud` on a legacy number count for nothing: an
+ *   operator reads them with `reports:list`, and every new `fraud` vote is counted in `fraud_reports_total`.
  *
  * Every crossing writes one `vote_decisions` row with its inputs, `marked` or `unmarked`. The recount is serialised
  * per subject: inside the transaction it first inserts the subject's mark row without a time (`insertOrIgnore`) and
@@ -63,13 +65,14 @@ final readonly class VoteService
     private const int MAX_WEIGHT = 9999;
 
     /** The outcome of a decision an operator took: the votes up to it are judged. */
-    private const string RELEASED = 'released';
+    public const string RELEASED = 'released';
 
     public function __construct(
         private HiddenService $hidden,
         private ListingResolver $resolver,
         private ListingRefs $refs,
         private VoteDetectors $detectors,
+        private BotMetrics $metrics,
     ) {}
 
     /**
@@ -95,13 +98,17 @@ final readonly class VoteService
             default => null,
         };
 
-        [$before, $after, $voters, $cents, $changed] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
+        [$before, $after, $voters, $cents, $cast, $hidden] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
             $cast = $this->cast($user, $pointer, $reason, $detail, $author);
             $hidden = $hiding !== null && $this->hidden->record($user, $pointer, $hiding);
             $counts = $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false, 0, 0];
 
-            return [...$counts, $cast || $hidden];
+            return [...$counts, $cast, $hidden];
         });
+
+        if ($cast && $reason === ReportReason::Fraud) {
+            $this->metrics->increment('fraud_reports_total');
+        }
 
         $this->afterCommit($pointer, $subject, $before, $after);
 
@@ -112,7 +119,7 @@ final readonly class VoteService
         $agentMarked = $subject !== null && $subject->isAuthor() && $detecting
             && ($after && (! $before || self::alreadyMarkedCounts()));
 
-        return new ReportOutcome($hiding !== null, $agentMarked, $changed);
+        return new ReportOutcome($hiding !== null, $agentMarked, $cast || $hidden);
     }
 
     /**

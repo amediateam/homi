@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\OwnerBlockRace;
 
 /*
- * A restore of a withdrawn listing against `delivery:withdraw` of its number, which is marked already: both lock the
+ * A restore of a withdrawn listing against another takedown of its number, which is marked already, with the audit row
+ * of `delivery:withdraw` (the command refuses such a number today, the rows of earlier releases stay): both lock the
  * mark's row, so whichever goes first, the takedown on record holds and the number stays hidden.
  */
 

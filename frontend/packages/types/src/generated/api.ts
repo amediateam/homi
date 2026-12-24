@@ -2032,8 +2032,7 @@ export interface components {
             locale?: components["schemas"]["Locale"];
             currency?: components["schemas"]["Currency"];
             theme?: components["schemas"]["Theme"];
-            /** @enum {string} */
-            city?: "tashkent" | "tashkent_region" | "andijan";
+            city?: string;
             quiet_hours?: {
                 from?: number;
                 to?: number;

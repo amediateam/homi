@@ -169,3 +169,59 @@ it('refuses to run without who and why, or without a known internal user id', fu
     'block an id that is no number' => ['access:block', ['user' => 'abc'], 'internal user id'],
     'unblock an unknown id' => ['access:unblock', ['user' => '999999'], 'There is no user 999999'],
 ]);
+
+it('lets a team account through the pause and shuts it out again, with one log line each time and no Telegram id', function (): void {
+    config(['access.paused' => true]);
+    $user = User::factory()->telegram()->create(['telegram_user_id' => ACCESS_COMMAND_TELEGRAM_ID]);
+    Sanctum::actingAs($user, ['app:read']);
+    $me = function () use ($user) {
+        Sanctum::actingAs($user->refresh(), ['app:read']);
+
+        return $this->getJson('/api/v1/me');
+    };
+    $me()->assertForbidden()->assertJsonPath('reason', 'paused');
+    $logged = [];
+    Log::listen(function (MessageLogged $entry) use (&$logged): void {
+        $logged[] = [$entry->level, $entry->message, Arr::except($entry->context, 'request_id')];
+    });
+
+    $this->artisan('access:team', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'checks the repair'])
+        ->expectsOutputToContain("User {$user->id} is a team account now.")->assertSuccessful();
+    $me()->assertOk();
+    $this->artisan('access:team', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'again'])
+        ->expectsOutputToContain('is a team account already')->assertSuccessful();
+
+    $this->artisan('access:team', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'done', '--remove' => true])
+        ->expectsOutputToContain("User {$user->id} is not a team account any more.")->assertSuccessful();
+    $me()->assertForbidden()->assertJsonPath('reason', 'paused');
+    $this->artisan('access:team', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'again', '--remove' => true])
+        ->expectsOutputToContain('is not a team account.')->assertSuccessful();
+
+    expect($logged)->toBe([
+        ['notice', 'Team access given.', ['user_id' => $user->id, 'by' => 'operator', 'reason' => 'checks the repair']],
+        ['notice', 'Team access removed.', ['user_id' => $user->id, 'by' => 'operator', 'reason' => 'done']],
+    ]);
+});
+
+it('keeps a blocked team account out during the pause', function (): void {
+    config(['access.paused' => true]);
+    $grant = AccessGrant::factory()->blocked()->create();
+
+    $this->artisan('access:team', ['user' => (string) $grant->user_id, '--by' => 'operator', '--reason' => 'a mistake'])->assertSuccessful();
+
+    Sanctum::actingAs($grant->user->refresh(), ['app:read']);
+    $this->getJson('/api/v1/me')->assertForbidden()->assertJsonPath('reason', 'blocked');
+});
+
+it('makes nobody a team account without who and why, or without a known internal user id', function (array $arguments, string $error): void {
+    $user = User::factory()->telegram()->create(['telegram_user_id' => ACCESS_COMMAND_TELEGRAM_ID]);
+
+    $this->artisan('access:team', ['user' => (string) $user->id, '--by' => 'operator', '--reason' => 'checks', ...$arguments])
+        ->expectsOutputToContain($error)->assertFailed();
+
+    expect(User::query()->where('is_team', true)->count())->toBe(0);
+})->with([
+    'no --by' => [['--by' => null], '--by is required'],
+    'a blank --reason' => [['--reason' => ' '], '--reason is required'],
+    'a Telegram id' => [['user' => (string) ACCESS_COMMAND_TELEGRAM_ID], 'There is no user '],
+]);

@@ -32,18 +32,21 @@ What a person reads once a day on **production** for 14 days after the announcem
 | 5 | Failed sign-ins | `401` above 5 % | no metric | nginx access log: `POST /api/v1/auth/telegram` with `401` | the bot token, the clock, `php artisan security:check` |
 | 6 | Webhook | more than 100 updates waiting; a new last error | yes. The command already fails **at** 100 | `php artisan telegram:health`; `telegram_webhook_pending_updates`, `telegram_webhook_last_error_age_seconds`, `telegram_webhook_url_ok` | the supervisor of `telegram`; the hook host. Never register the webhook from a developer machine |
 | 7 | Updates wait too long | above 10 s for 2 minutes | not yet. New: `horizon:snapshot` every five minutes, so `/horizon` shows the wait of each queue; `webhook_ack_seconds` is the time to acknowledge an update, not to handle it | `telegram_updates_stuck`; the length of the queue (`HomiQueueBacklog`); query A | more workers; look for a stuck handler |
-| 8 | Failed sends | `429` above 20 a minute; other failures except `403` above 1 % | yes, as counters | `telegram_send_total` by method and result; `telegram_breaker_open_total`; `telegram_send_deferred_total` | the send rate; `delivery:pause on` if it keeps growing |
+| 8 | Failed sends | `429` above 20 a minute; other failures except `403` above 1 % | yes, as counters | `telegram_send_total` by method and result; `telegram_breaker_open_total`; `telegram_send_deferred_total` | the send rate; `delivery:pause on --by=<name> --reason=<text>` if it keeps growing |
 | 9 | Chats that blocked the bot | above 5 % of the day's pushes | not a metric: events of the action log. A digest counts once | query B | what was sent the day before: too many cards per radar, a wrong digest hour |
 | 10 | Delivery lag | p95 above the poll interval + 5 minutes; more than 500 due rows | rows: yes. p95: no, `delivery_lag_seconds` and `delivery_release_lag_seconds` keep the **last** value only. New: the histogram `delivery_match_to_push_seconds` gives a p95 from two readings; `radar_outbox_due`, with the new alert `HomiRadarOutboxDue` | `php artisan radar:status` (rows due); the two gauges, read several times; `delivery_failed_total` by reason | the supervisors of `radar` and `notifications`; the share of legacy calls |
 | 11 | Digest and quiet hours | a digest later than 10 minutes after its hour | not as a number | by hand on the first three digest hours and the first morning; query C | `radar:status`; the scheduler |
-| 12 | Cards sent twice | any confirmed duplicate | no. `delivery_unlogged_claims` counts sends **without a stored message**, not duplicates | what users report; that gauge as a hint | `delivery:pause on`; find the cause before resuming |
+| 12 | Cards sent twice | any confirmed duplicate | no. `delivery_unlogged_claims` counts sends **without a stored message**, not duplicates | what users report; that gauge as a hint | `delivery:pause on --by=<name> --reason=<text>`; find the cause before resuming |
 | 13 | Language model | spend at 80 % of the day's cap before the evening; failures above 20 % | new alerts `HomiLlmSpendHigh` and `HomiLlmFailing`. New: the log speaks at 80 % too, beside **50 %** and **100 %**; `llm_spend_micro_usd`, `llm_spend_cap_micro_usd`, `llm_calls_total` by result | log "Language model spend alert."; query D | `php artisan llm:feature query-parsing off` |
 | 14 | Queues | any failed job | yes | `php artisan queue:failed`; `/horizon`; alert `HomiJobsFailing` | read it the same day |
 | 15 | Errors of the Mini App | above 1 % of sessions | rows yes, sessions no: a report carries no session | query E, against the launches; PostHog once its key is set | by client and version; fix forward |
 | 16 | Landing | LCP above 2.5 s at p75; blocks without numbers | no: the landing sends no web vitals | a Lighthouse run by hand; the page itself; log `landing.serving_stale` | [rollback 3.9](rollback.md#39-the-landings-numbers); the media proxy |
 | 17 | Product numbers | none | no command | query F | the daily note to the product owner |
+| 18 | Reports of users | any new `fraud` report | yes: `fraud_reports_total` | `php artisan reports:list --reason=fraud --days=2` once a day; after a missed day a `--days` that covers it | [rollback 3.14](rollback.md#314-a-listing-is-reported-as-a-scam) |
+| 19 | Owner listings on hold | one that waits longer than a day | yes: `owner_holds_open` | `php artisan owner:holds` once a day; one of them: `php artisan owner:show <listing>` | `owner:release` or `owner:withdraw`: a hold never ends by itself |
+| 20 | Accounts over the hard limit of contacts | any | yes, while `CONTACT_HARD_LIMIT` is set (blank: nothing is counted): `contact_quota_exceeded_total`; alert `HomiContactQuotaExceeded` | the bot's message to the moderators, one per account and day | `access:block` when it collects numbers ([rollback 3.10](rollback.md#310-the-bot-is-silent-or-must-be-silent)) |
 
-Rows 6 to 12 need the scheduler: their gauges are written by scheduled commands or by the radars. A gauge that does not move may mean that nothing writes it.
+Rows 6 to 12 and row 19 need the scheduler: their gauges are written by scheduled commands or by the radars. A gauge that does not move may mean that nothing writes it.
 
 ## 3. Queries
 
@@ -93,22 +96,22 @@ Limits: in `llm_calls` a call that the provider failed has the status `unavailab
 
 Write the number, or `ok`, or `not read`. The columns are the rows of section 2.
 
-| Day | Date | Who | 1 `5xx` | 2–4 Legacy | 5 `401` | 6–7 Webhook | 8 Sends | 9 Blocked | 10–12 Delivery | 13 Model | 14 Failed jobs | 15 App | 16 Landing |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | | | | | | | | | | | | | |
-| 2 | | | | | | | | | | | | | |
-| 3 | | | | | | | | | | | | | |
-| 4 | | | | | | | | | | | | | |
-| 5 | | | | | | | | | | | | | |
-| 6 | | | | | | | | | | | | | |
-| 7 | | | | | | | | | | | | | |
-| 8 | | | | | | | | | | | | | |
-| 9 | | | | | | | | | | | | | |
-| 10 | | | | | | | | | | | | | |
-| 11 | | | | | | | | | | | | | |
-| 12 | | | | | | | | | | | | | |
-| 13 | | | | | | | | | | | | | |
-| 14 | | | | | | | | | | | | | |
+| Day | Date | Who | 1 `5xx` | 2–4 Legacy | 5 `401` | 6–7 Webhook | 8 Sends | 9 Blocked | 10–12 Delivery | 13 Model | 14 Failed jobs | 15 App | 16 Landing | 18 Reports | 19 Holds | 20 Contacts |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | | | | | | | | | | | | | | | | |
+| 2 | | | | | | | | | | | | | | | | |
+| 3 | | | | | | | | | | | | | | | | |
+| 4 | | | | | | | | | | | | | | | | |
+| 5 | | | | | | | | | | | | | | | | |
+| 6 | | | | | | | | | | | | | | | | |
+| 7 | | | | | | | | | | | | | | | | |
+| 8 | | | | | | | | | | | | | | | | |
+| 9 | | | | | | | | | | | | | | | | |
+| 10 | | | | | | | | | | | | | | | | |
+| 11 | | | | | | | | | | | | | | | | |
+| 12 | | | | | | | | | | | | | | | | |
+| 13 | | | | | | | | | | | | | | | | |
+| 14 | | | | | | | | | | | | | | | | |
 
 ## 5. Product numbers, day by day
 

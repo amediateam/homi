@@ -516,7 +516,9 @@
         "bot.moderation.held": "draft",
         "bot.moderation.already_held": "draft",
         "bot.moderation.erased": "draft",
-        "bot.moderation.test": "draft"
+        "bot.moderation.test": "draft",
+        "bot.moderation.contact_quota": "draft",
+        "bot.moderation.contact_quota_block": "draft"
     },
     "en": {
         "bot.support.welcome": "draft",
@@ -1035,7 +1037,9 @@
         "bot.moderation.held": "draft",
         "bot.moderation.already_held": "draft",
         "bot.moderation.erased": "draft",
-        "bot.moderation.test": "draft"
+        "bot.moderation.test": "draft",
+        "bot.moderation.contact_quota": "draft",
+        "bot.moderation.contact_quota_block": "draft"
     },
     "ru": {
         "bot.card.contact_owner": "draft",
@@ -1110,6 +1114,8 @@
         "bot.moderation.held": "draft",
         "bot.moderation.already_held": "draft",
         "bot.moderation.erased": "draft",
-        "bot.moderation.test": "draft"
+        "bot.moderation.test": "draft",
+        "bot.moderation.contact_quota": "draft",
+        "bot.moderation.contact_quota_block": "draft"
     }
 }

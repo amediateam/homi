@@ -41,8 +41,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * dirty) and also before «Дальше», before publish and when the form unmounts; the body holds the dirty fields, cleared
  * ones as `null`; while the floor is above the number of floors those two are held back. A field edited while its
  * save was out stays dirty. `409 owner_listing_locked` → `locked`; offline → `offline`; `422 validation_failed`
- * highlights the fields of `detail.fields` (`floor` both floor fields, `point` both coordinates), re-sends the rest
- * in a separate `PATCH`, and the failed fields stay dirty; editing a field removes its highlight.
+ * highlights the fields of `detail.fields` (`fieldsOfError`: `floor` both floor fields, `rooms` also «Комната»,
+ * `point` both coordinates), re-sends the rest in a separate `PATCH`, and the failed fields stay dirty; editing a
+ * field removes its highlight.
  */
 export class AutosaveController<T> {
   private state: AutosaveState;

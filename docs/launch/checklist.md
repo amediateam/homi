@@ -50,7 +50,7 @@ Without the service key the launch is not declared and no announcement is sent (
 
 | # | Line | Proof | State | Evidence (link, date, who) |
 |---|---|---|---|---|
-| 1 | `launch:check` passes on production; its output is attached | `php artisan launch:check`; approved flags with `--approved=devNNN` | cannot pass: blockers 2 and 3 | |
+| 1 | `launch:check` passes on production; its output is attached | `php artisan launch:check`; approved flags with `--approved=devNNN` | cannot pass: blockers 2 and 3; the owner cabinet with its boundaries (row 12); `ACCESS_MODE` (row 13); blocker 15 (row 14) | |
 | 2 | The twelve features answer from `legacy`, with empty rules and no `stub`; each method shows the expected driver | `php artisan sources:list`; section 7 | defaults are `stub`. Empty rules need the pull request with the new defaults (`feat/wp-48-server-defaults`), after the soak | |
 | 5 | The bot's profile is synced, and the manual items of BotFather are done | `php artisan telegram:profile diff` exits 0 and prints the manual list; [the items](../infrastructure/telegram-webhook.md#bot-profile). Inline mode and groups are switched off by `telegram:profile sync`, not by hand | not recorded as done | |
 | 11 | `https://homi.uz` is live in three languages with the privacy page; its buttons open the production bot | open `/`, `/uz/`, `/en/` and the privacy page of each; follow each button | the pages are built (WP-61); the privacy text is approved in Russian and not published (blocker 4) | |
@@ -95,7 +95,7 @@ With test accounts only. One person walks the screens (DEC-143). The records are
 | 6 | The landing is live on `homi.uz`, and its privacy page answers `Q-SEC-021` | the page in three languages; the approval of the head of HOMITECH (DEC-141) | 11, 12 | |
 | 7 | The security checks pass; no `initData`, token or phone in logs or analytics | the security checklist; the scan of the logs | 12 | |
 | 8 | Both CI gates are green on `main`; the audit describes the pinned release | the CI runs; the baseline | 13 | |
-| 9 | The owner cabinet works on production with `OWNER_CABINET_ENABLED` on: a listing of a real owner was seen in the feed, and a request was answered through the bot | the gates of [WP-89](../migration/wave-1/WP-89-bot-requests-switch-on.md#switching-the-cabinet-on-dec-81); the owner's part of [the go record](go-record.md#the-owner-cabinet) | none: the specification of WP-71 has no line for it. In the launch since DEC-139 | |
+| 9 | The owner cabinet works on production with `OWNER_CABINET_ENABLED` on: a listing of a real owner was seen in the feed, and a request was answered through the bot | the gates of [WP-89](../migration/wave-1/WP-89-bot-requests-switch-on.md#switching-the-cabinet-on-dec-81); the owner's part of [the go record](go-record.md#the-owner-cabinet) | none: the specification of WP-71 has no line for it; `launch:check` row 12 covers the switches and the boundaries. In the launch since DEC-139 | |
 
 ## 7. Expected driver of every method on production
 
@@ -163,5 +163,8 @@ The media methods (`/media*`) answer `native`, their `DELETE` answers `204`.
 | 9 | secrets |
 | 10 | safety switches |
 | 11 | bot behaviour flags |
+| 12 | owner cabinet: `OWNER_CABINET_ENABLED` and `OWNER_LISTINGS_PUBLIC` are on, the country and every city of the reference have a boundary |
+| 13 | access gate: `ACCESS_MODE` is `open`, `ACCESS_PAUSED` is off, the seats are not 0 |
+| 14 | support contact: `TELEGRAM_SUPPORT_USERNAME` is set. It also prints whether HOMI's own map file is named, as a state: a missing one does not fail the row, although blocker 13 stays |
 
 What each one asks is described in `backend/app/Console/Commands/Launch/LaunchCheck.php`. It covers no line of section 5 alone, and it does not read the flags of the two frontends.

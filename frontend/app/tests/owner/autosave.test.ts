@@ -97,6 +97,33 @@ describe("AutosaveController (WP-81, BR-APP-079)", () => {
     expect(autosave.getState().invalid.size).toBe(0);
   });
 
+  it("a published listing that would lose its rooms: «Комната» taken off is refused as rooms, the rest is saved without it", async () => {
+    answers = [fail("validation", "validation_failed", ["rooms"])];
+    const autosave = controller();
+    autosave.edit({ room: false, price: 700 });
+    await expect(autosave.flush()).resolves.toEqual({ ok: false, error: "invalid" });
+
+    expect(sent).toEqual([{ room: false, price: 700 }, { price: 700 }]);
+    expect(autosave.getState().invalid.has("rooms")).toBe(true);
+    expect([...autosave.getState().dirty]).toEqual(["room"]);
+
+    autosave.edit({ rooms: 2, room: false });
+    expect(autosave.getState().invalid.size).toBe(0);
+    await expect(autosave.flush()).resolves.toEqual({ ok: true });
+    expect(sent[2]).toEqual({ room: false, rooms: 2 });
+  });
+
+  it("a refused city is highlighted and stays unsaved; the other fields are saved", async () => {
+    answers = [fail("validation", "validation_failed", ["city"])];
+    const autosave = controller();
+    autosave.edit({ city: null, price: 700 });
+    await expect(autosave.flush()).resolves.toEqual({ ok: false, error: "invalid" });
+
+    expect(sent).toEqual([{ city: null, price: 700 }, { price: 700 }]);
+    expect([...autosave.getState().invalid]).toEqual(["city"]);
+    expect([...autosave.getState().dirty]).toEqual(["city"]);
+  });
+
   it("a switched-off cabinet on the re-send after a 422 answers disabled (round 3)", async () => {
     answers = [fail("validation", "validation_failed", ["floor"]), fail("forbidden", "owner_disabled")];
     const onDisabled = vi.fn();

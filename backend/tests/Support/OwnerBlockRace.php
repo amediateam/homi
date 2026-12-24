@@ -12,6 +12,8 @@ use App\Exceptions\AccessDenied;
 use App\Models\OperatorAction;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Audit\OperatorAudit;
+use App\Services\Listings\TakedownMarks;
 use App\Services\Owner\Contracts\PlaceLookup;
 use App\Services\Owner\Data\OwnerPlace;
 use App\Services\Owner\OwnerModeration;
@@ -29,7 +31,7 @@ use Throwable;
 
 /**
  * What one child process does in `tests/Pgsql/Owner/{OwnerBlockRaceTest,RestoreRaceTest}`: a publish, a release, a
- * realtor mark or `access:block` of one owner, a restore or `delivery:withdraw` of one listing. The one that goes first
+ * realtor mark or `access:block` of one owner, a restore or a takedown of one listing. The one that goes first
  * raises `$holding` inside its transaction, once it has the lock the other needs, and holds the transaction open; the
  * other waits for that flag (`$after`) before it starts. A child does not load the test file, so the work lives here.
  */
@@ -119,9 +121,10 @@ final class OwnerBlockRace
     }
 
     /**
-     * `delivery:withdraw` of a number; with `$holding` it stops once its audit row is written, before the commit.
+     * A takedown of a number with its audit row, as `delivery:withdraw` wrote it for an owner listing before it refused
+     * them; with `$holding` it stops once its audit row is written, before the commit.
      *
-     * @return int|string the exit code, or the failure's class
+     * @return int|string 0, or the failure's class
      */
     public static function takeDown(int $number, ?string $holding, ?string $after): int|string
     {
@@ -129,7 +132,12 @@ final class OwnerBlockRace
         OperatorAction::created(self::hold($holding));
 
         try {
-            return Artisan::call('delivery:withdraw', ['number' => (string) $number, '--by' => 'op', '--reason' => 'author request']);
+            DB::transaction(static function () use ($number): void {
+                TakedownMarks::mark([$number]);
+                app(OperatorAudit::class)->record('delivery.withdraw', (string) $number, 'op', 'author request');
+            });
+
+            return 0;
         } catch (Throwable $failure) {
             return $failure::class;
         }

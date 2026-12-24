@@ -43,7 +43,7 @@ final class AccessGate
 
     public function decide(User $user): AccessDecision
     {
-        if ($this->switchOn('access.paused') && ! $user->is_team) {
+        if ($this->isPaused() && ! $user->is_team) {
             return new AccessDecision(AccessState::Paused);
         }
 
@@ -55,7 +55,7 @@ final class AccessGate
     /** The decision without admitting a seat or touching the cache (see the class). */
     public function peek(User $user): AccessDecision
     {
-        if ($this->switchOn('access.paused') && ! $user->is_team) {
+        if ($this->isPaused() && ! $user->is_team) {
             return new AccessDecision(AccessState::Paused);
         }
 
@@ -76,6 +76,12 @@ final class AccessGate
     public function forget(User $user): void
     {
         Cache::forget(self::cacheKey($user));
+    }
+
+    /** Whether the pause is on (step 1); also a line of `launch:check`, as `mode()` and `maxSeats()` are. */
+    public function isPaused(): bool
+    {
+        return $this->switchOn('access.paused');
     }
 
     private static function cacheKey(User $user): string
@@ -123,13 +129,11 @@ final class AccessGate
      */
     private function admitToOpen(User $user): AccessState
     {
-        $seats = $this->maxSeats();
-
-        if ($seats === null) {
+        if ($this->maxSeats() === null) {
             return AccessState::Granted;
         }
 
-        return DB::transaction(function () use ($user, $seats): AccessState {
+        return DB::transaction(function () use ($user): AccessState {
             if (DB::connection()->getDriverName() === 'pgsql') {
                 DB::select('select pg_advisory_xact_lock(?)', [self::SEAT_LOCK]);
             }
@@ -140,7 +144,7 @@ final class AccessGate
                 return $grant === AccessGrantState::Admitted ? AccessState::Granted : AccessState::Blocked;
             }
 
-            if (AccessGrant::query()->where('state', AccessGrantState::Admitted)->count() >= $seats) {
+            if ($this->seatsLeft() === 0) {
                 return AccessState::Full;
             }
 
@@ -159,13 +163,17 @@ final class AccessGate
      */
     private function seatFor(User $user): AccessState
     {
+        $left = $this->seatsLeft();
+
+        return $left === null || $left > 0 ? AccessState::Granted : AccessState::Full;
+    }
+
+    /** The seats of `open` mode nobody has taken, null without a limit; also a line of `launch:check`. */
+    public function seatsLeft(): ?int
+    {
         $seats = $this->maxSeats();
 
-        if ($seats === null) {
-            return AccessState::Granted;
-        }
-
-        return AccessGrant::query()->where('state', AccessGrantState::Admitted)->count() < $seats ? AccessState::Granted : AccessState::Full;
+        return $seats === null ? null : max(0, $seats - AccessGrant::query()->where('state', AccessGrantState::Admitted)->count());
     }
 
     private function isOwner(User $user): bool
@@ -185,7 +193,8 @@ final class AccessGate
         return false;
     }
 
-    private function mode(): string
+    /** The mode as the gate reads it, lower-cased; anything but `open` and `invite` lets in nobody without a grant. */
+    public function mode(): string
     {
         $mode = Config::get('access.mode');
 
@@ -196,7 +205,7 @@ final class AccessGate
      * The seat limit of `open` mode: null (or a blank string) for none, a whole number as it is, and `0` for any value
      * it cannot read, so a mistyped limit admits nobody new instead of everyone.
      */
-    private function maxSeats(): ?int
+    public function maxSeats(): ?int
     {
         $seats = Config::get('access.max_seats');
 

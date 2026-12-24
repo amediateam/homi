@@ -14,6 +14,7 @@ use App\Services\Owner\OwnerModeration;
 use App\Services\Personal\EloquentOverlayData;
 use App\Services\Personal\VoteService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -169,4 +170,41 @@ it('leaves the realtor mark of another number', function (): void {
     releaseByOperator();
 
     expect($other->fresh()?->realtor_marked_at)->not->toBeNull();
+});
+
+it('lists the reports an operator judged no more in reports:list, only the new ones', function (ReportReason $reason, int $needed): void {
+    withAuthorKey();
+    newVotes($reason, $needed);
+    $voter = User::query()->whereHas('listingVotes')->firstOrFail();
+    $listed = function (): ?string {
+        Artisan::call('reports:list');
+
+        return preg_match('/^\| '.RELEASED_NUMBER.'\s*\| (.+?)\s*\|/m', Artisan::output(), $row) === 1 ? $row[1] : null;
+    };
+    expect($listed())->toBe("{$reason->value} {$needed}");
+
+    releaseByOperator();
+    expect($listed())->toBeNull();
+
+    // A judged vote taken back and repeated stays judged.
+    app(VoteService::class)->withdraw($voter, new ListingPointer(RELEASED_NUMBER, null, null), $reason);
+    app(VoteService::class)->report($voter, new ListingPointer(RELEASED_NUMBER, null, null), $reason);
+    expect($listed())->toBeNull();
+
+    newVotes($reason, 1);
+    expect($listed())->toBe("{$reason->value} 1");
+})->with([
+    'fraud' => [ReportReason::Fraud, 2],
+    'realtor' => [ReportReason::Agent, 3],
+]);
+
+it('keeps a report below the threshold in reports:list after a release, which settles nothing then', function (): void {
+    withAuthorKey();
+    newVotes(ReportReason::Fraud, 1);
+    $this->artisan('owner:hold', ['listing' => (string) RELEASED_NUMBER, '--by' => 'operator'])->assertSuccessful();
+    releaseByOperator();
+
+    Artisan::call('reports:list');
+
+    expect(Artisan::output())->toMatch('/^\| '.RELEASED_NUMBER.'\s*\| fraud 1\s*\|/m');
 });
