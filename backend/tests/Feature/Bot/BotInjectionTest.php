@@ -147,10 +147,22 @@ function assertEscapedHtml(string $html, array $values, string $renderer): void
     }
 }
 
-/** Matches `StarterListRenderer::cut()` for expected truncated strings. */
+/** Matches `StarterListRenderer::cut()` for expected truncated strings: the limit counts UTF-16 code units. */
 function injectionStarterCut(string $text, int $limit): string
 {
-    return mb_strlen($text) <= $limit ? $text : rtrim(mb_substr($text, 0, $limit - 1)).'…';
+    $units = static fn (string $part): int => intdiv(strlen(mb_convert_encoding($part, 'UTF-16LE', 'UTF-8')), 2);
+
+    if ($units($text) <= $limit) {
+        return $text;
+    }
+
+    $kept = mb_strlen($text);
+
+    while ($units(mb_substr($text, 0, $kept)) > $limit - 1) {
+        $kept--;
+    }
+
+    return rtrim(mb_substr($text, 0, $kept)).'…';
 }
 
 it('renders corpus data literally in text, photo, withdrawn cards, starter, digest, radar card and keyboards', function (string $value): void {

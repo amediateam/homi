@@ -285,18 +285,28 @@ it('hands a stale claim of the radar to one run only, and renews its time', func
         ->and(RadarDelivery::query()->sole()->delivered_at->getTimestamp())->toBe(now()->getTimestamp());
 });
 
-it('leaves out a claim of the same radar younger than the job\'s timeout: another run may be sending it', function (): void {
+it('waits for a claim of the same radar younger than the job\'s timeout, claiming and sending nothing, then lists all in one message', function (): void {
+    $this->freezeSecond();
     starterSource(2);
     $user = User::factory()->create(['telegram_user_id' => UpdateFactory::FIRST_USER_ID, 'bot_chat_state' => BotChatState::Active]);
     $radar = Radar::factory()->for($user)->create();
     app(DeliveryLedger::class)->claim($user, new ListingPointer(100001, null, null), $radar, DeliveryOrigin::Starter);
     $api = FakeBotApi::install();
     $this->travel(59)->seconds();
+    $job = (new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: true))->withFakeQueueInteractions();
 
+    starterRun($job);
+
+    $job->assertReleased(1);
+    expect($api->calls())->toBe([])
+        ->and(RadarDelivery::query()->pluck('listing_number')->all())->toBe([100001]);
+
+    $this->travel(1)->seconds();
     starterRun(new SendStarterList($user->id, $radar->id, [100001, 100002], withTip: false));
 
-    expect($api->calls()[0][1]['text'])->toStartWith('🗂 Уже есть за последние 3 дня: 1 — свежие сверху')
-        ->and(array_column($api->calls()[0][1]['reply_markup']['inline_keyboard'][0], 'callback_data'))->toBe(['k1:ln:'.CallbackCodec::toBase36(100002).':s:'.$radar->id]);
+    expect($api->methods())->toBe(['sendMessage'])
+        ->and($api->calls()[0][1]['text'])->toStartWith('🗂 Уже есть за последние 3 дня: 2 — свежие сверху')
+        ->and(array_column($api->calls()[0][1]['reply_markup']['inline_keyboard'][0], 'callback_data'))->toBe(['k1:ln:'.CallbackCodec::toBase36(100001).':s:'.$radar->id, 'k1:ln:'.CallbackCodec::toBase36(100002).':s:'.$radar->id]);
 });
 
 it('holds the tip while a run is sending it, and sends it once that run is past the job\'s timeout', function (): void {

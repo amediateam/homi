@@ -26,6 +26,13 @@
 |   previews of `GET /radars?include=previews`, shared per filter set, and the time all of them may take.
 |   `preview_max_rounds`: the source rounds (feed, count and flow of one filter set not in the cache) one list may
 |   make, the radars switched on first; the radars past it that are not cached get no preview (no env key).
+| - `source_calls_per_minute`: the source calls one user's previews and relax options may cause in a minute together
+|   (`RadarSourceBudget`; no env key, calls the stub answers are free, 0 allows none). A preview not in the cache
+|   costs 3 (feed, count, flow), relax options 1 flow and up to `options_max` counts. 72 = the radar tab with 10
+|   radars opened twice, nothing cached (2 x 10 x 3 = 60), and two offers of options (2 x (1 + 5) = 12): about a
+|   quarter of HOMI's whole share of legacy (5 a second, `legacy.rate.per_second`: 300 a minute). Spent, a preview
+|   comes from the cache or is null, a write is kept without options, and a relax that needs a new offer is `503`. The
+|   starter's one feed call per write is not counted here; `rate_limits.radars.per_minute` limits it.
 | - `author_hide_rules`: whether «Скрыть похожие» may hide an author (promised by the bot's tip, never observed).
 | - `found_cooldown_days`: «Нашли жильё?» is not asked again for this long after an answer (Q-API-030).
 |
@@ -89,6 +96,7 @@ return [
     'preview_ttl' => 120,
     'preview_budget_ms' => 4000,
     'preview_max_rounds' => 10,
+    'source_calls_per_minute' => 72,
     'author_hide_rules' => false,
     'found_cooldown_days' => 30,
     'matching_enabled' => $flag('RADAR_MATCHING_ENABLED'),

@@ -23,6 +23,7 @@ use App\Services\Owner\OwnerOriginals;
 use App\Services\Personal\VoteService;
 use App\Services\Privacy\Contracts\CustomEraser;
 use App\Services\Radar\FoundAskPolicy;
+use App\Services\Radar\RadarSourceBudget;
 use App\Services\Requests\RequestLimiter;
 use App\Services\Requests\ResponseTime;
 use App\Services\Requests\SeekerMarks;
@@ -528,6 +529,7 @@ final class ErasureService
      * - the bot's radar screens (WP-55): the poll marks `bot:fp:marks:<id>` and the open poll `bot:fp:open:<id>`
      *   (`FoundPoll`), and `bot:sb:latest:<id>:<radar id>` of the user's radars (`RadarRowMemo`). The shared radar-write
      *   bucket of the bot and the API (`RadarWriteLimit`) is the `v1-radars` bucket of `USER_LIMITERS`;
+     * - the bucket of the radars' source calls (`RadarSourceBudget::key()`);
      * - the bot's daily language-model queries (WP-55): the bucket `bot:query:day:<id>` and its notice mark
      *   (`UserQueryAnswer::dailyKey()`, `dailyNoticeKey()`).
      *
@@ -568,7 +570,7 @@ final class ErasureService
 
         Cache::forget(UserQueryAnswer::dailyNoticeKey($id));
 
-        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user), UserQueryAnswer::dailyKey($id)] as $bucket) {
+        foreach (['listing-opens:user:'.$id, 'auth:user:'.$id, 'no-access:user:'.$id, TranslationService::limiterKey($user), UserQueryAnswer::dailyKey($id), RadarSourceBudget::key($id)] as $bucket) {
             RateLimiter::clear($bucket);
         }
 

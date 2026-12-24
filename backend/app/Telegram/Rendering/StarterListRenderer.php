@@ -17,11 +17,13 @@ use Throwable;
  * The title is the source's up to its first comma, as on the card (`2-комн. квартира`, without the `, 54 м²` the source
  * appends; the legacy sample has none). The list goes out through a direct `sendMessage`, past the responder's cut, so
  * it keeps itself within Telegram's 4 096 units: each part of a row is cut to its own length with `…` (`PART_LIMITS`,
- * the title to 80), which fits the starter's 20 rows; `Html::truncate()` cuts what still would not fit.
+ * the title to 80), counted in UTF-16 code units as Telegram counts, which fits the starter's 20 rows. The sender takes
+ * only the rows that `fits()` lets in, so the header's N, the grid and the claims are the rows shown;
+ * `Html::truncate()` is the last guard.
  */
 final class StarterListRenderer
 {
-    /** The most characters of each part of a row, `…` included. */
+    /** The most UTF-16 code units of each part of a row, `…` included. */
     private const array PART_LIMITS = ['title' => 80, 'district' => 32, 'price' => 20, 'channel' => 32, 'time' => 16];
 
     private const string ELLIPSIS = '…';
@@ -29,17 +31,33 @@ final class StarterListRenderer
     /** @param  list<ListingSummary>  $items  in the order of the list */
     public static function render(array $items, string $locale): HtmlString
     {
+        return Html::raw(Html::truncate(self::html($items, $locale)));
+    }
+
+    /**
+     * Whether the whole list of these listings is one Telegram message, nothing cut.
+     *
+     * @param  list<ListingSummary>  $items  in the order of the list
+     */
+    public static function fits(array $items, string $locale): bool
+    {
+        return Html::visibleLength(self::html($items, $locale)) <= Html::TEXT_LIMIT;
+    }
+
+    /** @param  list<ListingSummary>  $items */
+    private static function html(array $items, string $locale): string
+    {
         $rows = [];
 
         foreach ($items as $index => $item) {
             $rows[] = self::row($item, $index + 1, $locale);
         }
 
-        return Html::raw(Html::truncate(implode("\n\n", [
+        return implode("\n\n", [
             BotText::get('starter.title', ['n' => (string) count($items)], $locale),
             implode("\n", $rows),
             BotText::get('starter.footer', [], $locale),
-        ])));
+        ]);
     }
 
     /** @param 'starter'|'digest' $section */
@@ -72,11 +90,30 @@ final class StarterListRenderer
     {
         $limit = self::PART_LIMITS[$part];
 
-        if ($text === null || mb_strlen($text) <= $limit) {
+        if ($text === null || self::units($text) <= $limit) {
             return $text;
         }
 
-        return rtrim(mb_substr($text, 0, $limit - 1)).self::ELLIPSIS;
+        $cut = '';
+        $used = 0;
+
+        foreach (mb_str_split($text) as $char) {
+            $used += self::units($char);
+
+            if ($used > $limit - 1) {
+                break;
+            }
+
+            $cut .= $char;
+        }
+
+        return rtrim($cut).self::ELLIPSIS;
+    }
+
+    /** The length of a plain text in UTF-16 code units: a code point of four UTF-8 bytes is a surrogate pair. */
+    private static function units(string $text): int
+    {
+        return array_sum(array_map(static fn (string $char): int => strlen($char) === 4 ? 2 : 1, mb_str_split($text)));
     }
 
     private static function time(ListingSummary $item): string
