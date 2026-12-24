@@ -5,6 +5,7 @@ import { type ReactNode, Suspense, use, useCallback, useLayoutEffect, useMemo, u
 
 import { RouteOverlay } from "@/features/shell/RouteOverlay";
 import type { RoutePresentation } from "@/features/shell/RouteSheet";
+import { useLayerFocus } from "@/features/shell/useCoveringLayer";
 import { usePathname } from "@/i18n/navigation";
 import { takeOverBack } from "@/lib/navigation/backHandler";
 import { depth as historyDepth, useDepth } from "@/lib/navigation/history";
@@ -62,7 +63,8 @@ export const LISTING_CLOSE_SETTLE_MS = 1000;
  *
  * Each opening starts fresh: when the route is hidden (bfcache) or unmounted, the opening count moves on, which
  * remounts the overlay — top of the scroll, photo 1, swipe-back slide reset — and the hero index is forgotten
- * (D-11). On open the layer takes the focus; on close it gives it back to what had it, if still there (D-12).
+ * (D-11). On open the layer takes the focus; on close it gives it back to what had it, if still there (D-12,
+ * `useLayerFocus`); the page below is inert meanwhile (`RouteOverlay`).
  * Swipe back is on only while the screen shows data (preview or details), no child route is open and the app pushed
  * a page below (depth > 0: an overlay copy over a directly loaded listing has only that copy under it); the body
  * class `listing-open` is held while the layer is visible.
@@ -192,15 +194,7 @@ export function ListingLayer({ params, presentation, screen, children }: Listing
     [number, clearTimers],
   );
 
-  useLayoutEffect(() => {
-    const before = document.activeElement;
-    root.current?.focus({ preventScroll: true });
-    return () => {
-      if (before instanceof HTMLElement && before !== document.body && document.contains(before)) {
-        before.focus({ preventScroll: true });
-      }
-    };
-  }, [opening]);
+  useLayerFocus(root, opening);
 
   const scrollToTop = useCallback(() => {
     root.current?.closest<HTMLElement>('[data-slot="route-overlay"]')?.scrollTo({ top: 0 });

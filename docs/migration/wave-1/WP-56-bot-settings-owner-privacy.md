@@ -538,7 +538,8 @@ The external dispatcher was not used for the reviews: Gemini was out of quota, s
     the split is tested.
 11. **Pending legal review.** `translation-status.json` allows only `captured | draft | proofread` per uz/en key and has
     no ru section, so a top-level `legal_review` block lists the policy keys of ru, uz and en; `PrivacyCommandTest`
-    asserts it. The developer and WP-70 own the wording.
+    asserts it. The developer and WP-70 own the wording. *Closed on 2026-12-24: the Russian text is approved (DEC-141,
+    `docs/legal/privacy-facts.md` section 4), and the block and its test are gone.*
 12. **L1 states.** `privacy.llm_none` only while the text task is not configured **and** no audio can leave (the
     `LlmVoiceQueries` switch off, or on without a configured transcription provider); with voice able to leave and no
     text provider the sentence is `privacy.llm_voice` alone, so `:llm` is never empty.

@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A listing a radar sent, or is sending, to a user's chat (WP-46): written only by
  * `App\Services\Delivery\DeliveryLedger`, one row per user and listing. `first_radar_id` names the radar of that
- * delivery, `chat_id` and `message_id` the message once it exists.
+ * delivery, `chat_id` and `message_id` the message once it exists; a starter's claim holds the chat alone while its
+ * list is being sent.
  *
  * @property int $id
  * @property int $user_id

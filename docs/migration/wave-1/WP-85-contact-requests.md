@@ -582,3 +582,48 @@ Production track, with the deploy that carries this package: the four additive m
 two nullable columns); the four `REQUEST_*` keys of #160 blank; the scheduler already runs
 `schedule:run`, which picks up `requests:expire` and `requests:prune-texts`. Nothing is switched on: the seeker's side
 of a native number waits for native listings in the feed (WP-86) and `OWNER_CABINET_ENABLED`.
+
+## Closeout (2026-12-24)
+
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Not run yet:
+the gates and the owed tests belong to the lead's run.
+
+- **Contacts in the seeker's words.** `App\Services\Owner\Data\OwnerRequest::fromArray()` passes the name, the move-in
+  text and the message through `PiiMasker::forReader()`: phones as DEC-52 hides them, then links, e-mail addresses and
+  @names as `***`. The API, the bot's notice and the stubs all build this object. The stored text is unchanged, and so
+  are listing texts. A phone in other digits (bold, Arabic-Indic) or with an `O` for a zero is hidden too, and so is a
+  domain beside a `_`, `-`, `.` or `@`; the masker for language models keeps its own patterns. The second security review
+  added, for this reader only (`ReaderNumbers` and the `READER_*` patterns of `PiiMasker`): a number with any separators
+  and in any grouping, a code with three, two and two digits that ends in `000`, 9 to 15 digits in a row (a currency
+  behind them makes an amount only of a number that is not written as a phone), the short links and newer endings
+  (`bit.ly/…`, `ivan.pro`, `т.ме/…`), an e-mail with a space before its `@`. Prices, dates, times, floors and areas
+  stay, and so do `цена @ 500 usd` and `…a student.By the way`. Not recognised: a name without `@`, a number in words
+  or with letters for digits other than `O`, `ivan [at] gmail`, seven digits without a code, an ending outside the
+  list.
+- **One `404` for a number that shows nothing.** A contact, a request, a card, a preview, a translation, a report, a
+  favourite and a share of an owner listing that is held, withdrawn, purged or was never published
+  (`OwnerListing::known()` is false), and of every one while `OWNER_LISTINGS_PUBLIC` is off, answer the body of an unknown
+  number. Three answers stay, because their reader knows the listing already: the owner's own `own_listing`, the status
+  of a request the seeker sent before (while the switch is on), and the withdrawal of his own `rented` report. A listing its owner
+  paused, let or removed keeps its short card, `404 contact_unavailable` and `409 request_closed`. A share answers the
+  `404` also when the caller's prepared message is still cached: `ShareService` asks for a takedown mark, of a legacy
+  number too, and reads the preview of a native number before it reuses one. Undoing an author's block by such a number
+  answers `204` as always and removes nothing, unless the block was made from that very listing.
+- **An erasure lifts no limit** (the precedent of DEC-117 and DEC-125). `erased_seeker_limits`, written in the erasure's
+  transaction by `ErasedSeekerLimits`, keeps under the ledger's subject hash, never the Telegram id, the number of
+  requests of the day until Tashkent midnight, and the owners who closed their flats to the seeker for
+  `erasure.seeker_block_days` (30) days. Both are read by the hash at a request; nothing is copied to the new account.
+  `privacy:purge-operational` deletes a row past its `expires_at`, an owner's erasure deletes his. While
+  `ERASURE_SUBJECT_KEY` is unusable outside `local` and `testing`, a request and a contact of an owner listing answer
+  `503 source_unavailable` instead of forgetting the limits; a row names its key (`key_id`), and a first contact logs a
+  critical line while rows of another key still count. The rows are not in the ledger's copy outside the database, so
+  for a seeker who signed up after a dump they are lost with a restore.
+- **Known limit: the ten-minute pause and the week are not carried over an erasure.** A seeker who erases his account every
+  day can send the day's 10 requests each day, about 70 a week instead of 30. Left on purpose (second security review,
+  finding 9): the approved privacy text says that the count of the day of the erasure is kept until the end of that day,
+  and a count kept for the week would need another text.
+- **Locks.** An answer takes the owner's and the seeker's account rows (`FOR KEY SHARE`, by id) before the listing and the
+  request, as a new request does, so a realtor mark cannot deadlock with `access:block`, `owner:release` or
+  `owner:restore`. Two users who blocked each other and erase their accounts at the same moment can still deadlock in
+  `ErasedSeekerLimits::keep()`; the erasure's transaction then runs again (`erasure.transaction_attempts`).
+- **Production track:** one additive migration, `2026_12_24_120000_create_erased_seeker_limits_table`. No key.

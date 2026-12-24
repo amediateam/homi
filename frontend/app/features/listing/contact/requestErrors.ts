@@ -23,8 +23,8 @@ export interface RequestLimits {
 
 /**
  * A refused request → its line and its effect (the table of SCR-061): `no_chat` (after the write-access attempt),
- * the three `rate_limited` reasons with the reference data's numbers, `requests_blocked`, `request_closed` (the card is
- * read again; the bar stays closed for this number), `own_listing` and `contact_open` (the sheet closes, the card is
+ * the three `rate_limited` reasons with the reference data's numbers, `requests_blocked`, `request_closed` and
+ * `not_found` (the card is read again; the bar stays closed for this number), `own_listing` and `contact_open` (the sheet closes, the card is
  * read again), anything else «Не получилось сохранить».
  */
 export function requestOutcome(failure: ApiFailure, limits: RequestLimits): RequestOutcome {
@@ -49,6 +49,7 @@ export function requestOutcome(failure: ApiFailure, limits: RequestLimits): Requ
     case "requests_blocked":
       return { ...none, line: { key: "contact.err.blocked" } };
     case "request_closed":
+    case "not_found": // Went on hold or was taken down while the card was open.
       return { line: { key: "contact.err.closed" }, reread: true, close: false, closeHere: true };
     case "own_listing":
     case "contact_open":

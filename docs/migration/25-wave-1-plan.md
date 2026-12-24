@@ -305,7 +305,7 @@ frontend/
 | `GET /me` | user part of meta (API-001) | native; carries the owner's pending count (fix of LB-APP-066) |
 | `GET /settings`, `PATCH /settings` | API-024, API-025 | native |
 | `POST /settings/card-sample` | API-036 (since legacy release `index-BnFvC-Ft.js`) | native (HOMI's bot sends the sample card; stub until WP-53 and WP-57) |
-| `GET /reference` | shared part of meta and the bot names (API-001, API-003) | legacy, cached; bot name, support name, limits and `radars_enabled` always from HOMI's configuration; `owner_enabled` and the cabinet's limits from HOMI's configuration |
+| `GET /reference` | shared part of meta and the bot names (API-001, API-003) | legacy, cached; bot name, support name, limits and `radars_enabled` always from HOMI's configuration; `owner_enabled`, `rich_cards_enabled` (WP-66) and the cabinet's limits from HOMI's configuration |
 | `GET /cities` | API-002 | legacy, cached |
 | `GET /listings` | feed (API-004) | legacy + overlay + owner listings (DEC-70) |
 | `GET /listings/count`, `GET /listings/flow` | API-005, API-006 | legacy + owner listings |

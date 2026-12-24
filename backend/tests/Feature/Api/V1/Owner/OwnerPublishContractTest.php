@@ -34,7 +34,7 @@ it('publish refusals and the realtor hold by scenario', function (): void {
     $this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], ['X-Stub-Scenario' => 'rejected_limit'])->assertStatus(409)->assertJsonPath('reason', 'limit');
     $this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], ['X-Stub-Scenario' => 'listing_locked'])->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
     $this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], ['X-Stub-Scenario' => 'held_check'])->assertOk()
-        ->assertJsonPath('data.status', 'paused')->assertJsonPath('data.held', true)->assertJsonPath('data.hold_reason', 'check_agent')
+        ->assertJsonPath('data.status', 'paused')->assertJsonPath('data.held', true)->assertJsonPath('data.hold_reason', 'on_hold')
         ->assertJsonPath('data.published_at', null)->assertJsonPath('data.number', 10000013);
     $this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE, ['X-Stub-Scenario' => 'rejected_denied'])->assertJsonPath('data.status', 'rejected')->assertJsonPath('data.reject_reason', 'denied');
 });

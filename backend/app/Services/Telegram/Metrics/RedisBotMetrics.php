@@ -8,7 +8,8 @@ use Throwable;
 
 /**
  * The bot metrics in Redis (WP-50, KV-INF-011): one hash per metric on the default connection, key
- * `<redis prefix>ops:metrics:<metric>`, field `MetricLabels::field()`; counters with `HINCRBY`, gauges with `HSET`.
+ * `<redis prefix>ops:metrics:<metric>`, field `MetricLabels::field()`; counters and histograms with
+ * `HINCRBY`, gauges with `HSET`.
  *
  * A Redis error is logged by its class and swallowed: a metric is never worth a failed webhook answer or a lost
  * update. A label that is not allowed still throws (`MetricLabels`), before Redis is asked.
@@ -29,6 +30,18 @@ final class RedisBotMetrics implements BotMetrics
         $field = MetricLabels::field($labels);
 
         $this->quietly(fn () => Redis::connection()->hset($key, $field, (string) $value));
+    }
+
+    public function observe(string $name, float $seconds, array $labels = []): void
+    {
+        $key = MetricLabels::key($name);
+        $field = MetricLabels::field($labels);
+        $bucket = MetricLabels::bucket($field, MetricCatalogue::boundOf($name, $seconds));
+
+        $this->quietly(function () use ($key, $field, $bucket, $seconds): void {
+            Redis::connection()->hincrby($key, $bucket, 1);
+            Redis::connection()->hincrby($key, MetricLabels::sum($field), MetricLabels::milliseconds($seconds));
+        });
     }
 
     public function read(string $name): array

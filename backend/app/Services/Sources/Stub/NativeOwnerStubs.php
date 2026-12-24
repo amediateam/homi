@@ -226,7 +226,7 @@ final readonly class NativeOwnerStubs
     /** `GET /owner/demand` (DEC-84). Scenario: `demand_few` (`count: null`, `few: true`). */
     public function demand(OwnerDemandRequest $request): JsonResponse
     {
-        return self::sourced(new OwnerDemandResource($this->owner->demand($this->stubs->check($request))));
+        return self::sourced(new OwnerDemandResource($this->owner->demand($this->stubs->check($request), $request->boolean('room'))));
     }
 
     /**

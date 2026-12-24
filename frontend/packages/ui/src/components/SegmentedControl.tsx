@@ -107,7 +107,7 @@ export function SegmentedControl<T extends string>({
           value={option.value}
           disabled={option.disabled}
           className={cn(
-            "relative z-1 inline-flex min-w-0 items-center justify-center rounded-pill px-3 font-semibold whitespace-nowrap transition-[background-color,color,opacity,box-shadow] duration-(--dur-fast) outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
+            "relative z-1 inline-flex min-w-0 items-center justify-center rounded-pill px-2.5 font-semibold whitespace-nowrap transition-[background-color,color,opacity,box-shadow] duration-(--dur-fast) outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
             compact ? compactItem : defaultItem,
             !compact && (options.length > 2 ? "text-[13px]" : "text-[15px]"),
           )}

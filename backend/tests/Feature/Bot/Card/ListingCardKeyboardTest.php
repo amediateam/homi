@@ -149,3 +149,30 @@ it('keeps Это риелтор on an owner-verified native card while bot.dev01
         ->toBe(['⭐ В избранное', 'Это риелтор'])
         ->and(ListingCardKeyboard::agentShown($card->with(['isOwner' => false])))->toBeFalse();
 });
+
+it('puts ⭐ beside the original on a rich card, which has its photos in it and no 📷 button (WP-66)', function (): void {
+    $labels = static fn (array $with, CardVariant $variant): array => cardLabels(ListingCardKeyboard::rich(CardFixtures::data($with), $variant));
+
+    expect($labels([], CardVariant::Default))->toBe([
+        ['📱 Открыть в приложении', '📍 На карте'],
+        ['🔗 Открыть оригинал', '⭐ В избранное'],
+        ['Это риелтор'],
+        ['Уже сдано', 'Скрыть похожие'],
+        ['📞 Показать номер'],
+    ])
+        ->and($labels(['favorite' => true, 'rentedByViewer' => true], CardVariant::Rented))->toBe([
+            ['📱 Открыть в приложении', '📍 На карте'],
+            ['🔗 Открыть оригинал', '★ В избранном'],
+            ['↩️ Не сдано'],
+            ['📞 Показать номер'],
+        ])
+        ->and(ListingCardKeyboard::rich(CardFixtures::data(['withdrawn' => true]), CardVariant::Withdrawn))->toBeNull();
+
+    config(['bot.card.actions' => false]);
+
+    expect($labels([], CardVariant::Default))->toBe([
+        ['📱 Открыть в приложении', '📍 На карте'],
+        ['🔗 Открыть оригинал'],
+        ['📞 Показать номер'],
+    ]);
+});

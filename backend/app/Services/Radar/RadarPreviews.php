@@ -54,8 +54,10 @@ use Throwable;
  * The radars switched on are computed first, then the paused ones (each group in the order given; the answer keeps
  * that order). Two bounds hold for one list, both checked before each source round: at most `radar.preview_max_rounds`
  * (10) rounds, counted on a cache miss only, and the total budget `radar.preview_budget_ms` (4 000), measured on the
- * application clock (a round already started is bounded by the driver's own timeouts). After a failure, after the
- * last round allowed or once the budget is spent, every remaining radar whose shared part is not cached gets `null`.
+ * application clock (a round already started is bounded by the driver's own timeouts). A round also spends its calls
+ * (three, less those the stub answers) of the caller's minute (`RadarSourceBudget`), and one that no longer fits is not
+ * made. After a failure, after the last round allowed or once either budget is spent, every remaining radar whose
+ * shared part is not cached gets `null`.
  * The list itself never fails because of previews: the source's `SourceUnavailable` and any other error of a round
  * are caught here (the latter reported), and any error of one radar's own part — its stored filters that no longer
  * read as a search, the overlay's reads — is reported and gives that radar `null`.
@@ -110,6 +112,7 @@ final readonly class RadarPreviews
             $flow,
             $stub ? $asked : new SourceContext($context->locale, $context->currency, null, null, foreground: true),
             cached: ! $stub || $context->scenario === null,
+            userId: $user->id,
         );
         $personal = new SourceContext($context->locale, $context->currency, $user, $context->scenario, $context->foreground);
         $rules = $this->hideRules->rulesForMany($ids);
@@ -139,8 +142,9 @@ final readonly class RadarPreviews
 
     /**
      * The shared part of one filter set: from the cache, else one source round while the budget and the rounds last.
-     * `$stopped` is set by a failure, once the budget is spent or once `$rounds` (the rounds made, counted on a miss
-     * only) reaches `radar.preview_max_rounds`, and then only the cache answers.
+     * `$stopped` is set by a failure, once the time budget or the caller's source calls of the minute are spent, or once
+     * `$rounds` (the rounds made, counted on a miss only) reaches `radar.preview_max_rounds`, and then only the cache
+     * answers.
      *
      * @return array{items: list<ListingSummary>, count: int, week: int, days: int}|null
      */
@@ -164,7 +168,8 @@ final readonly class RadarPreviews
 
         if ($stopped
             || $rounds >= Config::integer('radar.preview_max_rounds')
-            || $started->diffInMilliseconds(Date::now()) >= Config::integer('radar.preview_budget_ms')) {
+            || $started->diffInMilliseconds(Date::now()) >= Config::integer('radar.preview_budget_ms')
+            || ! RadarSourceBudget::take($round->userId, $round->cost())) {
             $stopped = true;
 
             return null;

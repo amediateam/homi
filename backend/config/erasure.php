@@ -42,6 +42,8 @@ use App\Services\Privacy\Erasers\TelegramUpdatesEraser;
 |   `telegram_id`, `chat_id`, `analytics_distinct_id`, `distinct_id` or a foreign key to `users` is in neither list.
 | - `transaction_attempts`: how often `erase()` runs its transaction when PostgreSQL aborts it for a deadlock (40P01)
 |   or a serialization failure (40001).
+| - `seeker_block_days`: how long an owner's block of a seeker holds after the seeker's erasure (`ErasedSeekerLimits`),
+|   the window DEC-125 gives the number of such marks (`owner.requests.agent_alert.days`).
 | - `posthog_retry_days`: how long `RequestPostHogPersonDeletion` asks PostHog again before the status turns
 |   `posthog_failed` and one operator alert is logged.
 */
@@ -88,6 +90,8 @@ return [
         'bot_notices' => ['strategy' => 'custom', 'callback' => BotNoticeEraser::class],
         'contact_requests' => ['strategy' => 'custom', 'callback' => ContactRequestEraser::class],
         'owner_seeker_blocks' => ['strategy' => 'custom', 'callback' => OwnerSeekerBlockEraser::class],
+        // Only the rows of the user as the blocking owner: those kept under his own hash as a seeker end by expires_at.
+        'erased_seeker_limits' => ['strategy' => 'delete', 'column' => 'owner_id'],
         'request_blocks' => ['strategy' => 'delete', 'column' => 'user_id'],
         'owner_listings' => ['strategy' => 'custom', 'callback' => OwnerListingEraser::class],
         'users' => ['strategy' => 'last'],
@@ -107,6 +111,8 @@ return [
     'second_pass_seconds' => 60,
 
     'transaction_attempts' => 3,
+
+    'seeker_block_days' => 30,
 
     'posthog_retry_days' => 7,
 ];

@@ -75,7 +75,7 @@ final readonly class VoteRealtor implements CardOperation
         }
 
         if ($dev010 && in_array($outcome, ['voted', 'withdrawn', 'none'], true)) {
-            $this->sender->rerender($ctx, $card);
+            $this->sender->rerender($ctx, $card, keyboardOnly: true);
         }
 
         $key = match (true) {

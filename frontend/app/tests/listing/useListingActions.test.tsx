@@ -504,7 +504,7 @@ describe("useListingActions: busy, the number, leaving", () => {
     expect(state.closeActions).not.toHaveBeenCalled();
   });
 
-  it("support: light, the support chat with the listing's start parameter, then the sheet closes; a bad account does nothing", () => {
+  it("support: light, the support chat with the listing's number, then the sheet closes; a bad account does nothing", () => {
     window.history.replaceState(null, "", "/ru/listing/100001/actions?step=report");
     const { result } = hook();
 
@@ -517,7 +517,7 @@ describe("useListingActions: busy, the number, leaving", () => {
 
     expect(haptics()).toEqual([LIGHT]);
     expect((fake?.calls ?? []).filter((entry) => entry.member === "openTelegramLink").map((entry) => entry.args[0])).toEqual([
-      "https://t.me/homi_help?start=l_100001",
+      "https://t.me/homi_help?text=%E2%84%96%20100001",
     ]);
     expect(state.closeActions.mock.calls).toEqual([[100001, "report"]]);
     expect(result.current.busy).toBe(true);
