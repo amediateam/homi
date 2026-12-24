@@ -269,7 +269,7 @@ final class ReaderNumbers
     }
 
     /**
-     * Whether a currency beside the number makes it an amount: never `998` and nine digits, eleven that start with a `7`
+     * Whether a currency beside the number makes it an amount: never `998` and nine digits, 11 that start with a `7`
      * or `8` and do not end in `000`, nor one of `PHONE_SHAPES`.
      */
     private static function canBeAmount(#[\SensitiveParameter] string $number): bool
