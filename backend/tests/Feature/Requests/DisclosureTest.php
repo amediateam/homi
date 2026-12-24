@@ -8,6 +8,7 @@ use App\Models\ContactRequest;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Listings\CallLinkService;
+use App\Services\Listings\ContactDisclosure;
 use App\Services\Listings\ContactService;
 use App\Services\Sources\SourceContext;
 use Carbon\CarbonImmutable;
@@ -117,6 +118,16 @@ it('lets a given disclosure take a place of the day: with a soft limit of 2, a l
     dcContact(100001)->assertOk();
     dcContact(10000001)->assertOk();
     dcContact(100002)->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
+});
+
+it('gives the number of a given request on a day used up by an erasure, and refuses every other number after it', function (): void {
+    config(['contacts.soft_limit' => 3, 'contacts.hard_limit' => 5]);
+    dcGiven($this);
+    app(ContactDisclosure::class)->exhaustToday($this->seeker);
+
+    dcContact(100001)->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
+    dcContact(10000001)->assertOk()->assertJsonPath('data.phone', '+998901234567');
+    dcContact(100001)->assertNotFound()->assertJsonPath('code', 'contact_unavailable');
 });
 
 it('refuses a hidden listing even with a given request', function (): void {

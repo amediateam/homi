@@ -139,9 +139,10 @@ nothing in this package needs it.
 `withdraw(User, ListingPointer, ReportReason)` sets `withdrawn_at` and recomputes (the bot's undo buttons, WP-53);
 a recount that falls below the threshold removes the mark and writes an `unmarked` decision.
 
-An operator's release of an owner listing (`owner:release`, WP-84) settles its `rented` and `fraud` votes: the mark goes, a
-`released` decision is written, and only votes made after it count (*added by WP-70's review, 2026-12-24*). `agent` votes are
-not settled (KI-84).
+An operator's release of an owner listing (`owner:release`, WP-84) settles its `rented` and `fraud` votes and the `agent`
+votes of the owner's number (DEC-135): the marks go, a `released` decision is written for each, and only votes made after it
+count (*added by WP-70's review, 2026-12-24*). The decisions are kept for three years (`config/retention.php`); older votes
+would count again after that.
 
 `DELETE /listings/{number}/reports` (WP-13; DEC-68) withdraws «Уже сдано» only: its controller calls
 `withdraw($user, $pointer, ReportReason::Rented)` and deletes the caller's `ReportRented` hidden row. Votes with

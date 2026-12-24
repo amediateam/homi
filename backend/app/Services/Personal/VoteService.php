@@ -226,23 +226,32 @@ final readonly class VoteService
 
     /**
      * An operator gave a held native listing back to the feed (`OwnerModeration::release()`): the crossings of its
-     * number, `rented` and `fraud`, are settled inside the caller's transaction, each with a `released` decision. The
-     * mark goes, so the listing is in the feed again, and the votes he judged count no more (`tally()`), so the next
-     * vote does not bring the mark back and new voters can hold the listing again. The author's realtor mark is not
-     * touched: it covers every listing with the number, the legacy ones too.
+     * number, `rented` and `fraud`, and the realtor mark of its author (DEC-135) are settled inside the caller's
+     * transaction, each with a `released` decision. The marks go, so the listing is in the feed again and its owner is
+     * no realtor any more, on every listing with the number, the legacy ones too. The votes the operator judged count no
+     * more (`tally()`), so the next vote does not bring a mark back, and new voters can cross again. The author is
+     * locked before the listing, in the order of `forgetVoter()`.
      */
-    public function settleListing(int $number): void
+    public function settleListing(int $number, ?string $authorKey): void
     {
-        foreach ([ReportReason::Rented, ReportReason::Fraud] as $reason) {
-            $subject = VoteSubject::listing($number, $reason);
+        $subjects = [
+            ...($authorKey === null ? [] : [VoteSubject::author($authorKey)]),
+            VoteSubject::listing($number, ReportReason::Rented),
+            VoteSubject::listing($number, ReportReason::Fraud),
+        ];
 
+        foreach ($subjects as $subject) {
             if (! $this->lockAndRead($subject)) {
                 continue;
             }
 
             [$voters, $cents] = $this->tally($subject);
             $this->write($subject, false);
-            $this->decide($subject, $voters, $cents, $this->thresholdCents($reason), self::RELEASED);
+            $this->decide($subject, $voters, $cents, $this->thresholdCents($subject->reason), self::RELEASED);
+
+            if ($subject->isAuthor()) {
+                DB::afterCommit(fn () => Cache::forget(EloquentOverlayData::REALTOR_KEYS));
+            }
         }
     }
 
@@ -405,7 +414,7 @@ final readonly class VoteService
 
     /**
      * The live votes of the subject: how many distinct users, and the sum of their weights in hundredths — per author
-     * key one weight per user, his heaviest. The votes an operator judged when he released the listing do not count.
+     * key one weight per user, his heaviest. The votes an operator judged when he released a listing do not count.
      *
      * @return array{0: int, 1: int}
      */
@@ -413,7 +422,7 @@ final readonly class VoteService
     {
         $query = ListingVote::query()->where('reason', $subject->reason->value)->whereNull('withdrawn_at');
         $query = $subject->isAuthor() ? $query->where('author_key', $subject->authorKey) : $query->where('listing_number', $subject->number);
-        $released = $subject->isAuthor() ? null : self::decisionsOf($subject)->where('outcome', self::RELEASED)->max('created_at');
+        $released = self::decisionsOf($subject)->where('outcome', self::RELEASED)->max('created_at');
 
         if ($released !== null) {
             $query->where('created_at', '>', $released);

@@ -100,7 +100,18 @@ it('always answers a listing answered earlier that day again, counting it once, 
         ->and(askFor($user, 104))->toBe([104 => false])
         ->and(askFor($user, 104))->toBe([104 => false])
         ->and(askFor($user, 101, 102, 103))->toBe([101 => true, 102 => true, 103 => true])
-        ->and(Cache::get(ContactDisclosure::key($user)))->toBe(['n' => [101 => true, 102 => true, 103 => true, 104 => false], 'f' => false]);
+        ->and(Cache::get(ContactDisclosure::key($user)))->toBe(['n' => [101 => true, 102 => true, 103 => true, 104 => false], 'f' => false, 'e' => false]);
+});
+
+it('keeps a day used up after a contact was confirmed on it, until the next Tashkent day', function (): void {
+    $user = User::factory()->create();
+    disclosure()->exhaustToday($user);
+
+    disclosure()->record($user, 101);
+    expect(askFor($user, 102, 101, 103))->toBe([102 => false, 101 => true, 103 => false]);
+
+    Date::setTestNow('2026-11-27 19:00:00');
+    expect(askFor($user, 102))->toBe([102 => true]);
 });
 
 it('counts the day of Asia/Tashkent: a new day at 19:00 UTC, not at midnight UTC', function (): void {

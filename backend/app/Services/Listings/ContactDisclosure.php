@@ -91,8 +91,9 @@ final class ContactDisclosure
     /**
      * Counts the user's day as used up (DEC-117: a subject that erased its data and came back the same Asia/Tashkent
      * day): the day's entry is marked `e`, so every listing not answered earlier that day is refused as over the daily
-     * limit (`404 contact_unavailable`, as any refusal of the quota) without being counted — such a day never reaches the
-     * hard limit, never flags the account and never dispatches `ContactQuotaExceeded`. Nothing while the quota is off.
+     * limit (`404 contact_unavailable`, as any refusal of the quota) without being counted, so refusals on such a day never
+     * reach the hard limit. A contact given through an accepted request is counted as on any day (`record()`) and leaves
+     * the mark. Nothing while the quota is off.
      */
     public function exhaustToday(User $user): void
     {
@@ -146,7 +147,7 @@ final class ContactDisclosure
             $hard = self::limit('contacts.hard_limit');
             $flag = $hard !== null && ! $day['f'] && count($day['n']) > $hard;
             $day['f'] = $day['f'] || $flag;
-            Cache::put($key, ['n' => $day['n'], 'f' => $day['f']], $expires);
+            Cache::put($key, $day, $expires);
 
             return [$allowed, $flag ? count($day['n']) : null];
         });
