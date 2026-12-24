@@ -31,5 +31,6 @@ Protection by convention and tooling, enforced where we control the tooling:
 ## Alternatives considered
 
 - Paid GitHub plan — deferred; revisit when budget allows.
-- Public repository — rejected: infrastructure details and product code would be exposed.
+- Public repository — rejected: infrastructure details and product code would be exposed. (Found public on 2026-12-24; the
+  developer leaves it open for now and closes it later, [launch checklist](../../launch/checklist.md) line 14a.)
 - Direct commits to `main` — rejected: parallel agents would collide; the mandate requires review.

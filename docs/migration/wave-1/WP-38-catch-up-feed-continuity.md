@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | REVIEW (#97) |
+| Status | WAITING (merged in #97 on 2026-11-21; what remains is in the queue) |
 | Depends on | WP-36 (and through it WP-35 and WP-34: `TabBar.tsx`, the listing's one close path, `lib/deeplinks/launch.ts`) |
 | Size | about 630 changed lines with tests, L |
 | Behaviour reference | `03` §2 (SCR-006, SCR-007, SCR-028, SCR-046, SCR-063), §4 (BR-APP-070, BR-APP-104, BR-APP-105, BR-APP-108), §5b (LB-APP-082); `05` (TMA-010, TMA-023); `24` Q-APP-030; `wave-1/baseline.md`, built code behind the pin, rows 13, 14, 16, 37 |

@@ -18,6 +18,8 @@ Purpose: the rules that let two developers (each with AI agents) work at the sam
 
 When production needs an application change (trusted proxies, a health check, a production config value), it describes it; the development track implements it. One-line config or `.env.example` additions may come from production as a tiny PR reviewed by the development track.
 
+**Until the launch the development track does the server work itself (DEC-146, 2026-12-24).** The developer of that track and the AI assistant do it, on staging and on production; the first developer agreed, as the developer reports. It covers the two "production" rows of the table above, the bots and their webhooks included. The bounds: HOMI's own files and services only, nothing of the other projects on those hosts, and a backup before any change of the production database. Every merge goes to staging and production by hand (DEC-147). The table holds again after the launch.
+
 ## 2. Branches and pull requests
 
 - Base: `main` (the phase stack was merged into it on 2026-11-09, `HANDOFF.md` §3). Branch from the latest `origin/main`, open PRs against `main`; the `chore/phase-*` branches are history.

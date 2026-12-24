@@ -41,9 +41,13 @@ Out:
 | 3 | DEC-35, `24` §3 | A method is moved by its flag: reversible, logged, without a deploy. Personal data is native and is never affected by a switch |
 | 4 | DEC-40 | Users start empty in the new bot. The announcement says so and promises no transfer |
 | 5 | DEC-42, RK-28 | Without the service key the listing methods cannot leave the stub; then the launch is not declared (section "If the service key is missing") |
-| 6 | DEC-13, Q-SEC-021 | Without the signed legal texts of WP-70 the launch is not declared |
+| 6 | DEC-13, Q-SEC-021, DEC-141 | Without the legal texts of WP-70, approved by the head of HOMITECH and published, the launch is not declared. No lawyer is asked |
 | 7 | DEC-37, `25` §8 | Following legacy releases does not stop at the launch; it stops per surface when HOMI no longer reads it from legacy |
-| 8 | Q-SYS-009 (open) | The date of the announcement depends on the operator; the checklist is valid without it and the announcement follows when the operator is ready |
+| 8 | Q-SYS-009 (open) | The date of the announcement depends on the operator; the checklist is valid without it and the announcement follows when the operator is ready. The launch does not wait for the post |
+| 9 | DEC-139 | Everything of the plan works on the day of the launch: search, radars, the bot, the owner cabinet and the relay of requests (WP-87). WP-87 waits for the operator, so the launch does too |
+| 10 | DEC-141, DEC-143 | The head of HOMITECH, who is the developer of the development track, says the last yes, and alone does support, moderation, the walk through the screens and the watch |
+| 11 | DEC-146, DEC-147 | The development track does the server work until the launch, production included; every merge is deployed by hand |
+| 12 | DEC-152 | No date: the launch is declared when the checklist is green |
 
 ## Design
 
@@ -118,7 +122,7 @@ old bot. HOMI supplies the text and the link. Asked of the operator through the 
 ahead: the day and hour; the audience (users who did not opt out of service news); one repeat a week later; and,
 for Wave 3, the closing of the old bot, which is the operator's own act and is not promised in the text.
 
-Drafts — to be approved by the product owner and read by a proofreader (the Uzbek text in particular). Placeholders:
+The Russian text is approved (DEC-149, 2026-12-24). The Uzbek one is read before the launch, the English one after it. Placeholders:
 `<HOMI bot link>` = `https://t.me/<production bot username>?start=s_oldbot`, so arrivals are attributed (the payload
 is an ordinary source tag for the parser of WP-52); `<date>` only if the operator has fixed one, otherwise the last
 line is left out.
@@ -338,29 +342,31 @@ Rule 6: where the code disagreed with this specification, the code won. The docu
 | Rows 6, 7 | the bot | the support bot too, when it is configured |
 | Row 1 | `sources.allow_stub` is false | `SOURCES_NATIVE_STUBS` must be off too |
 | Row 11 | a flag that is on is listed and needs an approval | `--approved=devNNN` names an approved flag, so an approved deviation does not fail for ever |
-| Definition of done | eight items, 48 screens | nine items (the ninth is the owner cabinet) and 63 screens (`25` §14) |
+| Definition of done | eight items, 48 screens | nine items (the ninth is the owner cabinet) and 64 screens (`25` §14, with SCR-064) |
 | Expected drivers | the table | the card sample, no-access, the withdrawal of a report, contact requests and `/owner/*` are added; methods with `204` have no `meta.source` |
-| `sources:reset --all` as undo | brings the configured default back | the default is `stub` until WP-48 part B: the method answers `503`, or demo data where stubs are allowed |
+| `sources:reset --all` as undo | brings the configured default back | the default is `stub` until WP-48 part B: the method answers `503`, or demo data where stubs are allowed. `feat/wp-48-server-defaults` makes it `legacy` on the servers, after the soak |
 | Legacy is down | pushes wait and expire after 36 hours | a card is given up at the fifth attempt, after about 36 minutes |
 | Legacy is down | the landing hides its numbers | the savings block and the sample message show example numbers |
 | `delivery:pause on` | everything outbound waits | the starter list still goes out; cabinet notices are lost after 6 hours, broadcast messages after a day; no `--by`, no audit row |
 | `RADAR_MATCHING_ENABLED=false` | nothing found is lost | delivery stops too, and rows that wait expire 36 hours after the match |
-| Relay switch | `LEGACY_RELAY_ENABLED` | does not exist: WP-87 is not built |
-| Webhook | "the script of WP-50" | the servers' script is not in the repository; `telegram:webhook` refuses there |
+| Relay switch | `LEGACY_RELAY_ENABLED` | does not exist yet: WP-87 is not built, and DEC-139 puts it into the launch |
+| Webhook | "the script of WP-50" | `telegram:webhook` refuses there. The command for the servers is step B8 of "First deploy of Wave 1" in `docs/infrastructure/deployment.md`, on `infra/launch-servers` |
 | Access paused | the bot answers by the gate | the bot stops only blocked users |
 | `DEV` flags | none is on | five flags of the Mini App are on by DEC-58; they need an approver in the go record |
 | Webhook threshold | above 100 | `telegram:health` fails at 100 |
-| Language model spend | alert at 80 % | the log speaks at 50 % and 100 % |
-| Watch signals | read from metrics | API `5xx`, legacy availability and latency, failed sign-ins, queue wait, blocked chats, the Mini App's error share and the landing's web vitals have no metric; the delivery lag has no p95. `docs/launch/watch-log.md` names a substitute for each |
+| Language model spend | alert at 80 % | the log speaks at 50 % and 100 %; at 80 % too with `fix/wp-70-ops-closeout` |
+| Watch signals | read from metrics | API `5xx`, legacy availability and latency, failed sign-ins, queue wait, blocked chats, the Mini App's error share and the landing's web vitals have no metric; the delivery lag has no p95. `docs/launch/watch-log.md` names a substitute for each. `fix/wp-70-ops-closeout` adds API `5xx`, legacy availability, the wait of the queues and a histogram of the delivery |
+| Who signs | the product owner and both developers | the head of HOMITECH, who is both product owner and developer of the development track, and the developer of the production track (DEC-141) |
+| The contact of a legacy listing | only a test owner's listing on production | a real number may be opened for the proof at any time; it is written nowhere and nobody is called (DEC-151) |
+| Announcement | approved in three languages before the post | Russian approved, Uzbek read before the launch, English after it (DEC-149) |
 
 ## Handoff
 
 - **State on 2026-12-24:** steps 2 and 3 are built: `php artisan launch:check` with `LaunchCheckTest`, and the five documents of
   `docs/launch/`. Their evidence, time and signature fields are empty: nothing ran on a server, nobody signed.
-- **Blocked:** steps 4 to 10, by the seven blockers of `docs/launch/checklist.md`, section 1.
-- **For the product owner:** the approval and proofreading of the three announcement texts and the day with the operator (step 1,
-  the longest lead time); the approver of the five flags; whether the contact of one legacy listing may be opened on production to
-  prove the driver (`docs/testing/bot-pass.md` allows only a test owner's listing).
-- **For the production track:** the queues `radar` and `llm` are missing in `homi-metrics` (`docs/infrastructure/monitoring.md`);
-  the scheduler entry of `docs/infrastructure/deployment.md` is still open while many tasks are scheduled now; the three drills on
-  staging.
+- **Blocked:** steps 4 to 10, by the blockers of `docs/launch/checklist.md`, section 1. Each names how it is proven closed.
+- **For the head of HOMITECH (DEC-141):** the approval of the five flags of the Mini App; the reading of the Uzbek texts; the numeric
+  Telegram id, the two PostHog keys and the logo file; the day of the old bot's post, once the checklist is green.
+- **On the servers (the development track until the launch, DEC-146):** the runbook "First deploy of Wave 1" of
+  `docs/infrastructure/deployment.md` (`infra/launch-servers`: PHP 8.6, the scheduler, the queues `radar` and `llm` in
+  `homi-metrics`); the values of blockers 5, 10, 12 and 15; the three drills on staging.

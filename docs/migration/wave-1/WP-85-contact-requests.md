@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | TODO |
+| Status | WAITING (merged in #161 on 2026-12-04; what remains is in the queue) |
 | Depends on | WP-84, WP-43 |
 | Size | about 2 400 changed lines with tests, L |
 | Behaviour reference | `02` BR-API-179 … BR-API-187; `08` API-047 … API-049, API-054; `03` BR-APP-090, BR-APP-098, BR-APP-099, LB-APP-076; `16` SEC-039, SEC-REQ-053; `09` DEV-060 |
