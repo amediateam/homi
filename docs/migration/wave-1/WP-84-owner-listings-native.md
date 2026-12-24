@@ -460,7 +460,8 @@ cards for every reason except `paused` (WP-89, "Sent cards of a native listing t
 - A release settles the votes on the listing (*added by WP-70's review, 2026-12-24*): `OwnerModeration::release()` calls
   `VoteService::settleListing()`, which takes the mark «сдано» off and writes a `vote_decisions` row `released` for each
   of `rented` and `fraud` that had crossed. Votes older than that row count no more, so the listing is in the feed again
-  and new voters can hold it again. The realtor mark of the number stays (KI-84).
+  and new voters can hold it again. The realtor mark of the owner's number goes the same way, for every listing with the
+  number (DEC-135).
 
 ### Waitlist and `GET /me` (part B)
 
