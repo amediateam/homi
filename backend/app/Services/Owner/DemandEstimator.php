@@ -25,7 +25,7 @@ use Throwable;
  *   city without a filter set of an active radar (the list cached alike) answers `0` uncached. A query has no point, so
  *   a radar drawn as a polygon never counts. Nothing logs `n`.
  * - `usual_low_usd` / `usual_high_usd`: the harvested median (`MedianBook`) × 0.9 and × 1.1, rounded to whole USD;
- *   both `null` without a median, or without rooms.
+ *   both `null` without a median, without rooms, or for a room (the medians are those of flats).
  *
  * A `UZS` price is converted with the reference rate (`rates.usd_uzs`) by `OwnerListingService::priceUsd()`.
  */
@@ -44,8 +44,7 @@ final readonly class DemandEstimator
 
     public function estimate(string $city, ?string $district, ?int $rooms, bool $room, ?int $price, Currency $currency, ?int $callerId = null): OwnerDemand
     {
-        $flatRooms = $room ? 1 : $rooms;
-        $median = $flatRooms === null ? null : MedianBook::for($city, $district, $flatRooms);
+        $median = $room || $rooms === null ? null : MedianBook::for($city, $district, $rooms);
         [$count, $few] = $this->answer($city, $district, $rooms, $room, $this->listings->priceUsd($price, $currency), $callerId);
 
         return new OwnerDemand(

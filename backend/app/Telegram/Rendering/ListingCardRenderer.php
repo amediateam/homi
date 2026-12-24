@@ -10,7 +10,7 @@ use App\Telegram\Keyboards\ListingCardKeyboard;
 use Illuminate\Support\HtmlString;
 
 /**
- * The one renderer of a listing card (WP-53, "Rendering"; TXT-BOT-044, BR-BOT-056 … BR-BOT-059). Rows in the order of
+ * The renderer of the `classic` listing card (`rich`: `RichCardRenderer`, WP-66; WP-53, "Rendering"; TXT-BOT-044, BR-BOT-056 … BR-BOT-059). Rows in the order of
  * `tb:619–634`, every value escaped (`BotText`, `Html`), a row whose value is missing left out, and the blank lines
  * standing only between groups that have rows:
  *
@@ -71,6 +71,21 @@ final class ListingCardRenderer
         return Html::truncate($this->title($title, $deal, $locale), $titleLimit)."\n".$notice;
     }
 
+    /**
+     * The rows the rich card shares with this one (WP-66), as plain text; null for a row without a value.
+     *
+     * @return array{market: string|null, repair: string|null, deposit: string|null, source: string|null}
+     */
+    public function plainRows(ListingCardData $card): array
+    {
+        return array_map(static fn (?string $row): ?string => $row === null ? null : Html::plain($row), [
+            'market' => $this->marketRow($card),
+            'repair' => $this->repairRow($card),
+            'deposit' => $this->depositRow($card),
+            'source' => $this->sourceRow($card),
+        ]);
+    }
+
     private function body(ListingCardData $card, CardVariant $variant, ?string $heading, ?string $quote, ?string $summary): string
     {
         $locale = $card->locale;
@@ -87,11 +102,7 @@ final class ListingCardRenderer
             [
                 $this->factsRow($card),
                 $this->repairRow($card),
-                match ($card->deposit) {
-                    DepositState::Required => BotText::get('card.deposit.required', [], $locale),
-                    DepositState::NotRequired => BotText::get('card.deposit.not_required', [], $locale),
-                    DepositState::Unknown => null,
-                },
+                $this->depositRow($card),
                 $summary === null ? null : BotText::get('card.body.summary', ['summary' => $summary], $locale),
             ],
             [$this->sourceRow($card), $quote === null ? null : Html::expandableQuote($quote)->toHtml()],
@@ -254,6 +265,15 @@ final class ListingCardRenderer
         return $parts === [] ? null : BotText::get('card.body.repair', ['repair' => implode(' · ', $parts)], $card->locale);
     }
 
+    private function depositRow(ListingCardData $card): ?string
+    {
+        return match ($card->deposit) {
+            DepositState::Required => BotText::get('card.deposit.required', [], $card->locale),
+            DepositState::NotRequired => BotText::get('card.deposit.not_required', [], $card->locale),
+            DepositState::Unknown => null,
+        };
+    }
+
     private function sourceRow(ListingCardData $card): ?string
     {
         $post = $card->postUrl();
@@ -291,7 +311,7 @@ final class ListingCardRenderer
     }
 
     /** A distance in km: one decimal (`0,3` in `ru` and `uz`, `0.3` in `en`), a whole number without it (`7`). */
-    private static function km(float $km, string $locale): string
+    public static function km(float $km, string $locale): string
     {
         $rounded = round($km, 1);
 

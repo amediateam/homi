@@ -18,7 +18,7 @@ use Tests\Support\FilterArrays;
 use Tests\Support\RadarApi;
 
 /*
- * WP-63, "Tests" row 3 (DEC-122): the user's first radar, saved through `RadarService` or the API, queues `Subscribe`
+ * WP-63, "Tests" row 3 (DEC-122): the user's first radar, saved through `RadarService` or the API, queues `Lead`
  * once for a click linked to the user; no other write of a radar does.
  */
 
@@ -40,7 +40,7 @@ function adRadarSentAt(AdClick $click): ?string
     return $click->fresh()?->radar_sent_at?->toDateTimeString();
 }
 
-it('queues one Subscribe for the user\'s only radar and marks the click', function (): void {
+it('queues one Lead for the user\'s only radar and marks the click', function (): void {
     $click = AdClick::factory()->started($this->user)->create();
 
     expect(adSaveRadar($this->user))->toBe(RadarMutationKind::Created)

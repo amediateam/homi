@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ErasedSeekerLimit;
 use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
@@ -113,6 +114,20 @@ it('logs a critical line on a first contact while ledger rows of another key id 
         ['The erasure ledger holds rows of another ERASURE_SUBJECT_KEY: the block that survives an erasure (DEC-116) cannot find their subjects.', ['request_id']],
     ]);
 });
+
+it('logs a critical line on a first contact while limits kept under another key still count', function (int $minutes, array $lines): void {
+    UserResolver::forgetForeignKeyLog();
+    ErasedSeekerLimit::factory()->create(['key_id' => str_repeat('0', 16), 'expires_at' => now()->addMinutes($minutes)]);
+    ErasedSeekerLimit::factory()->create();
+    $logged = keyLines();
+
+    app(UserResolver::class)->createForTelegramId(5550001001);
+
+    expect(array_column(array_filter($logged(), fn (array $line): bool => $line[0] === 'critical'), 1))->toBe($lines);
+})->with([
+    'counting' => [1, ['Limits kept over an erasure were made with another ERASURE_SUBJECT_KEY: they no longer hold for their seekers.']],
+    'past its end' => [-1, []],
+]);
 
 it('logs the rows of another key id at most once an hour per process, however many users arrive', function (): void {
     UserResolver::forgetForeignKeyLog();

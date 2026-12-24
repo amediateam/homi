@@ -2,6 +2,7 @@
 
 namespace App\Services\Radar;
 
+use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\Radar;
 use App\Services\Search\FilterRejected;
 use App\Services\Search\SearchFilters;
@@ -35,6 +36,9 @@ use Illuminate\Validation\ValidationException;
  *   reference no longer accepts, is `422` on `code`.
  * - `forget()`: the radar's filters changed or it was deleted; the next relax computes a set from the then-current
  *   filters. The `for` tag, not the forget, is what keeps a stale set from being applied.
+ *
+ * `offer()` spends the flow call and then the counts it is about to ask, all at once, of the user's minute
+ * (`RadarSourceBudget`); a spent budget is `SourceUnavailable`, as a source that is down.
  *
  * Every public method takes the user's own radar: the caller found it through `RadarService::find()` or the user's
  * relation. A source failure is the caller's to handle (`SourceUnavailable`); nothing is remembered then. The cache key
@@ -71,7 +75,9 @@ final readonly class RadarRelaxOptions
      */
     public function offer(Radar $radar, SourceContext $context): array
     {
-        $flow = $this->sources->listings('source.listings.flow', $context)->source->flow($radar->searchFilters(), $context);
+        $resolved = $this->sources->listings('source.listings.flow', $context);
+        $this->spend($radar, RadarSourceBudget::cost($resolved->driver));
+        $flow = $resolved->source->flow($radar->searchFilters(), $context);
         $max = max(0, Config::integer('radar.options_max'));
 
         /** @var array<string, FlowOption> $options */
@@ -86,11 +92,10 @@ final readonly class RadarRelaxOptions
                 continue;
             }
 
-            $options[$option->code] = $option->count === null
-                ? new FlowOption($option->code, $option->label, $option->rate, $this->countOf($option->filters, $context), $option->filters)
-                : $option;
+            $options[$option->code] = $option;
         }
 
+        $options = $this->counted($radar, $options, $context);
         Cache::put(self::key($radar), [
             'for' => self::searchKey($radar),
             'options' => array_map(fn (FlowOption $option): array => $option->filters->toArray(), $options),
@@ -158,11 +163,37 @@ final readonly class RadarRelaxOptions
         return $set['options'];
     }
 
-    private function countOf(SearchFilters $filters, SourceContext $context): int
+    /**
+     * The options with each missing count asked of the source over the starter's window.
+     *
+     * @param  array<string, FlowOption>  $options
+     * @return array<string, FlowOption>
+     */
+    private function counted(Radar $radar, array $options, SourceContext $context): array
     {
-        $window = SearchFilters::fromNormalised([...$filters->toArray(), 'posted_days' => Config::integer('radar.starter_window_days')]);
+        $missing = array_filter($options, fn (FlowOption $option): bool => $option->count === null);
 
-        return $this->sources->listings('source.listings.count', $context)->source->count($window, $context);
+        if ($missing === []) {
+            return $options;
+        }
+
+        $resolved = $this->sources->listings('source.listings.count', $context);
+        $this->spend($radar, count($missing) * RadarSourceBudget::cost($resolved->driver));
+
+        foreach ($missing as $code => $option) {
+            $window = SearchFilters::fromNormalised([...$option->filters->toArray(), 'posted_days' => Config::integer('radar.starter_window_days')]);
+            $options[$code] = new FlowOption($option->code, $option->label, $option->rate, $resolved->source->count($window, $context), $option->filters);
+        }
+
+        return $options;
+    }
+
+    /** Spends source calls of the minute of the radar's user, or answers as a source that is down. */
+    private function spend(Radar $radar, int $calls): void
+    {
+        if (! RadarSourceBudget::take($radar->user_id, $calls)) {
+            throw new SourceUnavailable;
+        }
     }
 
     /**

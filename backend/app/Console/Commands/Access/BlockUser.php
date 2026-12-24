@@ -4,9 +4,9 @@ namespace App\Console\Commands\Access;
 
 use App\Enums\Access\AccessGrantState;
 use App\Models\AccessGrant;
-use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Access\AccessGate;
+use App\Services\Owner\OwnerModeration;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Support\Facades\Log;
@@ -15,8 +15,9 @@ use Illuminate\Support\Facades\Log;
  * `access:block` (WP-40): an operator blocks a user, who then hears `403 access_denied` with `reason: blocked` on the
  * sign-in and on every bearer route, `POST /events` included; the block beats the owner list and an admission. The
  * grant keeps how the user was admitted, so `access:unblock` can give it back; a user never admitted gets a grant
- * without `admitted_via`. The cached decision is dropped at once. One log line without any Telegram id. It names the
- * user's owner listings that stay public, for the operator to hold or withdraw.
+ * without `admitted_via`. The cached decision is dropped at once. One log line without any Telegram id. His public owner
+ * listings go on hold in the same action and his open phone windows close (`OwnerModeration::holdAccount()`); the block
+ * is written first, so it stands even when a hold fails, and a second run on a blocked user holds what is left.
  */
 #[Signature('access:block
     {user : The internal user id (never a Telegram id)}
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\Log;
 #[Description('Block a user at the access gate; takes effect on his next request')]
 class BlockUser extends AccessCommand
 {
-    public function handle(AccessGate $gate): int
+    public function handle(AccessGate $gate, OwnerModeration $moderation): int
     {
         $user = $this->targetUser();
         $audit = $this->audit();
@@ -34,8 +35,11 @@ class BlockUser extends AccessCommand
             return self::FAILURE;
         }
 
+        [$by, $reason] = $audit;
+
         if (AccessGrant::query()->find($user->id)?->state === AccessGrantState::Blocked) {
             $this->components->warn("User {$user->id} is blocked already.");
+            $this->holdListings($moderation, $user, $by);
 
             return self::SUCCESS;
         }
@@ -48,22 +52,19 @@ class BlockUser extends AccessCommand
         );
         $gate->forget($user);
 
-        [$by, $reason] = $audit;
         Log::notice('Access blocked.', ['user_id' => $user->id, 'by' => $by, 'reason' => $reason]);
         $this->components->info("User {$user->id} is blocked.");
-        $this->warnOfListings($user);
+        $this->holdListings($moderation, $user, $by);
 
         return self::SUCCESS;
     }
 
-    /** The block closes the app to the user and nothing else: his owner listings stay public until an operator acts. */
-    private function warnOfListings(User $user): void
+    private function holdListings(OwnerModeration $moderation, User $user, string $by): void
     {
-        $numbers = OwnerListing::query()->whereBelongsTo($user)->whereIn('status', OwnerListing::COUNTED)
-            ->whereNull('withdrawn_at')->whereNull('held_at')->orderBy('number')->pluck('number')->all();
+        $numbers = $moderation->holdAccount($user, $by);
 
         if ($numbers !== []) {
-            $this->components->warn('His listings stay public: '.implode(', ', $numbers).'. Hold or withdraw each with owner:hold or owner:withdraw.');
+            $this->components->info('His listings are on hold now: '.implode(', ', $numbers).'.');
         }
     }
 }

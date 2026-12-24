@@ -28,9 +28,16 @@ class BotListingMessageFactory extends Factory
             'radar_id' => null,
             'origin' => CardOrigin::Number,
             'is_photo' => true,
+            'is_rich' => false,
             'state' => CardMessageState::Sent,
             'sent_at' => now(),
             'edited_at' => null,
         ];
+    }
+
+    /** A copy sent as a rich message (WP-66). */
+    public function rich(): static
+    {
+        return $this->state(['is_photo' => false, 'is_rich' => true]);
     }
 }

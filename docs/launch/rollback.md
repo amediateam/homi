@@ -150,7 +150,7 @@ For all broadcasts: `TELEGRAM_BROADCAST_ENABLED=false` (the default) with a Hori
 | take **every** owner listing out of the feed, map, radars and bot | change the env: `OWNER_LISTINGS_PUBLIC=false` | a known card answers `404` | `true`, restart Horizon. Blank also means on |
 | refuse new drafts, edits, photos and publishing | change the env: `OWNER_CABINET_ENABLED=false` | `GET /api/v1/reference` answers `owner_enabled: false` | `true`, restart Horizon |
 
-A release also settles the votes on that listing, so it is in the feed again. A realtor mark of the owner's number stays (KI-84).
+A release also settles the votes on that listing, so it is in the feed again, and takes the realtor mark off the owner's number, for every listing with it (DEC-135). To take a mark off while no listing of the owner is held: hold one of them, then release it.
 
 The third switch leaves published listings in the feed; owners can still pause, remove and mark them let, and answer requests. Use the second one too when the listings themselves are the problem.
 

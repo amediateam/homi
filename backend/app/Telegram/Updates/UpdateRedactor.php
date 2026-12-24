@@ -30,6 +30,9 @@ use App\Telegram\Support\SupportOperators;
  * `date` and the old and new member's `status` and `user`. Keyboards, links, invite links, payments, passport data and
  * every other field are gone, whether they were known when this was written or not.
  *
+ * An update that failed for good keeps its redacted form, text included, but `withoutAdClick()` takes the click of a
+ * Meta ad out of it (WP-63): the row outlives the click.
+ *
  * The pepper of the contact hash is read only when `beforeStore()` runs (no pepper, no stored update), so an update
  * that is malformed or of an ignored type is answered without it.
  */
@@ -64,6 +67,9 @@ final readonly class UpdateRedactor
 
     /** The flags of a processed message, in their order. */
     private const array MESSAGE_FLAGS = ['is_topic_message', 'is_automatic_forward', 'has_protected_content'];
+
+    /** The click part of an ad's start payload (`StartPayloadParser`), whatever stands around it. */
+    private const string AD_CLICK = '/--c[a-z0-9]{16}/i';
 
     /** The support bot commands allowed into the ledger payload before processing. */
     private const array SUPPORT_COMMANDS = ['start', 'help', 'close', 'block', 'unblock', 'who'];
@@ -349,6 +355,22 @@ final readonly class UpdateRedactor
         }
 
         return $out;
+    }
+
+    /**
+     * The update without the click part of an ad link's start payload, in any of its strings (the text of `/start`, a
+     * quoted message, the address of a link): what a failed row of the main bot keeps.
+     *
+     * @param  array<array-key, mixed>  $update
+     * @return array<array-key, mixed>
+     */
+    public function withoutAdClick(#[\SensitiveParameter] array $update): array
+    {
+        return array_map(fn (mixed $value): mixed => match (true) {
+            is_array($value) => $this->withoutAdClick($value),
+            is_string($value) => preg_replace(self::AD_CLICK, '', $value) ?? '',
+            default => $value,
+        }, $update);
     }
 
     /**

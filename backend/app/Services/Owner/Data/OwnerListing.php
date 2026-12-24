@@ -3,7 +3,7 @@
 namespace App\Services\Owner\Data;
 
 use App\Enums\ContactMode;
-use App\Enums\OwnerHoldReason;
+use App\Enums\OwnerHoldNotice;
 use App\Enums\OwnerListingStatus;
 use App\Enums\OwnerPhoneError;
 use App\Enums\OwnerRejectReason;
@@ -12,7 +12,8 @@ use App\Services\Sources\Data\Fields;
 /**
  * An owner listing (WP-80, "The owner listing object"): a ULID from its creation, a number from its first publish,
  * its state, photos, form, counters, contact mode and phone. Only the owner listing object — the show answer and the
- * owner's writes — carries the true point and the owner's own number; the list's items leave both out. `review` is a
+ * owner's writes — carries the true point and the owner's own number; the list's items leave both out. `hold_reason` never
+ * names the check, the votes or the operator (`OwnerHoldNotice`). `review` is a
  * check before the first publication, with the code of the video it asks for (WP-94): HOMI publishes at once and checks
  * afterwards (DEC-73), so its own listings never have it, and only the stub scenarios do.
  */
@@ -25,7 +26,7 @@ final readonly class OwnerListing
         public OwnerListingStatus $status,
         public bool $withdrawn,
         public bool $held,
-        public ?OwnerHoldReason $holdReason,
+        public ?OwnerHoldNotice $holdReason,
         public bool $review,
         public ?string $reviewCode,
         public ?string $publishedAt,
@@ -55,7 +56,7 @@ final readonly class OwnerListing
             status: OwnerListingStatus::tryFrom(Fields::string($data, 'status')) ?? throw new \InvalidArgumentException('The field "status" must be an owner listing status.'),
             withdrawn: Fields::bool($data, 'withdrawn'),
             held: Fields::bool($data, 'held'),
-            holdReason: $hold === null ? null : (OwnerHoldReason::tryFrom($hold) ?? throw new \InvalidArgumentException('Unknown hold reason.')),
+            holdReason: $hold === null ? null : (OwnerHoldNotice::tryFrom($hold) ?? throw new \InvalidArgumentException('Unknown hold reason.')),
             review: Fields::bool($data, 'review'),
             reviewCode: Fields::nullableString($data, 'review_code'),
             publishedAt: Fields::nullableString($data, 'published_at'),

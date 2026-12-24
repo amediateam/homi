@@ -13,7 +13,6 @@ use App\Exceptions\Requests\RequestsBlocked;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Models\ContactRequest;
 use App\Models\OwnerListing;
-use App\Models\OwnerSeekerBlock;
 use App\Models\RequestBlock;
 use App\Models\User;
 use App\Services\Listings\TakedownListingSource;
@@ -27,13 +26,15 @@ use Illuminate\Support\Facades\DB;
  * A seeker's contact request on a native owner listing (WP-85, "Creating a request"; BR-API-183 … BR-API-186). In this
  * order, before anything is written:
  *
- * 1. the owner listing by number, none — or one HOMI took down (WP-57, G12) — `404 not_found`; while `owner.public` is off (WP-86) `409 request_closed`;
- * 2. the caller's own listing: `409 own_listing`;
+ * 1. the owner listing by number, none — or one HOMI took down (WP-57, G12) — `404 not_found`;
+ * 2. the caller's own listing: `409 own_listing`; then, while `owner.public` is off (WP-86), `404 not_found` as for an
+ *    unknown number;
  * 3. (the spec's step 5) the caller's request on it that is not `expired`: its status in the seeker's form, `200`
  *    (DEV-060: after `expired` a new request is allowed, after `declined` none) — before the listing's state, so a
  *    repeat always answers the current status (the acceptance checklist): `cancelled` on a let flat, `declined` on
  *    the listing an owner marked him on (DEC-85 closes the owner's *other* listings);
- * 4. (the spec's step 4, before its step 3) not `active`, held, withdrawn, or it took
+ * 4. (the spec's step 4, before its step 3) held, withdrawn, purged or never published (`OwnerListing::known()`): `404
+ *    not_found` as for an unknown number, so a walk of the sequential numbers tells nothing; not `active`, or it took
  *    `owner.limits.requests.per_listing_day` new requests this Tashkent day, or its owner closed his flats to the
  *    caller (`owner_seeker_blocks`, DEC-85): `409 request_closed`, never why — so the contact mode of a listing that
  *    is not in the feed is not told either;
@@ -63,7 +64,7 @@ final readonly class ContactRequestService
     ) {}
 
     /**
-     * The request, or its refusal in the order above: `SourceNotFound`, `RequestClosed`, `OwnListing`, `RequestClosed`,
+     * The request, or its refusal in the order above: `SourceNotFound`, `OwnListing`, `SourceNotFound`, `RequestClosed`,
      * `ContactOpen`, `RequestsBlocked`, `RequestLimitReached`, `SourceUnavailable` (the limits cannot be read), `NoChat` or a
      * `ValidationException` naming `init_data`. These are not `@throws` tags, which the OpenAPI export would read as
      * answers of the method; the contract of WP-80 lists them.
@@ -71,19 +72,14 @@ final readonly class ContactRequestService
     public function create(User $seeker, int $number, RequestForm $form, #[\SensitiveParameter] string $initData): ContactRequestResult
     {
         TakedownListingSource::requireVisible($number);
-        $listing = OwnerListing::query()->where('number', $number)->first() ?? throw new SourceNotFound;
-
-        // Held at its first publish, it was never public: its card answers 404, and so does this, to all but its owner.
-        if ($listing->published_at === null && $listing->user_id !== $seeker->getKey()) {
-            throw new SourceNotFound;
-        }
-
-        if (! Config::boolean('owner.public')) {
-            throw new RequestClosed;
-        }
+        $listing = OwnerListing::query()->where('number', $number)->first() ?? throw self::notFound();
 
         if ($listing->user_id === $seeker->getKey()) {
             throw new OwnListing;
+        }
+
+        if (! Config::boolean('owner.public')) {
+            throw self::notFound();
         }
 
         $open = $this->open($seeker, $number);
@@ -104,7 +100,7 @@ final readonly class ContactRequestService
         $result = PersonalWrites::run(fn (): ContactRequestResult => DB::transaction(function () use ($seeker, $listing, $number, $form, $name): ContactRequestResult {
             self::lockSeeker($seeker);
             User::query()->whereKey([$listing->user_id, $seeker->getKey()])->orderBy('id')->lock('for key share')->get(['id']);
-            $listing = OwnerListing::query()->whereKey($listing->id)->lockForUpdate()->first() ?? throw new RequestClosed;
+            $listing = OwnerListing::query()->whereKey($listing->id)->lockForUpdate()->first() ?? throw self::notFound();
             $open = $this->open($seeker, $number);
 
             if ($open !== null) {
@@ -153,11 +149,16 @@ final readonly class ContactRequestService
     }
 
     /**
-     * Steps 4 … 6: `RequestClosed` for a listing that takes no new request from the caller, `ContactOpen` for a
-     * `phone`-mode one, `RequestsBlocked` for a caller under the global block.
+     * Steps 4 … 6: `SourceNotFound` for a listing no stranger may know of, `RequestClosed` for one that takes no new
+     * request from the caller, `ContactOpen` for a `phone`-mode one, `RequestsBlocked` for a caller under the global
+     * block.
      */
     private function refuseClosed(OwnerListing $listing, User $seeker): void
     {
+        if (! $listing->known()) {
+            throw self::notFound();
+        }
+
         if (! $listing->listed() || $this->listingFull($listing) || $this->blockedByOwner($listing, $seeker)) {
             throw new RequestClosed;
         }
@@ -171,9 +172,15 @@ final readonly class ContactRequestService
         }
     }
 
+    /** The one answer for an unknown number and for a listing the caller must not learn of. */
+    private static function notFound(): SourceNotFound
+    {
+        return new SourceNotFound('Listing not found.');
+    }
+
     private function blockedByOwner(OwnerListing $listing, User $seeker): bool
     {
-        return OwnerSeekerBlock::query()->where('owner_id', $listing->user_id)->where('seeker_id', $seeker->getKey())->exists();
+        return ErasedSeekerLimits::closedBy($listing->user_id, $seeker);
     }
 
     /** Whether the listing took its new requests of this Tashkent day. */

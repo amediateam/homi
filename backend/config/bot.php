@@ -37,6 +37,11 @@
 | - `card.album_lock_seconds` — presses of `📷 Ещё N фото` for one chat and listing inside this window send one album.
 | - `card.actions` — rows 3 and 4 of the card (favourite, realtor, rented, hide) and their presses; on. A production
 |   kill switch: off, the rows are left out and a press of one of them is an outdated button.
+| - `card.rich` (`BOT_RICH_CARDS`, WP-66) — whether a user who chose «Новый» (`card_style` `rich`) gets the rich card;
+|   off, every new card is `classic`. It stays off until the device pass of WP-66 is done. A copy already sent as a rich
+|   message is edited as one either way. `GET /reference` reports it as `rich_cards_enabled`: while it is off, the
+|   Mini App does not offer the choice, and a saved `rich` waits for the switch.
+| - `card.rich_photos` — the photos of a rich card, at most (the Bot API takes 50 media in one message).
 |
 | WP-54 (the radar wizard), behaviour changes built and off: `dev006` (the budget in the user's currency; needs the
 | filter contract to carry a currency, so only the flag exists), `dev017` (reserved: tenant and pets follow the
@@ -110,6 +115,8 @@ return [
     'card' => [
         'album_lock_seconds' => 30,
         'actions' => true,
+        'rich' => filter_var(env('BOT_RICH_CARDS', false), FILTER_VALIDATE_BOOL),
+        'rich_photos' => 10,
     ],
 
     'dev006' => false,

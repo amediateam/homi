@@ -2,11 +2,13 @@
 
 namespace App\Services\Owner;
 
+use App\Enums\AccessReason;
 use App\Enums\OwnerHoldReason;
 use App\Enums\OwnerListingStatus;
 use App\Enums\OwnerRejectReason;
 use App\Events\Owner\OwnerListingHeld;
 use App\Events\Owner\OwnerListingPublished;
+use App\Exceptions\AccessDenied;
 use App\Exceptions\Owner\OwnerLimitReached;
 use App\Exceptions\Owner\OwnerListingLocked;
 use App\Exceptions\Owner\OwnerPhoneRequired;
@@ -16,13 +18,15 @@ use App\Jobs\Owner\WritePublicPhotos;
 use App\Models\OwnerCheckResult;
 use App\Models\OwnerListing;
 use App\Models\User;
+use App\Services\Access\AccessGate;
 use App\Services\Owner\Contracts\PlaceLookup;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The publish of an owner listing (WP-84 part B, "Publish and checks"), in this order: a locked listing →
+ * The publish of an owner listing (WP-84 part B, "Publish and checks"), in this order: a blocked owner →
+ * `AccessDenied` (a block written after the request passed the gate); a locked listing →
  * `OwnerListingLocked`, a rejected one → `OwnerRejected`; the missing parts → `422` naming `city`, `place`, `rooms`,
  * `price` (an implausible rent is a missing price, DEC-119) and `photos`; no confirmed number → `OwnerPhoneRequired`;
  * the account limit, then the number's limit → `OwnerLimitReached`; the point check (`errors.point`); an `active` or
@@ -39,6 +43,7 @@ final class OwnerPublisher
         private readonly PlaceLookup $places,
         private readonly NativeNumbers $numbers,
         private readonly OwnerModeration $moderation,
+        private readonly AccessGate $access,
     ) {}
 
     public function publish(OwnerListing $listing): OwnerListing
@@ -64,7 +69,13 @@ final class OwnerPublisher
         $key = OwnerListing::query()->whereKey($listing->getKey())->value('phone_author_key');
         $key = is_string($key) ? $key : null;
         $this->checks->lockPhone($key);
-        User::query()->whereKey($listing->user_id)->lockForUpdate()->first();
+        $owner = User::query()->whereKey($listing->user_id)->lockForUpdate()->first();
+
+        // A block written since the request passed the gate: its holds waited for this lock or are committed already.
+        if ($owner !== null && $this->access->isBlocked($owner)) {
+            throw new AccessDenied(AccessReason::Blocked);
+        }
+
         $locked = OwnerListing::query()->whereKey($listing->getKey())->lockForUpdate()->firstOrFail();
 
         if ($locked->locked()) {
