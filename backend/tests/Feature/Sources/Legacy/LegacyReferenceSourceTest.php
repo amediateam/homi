@@ -277,3 +277,36 @@ it('does not mark the cities down while another process makes the first refresh 
     $refreshing->release();
     expect(legacyReference()->cities(SourceContext::system()))->toHaveCount(3);
 });
+
+it('answers HOMI\'s own tile address over a copy cached before it, and follows a change at once', function (): void {
+    legacyOverHttp();
+    config(['maps.tiles_url' => null]);
+    expect(legacyReference()->reference(SourceContext::system())->tilesUrl)->toBeNull();
+
+    foreach (['https://cdn.homi.test/uz.pmtiles', 'https://cdn.homi.test/uz-2.pmtiles', null] as $address) {
+        config(['maps.tiles_url' => $address]);
+        expect(legacyReference()->reference(SourceContext::system())->tilesUrl)->toBe($address);
+    }
+
+    Http::assertSentCount(1);
+});
+
+it('answers HOMI\'s own tile address over the last good copy while legacy fails', function (): void {
+    legacyOverHttp();
+    config(['maps.tiles_url' => null]);
+    legacyReference()->reference(SourceContext::system());
+
+    $this->travel(11)->minutes();
+    $GLOBALS['legacyFailWith'] = 500;
+    config(['maps.tiles_url' => 'https://cdn.homi.test/uz.pmtiles']);
+
+    expect(legacyReference()->reference(SourceContext::system())->tilesUrl)->toBe('https://cdn.homi.test/uz.pmtiles');
+});
+
+it('shows the tile address in GET /reference of the legacy driver only', function (): void {
+    config(['maps.tiles_url' => 'https://tiles.homi.test/{z}/{x}/{y}.mvt']);
+    $this->getJson('/api/v1/reference')->assertOk()->assertJsonPath('meta.source', 'stub')->assertJsonPath('data.map.tiles_url', null);
+
+    Feature::globally()->activate('source.reference', ['everyone' => 'legacy']);
+    $this->getJson('/api/v1/reference')->assertOk()->assertJsonPath('meta.source', 'legacy')->assertJsonPath('data.map.tiles_url', 'https://tiles.homi.test/{z}/{x}/{y}.mvt');
+});

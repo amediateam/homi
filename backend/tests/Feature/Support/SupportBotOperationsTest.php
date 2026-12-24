@@ -488,3 +488,19 @@ it('keeps support secrets, message text and Telegram ids out of logs and failed_
         expect($everything)->not->toContain($leak);
     }
 });
+
+it('still runs a support update that the release before the split queued on telegram', function (): void {
+    // The release before the split pushed the updates of both bots there.
+    config(['queue.default' => 'database', 'telegram.support.queue' => 'telegram']);
+    $updates = new UpdateFactory;
+    $update = $updates->text();
+    $updates->postSupport($update)->assertOk();
+    expect(DB::table('jobs')->pluck('queue')->all())->toBe(['telegram']);
+
+    config(['telegram.support.queue' => 'telegram-support']);
+    $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'telegram', '--once' => true, '--sleep' => 0])->assertSuccessful();
+
+    expect(DB::table('jobs')->where('queue', 'telegram')->count())->toBe(0)
+        ->and(TelegramUpdate::query()->where('bot_id', UpdateFactory::SUPPORT_BOT_ID)->where('update_id', $update['update_id'])->sole()->status)->toBe(TelegramUpdateStatus::Done)
+        ->and(app(BotMetrics::class)->read('support_updates_processed_total'))->toBe(['result=done,type=message' => 1]);
+});
