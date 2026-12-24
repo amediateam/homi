@@ -2,7 +2,7 @@
 
 import { Button, Spinner, X } from "@homi/ui";
 import { useTranslations } from "next-intl";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { ListingCard } from "@/features/feed/ListingCard";
 import type { ListingPreview } from "@/features/feed/types";
@@ -11,12 +11,15 @@ import { useResource } from "@/lib/data/useResource";
 import { tg } from "@/lib/telegram";
 
 export interface MapSelectionCardProps {
-  /** The listings of the card in track order, cheapest first, and the slot the track shows. */
-  selection: { numbers: number[]; at: number };
+  /** The listings of the card in track order, cheapest first, the slot the track shows and the taps on their pins. */
+  selection: { numbers: number[]; at: number; taps?: number };
   /** The user swiped the track to another slot. */
   onIndex(at: number): void;
   onClose(): void;
 }
+
+/** A track that has not scrolled for this long, in ms, is at rest (`scrollend` is missing in older WebKit). */
+export const TRACK_REST_MS = 120;
 
 /** A slot: the compact card's height, so a slot without content keeps the size of its neighbours. */
 const SLOT = "grid min-h-[112px] w-full shrink-0 snap-center snap-always place-items-center";
@@ -81,25 +84,59 @@ function slotStep(track: HTMLElement): number {
  * the shown preview and its neighbours are read. A swipe that settles on another slot plays a light haptic and
  * reports it; a change of `at` from outside (a spread pin, WP-27 "Actions") scrolls the track there at once without
  * a report. A new track starts at the first slot (the card keys it by its numbers).
+ *
+ * The tap on a pin wins over a swipe that is still snapping (KI-60), also a tap on the pin of the slot the track is
+ * leaving (`taps`): the track is held at that slot until it rests. While it is held its snap is off, so the browser
+ * starts no new one, and whatever the old swipe still scrolls is taken back and not reported. A new touch of the track
+ * ends the hold at once: that swipe is the user's.
  */
-function StackTrack({ numbers, at, onIndex }: { numbers: number[]; at: number; onIndex(at: number): void }) {
+function StackTrack({ numbers, at, taps, onIndex }: { numbers: number[]; at: number; taps: number; onIndex(at: number): void }) {
   const track = useRef<HTMLDivElement>(null);
   /** The slot the track is at: what the user swiped to or what `at` was scrolled to; `0` for a new track. */
   const shown = useRef(0);
+  const answered = useRef(taps);
+  /** Runs while the track is held at `shown`; `null` when it is the user's. */
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const release = useCallback(() => {
+    if (rest.current !== null) {
+      clearTimeout(rest.current);
+      rest.current = null;
+      track.current?.style.removeProperty("scroll-snap-type");
+    }
+  }, []);
+
+  /** Puts the track at the shown slot, and again after every scroll that is not the user's, until it rests there. */
+  const hold = useCallback(() => {
+    const element = track.current;
+    const step = element === null ? 0 : slotStep(element);
+    if (element === null || step <= 0) {
+      return;
+    }
+    element.style.setProperty("scroll-snap-type", "none");
+    element.scrollLeft = shown.current * step;
+    if (rest.current !== null) {
+      clearTimeout(rest.current);
+    }
+    rest.current = setTimeout(release, TRACK_REST_MS);
+  }, [release]);
 
   useLayoutEffect(() => {
-    const element = track.current;
-    if (element === null || at === shown.current) {
+    if (at === shown.current && taps === answered.current) {
       return;
     }
     shown.current = at;
-    const step = slotStep(element);
-    if (step > 0) {
-      element.scrollLeft = at * step;
-    }
-  }, [at]);
+    answered.current = taps;
+    hold();
+  }, [at, taps, hold]);
+  // Hidden with its route or unmounted: nothing is held.
+  useLayoutEffect(() => release, [release]);
 
   const onScroll = () => {
+    if (rest.current !== null) {
+      hold();
+      return;
+    }
     const element = track.current;
     const step = element === null ? 0 : slotStep(element);
     // Not laid out (a hidden route): no slot to read.
@@ -121,6 +158,8 @@ function StackTrack({ numbers, at, onIndex }: { numbers: number[]; at: number; o
       data-scroll-x=""
       data-no-swipe=""
       onScroll={onScroll}
+      onPointerDown={release}
+      onTouchStart={release}
       className="relative flex snap-x snap-mandatory gap-[8px] overflow-x-auto overscroll-x-contain px-[6%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {numbers.map((number, index) => (
@@ -153,7 +192,7 @@ function CloseButton({ onClose }: { onClose(): void }) {
  */
 export function MapSelectionCard({ selection, onIndex, onClose }: MapSelectionCardProps) {
   const t = useTranslations();
-  const { numbers } = selection;
+  const { numbers, taps = 0 } = selection;
   if (numbers.length === 0) {
     return null;
   }
@@ -178,7 +217,7 @@ export function MapSelectionCard({ selection, onIndex, onClose }: MapSelectionCa
             </span>
             <CloseButton onClose={onClose} />
           </div>
-          <StackTrack key={numbers.join(",")} numbers={numbers} at={at} onIndex={onIndex} />
+          <StackTrack key={numbers.join(",")} numbers={numbers} at={at} taps={taps} onIndex={onIndex} />
         </div>
       )}
     </div>

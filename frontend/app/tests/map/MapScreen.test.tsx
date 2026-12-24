@@ -563,12 +563,17 @@ describe("MapScreen: the selection (SCR-013)", () => {
     expect(card()?.dataset).toMatchObject({ numbers: "4,5,6", at: "0" });
     select([4, 5, 6], 2);
     expect(state.impact).toHaveBeenCalledTimes(2);
-    expect(props().selection).toEqual({ numbers: [4, 5, 6], at: 2 });
+    expect(props().selection).toEqual({ numbers: [4, 5, 6], at: 2, taps: 1 });
 
     fireEvent.click(document.querySelector("[data-card-swipe]")!);
-    expect(props().selection).toEqual({ numbers: [4, 5, 6], at: 1 });
+    expect(props().selection).toEqual({ numbers: [4, 5, 6], at: 1, taps: 1 });
     expect(state.impact).toHaveBeenCalledTimes(2);
-    expect(state.cardLayer).toHaveBeenLastCalledWith({ numbers: [4, 5, 6], at: 1 }, expect.any(Function));
+    expect(state.cardLayer).toHaveBeenLastCalledWith({ numbers: [4, 5, 6], at: 1, taps: 1 }, expect.any(Function));
+
+    // The pin of the slot the card already shows: the tap is told to the card (KI-60), a swipe is not one.
+    select([4, 5, 6], 1);
+    expect(props().selection).toEqual({ numbers: [4, 5, 6], at: 1, taps: 2 });
+    expect(state.impact).toHaveBeenCalledTimes(2);
   });
 
   it("closes on a background tap and on the card's ×", async () => {

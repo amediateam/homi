@@ -128,6 +128,14 @@ async function open(page: Page, mode: Mode, path = "/"): Promise<LaunchedApp> {
   return app;
 }
 
+/** Scrolls the listing layer of `number` and answers where it stands. */
+const scrollListing = (page: Page, number: number, top: number) =>
+  layer(page, number).evaluate((root, to) => {
+    const scroller = root.closest<HTMLElement>('[data-slot="route-overlay-scroller"]')!;
+    scroller.scrollTop = to;
+    return scroller.scrollTop;
+  }, top);
+
 /** Back on the feed: its address, the feed visible, no listing layer left. */
 async function onFeed(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/ru$/);
@@ -443,10 +451,7 @@ test.describe("listing open: the leave (WP-36)", { annotation: [{ type: "screen"
     await card(page, number).locator("a").click();
     expect(await entering).toEqual(["listing-in"]);
     await expect(stateOf(page, number)).toHaveAttribute("data-listing-state", "loaded");
-    await layer(page, number).evaluate((root) => {
-      const scroller = root.closest<HTMLElement>('[data-slot="route-overlay"]')!;
-      scroller.scrollTop = 600;
-    });
+    expect(await scrollListing(page, number, 600)).toBe(600);
 
     // Back, then the leave held half-way: it runs (its name, the layer moved right), and the fixed bar does not move
     // with the layer's scroll.
@@ -480,5 +485,62 @@ test.describe("listing open: the leave (WP-36)", { annotation: [{ type: "screen"
     expect(Math.abs(bottom - height)).toBeLessThan(2);
 
     await onFeed(page);
+  });
+});
+
+test.describe("listing open: the swipe back (KI-67)", { annotation: [{ type: "screen", description: "SCR-018" }] }, () => {
+  test("on a scrolled listing the layer follows the finger sideways and its CTA bar keeps its height; let go early, it returns to the same scroll", async ({
+    page,
+  }) => {
+    await open(page, "cookie");
+    await expect(cards(page).first()).toBeVisible();
+    const number = Number(await cards(page).first().getAttribute("data-listing"));
+    await card(page, number).locator("a").click();
+    await expect(stateOf(page, number)).toHaveAttribute("data-listing-state", "loaded");
+    const overlay = visible(page, '[data-slot="route-overlay"][data-presentation="layer"]');
+    await overlay.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    expect(await scrollListing(page, number, 600)).toBe(600);
+
+    const boxes = () =>
+      overlay.evaluate((element) => {
+        const { left, bottom } = element.querySelector("[data-cta]")!.getBoundingClientRect();
+        const scroller = element.querySelector('[data-slot="route-overlay-scroller"]')!;
+        return { layerLeft: element.getBoundingClientRect().left, barLeft: left, barBottom: bottom, scroll: scroller.scrollTop, height: window.innerHeight };
+      });
+    const rest = await boxes();
+    expect(rest.layerLeft).toBe(0);
+    expect(Math.abs(rest.barBottom - rest.height)).toBeLessThan(1);
+
+    // A point of the listing where a swipe back may start: no strip, field or map, and not the bar.
+    const from = await overlay.evaluate((element) => {
+      const taken = "[data-no-swipe], [data-scroll-x], [data-cta], [data-map], input, textarea, .maplibregl-map, .leaflet-container";
+      for (let y = 200; y < window.innerHeight - 200; y += 10) {
+        const hit = document.elementFromPoint(60, y);
+        if (hit !== null && element.contains(hit) && hit.closest(taken) === null) {
+          return { x: 60, y };
+        }
+      }
+      return null;
+    });
+    expect(from, "no free point of the listing").not.toBeNull();
+
+    const { x, y } = from!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (const dx of [12, 40, 70, 100]) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx, y }] });
+    }
+    // The finger is still down.
+    await expect.poll(async () => (await boxes()).layerLeft).toBeCloseTo(100, 0);
+    const held = await boxes();
+    expect(held.barLeft).toBeCloseTo(100, 0);
+    expect(Math.abs(held.barBottom - rest.barBottom)).toBeLessThan(1);
+    expect(held.scroll).toBe(600);
+
+    // The system takes the touch: the layer slides back.
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await cdp.detach();
+    await expect.poll(boxes).toEqual(rest);
+    await expect(page).toHaveURL(new RegExp(`/ru/listing/${number}$`));
   });
 });

@@ -7,6 +7,8 @@ import type { Locator, Page } from "@playwright/test";
  * - a listing over the feed and a settings sub-page take the focus of the row that opened them, the Tab key reaches
  *   nothing below them in either direction, and Back gives the focus to that row (jsdom sets `inert` and does not
  *   enforce it; the rules of who is marked are in `tests/shell/covering-layers.test.tsx`);
+ * - the photo viewer and the fullscreen map over a listing, and the owner's place picker over the form, do the same;
+ *   the viewer and the picker are portalled to `body` and leave the whole shell inert;
  * - Back closes the layer on top: a listing over a sub-page, and the city picker of a directly loaded `/filters`;
  * - the first locale change renders `<html>` anew in the same document: a dark, fullscreen Telegram with lite graphics
  *   stays all three, and the safe areas still reach the styles.
@@ -52,7 +54,7 @@ async function expectFocusKept(page: Page, layer: Locator): Promise<void> {
 }
 
 /** The layers are gone: nothing of the shell is left out of reach. */
-const expectNothingInert = (page: Page) => expect(page.locator("[data-shell] [inert]")).toHaveCount(0);
+const expectNothingInert = (page: Page) => expect(page.locator("[data-shell][inert], [data-shell] [inert]")).toHaveCount(0);
 
 test.describe("full-screen layers (cookie mode)", () => {
   test("a listing opened from its card by the keyboard keeps the focus; Back gives it to the card", { annotation: [{ type: "screen", description: "SCR-018" }] }, async ({ page }) => {
@@ -116,6 +118,85 @@ test.describe("full-screen layers (cookie mode)", () => {
     await expect(page).toHaveURL(/\/ru\/settings$/);
     await expect(row).toBeFocused();
     await expectNothingInert(page);
+  });
+
+  test("the photo viewer and the fullscreen map over a listing keep the focus; Back gives it to the photo and to the mini map", { annotation: [{ type: "screen", description: "SCR-020" }, { type: "screen", description: "SCR-021" }] }, async ({ page }) => {
+    await open(page, "/");
+    const card = visible(page, 'article[data-listing="100001"]').first().locator("a").first();
+    await card.focus();
+    await page.keyboard.press("Enter");
+    const listing = listingLayer(page);
+    await expect(listing.locator('[data-listing-state="loaded"]')).toBeVisible();
+    const shell = page.locator("[data-shell]");
+
+    const photo = listing.locator('[data-hero] [data-slide="0"]');
+    await photo.focus();
+    await page.keyboard.press("Enter");
+    const viewer = page.getByRole("dialog", { name: "Фото" });
+    await expect(viewer).toBeFocused();
+    await expect(shell).toHaveAttribute("inert", "");
+    await expectFocusKept(page, viewer);
+
+    await pressBack(page);
+    await expect(viewer).toHaveCount(0);
+    await expect(shell).not.toHaveAttribute("inert");
+    await expect(photo).toBeFocused();
+    // The listing still covers the feed.
+    await expectFocusKept(page, listing);
+
+    const mini = listing.locator("button[data-spot-map]");
+    await mini.focus();
+    await page.keyboard.press("Enter");
+    const map = visible(page, "[data-spot-fullscreen]");
+    await expect(map).toBeFocused();
+    await expectFocusKept(page, map);
+
+    await pressBack(page);
+    await expect(map).toHaveCount(0);
+    await expect(mini).toBeFocused();
+  });
+
+  test("the fullscreen map over a directly loaded listing takes the focus on every opening, so Escape closes it each time", { annotation: [{ type: "screen", description: "SCR-021" }] }, async ({ page }) => {
+    await open(page, "/listing/100001");
+    const map = visible(page, "[data-spot-fullscreen]");
+    for (const opening of ["first", "second", "third"]) {
+      const mini = visible(page, "button[data-spot-map]");
+      await mini.focus();
+      await page.keyboard.press("Enter");
+      await expect(map, opening).toBeFocused();
+
+      await page.keyboard.press("Escape");
+      await expect(map, opening).toHaveCount(0);
+      await expect(page).toHaveURL(/\/ru\/listing\/100001$/);
+    }
+  });
+
+  test("the owner's place picker is a dialog that keeps the focus, at step «where» and from the form, and gives it back into the form", { annotation: [{ type: "screen", description: "SCR-050" }, { type: "screen", description: "SCR-051" }] }, async ({ page }) => {
+    await open(page, "/owner/new");
+    const picker = page.getByRole("dialog", { name: "Где квартира?" });
+    const form = visible(page, '[data-route="owner"][data-layer="overlay"]');
+    const shell = page.locator("[data-shell]");
+    await expect(picker).toBeFocused();
+    await expect(shell).toHaveAttribute("inert", "");
+    await expectFocusKept(page, picker);
+
+    // Step «where» opened with the form in one go: the form itself takes the focus over.
+    await picker.locator('[data-action="pick-manual"]').click();
+    await expect(picker).toHaveCount(0);
+    await expect(shell).not.toHaveAttribute("inert");
+    await expect(form).toBeFocused();
+
+    const opener = form.locator('[data-action="map"]');
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await expect(picker).toBeFocused();
+    await expectFocusKept(page, picker);
+
+    await picker.focus();
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expectFocusKept(page, form);
   });
 
   test("/filters?pick=city loaded directly: Back closes the picker and leaves one sheet, the next Back the sheet (KI-66)", { annotation: [{ type: "screen", description: "SCR-014" }, { type: "screen", description: "SCR-017" }] }, async ({ page }) => {
