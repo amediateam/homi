@@ -78,6 +78,14 @@ it('refuses a value outside the options with the field name', function (string $
     'a card style of null' => ['card_style', null],
 ]);
 
+it('names an unknown city with the message of a value outside its list', function (mixed $city, array $messages): void {
+    $this->patchJson('/api/v1/settings', ['city' => $city])->assertUnprocessable()->assertJsonPath('errors', ['city' => $messages]);
+})->with([
+    'a city that the reference data does not have' => ['samarkand', ['The selected city is invalid.']],
+    'a city of null' => [null, ['The city field must be a string.', 'The selected city is invalid.']],
+    'a list' => [['tashkent'], ['The city field must be a string.', 'The selected city is invalid.']],
+]);
+
 it('answers the rich card style for the scenario card_rich, and keeps it under a patch of another key', function (): void {
     $this->getJson('/api/v1/settings', ['X-Stub-Scenario' => 'card_rich'])->assertOk()->assertJsonPath('data.card_style', 'rich');
     $this->patchJson('/api/v1/settings', ['theme' => 'dark'], ['X-Stub-Scenario' => 'card_rich'])
