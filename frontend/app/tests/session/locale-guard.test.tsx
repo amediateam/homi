@@ -112,3 +112,87 @@ describe("LocaleGuard (BR-APP-050, 25 §3.4 step 5)", () => {
     expect(state.replace).toHaveBeenCalledWith("/listing/100001", { locale: "en" });
   });
 });
+
+describe("LocaleGuard: what a locale switch takes from <html> (KI-44)", () => {
+  const html = document.documentElement;
+  const variable = (name: string) => html.style.getPropertyValue(name);
+
+  /** React renders `<html>` anew with the server's attributes: the classes, the scheme and the inline variables go. */
+  function renderedAnew(): void {
+    for (const name of ["class", "style", "data-scheme", "data-theme"]) {
+      html.removeAttribute(name);
+    }
+  }
+
+  /** The guard of a new document: the locale it last showed is kept in its module. */
+  async function freshGuard() {
+    vi.resetModules();
+    return (await import("@/lib/session/LocaleGuard")).LocaleGuard;
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem("homi-graphics", "lite");
+    // No move of its own: the switch is somebody else's (a pick of the settings or of a gate).
+    document.cookie = "NEXT_LOCALE=ru; path=/";
+    fake = fakeTelegram({ version: "9.0", platform: "ios", colorScheme: "dark", safeArea: { top: 47, bottom: 34 }, contentSafeArea: { top: 46 } });
+    fake.webApp.requestFullscreen();
+    renderedAnew();
+  });
+
+  afterEach(() => {
+    renderedAnew();
+    window.localStorage.clear();
+  });
+
+  it("after a switch the scheme, fullscreen, lite graphics, the insets and Telegram's colours are back", async () => {
+    const Guard = await freshGuard();
+    const view = render(<Guard />);
+
+    renderedAnew();
+    state.locale = "en";
+    view.rerender(<Guard />);
+
+    expect(html.dataset.scheme).toBe("dark");
+    expect([...html.classList].sort()).toEqual(["fullscreen", "lite"]);
+    expect(variable("--tg-safe-area-inset-top")).toBe("47px");
+    expect(variable("--tg-safe-area-inset-bottom")).toBe("34px");
+    expect(variable("--tg-content-safe-area-inset-top")).toBe("46px");
+    expect(variable("--tg-theme-bg-color")).toBe("#212121");
+    expect(variable("--tg-theme-secondary-bg-color")).toBe("#181818");
+  });
+
+  it("a theme the user chose comes back as well", async () => {
+    window.localStorage.setItem("homi-theme", "light");
+    const Guard = await freshGuard();
+    const view = render(<Guard />);
+
+    renderedAnew();
+    state.locale = "en";
+    view.rerender(<Guard />);
+
+    expect(html.dataset.theme).toBe("light");
+    expect(html.dataset.scheme).toBe("light");
+  });
+
+  it("a variable the SDK has written meanwhile is not overwritten", async () => {
+    const Guard = await freshGuard();
+    const view = render(<Guard />);
+
+    renderedAnew();
+    html.style.setProperty("--tg-safe-area-inset-top", "59px");
+    state.locale = "en";
+    view.rerender(<Guard />);
+
+    expect(variable("--tg-safe-area-inset-top")).toBe("59px");
+  });
+
+  it("the first render and a navigation in the same locale leave <html> to the boot script and the Telegram layer", async () => {
+    const Guard = await freshGuard();
+    const view = render(<Guard />);
+    state.pathname = "/saved";
+    view.rerender(<Guard />);
+
+    expect(html.getAttributeNames().filter((name) => ["class", "style", "data-scheme"].includes(name))).toEqual([]);
+  });
+});

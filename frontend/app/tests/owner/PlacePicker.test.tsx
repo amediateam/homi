@@ -191,7 +191,8 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
     loaders.gl.mockResolvedValue(reopened);
     update("visible");
     await imported();
-    expect(reopened.create).toHaveBeenCalledOnce();
+    // Hidden, the picker keeps nothing: it opens at its start again.
+    expect(reopened.create).toHaveBeenCalledExactlyOnceWith(expect.any(HTMLElement), expect.objectContaining({ start: START }), expect.any(Function));
     expect(reopened.instance.flyTo).not.toHaveBeenCalled();
     fireEvent.click(button("pick-done"));
     expect(onDone).toHaveBeenLastCalledWith(moved, false);
@@ -199,6 +200,24 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
     me = { ...me };
     update();
     expect(reopened.instance.flyTo).toHaveBeenCalledExactlyOnceWith(me, PLACE_ZOOM);
+  });
+
+  it("«Готово» waits while the map flies to the found position, then saves it as located", async () => {
+    gl.instance.flyTo.mockImplementation(() => undefined);
+    const { onDone, update } = mount();
+    await imported();
+    me = { lat: 41.34, lon: 69.32, accuracy: 20 };
+    update();
+
+    expect(button("pick-done").disabled).toBe(true);
+    fireEvent.click(button("pick-done"));
+    expect(onDone).not.toHaveBeenCalled();
+
+    const arrived = { lat: me.lat, lon: me.lon };
+    gl.instance.center.mockReturnValue(arrived);
+    act(() => gl.create.mock.calls[0][1].onMoveEnd(arrived));
+    fireEvent.click(button("pick-done"));
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(arrived, true);
   });
 
   it("retries a failed Leaflet map when the document scheme changes", async () => {
