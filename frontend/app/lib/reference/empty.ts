@@ -15,6 +15,7 @@ export const EMPTY_REFERENCE: Reference = {
   limits: { radars: DEFAULT_RADAR_LIMIT, owner_listings: DEFAULT_OWNER_LISTINGS, owner_photos: DEFAULT_OWNER_PHOTOS, requests: { day: 10, week: 30, pause_minutes: 10 } },
   radars_enabled: false,
   owner_enabled: false,
+  meta_ads: false,
   rates: { usd_uzs: 0 },
   map: { tiles_url: null },
   features: [],

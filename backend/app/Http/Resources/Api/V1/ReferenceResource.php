@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Services\Ads\MetaAds;
 use App\Services\Sources\Data\NamedCode;
 use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\SourceContext;
@@ -12,7 +13,8 @@ use Illuminate\Support\Facades\Config;
 /**
  * `GET /reference` (WP-11). The directories come from `ReferenceSource::reference()`; the bot names, the limits,
  * `radars_enabled`, `owner_enabled` and the cabinet's renovations (`renovations.owner`, localised by the request's
- * locale) come from HOMI's configuration for every driver (DEC-40, DEC-51, DEC-81; WP-80).
+ * locale) come from HOMI's configuration for every driver (DEC-40, DEC-51, DEC-81; WP-80). `meta_ads` is HOMI's own
+ * for every driver as well: whether the privacy texts describe the Meta ads (DEC-122, DEC-123; WP-63).
  *
  * @property-read ReferenceData $resource
  */
@@ -44,6 +46,7 @@ class ReferenceResource extends JsonResource
             ],
             'radars_enabled' => Config::boolean('radar.creation_enabled'),
             'owner_enabled' => Config::boolean('owner.enabled'),
+            'meta_ads' => self::metaAds(),
             'rates' => ['usd_uzs' => $this->data->usdUzs],
             'map' => ['tiles_url' => $this->data->tilesUrl],
             'features' => $this->data->features,
@@ -81,6 +84,12 @@ class ReferenceResource extends JsonResource
         }
 
         return $items;
+    }
+
+    /** True while the Meta ads are on, and after that for as long as HOMI still holds an ad click (WP-63). */
+    private static function metaAds(): bool
+    {
+        return app(MetaAds::class)->disclosed();
     }
 
     /** A configured account name, or null when it is not set. */

@@ -4,18 +4,24 @@ import { useTranslations } from "next-intl";
 import type { getLandingBrand } from "../../lib/brand";
 import { sitePaths } from "../../lib/links/site";
 import { supportUrl } from "../../lib/links/telegram";
+import { AdsSection } from "./AdsSection";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 
-const updated = "2026-12-19";
+const textUpdated = "2026-12-19";
+/** The page is dated by the ads section while it shows one (WP-63). */
+const adsUpdated = "2026-12-24";
 
-export function PrivacyPage({ locale, site, ownerEnabled }: {
+export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
   locale: Locale;
   site: ReturnType<typeof getLandingBrand>;
   ownerEnabled: boolean;
+  metaAds: boolean;
 }) {
   const t = useTranslations("privacy");
   const brand = site.name;
+  const host = new URL(site.siteUrl).host;
+  const updated = metaAds ? adsUpdated : textUpdated;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(updated));
 
   return (
@@ -28,10 +34,11 @@ export function PrivacyPage({ locale, site, ownerEnabled }: {
           <strong>{t("review")}</strong>
         </div>
         <section>
-          <h2>{t("site", { site: new URL(site.siteUrl).host })}</h2>
+          <h2>{t("site", { site: host })}</h2>
           <p>{t("visit")}</p>
           <p>{t("analytics", { brand })}</p>
         </section>
+        {metaAds && <AdsSection brand={brand} host={host} />}
         <section>
           <h2>{t("telegram", { brand })}</h2>
           <p>{t("data")}</p>

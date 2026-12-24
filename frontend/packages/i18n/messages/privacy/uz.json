@@ -9,6 +9,14 @@
   "site": "{site} sayti",
   "visit": "Sayt cookie fayllarini oʻrnatmaydi. Brauzer siz tanlagan tilni eslab qoladi. Varaq ochiq turgan paytda tasodifiy tashrif raqamini saqlaymiz. Qidiruv tugmasi orqali botni ochganingizda, bu raqamni botga uzatamiz. Shu tariqa bizni qayerdan topganingizni bilamiz.",
   "analytics": "Tahlil yoqilganida PostHog tizimida {brand} uchun alohida loyihadan foydalanamiz. Tasodifiy identifikatorlar yordamida sahifa koʻrishlar va tugma bosishlar sonini hisoblaymiz, odamlar qaysi imkoniyatlardan foydalanishini bilib olamiz. Saytda reklama hisoblagichlari yoʻq.",
+  "ads": {
+    "title": "Instagram va Facebookdagi reklama",
+    "click": "Agar siz Instagram yoki Facebookdagi reklamamiz orqali kelgan boʻlsangiz, havola {site}/go/… orqali toʻgʻridan-toʻgʻri botga olib boradi — u yerda sahifa ham, cookie ham yoʻq. Shu oʻtishda havoladagi Meta reklama belgisini (fbclid), IP-manzil va brauzer turini 7 kunga eslab qolamiz.",
+    "events": "Shunday havola orqali botni birinchi marta ishga tushirganingizda va birinchi radarni yoqqaningizda serverimiz bu haqda Metaga xabar beradi (Conversions API): faqat shu belgi, IP-manzil va brauzer turi yuboriladi — Telegram ID, ism, telefon va nima qidirayotganingizsiz.",
+    "purpose": "Shunda Meta qaysi reklama {brand} foydali boʻlgan odamlarni olib kelishini tushunadi va uni oʻxshash odamlarga koʻrsatadi.",
+    "delete": "7 kundan keyin bu maʼlumotlar bizda oʻchiriladi; avvalroq oʻchirish — /privacy buyrugʻi bilan.",
+    "settings": "Meta maʼlumotlar bilan qanday ishlashi — uning <policy>maxfiylik siyosatida</policy>; sizga qanday reklama koʻrsatilishini Instagram va Facebook reklama sozlamalarida oʻzgartirish mumkin."
+  },
   "telegram": "Telegramdagi {brand} boti va ilovasi",
   "data": "Telegram ID raqamingiz, til, sozlamalar, radarlar, saralanganlar, eʼlonlarga qoʻygan belgilaringiz, koʻrgan eʼlonlaringiz va sizga yuborilgan kartochkalarni saqlaymiz. Bot havolasidagi belgini va saytdan kelgan boʻlsangiz, tashrif raqamingizni ham saqlaymiz. Bot va ilovada nimani qachon bosganingiz haqidagi yozuvlarni xabar matnisiz 180 kun saqlaymiz. Bir necha urinishdan keyin ham xabarni qayta ishlab boʻlmasa, xato sababini aniqlash uchun uni shifrlangan holda taxminan ikki hafta saqlaymiz, soʻng oʻchiramiz. Bot ism va kontaktlarni faqat quyida uy egasi kabineti va soʻrovlar haqida bayon qilingan hollarda saqlaydi.",
   "purpose": "Bu maʼlumotlar lentani koʻrsatish, mos eʼlonlarni yuborish, odamlar bizni qayerdan topganini va xizmatning qaysi imkoniyatlari yaxshi ishlashini bilish uchun kerak. Maʼlumotlaringizni sotmaymiz.",

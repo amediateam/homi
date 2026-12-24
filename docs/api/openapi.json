@@ -9938,6 +9938,9 @@
                     "owner_enabled": {
                         "type": "boolean"
                     },
+                    "meta_ads": {
+                        "type": "boolean"
+                    },
                     "rates": {
                         "type": "object",
                         "properties": {
@@ -10056,6 +10059,7 @@
                     "limits",
                     "radars_enabled",
                     "owner_enabled",
+                    "meta_ads",
                     "rates",
                     "map",
                     "features",
