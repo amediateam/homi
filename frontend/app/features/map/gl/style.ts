@@ -152,7 +152,10 @@ function unlessLite(lite: boolean, layers: LayerSpecification[]): LayerSpecifica
   return lite ? [] : layers;
 }
 
-/** The Protomaps v4 layers; lite keeps land, water, the three road classes, boundaries and town names. */
+/**
+ * The Protomaps v4 layers; lite keeps land, water, the three road classes, boundaries and town names. `landcover` is
+ * not drawn: it is ESA WorldCover data (CC BY 4.0) and would need a credit of its own on the map.
+ */
 function vectorLayers(palette: Palette, lite: boolean, locale: Locale): LayerSpecification[] {
   const source = BASEMAP_SOURCE;
   const text = labelField(locale);
@@ -167,15 +170,6 @@ function vectorLayers(palette: Palette, lite: boolean, locale: Locale): LayerSpe
       paint: { "fill-color": palette.land },
     },
     ...unlessLite(lite, [
-      {
-        id: "landcover",
-        type: "fill",
-        source,
-        "source-layer": "landcover",
-        maxzoom: 8,
-        filter: kindIn("forest", "grassland", "scrub"),
-        paint: { "fill-color": palette.green, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 5, 1, 7, 0] },
-      },
       {
         id: "landuse-green",
         type: "fill",

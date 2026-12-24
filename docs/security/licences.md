@@ -17,7 +17,7 @@ The licence is what each package declares about itself; nobody has read the lice
 - **CC-BY-4.0:** `caniuse-lite`, browser data read at build time; it asks for attribution where the data itself is passed on.
 - The frontend list was made on macOS (arm64). On the Linux servers the platform packages of `sharp` and `@swc/core` have other names; their licences were not listed here.
 - pnpm counts optional peers of `next` as production packages, `@playwright/test` among them. They are installed, but no app loads them.
-- Not packages, so not in the lists: the Noto Sans label fonts of the map (SIL Open Font License, text in `frontend/app/public/map-fonts/OFL.txt`) and the OpenStreetMap data (ODbL, attributed on the map).
+- Not packages, so not in the lists: the Noto Sans label fonts of the map (SIL Open Font License, text in `frontend/app/public/map-fonts/OFL.txt`) and the map data: OpenStreetMap (ODbL), as raster tiles or as HOMI's own Protomaps file (`scripts/maps/README.md`), attributed on the map. The file also holds the layer `landcover` of ESA WorldCover (CC BY 4.0), which the app does not draw.
 
 ## Backend
 

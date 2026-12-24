@@ -283,7 +283,7 @@ for f in "$FA" "$FL"; do
     env_set "$f" NEXT_PUBLIC_SITE_URL "https://$D"
     env_set "$f" API_URL "https://api.$D/api/v1"
 done
-env_set "$FA" CSP_TILE_HOSTS https://tile.openstreetmap.org    # without it the map has no background
+env_set "$FA" CSP_TILE_HOSTS "https://tile.openstreetmap.org,https://$C"   # without it the map has no background; the CDN serves HOMI's own map file later
 env_set "$FA" CSP_PRIVATE_MEDIA_HOSTS https://s3.hc.uz
 env_set "$FA" CSP_ANALYTICS_HOSTS https://eu.i.posthog.com      # only allows the host; without a project key no PostHog code is loaded
 [[ $E == staging ]] && env_set "$FA" CSP_REPORT_ONLY 1         # first staging deploy only; removed in B10
@@ -422,7 +422,7 @@ amtool silence add --alertmanager.url=http://127.0.0.1:9093 'alertname=~"HomiApi
 
 - **The legacy key.** `for k in LEGACY_API_URL LEGACY_SERVICE_KEY LEGACY_LANDING_URL; do env_ask "$F" "$k"; done`, `systemctl restart $Q`, `$A legacy:ping` (exit 0), B11; then the switch of `docs/migration/wave-1/WP-48-stubs-off.md`. On production there is no demo data to fall back to: until a feature is on `legacy` it answers `503`. At the end staging gets `SOURCES_ALLOW_STUB=false` too.
 - **PostHog.** Backend: `env_set` of `POSTHOG_HOST` (`https://eu.i.posthog.com`), `POSTHOG_API_HOST` (`https://eu.posthog.com`), `ANALYTICS_FORWARD_TO_POSTHOG`; `env_ask` of the three keys of the table; restart Horizon. In `$FA` and `$FL`: `NEXT_PUBLIC_POSTHOG_KEY` (the same project key) and `NEXT_PUBLIC_POSTHOG_HOST`; `CSP_ANALYTICS_HOSTS` is set since B3. Then `homi-deploy $E --full`.
-- **The map file.** `MAP_TILES_URL` in `$F`, its host added to `CSP_TILE_HOSTS` in `$FA`, `systemctl restart $N-app`.
+- **The map file.** `cdn.md` "Basemap file": the vhost, the upload, then `MAP_TILES_URL` in `$F`. It shows only where `GET /reference` runs on the legacy driver, so staging waits for the key too.
 
 ### C. Monitoring, after both environments (C3 earlier)
 
