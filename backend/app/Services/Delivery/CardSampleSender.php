@@ -26,7 +26,11 @@ use App\Telegram\Client\TelegramException;
 use App\Telegram\Rendering\BotLocale;
 use App\Telegram\Rendering\ListingCardDataFactory;
 
-/** Sends one classic card on demand (WP-57 B1 and B12). */
+/**
+ * Sends one card on demand in the user's `card_style` (WP-57 B12, WP-66). It takes one Bot API call, so a rich card
+ * Telegram refuses is not repeated as a classic one: the sample was not sent. While `bot.card.rich` is off, a user who
+ * saved `rich` gets the classic card, the one the bot sends them then.
+ */
 final readonly class CardSampleSender
 {
     public function __construct(
@@ -119,6 +123,8 @@ final readonly class CardSampleSender
         $cards = app()->makeWith(ListingCardDataFactory::class, ['deliverableOnly' => true]);
         $sender = app()->makeWith(CardSender::class, ['bot' => $bot, 'cards' => $cards]);
 
+        $isRich = $sender->sendsRich($user);
+
         try {
             $result = $sender->send($user, $number, CardOrigin::Sample, locale: $locale);
         } catch (SendDeferred) {
@@ -129,7 +135,7 @@ final readonly class CardSampleSender
             }
 
             if ($attempt->decision?->allowed === true && self::ambiguous($failure)) {
-                $this->logFailed($user, $number, $isPhoto);
+                $this->logFailed($user, $number, $isPhoto && ! $isRich, $isRich);
             }
 
             return false;
@@ -150,7 +156,7 @@ final readonly class CardSampleSender
         return ! $failure->configurationMissing && ($code === null || $code < 400 || $code === 408 || $code >= 500);
     }
 
-    private function logFailed(User $user, int $number, bool $isPhoto): void
+    private function logFailed(User $user, int $number, bool $isPhoto, bool $isRich): void
     {
         BotListingMessage::query()->insertOrIgnore([
             'user_id' => $user->id,
@@ -161,6 +167,7 @@ final readonly class CardSampleSender
             'is_photo' => $isPhoto,
             'state' => CardMessageState::Failed->value,
             'sent_at' => now(),
+            ...($isRich ? ['is_rich' => true] : []),
         ]);
     }
 }

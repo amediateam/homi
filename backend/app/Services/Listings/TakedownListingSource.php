@@ -38,7 +38,7 @@ final readonly class TakedownListingSource implements ListingSource
     public static function requireVisible(int $number): void
     {
         if (self::isTakenDown($number)) {
-            throw new SourceNotFound;
+            throw new SourceNotFound('Listing not found.');
         }
     }
 

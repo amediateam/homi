@@ -26,6 +26,7 @@ use App\Services\Listings\TranslationService;
 use App\Services\Privacy\ErasureService;
 use App\Services\Privacy\SubjectKey;
 use App\Services\Radar\FoundAskPolicy;
+use App\Services\Radar\RadarSourceBudget;
 use App\Services\Radar\RadarWriteLimit;
 use App\Telegram\Handlers\FoundPoll;
 use App\Telegram\Handlers\Subs\RadarRowMemo;
@@ -96,7 +97,7 @@ it('leaves nothing of a user with every Wave 1 relation anywhere in the database
             'favorites' => 1, 'listing_views' => 1, 'hidden_listings' => 1, 'blocked_authors' => 1, 'listing_votes' => 1,
             'found_answers' => 1, 'sessions' => 0, 'user_action_log' => 2, 'personal_access_tokens' => 1, 'media_file_references' => 2,
             'support_threads' => 0, 'telegram_updates' => 0, 'owner_waitlist' => 1, 'bot_notices' => 0, 'contact_requests' => 2, 'owner_seeker_blocks' => 2,
-            'request_blocks' => 1, 'owner_listings' => 1, 'users' => 1,
+            'erased_seeker_limits' => 0, 'request_blocks' => 1, 'owner_listings' => 1, 'users' => 1,
         ])
         ->and($receipt->subjectHash)->toBe(hash_hmac('sha256', (string) ERASED_TELEGRAM_ID, ERASURE_KEY))
         ->and(RadarHideRule::query()->count())->toBe(0)
@@ -236,7 +237,7 @@ it('forgets the cache keys and limiter buckets of the user', function (): void {
         FoundPoll::marksKey(ERASED_ID), FoundPoll::openKey(ERASED_ID), RadarRowMemo::latestKey(ERASED_ID, $radar->id),
         UserQueryAnswer::dailyNoticeKey(ERASED_ID),
     ];
-    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID), RadarWriteLimit::key(ERASED_ID), UserQueryAnswer::dailyKey(ERASED_ID)];
+    $buckets = ['listing-opens:user:'.ERASED_ID, 'auth:user:'.ERASED_ID, 'no-access:user:'.ERASED_ID, TranslationService::limiterKey($user), md5('v1-reads'.'user:'.ERASED_ID), RadarWriteLimit::key(ERASED_ID), RadarSourceBudget::key(ERASED_ID), UserQueryAnswer::dailyKey(ERASED_ID)];
 
     foreach ($keys as $key) {
         Cache::put($key, 'x', 600);

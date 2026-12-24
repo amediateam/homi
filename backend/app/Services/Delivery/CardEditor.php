@@ -2,6 +2,7 @@
 
 namespace App\Services\Delivery;
 
+use App\Enums\Deal;
 use App\Enums\Delivery\CardOrigin;
 use App\Exceptions\ApiException;
 use App\Models\BotListingMessage;
@@ -16,6 +17,7 @@ use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\ListingCardData;
 use App\Telegram\Rendering\ListingCardRenderer;
+use App\Telegram\Rendering\RichCardRenderer;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 
@@ -23,7 +25,7 @@ final readonly class CardEditor
 {
     private const string PLACEHOLDER = 'withdrawn';
 
-    public function __construct(private PhotoRegistry $photos, private SourceManager $sources, private ListingCardRenderer $renderer) {}
+    public function __construct(private PhotoRegistry $photos, private SourceManager $sources, private ListingCardRenderer $renderer, private RichCardRenderer $rich) {}
 
     /**
      * Edits one logged message of the listing (WP-57, B4, B5, G1, G2) and answers whether it now shows what the cause
@@ -32,6 +34,9 @@ final readonly class CardEditor
      * - `source`: a card gets the withdrawal notice under its title (caption or text) and loses its keyboard.
      * - `takedown`: a text card and the phone reply become `card.withdrawn`; a photo card becomes the placeholder with
      *   that caption, an album photo the placeholder without one.
+     * - a rich copy (WP-66) stays a rich message in both cases: its body becomes the title and the notice, or the notice
+     *   alone, and its photos go with the old body — so it never needs the placeholder. A takedown Telegram refuses with
+     *   a plain `BadRequest` is tried once more as a plain text, two calls at most; a refused source edit is not.
      *
      * A refusal other than a plain `BadRequest` is thrown for the caller to judge.
      */
@@ -44,7 +49,26 @@ final readonly class CardEditor
             'reply_markup' => ['inline_keyboard' => []],
         ];
 
-        $html = $takedown ? BotText::get('card.withdrawn', [], $locale) : $this->sourceNotice($copy->listing_number, $locale);
+        [$title, $deal] = $takedown ? ['', null] : $this->sourceTitle($copy->listing_number, $locale);
+
+        if ($copy->is_rich && ! $takedown) {
+            $bot->editMessageText([...$params, 'rich_message' => $this->rich->withdrawn($title, $deal, $locale)]);
+
+            return true;
+        }
+
+        if ($copy->is_rich) {
+            try {
+                $bot->editMessageText([...$params, 'rich_message' => $this->rich->takenDown($locale)]);
+
+                return true;
+            } catch (BadRequest $refused) {
+                self::rethrowUnlessPlain($refused);
+                Log::warning('delivery.takedown_rich_refused', ['exception_class' => $refused::class]);
+            }
+        }
+
+        $html = $takedown ? BotText::get('card.withdrawn', [], $locale) : $this->renderer->withdrawn($title, $deal, $locale);
 
         if ($copy->is_photo && $takedown) {
             return $this->replacePhoto($bot, $params, $copy->origin === CardOrigin::Album ? null : $html, $html);
@@ -66,7 +90,8 @@ final readonly class CardEditor
         return true;
     }
 
-    private function sourceNotice(int $number, string $locale): string
+    /** @return array{0: string, 1: Deal|null} the title of the withdrawn listing, or its number when the source has none */
+    private function sourceTitle(int $number, string $locale): array
     {
         $context = SourceContext::system($locale, noWait: true);
 
@@ -74,7 +99,7 @@ final readonly class CardEditor
             $preview = $this->sources->listings('source.listings.card', $context)->source->preview($number, $context);
 
             if ($preview->number === $number) {
-                return $this->renderer->withdrawn(ListingCardData::shortTitle($preview->title), $preview->deal, $locale);
+                return [ListingCardData::shortTitle($preview->title), $preview->deal];
             }
         } catch (ApiException) {
             // A confirmed 404 has no title to render.
@@ -82,7 +107,7 @@ final readonly class CardEditor
 
         $title = Lang::get('call.listing', ['number' => $number], $locale);
 
-        return $this->renderer->withdrawn(is_string($title) ? $title : (string) $number, null, $locale);
+        return [is_string($title) ? $title : (string) $number, null];
     }
 
     /**

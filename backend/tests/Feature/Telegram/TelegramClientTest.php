@@ -132,7 +132,7 @@ it('classifies the methods that are safe to repeat', function (string $method, b
     ['getMe', true], ['getWebhookInfo', true], ['setMyCommands', true], ['setWebhook', true],
     ['deleteWebhook', true], ['deleteMyCommands', true], ['deleteChatPhoto', true],
     ['deleteMessage', false], ['deleteMessages', false], ['editMessageText', true], ['downloadFile', true],
-    ['sendMessage', false], ['sendPhoto', false], ['sendMediaGroup', false], ['forwardMessage', false],
+    ['sendMessage', false], ['sendPhoto', false], ['sendRichMessage', false], ['sendMediaGroup', false], ['forwardMessage', false],
     ['copyMessage', false], ['answerCallbackQuery', false], ['pinChatMessage', false], ['stopPoll', false],
     ['savePreparedInlineMessage', false], ['leaveChat', false], ['settle', false], ['getaway', false],
 ]);
