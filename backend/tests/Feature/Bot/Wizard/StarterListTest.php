@@ -273,6 +273,7 @@ it('lists the claims a dead run of the same radar left without a message, once t
 });
 
 it('hands a stale claim of the radar to one run only, and renews its time', function (): void {
+    $this->freezeSecond();
     $user = User::factory()->create();
     $radar = Radar::factory()->for($user)->create();
     $ledger = app(DeliveryLedger::class);
