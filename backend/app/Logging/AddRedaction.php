@@ -4,12 +4,17 @@ namespace App\Logging;
 
 use Illuminate\Log\Logger;
 use Monolog\Handler\FormattableHandlerInterface;
+use Monolog\Handler\SlackWebhookHandler;
 use Monolog\Logger as Monolog;
+use Monolog\LogRecord;
 
 /**
  * The `tap` of every log channel (`config/logging.php`, WP-70): pushes `RedactSecrets` and wraps the formatter of each
  * handler in `RedactingFormatter`. A tap, because only the `monolog` driver reads a channel's `processors`. The `stack`
  * channel shares the handlers and processors of its channels, so what already carries the redaction is left alone.
+ *
+ * Slack's handler writes the context as attachments with a formatter of its own, so it also gets the redaction as a
+ * processor of the handler, over the normalised record.
  */
 final readonly class AddRedaction
 {
@@ -28,8 +33,14 @@ final readonly class AddRedaction
         }
 
         foreach ($monolog->getHandlers() as $handler) {
-            if ($handler instanceof FormattableHandlerInterface && ! $handler->getFormatter() instanceof RedactingFormatter) {
-                $handler->setFormatter(new RedactingFormatter($handler->getFormatter(), $this->redact));
+            if (! $handler instanceof FormattableHandlerInterface || $handler->getFormatter() instanceof RedactingFormatter) {
+                continue;
+            }
+
+            $handler->setFormatter(new RedactingFormatter($handler->getFormatter(), $this->redact));
+
+            if ($handler instanceof SlackWebhookHandler) {
+                $handler->pushProcessor(fn (LogRecord $record): LogRecord => $this->redact->normalised($record));
             }
         }
     }

@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 /**
@@ -40,6 +42,11 @@ final class ApiExceptionRenderer
     {
         if (! self::isApiRequest($request) || $e instanceof HttpResponseException) {
             return null;
+        }
+
+        // The metrics route takes every method Laravel knows; another one would name the route with a 405 (WP-70).
+        if ($e instanceof MethodNotAllowedHttpException && $request->is('api/internal/*')) {
+            $e = new NotFoundHttpException(previous: $e);
         }
 
         if ($e instanceof SourceUnavailable && $request->routeIs('api.v1.landing.live', 'api.v1.landing.pins')) {

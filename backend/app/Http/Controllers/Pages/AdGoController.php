@@ -21,8 +21,9 @@ use Throwable;
  * | a campaign                          | Meta ads off, no usable `fbclid`, or over the limit    | `go_<code>`           | nothing       |
  * | a campaign                          | on, a valid `fbclid`                                   | `go_<code>--c<token>` | one `AdClick` |
  *
- * The limit is counted here (120 a minute per address), not by a middleware: a person over it still reaches the bot. So
- * does one whose click could not be stored; that failure is reported without the click's data. The `fbclid` is kept as
+ * The limits are counted here, not by a middleware: 120 a minute per address (per /64 network of IPv6, which one
+ * connection owns) and 300 a minute together, which bounds the table, since a campaign and an `fbclid` are easily
+ * invented. A person over a limit still reaches the bot. So does one whose click could not be stored; that failure is reported without the click's data. The `fbclid` is kept as
  * it came or not at all, since Meta reads it by case. Every answer carries `HEADERS`. The click's data never reaches a
  * log or Telescope (`TelescopeServiceProvider` drops the request, `PersonalWrites` maps a failed query).
  */
@@ -35,6 +36,8 @@ class AdGoController extends Controller
     ];
 
     private const int CLICKS_PER_MINUTE = 120;
+
+    private const int ALL_CLICKS_PER_MINUTE = 300;
 
     public function __invoke(Request $request, string $code, MetaAds $ads): Response
     {
@@ -54,18 +57,19 @@ class AdGoController extends Controller
         return new Response('', 302, ['Location' => $target] + self::HEADERS);
     }
 
-    /** Stores the click and answers its token, or null when nothing is recorded. */
+    /** Stores the click and answers its token, or null when nothing is recorded: a `HEAD` is a link checker, no click. */
     private function record(Request $request, string $code, MetaAds $ads): ?string
     {
         try {
             $fbclid = $request->query('fbclid');
             $ip = $request->ip();
 
-            if (! $ads->enabled() || $ip === null || ! is_string($fbclid) || preg_match('/^[A-Za-z0-9_-]{1,500}$/D', $fbclid) !== 1) {
+            if (! $request->isMethod('GET') || ! $ads->enabled() || $ip === null || ! is_string($fbclid) || preg_match('/^[A-Za-z0-9_-]{1,500}$/D', $fbclid) !== 1) {
                 return null;
             }
 
-            if (! RateLimiter::attempt('ads-go:'.$ip, self::CLICKS_PER_MINUTE, fn (): bool => true, 60)) {
+            if (! RateLimiter::attempt('ads-go:'.self::network($ip), self::CLICKS_PER_MINUTE, fn (): bool => true, 60)
+                || ! RateLimiter::attempt('ads-go:all', self::ALL_CLICKS_PER_MINUTE, fn (): bool => true, 60)) {
                 return null;
             }
 
@@ -83,5 +87,13 @@ class AdGoController extends Controller
 
             return null;
         }
+    }
+
+    /** What one address is counted as: an IPv4 address itself, an IPv6 address by its /64 network. */
+    private static function network(string $ip): string
+    {
+        $bytes = inet_pton($ip);
+
+        return $bytes !== false && strlen($bytes) === 16 ? bin2hex(substr($bytes, 0, 8)) : $ip;
     }
 }

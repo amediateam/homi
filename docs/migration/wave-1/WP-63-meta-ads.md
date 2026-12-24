@@ -134,8 +134,9 @@ a difference is fixed in this specification before code.
 After the commit of `RadarService`'s create, only when its outcome is `RadarMutationKind::Created` (not `Existing`,
 not `Reactivated`) and the user then has exactly one row in `radars`: if the switch is on and a click row linked to
 the user, younger than 7 days, has `radar_sent_at` null, the event `Subscribe` is queued and `radar_sent_at` set. Deleted
-radars leave no row, so a user who deleted all of them and saves a new one counts again — accepted, the user's click row is
-gone after 7 days anyway. While radars are off (DEC-51) no radar is created, so this event starts with WP-57.
+radars leave no row; since WP-70's review the event is not sent again while HOMI holds a click of the user that has it, so
+a user who deletes the radar and clicks again sends no second one (*changed*). It counts again once
+the click row is gone, 7 days later. While radars are off (DEC-51) no radar is created, so this event starts with WP-57.
 
 ### The Conversions API
 
@@ -252,12 +253,17 @@ gone after 7 days anyway. While radars are off (DEC-51) no radar is created, so 
 - Built on 2026-12-24 by three implementers on disjoint files over one fixed PHP contract (`MetaAds`, `MetaEvent`,
   `MetaConversions`, `AdAttribution`); the env keys are #275. Step 1 was done against Meta's documentation as read
   that day; its corrections are marked in "Design" and in decision 5. The default Graph version is `v27.0`.
-- **Not done, on the developer's word of 2026-12-24 («никаких тестов, никаких гейтов, только разработка по плану»):**
-  the tests 1 – 8 of "Tests" are not written; the `security-reviewer` pass of step 7 was not run; no suite, PHPStan,
-  lint or typecheck was run locally. Existing lists were extended so that existing tests stay true: the erasure
-  receipt and `ErasureFixtures::fullUser()` (a linked click), `ContractShapes` (`meta_ads`), the parser's row for
-  `go_`, the bot's transcript, key and translation-status fixtures, the landing's `pages.test.tsx` (the new prop).
-  WP-70 owes the tests and the review before `META_ADS_ENABLED` is on anywhere.
+- **The tests 1 – 8 of "Tests" were written with WP-70** (`backend/tests/Feature/Ads/`, `ReferenceContractTest`, the
+  landing's `pages.test.tsx`); the package itself was merged without them on the developer's word of 2026-12-24.
+  Existing lists had been extended so that existing tests stay true: the erasure receipt and
+  `ErasureFixtures::fullUser()` (a linked click), `ContractShapes` (`meta_ads`), the parser's row for `go_`, the bot's
+  transcript, key and translation-status fixtures.
+- The security review ran on 2026-12-24: no blocker; its results are in `docs/security/checklist.md` ("Security review"). It added
+  the limit of 300 clicks a minute together and the /64 network of IPv6. Open point 6 of that list (how long a click can be
+  linked) is the product owner's.
+- What the tests found or fixed in writing: a `HEAD` request of the link, which link checkers and previews send, was
+  recorded as a click and is not any more; blanks and line breaks around `fbclid` are trimmed by the framework before
+  the check, so such a tag is recorded; the header is `no-store, private`.
 - Run once by the lead on the local stack, through the HTTP kernel: every row of the case table (a listed and an
   unlisted code, the switch off and on, no `fbclid`, a bad one, a valid one) answered its `302` with `no-store` and no
   cookie, and only the last wrote a row; the parser gave kind `ad`, `raw` without the click part and the row's token;
@@ -270,4 +276,4 @@ gone after 7 days anyway. While radars are off (DEC-51) no radar is created, so 
 - `ErasureFixtures::fullUser()` now creates a click, so `disclosed()` is true in every test that uses it.
 - The page's date is 24 December 2026 while the section is shown and 19 December otherwise (`adsUpdated` in
   `PrivacyPage.tsx`).
-- Next: the production track's three needs of the header row; WP-70 for the tests, the review and the legal wording.
+- Next: the production track's three needs of the header row; WP-70 for the legal wording.

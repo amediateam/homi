@@ -230,3 +230,11 @@ Later on 2026-12-24 (developer: «1-2 добей сегодня», that is: merg
 - Choices of the lead: the redaction also wraps the formatters, because a processor cannot change the text of an
   exception; the full `pnpm audit` and the bundle size only report until the lock file and a baseline are updated.
 - Found and not fixed: the list "Findings" in the handoff of the specification, and KI-83.
+
+Still on 2026-12-24 (developer: «да, пиши недостающие тесты и обнови cross-spawn»; asked together with the security
+reviews of both packages):
+- `cross-spawn` 7.1.1 and the full `pnpm audit` as the blocking step (#279).
+- The tests of WP-70 and WP-63 (`feat/wp-70-tests`): three `executor` agents on disjoint files, the browser specs and the
+  scanner tests by the lead; then the `security-reviewer` agent over both diffs. Its 13 findings and the four defects the
+  tests found are in `docs/security/checklist.md` ("Security review"), with what was done about each.
+- Not applied: the review of the owner cabinet, every measurement and every check on a server, KI-83 (its question is open).

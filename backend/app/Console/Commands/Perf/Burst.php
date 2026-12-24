@@ -196,6 +196,10 @@ class Burst extends Command
             throw new InvalidArgumentException('The base URL must be an http(s) origin, for example https://api.homi.loc.');
         }
 
+        if ($scheme === 'http' && ! self::isLocal($host)) {
+            throw new InvalidArgumentException('Plain http would send the token in clear text: use https for every host but the local ones.');
+        }
+
         if (! self::allowsHost($host)) {
             throw new InvalidArgumentException('The host is, or may be, a production host. Allowed: '.implode(', ', self::HOSTS).' and their subdomains, and the loopback.');
         }
@@ -203,10 +207,15 @@ class Burst extends Command
         return $scheme.'://'.$host.(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 
+    private static function isLocal(string $host): bool
+    {
+        return in_array($host, [...self::LOOPBACK, 'localhost', 'homi.loc'], true) || str_ends_with($host, '.localhost') || str_ends_with($host, '.homi.loc');
+    }
+
     private static function allowsHost(string $host): bool
     {
         return in_array($host, self::LOOPBACK, true)
-            || array_any(self::HOSTS, static fn (string $allowed): bool => $host === $allowed || str_ends_with($host, '.'.$allowed));
+            || preg_match('/^[a-z0-9.-]+$/D', $host) === 1 && array_any(self::HOSTS, static fn (string $allowed): bool => $host === $allowed || str_ends_with($host, '.'.$allowed));
     }
 
     private function token(string $method): ?string

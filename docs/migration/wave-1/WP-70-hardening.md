@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | IN_PROGRESS (`feat/wp-70-hardening`: the code and the documents; the tests, the reviews and the checks on the servers are owed, see "Handoff") |
+| Status | REVIEW (`feat/wp-70-tests`; the code is #277, #278 and #279). The checks on the servers, the legal texts and the review of the owner cabinet are open, see "Handoff" |
 | Depends on | WP-48, WP-58, WP-61, WP-63 |
 | Size | about 2 000 changed lines, M: tests, scans, three small commands, one endpoint, documents |
 | Behaviour reference | `16` §3 (findings), §4 (SEC-REQ-001 … SEC-REQ-050; SEC-036 … SEC-040 and SEC-REQ-051 … SEC-REQ-053 of the owner cabinet, *added by the owner-cabinet plan*), §5 (test plan), §6.1; `25` §2 rule 7, §3.9, §3.10, §9, §14 item 7; `24` §8.2 (Q-SEC-021), §8.3 (RK-25, RK-27); `17` §12 (signals); task files KV-QA-015, KV-QA-016, KV-QA-017, KV-QA-020, KV-QA-022, KV-INF-004, KV-INF-011, KV-INF-012, KV-INF-013, KV-INF-025, KV-INF-026 |
@@ -478,21 +478,25 @@ Rule 6: where the code disagreed with this specification, the code won.
 | `SearchFiltersBoundaryTest` | only the normaliser constructs `SearchFilters` | radar, bot and legacy code read stored values through `fromNormalised()`; the rule has to allow it |
 | The relay's callback secret in `security:check` | checked when set | no such setting exists: WP-87 is not built |
 | JavaScript per route | CI fails on growth above 10 % | the step reports only: no baseline is committed, and the local builds were too old to make one |
+| `security.spec.ts` | the token in no request but the reads | in header mode a Server Action carries the token in its body, to the app's own origin (`lib/actions/useAction.ts`): the page has no cookie then |
+| Landing CSP | an injected script is refused | a foreign script is; an inline one is allowed by ADR-0023 (`'unsafe-inline'`) |
+| `security:check` | the rules of "Secret inventory" | two more on servers: `APP_DEBUG` is off, `CORS_ALLOWED_ORIGINS` holds explicit `https` origins |
+| Secret scan in CI | on pull requests | on pushes to `main` too; the hook tests run there and on pull requests, no longer on a push to another branch |
 | Header check, CORS | no CORS header for a foreign origin | the script refuses `*` and the foreign origin itself: Laravel may name its one allowed origin in every answer |
 | Backups | 14 days | 14 days and 7 more for the older version: up to 21, as both privacy texts say |
 
 ## Handoff
 
-- **State on 2026-12-24:** the code and the documents of the package are built; the shared-files part is #277. The
-  developer's word for that day was «никаких тестов, никаких гейтов, только разработка по плану», so the package is
-  **not finished**: the acceptance checklist is not ticked anywhere, and WP-71 stays blocked.
+- **State on 2026-12-24:** the code and the documents were built first, without tests, on the developer's word of that day
+  (#277, #278); the tests, those of WP-63 and the security review of both packages followed the same day on his next word
+  (`feat/wp-70-tests`). What is left is outside the repository or needs a decision, so WP-71 stays blocked.
 - **Built:** `App\Logging\{RedactSecrets,RedactingFormatter,AddRedaction}`; `security:check`; `perf:burst`; `GET
   /api/internal/metrics` with `MetricCatalogue` and `config/metrics.php`; the scheduler heartbeat; the scripts of
   `scripts/security` and `scripts/perf` with their CI steps; the ESLint rule; `docs/security/*`,
   `docs/testing/performance.md`, `docs/legal/privacy-facts.md` (a draft, not signed).
-- **Owed, in the repository:** every test of "Tests" and the eight of WP-63 with its security review; the list with
-  what already stands near each is in `docs/security/checklist.md` ("Owed tests"). The security review of the owner
-  cabinet (rows 51 – 53, row 45) was not done.
+- **Tests:** every one of "Tests" and the eight of WP-63 exist; the list, the findings of the security review and what was
+  done about each are in `docs/security/checklist.md`.
+- **Owed, in the repository:** the security review of the owner cabinet (rows 51 – 53, row 45).
 - **Owed, on the servers (production track):** everything under "Requests to the production track": the scrape and the
   alerts, the header and log checks, `security:check` on both environments, the measurements, the restore drill.
 - **Owed by the product owner and the lawyer:** `docs/legal/privacy-facts.md` lists 19 differences between the texts, the
@@ -509,4 +513,4 @@ Rule 6: where the code disagreed with this specification, the code won.
   6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
      finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.
 - **To close in CI:** a bundle baseline from a fresh build (`node scripts/perf/bundle-size.mjs --write-baseline`), then the size step blocks.
-- **Next step:** the owed tests, in the order of the checklist's gaps; then the staging checks with the production track.
+- **Next step:** the staging checks with the production track; the review of the owner cabinet before its switch is on.

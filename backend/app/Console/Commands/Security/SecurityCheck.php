@@ -29,6 +29,8 @@ use Laravel\Telescope\Telescope;
  * | `bot-token`       | servers; elsewhere once it is set  | the shape of a Bot API token                                |
  * | `webhook-secret`  | servers; elsewhere once it is set  | `TelegramBotIdentity::SECRET_FORMAT`                        |
  * | `telescope-off`   | production                         | Telescope is off                                            |
+ * | `debug-off`       | servers                            | `APP_DEBUG` is false: a `500` would show the exception      |
+ * | `cors`            | servers                            | every origin is an explicit `https` one, never `*`          |
  * | `stubs-off`       | servers                            | `SOURCES_ALLOW_STUB` is false                               |
  * | `metrics`         | servers                            | a token of 32 bytes and at least one valid address          |
  * | `owner-cabinet`   | servers, with the cabinet on       | its secret, moderators, limits and test group are right     |
@@ -63,6 +65,8 @@ class SecurityCheck extends Command
 
         if ($server) {
             $this->requiredSecrets();
+            $this->add('debug-off', 'APP_DEBUG', Config::get('app.debug') === false ? null : 'must be false on a server');
+            $this->add('cors', 'CORS_ALLOWED_ORIGINS', self::origins());
             $this->add('stubs-off', 'SOURCES_ALLOW_STUB', Config::get('sources.allow_stub') === false ? null : 'must be false on a server');
             $this->add('metrics', 'METRICS_TOKEN', self::missingOrShort('metrics.token', self::METRICS_TOKEN_BYTES));
             $this->add('metrics', 'METRICS_ALLOWED_IPS', is_array($addresses = Config::get('metrics.allowed_ips')) && $addresses !== [] ? null : 'no valid address');
@@ -246,6 +250,19 @@ class SecurityCheck extends Command
         $key = str_starts_with($value, 'base64:') ? base64_decode(substr($value, 7), true) : false;
 
         return $key !== false && strlen($key) === 32 ? null : 'not "base64:" and 32 bytes';
+    }
+
+    /** The problem of the origins that may read the API's answers in a browser: each is a scheme and a host, no more. */
+    private static function origins(): ?string
+    {
+        $origins = Config::array('cors.allowed_origins');
+
+        return match (true) {
+            $origins === [] => 'missing',
+            Config::array('cors.allowed_origins_patterns') !== [] => 'patterns are not allowed',
+            array_all($origins, static fn (mixed $origin): bool => is_string($origin) && preg_match('~^https://[a-z0-9.-]+$~D', $origin) === 1) => null,
+            default => 'not a list of https origins',
+        };
     }
 
     /** Whether Redis is on this host, where it may have no password: the loopback or a socket, and no address in a URL. */

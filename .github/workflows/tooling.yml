@@ -1,14 +1,10 @@
 name: tooling
 
 on:
+  # Without a path filter: a secret can be committed into any file (WP-70). A push to main is scanned too, in case it
+  # did not come through a pull request.
   push:
-    branches: ['**']
-    paths:
-      - '.ai/hooks/**'
-      - '.claude/settings.json'
-      - 'scripts/ai/**'
-      - '.github/workflows/tooling.yml'
-  # Every pull request, without a path filter: a secret can be committed into any file (WP-70).
+    branches: [main]
   pull_request:
 
 permissions:
@@ -17,7 +13,6 @@ permissions:
 jobs:
   secret-scan:
     name: Secret scan (the PR's commits + tracked files)
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,6 +23,7 @@ jobs:
           persist-credentials: false
 
       - name: Commits of the pull request
+        if: github.event_name == 'pull_request'
         run: scripts/security/scan-secrets.sh commits "origin/$BASE_REF..$HEAD_SHA"
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -51,6 +47,9 @@ jobs:
 
       - name: External model dispatcher tests (stub CLIs, no network)
         run: python3 scripts/ai/test_run.py
+
+      - name: Secret and log scan tests (planted secrets, no network)
+        run: python3 scripts/security/test_scans.py
 
       - name: settings.json is valid JSON and every hook script exists
         run: |

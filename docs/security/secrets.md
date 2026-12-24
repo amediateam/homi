@@ -3,7 +3,7 @@
 Names only. **Never write a value into this file**, into a chat, a log, a commit or an issue. Written on 2026-12-24 from `backend/config/`, `backend/.env.example` and `docs/infrastructure/`. No server was opened for it.
 
 - Each environment has its own values. Staging and production share none.
-- `php artisan security:check` (new in WP-70, no test yet) checks presence, length and shape on a host and prints names only.
+- `php artisan security:check` checks presence, length and shape on a host and prints names only.
 - Names that are public in a browser are in `docs/security/public-env.md`, not here.
 - "Not documented" in the last column means that no file of this repository describes the rotation. That is work to do, not a hint to improvise.
 - After any change of `backend/.env`: php-fpm reads it on the next request, Horizon only after a restart (`docs/infrastructure/deployment.md`, "`.env` edits").

@@ -171,6 +171,7 @@ it('asks again for the failed and skipped deletions with privacy:retry-posthog',
 });
 
 it('keeps the ids after the first deletion and asks PostHog a second time 24 hours later, then forgets them', function (): void {
+    $this->freezeSecond();
     Queue::fake();
     Http::fake([ERASURE_POSTHOG_DELETE => Http::response(['persons_found' => 1, 'deletion_errors' => []], 202)]);
     $row = pendingErasure();

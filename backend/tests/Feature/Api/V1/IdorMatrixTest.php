@@ -1,42 +1,69 @@
 <?php
 
+use App\Enums\ContactRequestStatus;
+use App\Enums\Identity\BotChatState;
+use App\Enums\OwnerListingStatus;
 use App\Enums\Personal\FoundAnswerType;
 use App\Enums\Personal\FoundTrigger;
 use App\Enums\Personal\HiddenReason;
 use App\Enums\Personal\ReportReason;
+use App\Events\Owner\OwnerListingEdited;
+use App\Events\Owner\OwnerListingHeld;
+use App\Events\Owner\OwnerListingPublished;
+use App\Events\Owner\OwnerListingWithdrawn;
+use App\Events\Requests\ContactRequested;
+use App\Events\Requests\RequestAnswered;
 use App\Models\AccessGrant;
 use App\Models\ActionLogEntry;
 use App\Models\BlockedAuthor;
+use App\Models\ContactRequest;
 use App\Models\Favorite;
 use App\Models\FoundAnswer;
 use App\Models\HiddenListing;
 use App\Models\ListingRef;
 use App\Models\ListingView;
 use App\Models\ListingVote;
+use App\Models\OwnerListing;
+use App\Models\OwnerListingPhoto;
+use App\Models\OwnerWaitlistEntry;
 use App\Models\Radar;
 use App\Models\User;
+use App\Services\Delivery\FilterSetRegistry;
+use App\Services\Identity\SettingsService;
+use App\Services\Sources\Data\ListingDetails;
+use Database\Factories\OwnerListingFactory;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route as Router;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\Bot\CardFixtures;
+use Tests\Support\FakeListingSource;
+use Tests\Support\ListingArrays;
+use Tests\Support\OwnerPhotoBytes;
 use Tests\Support\RadarApi;
+use Tests\Support\RequestFixtures;
+use Tests\Support\Telegram\FakeBotApi;
 
 /*
- * The authorisation and IDOR matrix (WP-44, `15` §3.1, SEC-REQ-014, SEC-REQ-006; brief decision 15): one row per
+ * The authorisation and IDOR matrix (WP-44, WP-70, `15` §3.1, SEC-REQ-014, SEC-REQ-006; brief decision 15): one row per
  * bearer route — every route behind Sanctum, however its guards are declared (`idorBehindSanctum()`) — with the
  * actors of `15` §3.1:
  *
  * - no token → `401 unauthenticated`, and a blocked user → `403 access_denied` with `blocked`, on every row;
  * - a real row runs the owner (`A`), another user (`B`) and an unknown id against HOMI's rows: B's call answers B's own
  *   data and leaves A's rows as they were, a foreign id answers exactly as an unknown one (status, body, queries), an
- *   unknown listing number is `404` where the route looks the listing up;
- * - a placeholder row is a route still answered by stubs, naming the package that makes it real and gives it its
- *   real row (the card sample WP-53, the owner cabinet WP-84, its requests WP-85);
+ *   unknown listing number is `404` where the route looks the listing up; the owner cabinet's routes with an id go
+ *   through `idorForeignLikeUnknown()`, and `OwnerIdorMatrixTest` and `RequestIdorTest` hold more states of them;
  * - a media row points at the ownership tests of WP-00 (`MediaOwnershipTest`), which hold B, the unknown id and the
  *   query count for the five `api.v1.media.*` routes.
  *
@@ -98,24 +125,13 @@ function idorBearerRoutes(): array
 }
 
 /**
- * The rows of the matrix by route name: `['real', Closure(User $owner, User $other): void]`, `['placeholder',
- * '<package>']` or `['media', '<test of MediaOwnershipTest>']`.
+ * The rows of the matrix by route name: `['real', Closure(User $owner, User $other): void]` or `['media', '<test of
+ * MediaOwnershipTest>']`.
  *
- * @return array<string, array{0: 'real'|'placeholder'|'media', 1: Closure(User, User): void|string}>
+ * @return array<string, array{0: 'real'|'media', 1: Closure(User, User): void|string}>
  */
 function idorMatrix(): array
 {
-    $placeholders = [
-        'api.v1.settings.card-sample' => 'WP-53',
-        ...array_fill_keys([
-            'api.v1.owner.listings.index', 'api.v1.owner.listings.show', 'api.v1.owner.listings.store', 'api.v1.owner.listings.update',
-            'api.v1.owner.listings.destroy', 'api.v1.owner.listings.status', 'api.v1.owner.listings.contact-mode',
-            'api.v1.owner.listings.photos.store', 'api.v1.owner.listings.photos.order', 'api.v1.owner.listings.photos.destroy',
-            'api.v1.owner.listings.phone-request', 'api.v1.owner.listings.publish', 'api.v1.owner.place', 'api.v1.owner.demand',
-            'api.v1.owner.waitlist.update',
-        ], 'WP-84'),
-        ...array_fill_keys(['api.v1.owner.listings.requests.index', 'api.v1.owner.requests.answer', 'api.v1.listings.contact-request.store'], 'WP-85'),
-    ];
     $media = [
         'api.v1.media.show' => 'returns 404 when another user shows a media file',
         'api.v1.media.destroy' => 'returns 404 when another user deletes a media file and keeps it intact',
@@ -125,9 +141,8 @@ function idorMatrix(): array
     ];
 
     return [
-        ...array_map(fn (string $package): array => ['placeholder', $package], $placeholders),
         ...array_map(fn (string $test): array => ['media', $test], $media),
-        ...array_map(fn (Closure $row): array => ['real', $row], idorRealRows()),
+        ...array_map(fn (Closure $row): array => ['real', $row], [...idorRealRows(), ...idorOwnerRows()]),
     ];
 }
 
@@ -368,6 +383,225 @@ function idorRealRows(): array
     ];
 }
 
+/**
+ * The real rows of the owner cabinet (WP-84), its requests (WP-85) and the card sample (WP-53, WP-57). A `user_id` in
+ * the call names the other person on purpose: the caller comes from the token only.
+ *
+ * @return array<string, Closure(User, User): void>
+ */
+function idorOwnerRows(): array
+{
+    return [
+        'api.v1.settings.card-sample' => function (User $owner, User $other): void {
+            foreach ([[$owner, 111_000_001], [$other, 111_000_002]] as [$user, $chat]) {
+                $user->forceFill(['telegram_user_id' => $chat, 'bot_chat_state' => BotChatState::Active])->save();
+                app(SettingsService::class)->patch($user, ['city' => 'tashkent']);
+            }
+            CardFixtures::media();
+            $bot = FakeBotApi::install();
+            $source = FakeListingSource::bind()->withItems([100012 => []]);
+            $source->details = fn (int $number): ListingDetails => ListingDetails::fromArray(ListingArrays::details([
+                'number' => $number,
+                'photos' => ['preview' => [], 'items' => [CardFixtures::MEDIA.'/sample.jpg'], 'count' => 1, 'cover' => null],
+            ]));
+            $before = idorRowsOf($owner);
+            idorAs($other);
+            test()->postJson('/api/v1/settings/card-sample', ['user_id' => $owner->id])->assertOk()->assertJsonPath('data.sent', true);
+            expect(array_map(intval(...), array_column(array_column($bot->calls(), 1), 'chat_id')))->toBe([111_000_002])
+                ->and(idorRowsOf($owner))->toBe($before)
+                ->and(DB::table('bot_listing_messages')->pluck('user_id')->all())->toBe([$other->id]);
+        },
+        'api.v1.owner.listings.index' => function (User $owner, User $other): void {
+            $mine = idorOwnerListing($owner);
+            $theirs = OwnerListing::factory()->for($other)->create();
+            idorAs($other);
+            expect(test()->getJson("/api/v1/owner/listings?user_id={$owner->id}")->assertOk()->json('data.items.*.id'))->toBe([$theirs->id]);
+            idorAs($owner);
+            expect(test()->getJson('/api/v1/owner/listings')->assertOk()->json('data.items.*.id'))->toBe([$mine->id]);
+        },
+        'api.v1.owner.listings.show' => fn (User $owner, User $other) => idorOwnerForm($owner, $other, 'GET', ''),
+        'api.v1.owner.listings.store' => function (User $owner, User $other): void {
+            $draft = OwnerListing::factory()->for($owner)->create();
+            $before = idorRowsOf($owner);
+            idorAs($other);
+            $theirs = test()->postJson('/api/v1/owner/listings', ['user_id' => $owner->id])->assertCreated()->json('data.id');
+            test()->postJson('/api/v1/owner/listings')->assertOk()->assertJsonPath('data.id', $theirs);
+            expect($theirs)->not->toBe($draft->id)
+                ->and(idorRowsOf($owner))->toBe($before)
+                ->and(OwnerListing::query()->where('user_id', $other->id)->sole()->id)->toBe($theirs);
+            idorAs($owner);
+            test()->postJson('/api/v1/owner/listings')->assertOk()->assertJsonPath('data.id', $draft->id);
+        },
+        'api.v1.owner.listings.update' => fn (User $owner, User $other) => idorOwnerForm($owner, $other, 'PATCH', '', ['rooms' => 4, 'description' => 'Changed']),
+        'api.v1.owner.listings.destroy' => function (User $owner, User $other): void {
+            $draft = OwnerListing::factory()->for($owner)->filled()->create();
+            idorForeignLikeUnknown($owner, $other, $draft->id, fn (string $id): array => ['DELETE', "/api/v1/owner/listings/{$id}"], 204);
+            expect(OwnerListing::query()->find($draft->id))->toBeNull();
+        },
+        'api.v1.owner.listings.status' => fn (User $owner, User $other) => idorOwnerForm($owner, $other, 'PUT', '/status', ['status' => 'paused']),
+        'api.v1.owner.listings.contact-mode' => fn (User $owner, User $other) => idorOwnerForm($owner, $other, 'PUT', '/contact-mode', ['mode' => 'phone']),
+        'api.v1.owner.listings.photos.store' => function (User $owner, User $other): void {
+            $listing = idorOwnerListing($owner);
+            $files = Storage::disk('local')->allFiles();
+            $call = fn (string $id): array => ['POST', "/api/v1/owner/listings/{$id}/photos", ['file' => UploadedFile::fake()->createWithContent('p.jpg', OwnerPhotoBytes::jpeg())]];
+            idorAs($other);
+            test()->json(...$call($listing->id))->assertNotFound();
+            expect(Storage::disk('local')->allFiles())->toBe($files);
+            idorForeignLikeUnknown($owner, $other, $listing->id, $call, 201);
+        },
+        'api.v1.owner.listings.photos.order' => function (User $owner, User $other): void {
+            $listing = idorOwnerListing($owner);
+            OwnerListingPhoto::factory()->for($listing, 'listing')->create(['position' => 2]);
+            $ids = $listing->photos()->reorder('position', 'desc')->pluck('id')->all();
+            idorForeignLikeUnknown($owner, $other, $listing->id, fn (string $id): array => ['PUT', "/api/v1/owner/listings/{$id}/photos/order", ['ids' => $ids]], 200);
+        },
+        'api.v1.owner.listings.photos.destroy' => function (User $owner, User $other): void {
+            $listing = idorOwnerListing($owner);
+            $photo = $listing->photos()->sole();
+            $before = idorRowsOf($owner);
+            idorAs($other);
+            $theirs = OwnerListing::factory()->for($other)->create();
+            test()->deleteJson("/api/v1/owner/listings/{$theirs->id}/photos/{$photo->id}")->assertNotFound()->assertJsonPath('code', 'not_found');
+            expect(idorRowsOf($owner))->toBe($before);
+            $second = OwnerListing::factory()->for($owner)->create();
+            idorAs($owner);
+            test()->deleteJson("/api/v1/owner/listings/{$second->id}/photos/{$photo->id}")->assertNotFound()->assertJsonPath('code', 'not_found');
+            idorForeignLikeUnknown($owner, $other, $listing->id, fn (string $id): array => ['DELETE', "/api/v1/owner/listings/{$id}/photos/{$photo->id}"], 200);
+            expect($listing->photos()->count())->toBe(0);
+        },
+        'api.v1.owner.listings.phone-request' => fn (User $owner, User $other) => idorOwnerForm($owner, $other, 'POST', '/phone-request'),
+        'api.v1.owner.listings.publish' => function (User $owner, User $other): void {
+            $draft = idorOwnerListing($owner, OwnerListing::factory()->filled()->withPhone('+998905556677'));
+            idorForeignLikeUnknown($owner, $other, $draft->id, fn (string $id): array => ['POST', "/api/v1/owner/listings/{$id}/publish"], 200);
+            expect($draft->fresh()?->status)->toBe(OwnerListingStatus::Active);
+        },
+        'api.v1.owner.place' => function (User $owner, User $other): void {
+            $uri = '/api/v1/owner/place?lat='.OwnerListingFactory::LAT.'&lon='.OwnerListingFactory::LON;
+            idorAs($other);
+            $answer = test()->getJson($uri)->assertOk()->assertJsonPath('data', ['city' => 'tashkent', 'district_code' => 'chilonzor'])->json();
+            idorOwnerListing($owner);
+            $before = idorRowsOf($owner);
+            expect(test()->getJson($uri)->assertOk()->json())->toBe($answer)
+                ->and(idorRowsOf($owner))->toBe($before);
+        },
+        'api.v1.owner.demand' => function (User $owner, User $other): void {
+            config(['radar.creation_enabled' => true]);
+            foreach (range(700, 704) as $price) {
+                app(FilterSetRegistry::class)->sync(Radar::factory()->for($owner)->filters(['rooms_min' => 2, 'price_max' => $price])->create());
+            }
+            $uri = '/api/v1/owner/demand?city=tashkent&rooms=2&price=600&currency=USD&user_id=';
+            idorAs($owner);
+            test()->getJson($uri.$other->id)->assertOk()->assertJsonPath('data.count', 0);
+            idorAs($other);
+            test()->getJson($uri.$owner->id)->assertOk()->assertJsonPath('data.count', 5);
+        },
+        'api.v1.owner.waitlist.update' => function (User $owner, User $other): void {
+            idorAs($other);
+            test()->putJson('/api/v1/owner/waitlist', ['user_id' => $owner->id])->assertNoContent();
+            expect(OwnerWaitlistEntry::query()->pluck('user_id')->all())->toBe([$other->id]);
+        },
+        'api.v1.owner.listings.requests.index' => function (User $owner, User $other): void {
+            $listing = idorOwnerListing($owner);
+            $request = ContactRequest::factory()->on($listing)->create();
+            idorForeignLikeUnknown($owner, $other, $listing->id, fn (string $id): array => ['GET', "/api/v1/owner/listings/{$id}/requests"], 200);
+            expect(test()->getJson("/api/v1/owner/listings/{$listing->id}/requests")->json('data.*.id'))->toBe([$request->id]);
+        },
+        'api.v1.owner.requests.answer' => function (User $owner, User $other): void {
+            $seeker = User::factory()->create();
+            $request = ContactRequest::factory()->on(idorOwnerListing($owner))->create(['seeker_id' => $seeker->id]);
+            $call = fn (string $id): array => ['POST', "/api/v1/owner/requests/{$id}/answer", ['action' => 'give']];
+            idorAs($seeker);
+            test()->json(...$call($request->id))->assertNotFound()->assertJsonPath('code', 'not_found');
+            idorForeignLikeUnknown($owner, $other, $request->id, $call, 200);
+            expect($request->fresh()?->status)->toBe(ContactRequestStatus::Given);
+        },
+        'api.v1.listings.contact-request.store' => function (User $owner, User $other): void {
+            Event::fake([ContactRequested::class]);
+            RequestFixtures::listing(['number' => 10000001]);
+            RequestFixtures::listing(['number' => 10000002], $other);
+            foreach ([[$owner, 111_000_001], [$other, 111_000_002]] as [$user, $chat]) {
+                $user->forceFill(['telegram_user_id' => $chat, 'bot_chat_state' => BotChatState::Active])->save();
+            }
+            $uri = fn (int $number): string => "/api/v1/listings/{$number}/contact-request";
+            $as = fn (User $user, string $name): array => RequestFixtures::body($user, ['init_data' => RequestFixtures::initData($user, ['user' => ['first_name' => $name]])]);
+            idorAs($owner);
+            test()->postJson($uri(10000001), $as($owner, 'Aziza'))->assertCreated();
+            $before = idorRowsOf($owner);
+            idorAs($other);
+            test()->postJson($uri(10000001), $as($owner, 'Aziza'))->assertUnprocessable()->assertJsonValidationErrors(['init_data']);
+            test()->postJson($uri(10000002), $as($other, 'Botir'))->assertConflict()->assertJsonPath('code', 'own_listing');
+            test()->postJson($uri(10999999), $as($other, 'Botir'))->assertNotFound()->assertJsonPath('code', 'not_found');
+            test()->postJson($uri(10000001), ['seeker_id' => $owner->id, ...$as($other, 'Botir')])->assertCreated();
+            $theirs = ContactRequest::query()->where('seeker_id', $other->id)->sole();
+            expect($theirs->only(['listing_number', 'seeker_first_name']))->toBe(['listing_number' => 10000001, 'seeker_first_name' => 'Botir'])
+                ->and(idorRowsOf($owner))->toBe($before);
+        },
+    ];
+}
+
+/** A listing of the user with one stored photo: published with a confirmed number, unless the factory says otherwise. */
+function idorOwnerListing(User $user, ?OwnerListingFactory $factory = null): OwnerListing
+{
+    Storage::fake('local');
+    Storage::fake('public');
+    Queue::fake();
+    Event::fake([OwnerListingPublished::class, OwnerListingHeld::class, OwnerListingWithdrawn::class, OwnerListingEdited::class, RequestAnswered::class]);
+    config([
+        'media.disks.private' => 'local', 'media.disks.public' => 'public', 'owner.allowed_ids' => [],
+        'contacts.author_key_secret' => str_repeat('k', 32),
+    ]);
+    $listing = ($factory ?? OwnerListing::factory()->active()->withPhone())->for($user)->create();
+    $original = "originals/{$listing->id}.jpg";
+    Storage::disk('local')->put($original, OwnerPhotoBytes::jpeg());
+    OwnerListingPhoto::factory()->for($listing, 'listing')->create(['position' => 1, 'original_path' => $original]);
+
+    return $listing;
+}
+
+/**
+ * An owner method on a published listing of the owner, answered `200` to him and `404` to anyone else.
+ *
+ * @param  array<string, mixed>  $body
+ */
+function idorOwnerForm(User $owner, User $other, string $method, string $suffix, array $body = []): void
+{
+    idorForeignLikeUnknown($owner, $other, idorOwnerListing($owner)->id, fn (string $id): array => [$method, "/api/v1/owner/listings/{$id}{$suffix}", $body], 200);
+}
+
+/**
+ * The other user's call on the owner's id answers exactly as his call on an unknown id — status, body and number of
+ * queries — and changes no row of either; then the owner's own call passes, and a write of his does change his rows,
+ * so the comparison would have seen a foreign one. A first call, not counted, reads the caller's standing at the access
+ * gate, which is then kept.
+ *
+ * @param  Closure(string): array{0: string, 1: string, 2?: array<string, mixed>}  $call  method, address and body for an id
+ */
+function idorForeignLikeUnknown(User $owner, User $other, string $id, Closure $call, int $answered): void
+{
+    $rows = fn (): array => [idorRowsOf($owner), idorRowsOf($other)];
+    $before = $rows();
+    idorAs($other);
+    test()->json(...$call(IDOR_UNKNOWN_ULID))->assertNotFound();
+
+    [$foreign, $foreignQueries] = idorCounted(fn (): TestResponse => test()->json(...$call($id)));
+    [$unknown, $unknownQueries] = idorCounted(fn (): TestResponse => test()->json(...$call(IDOR_UNKNOWN_ULID)));
+
+    $foreign->assertNotFound()->assertJsonPath('code', 'not_found');
+    expect($foreign->getContent())->toBe($unknown->getContent())
+        ->and($foreignQueries)->toBe($unknownQueries)->toBeGreaterThan(0)
+        ->and($rows())->toBe($before);
+
+    idorAs($owner);
+    $own = $call($id);
+    test()->json(...$own)->assertStatus($answered);
+
+    if ($own[0] === 'GET') {
+        expect($rows())->toBe($before);
+    } else {
+        expect(idorRowsOf($owner))->not->toBe($before[0]);
+    }
+}
+
 function idorAs(User $user): void
 {
     app('auth')->forgetGuards();
@@ -385,14 +619,21 @@ function idorRowsOf(User $user): array
 {
     $rows = [];
 
-    foreach (['favorites', 'listing_views', 'hidden_listings', 'blocked_authors', 'listing_votes', 'found_answers', 'user_settings', 'radars', 'user_action_log'] as $table) {
+    foreach (['favorites', 'listing_views', 'hidden_listings', 'blocked_authors', 'listing_votes', 'found_answers', 'user_settings', 'radars', 'user_action_log', 'owner_listings', 'owner_waitlist', 'bot_listing_messages'] as $table) {
         $rows[$table] = array_map(
             fn (object $row): array => array_diff_key((array) $row, ['source_channel' => true, 'source_post_id' => true]),
-            DB::table($table)->where('user_id', $user->id)->orderBy($table === 'user_settings' ? 'user_id' : 'id')->get()->all(),
+            DB::table($table)->where('user_id', $user->id)->orderBy(in_array($table, ['user_settings', 'owner_waitlist'], true) ? 'user_id' : 'id')->get()->all(),
         );
     }
 
-    return $rows;
+    $photos = DB::table('owner_listing_photos')->whereIn('owner_listing_id', array_column($rows['owner_listings'], 'id'));
+    $requests = DB::table('contact_requests')->where(fn (Builder $query): Builder => $query->where('owner_id', $user->id)->orWhere('seeker_id', $user->id));
+
+    return [
+        ...$rows,
+        'owner_listing_photos' => array_map(fn (object $row): array => (array) $row, $photos->orderBy('id')->get()->all()),
+        'contact_requests' => array_map(fn (object $row): array => (array) $row, $requests->orderBy('id')->get()->all()),
+    ];
 }
 
 /**
@@ -474,17 +715,11 @@ it('counts no route as a bearer route whose guards leave Sanctum out', function 
     expect(idorBearerRoutes())->not->toHaveKey('api.v1.idor-probe');
 })->with(['auth:web', 'a guard named like it' => 'auth:sanctum-like']);
 
-it('counts the rows by kind: real, a placeholder naming its package, the media tests of WP-00', function (): void {
+it('counts the rows by kind: real, and the media tests of WP-00', function (): void {
     $kinds = array_count_values(array_column(idorMatrix(), 0));
     ksort($kinds);
 
-    expect($kinds)->toBe(['media' => 5, 'placeholder' => 19, 'real' => 35]);
-
-    foreach (idorMatrix() as $name => [$kind, $target]) {
-        if ($kind === 'placeholder') {
-            expect($target)->toBeIn(['WP-53', 'WP-84', 'WP-85'], $name);
-        }
-    }
+    expect($kinds)->toBe(['media' => 5, 'real' => 54]);
 });
 
 it('points every media row at an ownership test of WP-00 that exists', function (string $name): void {
@@ -520,4 +755,4 @@ it('holds for the owner, another user and an unknown id on every real row', func
     if ($row instanceof Closure) {
         $row($owner, $other);
     }
-})->with(fn (): array => array_keys(idorRealRows()));
+})->with(fn (): array => array_keys([...idorRealRows(), ...idorOwnerRows()]));

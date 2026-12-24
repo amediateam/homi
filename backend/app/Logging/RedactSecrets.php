@@ -4,6 +4,7 @@ namespace App\Logging;
 
 use App\Services\Listings\PhoneMasker;
 use Illuminate\Support\Facades\Config;
+use Monolog\Formatter\NormalizerFormatter;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 use Throwable;
@@ -17,8 +18,8 @@ use Throwable;
  * | ---------------------------------------------------------------- | ------------------------------------------ |
  * | the configured secrets (`SECRET_SETTINGS`, the keys of `ai.php`) | by value, also URL-encoded, read once      |
  * | bot tokens, bearer values, Sanctum tokens, `initData`            | by shape                                   |
- * | `initData`, contacts, message texts, credentials in an array     | by key (`SENSITIVE_KEYS`), whatever is in it |
- * | phones                                                           | the patterns of `PhoneMasker`              |
+ * | `initData`, contacts, names, message texts, credentials          | by key: in an array (`SENSITIVE_KEYS`) and in a JSON text, however often its quotes are escaped |
+ * | phones                                                           | the patterns of `PhoneMasker`, and URL-encoded separators |
  *
  * It is the last line, not the rule: code still never logs such a value. A text it cannot read is dropped, and a
  * failure of its own never reaches the caller.
@@ -70,19 +71,27 @@ final class RedactSecrets implements ProcessorInterface
 
     /** @var list<string> the keys whose values are dropped whole, in lower case without `_` and `-` */
     private const array SENSITIVE_KEYS = [
-        'accesstoken', 'apikey', 'authorization', 'caption', 'contact', 'cookie', 'fbclid', 'initdata', 'password',
-        'phone', 'phonenumber', 'secret', 'setcookie', 'text', 'tgwebappdata', 'voice', 'xtelegrambotapisecrettoken',
+        'accesstoken', 'apikey', 'authorization', 'caption', 'contact', 'cookie', 'fbc', 'fbclid', 'firstname', 'initdata',
+        'lastname', 'password', 'phone', 'phonenumber', 'secret', 'setcookie', 'text', 'tgwebappdata', 'token', 'username',
+        'voice', 'xtelegrambotapisecrettoken',
     ];
 
-    /** @var array<string, string> pattern => replacement, in this order */
+    /**
+     * The last but one finds a key and its value in a JSON text. `\1` is what escapes a quote there: nothing in the JSON
+     * itself, one backslash once that JSON stands in another string (the message of an exception in a log line), three
+     * after the next. `\1` and one more backslash is then an escape inside the value, so its own quotes do not end it.
+     *
+     * @var array<string, string> pattern => replacement, in this order
+     */
     private const array SHAPES = [
-        '~\b(?:bot)?\d{6,}(?::|%(?:25)*3A)[A-Za-z0-9_-]{20,}~i' => 'bot'.self::REDACTED,
+        '~\b(?:bot)?\d{6,}(?::|%(?:25)*+3A)[A-Za-z0-9_-]{20,}~i' => 'bot'.self::REDACTED,
         '~\b(initData|init_data|tgWebAppData)(["\']?\s*(?:=>|[=:])\s*["\']?)[^\s"\'&]+~i' => '$1$2'.self::REDACTED,
-        '~(?<![^\s"\'<>])[^\s"\'<>]*?auth_date(?:=|%(?:25)*3D)[^\s"\'<>]*+~i' => self::REDACTED,
+        '~(?<![^\s"\'<>])[^\s"\'<>]*?auth_date(?:=|%(?:25)*+3D)[^\s"\'<>]*+~i' => self::REDACTED,
         '~\b(Bearer|Basic)\s+[A-Za-z0-9._\~+/|=-]{8,}~i' => '$1 '.self::REDACTED,
-        '~\b\d+\|[A-Za-z0-9_]{40,}~' => self::REDACTED,
-        '~\b(fbclid(?:=|%(?:25)*3D))[A-Za-z0-9_-]+~i' => '$1'.self::REDACTED,
-        '~"(contact|text|caption|voice|phone|phone_number)"(\s*:\s*)(?:"(?:[^"\\\\]++|\\\\.)*+"|\{[^{}]*+\})~i' => '"$1"$2"'.self::REDACTED.'"',
+        '~\b\d+(?:\||%(?:25)*+7C)[A-Za-z0-9_]{40,}~i' => self::REDACTED,
+        '~\b(fbclid(?:=|%(?:25)*+3D))[A-Za-z0-9_-]+~i' => '$1'.self::REDACTED,
+        '~(?<!\\\\)(\\\\*+)"(access_token|authorization|caption|contact|cookie|fbc|fbclid|first_name|initData|init_data|last_name|password|phone|phone_number|secret|text|tgWebAppData|token|username|voice)\1"(\s*:\s*)(?:\1"(?:[^"\\\\]++|\1\\\\(?:\1\\\\|\1"|[^"\\\\]))*+\1"|\{[^{}]*+\})~i' => '$1"$2$1"$3$1"'.self::REDACTED.'$1"',
+        '~(?:(?<!\d)|(?<=%2\d)|(?<=%252\d))\d{1,3}(?:%(?:25)*+(?:20|28|29|2D)){1,3}\d{2,3}(?:(?:%(?:25)*+(?:20|28|29|2D)|-){0,3}\d{2,3}){2,3}\d*+~i' => self::PHONE,
     ];
 
     /** @var array<string, string>|null configured secret => replacement */
@@ -96,6 +105,21 @@ final class RedactSecrets implements ProcessorInterface
                 context: $this->values($record->context),
                 extra: $this->values($record->extra),
             );
+        } catch (Throwable $failure) {
+            return $record->with(message: self::UNREADABLE, context: ['redaction_failure' => $failure::class], extra: []);
+        }
+    }
+
+    /**
+     * The record for a handler that builds its message from the record and not with its formatter (Slack): an exception
+     * becomes an array here, so its message, its previous exceptions and its trace are cleaned too.
+     */
+    public function normalised(LogRecord $record): LogRecord
+    {
+        try {
+            $normalizer = new NormalizerFormatter;
+
+            return $this($record->with(context: (array) $normalizer->normalizeValue($record->context), extra: (array) $normalizer->normalizeValue($record->extra)));
         } catch (Throwable $failure) {
             return $record->with(message: self::UNREADABLE, context: ['redaction_failure' => $failure::class], extra: []);
         }

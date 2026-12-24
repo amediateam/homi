@@ -9,6 +9,7 @@ use App\Models\RadarOutboxItem;
 use App\Models\User;
 use App\Services\Delivery\Contracts\DeliveredSet;
 use App\Services\Listings\ListingPointer;
+use App\Services\Owner\PersonalWrites;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
@@ -95,11 +96,14 @@ final readonly class DeliveryLedger implements DeliveredSet
         }
     }
 
-    /** Stores the message of the send on the user's claim of the listing; nothing when he has none. */
-    public function attachMessage(User $user, int $number, int $chatId, int $messageId): void
+    /**
+     * Stores the message of the send on the user's claim of the listing; nothing when he has none. A failed write is
+     * mapped, and the parameter is hidden from its trace: the job's `failed_jobs` row would keep the chat id otherwise.
+     */
+    public function attachMessage(User $user, int $number, #[\SensitiveParameter] int $chatId, int $messageId): void
     {
-        RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)
-            ->update(['chat_id' => $chatId, 'message_id' => $messageId]);
+        PersonalWrites::run(fn (): int => RadarDelivery::query()->where('user_id', $user->id)->where('listing_number', $number)
+            ->update(['chat_id' => $chatId, 'message_id' => $messageId]));
     }
 
     /**
