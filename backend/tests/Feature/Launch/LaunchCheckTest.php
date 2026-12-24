@@ -1,0 +1,283 @@
+<?php
+
+use App\Features\LlmQueryParsing;
+use App\Services\Delivery\Contracts\RadarSender;
+use App\Services\Delivery\DeliveryPause;
+use App\Services\Delivery\NullRadarSender;
+use App\Services\Telegram\Metrics\BotMetrics;
+use App\Telegram\Client\TelegramBot;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Laravel\Horizon\Contracts\SupervisorRepository;
+use Laravel\Pennant\Feature;
+use Tests\Support\LeakServerConfig;
+use Tests\Support\Telegram\FakeBotApi;
+
+/*
+ * WP-71, "Tests" row 1: `launch:check` passes on a production that is ready, fails on each broken line of its table
+ * alone, goes on after a check that breaks, and prints neither a secret nor the text of an exception.
+ */
+
+const LAUNCH_SUPERVISORS = [
+    'supervisor-default', 'supervisor-telegram', 'supervisor-media', 'supervisor-ingest', 'supervisor-radar',
+    'supervisor-llm', 'supervisor-delivery',
+];
+
+beforeEach(function (): void {
+    $this->api = FakeBotApi::install();
+    Http::preventStrayRequests();
+    Http::fake(['legacy.test/api/cities' => Http::response([['code' => 'tashkent']])]);
+
+    config([...launchConfig(), 'telegram.support.username' => 'homi_support_test']);
+    Artisan::call('telegram:profile', ['operation' => 'sync']);
+
+    app(BotMetrics::class)->gauge('scheduler_heartbeat_timestamp', now()->getTimestamp());
+    launchSupervisors(LAUNCH_SUPERVISORS);
+    app()->instance('env', 'production');
+});
+
+afterEach(function (): void {
+    app()->instance('env', 'testing');
+});
+
+/**
+ * The configuration of a production that is ready to launch, over the synthetic one of `security:check`. The suite's own
+ * connection keeps its name and gets the password the command asks for: it is open already.
+ *
+ * @return array<string, mixed>
+ */
+function launchConfig(): array
+{
+    $server = LeakServerConfig::production();
+    $password = $server['database.connections.checked.password'];
+    unset($server['database.default'], $server['database.connections.checked.password'], $server['telegram.bot.token']);
+
+    return [
+        ...$server,
+        'app.env' => 'production',
+        'database.connections.'.config('database.default').'.password' => $password,
+        'telegram.bot.token' => '700100200:'.str_repeat('launch-', 6),
+        'sources.native_stubs' => false,
+        'sources.features' => array_map(fn (array $feature): array => [...$feature, 'default' => ['*' => 'legacy']], config('sources.features')),
+        'legacy.base_url' => 'https://legacy.test',
+        'radar.creation_enabled' => true,
+        'radar.matching_enabled' => true,
+        'radar.starter_enabled' => true,
+        'radar.require_chat' => true,
+        'telegram.broadcast_enabled' => false,
+        'ai.text_model' => 'text-model-1',
+        'ai.transcription_model' => 'voice-model-1',
+        'brand.llm_vendor' => 'A model vendor',
+    ];
+}
+
+/** @param  list<string>  $running */
+function launchSupervisors(array $running, string $status = 'running'): void
+{
+    $rows = array_map(fn (string $name): object => (object) ['name' => "web-host-Ab1c:{$name}", 'status' => $status], $running);
+
+    test()->mock(SupervisorRepository::class)->shouldReceive('all')->andReturn($rows);
+}
+
+/**
+ * Telegram's answer about the webhook: the one that is configured, but for `$overrides`.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array{status: int, body: array<string, mixed>}
+ */
+function launchWebhook(array $overrides = []): array
+{
+    return FakeBotApi::ok([
+        'url' => config('telegram.webhook.url'),
+        'pending_update_count' => 0,
+        'allowed_updates' => config('telegram.webhook.allowed_updates'),
+        ...$overrides,
+    ]);
+}
+
+/**
+ * @param  array<string, mixed>  $options
+ * @return array{exit: int, output: string, failed: list<int>, rows: list<int>}
+ */
+function launchCheck(array $options = []): array
+{
+    $exit = Artisan::call('launch:check', $options);
+    $output = Artisan::output();
+    preg_match_all('/^\|\s*(\d+)\s*\|[^|]+\|\s*(ok|FAIL)\s*\|/m', $output, $rows, PREG_SET_ORDER);
+
+    return [
+        'exit' => $exit,
+        'output' => $output,
+        'failed' => array_values(array_map(fn (array $row): int => (int) $row[1], array_filter($rows, fn (array $row): bool => $row[2] === 'FAIL'))),
+        'rows' => array_map(fn (array $row): int => (int) $row[1], $rows),
+    ];
+}
+
+it('exits 0 when every check passes, and shows the state of the language models', function (): void {
+    Feature::globally()->activate(LlmQueryParsing::class);
+
+    ['exit' => $exit, 'output' => $output, 'failed' => $failed, 'rows' => $rows] = launchCheck();
+
+    expect($failed)->toBe([])
+        ->and($exit)->toBe(0)
+        ->and($rows)->toBe(range(1, 11))
+        ->and($output)->toContain('Environment: production', 'query-parsing on: openai, text-model-1', 'voice-queries off: groq, voice-model-1', 'All 11 launch checks passed.');
+    $this->api->assertNoViolations();
+});
+
+it('fails on one broken line, names it and exits 1', function (Closure $break, array $failedRows, string $detail): void {
+    $break->call($this);
+
+    ['exit' => $exit, 'output' => $output, 'failed' => $failed, 'rows' => $rows] = launchCheck();
+
+    expect($failed)->toBe($failedRows)
+        ->and($exit)->toBe(1)
+        ->and($rows)->toBe(range(1, 11))
+        ->and($output)->toContain($detail, count($failedRows).' of 11 launch checks failed.');
+})->with([
+    'a method on a stub by default' => [
+        function (): void {
+            $features = config('sources.features');
+            $features['source.listings.feed']['default'] = ['*' => 'stub'];
+            config(['sources.features' => $features]);
+        }, [1, 2], 'source.listings.feed: has no usable driver',
+    ],
+    'a method on a stub while stubs are allowed' => [
+        function (): void {
+            $features = config('sources.features');
+            $features['source.cities']['default'] = ['*' => 'stub'];
+            config(['sources.features' => $features, 'sources.allow_stub' => true]);
+        }, [1, 9], 'source.cities: answers from a stub',
+    ],
+    'a stored rule that gives one user a stub' => [
+        fn () => Feature::globally()->activate('source.listings.map', ['users' => [42 => 'stub']]), [1, 2], 'source.listings.map: its stored rule names a stub',
+    ],
+    'a stored rule that gives a share of users a stub' => [
+        fn () => Feature::globally()->activate('source.listings.map', ['share' => ['driver' => 'stub', 'percent' => 0]]), [1, 2], 'source.listings.map: its stored rule names a stub',
+    ],
+    'a malformed stored rule' => [
+        fn () => Feature::globally()->activate('source.reference', 'legacy'), [1, 2], 'source.reference: its stored rule is malformed',
+    ],
+    'stubs allowed' => [fn () => config(['sources.allow_stub' => true]), [1, 9], 'SOURCES_ALLOW_STUB is not false'],
+    'native stubs on' => [fn () => config(['sources.native_stubs' => true]), [1], 'SOURCES_NATIVE_STUBS is on'],
+    'a driver that is not bound' => [
+        fn () => Feature::globally()->activate('source.listings.count', ['everyone' => 'native']), [2], 'sources:check fails',
+    ],
+    'the legacy fixtures' => [fn () => config(['legacy.fake' => true]), [3], 'legacy:ping fails'],
+    'radars that cannot be created' => [fn () => config(['radar.creation_enabled' => false]), [4], 'RADAR_CREATION_ENABLED is off'],
+    'matching off' => [fn () => config(['radar.matching_enabled' => false]), [4], 'RADAR_MATCHING_ENABLED is off'],
+    'no starter list' => [fn () => config(['radar.starter_enabled' => false]), [4], 'RADAR_STARTER_ENABLED is off'],
+    'radars without a chat' => [fn () => config(['radar.require_chat' => false]), [4], 'RADAR_REQUIRE_CHAT is off'],
+    'no radar sender' => [fn () => app()->bind(RadarSender::class, NullRadarSender::class), [4], 'no radar sender is bound'],
+    'a command that answers with its interim text' => [fn () => config(['bot.interim_commands' => ['subs']]), [5], 'bot.interim_commands is not empty'],
+    'another profile in Telegram' => [
+        fn () => app(TelegramBot::class)->setMyCommands(['language_code' => 'ru', 'commands' => [['command' => 'old', 'description' => 'Old']]]),
+        [6], 'telegram:profile diff --bot=main fails',
+    ],
+    'another webhook' => [
+        fn () => $this->api->answer('getWebhookInfo', launchWebhook(['url' => 'https://other.homi.test/telegram/webhook'])), [7], 'telegram:health --bot=main fails: url',
+    ],
+    'updates that wait' => [
+        fn () => $this->api->answer('getWebhookInfo', launchWebhook(['pending_update_count' => 100])), [7], 'telegram:health --bot=main fails: pending',
+    ],
+    'no heartbeat for five minutes' => [
+        fn () => app(BotMetrics::class)->gauge('scheduler_heartbeat_timestamp', now()->subSeconds(301)->getTimestamp()), [8], 'older than 5 minutes',
+    ],
+    'a job that failed in the last hour' => [
+        fn () => DB::table('failed_jobs')->insert([
+            'uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()->subMinutes(50),
+        ]), [8], '1 jobs failed within the last hour',
+    ],
+    'a supervisor that is gone' => [fn () => launchSupervisors(array_diff(LAUNCH_SUPERVISORS, ['supervisor-delivery'])), [8], 'not running: supervisor-delivery'],
+    'paused supervisors' => [fn () => launchSupervisors(LAUNCH_SUPERVISORS, 'paused'), [8], 'not running: supervisor-default, supervisor-telegram'],
+    'an environment Horizon does not know' => [fn () => config(['app.env' => 'prod']), [8], 'no supervisor for this environment'],
+    'a missing secret' => [fn () => config(['erasure.subject_key' => '']), [9], 'security:check fails'],
+    'sending paused' => [fn () => app(DeliveryPause::class)->on(), [10], 'delivery:pause is on'],
+    'broadcasts on' => [fn () => config(['telegram.broadcast_enabled' => true]), [10], 'TELEGRAM_BROADCAST_ENABLED is on'],
+    'a text model without its name' => [fn () => config(['brand.llm_vendor' => ' ', 'ai.default_for_transcription' => null]), [10], 'BRAND_LLM_VENDOR is empty'],
+    'a voice model without its name' => [fn () => config(['brand.llm_vendor' => null, 'ai.default' => null]), [10], 'BRAND_LLM_VENDOR is empty'],
+    'a behaviour flag on' => [fn () => config(['bot.dev027' => true]), [11], 'bot.dev027 is on without an approval'],
+    'hide rules of another scope' => [fn () => config(['bot.hide_rules.scope' => 'all']), [11], 'bot.hide_rules.scope is not radar'],
+]);
+
+it('does not take a delivery error of Telegram for an old one because an earlier run saw it', function (int $minutes, array $failedRows): void {
+    $info = launchWebhook([
+        'last_error_date' => now()->subMinutes($minutes)->getTimestamp(),
+        'last_error_message' => 'Connection refused',
+    ]);
+    $this->api->answer('getWebhookInfo', $info, $info);
+    Artisan::call('telegram:health');
+
+    ['output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($failed)->toBe($failedRows)
+        ->and($output)->not->toContain('Connection refused');
+})->with([
+    'within the hour' => [59, [7]],
+    'before it' => [61, []],
+]);
+
+it('passes without a language model', function (): void {
+    config(['ai.default' => null, 'ai.default_for_transcription' => null, 'brand.llm_vendor' => null]);
+
+    ['output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($failed)->toBe([])
+        ->and($output)->toContain('query-parsing off: no provider', 'voice-queries off: no provider');
+});
+
+it('lists a behaviour flag the go record approves and passes', function (): void {
+    config(['bot.dev027' => true, 'bot.dev028' => true]);
+
+    ['failed' => $failed, 'output' => $output] = launchCheck(['--approved' => ['dev027']]);
+
+    expect($failed)->toBe([11])
+        ->and($output)->toContain('bot.dev027 is on, approved', 'bot.dev028 is on without an approval');
+
+    expect(launchCheck(['--approved' => ['dev027', 'dev028']])['failed'])->toBe([]);
+});
+
+it('refuses an approval of something that is no flag', function (): void {
+    ['exit' => $exit, 'rows' => $rows] = launchCheck(['--approved' => ['hide_rules']]);
+
+    expect($exit)->toBe(2)
+        ->and($rows)->toBe([]);
+});
+
+it('checks the support bot once it is configured', function (): void {
+    config(['telegram.support.webhook_url' => 'https://hook.homi.test/telegram/support']);
+    $this->api->answer('getWebhookInfo', launchWebhook(), launchWebhook());
+
+    ['output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($failed)->toBe([6, 7])
+        ->and($output)->toContain('telegram:profile diff --bot=support fails', 'telegram:health --bot=support fails')
+        ->not->toContain('--bot=main fails');
+});
+
+it('counts a check that breaks as failed, goes on and never prints the text of the exception', function (): void {
+    $this->mock(SupervisorRepository::class)->shouldReceive('all')->andThrow(new RuntimeException('redis://user:private@host'));
+
+    ['exit' => $exit, 'output' => $output, 'failed' => $failed, 'rows' => $rows] = launchCheck();
+
+    expect($exit)->toBe(1)
+        ->and($failed)->toBe([8])
+        ->and($rows)->toBe(range(1, 11))
+        ->and($output)->toContain('the check broke: RuntimeException')
+        ->not->toContain('private');
+});
+
+it('prints no secret, whether the checks pass or fail', function (array $broken): void {
+    config($broken);
+
+    ['output' => $output] = launchCheck();
+
+    foreach ([...LeakServerConfig::values(LeakServerConfig::production()), config('telegram.bot.token'), 'web-host'] as $value) {
+        expect($output)->not->toContain($value);
+    }
+})->with([
+    'ready' => [[]],
+    'broken' => [['telegram.webhook.url' => 'https://other.homi.test', 'legacy.service_key' => '', 'sources.allow_stub' => true, 'radar.creation_enabled' => false]],
+]);

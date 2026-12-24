@@ -34,7 +34,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 | Radar cards, digests and broadcasts | `php artisan delivery:pause on`; look: `delivery:pause status`; back: `delivery:pause off` | Replies of the bot and the support bot go on. The pause is a cache entry: **`cache:clear` lifts it** |
 | One broadcast | `php artisan telegram:broadcast pause <id> --by=<name>` (`--by` is required); back: `resume <id> --by=<name>`; look: `status` | |
 | The language model | `php artisan llm:feature query-parsing off` and `php artisan llm:feature voice-queries off`; back: `on` | |
-| New radars; the radar polls | `RADAR_CREATION_ENABLED=false`; `RADAR_MATCHING_ENABLED=false` | |
+| New radars; the radar polls | `RADAR_CREATION_ENABLED=false`; `RADAR_MATCHING_ENABLED=false` | The second also stops the delivery of matches already found; they expire 36 hours after the match |
 | Meta ads | `META_ADS_ENABLED=false` | Stops new records and events, also those already in the queue. Stored clicks stay until their prune |
 | Owner listings in the feed | `OWNER_LISTINGS_PUBLIC=false` | Blank means **on** |
 | The owner cabinet's writes | `OWNER_CABINET_ENABLED=false` | Published listings stay public: use the row above too |

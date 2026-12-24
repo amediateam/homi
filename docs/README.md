@@ -28,10 +28,11 @@ Documentation is code: it lives next to the source, changes in the same PR as th
 | `infrastructure/backup-recovery.md` | Backups of both environments (databases + `storage/app` → MinIO `homi-backups`), checks, restore and secret rotation (production track) | living |
 | `infrastructure/monitoring.md` | Monitoring and alerts: external HTTPS/TLS probes from the MinIO host, systemd and backup checks on the app host, routing to the ops chat, change and rollback (production track) | living |
 | `infrastructure/cdn.md` | Media on MinIO and the CDN vhosts (staging and production): buckets, users, `.env` keys, cache, checks, rotation, rollback (production track) | living |
-| `infrastructure/telegram-webhook.md` | Planned for Phase 6 — created only when the described setup exists | planned |
+| `infrastructure/telegram-webhook.md` | The two bots' webhooks, commands, profile, callbacks and what the production track sets up | living |
 | `api/intake-sources.md` | What the collectors (`telegram.uz`, `datahub.uz`, `geo.uz`) store and expose; source-mapped intake payload draft | living |
 | `api/intake.md`, `api/openapi.json` | Intake contract and the OpenAPI spec — created with the first endpoint (Phase 3) | planned |
-| `testing/` | Test strategy and `verification-log.md` (Phase 7) | planned |
+| `testing/` | Signed passes of the Mini App and the bot, performance targets, `verification-log.md` | living |
+| `launch/` | WP-71: launch checklist, go record, announcement drafts, watch log, rollback procedure | living |
 | `reference-codebase.md` + `reference-codebase/*.md` | Index of reusable `app.uz` modules (status, HOMI use) and detailed cards with port plans | living |
 | `ai/master-prompt.md` | Engineering mandate v3.1 (changed only via PR + ADR) | fixed |
 | `ai/reports/phase-N.md` | Phase reports in the mandate's §26 format | append per phase |
