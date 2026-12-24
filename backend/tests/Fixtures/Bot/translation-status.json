@@ -468,6 +468,8 @@
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
         "bot.voice.too_long": "draft",
+        "bot.privacy.support": "draft",
+        "bot.privacy.support_bot": "draft",
         "bot.privacy.llm": "draft",
         "bot.privacy.llm_none": "draft",
         "bot.privacy.analytics_eu": "draft",
@@ -974,6 +976,8 @@
         "bot.radar.updated_paused": "draft",
         "bot.freetext.unsupported_city": "draft",
         "bot.voice.too_long": "draft",
+        "bot.privacy.support": "draft",
+        "bot.privacy.support_bot": "draft",
         "bot.privacy.llm": "draft",
         "bot.privacy.llm_none": "draft",
         "bot.privacy.analytics_eu": "draft",
@@ -1085,49 +1089,5 @@
         "bot.moderation.already_held": "draft",
         "bot.moderation.erased": "draft",
         "bot.moderation.test": "draft"
-    },
-    "legal_review": {
-        "note": "WP-56 (L3, Q-SEC-021): adapted from the legacy policy; pending legal review — the developer and WP-70 own the final wording. bot.owner.intro is the consent notice of the owner verification (S7, bot.owner_consent_version).",
-        "pending": {
-            "ru": [
-                "bot.privacy.text",
-                "bot.privacy.llm",
-                "bot.privacy.llm_none",
-                "bot.privacy.llm_voice",
-                "bot.privacy.analytics_none",
-                "bot.privacy.ads",
-                "bot.privacy.analytics",
-                "bot.privacy.analytics_eu",
-                "bot.privacy.delete_confirm",
-                "bot.privacy.deleted",
-                "bot.owner.intro"
-            ],
-            "uz": [
-                "bot.privacy.text",
-                "bot.privacy.llm",
-                "bot.privacy.llm_none",
-                "bot.privacy.llm_voice",
-                "bot.privacy.analytics_none",
-                "bot.privacy.ads",
-                "bot.privacy.analytics",
-                "bot.privacy.analytics_eu",
-                "bot.privacy.delete_confirm",
-                "bot.privacy.deleted",
-                "bot.owner.intro"
-            ],
-            "en": [
-                "bot.privacy.text",
-                "bot.privacy.llm",
-                "bot.privacy.llm_none",
-                "bot.privacy.llm_voice",
-                "bot.privacy.analytics_none",
-                "bot.privacy.ads",
-                "bot.privacy.analytics",
-                "bot.privacy.analytics_eu",
-                "bot.privacy.delete_confirm",
-                "bot.privacy.deleted",
-                "bot.owner.intro"
-            ]
-        }
     }
 }

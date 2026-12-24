@@ -274,7 +274,7 @@ By the lead on the developer's word. The code and the existing assertions are ch
   transcript, key and translation-status fixtures.
 - The security review ran on 2026-12-24: no blocker; its results are in `docs/security/checklist.md` ("Security review"). It added
   the limit of 300 clicks a minute together and the /64 network of IPv6. Open point 6 of that list (how long a click can be
-  linked) is the product owner's.
+  linked) was the product owner's: 1 day, decided on 2026-12-24.
 - What the tests found or fixed in writing: a `HEAD` request of the link, which link checkers and previews send, was
   recorded as a click and is not any more; blanks and line breaks around `fbclid` are trimmed by the framework before
   the check, so such a tag is recorded; the header is `no-store, private`.

@@ -7,9 +7,11 @@
 |
 | Every name, handle and address of HOMI that a bot text or a button shows comes from here, never from a catalogue:
 | `App\Support\Brand` reads these values and `App\Telegram\Rendering\BotText` fills the placeholders `:brand`, `:bot`,
-| `:support` and `:site` from them. `BrandWordsTest` fails on a brand word, a `t.me/` link or an `@handle` in
+| `:support`, `:site` and `:operator` from them. `BrandWordsTest` fails on a brand word, a `t.me/` link or an `@handle` in
 | `backend/lang/**`.
 |
+| - `operator`: the company that runs HOMI, without its legal form (the catalogues write `ООО`, `MChJ`, `LLC`). The
+|   privacy texts name it (WP-70); the landing's own copy is `operator` of `@homi/i18n`'s `messages/privacy`.
 | - `bot_username` and `support_username` read the env names of `config/telegram.php` (`telegram.bot.username`,
 |   `telegram.support.username`; no second env name). This file is loaded before `telegram.php`, so it reads the env
 |   itself instead of `config('telegram…')`. A leading `@` is allowed; `Brand` answers an unusable name as empty.
@@ -35,6 +37,7 @@ $site = rtrim($value('BRAND_SITE_URL') ?? 'https://homi.uz', '/');
 
 return [
     'name' => 'HOMI',
+    'operator' => 'HOMITECH',
     'bot_username' => $value('TELEGRAM_BOT_USERNAME'),
     'support_username' => $value('TELEGRAM_SUPPORT_USERNAME'),
     'site_url' => $site,

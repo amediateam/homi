@@ -140,6 +140,23 @@ it('drops a partition only once it is wholly older than 180 days, and never the 
         ->and(ActionLogEntry::query()->whereKey($current->id)->exists())->toBeTrue();
 });
 
+it('drops a month of 31 days before its first row is 180 days old, with three daily runs to spare', function (): void {
+    $manager = app(PartitionManager::class);
+    $month = CarbonImmutable::now()->utc()->startOfYear()->subYear();
+    $name = PartitionManager::partitionName('user_action_log', $month);
+    $manager->ensure('user_action_log', 0, $month);
+    $first = ActionLogEntry::factory()->at($month)->create();
+
+    // The last scheduled run (04:20 in Tashkent) before the row's 180 days are over, and the third run before that one.
+    $limit = $month->addDays(180);
+    $last = $limit->setTimezone('Asia/Tashkent')->setTime(4, 20);
+    $last = $last->lessThan($limit) ? $last : $last->subDay();
+
+    expect($month->daysInMonth)->toBe(31)
+        ->and($manager->dropExpired('user_action_log', config('partitions.tables.user_action_log.retention_days'), $last->subDays(3)))->toBe(['partitions' => [$name], 'rows' => 0])
+        ->and(ActionLogEntry::query()->whereKey($first->id)->exists())->toBeFalse();
+});
+
 it('drops an expired partition that an earlier run marked and detached and did not drop', function (): void {
     $manager = app(PartitionManager::class);
     $old = CarbonImmutable::now()->utc()->startOfMonth()->subMonthsNoOverflow(12);
