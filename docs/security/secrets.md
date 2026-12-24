@@ -47,7 +47,7 @@ These come with Laravel and its packages. No code of HOMI needs them today. If o
 
 What the documents say, and what the code does:
 
-1. **The order.** The specification gives: revoke in BotFather, write the new token, run `setWebhook`. The `setWebhook` script belongs to the production track and is not in this repository; `php artisan telegram:webhook` refuses to run on staging and production.
+1. **The order.** The specification gives: revoke in BotFather, write the new token, run `setWebhook`. `setWebhook` on a server is the command of step B8 of "First deploy of Wave 1" in `docs/infrastructure/deployment.md`; `php artisan telegram:webhook` refuses to run on staging and production.
 2. **The queue.** Rotate only with the `telegram` queue drained (`docs/infrastructure/telegram-webhook.md`, "Secret rotation"). In an incident this cannot always be kept: jobs left behind may end as `failed` with the reason `unknown_bot`.
 3. **Sessions do not end.** The specification says that "every session ends". The code differs: a session is a Sanctum token that lives 24 hours (`backend/app/Services/Identity/TokenIssuer.php`) and does not depend on the bot token. Only launch values signed with the old token stop working. There is no command that revokes every token.
 4. **Check.** `php artisan telegram:health` and `php artisan telegram:health --bot=support`.

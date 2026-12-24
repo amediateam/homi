@@ -29,7 +29,7 @@ OUT=$TEXTFILE_DIR/homi.prom
 APP_OUT=$TEXTFILE_DIR/homi_app.prom
 TOKEN_DIR=/root/.homi-secrets # metrics-<env>.token (root, 0600): METRICS_TOKEN of that environment
 # The queues of the Horizon supervisors in backend/config/horizon.php.
-QUEUES=(default notifications telegram radar media ingest llm)
+QUEUES=(default notifications telegram telegram-support radar media ingest llm)
 HORIZON_PREFIX=homi_horizon: # config('horizon.prefix'), on the default Redis connection
 HORIZON_MASTER_TTL=14        # seconds; MasterSupervisorRepository::names() treats older masters as gone
 ERROR_WINDOW_SECONDS=900
@@ -146,7 +146,8 @@ fetch_app_metrics() {
 }
 
 # Both environments in one file, because a metric may be described only once: every name gets the prefix homi_app_,
-# every sample the label env. A line of another shape is dropped, since one bad line spoils the whole file.
+# every sample the label env. The series _bucket, _sum and _count of a histogram stay under its one description. A line
+# of another shape is dropped, since one bad line spoils the whole file.
 app_metrics() {
     local env body all= tmp
     metric '# HELP homi_app_metrics_up 1 if GET /api/internal/metrics of the environment answered 200.'
@@ -169,15 +170,18 @@ app_metrics() {
             if (!(name in help)) help[name] = substr(line, length("# HELP ") + length(name) + 2)
             next
         }
-        line ~ /^# TYPE [a-z][a-z0-9_]* (counter|gauge)$/ { type[$4] = $5; next }
+        line ~ /^# TYPE [a-z][a-z0-9_]* (counter|gauge|histogram)$/ { type[$4] = $5; next }
         line ~ /^[a-z][a-z0-9_]*([{][^{}]*[}])? -?[0-9][0-9.eE+-]*$/ {
             match(line, /^[a-z][a-z0-9_]*/)
             name = substr(line, 1, RLENGTH)
             rest = substr(line, RLENGTH + 1)
             label = "env=\"" env "\""
             rest = substr(rest, 1, 1) == "{" ? "{" label "," substr(rest, 2) : "{" label "}" rest
-            if (!(name in rows)) order[++n] = name
-            rows[name] = rows[name] "homi_app_" name rest "\n"
+            family = name
+            sub(/_(bucket|sum|count)$/, "", family)
+            if (!(family in type) || type[family] != "histogram") family = name
+            if (!(family in rows)) order[++n] = family
+            rows[family] = rows[family] "homi_app_" name rest "\n"
         }
         END {
             for (i = 1; i <= n; i++) {
