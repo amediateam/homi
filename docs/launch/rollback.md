@@ -26,6 +26,8 @@ When personal data or a secret leaks, use [the incident note](../security/incide
 | The language model answers nonsense, fails or costs too much | [3.6](#36-stop-or-change-the-language-model) |
 | A broadcast with a mistake is on its way | [3.7](#37-stop-a-broadcast) |
 | An owner's listing shows what it must not | [3.8](#38-owner-listings-and-the-cabinet) |
+| A listing is reported as a scam | [3.14](#314-a-listing-is-reported-as-a-scam) |
+| The bot or `HomiContactQuotaExceeded` says that an account passed the limit of phone number requests | [3.10](#310-the-bot-is-silent-or-must-be-silent), "A single user" |
 | Cards of the `rich` style look wrong or do not arrive | [3.13](#313-the-rich-card-of-the-bot) |
 | The landing shows no numbers, or old ones | [3.9](#39-the-landings-numbers) |
 | The bot is silent | [3.10](#310-the-bot-is-silent-or-must-be-silent) |
@@ -149,6 +151,8 @@ For all broadcasts: `TELEGRAM_BROADCAST_ENABLED=false` (the default) with a Hori
 |---|---|---|---|
 | take one listing out | `php artisan owner:hold <listing> --by=<name>` | the listing is gone from the feed, its card answers `404` | `php artisan owner:release <listing> --by=<name>`. Refused while the owner is blocked: `access:unblock` first |
 | take one listing out for good | `php artisan owner:withdraw <listing> --by=<name> --reason=<text>` | the card answers `404` | `php artisan owner:restore <listing> --by=<name> --reason=<text>`, until the content is purged. It asks first, and without a terminal the answer is no. Refused for a blocked owner, a denied number, or a number an earlier release also took down with `delivery:withdraw` |
+| see what waits for a decision | `php artisan owner:holds`, then `php artisan owner:show <listing>`: the reasons, the counts behind an automatic hold and every step | | read only |
+| refuse an owner's number and take out every listing with it | `php artisan owner:deny-phone <listing> --by=<name> --reason=<text>`. It says how many listings and asks first; without a terminal it needs `--force` | the listings answer `404` | `php artisan owner:allow-phone <listing> --by=<name> --reason=<text>`. It brings nothing back by itself: it names the listings for `owner:restore` and the drafts for `owner:release` |
 | take **every** owner listing out of the feed, map, radars and bot | change the env: `OWNER_LISTINGS_PUBLIC=false` | a known card answers `404` | `true`, restart Horizon. Blank also means on |
 | refuse new drafts, edits, photos and publishing | change the env: `OWNER_CABINET_ENABLED=false` | `GET /api/v1/reference` answers `owner_enabled: false` | `true`, restart Horizon |
 
@@ -184,9 +188,11 @@ HOMI keeps serving the last good files for up to 24 hours (log `landing.serving_
 
 A single user: `php artisan access:block <user> --by=<name> --reason=<text>`; back with `access:unblock`. The block also puts the public listings of that owner on hold and closes his open phone windows. If it stops halfway, run it again: it holds what is left. `access:unblock` releases none of them and prints their numbers; release each with `owner:release`.
 
+The id of that user: `php artisan user:find <number of an owner listing or ULID of a contact request>`, or `php artisan user:find --stdin`, which reads a Telegram id. It tells whose account it is, not who is writing to you.
+
 ### 3.11 Close the service for users
 
-1. Change the env: `ACCESS_PAUSED=true`. Users of the Mini App see the no-access screen; team accounts pass. A team account is a user with `users.is_team`, set by `php artisan access:team <user> --by=<name> --reason=<text>`. Set it **before** the pause is needed: that command comes with a branch of its own, and until it is deployed no account is one and the pause refuses everybody. `ACCESS_OWNER_TELEGRAM_IDS` is not that list: it lets people in while `ACCESS_MODE` is `private` or `invite`, or past a full limit of seats, and does not pass the pause.
+1. Change the env: `ACCESS_PAUSED=true`. Users of the Mini App see the no-access screen; team accounts pass. A team account is a user with `users.is_team`, set by `php artisan access:team <user> --by=<name> --reason=<text>` (back: `--remove`), before the pause or during it. `ACCESS_OWNER_TELEGRAM_IDS` is not that list: it lets people in while `ACCESS_MODE` is `private` or `invite`, or past a full limit of seats, and does not pass the pause.
 2. Check: open the Mini App from an account that is not in the team.
 3. Undo: remove the key or set `false`, restart Horizon.
 
@@ -209,6 +215,17 @@ Migrations are not rolled back: a bad migration is repaired with a new one ([dep
 3. Undo: `true`, restart Horizon.
 
 Users who chose the style get the ordinary card, and their choice is kept. Cards already sent stay as they are. The switch is off by default and stays off until the pass on real devices.
+
+### 3.14 A listing is reported as a scam
+
+A `fraud` report of a listing below 10000000 changes nothing by itself: somebody has to look. Enough of them put an owner listing (number 10000000 and up) on hold.
+
+1. `php artisan reports:list --reason=fraud`: one row per listing with the number of voters, the times, whether HOMI has taken it down, and a link. `--days=30` looks further back; without `--reason` it shows every kind of report.
+2. Open the link and judge the listing yourself. One report proves nothing.
+3. Take it out. A number below 10000000: `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`, back with `--restore`. A number from 10000000: `owner:hold` or `owner:withdraw` of [3.8](#38-owner-listings-and-the-cabinet), never `delivery:withdraw`.
+4. Check: its card answers `404`, and `reports:list` shows `yes`, or `on hold`, under "Taken down".
+
+A listing you found harmless stays in the list until its reports leave the window: nothing marks a report as read. Only the reports that had put an owner listing on hold leave it, with `owner:release`.
 
 ## 4. What needs a deploy
 

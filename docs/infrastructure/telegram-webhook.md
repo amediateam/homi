@@ -411,6 +411,10 @@ target state (`fv:1`, `fv:0`). There is no legacy decoder: a legacy button is ou
 The moderation audit stores the operator as `user:<HOMI user id>`. Application logs record the listing and action.
 A moderator hold takes the listing out of the feed. The operator uses `owner:release` to return it.
 
+`SendContactQuotaAlert` tells each moderator of `owner.moderator_ids`, once per account and day, that an account passed
+the hard limit of contacts (DEC-138): the internal user id, the day's count and the `access:block` command. It has no
+button and no `bot_notices` row; without moderators nothing is sent.
+
 Each package adds its rows here when it registers them; the specification of the registering package is
 authoritative for its operations.
 
@@ -794,8 +798,9 @@ for it. The texts promise an answer within 10 days.
    proves nothing, and nobody gets the data of another account.
 2. The operator gives the developer with database access the thread number `t_<n>` from the header. The developer takes
    the account from `support_threads` (`telegram_chat_id`, `user_id`). At launch support is an ordinary Telegram account
-   and the support bot is off. There is no checked way from that chat to the account, because HOMI stores no username:
-   answer within the 10 days, send no data and ask the lead.
+   and the support bot is off. `php artisan user:find` gives the internal id for an owner listing, a contact request or
+   a Telegram id, but does not show who is writing. There is no checked way from that chat to the account, because HOMI
+   stores no username: answer within the 10 days, send no data and ask the lead.
 3. The developer reads, and changes nothing, the person's rows in the tables of `backend/config/erasure.php`, `users`
    and `support_threads` included, and writes them to one file with the times.
 4. Leave out what is not the person's or would open an account: token hashes and other keyed hashes, the other side's

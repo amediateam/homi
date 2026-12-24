@@ -42,8 +42,11 @@ What a person reads once a day on **production** for 14 days after the announcem
 | 15 | Errors of the Mini App | above 1 % of sessions | rows yes, sessions no: a report carries no session | query E, against the launches; PostHog once its key is set | by client and version; fix forward |
 | 16 | Landing | LCP above 2.5 s at p75; blocks without numbers | no: the landing sends no web vitals | a Lighthouse run by hand; the page itself; log `landing.serving_stale` | [rollback 3.9](rollback.md#39-the-landings-numbers); the media proxy |
 | 17 | Product numbers | none | no command | query F | the daily note to the product owner |
+| 18 | Reports of users | any new `fraud` report | yes: `fraud_reports_total` | `php artisan reports:list --reason=fraud --days=2` once a day; after a missed day a `--days` that covers it | [rollback 3.14](rollback.md#314-a-listing-is-reported-as-a-scam) |
+| 19 | Owner listings on hold | one that waits longer than a day | yes: `owner_holds_open` | `php artisan owner:holds` once a day; one of them: `php artisan owner:show <listing>` | `owner:release` or `owner:withdraw`: a hold never ends by itself |
+| 20 | Accounts over the hard limit of contacts | any | yes, while `CONTACT_HARD_LIMIT` is set (blank: nothing is counted): `contact_quota_exceeded_total`; alert `HomiContactQuotaExceeded` | the bot's message to the moderators, one per account and day | `access:block` when it collects numbers ([rollback 3.10](rollback.md#310-the-bot-is-silent-or-must-be-silent)) |
 
-Rows 6 to 12 need the scheduler: their gauges are written by scheduled commands or by the radars. A gauge that does not move may mean that nothing writes it.
+Rows 6 to 12 and row 19 need the scheduler: their gauges are written by scheduled commands or by the radars. A gauge that does not move may mean that nothing writes it.
 
 ## 3. Queries
 
@@ -93,22 +96,22 @@ Limits: in `llm_calls` a call that the provider failed has the status `unavailab
 
 Write the number, or `ok`, or `not read`. The columns are the rows of section 2.
 
-| Day | Date | Who | 1 `5xx` | 2–4 Legacy | 5 `401` | 6–7 Webhook | 8 Sends | 9 Blocked | 10–12 Delivery | 13 Model | 14 Failed jobs | 15 App | 16 Landing |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | | | | | | | | | | | | | |
-| 2 | | | | | | | | | | | | | |
-| 3 | | | | | | | | | | | | | |
-| 4 | | | | | | | | | | | | | |
-| 5 | | | | | | | | | | | | | |
-| 6 | | | | | | | | | | | | | |
-| 7 | | | | | | | | | | | | | |
-| 8 | | | | | | | | | | | | | |
-| 9 | | | | | | | | | | | | | |
-| 10 | | | | | | | | | | | | | |
-| 11 | | | | | | | | | | | | | |
-| 12 | | | | | | | | | | | | | |
-| 13 | | | | | | | | | | | | | |
-| 14 | | | | | | | | | | | | | |
+| Day | Date | Who | 1 `5xx` | 2–4 Legacy | 5 `401` | 6–7 Webhook | 8 Sends | 9 Blocked | 10–12 Delivery | 13 Model | 14 Failed jobs | 15 App | 16 Landing | 18 Reports | 19 Holds | 20 Contacts |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | | | | | | | | | | | | | | | | |
+| 2 | | | | | | | | | | | | | | | | |
+| 3 | | | | | | | | | | | | | | | | |
+| 4 | | | | | | | | | | | | | | | | |
+| 5 | | | | | | | | | | | | | | | | |
+| 6 | | | | | | | | | | | | | | | | |
+| 7 | | | | | | | | | | | | | | | | |
+| 8 | | | | | | | | | | | | | | | | |
+| 9 | | | | | | | | | | | | | | | | |
+| 10 | | | | | | | | | | | | | | | | |
+| 11 | | | | | | | | | | | | | | | | |
+| 12 | | | | | | | | | | | | | | | | |
+| 13 | | | | | | | | | | | | | | | | |
+| 14 | | | | | | | | | | | | | | | | |
 
 ## 5. Product numbers, day by day
 

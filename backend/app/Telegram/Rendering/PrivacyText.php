@@ -32,7 +32,8 @@ use Laravel\Pennant\Feature;
  *
  * `:analytics_text` follows `analytics.posthog.host` (S4): an EU host (`eu.posthog.com`, `eu.i.posthog.com`) gives
  * `privacy.analytics_eu` («серверы в ЕС»), any other host `privacy.analytics` without a region, a blank host
- * `privacy.analytics_none` — nothing is sent. The privacy page is `Brand::privacyUrl($locale)`.
+ * `privacy.analytics_none` — nothing is sent. The privacy page is `Brand::privacyUrl($locale)`; it stands in the text
+ * as written, no link target, so it counts towards the length of the last message.
  *
  * `privacy.ads`, the paragraph on the Meta ads (WP-63, DEC-122, DEC-123), follows the one `:analytics_text` ends, only
  * while `MetaAds::disclosed()`: the switch is on, or a click recorded before is still held.

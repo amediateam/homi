@@ -29,7 +29,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 |---|---|---|
 | One listing | `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`; back with `--restore` | An owner listing (number 10000000 and up): the command refuses it, writes nothing and names the commands of the next row |
 | One owner listing | `php artisan owner:hold <listing> --by=<name>`, or for good `php artisan owner:withdraw <listing> --by=<name> --reason=<text>`. Back: `owner:release` from the hold; `php artisan owner:restore <listing> --by=<name> --reason=<text>` from the withdrawal, until the content is purged | Neither way back works while the owner is blocked: `access:unblock` first. `owner:restore` also refuses a denied number and a number an earlier release took down with `delivery:withdraw` |
-| One user | `php artisan access:block <user> --by=<name> --reason=<text>`; back: `access:unblock`. It also puts the public listings of that owner on hold and closes his phone windows | `access:unblock` releases no listing: it prints their numbers, release each with `owner:release` |
+| One user | `php artisan access:block <user> --by=<name> --reason=<text>`; back: `access:unblock`. It also puts the public listings of that owner on hold and closes his phone windows | `access:unblock` releases no listing: it prints their numbers, release each with `owner:release`. The internal id: `php artisan user:find` (an owner listing, a contact request, or a Telegram id with `--stdin`) |
 | One seeker's contact requests | `php artisan requests:block <user> --by=<name> --reason=<text>`; back: `requests:unblock` | |
 | Radar cards, digests and broadcasts | `php artisan delivery:pause on --by=<name> --reason=<text>`; look: `delivery:pause status` (since when, by whom); back: `delivery:pause off` with the same two options | Replies of the bot and the support bot go on. The pause is a cache entry: **`cache:clear` lifts it**, without an audit row |
 | One broadcast | `php artisan telegram:broadcast pause <id> --by=<name>` (`--by` is required); back: `resume <id> --by=<name>`; look: `status` | |
@@ -40,7 +40,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 | The owner cabinet's writes | `OWNER_CABINET_ENABLED=false` | Published listings stay public: use the row above too |
 | One method's data source | `php artisan sources:set <feature> <driver> --by=<name> --reason=<text>`; names: `sources:list` | See the note below |
 | Every session of the Mini App | `php artisan security:end-sessions --reason=<text>`; it asks first (`--force`: it does not) | Nothing keeps a user from signing in again: the Mini App does so by itself |
-| The whole service for users | `ACCESS_PAUSED=true` | Team accounts (`users.is_team`, not `ACCESS_OWNER_TELEGRAM_IDS`; [rollback 3.11](../launch/rollback.md#311-close-the-service-for-users)) still pass. Reference data, the landing and the webhook keep answering |
+| The whole service for users | `ACCESS_PAUSED=true` | Team accounts still pass; `php artisan access:team <user> --by=<name> --reason=<text>` makes one, not `ACCESS_OWNER_TELEGRAM_IDS` ([rollback 3.11](../launch/rollback.md#311-close-the-service-for-users)). Reference data, the landing and the webhook keep answering |
 
 **`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again. The default of every feature is `stub` (`backend/config/sources.php`). Where `SOURCES_ALLOW_STUB=false`, no driver would be left: the command changes nothing and names the `sources:set` to use, and `--force` leaves the method on `503`. Where stubs are allowed, users would see demo listings. Check with `sources:list` and `sources:check`.
 
@@ -79,7 +79,7 @@ Rotate it (`docs/infrastructure/telegram-webhook.md`, "Secret rotation"). In an 
 
 - A user: the bot's `/privacy`, or `php artisan privacy:erase <user> --by=<name> --reason=<text>`.
 - The author of a legacy listing: `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`. The owner of a HOMI listing (number 10000000 and up): `php artisan owner:withdraw <listing> --by=<name> --reason=<text>`, a reason of at most 32 characters.
-- An owner's number: `owner:deny-phone` (`--help` shows the options).
+- An owner's number: `php artisan owner:deny-phone <listing> --by=<name> --reason=<text>`, or `--stdin` for a number typed in. It says how many listings it withdraws and asks first; without a terminal it needs `--force`. Back: `owner:allow-phone`, then `owner:restore` for each listing.
 
 ### A bad release
 

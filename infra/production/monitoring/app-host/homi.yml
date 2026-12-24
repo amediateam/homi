@@ -572,3 +572,14 @@ groups:
         annotations:
           summary: "HOMI production: contact requests to owners fail"
           description: "The method answered 5xx or 503 in the last 10 minutes. Check the Laravel log of those minutes."
+
+      # DEC-138: an account over the hard limit of contacts is marked for the operator; HOMI blocks nobody by itself.
+      - alert: HomiContactQuotaExceeded
+        expr: increase(homi_app_contact_quota_exceeded_total{env="production"}[1h]) > 0 or ((homi_app_contact_quota_exceeded_total{env="production"} > 0 unless homi_app_contact_quota_exceeded_total{env="production"} offset 1h) and on (env) (homi_app_metrics_up{env="production"} offset 1h == 1))
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: an account asked for more phone numbers than the hard limit"
+          description: "HOMI does not block it. The bot's message to the moderators and the log line 'A user passed the hard limit of contact disclosures today.' name the internal user id and the count. To stop it: php artisan access:block; docs/launch/rollback.md 3.10."

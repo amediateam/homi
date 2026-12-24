@@ -59,6 +59,7 @@ All alerts go to one chat, the elmarket ops chat, by the developer's decision of
 | `HomiRadarOutboxDue` | internal | > 500 radar matches due and not sent for 10 min | warning |
 | `HomiDeliveryPaused` | internal | the bot's sends have been paused (`delivery:pause`) for an hour | warning |
 | `HomiOwnerPublishFailing` / `HomiContactRequestFailing` | internal | > 5 % of the publishes / > 1 % of the contact requests answer 5xx or 503, over 10 min | warning |
+| `HomiContactQuotaExceeded` | internal | an account passed the hard limit of contacts in the last hour (DEC-138); the bot tells the moderators which one | warning |
 
 The thresholds above are starting values, set when Redis held 4.8 MB and every queue was empty. Those of the application's metrics are the ones WP-70 proposes; the comment above a rule says why it has a floor. Change them in `app-host/homi.yml` and here. Of staging's `homi-metrics` values only the scheduler and Horizon raise an alert.
 
@@ -85,7 +86,7 @@ How `homi-metrics` measures. It is read-only, needs no new package and never rea
 
 Not covered yet:
 - The size of single MinIO buckets (`homi-backups`, the media buckets). ILM keeps backups and tmp small, and `HomiMinioDisk*` watch the disk they share.
-- These signals of the WP-70 table have no metric in the application, so no rule exists: the `401` rate (the API counts status classes only), the relay to legacy (`legacy_relay_blocked_total`, WP-87 is not built), and per person or per operator counts of the owner cabinet (numbers disclosed to one user, `request_new` to one owner, holds a day, decisions outside working hours).
+- These signals of the WP-70 table have no metric in the application, so no rule exists: the `401` rate (the API counts status classes only), the relay to legacy (`legacy_relay_blocked_total`, WP-87 is not built), and per person or per operator counts of the owner cabinet (`request_new` to one owner, holds a day, decisions outside working hours). Numbers disclosed to one user are counted only once they pass the hard limit (`HomiContactQuotaExceeded`).
 - A method whose driver is not usable at all (stubs refused, no legacy key) is not a call to the source: it shows in `HomiApi5xx`, not in `HomiListingSourceFailing`.
 - Job wait times in seconds. `horizon:snapshot` records them every five minutes for Horizon's own dashboard (`/horizon`, Metrics), too rarely for WP-70's 10 seconds. `HomiQueueWaiting` counts waiting jobs every minute instead.
 - The state of the scheduler's units. The heartbeat covers it; `node_exporter`'s unit list is in a shared drop-in and stays as it is.

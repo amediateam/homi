@@ -25,11 +25,11 @@ it('names HOMI and reads the bot and support usernames from the env names of con
         ->and($config['support_username'])->toBe('homi_help');
 });
 
-it('defaults the site to https://homi.uz and the privacy page to the site, and leaves a blank Mini App address unset', function (): void {
+it('defaults the site to https://homi.uz, and leaves a blank privacy page and a blank Mini App address unset', function (): void {
     $config = EnvOverride::with('BRAND_PRIVACY_URL', '', fn (): array => EnvOverride::with('TELEGRAM_MINIAPP_URL', '', fn (): array => brandConfigWith('BRAND_SITE_URL', null)));
 
     expect($config['site_url'])->toBe('https://homi.uz')
-        ->and($config['privacy_url'])->toBe('https://homi.uz/privacy')
+        ->and($config['privacy_url'])->toBeNull()
         ->and($config['miniapp_url'])->toBeNull();
 });
 
@@ -41,10 +41,29 @@ it('takes a configured site, Mini App and privacy address', function (): void {
         ->and($config['privacy_url'])->toBe('https://example.org/legal');
 });
 
-it('builds the privacy page from a configured site when the privacy address is blank', function (): void {
-    $config = EnvOverride::with('BRAND_PRIVACY_URL', null, fn (): array => brandConfigWith('BRAND_SITE_URL', 'https://staging.homi.uz'));
+it('gives the privacy page of each language on the configured site while the privacy address is blank (WP-56 R7)', function (?string $blank): void {
+    $config = EnvOverride::with('BRAND_PRIVACY_URL', $blank, fn (): array => brandConfigWith('BRAND_SITE_URL', 'https://staging.homi.uz/'));
+    config(['brand' => $config]);
 
-    expect($config['privacy_url'])->toBe('https://staging.homi.uz/privacy');
+    expect(Brand::privacyUrl('ru'))->toBe('https://staging.homi.uz/privacy/')
+        ->and(Brand::privacyUrl('uz'))->toBe('https://staging.homi.uz/uz/privacy/')
+        ->and(Brand::privacyUrl('en'))->toBe('https://staging.homi.uz/en/privacy/')
+        ->and(Brand::privacyUrl())->toBe('https://staging.homi.uz/privacy/')
+        ->and(Brand::privacyUrl('kk'))->toBe('https://staging.homi.uz/privacy/');
+})->with(['unset' => [null], 'blank' => ['  ']]);
+
+it('gives a configured privacy address unchanged in every language, and none while it or the site is unusable', function (): void {
+    config(['brand.site_url' => 'https://homi.test', 'brand.privacy_url' => 'https://example.org/legal']);
+
+    foreach (['ru', 'uz', 'en', null] as $locale) {
+        expect(Brand::privacyUrl($locale))->toBe('https://example.org/legal');
+    }
+
+    config(['brand.privacy_url' => 'http://example.org/legal']);
+    expect(Brand::privacyUrl('uz'))->toBeNull();
+
+    config(['brand.privacy_url' => null, 'brand.site_url' => 'http://homi.test']);
+    expect(Brand::privacyUrl('uz'))->toBeNull();
 });
 
 it('gives the typed brand values', function (): void {

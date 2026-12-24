@@ -12,8 +12,8 @@ use Tests\Support\FakePlaceLookup;
 
 /*
  * WP-84, "Drafts and the form": the server checks after the form request of WP-80 — the district belongs to the city,
- * the point lies inside the country and the city (`errors.point`), `floor ≤ floors_total`, a plausible rent once the
- * listing is not a draft (DEC-119) — `price_usd` at the reference rate (12 800 in the stub reference) and the shown
+ * the point lies inside the country and the city (`errors.point`), `floor ≤ floors_total`, a plausible rent, a city
+ * and rooms (or the room mark) once the listing is not a draft (DEC-119) — `price_usd` at the reference rate (12 800 in the stub reference) and the shown
  * point of a moved point. The synthetic boundaries of `boundaries.test.geojson` stand behind `FakePlaceLookup`.
  */
 
@@ -120,6 +120,45 @@ it('lets a draft take any price but refuses an implausible rent once the listing
     $this->patchJson("/api/v1/owner/listings/{$active->id}", ['price' => 9_999])->assertOk();
     $this->patchJson("/api/v1/owner/listings/{$active->id}", ['price' => 10_000])->assertUnprocessable();
     $this->patchJson("/api/v1/owner/listings/{$active->id}", ['price' => 5_000_000, 'currency' => 'UZS'])->assertOk();
+});
+
+it('refuses a change that leaves a published listing without rooms or a city, and keeps the saved values (DEC-119)', function (array $form, array $change, string $field): void {
+    $active = OwnerListing::factory()->for($this->user)->filled()->active()->create($form);
+    $saved = $active->fresh()?->only(['city', 'district_code', 'rooms', 'room', 'price']);
+
+    $this->patchJson("/api/v1/owner/listings/{$active->id}", [...$change, 'price' => 610])
+        ->assertUnprocessable()->assertJsonPath('code', 'validation_failed')->assertOnlyJsonValidationErrors([$field]);
+
+    expect($active->fresh()?->only(['city', 'district_code', 'rooms', 'room', 'price']))->toBe($saved);
+})->with([
+    'the rooms cleared' => [['rooms' => 2], ['rooms' => null], 'rooms'],
+    'the room mark taken off' => [['rooms' => null, 'room' => true], ['room' => false], 'rooms'],
+    'the room mark cleared' => [['rooms' => null, 'room' => true], ['room' => null], 'rooms'],
+    'both cleared' => [['rooms' => 2], ['rooms' => null, 'room' => false], 'rooms'],
+    'the city cleared' => [['rooms' => 2], ['city' => null], 'city'],
+]);
+
+it('refuses the lost rooms whatever the status, a draft aside', function (string $status, int $code): void {
+    $listing = OwnerListing::factory()->for($this->user)->filled()->create(['status' => $status]);
+
+    $this->patchJson("/api/v1/owner/listings/{$listing->id}", ['rooms' => null])->assertStatus($code);
+    $this->patchJson("/api/v1/owner/listings/{$listing->id}", ['city' => null])->assertStatus($code);
+})->with([
+    'a draft' => ['draft', 200],
+    'paused' => ['paused', 422],
+    'rejected' => ['rejected', 422],
+]);
+
+it('takes a change between rooms and the room mark, and an unrelated change of a listing that had lost its rooms before', function (): void {
+    $active = OwnerListing::factory()->for($this->user)->filled()->active()->create(['rooms' => 2]);
+
+    $this->patchJson("/api/v1/owner/listings/{$active->id}", ['room' => true, 'rooms' => null])->assertOk()
+        ->assertJsonPath('data.form.room', true)->assertJsonPath('data.form.rooms', null);
+    $this->patchJson("/api/v1/owner/listings/{$active->id}", ['room' => false, 'rooms' => 3])->assertOk()
+        ->assertJsonPath('data.form.rooms', 3);
+
+    $active->forceFill(['rooms' => null, 'room' => false])->save();
+    $this->patchJson("/api/v1/owner/listings/{$active->id}", ['price' => 620])->assertOk()->assertJsonPath('data.form.price', 620);
 });
 
 it('keeps the shown point on a save that does not move the point, changes it on a move', function (): void {

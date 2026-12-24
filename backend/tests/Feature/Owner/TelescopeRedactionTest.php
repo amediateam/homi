@@ -8,6 +8,7 @@ use App\Services\Owner\OwnerPhone;
 use App\Services\Owner\PersonalWrites;
 use App\Services\Owner\PhoneWindow;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -69,8 +70,14 @@ it('still keeps the other requests', function (string $uri, ?string $action): vo
 it('keeps no command of the operators, whose reason is typed by hand, and keeps the other commands', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'owner:withdraw', 'arguments' => ['listing' => '10000001'], 'options' => ['reason' => '+998 90 123 45 67']])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'owner:deny-phone'])))->toBeFalse()
-        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'radars:poll'])))->toBeTrue();
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'radars:poll'])))->toBeTrue()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => 'user:finder'])))->toBeTrue();
 });
+
+it('keeps no command that shows or changes what an operator sees of an owner or a user', function (string $command): void {
+    expect(Artisan::all())->toHaveKey($command)
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => $command, 'arguments' => ['reference' => '10000001']])))->toBeFalse();
+})->with(['owner:allow-phone', 'owner:deny-phone', 'owner:holds', 'owner:show', 'user:find', 'reports:list']);
 
 it('keeps no job of the cabinet or of the contact requests, and keeps the other jobs', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Owner\WritePublicPhotos', 'status' => 'failed'])))->toBeFalse()
@@ -90,6 +97,7 @@ it('keeps no query that names a cabinet table, and keeps the others', function (
 it('keeps no model entry of an owner listing or a contact request, and keeps the others', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\OwnerListing:01JH0000000000000000000000', 'action' => 'updated'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\ContactRequest:01JH0000000000000000000000', 'action' => 'created'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\OwnerPhoneDenial:phone:0123456789abcdef0123456789abcdef', 'action' => 'created'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\OwnerListingPhoto:01JH0000000000000000000000', 'action' => 'created'])))->toBeTrue()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\User:1', 'action' => 'updated'])))->toBeTrue();
 });
