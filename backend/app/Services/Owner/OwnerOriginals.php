@@ -3,10 +3,12 @@
 namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
+use App\Jobs\Owner\DeleteOwnerPhotoFiles;
 use App\Models\MediaFile;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\UnableToReadFile;
 
@@ -75,14 +77,22 @@ final class OwnerOriginals
 
         DB::afterCommit(function () use ($keys): void {
             foreach ($keys as $key) {
-                DB::transaction(function () use ($key): void {
-                    $this->lock($key);
-
-                    if (! $this->referenced($key)) {
-                        Storage::disk(MediaVisibility::Private->disk())->delete($key);
-                    }
-                });
+                if (! $this->release($key)) {
+                    Log::error('owner.photos.delete_failed', ['files' => 'original']);
+                    dispatch(DeleteOwnerPhotoFiles::original($key));
+                }
             }
+        });
+    }
+
+    /** Deletes an original no reference names any more; false when the storage did not (the disks do not throw). */
+    public function release(string $key): bool
+    {
+        return DB::transaction(function () use ($key): bool {
+            $this->lock($key);
+
+            return $this->referenced($key)
+                || rescue(fn (): bool => Storage::disk(MediaVisibility::Private->disk())->delete($key), false, false);
         });
     }
 }

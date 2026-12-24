@@ -66,6 +66,16 @@ it('drops its new copies when the listing is held while they are written', funct
     expect($listing->fresh()?->photo_token)->toBeNull()->and(Storage::disk('public')->allFiles())->toBe([]);
 });
 
+it('drops the previous copies too when the listing is held while new ones are written', function (): void {
+    $listing = listingWithOriginals();
+    app(PublicPhotoWriter::class)->sync($listing);
+    duringTheWrite(fn () => DB::table('owner_listings')->where('id', $listing->id)->update(['held_at' => now()]));
+
+    app(PublicPhotoWriter::class)->sync($listing);
+
+    expect($listing->fresh()?->photo_token)->toBeNull()->and(Storage::disk('public')->allFiles())->toBe([]);
+});
+
 it('drops its new copies when the listing is erased while they are written', function (): void {
     $listing = listingWithOriginals();
     duringTheWrite(fn () => DB::transaction(function () use ($listing): void {

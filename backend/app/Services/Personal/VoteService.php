@@ -15,6 +15,7 @@ use App\Models\VoteDecision;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Listings\ListingRefs;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +61,9 @@ final readonly class VoteService
 
     /** The largest weight `listing_votes.weight` (decimal 4,2) holds, in hundredths. */
     private const int MAX_WEIGHT = 9999;
+
+    /** The outcome of a decision an operator took: the votes up to it are judged. */
+    private const string RELEASED = 'released';
 
     public function __construct(
         private HiddenService $hidden,
@@ -220,6 +224,28 @@ final readonly class VoteService
         return $deleted;
     }
 
+    /**
+     * An operator gave a held native listing back to the feed (`OwnerModeration::release()`): the crossings of its
+     * number, `rented` and `fraud`, are settled inside the caller's transaction, each with a `released` decision. The
+     * mark goes, so the listing is in the feed again, and the votes he judged count no more (`tally()`), so the next
+     * vote does not bring the mark back and new voters can hold the listing again. The author's realtor mark is not
+     * touched: it covers every listing with the number, the legacy ones too.
+     */
+    public function settleListing(int $number): void
+    {
+        foreach ([ReportReason::Rented, ReportReason::Fraud] as $reason) {
+            $subject = VoteSubject::listing($number, $reason);
+
+            if (! $this->lockAndRead($subject)) {
+                continue;
+            }
+
+            [$voters, $cents] = $this->tally($subject);
+            $this->write($subject, false);
+            $this->decide($subject, $voters, $cents, $this->thresholdCents($reason), self::RELEASED);
+        }
+    }
+
     /** A voter's weight as `listing_votes.weight` stores it (`"1.25"`), from `config('votes.weights')`. */
     public function weightOf(User $user): string
     {
@@ -367,13 +393,19 @@ final readonly class VoteService
             return $mark?->rented_at !== null;
         }
 
+        return self::decisionsOf($subject)->orderByDesc('id')->value('outcome') === 'marked';
+    }
+
+    /** @return Builder<VoteDecision> */
+    private static function decisionsOf(VoteSubject $subject): Builder
+    {
         return VoteDecision::query()->where('subject_type', $subject->type)->where('subject', $subject->subject)
-            ->where('reason', $subject->reason->value)->orderByDesc('id')->value('outcome') === 'marked';
+            ->where('reason', $subject->reason->value);
     }
 
     /**
      * The live votes of the subject: how many distinct users, and the sum of their weights in hundredths — per author
-     * key one weight per user, his heaviest.
+     * key one weight per user, his heaviest. The votes an operator judged when he released the listing do not count.
      *
      * @return array{0: int, 1: int}
      */
@@ -381,6 +413,12 @@ final readonly class VoteService
     {
         $query = ListingVote::query()->where('reason', $subject->reason->value)->whereNull('withdrawn_at');
         $query = $subject->isAuthor() ? $query->where('author_key', $subject->authorKey) : $query->where('listing_number', $subject->number);
+        $released = $subject->isAuthor() ? null : self::decisionsOf($subject)->where('outcome', self::RELEASED)->max('created_at');
+
+        if ($released !== null) {
+            $query->where('created_at', '>', $released);
+        }
+
         $rows = $query->groupBy('user_id')->selectRaw('user_id, max(weight) as weight')->toBase()->get();
         $cents = 0;
 

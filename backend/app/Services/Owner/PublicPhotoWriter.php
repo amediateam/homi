@@ -3,9 +3,11 @@
 namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
+use App\Jobs\Owner\DeleteOwnerPhotoFiles;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Services\Telegram\Metrics\BotMetrics;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -100,7 +102,10 @@ final class PublicPhotoWriter
             }));
 
             if ($previous === false) {
+                // The listing left while its copies were written. The run its leaving asked for may have been dropped as
+                // a double of this one, so the copies the row still names go here too.
                 self::deleteToken($token);
+                $this->delete($listing);
             } elseif ($previous !== null && $previous !== $token) {
                 self::deleteToken($previous);
             }
@@ -171,10 +176,38 @@ final class PublicPhotoWriter
         return hash('sha256', implode('|', $parts));
     }
 
-    /** Deletes the copies of one token (the listing row may be gone already). */
+    /**
+     * Deletes the copies of one token (the listing row may be gone already). No row names them any more, so a deletion
+     * the storage refuses is logged and tried again by `DeleteOwnerPhotoFiles`.
+     */
     public static function deleteToken(string $token): void
     {
-        Storage::disk(MediaVisibility::Public->disk())->deleteDirectory("owner/{$token}");
+        if (! self::erase($token)) {
+            Log::error('owner.photos.delete_failed', ['files' => 'public copies']);
+            dispatch(DeleteOwnerPhotoFiles::copies($token));
+        }
+    }
+
+    /** One attempt to delete the copies of a token; false when the storage did not (the disks do not throw). */
+    public static function erase(string $token): bool
+    {
+        return rescue(fn (): bool => Storage::disk(MediaVisibility::Public->disk())->deleteDirectory("owner/{$token}"), false, false);
+    }
+
+    /** @return list<string> the tokens that have copies on the public disk, whether a listing names them or not */
+    public static function tokens(): array
+    {
+        $names = array_map(basename(...), Storage::disk(MediaVisibility::Public->disk())->directories('owner'));
+
+        return array_values(array_filter($names, static fn (string $name): bool => preg_match('/^\d{20}$/D', $name) === 1));
+    }
+
+    /** Whether a copy of the token was written at or after the moment. */
+    public static function writtenSince(string $token, CarbonInterface $moment): bool
+    {
+        $disk = Storage::disk(MediaVisibility::Public->disk());
+
+        return array_any($disk->allFiles("owner/{$token}"), static fn (string $file): bool => $disk->lastModified($file) >= $moment->getTimestamp());
     }
 
     /** The public address of a photo's large copy under the listing's current token. */
