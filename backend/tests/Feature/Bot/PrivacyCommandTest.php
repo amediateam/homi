@@ -128,6 +128,20 @@ it('cuts only between paragraphs and truncates a single paragraph over the limit
         ->and(array_map(fn ($part): string => $part->toHtml(), PrivacyText::split('short')))->toBe(['short']);
 });
 
+it('closes the policy with the privacy page of the reader\'s language', function (string $locale, string $page): void {
+    config(['brand.privacy_url' => null]);
+    $sent = privacyAsk($this->api, $locale);
+
+    expect($sent[array_key_last($sent)]['text'])->toEndWith(' — '.$page);
+
+    config(['brand.privacy_url' => 'https://example.org/legal']);
+    expect(app(PrivacyText::class)->full($locale))->toEndWith(' — https://example.org/legal');
+})->with([
+    'ru' => ['ru', 'https://homi.test/privacy/'],
+    'uz' => ['uz', 'https://homi.test/uz/privacy/'],
+    'en' => ['en', 'https://homi.test/en/privacy/'],
+]);
+
 it('escapes a placeholder value: the vendor name and the privacy address', function (): void {
     privacyProvider('Vendor <b>&</b>');
     config(['brand.privacy_url' => null, 'brand.site_url' => 'https://homi.test']);
@@ -225,7 +239,8 @@ it('sends every variant of the policy in at most two messages, the longest Uzbek
     config([
         'brand.support_username' => str_repeat('s', 32),
         'brand.site_url' => 'https://staging.homi.uz',
-        'brand.privacy_url' => 'https://staging.homi.uz/privacy',
+        // Blank, so the address is the page of the language, the longest one (`/uz/privacy/`); it is counted as text.
+        'brand.privacy_url' => null,
         'analytics.posthog.host' => $host,
     ]);
 
@@ -253,7 +268,8 @@ it('sends every variant of the policy in at most two messages, the longest Uzbek
 
     expect($shown)->toBe([...$llm, $analytics, ...($ads ? ['ads'] : []), $supportBot ? 'support_bot' : 'support'])
         ->and(count($messages))->toBeLessThanOrEqual($locale === 'uz' && $ads && count($llm) === 2 ? 3 : 2)
-        ->and(implode("\n\n", $messages))->toBe($full);
+        ->and(implode("\n\n", $messages))->toBe($full)
+        ->and($full)->toEndWith('https://staging.homi.uz'.['ru' => '', 'uz' => '/uz', 'en' => '/en'][$locale].'/privacy/');
 
     foreach ($messages as $message) {
         expect(Html::length($message))->toBeLessThanOrEqual(Html::TEXT_LIMIT);

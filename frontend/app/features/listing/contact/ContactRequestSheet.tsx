@@ -118,7 +118,7 @@ export function ContactRequestSheet({ details, presentation }: { details: Listin
           />
         </label>
 
-        <p data-request-note="" data-legal-review="pending" className="text-[13px] leading-[1.4] text-hint">
+        <p data-request-note="" className="text-[13px] leading-[1.4] text-hint">
           {t("contact.noteLimit", { day: requestLimits.day })}
           {relayed ? ` ${t("contact.noteRelay")}` : null}
         </p>

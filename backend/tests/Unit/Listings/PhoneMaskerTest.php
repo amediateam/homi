@@ -71,9 +71,58 @@ it('masks triplets and reads up to five separators after a literal +998 (KI-72)'
     'trailing comma and floor text' => ['+998 00 123 45 67,  3/9 этаж', '+998 ** *** ** 67,  3/9 этаж'],
 ]);
 
-it('deliberately leaves triplets without a literal +998 as written (KI-72)', function (string $text): void {
+it('deliberately leaves bare triplets, without 998 in front, as written (KI-72, KI-80)', function (string $text): void {
     expect(maskSynthetic($text))->toBe($text);
-})->with(['998 001 234 567', '001 234 567']);
+})->with(['001 234 567', '901 234 567', 'тел. 901-234-567']);
+
+it('masks 998 without a plus, a known code and three groups of three (KI-80)', function (string $text, string $masked): void {
+    expect(maskSynthetic($text))->toBe($masked)
+        ->and(maskSynthetic($masked))->toBe($masked);
+})->with([
+    'spaces' => ['998 001 234 567', '+998 ** *** ** 67'],
+    'hyphens' => ['998-001-234-567', '+998 ** *** ** 67'],
+    'dots' => ['998.001.234.567', '+998 ** *** ** 67'],
+    'no-break spaces' => ["998\u{00A0}001\u{00A0}234\u{00A0}567", '+998 ** *** ** 67'],
+    'three separators in a gap' => ['998 - 001   234 - 567', '+998 ** *** ** 67'],
+    'the country code in brackets' => ['(998) 001 234 567', '(+998 ** *** ** 67'],
+    'fullwidth digits' => ['９９８ ００１ ２３４ ５６７', '+998 ** *** ** 67'],
+    'in a sentence' => ['Тел: 998 001 234 567, спросить Анну', 'Тел: +998 ** *** ** 67, спросить Анну'],
+    'two numbers with a slash' => ['998 001 234 567/998 001 234 568', '+998 ** *** ** 67/+998 ** *** ** 68'],
+    'no gap behind 998' => ['998001 234 567', '+998 ** *** ** 67'],
+    'no gap behind the code' => ['998 001234 567', '+998 ** *** ** 67'],
+    'no gap before the last group' => ['998 001 234567', '+998 ** *** ** 67'],
+    'zeros before the last group' => ['998 001 000 007', '+998 ** *** ** 07'],
+]);
+
+it('needs a known code behind 998 in triplets', function (): void {
+    expect(PhoneMasker::mask('998 001 234 567'))->toBe('998 001 234 567')
+        ->and(maskSynthetic('998 001 234 567'))->toBe('+998 ** *** ** 67');
+});
+
+it('leaves prices, areas and post numbers that hold 998 and groups of three alone (KI-80)', function (string $text): void {
+    expect(maskSynthetic($text))->toBe($text);
+})->with([
+    'a price in triplets' => '998 500 000 сум',
+    'a price in thousands' => '998 000 сум',
+    'a price behind a larger group' => '1 998 500 000 сум',
+    'an area and a price' => '998 м², 901 234 000 сум',
+    'a post number and a price' => 'пост 998, 901 234 567 сум',
+    'post numbers' => 'посты 998 901 и 998 902',
+    'a list with commas' => '998, 901, 234, 567',
+    'commas as thousands' => '998,901,234,567',
+    'slashes' => '998/901/234/567',
+    'a longer number in front' => '12998 901 234 567',
+    'a longer last group' => '998 901 234 5678',
+    'a group of two' => '998 901 234 56',
+    'two lines' => "998\n901 234 567",
+    'an amount whose second group starts with no code' => '998 100 200 300 сум',
+    'a post link' => 'https://t.me/stub_channel_a/998901',
+    'an amount of 998 billion' => '998 500 000 000 сум',
+    'a house and a price' => 'Дом 998 950 000 000 сум',
+    'a house and a price that is not round' => 'Дом 998 950 500 000 сум',
+    'a lot and a price behind a dash' => 'Лот 998 - 950 000 000 сум',
+    'a post number and a price behind a dot' => '№998. 550 000 000 сум',
+]);
 
 it('masks only nine national digits after a literal +998, so two triplets stay', function (): void {
     expect(maskSynthetic('+998 001 234 сум'))->toBe('+998 001 234 сум');
