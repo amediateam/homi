@@ -1,20 +1,20 @@
 ---
-updated: 2026-12-25, sixth session (#283 to #313 merged, WP-96 in review as #314, DEC-155)
+updated: 2026-12-26, seventh session (#314 merged, WP-97 built and in review)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
 # Session handoff
 Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
-## State at handoff, 2026-12-25
-- **Merged:** #283 to #313 (`main` `a1a6c7dd`; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
+## State at handoff, 2026-12-26
+- **Merged:** #283 to #314 (`main` `63687a54`). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
-- **#314 (WP-96) is open and not merged:** the developer is asked before the merge. Two review rounds done, findings fixed.
+- **WP-97 is built** on `feat/wp-97-all-regions-data` (`gh pr list` says whether it is a pull request yet): 15 entries, 205 towns and districts, source and naming rules in `backend/resources/reference/README.md`. The developer reads the ru and uz names in a page made for it, which also asks three questions: the Samarkand district, Yangi Toshkent, and whether a search of the Andijan region takes in the city. The two bot hints and the Mini App caption are new uz texts too. Before the pull request: `composer ci:check` and `make ci-frontend` exit 0, `e2e-local.sh` on filters, city and gates 52 passed; PostgreSQL runs in CI first.
 - Codex is out of credits since 2026-12-25; the developer: «Сделай все сам Codex нет».
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
-- Next numbers: AM-140, KI-96, DEC-156, ADR-0024, WP-99.
+- Next numbers: AM-140, KI-97, DEC-156, ADR-0024, WP-99.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction
@@ -27,7 +27,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - All decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-153, `docs/migration/decisions/2026-12-24-developer-answers.md`.
 
 ## Waiting for the developer (do NOT start on your own)
-1. The merge of #314 (WP-96). After it, the servers' copy of `homi-deploy` has to be installed again (a production action; compare first, AM-139), or a deploy does not run `reference:load`.
+1. The names of WP-97 and the merge of its pull request.
 2. The reload of the PHP 8.6 service that HOMI shares with other projects (step A3; it cuts their running requests), then nginx (B1). Asked on 2026-12-25, not answered.
 3. The bot tokens in the servers' `backend/.env`; the deploy (B6) waits for them. Better new ones, by `/revoke`.
 4. A copy of both servers' `backend/.env` in the password manager: the keys made on 2026-12-24 exist nowhere else.
@@ -37,7 +37,7 @@ Written for whoever continues the **development track**. The servers' state is i
 8. `docs/security/incident.md` §6: whether and how soon the law wants users and authorities told after a leak.
 
 ## What to build next
-1. WP-97, then WP-98: the reference data and boundaries of every region (DEC-155). The developer reads the uz and ru names.
+1. WP-98: the boundaries of every region (DEC-155); its specification lists what WP-97 found in OpenStreetMap, and KI-96 (the nearest region) belongs to it.
 2. A `native` listing driver, so that owner listings show in the feed without the `legacy` driver.
 3. The intake of `docs/api/intake-telegram-uz-request.md`.
 4. Photo copies, districts, deduplication, own medians, the owner or realtor tag.

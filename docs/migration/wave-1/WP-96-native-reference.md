@@ -37,7 +37,8 @@ Depends on: nothing. Decisions: DEC-154, DEC-155.
   day's rate was not checked, so the reads stay in the morning.
 - The built answer of `GET /reference` is cached per language under a version that a load and a new rate renew.
 - `typical_price` and `price_presets` without a deal are now `{}` for every driver; they were written as `[]`.
-- The server's copy of `homi-deploy` has to be installed again to run `reference:load` (production track).
+- The server's copy of `homi-deploy` had to be installed again to run `reference:load`: done on 2026-12-25
+  (`docs/ai/reports/production-notes.md` §19).
 - Nothing watches for a rate that stopped updating, beyond the warning in the log.
 
 ## Done
@@ -50,3 +51,5 @@ Depends on: nothing. Decisions: DEC-154, DEC-155.
 
 `@homi/search` offers the daily term only where `counts.rent_daily > 0` (`availability.ts`), so zero counts hide
 daily rent. The counts have to come from the listings by then.
+
+The longer list of WP-97 adds conditions of its own: the section of the same name in `WP-97-all-regions-data.md`.
