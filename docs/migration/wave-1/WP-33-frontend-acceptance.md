@@ -1053,7 +1053,9 @@ Part 2:
   screen. The locale guard moved the address to `/ru` before sign-in and back to `/en` after it; while the address was
   already `/en/…` and the page's locale still `ru`, next-intl left the `/en` segment in the pathname and the second
   move built `/en/en/…`. `LocaleGuard` now makes no second move while one to the wanted locale is underway and drops
-  any locale segment from the path it hands the router, with a test that fails without the fix.
+  any locale segment from the path it hands the router, with a test that fails without the fix. On the address of a
+  layer that move never ended: it is an intercepted route, which keeps the page's locale. Since 2026-12-25 such an
+  address is loaded anew in `me.locale` (KI-92, `e2e/locale-layers.spec.ts`).
 - **Found while drafting journey 8 and fixed:** the demo marker showed on `/outside`. The layout's reference read
   reports `stub` on every pathname, and the screen outside Telegram shows no data. `DemoDataMarker` now renders nothing
   there, with a unit test.

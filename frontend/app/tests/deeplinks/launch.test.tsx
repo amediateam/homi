@@ -13,12 +13,15 @@ const FILTER_REFERENCE = { loaded: true, settled: true, cities: [TASHKENT] };
 
 const state = vi.hoisted(() => ({
   status: "booting",
+  me: null as { locale: string } | null,
+  locale: "ru",
   push: vi.fn(),
   // The router's replace: the address changes, the search parameters follow on the next render.
   replace: vi.fn((href: string) => window.history.replaceState(null, "", `/ru${href.replace(/^\/(?=\?|$)/, "")}`)),
 }));
-vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status }) }));
+vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status, me: state.me }) }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace } }));
+vi.mock("next-intl", () => ({ useLocale: () => state.locale }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => window.location.pathname }));
 
 let fake: FakeTelegram | null = null;
@@ -44,6 +47,8 @@ afterEach(() => {
   state.replace.mockClear();
   window.history.replaceState(null, "", "/");
   // The launch mark of WP-36 lives in `sessionStorage`, which outlives `vi.resetModules()`.
+  state.me = null;
+  state.locale = "ru";
   window.sessionStorage.clear();
 });
 
@@ -56,6 +61,28 @@ describe("LaunchRedirector (TMA-010 … TMA-012)", () => {
     rerender();
     rerender();
 
+    expect(state.push.mock.calls).toEqual([["/listing/42"]]);
+  });
+
+  it("waits until the page has the saved language: a layer pushed before would keep the old locale's address", async () => {
+    state.status = "ready";
+    state.me = { locale: "uz" };
+    const { rerender } = await mount("/ru", "l_42");
+    expect(state.push).not.toHaveBeenCalled();
+
+    state.locale = "uz";
+    rerender();
+    expect(state.push.mock.calls).toEqual([["/listing/42"]]);
+  });
+
+  it("does not wait on a layer the user opened meanwhile: it stays in the old language until it closes", async () => {
+    state.status = "ready";
+    state.me = { locale: "uz" };
+    const { rerender } = await mount("/ru", "l_42");
+    const { pushEntry } = await import("@/lib/navigation/history");
+    pushEntry("/ru/listing/5");
+    window.history.replaceState(null, "", "/ru/listing/5");
+    rerender();
     expect(state.push.mock.calls).toEqual([["/listing/42"]]);
   });
 

@@ -120,6 +120,30 @@ describe("session bootstrap (25 §3.4)", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
+  it("a document that the locale of the address made anew goes on with the launch: the journal has it already", async () => {
+    server({ get: () => [200, { mode: "cookie", me, user: tag(USER) }] });
+    const { session, events } = await load({ startParam: "l_42" });
+    const { launchMark } = await import("@/lib/deeplinks/launch");
+    window.sessionStorage.setItem("homi-launch-goes-on", launchMark("locale"));
+
+    await session.startSession();
+
+    expect(session.getSession().status).toBe("ready");
+    expect(events.recentTracked()).toEqual([]);
+    expect(window.sessionStorage.getItem("homi-launch-goes-on")).toBeNull();
+  });
+
+  it("the mark of another launch, whose document never came, hides nothing of this one", async () => {
+    window.sessionStorage.setItem("homi-launch-goes-on", "another:locale");
+    server({ get: () => [200, { mode: "cookie", me, user: tag(USER) }] });
+    const { session, events } = await load({ startParam: "l_42" });
+
+    await session.startSession();
+
+    expect(events.recentTracked().map((event) => event.name)).toEqual(["app_launch", "app_opened"]);
+    expect(window.sessionStorage.getItem("homi-launch-goes-on")).toBeNull();
+  });
+
   it("app_launch carries tg, Telegram's WebApp version as the client reports it (WP-36)", async () => {
     server({ get: () => [200, { mode: "cookie", me, user: tag(USER) }] });
     const { session, events } = await load({ startParam: "l_42" });

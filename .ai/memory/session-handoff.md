@@ -8,7 +8,7 @@ Written for whoever continues the **development track**. The servers' state is i
 
 ## State at handoff, 2026-12-25
 - **Merged:** #283 to #302. `main` was `17f35020` when this was written; the pin of the legacy release is `index-cC-e-lty`.
-- **A stack of seven branches, each on top of the one before, base `main`, merge in this order with a merge commit:**
+- **A stack of eight branches, #303 to #309 and the last one, each on top of the one before, base `main`, merge in this order with a merge commit:**
   | # | Branch | What |
   |---|---|---|
   | 1 | `fix/privacy-owner-fingerprint` | the privacy sentence of DEC-153; only an `agent` report stores the author's fingerprint |
@@ -17,10 +17,11 @@ Written for whoever continues the **development track**. The servers' state is i
   | 4 | `fix/operator-guards` | `delivery:withdraw`, `delivery:pause` and `sources:reset` refuse what has no way back; the queue connection `redis-long` |
   | 5 | `fix/app-swipe-and-focus` | KI-41, KI-60, KI-67 |
   | 6 | `test/landing-browser-proofs` | the landing with a PostHog key, and in WebKit |
-  | 7 | `docs/after-the-night` | the documents after #283 to #302; this file rides in it |
-- **Merge word: not given for these seven.** The words of 2026-12-24 and 2026-12-25 covered #283 to #302 only. See `gh pr list` for the numbers and the checks.
+  | 7 | `docs/after-the-night` | the documents after #283 to #302 |
+  | 8 | `fix/locale-move-on-layers` | KI-92: a layer under another language than the saved one; this file rides in it |
+- **Merge word: not given for these eight.** The words of 2026-12-24 and 2026-12-25 covered #283 to #302 only. See `gh pr list` for the numbers and the checks.
 - `feat/wp-48-server-defaults` is written and **not to be merged** before the soak on production (WP-48 part B).
-- Next numbers: AM-140, KI-92, DEC-154, ADR-0024, WP-96.
+- Next numbers: AM-140, KI-95, DEC-154, ADR-0024, WP-96.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction

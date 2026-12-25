@@ -22,6 +22,8 @@ type Event = { name: string; props: Record<string, unknown> };
 
 let state: "waiting" | "open" | "closed" = "waiting";
 const queue: Event[] = [];
+/** The requests without an answer yet. */
+const underway = new Set<Promise<unknown>>();
 
 function bytes(text: string): number {
   return new TextEncoder().encode(text).length;
@@ -58,7 +60,9 @@ function send(event: Event): void {
     headers.Authorization = `Bearer ${auth.token}`;
   }
   try {
-    void fetch(PATH, { method: "POST", keepalive: true, credentials: "same-origin", headers, body }).catch(() => undefined);
+    const request = fetch(PATH, { method: "POST", keepalive: true, credentials: "same-origin", headers, body }).catch(() => undefined);
+    underway.add(request);
+    void request.finally(() => underway.delete(request));
   } catch {
     // A fetch that throws at once (an engine without keepalive, a blocked request) changes nothing.
   }
@@ -88,6 +92,26 @@ export function flush(): void {
   }
 }
 
+/**
+ * For a document about to be replaced by the app itself, once the session is ready: sends what waits and resolves when
+ * every request has its answer, or after `ms`. A request made next to `location.replace` can be lost with the document.
+ */
+export async function delivered(ms: number): Promise<void> {
+  flush();
+  let over = false;
+  const answered = async () => {
+    do {
+      // A tick first: an event of the same moment (`app_opened` follows the render that led here) is still to come.
+      await new Promise((resolve) => setTimeout(resolve));
+      await Promise.all(underway);
+    } while (underway.size > 0 && !over);
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([answered(), new Promise((resolve) => (timer = setTimeout(resolve, ms)))]);
+  over = true;
+  clearTimeout(timer);
+}
+
 /** Outside Telegram, a refused or an expired session: the queue is dropped and nothing more is sent. */
 export function discard(): void {
   state = "closed";
@@ -98,6 +122,7 @@ export function discard(): void {
 export function resetJournal(): void {
   state = "waiting";
   queue.length = 0;
+  underway.clear();
 }
 
 /** Tests only: what waits. */

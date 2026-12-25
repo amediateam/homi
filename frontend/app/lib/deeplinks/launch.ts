@@ -74,7 +74,7 @@ function digest(text: string): string {
  * The mark of this launch's target: the digest of the launch data's `hash` (empty when absent), followed by the
  * listing number, the owner address (WP-81), or `f_:` and the digest of the full filter parameter (WP-62).
  */
-function launchMark(key: number | string): string {
+export function launchMark(key: number | string): string {
   return `${digest(new URLSearchParams(tg.initData()).get("hash") ?? "")}:${key}`;
 }
 
