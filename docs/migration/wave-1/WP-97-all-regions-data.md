@@ -16,7 +16,7 @@ Depends on: WP-96. Decision: DEC-155.
 
 ## As built
 
-- `backend/resources/reference/reference.json`: 15 entries (the two cities, twelve viloyats, Karakalpakstan) and 205
+- `backend/resources/reference/reference.json`: 15 entries (the two cities, twelve viloyats, Karakalpakstan) and 206
   towns and districts. Source, naming rules, deviations and what changed after the source's edition:
   `backend/resources/reference/README.md`. The rows that were there did not change.
 - The stub fixtures keep their three cities; `ReferenceDataTest` holds the rules of the data.
@@ -26,12 +26,18 @@ Depends on: WP-96. Decision: DEC-155.
 - Mini App: the caption over a region's chips says «Города и районы (необязательно):» for the same reason
   (`sheet.districtsRegion` of the `homi` layer).
 
+## The developer's review, 2026-12-26
+
+- The ru and uz names and the new uz texts are approved.
+- Yangi Toshkent is added as a district of the city of Tashkent; its open status is in the data's `README.md`.
+- The Samarkand district stays.
+
 ## Checked while building
 
 - The Mini App with both methods on `native` (the local e2e runner, SQLite): the first-launch page and the city sheet
   show 15 rows and scroll; a region is saved, its feed is the empty state with the radar offer, its filters show its
   chips.
-- Not changed, and longer now: the welcome of `/start` names all 15 entries, the query parser's prompt lists all 205
+- Not changed, and longer now: the welcome of `/start` names all 15 entries, the query parser's prompt lists all 206
   codes, and the welcome counters make 90 calls a run
   instead of the 18 of three cities, about 45 s of the job's 80 s on a paced driver.
 - The bot's keyboard was checked with the test harness, not in a Telegram client: two long names share a row there.
@@ -47,4 +53,5 @@ Depends on: WP-96. Decision: DEC-155.
 - The golden phrases (`resources/fixtures/llm/phrases.json`) are written for the stub's three cities: `ru-02` and `uz-03`
   expect Samarkand to be an unknown place, so `llm:benchmark` counts a right answer as a failure on `native`, and no
   phrase names a new region.
+- The status of Yangi Toshkent, once more: a district of the city, a city of its own, or a part of the region.
 - `launch:check` row 12 fails on `native` until WP-98 has drawn the twelve new regions.

@@ -28,7 +28,7 @@ it('loads the cities, their districts and zones and the first rate, and runs aga
 
     expect(ReferenceCity::query()->orderBy('position')->pluck('id', 'code')->all())->toBe($ids)
         ->and(array_keys($ids))->toBe(array_column(app(ReferenceFile::class)->cities(), 'code'))
-        ->and(ReferenceArea::query()->where('kind', ReferenceArea::DISTRICT)->count())->toBe(205)
+        ->and(ReferenceArea::query()->where('kind', ReferenceArea::DISTRICT)->count())->toBe(206)
         ->and(ReferenceArea::query()->where('kind', ReferenceArea::ZONE)->count())->toBe(2)
         ->and(ExchangeRate::query()->count())->toBe(1)
         ->and(ExchangeRate::query()->sole()->rate)->toBe(12106.23)

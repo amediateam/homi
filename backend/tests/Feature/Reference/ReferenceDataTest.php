@@ -29,9 +29,9 @@ function referenceDistricts(): array
 
 it('holds every first-level unit with its towns and districts, the capital first', function (): void {
     // The codes are kept in searches, radars and links, so one never changes or moves to another region. Source: the 194
-    // cities of regional rank and districts of the classifier, of which the city of Andijan is an entry of its own.
+    // cities of regional rank and districts of the classifier, of which the city of Andijan is an entry of its own; Tashkent has Yangi Toshkent besides (README, "What changed").
     expect(array_map(fn (array $city): string => implode(' ', array_column($city['districts'], 'code')), referenceCities()))->toBe([
-        'tashkent' => 'bektemir chilonzor mirobod mirzo_ulugbek olmazor sergeli shayxontohur uchtepa yakkasaroy yangihayot yashnobod yunusobod',
+        'tashkent' => 'bektemir chilonzor mirobod mirzo_ulugbek olmazor sergeli shayxontohur uchtepa yakkasaroy yangi_toshkent yangihayot yashnobod yunusobod',
         'tashkent_region' => 'nurafshon angren bekobod chirchiq ohangaron olmaliq yangiyol bekobod_tumani boka bostonliq chinoz ohangaron_tumani oqqorgon ortachirchiq parkent piskent qibray quyichirchiq toshkent_tumani yangiyol_tumani yuqorichirchiq zangiota',
         'andijan' => '',
         'andijan_region' => 'xonobod andijon_tumani asaka baliqchi boston buloqboshi izboskan jalaquduq marhamat oltinkol paxtaobod qorgontepa shahrixon ulugnor xojaobod',

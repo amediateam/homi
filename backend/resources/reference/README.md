@@ -53,9 +53,13 @@ Where the name is not the classifier's spelling: OpenStreetMap writes it this wa
 
 - **The Samarkand district** (`samarqand_tumani`) is in the file. The press reported on 2026-08-08 to 2026-08-10 that the
   Senate approved its abolition: a part goes to the city of Samarkand, the rest to the Taylak district. No text of the
-  resolution and no date of entry into force was found (`UNVERIFIED`).
-- **Yangi Toshkent**, the planned thirteenth district of the city of Tashkent, is not in the file
-  (`docs/infrastructure/geo-boundaries.md`, "Open").
+  resolution and no date of entry into force was found (`UNVERIFIED`). It stays for now.
+- **Yangi Toshkent** (`yangi_toshkent`) is not in the classifier. It stands among the districts of the city of Tashkent on
+  the developer's decision of 2026-12-26, as OpenStreetMap has it. Its status is open: a decree of 2026-11-10 gives it a
+  hokimiyat of its own, and the proposal on its administrative status is due in February 2027
+  (<https://www.spot.uz/ru/2026/11/12/new-tashkent-admin>). No act that makes it a district of the city was found. Look
+  again before the `native` driver is switched on: after that, searches and radars keep the code with its city. The
+  Russian press writes «Новый Ташкент».
 - The city of Namangan has districts of its own (Davlatobod, Yangi Namangan). They are not in the file: a listing has one
   district, and the city is it.
 - No other new or abolished district was found. The state register that a Cabinet resolution of 2024 set up was not

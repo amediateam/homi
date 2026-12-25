@@ -10,7 +10,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - **Merged:** #283 to #314 (`main` `63687a54`). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
-- **WP-97 is in review as #315, not merged** (`feat/wp-97-all-regions-data`; the developer is asked before the merge): 15 entries, 205 towns and districts, source and naming rules in `backend/resources/reference/README.md`. The developer reads the ru and uz names in a page made for it, which also asks three questions: the Samarkand district, Yangi Toshkent, and whether a search of the Andijan region takes in the city. The two bot hints and the Mini App caption are new uz texts too. Before the pull request: `composer ci:check` and `make ci-frontend` exit 0, `e2e-local.sh` on filters, city and gates 52 passed; PostgreSQL runs in CI first.
+- **WP-97 is in review as #315, not merged** (`feat/wp-97-all-regions-data`; the developer is asked before the merge): 15 entries, 206 towns and districts, source and naming rules in `backend/resources/reference/README.md`. The developer approved the names and the uz texts on 2026-12-26 and had Yangi Toshkent added as a district of Tashkent; whether a search of the Andijan region takes in the city is open (WP-97, "Before `native`…"). Before the pull request: `composer ci:check` and `make ci-frontend` exit 0, `e2e-local.sh` on filters, city and gates 52 passed; PostgreSQL runs in CI first.
 - Codex is out of credits since 2026-12-25; the developer: «Сделай все сам Codex нет».
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
@@ -27,7 +27,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - All decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-153, `docs/migration/decisions/2026-12-24-developer-answers.md`.
 
 ## Waiting for the developer (do NOT start on your own)
-1. The names of WP-97 and the merge of its pull request.
+1. The merge of #315 (WP-97), and whether a search of the Andijan region takes in the city of Andijan.
 2. The reload of the PHP 8.6 service that HOMI shares with other projects (step A3; it cuts their running requests), then nginx (B1). Asked on 2026-12-25, not answered.
 3. The bot tokens in the servers' `backend/.env`; the deploy (B6) waits for them. Better new ones, by `/revoke`.
 4. A copy of both servers' `backend/.env` in the password manager: the keys made on 2026-12-24 exist nowhere else.

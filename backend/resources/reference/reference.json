@@ -115,6 +115,14 @@
                     }
                 },
                 {
+                    "code": "yangi_toshkent",
+                    "name": {
+                        "ru": "Янги Ташкент",
+                        "uz": "Yangi Toshkent",
+                        "en": "Yangi Toshkent"
+                    }
+                },
+                {
                     "code": "yangihayot",
                     "name": {
                         "ru": "Янгихаёт",
