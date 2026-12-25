@@ -209,7 +209,7 @@ The feed, count, new-since, flow and map take the same filter parameters (WP-12)
 
 | Parameter | Rule |
 | --------- | ---- |
-| `city` | required; a city code of `GET /reference` |
+| `city` | required; a city code of `GET /reference`. `andijan_region` without `districts` also finds the listings of `andijan` (DEC-156) |
 | `deal` | required; `rent_long`, `rent_daily`, `sale` |
 | `owner` | `any` (default), `no_agents`, `owners` |
 | `types[]` | `apartment`, `house`, `room`, `commercial`, `land`; types the deal does not offer are dropped; none left → `apartment` |

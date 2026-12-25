@@ -10,6 +10,9 @@
 | - `inverted_range` (DEV-025): `min > max` is rejected instead of swapped;
 | - `radar_without_posted_days` (DEV-005): a radar's filters drop `posted_days`.
 |
+| `city_covers` (DEC-156): a search of the whole region also takes the listings of these cities, which are entries of
+| their own inside it (`SearchCities`). The codes are those of `resources/reference/reference.json`.
+|
 | The limits bound every number and list of the filters (SEC-REQ-017).
 */
 
@@ -17,6 +20,10 @@ return [
     'strict_combinations' => false,
     'inverted_range' => false,
     'radar_without_posted_days' => false,
+
+    'city_covers' => [
+        'andijan_region' => ['andijan'],
+    ],
 
     'limits' => [
         'rooms' => [0, 10],

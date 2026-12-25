@@ -44,10 +44,9 @@ Depends on: WP-96. Decision: DEC-155.
 
 ## Before `native` becomes a server default
 
-The nearest region of the location row (KI-96) and the boundaries came with WP-98. Left:
+The nearest region of the location row (KI-96) and the boundaries came with WP-98, the city of Andijan in a search of its
+region with WP-99. Left:
 
-- The city of Andijan is an entry of its own, so «Андижанская область целиком» finds nothing in the city, and neither the
-  bot nor the Mini App says so. Either both say it, or a search of the region takes the city in: the developer decides.
 - The bot offers no amounts at the budget step for a city without price presets of its own, so for all twelve new
   regions; the Mini App offers the common ones.
 - The golden phrases (`resources/fixtures/llm/phrases.json`) are written for the stub's three cities: `ru-02` and `uz-03`

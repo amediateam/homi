@@ -9,6 +9,7 @@ use App\Exceptions\Listings\TranslationUnavailable;
 use App\Exceptions\Sources\SourceNotFound;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Search\ListingQuery;
+use App\Services\Search\SearchCities;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Contracts\ListingSource;
 use App\Services\Sources\Data\FlowEstimate;
@@ -336,7 +337,7 @@ final class StubListingSource implements ListingSource
         $rooms = $summary->rooms;
         $area = $summary->areaTotal;
 
-        return $city === $filters->city
+        return in_array($city, SearchCities::of($filters), true)
             && $summary->deal === $filters->deal
             && in_array($summary->type, $filters->types, true)
             && ($filters->roomsMin === null || ($rooms !== null && $rooms >= $filters->roomsMin))

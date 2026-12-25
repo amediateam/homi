@@ -7,6 +7,7 @@ use App\Enums\Deal;
 use App\Models\RadarFilterSet;
 use App\Services\Owner\Data\OwnerDemand;
 use App\Services\Owner\Data\OwnerListingForm;
+use App\Services\Search\SearchCities;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Throwable;
@@ -22,8 +23,8 @@ use Throwable;
  *   The answer (never `n`) is cached `owner.demand.cache_minutes` per caller, city, district (one key for every district
  *   the city's reference does not know), rooms, room and price band of 50 USD (a price above the plausible rent is the
  *   top band); the flat is matched at the band's lower bound, so the answer is a function of the cache key alone. A
- *   city without a filter set of an active radar (the list cached alike) answers `0` uncached. A query has no point, so
- *   a radar drawn as a polygon never counts. Nothing logs `n`.
+ *   city no active radar's filter set names, itself or by a region that covers it (`SearchCities`; the list cached
+ *   alike), answers `0` uncached. A query has no point, so a radar drawn as a polygon never counts. Nothing logs `n`.
  * - `usual_low_usd` / `usual_high_usd`: the harvested median (`MedianBook`) × 0.9 and × 1.1, rounded to whole USD;
  *   both `null` without a median, without rooms, or for a room (the medians are those of flats).
  *
@@ -62,7 +63,7 @@ final readonly class DemandEstimator
      */
     private function answer(string $city, ?string $district, ?int $rooms, bool $room, ?int $priceUsd, ?int $callerId): array
     {
-        if (! Config::boolean('radar.creation_enabled') || ! in_array($city, $this->radarCities(), true)) {
+        if (! Config::boolean('radar.creation_enabled') || array_intersect(SearchCities::reaching($city), $this->radarCities()) === []) {
             return [0, false];
         }
 
@@ -112,7 +113,7 @@ final readonly class DemandEstimator
         $median = $flatRooms === null ? null : MedianBook::for($city, $district, $flatRooms);
         $n = 0;
 
-        $sets = RadarFilterSet::query()->withActiveRadar()->where('city', $city)->where('deal', Deal::RentLong->value)->get();
+        $sets = RadarFilterSet::query()->withActiveRadar()->whereIn('city', SearchCities::reaching($city))->where('deal', Deal::RentLong->value)->get();
 
         foreach ($sets as $set) {
             try {

@@ -9,6 +9,7 @@ use App\Enums\Tenant;
 use App\Models\HarvestedMedian;
 use App\Services\Listings\Native\NativeGeometry;
 use App\Services\Owner\Data\OwnerListingForm;
+use App\Services\Search\SearchCities;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\GeoPoint;
 
@@ -42,7 +43,7 @@ final class DemandMatcher
         $rooms = $form->room ? 1 : $form->rooms;
         $price = $form->currency === Currency::Usd ? $form->price : null;
 
-        return $filters->city === $form->city
+        return in_array($form->city, SearchCities::of($filters), true)
             && $filters->deal === Deal::RentLong
             && in_array($form->room ? PropertyType::Room : PropertyType::Apartment, $filters->types, true)
             && ($filters->districts === [] || ($form->districtCode !== null && in_array($form->districtCode, $filters->districts, true)))
