@@ -6,16 +6,21 @@ use App\Services\Owner\Data\OwnerPlace;
 use App\Services\Owner\PostgisPlaceLookup;
 use App\Services\Sources\Data\GeoPoint;
 use Illuminate\Support\Facades\DB;
+use Laravel\Pennant\Feature;
 
 /*
- * WP-84, DEC-79: the real dataset, `resources/geo/boundaries-uz.geojson`, loaded with the options of its README, then
- * asked on PostGIS. `PlaceLookupTest` covers the lookup and the command on the synthetic boundaries.
+ * WP-84, WP-98, DEC-79: the real dataset, `resources/geo/boundaries-uz.geojson`, loaded with the options of its README, then
+ * asked on PostGIS. Its codes are those of the `native` reference. `PlaceLookupTest` covers the lookup and the command on the synthetic boundaries.
  */
 
 beforeEach(function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    Feature::globally()->activate('source.reference', ['everyone' => 'native']);
+    Feature::flushCache();
+
     $this->artisan('geo:load-boundaries', [
         'path' => resource_path('geo/boundaries-uz.geojson'),
-        '--source' => 'OpenStreetMap, 2026-12-24T13:10:20Z',
+        '--source' => 'OpenStreetMap, 2026-12-25T21:09:21Z',
         '--licence' => 'ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/',
         '--attribution' => '© OpenStreetMap contributors, https://www.openstreetmap.org/copyright',
     ])->assertSuccessful();
@@ -43,8 +48,19 @@ it('answers the city and the district of a real point, and none outside', functi
     'a point in Chilonzor' => [41.2782, 69.2059, 'tashkent', 'chilonzor'],
     'a point in Yunusobod, outside Chilonzor' => [41.3300, 69.2844, 'tashkent', 'yunusobod'],
     'a point in Qibray, outside Tashkent' => [41.3859, 69.4595, 'tashkent_region', 'qibray'],
-    'Yangi Toshkent, a district HOMI has no code for' => [41.2400, 69.4200, 'tashkent', null],
-    'Andijan' => [40.7800, 72.3500, 'andijan', null],
+    'Yangi Toshkent' => [41.2400, 69.4200, 'tashkent', 'yangi_toshkent'],
+    'Andijan, a city of its own inside its region' => [40.7800, 72.3500, 'andijan', null],
+    'Asaka in the Andijan region' => [40.6415, 72.2387, 'andijan_region', 'asaka'],
+    'Bekabad, a town with a district of its name around it' => [40.2208, 69.2697, 'tashkent_region', 'bekobod'],
+    'Samarkand' => [39.6547, 66.9758, 'samarkand_region', 'samarqand'],
+    'Nukus' => [42.4602, 59.6166, 'karakalpakstan', 'nukus'],
+    'Sokh, an enclave in Kyrgyzstan' => [39.9600, 71.1300, 'fergana_region', 'sox'],
+    // The five towns whose outline is no boundary of a district (docs/infrastructure/geo-boundaries.md).
+    'Jizzakh' => [40.1160, 67.8420, 'jizzakh_region', 'jizzax'],
+    'Termez' => [37.2240, 67.2780, 'surkhandarya_region', 'termiz'],
+    'Urgench' => [41.5500, 60.6320, 'khorezm_region', 'urganch'],
+    'Khiva' => [41.3780, 60.3640, 'khorezm_region', 'xiva'],
+    'Shirin' => [40.2303, 69.1263, 'syrdarya_region', 'shirin'],
     'Saryagash in Kazakhstan' => [41.4600, 69.1700, null, null],
 ]);
 

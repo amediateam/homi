@@ -2,7 +2,7 @@ import { getMessages } from "@homi/i18n";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LocationResult } from "@/lib/telegram/location";
 
@@ -21,7 +21,15 @@ vi.mock("@/lib/telegram", async (importOriginal) => ({
   },
 }));
 
+/** Set by a test to answer in place of the outlines; `null` asks the real ones. */
+const outlines = vi.hoisted(() => ({ answer: null as null | (() => Promise<{ code: string | null } | null>) }));
+vi.mock("@/features/city/regionAt", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/city/regionAt")>();
+  return { ...actual, locateRegion: (point: Parameters<typeof actual.locateRegion>[0]) => outlines.answer?.() ?? actual.locateRegion(point) };
+});
+
 import { CityList, type CityListProps } from "@/features/city/CityList";
+import { loadOutlines } from "@/features/city/regionAt";
 import { LOCATION_TIMEOUT_MS } from "@/lib/telegram";
 
 import { withDevFlags } from "../helpers/flags";
@@ -77,7 +85,13 @@ async function locate() {
   });
 }
 
+// The outlines are in memory, so a position is answered within the `act()` of its tap.
+beforeAll(async () => {
+  await loadOutlines();
+});
+
 beforeEach(() => {
+  outlines.answer = null;
   adapter.available.mockReturnValue(true);
   adapter.get.mockReset();
 });
@@ -207,6 +221,53 @@ describe("CityList location row (TMA-035, BR-APP-056)", () => {
     expect(locateRow()!.querySelector("b")!.textContent).toBe("Определить по геопозиции");
     expect(locating()).toBe(false);
     expect(onPick).not.toHaveBeenCalled();
+    expect(adapter.success).not.toHaveBeenCalled();
+  });
+
+  it("picks the region the position lies in, not the one whose centre is nearer (KI-96)", async () => {
+    const cities: CityListProps["cities"] = [
+      ...CITIES,
+      { code: "samarkand_region", name: "Самаркандская область", center: { lat: 39.6547, lon: 66.9758 }, is_region: true },
+      { code: "kashkadarya_region", name: "Кашкадарьинская область", center: { lat: 38.8606, lon: 65.7891 }, is_region: true },
+    ];
+    // Shahrisabz: 68 km from Samarkand, 92 km from Karshi, its own capital.
+    adapter.get.mockResolvedValue({ lat: 39.052, lon: 66.83, accuracy: 20 });
+    const { onPick } = list({ cities, showLocate: true });
+
+    await locate();
+
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("kashkadarya_region");
+  });
+
+  it("without the outlines takes a town nearby and guesses no region (KI-96)", async () => {
+    outlines.answer = () => Promise.resolve(null);
+    adapter.get.mockResolvedValueOnce({ lat: 40.2208, lon: 69.2697, accuracy: 20 }).mockResolvedValueOnce(NEAR_TASHKENT);
+    const { onPick } = list({ showLocate: true });
+
+    await locate();
+    expect(locateError()).toBe("Не получилось определить, где вы, — выберите город из списка.");
+    expect(onPick).not.toHaveBeenCalled();
+
+    await locate();
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("tashkent");
+  });
+
+  it.each(["a tapped row", "leaving"] as const)("%s wins over a position that waits for the outlines", async (way) => {
+    const region = deferred<{ code: string | null } | null>();
+    outlines.answer = () => region.promise;
+    adapter.get.mockResolvedValue({ lat: 40.2208, lon: 69.2697, accuracy: 20 });
+    const { onPick, unmount } = list({ showLocate: true });
+
+    await locate();
+    expect(locating()).toBe(true);
+    if (way === "leaving") {
+      unmount();
+    } else {
+      fireEvent.click(row("andijan"));
+    }
+    await act(async () => region.resolve({ code: "tashkent_region" }));
+
+    expect(vi.mocked(onPick).mock.calls).toEqual(way === "leaving" ? [] : [["andijan"]]);
     expect(adapter.success).not.toHaveBeenCalled();
   });
 

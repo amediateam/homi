@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { NextIntlClientProvider } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActionResult } from "@/lib/actions/run";
 import type { LocationResult } from "@/lib/telegram/location";
@@ -46,6 +46,7 @@ vi.mock("@/lib/telegram", async (importOriginal) => ({
 import { CityPickerSheet } from "@/features/city/CityPickerSheet";
 import { CitySheetRoute } from "@/features/city/CitySheetRoute";
 import { useCityPick } from "@/features/city/useCityPick";
+import { loadOutlines } from "@/features/city/regionAt";
 import { routes } from "@/lib/navigation/routes";
 import type { CityStats } from "@/lib/reference/types";
 import { resetReference } from "@/lib/reference/useReference";
@@ -99,6 +100,11 @@ function closedTo(): URL {
   expect(state.closeThen).toHaveBeenCalledTimes(1);
   return new URL(state.closeThen.mock.calls[0][0], "https://app.test");
 }
+
+// The outlines are in memory, so a position is answered within the `act()` of its tap.
+beforeAll(async () => {
+  await loadOutlines();
+});
 
 beforeEach(() => {
   state.search = SEARCH;

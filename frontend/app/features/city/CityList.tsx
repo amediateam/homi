@@ -9,7 +9,8 @@ import type { CityStats } from "@/lib/reference/types";
 import { LOCATION_TIMEOUT_MS, tg } from "@/lib/telegram";
 import type { LocationResult } from "@/lib/telegram/location";
 
-import { type CityPlace, nearestCity } from "./nearestCity";
+import { type CityPlace, nearestCity, nearTown } from "./nearestCity";
+import { loadOutlines, locateRegion } from "./regionAt";
 
 /** A city row: the reference city's code, its server name, and what the nearest-city rule reads. */
 export type CityListCity = CityPlace & { readonly name: string };
@@ -56,7 +57,7 @@ function cancel(attempt: RefObject<number>, timer: RefObject<ReturnType<typeof s
  * too, because the browser's geolocation timeout does not count the permission prompt); no city in range →
  * `city.locateFar`; found → success haptic and the city is picked at once. A position arriving after the list was
  * left — unmounted, or hidden with its route — or after a row was tapped is dropped. The position stays on the
- * device (`nearestCity` is pure).
+ * device: the outlines of the regions are loaded with the tap and looked up here (`locateRegion`, `nearestCity`).
  *
  * The row's progress and its error are announced by a status line beside the button, which also describes it: a live
  * region inside a button is not reliably read (its content is presentational). The row is disabled with
@@ -95,15 +96,16 @@ export function CityList({
     [],
   );
 
-  const finish = (result: LocationResult) => {
+  const finish = (result: LocationResult, region: Awaited<ReturnType<typeof locateRegion>>) => {
     setLocating(false);
     if (result === "denied" || result === "fail") {
       setError(result === "denied" ? "city.locateDenied" : "city.locateFail");
       return;
     }
-    const city = nearestCity(result, latest.current.cities);
+    // Without the outlines only a town nearby is sure: the nearest centre is too often the neighbour's (KI-96).
+    const city = region === null ? nearTown(result, latest.current.cities) : nearestCity(result, latest.current.cities, region.code);
     if (city === null) {
-      setError("city.locateFar");
+      setError(region === null ? "city.locateFail" : "city.locateFar");
       return;
     }
     tg.haptic.success();
@@ -122,12 +124,14 @@ export function CityList({
       timer.current = setTimeout(() => resolve("fail"), LOCATION_TIMEOUT_MS);
     });
     const position = new Promise<LocationResult>((resolve) => resolve(tg.location.get())).catch((): LocationResult => "fail");
-    void Promise.race([position, timeout]).then((result) => {
+    void loadOutlines();
+    void Promise.race([position, timeout]).then(async (result) => {
+      const region = typeof result === "string" ? null : await locateRegion(result);
       if (attempt.current !== id) {
         return;
       }
       cancel(attempt, timer);
-      finish(result);
+      finish(result, region);
     });
   };
 

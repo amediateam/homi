@@ -188,8 +188,8 @@ its row is its place in the queue.
 | [WP-85](WP-85-contact-requests.md) | Contact requests: native service and the owner's answers | WP-84, WP-43 | WAITING (merged in #161 on 2026-12-04, env keys #160, the DEC-125 follow-up in #162; the production track: the four additive migrations of the specification's Handoff, the four `REQUEST_*` keys blank) |
 | [WP-86](WP-86-mixed-feed.md) | The mixed feed: owner listings in feed, count, new, flow, map and card | WP-84, WP-85, WP-42, WP-46 | WAITING (merged in #164 on 2026-12-05; the production track: the regular deploy, no migration, env key or flag change; `OWNER_LISTINGS_PUBLIC` fails closed; the open points of the specification's Handoff wait for the product owner) |
 | [WP-96](WP-96-native-reference.md) | HOMI's own reference data and the daily rate | — | DONE (merged in #314 on 2026-12-25; the servers' copy of `homi-deploy` is the merged one since that day) |
-| [WP-97](WP-97-all-regions-data.md) | Every region in the reference data | WP-96 | REVIEW (#315) |
-| [WP-98](WP-98-all-regions-boundaries.md) | Boundaries of every region | WP-97 | TODO |
+| [WP-97](WP-97-all-regions-data.md) | Every region in the reference data | WP-96 | DONE (merged in #315 on 2026-12-26) |
+| [WP-98](WP-98-all-regions-boundaries.md) | Boundaries of every region | WP-97 | REVIEW (#316) |
 | [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B as written is dropped by DEC-154: no `legacy` default on a server; the `native` sources it needs are not specified yet; #311 closed, its branch kept) |
 | [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (will not be built as specified: DEC-154, nothing more is taken from the old product) |
 

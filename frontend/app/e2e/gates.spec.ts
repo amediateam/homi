@@ -280,6 +280,17 @@ test.describe("gates", () => {
     await expect(page).toHaveURL(/\/ru\?city=andijan$/);
     await expect(cityChip(page)).toHaveText("Андижан");
   });
+
+  test("a located pick far from every centre: the outlines of the regions load and name the region (KI-96)", { annotation: { type: "screen", description: "SCR-005" } }, async ({ page }) => {
+    await setScenario(page, "first_launch");
+    // Bekabad, 121 km from Tashkent: no city is near by distance, so only the outlines can answer.
+    await launchApp(page, { answers: { location: { latitude: 40.2208, longitude: 69.2697 } } });
+    await visible(page, '[data-locale="ru"]').click();
+    await expect(page).toHaveURL(/\/ru\/welcome\/city$/);
+
+    await visible(page, '[data-row="locate"]').click();
+    await expect(page).toHaveURL(/\/ru\?city=tashkent_region$/);
+  });
 });
 
 /** The picks call the settings Server Action (`useAction`), which in header mode carries the token in memory. */

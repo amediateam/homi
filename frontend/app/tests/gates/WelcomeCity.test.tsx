@@ -3,7 +3,7 @@ import { defaultFilters, toSearchParams } from "@homi/search";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActionResult } from "@/lib/actions/run";
 import type { LocationResult } from "@/lib/telegram/location";
@@ -55,6 +55,7 @@ import Page from "@/app/[locale]/welcome/city/page";
 import { publishBootRetry, resetBootRetry, setBootRetryHandler } from "@/features/gates/bootRetryStore";
 import { gateState, resetGateState } from "@/features/gates/gateState";
 import { WelcomeCity } from "@/features/gates/WelcomeCity";
+import { loadOutlines } from "@/features/city/regionAt";
 import { EMPTY_REFERENCE } from "@/lib/reference/empty";
 import type { City, CityStats } from "@/lib/reference/types";
 import { resetReference, setReference } from "@/lib/reference/useReference";
@@ -87,6 +88,11 @@ function ru(children: ReactNode) {
 }
 
 const row = (code: string) => document.querySelector<HTMLButtonElement>(`[data-city="${code}"]`)!;
+
+// The outlines are in memory, so a position is answered within the `act()` of its tap.
+beforeAll(async () => {
+  await loadOutlines();
+});
 
 beforeEach(() => {
   state.status = "ready";

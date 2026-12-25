@@ -9,6 +9,9 @@ docs/infrastructure/geo-boundaries.md.
 A way is simplified once, whoever uses it, and the points where ways meet never move, so two
 neighbouring districts keep one common border without gaps.
 
+`--outlines` also writes the cities and regions alone, in a few hundred points each, for the
+Mini App's location row, which looks the position up on the device.
+
 Exit codes: 0 — written; 1 — the data or the map is wrong, nothing written; 2 — usage error.
 Stdlib only.
 """
@@ -28,6 +31,8 @@ STATUSES = ("reference", "candidate")
 SCALE = 100_000  # five decimals, about 1.1 m; coordinates are integers of this unit after rounding
 METRES_PER_DEGREE = 111_320
 GRID = 1_000  # cell of the crossing check, in units of SCALE (0.01 degree)
+OUTLINE_TOLERANCE = 500.0  # metres
+OUTLINE_SCALE = 1_000  # three decimals, about 110 m
 
 LICENCE = "Open Data Commons Open Database License (ODbL) 1.0"
 LICENCE_URL = "https://opendatacommons.org/licenses/odbl/1-0/"
@@ -62,17 +67,17 @@ def read_json(path: Path) -> dict:
 def mapped_features(mapping: dict, with_candidates: bool) -> List[dict]:
     """The features to write; a code or a relation that stands twice in the map is an error."""
     codes: Set[tuple] = set()
-    relations: Set[int] = set()
+    sources: Set[Tuple[str, int]] = set()
     for feature in mapping["features"]:
         key = (feature["kind"], feature.get("city_code"), feature["code"])
         if feature["kind"] not in KINDS or feature["status"] not in STATUSES:
             raise BoundaryError(f"unknown kind or status in the map: {feature}")
         if (feature["kind"] == "district") != ("city_code" in feature):
             raise BoundaryError(f"a district needs a city_code, nothing else has one: {feature}")
-        if key in codes or feature["relation"] in relations:
+        if key in codes or source(feature) in sources:
             raise BoundaryError(f"mapped twice: {feature}")
         codes.add(key)
-        relations.add(feature["relation"])
+        sources.add(source(feature))
 
     chosen = [f for f in mapping["features"] if with_candidates or f["status"] == "reference"]
     cities = {f["code"] for f in chosen if f["kind"] == "city"}
@@ -82,22 +87,37 @@ def mapped_features(mapping: dict, with_candidates: bool) -> List[dict]:
     return chosen
 
 
+def source(feature: dict) -> Tuple[str, int]:
+    """The OpenStreetMap element of a feature: a relation, or a closed way where a town has no relation."""
+    if ("relation" in feature) == ("way" in feature):
+        raise BoundaryError(f"a feature needs a relation or a way: {feature}")
+    kind = "relation" if "relation" in feature else "way"
+    return kind, feature[kind]
+
+
 def label(feature: dict) -> str:
     return "/".join(filter(None, (feature["kind"], feature.get("city_code"), feature["code"])))
 
 
 def overpass_query(mapping: dict) -> str:
-    """Every relation of the map, also those not written yet, so one raw file serves later codes."""
-    ids = sorted(f["relation"] for f in mapping["features"] + mapping["without_code"])
-    return f"[out:json][timeout:300];\nrelation(id:{','.join(map(str, ids))});\nout geom;"
+    """Every element of the map, also those not written yet, so one raw file serves later codes."""
+    elements = sorted(source(f) for f in mapping["features"] + mapping["without_code"])
+    wanted = "".join(
+        f"  {kind}(id:{','.join(str(i) for k, i in elements if k == kind)});\n"
+        for kind in ("relation", "way") if any(k == kind for k, _ in elements))
+    return f"[out:json][timeout:300];\n(\n{wanted});\nout geom;"
 
 
 # --- raw data ----------------------------------------------------------------------------------
 
 
-def member_ways(relation: dict, name: str) -> Dict[str, Dict[int, List[Point]]]:
+def member_ways(element: dict, name: str) -> Dict[str, Dict[int, List[Point]]]:
     ways: Dict[str, Dict[int, List[Point]]] = {"outer": {}, "inner": {}}
-    for member in relation.get("members", []):
+    members = element.get("members", [])
+    if element["type"] == "way":
+        members = [{"type": "way", "ref": element["id"], "role": "outer",
+                    "geometry": element.get("geometry")}]
+    for member in members:
         if member["type"] != "way":
             continue
         role = member["role"] or "outer"
@@ -319,13 +339,13 @@ def square_km(shape: List[Polygon]) -> float:
 
 def build(raw: dict, features: List[dict],
           tolerance: float) -> List[Tuple[dict, List[Polygon]]]:
-    relations = {e["id"]: e for e in raw.get("elements", []) if e.get("type") == "relation"}
-    missing = [f"{label(f)} (relation {f['relation']})"
-               for f in features if f["relation"] not in relations]
+    elements = {(e.get("type"), e.get("id")): e for e in raw.get("elements", [])}
+    missing = ["{} ({} {})".format(label(f), *source(f))
+               for f in features if source(f) not in elements]
     if missing:
         raise BoundaryError("not in the raw file: " + ", ".join(missing))
 
-    members = [member_ways(relations[f["relation"]], label(f)) for f in features]
+    members = [member_ways(elements[source(f)], label(f)) for f in features]
     ways = {ref: points for roles in members for by_ref in roles.values()
             for ref, points in by_ref.items()}
     fixed = shared_points(ways)
@@ -351,10 +371,9 @@ def build(raw: dict, features: List[dict],
     return shapes
 
 
-def geojson(shapes: List[Tuple[dict, List[Polygon]]], raw: dict) -> str:
-    """One feature a line. The notice of ODbL 4.2 stands in the file; the loader ignores it."""
-    head = {
-        "type": "FeatureCollection",
+def notice(raw: dict) -> dict:
+    """The notice of ODbL 4.2, which stands in both files; their readers ignore it."""
+    return {
         "source": "OpenStreetMap, modified by HOMI: scripts/geo/build_boundaries.py",
         "source_date": raw.get("osm3s", {}).get("timestamp_osm_base"),
         "licence": LICENCE,
@@ -362,10 +381,40 @@ def geojson(shapes: List[Tuple[dict, List[Polygon]]], raw: dict) -> str:
         "attribution": ATTRIBUTION,
         "attribution_url": ATTRIBUTION_URL,
     }
+
+
+def outlines(raw: dict, features: List[dict]) -> str:
+    """The cities and regions, the smallest first, each as its rings, outer ones and holes alike.
+
+    A ring is one flat list lon, lat, lon, lat … in units of 1 / OUTLINE_SCALE degree, without the
+    closing point. A point is inside where a ray from it crosses the rings an odd number of times.
+    """
+    shapes = build(raw, [f for f in features if f["kind"] != "district"], OUTLINE_TOLERANCE)
+    cities = sorted((s for s in shapes if s[0]["kind"] == "city"), key=lambda s: square_km(s[1]))
+    lines = []
+    for feature, shape in cities:
+        rings = []
+        for ring in (ring for polygon in shape for ring in polygon):
+            points = [(round(x * OUTLINE_SCALE / SCALE), round(y * OUTLINE_SCALE / SCALE))
+                      for x, y in ring]
+            points = [p for p, following in zip(points, points[1:]) if p != following]
+            if len(points) >= 3:
+                rings.append([value for point in points for value in point])
+        if not rings:
+            raise BoundaryError(f"{label(feature)}: nothing is left of the outline")
+        lines.append("    " + json.dumps({"code": feature["code"], "rings": rings},
+                                         separators=(",", ":")))
+    opening = json.dumps({**notice(raw), "scale": OUTLINE_SCALE}, ensure_ascii=False, indent=2)[:-2]
+    return opening + ',\n  "outlines": [\n' + ",\n".join(lines) + "\n  ]\n}\n"
+
+
+def geojson(shapes: List[Tuple[dict, List[Polygon]]], raw: dict) -> str:
+    """One feature a line."""
+    head = {"type": "FeatureCollection", **notice(raw)}
     lines = []
     for feature, shape in shapes:
         properties = {k: feature[k] for k in ("kind", "code", "city_code") if k in feature}
-        properties["osm_relation"] = feature["relation"]
+        properties["osm_{}".format(source(feature)[0])] = source(feature)[1]
         coordinates = [[[[x / SCALE, y / SCALE] for x, y in ring] for ring in polygon]
                        for polygon in shape]
         lines.append(json.dumps({
@@ -401,6 +450,8 @@ def parse_arguments() -> argparse.Namespace:
     run.add_argument("output", type=Path, help="the GeoJSON to write")
     run.add_argument("--tolerance", type=float, default=5.0,
                      help="simplification in metres, 0 for none (default %(default)s)")
+    run.add_argument("--outlines", type=Path,
+                     help="also write the coarse outlines of the cities and regions (JSON)")
     run.add_argument("--with-candidates", action="store_true",
                      help="also write the codes that were not seen in GET /reference")
     return parser.parse_args()
@@ -417,12 +468,17 @@ def main() -> int:
         features = mapped_features(mapping, arguments.with_candidates)
         shapes = build(raw, features, arguments.tolerance)
         text = geojson(shapes, raw)
+        coarse = outlines(raw, features) if arguments.outlines else ""
         arguments.output.write_text(text, encoding="utf-8")
+        if arguments.outlines:
+            arguments.outlines.write_text(coarse, encoding="utf-8")
     except (BoundaryError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print_summary(shapes)
     print(f"{len(shapes)} features, {len(text.encode('utf-8'))} bytes -> {arguments.output}")
+    if arguments.outlines:
+        print(f"outlines, {len(coarse.encode('utf-8'))} bytes -> {arguments.outlines}")
     return 0
 
 

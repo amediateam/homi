@@ -1,7 +1,8 @@
 {
   "settings": {
     "about": "HOMI ochiq Telegram-kanallardan eʼlonlarni yigʻadi. Har bir kartochkada asl eʼlonga havola bor.",
-    "privacy": "Maxfiylik siyosati"
+    "privacy": "Maxfiylik siyosati",
+    "mapData": "Xarita va viloyat chegaralari"
   },
   "home": {
     "title": "Telefon ekranida HOMI",

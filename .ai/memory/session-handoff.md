@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-26, seventh session (#314 merged, WP-97 built and in review)
+updated: 2026-12-26, seventh session (#315 merged, WP-98 built)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -7,10 +7,11 @@ source-of-truth: this session; overwritten every session — owned by the develo
 Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
 ## State at handoff, 2026-12-26
-- **Merged:** #283 to #314 (`main` `63687a54`). The pin of the legacy release is `index-cC-e-lty` and stays.
+- **Merged:** #283 to #315 (`main` `4469703b`). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
-- **WP-97 is in review as #315, not merged** (`feat/wp-97-all-regions-data`; the developer is asked before the merge): 15 entries, 206 towns and districts, source and naming rules in `backend/resources/reference/README.md`. The developer approved the names and the uz texts on 2026-12-26 and had Yangi Toshkent added as a district of Tashkent; whether a search of the Andijan region takes in the city is open (WP-97, "Before `native`…"). Before the pull request: `composer ci:check` and `make ci-frontend` exit 0, `e2e-local.sh` on filters, city and gates 52 passed; PostgreSQL runs in CI first.
+- **WP-97 is merged (#315).** 15 cities and regions, 206 towns and districts, Yangi Toshkent among them on the developer's word; source and naming rules in `backend/resources/reference/README.md`.
+- **WP-98 is built** on `feat/wp-98-all-regions-boundaries` (#316): the boundaries of the whole country and the location row by region outlines (KI-96 resolved). The boundary file loads only where the reference is on `native`, so the owner cabinet of a server waits for that switch.
 - Codex is out of credits since 2026-12-25; the developer: «Сделай все сам Codex нет».
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
@@ -27,7 +28,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - All decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-153, `docs/migration/decisions/2026-12-24-developer-answers.md`.
 
 ## Waiting for the developer (do NOT start on your own)
-1. The merge of #315 (WP-97), and whether a search of the Andijan region takes in the city of Andijan.
+1. The merge of WP-98 (its three new texts of «О приложении» are approved, 2026-12-26), and whether a search of the Andijan region takes in the city of Andijan.
 2. The reload of the PHP 8.6 service that HOMI shares with other projects (step A3; it cuts their running requests), then nginx (B1). Asked on 2026-12-25, not answered.
 3. The bot tokens in the servers' `backend/.env`; the deploy (B6) waits for them. Better new ones, by `/revoke`.
 4. A copy of both servers' `backend/.env` in the password manager: the keys made on 2026-12-24 exist nowhere else.
@@ -37,7 +38,7 @@ Written for whoever continues the **development track**. The servers' state is i
 8. `docs/security/incident.md` §6: whether and how soon the law wants users and authorities told after a leak.
 
 ## What to build next
-1. WP-98: the boundaries of every region (DEC-155); its specification lists what WP-97 found in OpenStreetMap, and KI-96 (the nearest region) belongs to it.
+1. What is left before `source.reference` goes to `native`: `docs/migration/wave-1/WP-97-all-regions-data.md`, last section.
 2. A `native` listing driver, so that owner listings show in the feed without the `legacy` driver.
 3. The intake of `docs/api/intake-telegram-uz-request.md`.
 4. Photo copies, districts, deduplication, own medians, the owner or realtor tag.
@@ -54,6 +55,8 @@ A new launch plan is owed: the Wave 1 one assumes the old product.
 - Compare a server's own scripts with the repository's before you install over them (AM-139: the backup script).
 - CI runs the Feature suites on PostgreSQL, local runs use SQLite: a test that names the `sqlite` connection is green here and red there.
 - A new synthetic secret in a test fails the secret scan of the pull request, which reads every commit: build it at run time, or add a reviewed row to `scripts/security/secret-allowlist.txt`.
+- `e2e-local.sh` reads `frontend/app/.env.local`: with a bot name or a site address there, `owner-entry.spec.ts` fails (CI has neither). Prefix the run with `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME= NEXT_PUBLIC_SITE_URL=`.
+- A Pest test keeps what it puts on `$this` until the whole suite ends: a large file goes through a generator, not into a property.
 - `docs/migration/data/ids.csv` has CRLF line ends: `git diff --check` reports every changed row of it.
 
 ## Active subagent work at handoff

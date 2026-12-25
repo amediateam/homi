@@ -1,9 +1,10 @@
 "use client";
 
 import { type Locale } from "@homi/config";
-import { Camera, Info, MessageCircle, ShieldCheck, Smartphone } from "@homi/ui";
+import { Camera, Info, MapIcon, MessageCircle, ShieldCheck, Smartphone } from "@homi/ui";
 import { useLocale, useTranslations } from "next-intl";
 
+import { OSM_COPYRIGHT_URL } from "@/features/map/MapAttribution";
 import { brand } from "@/lib/brand";
 import { supportUrl } from "@/lib/deeplinks/build";
 import { useReference } from "@/lib/reference/useReference";
@@ -21,7 +22,9 @@ function instagramHandle(url: string): string {
 /**
  * «О приложении» (WP-31, SCR-032; legacy `AboutGroup`): the home-screen row while the shortcut is missing or its
  * status unknown, support while the reference data names a support account, Instagram and the privacy policy while
- * the brand layer has them (all `null` by default: no row), and the about text. Every link opens through Telegram.
+ * the brand layer has them (all `null` by default: no row), the credit of OpenStreetMap, whose boundaries answer the
+ * location row of the city list where no map shows it (ODbL, WP-98), and the about text. Every link opens through
+ * Telegram.
  */
 export function AboutGroup({ homeStatus }: { homeStatus: HomeScreenStatus }) {
   const t = useTranslations();
@@ -57,6 +60,7 @@ export function AboutGroup({ homeStatus }: { homeStatus: HomeScreenStatus }) {
       {privacy !== null ? (
         <SettingsRow id="privacy" icon={<ShieldCheck size={18} />} label={t("settings.privacy")} value="" onClick={() => open(privacy)} />
       ) : null}
+      <SettingsRow id="map-data" icon={<MapIcon size={18} />} label={t("settings.mapData")} value="© OpenStreetMap" onClick={() => open(OSM_COPYRIGHT_URL)} />
       <SettingsText icon={<Info size={18} />}>{t("settings.about")}</SettingsText>
     </SettingsGroup>
   );
