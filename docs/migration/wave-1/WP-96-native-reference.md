@@ -31,8 +31,9 @@ Depends on: nothing. Decisions: DEC-154, DEC-155.
 - Data: `backend/resources/reference/reference.json`; tables `reference_cities`, `reference_areas`, `exchange_rates`.
   Renovations, appliances, features, languages and the price presets are read from the file.
 - `reference:load` (the deploy and the development seeder run it) and `reference:refresh-rate` (09:05, 10:05 and 11:05,
-  Asia/Tashkent; `--force` accepts an older day or a change over 20 %). A day more than 7 days ahead is always refused,
-  and so is an answer over 1 MB. A changed rate runs `owner:reprice`. When the bank switches its answer to the next
+  Asia/Tashkent; `--force` accepts an older day or a change over 20 %). A bank answer of a day more than 7 days
+  ahead is always refused (a stored day that far ahead, from a slip in the data file, holds nothing back), and so is an
+  answer over 1 MB. A changed rate runs `owner:reprice`. When the bank switches its answer to the next
   day's rate was not checked, so the reads stay in the morning.
 - The built answer of `GET /reference` is cached per language under a version that a load and a new rate renew.
 - `typical_price` and `price_presets` without a deal are now `{}` for every driver; they were written as `[]`.

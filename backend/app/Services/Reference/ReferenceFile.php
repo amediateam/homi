@@ -6,7 +6,6 @@ use App\Services\Sources\Data\Fields;
 use App\Services\Sources\Data\NamedCode;
 use App\Services\Sources\SourceContext;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Date;
 use InvalidArgumentException;
 use JsonException;
 
@@ -53,12 +52,6 @@ final class ReferenceFile
         return $cities;
     }
 
-    /** The latest day (`Y-m-d`) a dollar rate may be of: the bank may name the next working day, not a later year. */
-    public static function latestRateDay(): string
-    {
-        return Date::now('Asia/Tashkent')->addDays(Config::integer('reference.rate.max_days_ahead'))->toDateString();
-    }
-
     /** @return array{usd_uzs: float, date: string} the first rate, of the day `date` (`Y-m-d`) */
     public function rate(): array
     {
@@ -68,10 +61,6 @@ final class ReferenceFile
 
         if ($value <= 0 || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $part) !== 1 || ! checkdate((int) $part[2], (int) $part[3], (int) $part[1])) {
             throw new InvalidArgumentException('The field "rate" must be a positive number with a date as Y-m-d.');
-        }
-
-        if ($date > self::latestRateDay()) {
-            throw new InvalidArgumentException("The rate's date {$date} is too far ahead.");
         }
 
         return ['usd_uzs' => $value, 'date' => $date];

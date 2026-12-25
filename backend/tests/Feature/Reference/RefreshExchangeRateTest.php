@@ -115,6 +115,15 @@ it('takes no day more than a week ahead, not on an empty table and not by force'
     expect(ExchangeRate::query()->count())->toBe(0);
 })->with(['plain' => [[]], 'forced' => [['--force' => true]]]);
 
+it('is not held back by a stored day no honest answer can have', function (): void {
+    storedRate(day: '2062-12-28');
+    Http::fake(['https://cbu.uz/*' => Http::response(bankRates())]);
+
+    $this->artisan('reference:refresh-rate')->assertSuccessful();
+
+    expect(rateNow())->toBe([12150.5, '2026-12-26']);
+});
+
 it('takes a day up to a week ahead', function (): void {
     Http::fake(['https://cbu.uz/*' => Http::response(bankRates(['Date' => '02.01.2027']))]);
 

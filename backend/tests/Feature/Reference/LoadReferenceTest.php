@@ -3,6 +3,8 @@
 use App\Models\ExchangeRate;
 use App\Models\ReferenceArea;
 use App\Models\ReferenceCity;
+use App\Services\Reference\ReferenceFile;
+use Carbon\CarbonImmutable;
 
 /*
  * WP-96, `reference:load`: the committed data becomes rows, a second run changes nothing, the file is the truth for
@@ -85,8 +87,12 @@ it('loads nothing from a file with a fault', function (Closure $change, string $
         return $data;
     }, 'The field "name" must be a string.'],
     'a rate of zero' => [fn (array $data): array => [...$data, 'rate' => ['usd_uzs' => 0, 'date' => '2026-12-25']], 'The field "rate" must be a positive number'],
-    'a rate of a day far ahead' => [fn (array $data): array => [...$data, 'rate' => ['usd_uzs' => 12106.23, 'date' => '2099-01-01']], "The rate's date 2099-01-01 is too far ahead."],
 ]);
+
+it('ships a first rate that is not of a day still to come', function (): void {
+    expect(app(ReferenceFile::class)->rate()['date'])
+        ->toBeLessThanOrEqual(CarbonImmutable::now('Asia/Tashkent')->addDay()->toDateString());
+});
 
 it('is what the development seeder runs', function (): void {
     $this->seed();

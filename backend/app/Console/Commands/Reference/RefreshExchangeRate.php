@@ -3,7 +3,6 @@
 namespace App\Console\Commands\Reference;
 
 use App\Models\ExchangeRate;
-use App\Services\Reference\ReferenceFile;
 use App\Services\Sources\Native\NativeReferenceSource;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -63,15 +62,21 @@ final class RefreshExchangeRate extends Command
 
         [$rate, $day] = $found;
 
-        // Not even `--force` takes such a day: once stored, every honest answer would be older than it.
-        if ($day > ReferenceFile::latestRateDay()) {
+        // The bank may name the next working day, not a later year. Not even `--force` takes such a day: once stored,
+        // every honest answer would be older than it.
+        $latest = Date::now('Asia/Tashkent')->addDays(Config::integer('reference.rate.max_days_ahead'))->toDateString();
+
+        if ($day > $latest) {
             return $this->keep("the answer is of {$day}, too far ahead");
         }
 
         $stored = ExchangeRate::query()->where('currency', ExchangeRate::USD)->first();
 
         if ($stored !== null && $this->option('force') !== true) {
-            if ($day < $stored->rated_on->toDateString()) {
+            // A stored day that far ahead (a slip in the data file) holds nothing back.
+            $storedDay = $stored->rated_on->toDateString();
+
+            if ($day < $storedDay && $storedDay <= $latest) {
                 return $this->keep("the answer is of {$day}, older than the stored rate");
             }
 

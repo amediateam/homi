@@ -9,7 +9,7 @@
 |
 | `rate`: the Central Bank's daily rates, read by `reference:refresh-rate` only, never by a request. A rate more than
 | `max_change` (a share) away from the stored one is refused until an operator confirms it with `--force`; a day more
-| than `max_days_ahead` after today in Tashkent is refused always, here and in the data file.
+| than `max_days_ahead` after today in Tashkent is refused always.
 */
 
 return [
