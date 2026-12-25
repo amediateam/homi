@@ -90,7 +90,7 @@ the code, those win, and the specification is corrected in the same PR (rule 6 b
    next PR (rule 8), not pushed on its own.
 6. **If something in a specification is wrong or missing,** fix the specification in the same PR and say so in the
    PR description. Do not work around it silently.
-7. **A new legacy release** (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`, and for the landing
+7. *Not in force since 2026-12-25 (DEC-154): no release of the old product is taken in.* **A new legacy release** (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`, and for the landing
    `$KVADRO_ROOT/demo/landing/docs/CHANGELOG.md`) becomes a row at the top of the remaining queue: update the audit,
    the affected specifications, the stub fixtures and the legacy translator (`25` §8). The app and the landing have
    separate pins (`baseline.md`); check both changelogs.
@@ -187,8 +187,8 @@ its row is its place in the queue.
 | [WP-84](WP-84-owner-listings-native.md) | Owner listings: native service, boundaries, harvested medians | WP-40, WP-42, WP-44, WP-46, WP-47, WP-90 | WAITING (part A merged in #156 and part B in #158 on 2026-12-04, env keys #154 `SHOWN_POINT_SECRET` and #157 `OWNER_MODERATOR_IDS`; PostGIS is in both databases, `SHOWN_POINT_SECRET` and `ERASURE_SUBJECT_KEY` are written on both servers (2026-12-24); the production track: the twelve additive migrations, `geo:load-boundaries`, `OWNER_MODERATOR_IDS`, the scheduler entries, PostgreSQL parameter logging off; the specification's two Handoff sections; the boundary file, OpenStreetMap, is merged (#294) and no server's database has it, DEC-136) |
 | [WP-85](WP-85-contact-requests.md) | Contact requests: native service and the owner's answers | WP-84, WP-43 | WAITING (merged in #161 on 2026-12-04, env keys #160, the DEC-125 follow-up in #162; the production track: the four additive migrations of the specification's Handoff, the four `REQUEST_*` keys blank) |
 | [WP-86](WP-86-mixed-feed.md) | The mixed feed: owner listings in feed, count, new, flow, map and card | WP-84, WP-85, WP-42, WP-46 | WAITING (merged in #164 on 2026-12-05; the production track: the regular deploy, no migration, env key or flag change; `OWNER_LISTINGS_PUBLIC` fails closed; the open points of the specification's Handoff wait for the product owner) |
-| [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B: the production track — the service key, `legacy:ping`, the switching steps, then the defaults PR: prepared on `feat/wp-48-server-defaults`, merged only after the soak on production) |
-| [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (operator, points 14 – 21 of the addendum: sent, no answer on 2026-12-24). In the launch (DEC-139) |
+| [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B as written is dropped by DEC-154: no `legacy` default on a server; the `native` sources it needs are not specified yet; #311 closed, its branch kept) |
+| [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (will not be built as specified: DEC-154, nothing more is taken from the old product) |
 
 ## Stage D — Bot
 
