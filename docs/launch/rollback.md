@@ -11,7 +11,7 @@ When personal data or a secret leaks, use [the incident note](../security/incide
 - **"Change the env"** below always means both steps: edit the key in `backend/.env`, then `systemctl restart horizon-homi` (staging: `horizon-homi-staging`). The API reads the file at the next request. Horizon reads it only at its start. Check: `php artisan horizon:status`.
 - An Artisan command reads the file itself. It shows the new value even when Horizon still works with the old one.
 - `--by=` takes at most 64 characters, `--reason=` at most 255. They are stored: no personal data. A `<user>` is HOMI's internal id, never a Telegram id.
-- `delivery:pause` and `llm:feature` take **no** `--by` or `--reason` and leave no audit row. An env change leaves none either. Write the time, your name and the reason into [the watch log](watch-log.md) by hand.
+- `llm:feature` takes **no** `--by` or `--reason` and leaves no audit row. An env change leaves none either. Write the time, your name and the reason into [the watch log](watch-log.md) by hand.
 - Look before you switch, and write down what you saw. That is the state you return to.
 
 ## 2. Symptom → step
@@ -81,17 +81,17 @@ Takes effect at the next request and the next job. No deploy, no restart.
    | the share | `php artisan sources:reset <feature> --share --by=<name> --reason=<text>` |
    | everyone | `sources:set` with the old driver from step 1 |
 
-Refused: an unknown feature; a driver other than `stub`, `legacy`, `native`; a driver that is not bound; `stub` while `SOURCES_ALLOW_STUB=false`; a share outside 0 to 100; no `--by` or no `--reason`.
+Refused by `sources:set`: an unknown feature; a driver other than `stub`, `legacy`, `native`; a driver that is not bound; `stub` while `SOURCES_ALLOW_STUB=false`; a share outside 0 to 100; no `--by` or no `--reason`.
 
-**Do not use `sources:reset <feature> --all`, or `sources:reset <feature>` without an option, to repair a method.** Both bring back the default, and the default of every feature is `stub` today (`backend/config/sources.php`). With stubs refused the method answers `503`; with stubs allowed users see demo listings. This ends when `feat/wp-48-server-defaults` is merged and deployed, after the soak: the default on staging and production is then `legacy`, and a reset is a safe way back from a wrong `sources:set`. Rewrite this paragraph then.
+**Do not use `sources:reset <feature> --all`, or `sources:reset <feature>` without an option, to repair a method.** Both bring back the default, and the default of every feature is `stub` today (`backend/config/sources.php`). With stubs refused no driver would be left: the command changes nothing, exits 1 and names the `sources:set` to use; `--force` resets all the same, and the method answers `503`. With stubs allowed the reset passes and users see demo listings. The last line of every reset says which driver answers everyone now. This ends when `feat/wp-48-server-defaults` is merged and deployed, after the soak: the default on staging and production is then `legacy`, and a reset is a safe way back from a wrong `sources:set`. Rewrite this paragraph then.
 
 A wrong default that was deployed: override it at once with `sources:set`, then revert its pull request and deploy.
 
 ### 3.3 Stop the bot's outgoing messages
 
-1. `php artisan delivery:pause on` → "Delivery is paused." At once, no restart.
-2. Check: `php artisan delivery:pause status`. As a hint, where the metrics are collected: `telegram_send_deferred_total` grows with the cause `paused`.
-3. Undo: `php artisan delivery:pause off` → "Delivery is enabled."
+1. `php artisan delivery:pause on --by=<name> --reason=<text>` → "Delivery is paused." At once, no restart. Without both options nothing changes. Each `on` and `off` leaves a row in `operator_actions` (`delivery.pause`, `delivery.resume`).
+2. Check: `php artisan delivery:pause status` says since when and by whom. After an hour the alert `HomiDeliveryPaused` reminds of a pause nobody lifted. As a hint, where the metrics are collected: `telegram_send_deferred_total` grows with the cause `paused`.
+3. Undo: `php artisan delivery:pause off --by=<name> --reason=<text>` → "Delivery is enabled."
 
 | Held | Not held |
 |---|---|
@@ -108,7 +108,7 @@ The "sample card" of the settings is refused during the pause, not sent later.
 | A radar card | 36 hours from the match (`expired`) |
 | A running broadcast | it sets itself to paused after about 10 minutes (log `broadcast_stalled`); continue it with `telegram:broadcast resume` |
 
-The pause is an entry of the cache. **`cache:clear` or a flush of Redis lifts it.** Check the status again after either.
+The pause is an entry of the cache. **`cache:clear` or a flush of Redis lifts it**, without an audit row. Check the status again after either.
 
 ### 3.4 Stop the radars
 
@@ -150,13 +150,13 @@ For all broadcasts: `TELEGRAM_BROADCAST_ENABLED=false` (the default) with a Hori
 | To | Do | Check | Undo |
 |---|---|---|---|
 | take one listing out | `php artisan owner:hold <listing> --by=<name>` | the listing is gone from the feed, its card answers `404` | `php artisan owner:release <listing> --by=<name>`. Refused while the owner is blocked: `access:unblock` first |
-| take one listing out for good | `php artisan owner:withdraw <listing> --by=<name> --reason=<text>` | the card answers `404` | `php artisan owner:restore <listing> --by=<name> --reason=<text>`, until the content is purged. It asks first, and without a terminal the answer is no. Refused for a blocked owner, a denied number, or a number also taken down with `delivery:withdraw` |
+| take one listing out for good | `php artisan owner:withdraw <listing> --by=<name> --reason=<text>` | the card answers `404` | `php artisan owner:restore <listing> --by=<name> --reason=<text>`, until the content is purged. It asks first, and without a terminal the answer is no. Refused for a blocked owner, a denied number, or a number an earlier release also took down with `delivery:withdraw` |
 | see what waits for a decision | `php artisan owner:holds`, then `php artisan owner:show <listing>`: the reasons, the counts behind an automatic hold and every step | | read only |
 | refuse an owner's number and take out every listing with it | `php artisan owner:deny-phone <listing> --by=<name> --reason=<text>`. It says how many listings and asks first; without a terminal it needs `--force` | the listings answer `404` | `php artisan owner:allow-phone <listing> --by=<name> --reason=<text>`. It brings nothing back by itself: it names the listings for `owner:restore` and the drafts for `owner:release` |
 | take **every** owner listing out of the feed, map, radars and bot | change the env: `OWNER_LISTINGS_PUBLIC=false` | a known card answers `404` | `true`, restart Horizon. Blank also means on |
 | refuse new drafts, edits, photos and publishing | change the env: `OWNER_CABINET_ENABLED=false` | `GET /api/v1/reference` answers `owner_enabled: false` | `true`, restart Horizon |
 
-The `--reason` of `owner:withdraw` takes at most 32 characters. A listing that was on hold when it was withdrawn comes back on hold: release it after that. **Do not take an owner listing (number 10000000 and up) down with `delivery:withdraw`:** its `--restore` refuses such a number, and `owner:restore` refuses it afterwards.
+The `--reason` of `owner:withdraw` takes at most 32 characters. A listing that was on hold when it was withdrawn comes back on hold: release it after that. `delivery:withdraw` is for the listings of legacy: it refuses an owner listing (number 10000000 and up, or a number merged with one), writes nothing and prints the two commands above. A takedown an earlier release made with it has no way back: `owner:restore` refuses such a listing.
 
 A release also settles the votes on that listing, so it is in the feed again, and takes the realtor mark off the owner's number, for every listing with it (DEC-135). To take a mark off while no listing of the owner is held: hold one of them, then release it.
 
@@ -192,7 +192,7 @@ The id of that user: `php artisan user:find <number of an owner listing or ULID 
 
 ### 3.11 Close the service for users
 
-1. Change the env: `ACCESS_PAUSED=true`. Users of the Mini App see the no-access screen; team accounts pass. Your own account is one only after `php artisan access:team <user> --by=<name> --reason=<text>` (back: `--remove`), before the pause or during it.
+1. Change the env: `ACCESS_PAUSED=true`. Users of the Mini App see the no-access screen; team accounts pass. A team account is a user with `users.is_team`, set by `php artisan access:team <user> --by=<name> --reason=<text>` (back: `--remove`), before the pause or during it. `ACCESS_OWNER_TELEGRAM_IDS` is not that list: it lets people in while `ACCESS_MODE` is `private` or `invite`, or past a full limit of seats, and does not pass the pause.
 2. Check: open the Mini App from an account that is not in the team.
 3. Undo: remove the key or set `false`, restart Horizon.
 
@@ -246,7 +246,7 @@ Before each drill read the state (`sources:list`, `delivery:pause status`, `llm:
 | # | Drill | State before | Started (UTC) | In effect after | Undone (UTC) | State after | Who |
 |---|---|---|---|---|---|---|---|
 | 1 | `sources:set <feature> <driver> --user=<id> …`, then `sources:reset <feature> --user=<id> …` | | | | | | |
-| 2 | `delivery:pause on`, then `off` | | | | | | |
+| 2 | `delivery:pause on --by=<name> --reason=<text>`, then `off` with both | | | | | | |
 | 3 | `llm:feature query-parsing off`, then `on` | | | | | | |
 
 Drill 1 needs a method behind the sign-in, such as `source.listings.count`, and the internal id of a test account. When everyone is on `legacy` already and stubs are refused, no second driver is left to move to: the drill then shows the command, the rule and the audit row, not a change of `meta.source`.

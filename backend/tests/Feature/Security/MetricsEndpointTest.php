@@ -2,6 +2,7 @@
 
 use App\Models\RadarOutboxItem;
 use App\Models\User;
+use App\Services\Delivery\DeliveryPause;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Sources\Legacy\LegacyBreaker;
 use App\Services\Telegram\Metrics\ArrayBotMetrics;
@@ -39,6 +40,9 @@ beforeEach(function (): void {
 
     /** The gauges read at the scrape itself, on a closed breaker and a day without spend: in every answer. */
     $this->live = implode("\n", [
+        '# HELP delivery_paused_seconds Seconds since delivery:pause stopped the paced sends, 0 while they run, -1 when the start is not recorded.',
+        '# TYPE delivery_paused_seconds gauge',
+        'delivery_paused_seconds 0',
         '# HELP legacy_breaker_open 1 from the opening of the legacy breaker until a probe closes it.',
         '# TYPE legacy_breaker_open gauge',
         'legacy_breaker_open 0',
@@ -302,6 +306,19 @@ it('shows an open breaker with its age, also after its time is up, until it clos
     expect(($this->scrape)()->assertOk()->getContent())->toContain("\nlegacy_breaker_open 1\n", "\nlegacy_breaker_open_seconds 400\n");
 });
 
+it('shows how long the sends are paused, and -1 for a pause without a recorded start', function (): void {
+    $this->freezeTime();
+    $pause = app(DeliveryPause::class);
+    $pause->on('op');
+    $this->travel(3601)->seconds();
+    expect(($this->scrape)()->assertOk()->getContent())->toContain("\ndelivery_paused_seconds 3601\n");
+
+    $pause->off();
+    // What a release from before the start was recorded writes.
+    Cache::forever('delivery:paused', true);
+    expect(($this->scrape)()->assertOk()->getContent())->toContain("\ndelivery_paused_seconds -1\n");
+});
+
 it('shows the spend of the current UTC day only', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-12-24 23:59:59', 'UTC'));
     Cache::put(LlmGateway::spendKey(), 1_250_000, 172_800);
@@ -318,7 +335,7 @@ it('answers 503 without a value when the cache store does not answer', function 
     app(BotMetrics::class)->gauge('scheduler_heartbeat_timestamp', 1_790_000_000);
 
     expect(($this->scrape)()->assertStatus(503)->getContent())->toBe("# The metrics storage cannot be read.\n");
-})->with(['the state of the breaker' => 'legacy:breaker', 'the spend of the day' => 'llm:spend:']);
+})->with(['the state of the breaker' => 'legacy:breaker', 'the spend of the day' => 'llm:spend:', 'the pause of the sends' => 'delivery:paused']);
 
 it('takes a snapshot of Horizon every five minutes, on one server and never twice at once', function (): void {
     $snapshot = collect(app(Schedule::class)->events())->sole(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'horizon:snapshot'));

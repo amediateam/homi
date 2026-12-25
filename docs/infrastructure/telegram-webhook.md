@@ -596,11 +596,15 @@ monitor sees it age; a `401` still updates it (Telegram answered) and the error 
 `--json` prints `ok`, `checks` (`ok` and `detail` per check), `failed`, `pending_update_count`,
 `last_error_age_seconds`, `stuck_updates` and `checked_at`.
 
-### `delivery:pause {on|off|status}`
+### `delivery:pause {on|off|status} [--by= --reason=]`
 
-`on` pauses outbound radar delivery and other paced sends. The switch is a shared cache key.
-Lift it with `php artisan delivery:pause off` or `php artisan cache:forget delivery:paused`. Verify it with
-`php artisan delivery:pause status`.
+`on` pauses outbound radar delivery and other paced sends. The switch is a shared cache key, read before every message;
+`on` and `off` need `--by` and `--reason` and write one `operator_actions` row each (`delivery.pause`,
+`delivery.resume`). `status` says since when and by whom; a second `on` keeps the first start. `on` pauses even when the
+audit cannot be written, and then exits 1; `off` changes nothing in that case. The gauge `delivery_paused_seconds` holds
+the age of the pause (0 while off, -1 for one without a recorded start), and `HomiDeliveryPaused` fires after an hour.
+Lift the pause with `php artisan delivery:pause off --by=<name> --reason=<text>`; `php artisan cache:forget
+delivery:paused` lifts it too, without an audit row, so keep it for a command that does not work.
 
 ### `delivery:recheck-delivered`
 
@@ -639,8 +643,10 @@ listing it is merged into and every number merged into that one (`listing_marks.
 `operator_actions` row for the command (append-only, the number as given), and raises `ListingWithdrawn(<n>, 'takedown')` now and once more five
 minutes later. From then on no API method, bot card or personal list serves the listing, and every delivered message
 about it is edited: cards and album photos to a neutral placeholder photo, captions and texts to the notice, the phone
-reply to the notice, digest rows to «🚫 снято». `--restore` requires a marked number and an entirely legacy set of
-numbers, including the survivor and every alias. It clears the marks and leaves previously edited messages as they are.
+reply to the notice, digest rows to «🚫 снято». `--restore` requires a marked number. It clears the marks and leaves
+previously edited messages as they are. Both ways require an entirely legacy set of numbers, including the survivor and
+every alias: with an owner listing in it (number 10000000 and up) the command writes nothing, exits 1 and prints what to
+use — `owner:hold` (back with `owner:release`) or `owner:withdraw` (back with `owner:restore`).
 Support still forwards the author's request to the source (WP-56's privacy text).
 
 What a takedown cannot reach: messages older than the copy log's 30 days (their ids are pruned), digests sent before
@@ -766,10 +772,11 @@ artisan command. After changing any `TELEGRAM_SUPPORT_*` value, run `php artisan
 - Reply to a relayed message with `/unblock`, or send `/unblock t_<n>` using the thread number from its header.
   The numbered command also works after relay pointers have expired.
 - Pass an author's takedown to the production track with the listing number and reason. Run
-  `php artisan delivery:withdraw {n} --cause=takedown --by=<operator> --reason=<reason>`.
+  `php artisan delivery:withdraw {n} --by=<operator> --reason=<reason>`; for an owner listing (number 10000000 and up)
+  `php artisan owner:withdraw {n} --by=<operator> --reason=<reason, at most 32 characters>`.
 - Avoid `cache:clear` while support is running. Cache loss, including a Redis restart, can resend an answer or
   notice to the same recipient. Recorded relay rows keep operator fan-out deduplicated. Use
-  `php artisan cache:forget delivery:paused` for a targeted pause clear. Check the state with `php artisan delivery:pause status`.
+  `php artisan delivery:pause off --by=<operator> --reason=<reason>` to lift a pause. Check the state with `php artisan delivery:pause status`.
 - The support lead checks the server log daily for `support.thread_erased`. Use its `thread_id` to find the header
   with that thread number in each operator's support-bot chat. In every operator account, delete that header and
   the copies under it. Those messages remain in Telegram after HOMI erases or prunes the thread.

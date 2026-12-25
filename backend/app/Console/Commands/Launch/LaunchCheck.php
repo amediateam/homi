@@ -8,14 +8,18 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Features\LlmQueryParsing;
 use App\Features\LlmVoiceQueries;
 use App\Models\User;
+use App\Services\Access\AccessGate;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryPause;
 use App\Services\Delivery\NullRadarSender;
+use App\Services\Owner\BoundaryCoverage;
 use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceRule;
 use App\Services\Sources\SourceRuleStore;
 use App\Services\Sources\SourceSelector;
 use App\Services\Telegram\Metrics\BotMetrics;
+use App\Support\Brand;
+use App\Support\MapTiles;
 use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -35,7 +39,8 @@ use Throwable;
 /**
  * The machine-checkable lines of the launch checklist (WP-71, `docs/launch/checklist.md`), one row per check with `ok`
  * or `FAIL`; exits 1 on any failure. It changes nothing HOMI serves. What it does do is what the commands it calls do:
- * one `GET /api/cities` to the legacy API, reads of the Bot API, and the gauges of `telegram:health`.
+ * one `GET /api/cities` to the legacy API and the reference through its source (`GET /api/meta`, or its cached copy),
+ * reads of the Bot API, and the gauges of `telegram:health`.
  *
  * | #  | Check                 | Passes when                                                                              |
  * | -- | --------------------- | ---------------------------------------------------------------------------------------- |
@@ -53,6 +58,12 @@ use Throwable;
  * |    |                       | the privacy text; the row prints the state, the providers and the models                 |
  * | 11 | bot behaviour flags   | every `bot.devNNN` flag is off and `bot.hide_rules.scope` is `radar`, but for the flags  |
  * |    |                       | the go record approves, named with `--approved`                                          |
+ * | 12 | owner cabinet         | OWNER_CABINET_ENABLED and OWNER_LISTINGS_PUBLIC are on, the country and every city of    |
+ * |    |                       | the reference have a boundary; the row prints codes only                                 |
+ * | 13 | access gate           | ACCESS_MODE is `open`, ACCESS_PAUSED is off, ACCESS_MAX_SEATS is not 0; a limit of seats |
+ * |    |                       | is printed as a state                                                                    |
+ * | 14 | support contact       | TELEGRAM_SUPPORT_USERNAME is a Telegram username; whether HOMI's own map file is set is  |
+ * |    |                       | a state, never a failure (without it the Mini App draws the OpenStreetMap raster)        |
  *
  * The output holds names and states only, never a value of a setting, a user id or the text of an exception. The flags
  * of the two frontends are constants of their builds: a person reads them at the deployed commit.
@@ -90,6 +101,9 @@ class LaunchCheck extends Command
             'secrets' => fn (): array => $this->passes('security:check'),
             'safety switches' => $this->safetySwitches(...),
             'bot behaviour flags' => fn (): array => $this->behaviourFlags($approved),
+            'owner cabinet' => $this->ownerCabinet(...),
+            'access gate' => $this->accessGate(...),
+            'support contact' => $this->supportContact(...),
         ];
 
         $rows = [];
@@ -357,6 +371,75 @@ class LaunchCheck extends Command
         }
 
         return [$problems, array_map(static fn (string $flag): string => "bot.{$flag} is on, approved", array_values(array_intersect($on, $approved)))];
+    }
+
+    /** @return array{0: list<string>, 1: list<string>} */
+    private function ownerCabinet(): array
+    {
+        $coverage = app(BoundaryCoverage::class);
+        $problems = [];
+
+        if (Config::get('owner.enabled') !== true) {
+            $problems[] = 'OWNER_CABINET_ENABLED is off';
+        }
+
+        if (Config::get('owner.public') !== true) {
+            $problems[] = 'OWNER_LISTINGS_PUBLIC is off';
+        }
+
+        if (! $coverage->hasCountry()) {
+            $problems[] = 'no country boundary is loaded, see geo:load-boundaries';
+        }
+
+        try {
+            $cities = $coverage->missingCities($coverage->reference());
+        } catch (SourceUnavailable) {
+            return [[...$problems, 'the reference cannot be read, so its cities were not compared with the boundaries'], []];
+        }
+
+        if ($cities !== []) {
+            $problems[] = 'cities without a boundary: '.implode(', ', $cities);
+        }
+
+        return [$problems, []];
+    }
+
+    /**
+     * Whether a user nobody named gets in, by the rules of `AccessGate`.
+     *
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function accessGate(): array
+    {
+        $gate = app(AccessGate::class);
+        $seats = $gate->maxSeats();
+        $left = $gate->seatsLeft();
+        $problems = [];
+
+        if ($gate->mode() !== 'open') {
+            $problems[] = 'ACCESS_MODE is not open';
+        }
+
+        if ($gate->isPaused()) {
+            $problems[] = 'ACCESS_PAUSED is on';
+        }
+
+        if ($seats === 0) {
+            $problems[] = 'ACCESS_MAX_SEATS is 0 or not a whole number and admits nobody new';
+        } elseif ($left === 0) {
+            $problems[] = 'every seat of ACCESS_MAX_SEATS is taken and nobody new gets in';
+        }
+
+        return [$problems, $left === null || $left === 0 ? [] : ["ACCESS_MAX_SEATS limits how many users get in, seats left: {$left}"]];
+    }
+
+    /** @return array{0: list<string>, 1: list<string>} */
+    private function supportContact(): array
+    {
+        return [
+            Brand::supportUrl() === null ? ['TELEGRAM_SUPPORT_USERNAME is not a Telegram username'] : [],
+            [MapTiles::url() === null ? 'the map draws the OpenStreetMap raster, MAP_TILES_URL names no map file' : "the map draws HOMI's own map file"],
+        ];
     }
 
     /** @return array<string, mixed> the `devNNN` flags of `config/bot.php` with their values */
