@@ -19,10 +19,22 @@ Depends on: nothing. Decisions: DEC-154, DEC-155.
 6. `cities()`: the counts are zeros, there is no typical price and `has_median` is `false` until the `native`
    listings exist.
 
-## To check while building
+## Checked while building
 
-- What the city list, the first-launch picker and the radar wizard show for a city with no listings.
-- What the stored rate answers before the first successful fetch.
+- A city with no listings: the Mini App's city list shows its counts as zeros (`CityList`), and the radar wizard of the
+  bot names no typical price. Neither hides the city.
+- Before the first successful fetch the rate is the one of the data file, written by `reference:load`. With no stored
+  rate or no city, both methods answer `503 source_unavailable`.
+
+## As built
+
+- Data: `backend/resources/reference/reference.json`; tables `reference_cities`, `reference_areas`, `exchange_rates`.
+  Renovations, appliances, features, languages and the price presets are read from the file.
+- `reference:load` (the deploy and the development seeder run it) and `reference:refresh-rate` (daily 09:05,
+  Asia/Tashkent; `--force` accepts an older day or a change over 20 %).
+- `typical_price` and `price_presets` without a deal are now `{}` for every driver; they were written as `[]`.
+- The server's copy of `homi-deploy` has to be installed again to run `reference:load` (production track).
+- Nothing watches for a rate that stopped updating, beyond the warning in the log.
 
 ## Done
 

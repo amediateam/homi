@@ -27,7 +27,8 @@ it('has no daily rent anywhere in the no_daily scenario', function (): void {
     expect(array_unique(array_column(array_column($cities, 'counts'), 'rent_daily')))->toBe([0]);
 });
 
-it('answers 503 source_unavailable when the flag names an unbound driver', function (): void {
+it('answers 503 source_unavailable when the driver of the flag has nothing to answer from', function (): void {
+    // `native` (WP-96) before `reference:load` has run.
     Feature::globally()->activate('source.cities', ['everyone' => 'native']);
 
     $this->getJson('/api/v1/cities')->assertStatus(503)->assertJsonPath('code', 'source_unavailable');

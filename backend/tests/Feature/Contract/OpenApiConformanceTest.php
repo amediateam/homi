@@ -16,6 +16,8 @@ use Tests\Support\RadarApi;
 
 beforeEach(function (): void {
     $this->user = ContractSamples::prepare();
+    // The `native` reference driver (WP-96) answers from HOMI's own rows.
+    $this->artisan('reference:load')->assertSuccessful();
 });
 
 it('answers each flagged method on every bound driver as the contract says', function (array $features, string $operation, Closure $request, int $status, array $sources): void {

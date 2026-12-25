@@ -42,6 +42,8 @@ npm run check                     # Vite+ (`vp`) lint + format check, warnings a
 npm run types:check               # tsc --noEmit
 composer openapi:export           # docs/api/openapi.json from routes, form requests, resources (reads the migrated DB)
 php artisan sources:list          # source driver per /api/v1 method; sources:set|reset (--by= --reason=) change it, sources:check
+php artisan reference:load        # HOMI's own cities, districts and first dollar rate (WP-96); the deploy runs it
+php artisan reference:refresh-rate  # the Central Bank's dollar rate, scheduled daily (--force accepts a jump)
 php artisan sources:publish-stub-media   # placeholder photos of the stub listing catalogue under stub/ on the public media disk
 composer ci:check                 # what CI runs: npm check, tsc, pint --test, phpstan, tests, openapi:check (fails on a stale file)
 ```

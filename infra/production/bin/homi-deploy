@@ -327,6 +327,10 @@ deploy_backend() {
     fix_ownership
     step "migrate --force"
     artisan migrate --force --no-interaction
+    if [[ -f resources/reference/reference.json ]]; then # absent in a commit older than WP-96
+        step "reference:load"
+        artisan reference:load --no-interaction
+    fi
     if ((DO_ASSETS)); then
         step "backend assets (npm ci, npm run build)"
         nice npm ci --no-audit --no-fund

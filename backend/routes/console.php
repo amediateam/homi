@@ -39,6 +39,10 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
 Schedule::command('landing:refresh')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
+// HOMI's own dollar rate (WP-96): the Central Bank's rate of the day, read once a morning in Tashkent. A failed read
+// keeps the stored rate and logs a warning.
+Schedule::command('reference:refresh-rate')->dailyAt('09:05')->timezone('Asia/Tashkent')->withoutOverlapping(10)->onOneServer();
+
 // Radar delivery (WP-46): the users with outbox items due by the database clock get their delivery job. The overlap
 // mutex expires after 10 minutes, so a run killed outright (OOM, SIGKILL) stops the minute commands for that long, not
 // for the framework's default day.

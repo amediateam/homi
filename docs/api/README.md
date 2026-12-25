@@ -77,6 +77,9 @@ Every answer of a source method says which driver produced `data`:
 | `legacy` | The legacy service, called by HOMI's servers only |
 | `native` | HOMI's own code |
 
+The reference capability has a `native` driver (WP-96): HOMI's own cities, districts and dollar rate, loaded by
+`php artisan reference:load` and `reference:refresh-rate`. It counts no listings yet, so it is no default anywhere.
+
 It always names the driver that actually answered. When a method falls back, `meta.source` names the driver it fell
 back to. In listing lists it names the driver of the shared part; items placed by HOMI's own owners carry
 `origin: native`. The value is the operator's choice per method and environment. `php artisan sources:list` shows it,
@@ -344,8 +347,8 @@ package lands, and `php artisan sources:list` shows the current driver of each s
 | `GET /me` | `api.v1.me.show` | `app:read` | native |
 | `GET /settings`, `PATCH /settings` | `api.v1.settings.show`, `.update` | `app:read`, `app:write` | native |
 | `POST /settings/card-sample` | `api.v1.settings.card-sample` | `app:write` | native |
-| `GET /reference` | `api.v1.reference.show` | public | legacy, cached (`source.reference`) |
-| `GET /cities` | `api.v1.cities.index` | public | legacy, cached (`source.cities`) |
+| `GET /reference` | `api.v1.reference.show` | public | `native` or legacy, cached (`source.reference`) |
+| `GET /cities` | `api.v1.cities.index` | public | `native` or legacy, cached (`source.cities`) |
 | `GET /listings` | `api.v1.listings.index` | `app:read` | legacy + overlay (`source.listings.feed`) |
 | `GET /listings/count`, `GET /listings/flow` | `api.v1.listings.count`, `.flow` | `app:read` | legacy (`source.listings.count`, `.flow`) |
 | `GET /listings/new` | `api.v1.listings.new` | `app:read` | legacy (`source.listings.new`) |

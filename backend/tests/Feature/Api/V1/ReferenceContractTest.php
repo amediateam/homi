@@ -72,8 +72,8 @@ it('answers without a bot name in the no_bot scenario', function (): void {
         ->assertJsonPath('data.bot', ['username' => null, 'support_username' => 'homi_stub_support']);
 });
 
-it('answers 503 source_unavailable when the flag names an unbound driver', function (): void {
-    // `legacy` is bound since WP-41; `native` is not.
+it('answers 503 source_unavailable when the driver of the flag has nothing to answer from', function (): void {
+    // `native` (WP-96) before `reference:load` has run.
     Feature::globally()->activate('source.reference', ['everyone' => 'native']);
 
     $this->getJson('/api/v1/reference')->assertStatus(503)->assertJsonPath('code', 'source_unavailable');

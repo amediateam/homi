@@ -16,7 +16,7 @@ use Tests\Support\NativeListings;
 
 /*
  * WP-48 part A, `DriverParityTest`: every sample request of the flagged methods runs once per driver bound for its
- * capability (`stub` and `legacy` now; `native` joins by itself when Wave 2 binds it) and must answer the same status
+ * capability (`stub` and `legacy`; `native` for the reference capability since WP-96) and must answer the same status
  * and the same shape (`JsonShape`, compared both ways: same keys at every depth, same types, `null` fits any type, an
  * array's shape is the union of its elements'), with `meta.source` naming the driver. Switching a flag therefore
  * cannot change what the frontend receives. A failure is fixed in the translator or the stub fixture, never by
@@ -34,7 +34,15 @@ beforeEach(function (): void {
     config(['legacy.media.public_url' => LegacyFixtures::MEDIA, 'legacy.rate.per_second' => 1000]);
     LegacyListingsHttp::fake();
     Sanctum::actingAs(User::factory()->telegram()->create(), ['app:read', 'app:write']);
+    // The `native` reference driver answers from HOMI's own rows.
+    test()->artisan('reference:load')->assertSuccessful();
 });
+
+/*
+ * What `native` does not have yet (WP-96): no listings of its own, so no city has a typical price. It is taken out of
+ * every driver's cities before the shapes are compared; `NativeReferenceSourceTest` asserts the native values.
+ */
+const PARITY_NATIVE_LACKS = 'typical_price';
 
 /** The default search of the Mini App (WP-24). */
 const PARITY_SEARCH = 'city=tashkent&deal=rent_long';
@@ -229,7 +237,13 @@ it('answers every sample with the same status and shape on every bound driver', 
             }
         }
 
-        $shapes[$driver] = parityShape(JsonShape::of($status < 300 ? $response->json('data') : $response->json()));
+        $data = $status < 300 ? $response->json('data') : $response->json();
+
+        if ($features === ['source.cities'] && in_array('native', $drivers, true)) {
+            $data = array_map(fn (array $city): array => array_diff_key($city, [PARITY_NATIVE_LACKS => true]), $data);
+        }
+
+        $shapes[$driver] = parityShape(JsonShape::of($data));
     }
 
     $first = array_key_first($shapes);
