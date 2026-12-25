@@ -45,6 +45,7 @@ Written for whoever continues the **development track**. The servers' state is i
 A new launch plan is owed: the Wave 1 one assumes the old product.
 
 ## Gotchas learned this session
+- CI's first backend step is `composer ci:check`: it formats-checks every file under `backend/resources` (`vp check`), committed JSON included. Run it whole before a push.
 - Laravel's `between()` of a schedule reads the clock when the schedule is defined: use a cron expression to test the hours.
 - Guzzle's `stream => true` leaves curl, and `timeout` no longer bounds the whole transfer.
 - A check against today's date in code that loads committed data breaks the tests that freeze the clock.
