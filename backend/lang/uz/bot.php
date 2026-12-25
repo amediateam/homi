@@ -792,6 +792,8 @@ Oʻzingiz haqingizdagi hamma narsani pastdagi tugma bilan oʻchirishingiz mumkin
         'already_held' => 'Allaqachon tekshiruvda',
         'erased' => 'Eʼlon oʻchirildi',
         'test' => 'Sinov: :brand uy egalarining eʼlonlari shu yerga keladi',
+        'contact_quota' => '⚠️ :user-akkaunt raqam soʻrash chegarasidan oshdi. :day kuni soʻralgan eʼlonlar: :count',
+        'contact_quota_block' => 'Bloklash: :command',
     ],
     'support' => [
         'welcome' => 'Assalomu alaykum! Bu :brand yordam xizmati. Savolingizni bitta xabarda yozing, operator shu yerda javob beradi.',

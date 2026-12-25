@@ -568,7 +568,9 @@
         "bot.moderation.held",
         "bot.moderation.already_held",
         "bot.moderation.erased",
-        "bot.moderation.test"
+        "bot.moderation.test",
+        "bot.moderation.contact_quota",
+        "bot.moderation.contact_quota_block"
     ],
     "handlers": {
         "BOT-001": ["bot.profile.name"]
